@@ -22,6 +22,7 @@
 //!   rows ([`crate::prefer::api`]); `GET /api/prefer/leaderboard`, the arena's ranking (ADR-090).
 //! - `/api/playground…`: one prompt to up to three models side by side ([`crate::playground`], ADR-090).
 //! - `/api/dataset-build…`: Make more on the Datasets page, a model writing new examples ([`crate::build`]).
+//! - `/api/learning…`: the learning loop ([`crate::learn::api`], ADR-103).
 //! - `/api/topic-data…`: datasets made about topics: the Topics page's word cloud, a topic's page, Generate
 //!   ([`crate::topicdata::api`], ADR-092).
 
@@ -74,6 +75,7 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>
     let playground = crate::playground::ROUTES.contains(&route);
     let topics = crate::topicdata::api::ROUTES.contains(&route);
     let build = crate::build::ROUTES.contains(&route);
+    let learn = crate::learn::api::ROUTES.contains(&route);
     if !ROUTES.contains(&route)
         && !speech
         && !same
@@ -82,6 +84,7 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>
         && !playground
         && !topics
         && !build
+        && !learn
     {
         return None;
     }
@@ -118,6 +121,8 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>
         crate::topicdata::api::answer(api, route, req)
     } else if build {
         crate::build::answer(api, route, req)
+    } else if learn {
+        crate::learn::api::answer(api, route, req)
     } else {
         answer(api, route, req)
     };

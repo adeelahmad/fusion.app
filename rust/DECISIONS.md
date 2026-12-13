@@ -3453,3 +3453,37 @@ versions see (one-way, additive; an older node answers "no such request"). The S
 node must be x86-64. The "Run any sandbox on a chosen node" work (ADR-100) may move the VM onto its placement
 abstraction later, keeping the digest, memory, mount and first-start-only egress. Refine later: a DBpedia Lookup VM
 (needs an index built from the Databus), other Spotlight languages, the label dump fetched onto the node from the UI.
+
+## ADR-103: The learning loop: corrections → a frozen dataset version → an adapter judged against the model in use → used only when better, with roll back and a budget
+
+**Date:** 2026-12-13 · **Status:** accepted (unit LL; the owner's second review asked for one complete,
+validated continuous-learning workflow)
+
+**Context:** every stage existed on its own page (Same or not? answers, datasets and versions, adapter training,
+held-out evaluation, Use it), but nothing joined them, so "Fusion learns from you" was a claim, not a loop.
+
+**Decision:**
+- One loop per kind Same or not? trains: faces, voices, pictures (`fusion_tune::learn`). A turn: count corrections
+  (answered pairs; "not sure" doesn't count) → stop if the day's budget of trainings is spent → stop if there is
+  nothing new → `same::to_dataset` and **freeze** a new version of `same-<kind>s` → train with the same options as
+  Same or not? (`same::fit_against`) → score the base, the adapter in use and the new adapter on the same held-out
+  answers (pairs AUC; the split is by anchor hash, so held-out answers stay held out across turns) → if the gain over
+  the one in use is below `min_gain`, keep what is in use; otherwise switch at once (`switch = auto`) or wait for the
+  owner (`switch = ask`, the default). Switching uses `same::view::switch`; faces are regrouped after.
+- Roll back switches to the adapter that was in use before the newest switch still in use.
+- Settings per loop (defaults: off, every 20 new corrections, ask, 0.01, 4 trainings a day) and every run are kept
+  in two new tables of the tune extension, `learn_loops` and `learn_runs` (schema step V5, additive). Runs keep the
+  dataset version, both adapters' names and all three scores, so a past decision can be checked.
+- Running by itself: a `learning` thread looks every 10 minutes and runs loops that are on and have enough new
+  corrections. The engine's triggers are about resources, not counts, so the thread does the counting; the
+  `learning-faces/voices/pictures` workflows (`learn.turn` → `control.if` waiting → `flow.approve` → `learn.switch`)
+  run the same turn by hand with the owner's approval in the Approvals page and Telegram.
+- API under `/api/learning`, MCP `learning_status` (reads only), the Learning page under Data.
+- A demo world (`learn::demo`): invented face prints of 6 people under two lights, answered by the truth, so the
+  loop shows a real gain on held-out answers in CI and in the demo home. Refused when the home has faces.
+
+**Consequences:** `learn_loops` and `learn_runs`, the step names `learn.turn` and `learn.switch` and the workflow ids
+`learning-<kind>s` are names saved flows and other versions see (additive). Speech (Whisper LoRA) and meaning
+(embedding adapters) are not in the loop yet: they train from their own pages and the Learning page links there.
+Refine later: those two loops, on a node or a rented GPU within the AI budget; a trigger kind for "N new rows" so
+the thread can become a flow trigger; the demo seeder wired into the demo home's loader.

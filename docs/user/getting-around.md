@@ -7,7 +7,7 @@ The bar at the top has **Dashboard** and five menus. Each menu holds a group of 
 | **Find** | Search, Scene search, Ask, Graph, Tags |
 | **Library** | Homes, Kinds, Day, Files, Collections, Watched folders, Duplicates, Storage |
 | **People** | People, Faces, Same or not? |
-| **Data** | Datasets, Topics, Make data, Better answer?, Benchmarks, Playground |
+| **Data** | Datasets, Topics, Make data, Better answer?, Learning, Benchmarks, Playground |
 | **Workflows** | Workflows, Approvals, Nodes, Sandboxes, System |
 
 The menu you're in is underlined. On the right are Pause, **Jobs** (only while something runs in the background:

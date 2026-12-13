@@ -143,6 +143,37 @@ CREATE TABLE IF NOT EXISTS topic_run_topics (
 CREATE INDEX IF NOT EXISTS topic_run_topics_ref ON topic_run_topics(topic_ref);
 "#;
 
+/// v5 (ADR-103): the learning loop: each kind's settings (runs by itself or not, how many new corrections start a
+/// run, whether a better adapter switches by itself or waits for the owner) and every run (the corrections it was
+/// given, the dataset version they were frozen in, the adapter trained, its score on held-out answers against the
+/// model in use, and what was decided). Tables only added.
+const V5: &str = r#"
+CREATE TABLE IF NOT EXISTS learn_loops (
+  kind TEXT PRIMARY KEY,           -- face|voice|picture
+  auto INTEGER NOT NULL DEFAULT 0, -- 1: a run starts by itself once `every` new corrections are in
+  every INTEGER NOT NULL DEFAULT 20,
+  switch TEXT NOT NULL DEFAULT 'ask',  -- ask|auto: a better adapter waits for the owner, or is used at once
+  min_gain REAL NOT NULL DEFAULT 0.01, -- how much higher its held-out score must be than the model in use
+  runs_a_day INTEGER NOT NULL DEFAULT 4,
+  updated REAL);
+CREATE TABLE IF NOT EXISTS learn_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  why TEXT NOT NULL,               -- manual|auto|flow
+  state TEXT NOT NULL,             -- running|waiting|switched|kept|rolled_back|stopped|failed|no_new|needs_corrections
+  corrections INTEGER NOT NULL DEFAULT 0,  -- the owner's answers it was given
+  new INTEGER NOT NULL DEFAULT 0,          -- ... of them new since the run before
+  dataset TEXT, version INTEGER,   -- the dataset version they were frozen in
+  candidate TEXT,                  -- the adapter trained
+  current TEXT,                    -- what was in use when it was judged ('' the model as it is)
+  base_score REAL, current_score REAL, candidate_score REAL, gain REAL,
+  report TEXT,                     -- JSON: the held-out evaluation
+  note TEXT,
+  decided_by TEXT,                 -- owner|auto|loop
+  started REAL NOT NULL, ended REAL);
+CREATE INDEX IF NOT EXISTS learn_runs_kind ON learn_runs(kind, id);
+"#;
+
 pub const STEPS: &[Step] = &[
     Step {
         version: 1,
@@ -164,6 +195,11 @@ pub const STEPS: &[Step] = &[
         sql: V4,
         tolerate: false,
     },
+    Step {
+        version: 5,
+        sql: V5,
+        tolerate: false,
+    },
 ];
 
 /// Columns added later: none yet.
@@ -175,7 +211,7 @@ pub const SCHEMA: Schema = Schema {
     columns: COLUMNS,
 };
 
-pub const TABLES: [&str; 12] = [
+pub const TABLES: [&str; 14] = [
     "tune_pairs",
     "tune_labels",
     "tune_adapters",
@@ -188,6 +224,8 @@ pub const TABLES: [&str; 12] = [
     "prefer_picks",
     "topic_runs",
     "topic_run_topics",
+    "learn_loops",
+    "learn_runs",
 ];
 
 /// The extension as salvage knows it (`fusion_catalogue::extend::register`).

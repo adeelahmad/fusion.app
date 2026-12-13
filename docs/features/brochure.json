@@ -1,0 +1,1064 @@
+[
+ {
+  "id": "audio",
+  "col": "#1a73e8",
+  "icon": "🎙️",
+  "name": "Audio and voice",
+  "tag": "Every recording transcribed, cleaned up and tied to the people speaking.",
+  "rows": [
+   [
+    "📝",
+    "Automatic transcription",
+    "New recordings are transcribed in big batches with live progress. Long files resume where they stopped.",
+    "v"
+   ],
+   [
+    "🌐",
+    "Language aware",
+    "Detects each file's language, with an Urdu-only mode that leaves other languages for later.",
+    "v"
+   ],
+   [
+    "🔧",
+    "Sound repair",
+    "Removes clipping, clicks, hum, noise and echo before transcribing, set per folder.",
+    "v"
+   ],
+   [
+    "✨",
+    "Studio-quality restore",
+    "Turns a whole noisy recording into a clean 48 kHz FLAC.",
+    "v"
+   ],
+   [
+    "🗣️",
+    "Who said what",
+    "Voiceprints, speaker turns, known voices and voice rules put a name on every line.",
+    "v"
+   ],
+   [
+    "🏷️",
+    "Line tags",
+    "Each line is tagged for emotion, events and language as it is transcribed.",
+    "v"
+   ],
+   [
+    "🎵",
+    "Music or talk",
+    "Tells music from speech and skips parts it has already heard.",
+    "v"
+   ],
+   [
+    "🩹",
+    "Garbled-line repair",
+    "Fixes lines the transcriber got wrong.",
+    "v"
+   ],
+   [
+    "🌍",
+    "Translation and mentions",
+    "Translates lines and picks out sentiment and who or what is mentioned.",
+    "v"
+   ],
+   [
+    "🔊",
+    "Sound search",
+    "Find moments that sound like applause, music, laughter or a dog barking, across every recording and video.",
+    "u"
+   ],
+   [
+    "〰️",
+    "Waveform player",
+    "See the waveform with people's faces at the moments they speak, under videos too.",
+    "u"
+   ],
+   [
+    "👥",
+    "One person, one row",
+    "Speakers with the same name become one person, and you can merge or unmerge people.",
+    "v"
+   ],
+   [
+    "🔔",
+    "Accurate notifications",
+    "Each finished run tells you how many files were transcribed, and quiet runs stay quiet.",
+    "v"
+   ],
+   [
+    "📊",
+    "Loudness, channels and alignment",
+    "Two-channel calls, loudness, audio tags and word alignment, plus a mini waveform.",
+    "s"
+   ]
+  ]
+ },
+ {
+  "id": "video",
+  "col": "#d93025",
+  "icon": "🎬",
+  "name": "Video and screen",
+  "tag": "Meetings, screen recordings and home videos, searchable frame by frame.",
+  "rows": [
+   [
+    "🖥️",
+    "Screen and meeting capture",
+    "Records your screen or meetings only when you turn it on. Pause anytime and exclude apps or windows.",
+    "u"
+   ],
+   [
+    "🔎",
+    "Every video understood",
+    "Each video's key moments are read for text, objects, scenes, captions and faces by themselves.",
+    "u"
+   ],
+   [
+    "🔤",
+    "Text on screen",
+    "Reads the text in every frame, so you can search what was on screen and when.",
+    "v"
+   ],
+   [
+    "🎞️",
+    "Scene search",
+    "Find shots by describing them, by dropping in a still, or by picking a frame, with timecodes and clips.",
+    "u"
+   ],
+   [
+    "🖼️",
+    "Moments by picture search",
+    "Picture search also finds the matching moments inside videos.",
+    "u"
+   ],
+   [
+    "🙂",
+    "Faces in videos",
+    "People in your videos are found and recognised once face recognition is on.",
+    "u"
+   ],
+   [
+    "👯",
+    "Lookalikes and duplicates",
+    "Finds exact copies and, separately, similar videos with a score. Nothing is deleted without you.",
+    "v"
+   ],
+   [
+    "📂",
+    "Your existing videos too",
+    "Videos already in your folders get the same treatment as new ones.",
+    "v"
+   ],
+   [
+    "🖱️",
+    "Steps on screen",
+    "Works out the clicks, typing and scrolling in a screen recording, and you check each step.",
+    "x"
+   ],
+   [
+    "▶️",
+    "Watch with captions",
+    "Play any video on its page with a poster frame and captions.",
+    "v"
+   ],
+   [
+    "✂️",
+    "Video toolkit",
+    "Frames every few seconds, shot cuts, motion and still stretches, clips, summary reels, tracked objects, and frames to a video or PDF.",
+    "u"
+   ],
+   [
+    "🎥",
+    "Video training sets",
+    "Scores shots for looks, watermarks and motion, drops the poor ones, captions the rest and exports them for training.",
+    "u"
+   ],
+   [
+    "⌨️",
+    "Input recorder",
+    "Real clicks and keystrokes recorded between frames, only when you choose to.",
+    "s"
+   ],
+   [
+    "💬",
+    "Subtitles and redaction",
+    "Burned-in subtitles, transcoding, and blurring faces or personal details along a video.",
+    "s"
+   ],
+   [
+    "⬆️",
+    "Whole-video upscaling",
+    "Upscale entire videos with a before and after view, and split long meetings.",
+    "s"
+   ]
+  ]
+ },
+ {
+  "id": "pictures",
+  "col": "#f9ab00",
+  "icon": "🖼️",
+  "name": "Pictures",
+  "tag": "Your photo library, understood on your own computer.",
+  "rows": [
+   [
+    "⚡",
+    "Automatic picture analysis",
+    "Every new picture gets its date, place, colours, codes, objects, caption and text by itself, and older ones can catch up.",
+    "u"
+   ],
+   [
+    "📍",
+    "Facts without AI",
+    "Colours, QR and barcodes, camera details and offline place names, no model needed.",
+    "u"
+   ],
+   [
+    "📱",
+    "iPhone photos",
+    "HEIC and HEIF pictures open natively on the Mac.",
+    "u"
+   ],
+   [
+    "🔍",
+    "Find pictures by what they show",
+    "Type 'whiteboard' or 'beach at sunset' and see matching photos.",
+    "u"
+   ],
+   [
+    "📦",
+    "Objects and captions",
+    "Spots objects, finds things you describe, reads handwriting and writes captions.",
+    "u"
+   ],
+   [
+    "🎯",
+    "Show where",
+    "Draws a box around the words or thing you searched for in a picture.",
+    "u"
+   ],
+   [
+    "🧾",
+    "Photo text by meaning",
+    "Text read off photos is searchable by what it means, not just exact words.",
+    "u"
+   ],
+   [
+    "🏷️",
+    "Your existing tags",
+    "Reads XMP, IPTC and Google Takeout details, and links tagged names to people.",
+    "u"
+   ],
+   [
+    "🛡️",
+    "Sensitive picture flags",
+    "Flags nudity, violence or weapons, and can keep them out of datasets.",
+    "u"
+   ],
+   [
+    "🪄",
+    "Restore and upscale",
+    "Restores faces in old photos and upscales pictures and video frames 2x or 4x.",
+    "v"
+   ],
+   [
+    "📁",
+    "Any file in your folders",
+    "Other kinds of file in watched folders become browsable items too.",
+    "s"
+   ],
+   [
+    "🔠",
+    "More text engines",
+    "Apple's own text reader on the Mac, and Urdu text in pictures.",
+    "s"
+   ]
+  ]
+ },
+ {
+  "id": "docs",
+  "col": "#188038",
+  "icon": "📄",
+  "name": "Documents, email and web",
+  "tag": "Everything you read and write, searchable in one place.",
+  "rows": [
+   [
+    "📚",
+    "Every document format",
+    "PDF, Word, PowerPoint, Excel, OpenDocument, Markdown, HTML, EPUB and text, with scans read by OCR.",
+    "u"
+   ],
+   [
+    "🖨️",
+    "Searchable PDFs",
+    "Turn scans into archival PDF/A files with selectable text.",
+    "u"
+   ],
+   [
+    "💡",
+    "Search by meaning",
+    "Find documents, emails and on-screen text by what they mean, and older files catch up in the background.",
+    "u"
+   ],
+   [
+    "📧",
+    "Your mailboxes",
+    "Watch email accounts over IMAP. New mail arrives like any file, with its people and text found.",
+    "u"
+   ],
+   [
+    "🗂️",
+    "Per-folder rules",
+    "Choose which kinds of file each folder or mailbox takes and what happens to them.",
+    "v"
+   ],
+   [
+    "✉️",
+    "More email",
+    "Mailbox archives, conversation threads, Gmail sign-in and several folders per account.",
+    "s"
+   ],
+   [
+    "🧩",
+    "More formats",
+    "Records in documents, archives, Outlook messages, XPS and Visio.",
+    "s"
+   ],
+   [
+    "🌐",
+    "Web and feeds",
+    "Web pages, RSS feeds, media from links, and chat-app exports.",
+    "s"
+   ]
+  ]
+ },
+ {
+  "id": "people",
+  "col": "#e8710a",
+  "icon": "🧑‍🤝‍🧑",
+  "name": "People and faces",
+  "tag": "People are the centre: their voices, faces and names in one place.",
+  "rows": [
+   [
+    "🙂",
+    "Faces found on your computer",
+    "Faces are found locally and never leave your machine.",
+    "u"
+   ],
+   [
+    "🔐",
+    "Face recognition you control",
+    "Off until you turn it on. Name someone once and new photos and videos are matched to them.",
+    "v"
+   ],
+   [
+    "🗃️",
+    "Faces page",
+    "Name groups of lookalike faces, merge, remove a wrong one or forget a face.",
+    "u"
+   ],
+   [
+    "🎚️",
+    "Right matches",
+    "Fix wrong matches with Select all, Select none and a similarity slider, or add faces by hand.",
+    "v"
+   ],
+   [
+    "🏷️",
+    "Tag people in a picture",
+    "Type a name under a face and it shows on that person's page.",
+    "u"
+   ],
+   [
+    "💭",
+    "Suggestions with clips",
+    "A person's page suggests faces that look like them and voices that sound like them, with clips to check.",
+    "u"
+   ],
+   [
+    "🧬",
+    "Merge and unmerge",
+    "Combine two people into one with all their faces, voices, email and links, and split them back anytime.",
+    "v"
+   ],
+   [
+    "🤖",
+    "Suggestions for agents",
+    "AI apps will be able to read and act on person suggestions.",
+    "s"
+   ]
+  ]
+ },
+ {
+  "id": "search",
+  "col": "#9334e6",
+  "icon": "🔍",
+  "name": "Search and knowledge",
+  "tag": "Find anything, then see how it all connects.",
+  "rows": [
+   [
+    "⌨️",
+    "Search everything",
+    "Words, meaning and file names, with spelling variants, filters, sorting and paging.",
+    "v"
+   ],
+   [
+    "🕸️",
+    "Knowledge graph",
+    "An interactive map of people, places and things, with groups, claims and snapshots.",
+    "v"
+   ],
+   [
+    "📓",
+    "Notes and fields",
+    "Rich notes pages, custom fields on everything, links, highlights, comments and collections.",
+    "v"
+   ],
+   [
+    "🗄️",
+    "A page for every file",
+    "Every file has its own page with its details, your notes and everything Fusion found.",
+    "v"
+   ],
+   [
+    "🎬",
+    "Recording tabs",
+    "Each recording shows who is seen in it and every dataset made from it.",
+    "v"
+   ],
+   [
+    "🏷️",
+    "Tags and details",
+    "Tag anything, edit details, and start workflows when a tag is added.",
+    "v"
+   ],
+   [
+    "🔗",
+    "Search by tags, graph and content",
+    "Search the graph, tags, voices and faces, and use them in workflows.",
+    "v"
+   ],
+   [
+    "🗂️",
+    "Namespaces",
+    "Keep Work and Home completely apart, switch in a click, and search one or all.",
+    "u"
+   ],
+   [
+    "📖",
+    "Topic and person pages",
+    "Each topic or person on one page: facts, people and places, notes, and the sources with every mention highlighted.",
+    "u"
+   ],
+   [
+    "🧽",
+    "Clean names",
+    "Junk words mistaken for people or places are cleared out, and duplicates grouped, by word lists, DBpedia and AI.",
+    "u"
+   ],
+   [
+    "🛰️",
+    "Private name lookups",
+    "Look names up in DBpedia through one of your own machines, so nothing goes to public servers.",
+    "x"
+   ],
+   [
+    "🏡",
+    "Homes",
+    "Organise just enough: projects, areas and resources, with a Needs a home list and a regular review.",
+    "u"
+   ],
+   [
+    "🔷",
+    "Kinds of things",
+    "Say what each thing is (a person, place, event or your own kind) and link things with typed links.",
+    "u"
+   ],
+   [
+    "🤖",
+    "AI guesses where things go",
+    "Ask AI where things belong and what they are. Its guesses wait for you, and nothing changes until you say so.",
+    "u"
+   ],
+   [
+    "📅",
+    "Your day",
+    "One page per day: what was recorded, the files from it, who was heard and what you filed.",
+    "u"
+   ],
+   [
+    "🧠",
+    "Smarter search",
+    "A 'by meaning' box on the Search page and fast search for very large archives.",
+    "s"
+   ],
+   [
+    "🌳",
+    "Richer graph",
+    "Topics, keyphrases, places and categories for every kind of file.",
+    "s"
+   ],
+   [
+    "✏️",
+    "Properties and bulk tags",
+    "Edit details as properties, type synonyms and tag in bulk.",
+    "s"
+   ]
+  ]
+ },
+ {
+  "id": "ask",
+  "col": "#12b5cb",
+  "icon": "💬",
+  "name": "Chat and AI apps",
+  "tag": "Ask your own archive anything, and connect your favourite AI apps.",
+  "rows": [
+   [
+    "💬",
+    "Ask with citations",
+    "Answers come out whole, cite your recordings, documents and email, and continue where they stopped.",
+    "v"
+   ],
+   [
+    "📎",
+    "Attachments and chat folders",
+    "Attach files or give a chat its own folder, and the AI reads only inside it.",
+    "v"
+   ],
+   [
+    "🖥️",
+    "A safe shell per chat",
+    "Each conversation gets its own sandboxed computer, and fixes you make become training labels.",
+    "u"
+   ],
+   [
+    "🔌",
+    "Connect ChatGPT and other apps",
+    "Secure sign-in lets ChatGPT and other AI apps use Fusion, and you approve each one.",
+    "u"
+   ],
+   [
+    "🧰",
+    "Tools for AI apps",
+    "AI apps can search pictures, meaning, faces, scenes, sounds and duplicates, and read any file's details.",
+    "v"
+   ],
+   [
+    "📲",
+    "Telegram bot",
+    "Ask questions, get notifications and approve requests from Telegram.",
+    "v"
+   ],
+   [
+    "↩️",
+    "Undo in chat",
+    "A list of changes made in a conversation, each with one-click undo.",
+    "s"
+   ]
+  ]
+ },
+ {
+  "id": "flows",
+  "col": "#1e8e3e",
+  "icon": "🔀",
+  "name": "Workflows",
+  "tag": "Automate anything on a visual canvas, no code needed.",
+  "rows": [
+   [
+    "🎨",
+    "Visual canvas",
+    "Drag steps, connect them (wrong connections are refused), dry run and keep every version.",
+    "v"
+   ],
+   [
+    "🧱",
+    "Ready-made steps",
+    "Small steps for audio, pictures, video, sound, text and export that you combine freely.",
+    "v"
+   ],
+   [
+    "🔁",
+    "If, switch and loops",
+    "Branches, for-each and repeat-until loops, and workflows inside workflows.",
+    "v"
+   ],
+   [
+    "🤖",
+    "AI steps",
+    "Prompt a model with earlier steps' results, map and reduce, and have a model judge answers.",
+    "v"
+   ],
+   [
+    "🤖",
+    "AI agents",
+    "Give an AI agent an objective and the tools you pick, with a sandboxed shell and limits on turns, time and tokens.",
+    "u"
+   ],
+   [
+    "🧍",
+    "Pose, gaze and cut-outs",
+    "Body pose, where people look, and object cut-outs as steps.",
+    "u"
+   ],
+   [
+    "⏯️",
+    "Run control",
+    "Pause, resume, cancel, retry a failed item or replay from any step, and see a file's path through a run.",
+    "v"
+   ],
+   [
+    "🪝",
+    "Webhooks and triggers",
+    "Start or resume runs from webhooks, events, tags or new files.",
+    "v"
+   ],
+   [
+    "🚦",
+    "Flow control",
+    "Limits, throttles, debounce, priorities, waits and scheduled sleeps.",
+    "u"
+   ],
+   [
+    "📈",
+    "Traces and dashboard",
+    "Step logs, a run timeline, events and bulk re-runs.",
+    "u"
+   ],
+   [
+    "🧪",
+    "A/B tests",
+    "Try a variant beside the real run, score both and compare.",
+    "u"
+   ],
+   [
+    "✅",
+    "Human approval",
+    "A workflow can stop and ask you. Approve or reject in the app or on Telegram.",
+    "v"
+   ],
+   [
+    "💰",
+    "AI spend and budgets",
+    "Every AI call priced, with budgets per month, workflow, run and file.",
+    "v"
+   ],
+   [
+    "🛠️",
+    "Run any program",
+    "Use a command-line tool as a step, safely inside a sandbox.",
+    "v"
+   ],
+   [
+    "✨",
+    "More workflow tools",
+    "Hook time limits, group approvals, a condition builder and tool picker on the canvas.",
+    "s"
+   ]
+  ]
+ },
+ {
+  "id": "data",
+  "col": "#d01884",
+  "icon": "🗃️",
+  "name": "Datasets",
+  "tag": "Turn your own knowledge into clean, private training data.",
+  "rows": [
+   [
+    "🎙️",
+    "Q&A from your own voice",
+    "Question and answer pairs from your recordings, with personal details masked.",
+    "v"
+   ],
+   [
+    "👀",
+    "Review, freeze and export",
+    "Keep, drop or edit each row, freeze a version and export it, with no leaks between train and test.",
+    "v"
+   ],
+   [
+    "🖥️",
+    "Screen-text datasets",
+    "Frames and their on-screen text for vision models.",
+    "v"
+   ],
+   [
+    "🖱️",
+    "Computer-use datasets",
+    "Checked screen steps become training data for computer-use models.",
+    "v"
+   ],
+   [
+    "🗣️",
+    "Speech datasets",
+    "Tick lines in Search, check the words, and they're ready to train on.",
+    "u"
+   ],
+   [
+    "📄",
+    "Make data from documents",
+    "Chunks, label trees, questions in your style, answers with reasoning and multi-turn conversations.",
+    "u"
+   ],
+   [
+    "✂️",
+    "Fix the cuts",
+    "See how a document is split and move the cuts by hand.",
+    "u"
+   ],
+   [
+    "🖼️",
+    "Picture Q&A",
+    "Questions and answers about your pictures or a PDF's pages.",
+    "u"
+   ],
+   [
+    "🌱",
+    "Distil a topic",
+    "Build a dataset on any topic with no documents at all.",
+    "u"
+   ],
+   [
+    "❓",
+    "Quiz questions",
+    "True or false, multiple choice, short answer and open questions from your documents.",
+    "u"
+   ],
+   [
+    "☁️",
+    "Topics word cloud",
+    "Pick topics from a cloud of everything you've talked about and generate grounded datasets.",
+    "v"
+   ],
+   [
+    "🧹",
+    "Clean with OpenRefine and Label Studio",
+    "Open any dataset in OpenRefine or Label Studio and bring the changes back as a new version.",
+    "u"
+   ],
+   [
+    "🎭",
+    "Genre and audience",
+    "Write questions for different readers, like 'how-to for beginners'.",
+    "u"
+   ],
+   [
+    "📝",
+    "Your own prompts",
+    "Edit every prompt Fusion uses to make data, or reset to the built-in one.",
+    "u"
+   ],
+   [
+    "🧱",
+    "A simpler Datasets page",
+    "Browse examples as cards, keep or fix them, have a model make more, and finish in one place.",
+    "v"
+   ],
+   [
+    "📦",
+    "More export formats",
+    "Parquet and Hugging Face datasets with a card, plus picture rows.",
+    "s"
+   ],
+   [
+    "🧬",
+    "Synthetic data",
+    "Generated rows that grow your curated data, each one reviewed by you.",
+    "s"
+   ]
+  ]
+ },
+ {
+  "id": "train",
+  "col": "#7b1fa2",
+  "icon": "🎓",
+  "name": "Training and evaluation",
+  "tag": "Train small models that are truly yours, and prove they got better.",
+  "rows": [
+   [
+    "🔎",
+    "Better search for you",
+    "Tune the search model on your answers, see before and after, and switch with one click.",
+    "v"
+   ],
+   [
+    "🗣️",
+    "Your own speech model",
+    "Train the transcriber on your corrected lines, see the error rate drop, and switch back anytime.",
+    "x"
+   ],
+   [
+    "🥊",
+    "Better answer?",
+    "Models answer from your archive and you pick the best blind. Every pick becomes training data.",
+    "x"
+   ],
+   [
+    "🏆",
+    "Leaderboard",
+    "See which model wins your blind picks, ranked by Elo.",
+    "x"
+   ],
+   [
+    "🎮",
+    "Playground",
+    "Ask up to three models side by side, with time and tokens.",
+    "u"
+   ],
+   [
+    "👯",
+    "Same or not?",
+    "Judge pairs of faces, voices or pictures and train Fusion to match like you do.",
+    "u"
+   ],
+   [
+    "📏",
+    "Evals",
+    "Hold out test sets and compare the base and tuned model row by row.",
+    "x"
+   ],
+   [
+    "🏅",
+    "Benchmarks",
+    "Trusted test sets, a judge calibrated to you, and a review-and-improve loop.",
+    "x"
+   ],
+   [
+    "☁️",
+    "Rented GPUs",
+    "Train on RunPod, AWS, Lambda or Azure, priced up front and held to your budget.",
+    "x"
+   ],
+   [
+    "🔗",
+    "Chat model fine-tuning",
+    "Fine-tune OpenAI-compatible chat models, including Azure OpenAI.",
+    "x"
+   ],
+   [
+    "🖥️",
+    "Your own GPU machine",
+    "Add a Linux GPU box from your Mac and Fusion sets itself up there.",
+    "x"
+   ],
+   [
+    "🤗",
+    "Publish to Hugging Face",
+    "Publish your trained adapters to a private Hugging Face repository.",
+    "x"
+   ],
+   [
+    "👁️",
+    "Vision and computer-use models",
+    "Train models on your screen and meeting datasets.",
+    "s"
+   ],
+   [
+    "🦙",
+    "Local LLM fine-tuning",
+    "Fine-tune a local language model on your own Q&A.",
+    "s"
+   ],
+   [
+    "📡",
+    "Live training progress",
+    "Watch remote training as it happens and see eval scores beside your workflows.",
+    "s"
+   ]
+  ]
+ },
+ {
+  "id": "create",
+  "col": "#e52592",
+  "icon": "🎨",
+  "name": "Create",
+  "tag": "Make new things from what you know.",
+  "rows": [
+   [
+    "🖌️",
+    "Make text, speech, images and clips",
+    "Generation steps and a Make page, including image workflows.",
+    "s"
+   ],
+   [
+    "📻",
+    "Bulletins and podcasts",
+    "Scripts, episodes and a feed made from your sources, with translation.",
+    "s"
+   ],
+   [
+    "🎤",
+    "Voice studio",
+    "Your own voice studio, with a familiar way of working.",
+    "s"
+   ]
+  ]
+ },
+ {
+  "id": "platform",
+  "col": "#5f6368",
+  "icon": "🔒",
+  "name": "Privacy, storage and devices",
+  "tag": "Private by default, one app, running on your own hardware.",
+  "rows": [
+   [
+    "📦",
+    "One app, nothing to install",
+    "A single download for Mac and Linux. Everything it needs comes on first use, checked against its checksum.",
+    "v"
+   ],
+   [
+    "🏠",
+    "Local first",
+    "Your data and models stay on your computer, with cloud AI only if you choose it.",
+    "v"
+   ],
+   [
+    "🔑",
+    "Secrets in your keychain",
+    "Passwords and keys live in your system's secure store.",
+    "u"
+   ],
+   [
+    "💾",
+    "Crash-safe",
+    "Nothing is lost or written twice after a crash.",
+    "v"
+   ],
+   [
+    "📂",
+    "Watched folders",
+    "Point Fusion at folders, local or remote, and new files are picked up by themselves.",
+    "v"
+   ],
+   [
+    "🧠",
+    "Memory limit",
+    "One memory budget for everything Fusion runs.",
+    "v"
+   ],
+   [
+    "🗄️",
+    "Storage limit",
+    "Set a limit. Rarely used files move to your storage and come back when opened.",
+    "v"
+   ],
+   [
+    "📌",
+    "Pins and streaming",
+    "Pin files to keep them local, stream the rest, and see your biggest items.",
+    "v"
+   ],
+   [
+    "🔐",
+    "Encrypted backups",
+    "Encrypted backups and restore to your own storage.",
+    "v"
+   ],
+   [
+    "☁️",
+    "Your own storage",
+    "Connect cloud or network storage, kept encrypted.",
+    "v"
+   ],
+   [
+    "🛡️",
+    "Sandboxed tools",
+    "Tools run in small isolated virtual machines, on by default on the Mac.",
+    "u"
+   ],
+   [
+    "🧹",
+    "Sandboxes page",
+    "See every sandbox, its disk use and logs, and clean up idle ones.",
+    "u"
+   ],
+   [
+    "📱",
+    "Private network",
+    "Add phones and laptops by QR and reach Fusion securely from anywhere, no public IP.",
+    "u"
+   ],
+   [
+    "🧩",
+    "Plugins",
+    "Add capabilities safely with sandboxed plugins, installed with your approval.",
+    "v"
+   ],
+   [
+    "🐍",
+    "Python steps",
+    "Run Python safely inside the sandbox.",
+    "v"
+   ],
+   [
+    "🖥️",
+    "Desktop app",
+    "A native app with the Fusion mark in the menu bar, and Settings on Cmd+,.",
+    "v"
+   ],
+   [
+    "🪟",
+    "Windows app",
+    "Fusion for Windows. It builds today, and the download comes once its checks pass.",
+    "s"
+   ],
+   [
+    "⚙️",
+    "Native settings",
+    "Settings are stored the way your system expects them to be.",
+    "v"
+   ],
+   [
+    "🧭",
+    "Clean navigation",
+    "Pages grouped in menus, and pages fixed so nothing shows errors for no reason.",
+    "v"
+   ],
+   [
+    "⚡",
+    "Quick restarts",
+    "Fusion closes within seconds when you quit or restart.",
+    "v"
+   ],
+   [
+    "🔄",
+    "Regular updates",
+    "Versioned releases with release notes and regular security updates.",
+    "v"
+   ],
+   [
+    "🤝",
+    "Remote workers",
+    "Other Fusion machines can join and share the work.",
+    "s"
+   ],
+   [
+    "⏳",
+    "Work in the background",
+    "Long jobs run in the background with progress and Stop, and tell you when they finish.",
+    "v"
+   ],
+   [
+    "📈",
+    "Auto-scaling",
+    "Uses your own machines first, then cloud machines within your budget.",
+    "s"
+   ],
+   [
+    "🎁",
+    "Lighter download",
+    "Fewer first-use downloads.",
+    "s"
+   ],
+   [
+    "📤",
+    "Share bundles",
+    "Email yourself results, or publish a bundle filtered by privacy.",
+    "s"
+   ],
+   [
+    "💼",
+    "Your data, your terms",
+    "Package and license de-identified data, with your consent and control.",
+    "s"
+   ]
+  ]
+ }
+]

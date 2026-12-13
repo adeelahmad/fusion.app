@@ -837,6 +837,20 @@ pub fn fit(
     name: Option<&str>,
     opts: &Options,
 ) -> Result<Value> {
+    fit_against(st, home, kind, name, opts, None)
+}
+
+/// [`fit`], and the adapter in use now (`current`, when it is for the same base model) judged on the same held-out
+/// answers, as `current: {name, side}` (the learning loop, ADR-102: a new adapter is compared with what is in use,
+/// not only with the model as it was).
+pub fn fit_against(
+    st: &Store,
+    home: &Path,
+    kind: Kind,
+    name: Option<&str>,
+    opts: &Options,
+    current: Option<(&str, &fusion_reads::rag::Adapter)>,
+) -> Result<Value> {
     let name = match name {
         Some(n) => n.to_string(),
         None => next_name(st, home, kind)?,
@@ -907,6 +921,9 @@ pub fn fit(
     .map_err(|e| value_error(e.to_string()))?;
     let trained = train::train(dim, &tr, &va, opts).map_err(value_error)?;
     let report = eval::report(&trained.weight, dim, &te, &distractors);
+    let now_in_use = current
+        .filter(|(_, a)| a.dim == dim && a.weight.len() == dim * dim)
+        .map(|(n, a)| json!({"name": n, "side": eval::side(Some(&a.weight), dim, &te, &distractors)}));
     let answers = json!({
         "train": tr.len() - n_free, "val": va.len(), "test": te.len(), "free": n_free,
         "distractors": distractors.len(), "other_model": all_answers.len() - usable.len(),
@@ -948,6 +965,7 @@ pub fn fit(
         "steps": trained.steps,
         "best_step": trained.best_step,
         "dataset": dataset,
+        "current": now_in_use,
     }))
 }
 

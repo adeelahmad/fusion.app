@@ -29,7 +29,7 @@ const MARK: &str = "@DEMO_MEDIA@";
 
 /// What else a fresh demo home gets, after the pack is in place: each is given the demo's home.
 pub type Seeder = fn(&Path) -> fusion_config::Result<()>;
-pub static SEEDERS: &[Seeder] = &[];
+pub static SEEDERS: &[Seeder] = &[fusion_tune::learn::demo::seed];
 
 pub const ROUTES: [&str; 2] = ["GET /api/demo", "POST /api/demo"];
 

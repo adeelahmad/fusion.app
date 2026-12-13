@@ -173,6 +173,7 @@ and email, in one binary. What it does, area by area (docs/FEATURES.md lists eve
 - Train on a rented GPU: RunPod and AWS SageMaker compute plugins, priced and held to budgets, multipart uploads, a check and a cheap trial with your keys first
 - Lambda Labs and Azure ML GPU training plugins; OpenAI-compatible chat fine-tuning with a custom base URL (Azure OpenAI and others); Fine-tune › Chat model and Evals pages
 - Real-server proofs: a real IMAP server (Dovecot), the MCP SDK's OAuth client, nebula 1.10, the trainer on a CPU and each provider's API shape; four bugs fixed
+- The learning loop: your Same or not? corrections become a frozen dataset version, an adapter is trained and judged on held-out answers against the model in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; Learning page, learning-faces/voices/pictures workflows, learning_status MCP tool, a demo world
 
 ## Outputs and integrations
 

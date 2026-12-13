@@ -1380,6 +1380,14 @@
      "where": "plan (next milestone)",
      "gap": "Every stage exists on its own today; joining them into one loop that runs without hand-offs is the next milestone.",
      "journey": "(Planned) Correct a few transcripts or face matches › Fusion adds them to a dataset › trains a small adapter on your machine or your GPU box › scores it against held-out examples › switches to it only if it's better, and tells you › keep correcting"
+    },
+    {
+     "status": "d",
+     "feature": "The learning loop: your Same or not? corrections become a frozen dataset version, an adapter is trained and judged on held-out answers against the model in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; Learning page, learning-faces/voices/pictures workflows, learning_status MCP tool, a demo world",
+     "where": "PR (unit LL, ADR-103)",
+     "gap": "Faces, voices and pictures only; speech (Whisper LoRA) and meaning (embeddings) still run from their own pages.",
+     "journey": "Data › Learning › Faces › answer pairs in Same or not? › Run now › a new dataset version, its score against the model in use › Use it › faces regrouped › answer more › next turn › Roll back if it got worse",
+     "verified": false
     }
    ]
   },
@@ -2216,6 +2224,27 @@
     {
      "title": "Notifications",
      "steps": "A transcription run finishes › the notification says how many were transcribed › a run with nothing new sends no notification"
+    }
+   ]
+  },
+  {
+   "match": "The learning loop",
+   "journeys": [
+    {
+     "title": "One turn by hand",
+     "steps": "Data › Learning › Faces › Correct in Same or not? › answer pairs › back to Learning › Run now › Fusion freezes a new version of same-faces, trains an adapter, scores it on held-out answers against the one in use › Use it or Keep what is in use"
+    },
+    {
+     "title": "Let it run",
+     "steps": "Learning › Faces › Settings › Run by itself on › every 20 corrections › Switch: ask me first › Fusion runs a turn when 20 new answers are in › the better model waits on the Learning page and in Approvals › Use it"
+    },
+    {
+     "title": "Roll back",
+     "steps": "Learning › Faces › Roll back › the model used before comes back and faces are regrouped with it"
+    },
+    {
+     "title": "Try it on invented faces",
+     "steps": "Load the demo › Learning › Faces › 100 answers already given › Run now › the tuned model scores higher than the base on held-out answers"
     }
    ]
   }

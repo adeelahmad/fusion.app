@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use crate::app_api::AppApi;
 
 /// The tools that ask the app's API, as tools/list gives them (Ask's come beside them).
-pub const API_TOOLS: [&str; 22] = [
+pub const API_TOOLS: [&str; 23] = [
     "list_collections",
     "get_day",
     "list_homes",
@@ -48,6 +48,7 @@ pub const API_TOOLS: [&str; 22] = [
     "search_sounds",
     "video_frames",
     "mesh_status",
+    "learning_status",
 ];
 
 const INSTRUCTIONS: &str = "Fusion is an archive of recorded conversations, transcribed, with speakers named, \
@@ -60,7 +61,8 @@ search_results finds what Fusion's nodes found in every file (labels, faces, tex
 node:image.ocr label:car confidence:>0.8), search_faces finds a person's face, search_pictures finds photos by what \
 they show, search_scenes finds the shots of videos by words or like a picture, similar_pictures finds pictures and video moments like one (or its near-copies), nearby_pictures what was \
 taken near it in time or place, find_duplicates the library's duplicates, search_sounds finds moments by how they \
-sound (applause, rain, a dog barking), and resource_info opens a file. \
+sound (applause, rain, a dog barking), resource_info opens a file, and learning_status says what Fusion \
+learnt from the owner's corrections (its learning loops, each new model judged before it is used). \
 With several namespaces (Work, Home...; list_namespaces), the recordings' tools take namespace: an id or \"all\".";
 
 /// The recordings' tools: Ask's, given by the app.
@@ -427,6 +429,32 @@ pub fn scenes_view(v: &Value) -> Value {
 
 /// The mesh (/api/mesh), cut down to what a model needs: on or off, where devices reach this machine, and each
 /// device (no certificates, keys or QR codes).
+/// The learning loops cut down: each loop's model in use and its held-out score, corrections so far and new, its
+/// settings, what comes next, and its last runs (state, scores, gain, note).
+pub fn learning_view(v: &Value, runs: &[Value]) -> Value {
+    let run_view = |r: &Value| {
+        json!({"id": r["id"], "state": r["state"], "why": r["why"], "corrections": r["corrections"], "new": r["new"],
+               "dataset": r["dataset"], "version": r["version"], "candidate": r["candidate"], "current": r["current"],
+               "base_score": r["base_score"], "current_score": r["current_score"],
+               "candidate_score": r["candidate_score"], "gain": r["gain"], "note": r["note"], "started": r["started"]})
+    };
+    let loops: Vec<Value> = list(&v["loops"])
+        .iter()
+        .map(|l| {
+            let mine: Vec<Value> = runs
+                .iter()
+                .filter(|r| r["kind"] == l["kind"])
+                .map(run_view)
+                .collect();
+            json!({"kind": l["kind"], "in_use": l["in_use"], "in_use_score": l["in_use_score"],
+                   "corrections": l["corrections"], "new": l["new"], "settings": l["settings"], "next": l["next"],
+                   "waiting_run": l["waiting"], "can_roll_back": l["can_roll_back"],
+                   "last": l["last"].as_object().map(|_| run_view(&l["last"])), "runs": mine})
+        })
+        .collect();
+    json!({"loops": loops, "elsewhere": v["elsewhere"]})
+}
+
 pub fn mesh_view(v: &Value) -> Value {
     let devices: Vec<Value> = list(&v["devices"])
         .iter()
@@ -843,6 +871,38 @@ impl Tools {
                 .await
                 .map(|v| dossier_view(&v)),
         )
+    }
+
+    #[tool(
+        description = "Fusion's learning loops (faces, voices, pictures): the owner's corrections (Same or not? \
+                       answers) frozen in dataset versions, small adapters trained on them, each judged against \
+                       the model in use on held-out answers (AUC, 0.5 chance to 1 perfect) and used only when \
+                       better. Gives each loop's model in use and its score, corrections so far and new, what comes \
+                       next, and its recent runs with their scores and what was decided. Running, switching and \
+                       rolling back are for the owner (the Learning page, /api/learning).",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn learning_status(&self) -> Result<CallToolResult, ErrorData> {
+        let overview = match self.api.get(&["api", "learning"], &[]).await {
+            Ok(v) => v,
+            Err(e) => return answer(Err(e)),
+        };
+        let mut runs = Vec::new();
+        for l in list(&overview["loops"]) {
+            let Some(kind) = l["kind"].as_str() else {
+                continue;
+            };
+            if let Ok(v) = self
+                .api
+                .get(&["api", "learning", kind], &[("limit".into(), "10".into())])
+                .await
+            {
+                for r in list(&v["runs"]) {
+                    runs.push(r.clone());
+                }
+            }
+        }
+        answer(Ok(learning_view(&overview, &runs)))
     }
 
     #[tool(

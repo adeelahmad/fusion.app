@@ -296,6 +296,8 @@ pub fn start(api: &Arc<Api>) {
             flows.extend(fusion_mail::flows::flows());
             // documents (P13): each new document read (details, text, OCR of scanned pages, parts); a PDF by hand
             flows.extend(fusion_documents::flows::flows());
+            // the learning loops (ADR-103): learn, check, ask, use; by hand
+            flows.extend(crate::learning::flows());
             for listed in fusion_steps::files::FlowFiles::for_home(&home).list() {
                 match listed.flow {
                     Ok(f) => flows.push(f),
@@ -471,6 +473,16 @@ fn runner(
         if let Err(p) = catalog.register(step) {
             fusion_reads::logs::warning(&format!(
                 "documents: {kind} isn't taken: {}",
+                fusion_plugins::home::problems_text(&p)
+            ));
+        }
+    }
+    // the learning loop (ADR-103): `learn.turn`, `learn.switch`
+    for step in crate::learning::steps() {
+        let kind = step.spec().kind.clone();
+        if let Err(p) = catalog.register(step) {
+            fusion_reads::logs::warning(&format!(
+                "learning: {kind} isn't taken: {}",
                 fusion_plugins::home::problems_text(&p)
             ));
         }

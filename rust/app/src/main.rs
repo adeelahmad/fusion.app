@@ -9,6 +9,7 @@ mod demo;
 mod flowcli;
 mod flows;
 mod guard;
+mod learning;
 mod mcp;
 mod memory;
 mod namespaces;
@@ -846,6 +847,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(plugin::route);
     if alone {
         flows::start(&api);
+        // the learning loops the owner turned on (ADR-103): a turn when enough new corrections are in
+        fusion_tune::learn::keep_learning(api.clone());
         // the watched email accounts (P14): each new message catalogued, for the `email` flow
         fusion_mail::watch::start(api.clone());
     }

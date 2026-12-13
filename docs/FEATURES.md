@@ -5,9 +5,15 @@
 Fusion is a public alpha. This is the whole catalogue: what is built, what is planned, and how honest each
 claim is. Back to the [README](../README.md).
 
+<<<<<<< HEAD
 🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵🔵
 
 🟢 Verified **79** · 🟡 Built, not yet verified **66** · 🔵 Planned **35** · 🟣 Idea **2**
+=======
+🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵🔵
+
+🟢 Verified **79** · 🟡 Built, not yet verified **65** · 🔵 Planned **35** · 🟣 Idea **2**
+>>>>>>> origin/master
 
 - **🟢 Verified**: built, and used for real by a person on a real device (the maintainer's Mac in daily use),
   with real accounts where it needs one.
@@ -254,7 +260,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Fine-tuning and training
 
-7 of 11 built, 1 verified
+8 of 12 built, 1 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -269,6 +275,7 @@ before pull request numbering began. The same list with search and filters is on
 | 🔵&nbsp;Planned | Local LLM fine-tuning (LoRA on your own Q&amp;A datasets, e.g. Unsloth in a VM)<details><summary>User journey</summary>(Planned) Fine-tune a chat model on your Mac or a GPU box (e.g. Unsloth in a VM)</details><br><sub>Remote chat-model fine-tuning through OpenAI-compatible APIs is built (PR 72).</sub> | roadmap |
 | 🔵&nbsp;Planned | Live progress from remote trainers; eval.compare scores on Workflows › Compare<details><summary>User journey</summary>(Planned) Watch a remote training's progress live → its scores on Workflows → Compare</details> | later |
 | 🔵&nbsp;Planned | The whole learning loop running by itself: capture › understand › connect › your corrections › a versioned dataset › a trained adapter › evaluated on held-out data › switched in only when it beats the current model › repeat<details><summary>User journey</summary>(Planned) Correct a few transcripts or face matches → Fusion adds them to a dataset → trains a small adapter on your machine or your GPU box → scores it against held-out examples → switches to it only if it's better, and tells you → keep correcting</details><br><sub>Every stage exists on its own today; joining them into one loop that runs without hand-offs is the next milestone.</sub> | plan (next milestone) |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | The learning loop: your Same or not? corrections become a frozen dataset version, an adapter is trained and judged on held-out answers against the model in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; Learning page, learning-faces/voices/pictures workflows, learning_status MCP tool, a demo world<details><summary>User journeys (4)</summary><b>One turn by hand:</b> Data → Learning → Faces → Correct in Same or not? → answer pairs → back to Learning → Run now → Fusion freezes a new version of same-faces, trains an adapter, scores it on held-out answers against the one in use → Use it or Keep what is in use<br><br><b>Let it run:</b> Learning → Faces → Settings → Run by itself on → every 20 corrections → Switch: ask me first → Fusion runs a turn when 20 new answers are in → the better model waits on the Learning page and in Approvals → Use it<br><br><b>Roll back:</b> Learning → Faces → Roll back → the model used before comes back and faces are regrouped with it<br><br><b>Try it on invented faces:</b> Load the demo → Learning → Faces → 100 answers already given → Run now → the tuned model scores higher than the base on held-out answers</details><br><sub>Faces, voices and pictures only; speech (Whisper LoRA) and meaning (embeddings) still run from their own pages.</sub> | PR (unit LL, ADR-103) |
 
 ## Make
 

@@ -42,6 +42,7 @@ import ScenesIcon from '@react-spectrum/s2/icons/Video';
 import MakeDataIcon from '@react-spectrum/s2/icons/AddContent';
 import PlaygroundIcon from '@react-spectrum/s2/icons/Chat';
 import TopicsIcon from '@react-spectrum/s2/icons/MagicWand';
+import LearningIcon from '@react-spectrum/s2/icons/DataRefresh';
 import {get, post, whenSignedOut, Info} from './api';
 import {match, navigate, useHref, useLocation} from './router';
 import {useSettingsShortcut} from './shortcuts';
@@ -77,6 +78,7 @@ const PeoplePage = lazy(() => import('./pages/PeoplePage'));
 const FacesPage = lazy(() => import('./pages/FacesPage'));
 const SamePage = lazy(() => import('./pages/SamePage'));
 const BenchPage = lazy(() => import('./pages/BenchPage'));
+const LearningPage = lazy(() => import('./pages/LearningPage'));
 const PreferPage = lazy(() => import('./pages/PreferPage'));
 const MakeDataPage = lazy(() => import('./pages/MakeDataPage'));
 const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage'));
@@ -217,6 +219,7 @@ const NAV_GROUPS: {label: string; places: Place[]}[] = [
     {href: '/datasets/topics', label: 'Topics', icon: TopicsIcon},
     {href: '/make-data', label: 'Make data', icon: MakeDataIcon},
     {href: '/prefer', label: 'Better answer?', icon: PreferIcon},
+    {href: '/learning', label: 'Learning', icon: LearningIcon},
     {href: '/benchmarks', label: 'Benchmarks', icon: BenchIcon},
     {href: '/playground', label: 'Playground', icon: PlaygroundIcon}
   ]},
@@ -521,6 +524,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/same') {
     return <SamePage />;
+  }
+  if (pathname === '/learning') {
+    return <LearningPage />;
   }
   if (pathname === '/benchmarks') {
     return <BenchPage />;

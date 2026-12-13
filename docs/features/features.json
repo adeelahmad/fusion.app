@@ -8,21 +8,24 @@
      "feature": "Renamed pytts to Fusion, first step: fusion command (pytts kept as a link), FUSION_ env vars win, Fusion.app, nothing recorded changes",
      "where": "pre-PR (R1, ADR-026)",
      "gap": "",
-     "journey": "Open Fusion.app or type fusion › everything says Fusion › old pytts commands, links and settings still work › your home folder and recordings stay where they were"
+     "journey": "Open Fusion.app or type fusion › everything says Fusion › old pytts commands, links and settings still work › your home folder and recordings stay where they were",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Rename, second step: Fusion everywhere (pytts renamed in code, messages and docs), the Fusion mark in the menu bar, Cmd+, opens Settings; stored names kept so nothing breaks",
      "where": "PR 105 (ADR-094)",
      "gap": "Merged 10 Dec.",
-     "journey": "Run make on the Mac › the app, menu bar icon and messages all say Fusion › press Cmd+, › Settings opens › your home folder, settings and recordings are untouched"
+     "journey": "Run make on the Mac › the app, menu bar icon and messages all say Fusion › press Cmd+, › Settings opens › your home folder, settings and recordings are untouched",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "One binary: no Python anywhere, remote nodes get the fusion binary, ffmpeg downloaded on first use and pinned, every model pinned with its licence",
      "where": "PR 1 (SB, ADR-032)",
      "gap": "",
-     "journey": "Download one file › run it › Fusion fetches ffmpeg and each model on first use, checked by hash › nothing else to install, no Python"
+     "journey": "Download one file › run it › Fusion fetches ffmpeg and each model on first use, checked by hash › nothing else to install, no Python",
+     "verified": true
     },
     {
      "status": "l",
@@ -36,112 +39,128 @@
      "feature": "Resources and catalogue extensions: every file a resource, facts by source of trust, derivatives, resources API",
      "where": "pre-PR (P1, P2, ADR-025)",
      "gap": "",
-     "journey": "You do nothing › every file Fusion takes in becomes a resource › open any one to see its facts: what you said first, then what the file says, then what models found"
+     "journey": "You do nothing › every file Fusion takes in becomes a resource › open any one to see its facts: what you said first, then what the file says, then what models found",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Node roles: nine roles (source, meta, derive, extract, make, dataset, output, control, query), the core keeps each role's output, fusion plugin new",
      "where": "PR 4 (RL, ADR-033)",
      "gap": "",
-     "journey": "Add a node on the canvas › its colour and group show its role › what it finds lands in the right place by itself (facts, files, text, search) › fusion plugin new makes a node of your own"
+     "journey": "Add a node on the canvas › its colour and group show its role › what it finds lands in the right place by itself (facts, files, text, search) › fusion plugin new makes a node of your own",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Exactly-once commits: commit ledger, nothing written twice after a crash, Idempotency-Key on outgoing requests",
      "where": "PR 7 (P7.2, ADR-035)",
      "gap": "",
-     "journey": "Fusion stops mid-run (crash, restart) › start it again › finished items aren't redone and nothing is written twice; outgoing requests carry a key so a service never acts twice"
+     "journey": "Fusion stops mid-run (crash, restart) › start it again › finished items aren't redone and nothing is written twice; outgoing requests carry a key so a service never acts twice",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Resource pages: every file has a page (curated metadata on top, your notes below), one click from search, lists and runs; search over every node's results; analysis view; MCP search_results, resource_info",
      "where": "PR 20 (P16, ADR-044)",
      "gap": "",
-     "journey": "Click any file in search, a list, a run or the graph › its page opens › metadata Fusion curated on top, your notes below › 'What Fusion found' lists every node's results"
+     "journey": "Click any file in search, a list, a run or the graph › its page opens › metadata Fusion curated on top, your notes below › 'What Fusion found' lists every node's results",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Secrets in the OS store (Keychain, Credential Manager, Secret Service): AI, MCP, Telegram, Hugging Face, tunnel, backup, dataset and plugin keys",
      "where": "PR 17, 52, 59 (ADR-042)",
      "gap": "Seen working on the Mac. Since PR 52 the API keeps answering while macOS asks about the Keychain, and Mac builds are signed with a fixed certificate so access lasts. One stable identity for every build landed in PR 96. Plugin keys not yet tried on the Mac.",
-     "journey": "Settings › add an AI key, a token or a password › it goes to the Keychain › nothing secret stays in a file › macOS asks once per signed build"
+     "journey": "Settings › add an AI key, a token or a password › it goes to the Keychain › nothing secret stays in a file › macOS asks once per signed build",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Settings in the native place: plist on macOS, registry on Windows, XDG on Linux",
      "where": "PR 17 (ADR-043)",
      "gap": "",
-     "journey": "Change a setting in the web app › it's saved in the plist (macOS) or registry (Windows) › backups and other apps see it the usual way"
+     "journey": "Change a setting in the web app › it's saved in the plist (macOS) or registry (Windows) › backups and other apps see it the usual way",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "rclone config encrypted, its password in the OS secret store",
      "where": "PR 21",
      "gap": "",
-     "journey": "Add a storage remote with a password › the rclone config is encrypted › its password sits in the Keychain"
+     "journey": "Add a storage remote with a password › the rclone config is encrypted › its password sits in the Keychain",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Memory limit: one budget for Fusion, its models, flows, plugins, VMs and child programs; runs pause when over",
      "where": "PR 31 (ADR-053)",
      "gap": "",
-     "journey": "Settings › Memory › set a limit (say 12 GB) › models, flows, VMs and programs stay under it › runs pause with a message instead of the Mac swapping"
+     "journey": "Settings › Memory › set a limit (say 12 GB) › models, flows, VMs and programs stay under it › runs pause with a message instead of the Mac swapping",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Local storage limit: least-recently-used offload to the default store through rclone, fetched back when read, plain 'storage full' message",
      "where": "PR 14 (ST, ADR-039)",
      "gap": "",
-     "journey": "Storage › Local storage › set a limit in GB › when it fills, least-used copies move to your default store › open one and it comes back › if nothing can move, work stops with a plain 'storage full'"
+     "journey": "Storage › Local storage › set a limit in GB › when it fills, least-used copies move to your default store › open one and it comes back › if nothing can move, work stops with a plain 'storage full'",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Pins, streaming cache, datasets and fine-tuning files counted inside the storage limit; Biggest items list",
      "where": "PR 16 (ST part 2)",
      "gap": "",
-     "journey": "Storage › Biggest items › Pin what must stay local › the streaming cache, datasets and fine-tuning files count inside the limit too"
+     "journey": "Storage › Biggest items › Pin what must stay local › the streaming cache, datasets and fine-tuning files count inside the limit too",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Streaming through rclone's VFS cache: everything streams, cached on first play, LRU eviction, held to a tenth of the limit",
      "where": "PR 19 (ST part 3)",
      "gap": "",
-     "journey": "Open any video, picture or document › it streams through rclone's cache › played once, it's cached › old cache is evicted first"
+     "journey": "Open any video, picture or document › it streams through rclone's cache › played once, it's cached › old cache is evicted first",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Watched folders: half-written restored copies never picked up; a remote folder's first listing no longer holds up the queue; remotes listed 8 folders deep, soundless fragments skipped",
      "where": "PR 24, 61, 62",
      "gap": "",
-     "journey": "Add a folder (local or on a remote) › half-written copies and soundless fragments are skipped › a big remote starts working before its full listing finishes"
+     "journey": "Add a folder (local or on a remote) › half-written copies and soundless fragments are skipped › a big remote starts working before its full listing finishes",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Sandbox (microsandbox VMs) on by default in the Mac build; fusion sandbox check boots it",
      "where": "PR 68",
      "gap": "On the Mac (7 Dec): the VM boots, Run a program and OpenRefine work. Label Studio, the chat shell and the agent's shell not yet tried there.",
-     "journey": "Run make on the Mac › the sandbox is built in › fusion sandbox check boots a tiny Linux VM › tools that need one (Run a program, OpenRefine) just work"
+     "journey": "Run make on the Mac › the sandbox is built in › fusion sandbox check boots a tiny Linux VM › tools that need one (Run a program, OpenRefine) just work",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Sandboxes page: VMs by who started them, images, disk, Clean up, hourly clean-up of idle VMs; fusion sandbox ls, logs, stop, rm, prune, df",
      "where": "PR 82",
      "gap": "Merged 8 Dec. VM rows, logs and stop / restart need the Mac to check (no VMs in the cloud).",
-     "journey": "Open Sandboxes in the menu › see each VM, who started it (chat, flow, tool) and its disk › Stop, Logs, Remove, Clean up › idle VMs are cleaned up hourly"
+     "journey": "Open Sandboxes in the menu › see each VM, who started it (chat, flow, tool) and its disk › Stop, Logs, Remove, Clean up › idle VMs are cleaned up hourly",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Mesh part 1: Fusion is a Nebula certificate authority; phones and laptops enrolled by QR, revoke, Settings › Mesh, CLI, MCP",
      "where": "PR 76 (ADR-080)",
      "gap": "Certificates checked against real nebula; no real phone enrolled yet.",
-     "journey": "Settings › Mesh › Add a device › your phone shares its key or scans the QR shown › it gets a certificate from Fusion › Revoke any time"
+     "journey": "Settings › Mesh › Add a device › your phone shares its key or scans the QR shown › it gets a certificate from Fusion › Revoke any time",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Mesh part 2: the tunnel inside Fusion (Nebula responder, lighthouse, web and API at 10.73.0.1): no NAT trouble, no public IP",
      "where": "PR 80 (ADR-080)",
      "gap": "Tested against real nebula in the cloud; not yet from a phone or a laptop outside home.",
-     "journey": "With your phone enrolled › open Mobile Nebula › connect › open 10.73.0.1 in the browser › Fusion's web app and API from anywhere, no ports opened"
+     "journey": "With your phone enrolled › open Mobile Nebula › connect › open 10.73.0.1 in the browser › Fusion's web app and API from anywhere, no ports opened",
+     "verified": false
     },
     {
      "status": "l",
@@ -162,112 +181,128 @@
      "feature": "Namespaces (Work, Home and more): kept apart in every way, each its own home; a switcher you can reorder; search across them as a facet; MCP lists them and searches one or all",
      "where": "PR 89 (ADR-076)",
      "gap": "Merged 8 Dec; switching restarts the server on the other home. Not yet used on the Mac.",
-     "journey": "Pick Work or Home from the switcher › everything (files, search, people, settings) belongs to that space › search or ask MCP across one or all"
+     "journey": "Pick Work or Home from the switcher › everything (files, search, people, settings) belongs to that space › search or ask MCP across one or all",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Homes, the PARA way: projects, areas and resources, nested; one home per topic, person, dataset or collection; recordings follow their topics; Needs a home with guesses; Review of projects; Undo; /api/homes, MCP list_homes and get_home",
      "where": "PR 118 (ADR-097)",
      "gap": "Merged 13 Dec; end-to-end tested in the cloud, not yet on the Mac. Kinds (PR 119) and AI guesses with the Day page (PR 120) followed.",
-     "journey": "Library › Homes › add a project, area or resource › Needs a home › Put in … or pick a home › open the home › its topics, the recordings about them and the people heard"
+     "journey": "Library › Homes › add a project, area or resource › Needs a home › Put in … or pick a home › open the home › its topics, the recordings about them and the people heard",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Kinds of things (the ontology): Person, Organisation, Place, Project, Event and your own kinds, nested; typed links between things (works on, member of, attended…) checked against their kinds; Needs a kind with DBpedia and name guesses; Undo; /api/kinds, MCP list_kinds and get_kind",
      "where": "PR 119 (ADR-098)",
      "gap": "Merged 13 Dec; end-to-end tested in the cloud, not yet on the Mac. AI guesses and the day page followed in PR 120.",
-     "journey": "Library › Kinds › Add the common kinds › Needs a kind › It's a Place, or pick a kind › open a topic › Kind picker › Links › Ali attended Launch day"
+     "journey": "Library › Kinds › Add the common kinds › Needs a kind › It's a Place, or pick a kind › open a topic › Kind picker › Links › Ali attended Launch day",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed until you press), links offered from the graph (From the graph), and Library › Day: one day's recordings, files, people heard, things filed and notes, with Back and Next; /api/day, MCP get_day",
      "where": "PR 120 (ADR-099)",
      "gap": "Merged 13 Dec; end-to-end tested in the cloud, not yet on the Mac. AI guesses need a model in Settings › AI. Guesses from meaning (embeddings) and goals come later.",
-     "journey": "Library › Day › Back to the last day with something › open a recording or its home · Homes › Needs a home › Ask AI to guess › Put in … · a topic › Links › From the graph › Link"
+     "journey": "Library › Day › Back to the last day with something › open a recording or its home · Homes › Needs a home › Ask AI to guess › Put in … · a topic › Links › From the graph › Link",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Branding kit: Fusion's name, infinity mark, icons and colours in one place for the web app, the desktop shell, the README and link previews",
      "where": "PR 91",
      "gap": "Merged 8 Dec.",
-     "journey": "Open Fusion.app › the icon, colours and type match the Fusion brand everywhere › share a link and its preview shows the mark › the next rename is a change in one place"
+     "journey": "Open Fusion.app › the icon, colours and type match the Fusion brand everywhere › share a link and its preview shows the mark › the next rename is a change in one place",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "A stopping server waits at most 10 s for open connections",
      "where": "PR 85",
      "gap": "Merged 8 Dec.",
-     "journey": "Quit Fusion or restart it from the app › it closes within 10 seconds even with connections open"
+     "journey": "Quit Fusion or restart it from the app › it closes within 10 seconds even with connections open",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Stable Mac signing (the Keychain asks once, not every build) and the web app built with a supported Node",
      "where": "PR 96",
      "gap": "Merged 8 Dec.",
-     "journey": "Run make on the Mac › the app is signed with the same identity every time › the Keychain stops asking after each rebuild"
+     "journey": "Run make on the Mac › the app is signed with the same identity every time › the Keychain stops asking after each rebuild",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Top bar groups pages into menus so nothing overlaps",
      "where": "PR 97",
      "gap": "Merged 8 Dec.",
-     "journey": "Open Fusion in a narrow window › pages sit in menus (Library, Datasets, More…) › nothing overlaps"
+     "journey": "Open Fusion in a narrow window › pages sit in menus (Library, Datasets, More…) › nothing overlaps",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Pages that showed errors for nothing fixed, after a sweep of every page",
      "where": "PR 98",
      "gap": "Merged 8 Dec.",
-     "journey": "Open any page on a fresh or empty Fusion › it shows a plain empty state instead of an error"
+     "journey": "Open any page on a fresh or empty Fusion › it shows a plain empty state instead of an error",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Add a Linux GPU machine from the Mac: Fusion copies the latest release build or builds itself there (CUDA when the GPU has it, CMake 3.18+ brought along, nvcc found, says why a build failed), then updates incrementally",
      "where": "PR 106, 116",
      "gap": "Merged 10-11 Dec. Built in a Linux container; CUDA not checked (no GPU in the cloud). PR 113 (CMake on broken Linux systems) still open.",
-     "journey": "Settings › Nodes › Add a node › type the machine's address › Fusion sends a build or builds there › the node shows its GPU › heavy work runs on it › Update later rebuilds only what changed"
+     "journey": "Settings › Nodes › Add a node › type the machine's address › Fusion sends a build or builds there › the node shows its GPU › heavy work runs on it › Update later rebuilds only what changed",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Releases: Conventional Commits checked, one version for every part, release notes from small files, a release PR that tags a version; 2.18.0 released",
      "where": "PR 107, 115",
      "gap": "2.18.0 released 11 Dec (PR 115). Tags and GitHub releases have to be pushed from the Mac; the cloud can't.",
-     "journey": "Merge work › each adds a short release note › the release PR collects them › merge it › Fusion vX.Y.Z is tagged with notes"
+     "journey": "Merge work › each adds a short release note › the release PR collects them › merge it › Fusion vX.Y.Z is tagged with notes",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Datasets page redesign: a builder and viewer (Examples, Make more, Finish and use), examples shown as words not JSON, simple by default, Advanced for tables, splits and prompts; Make them: a model writes new examples you keep or throw out",
      "where": "PR 109",
      "gap": "Merged 10 Dec. Tool calls can't be made by agents through MCP yet (MCP is read-only).",
-     "journey": "Datasets › pick a dataset › see examples as cards › Keep, Throw out or Fix it › Make more › Make them with a mode and count › Finish and use: freeze, export or fine-tune"
+     "journey": "Datasets › pick a dataset › see examples as cards › Keep, Throw out or Fix it › Make more › Make them with a mode and count › Finish and use: freeze, export or fine-tune",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Topic passages show their real text and source (not the topic's name); Find the passages again for older Sources datasets",
      "where": "PR 111",
      "gap": "Merged 10 Dec. Older Sources datasets need Find the passages again pressed once.",
-     "journey": "Open a Sources dataset › each passage card shows the words said and where › an old one looks empty: Find the passages again"
+     "journey": "Open a Sources dataset › each passage card shows the words said and where › an old one looks empty: Find the passages again",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Long actions run in the background: the dialog closes, a Jobs list in the header shows progress and Stop, a toast says when it ends",
      "where": "PR 117",
      "gap": "Merged 11 Dec.",
-     "journey": "Start Re-process, a copy or an AI run › the dialog closes › Jobs, top right, shows progress and Stop › a toast says when it's done"
+     "journey": "Start Re-process, a copy or an AI run › the dialog closes › Jobs, top right, shows progress and Stop › a toast says when it's done",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Security updates: wasmtime, snow, x25519-dalek and web libraries",
      "where": "PR 63",
      "gap": "",
-     "journey": "You do nothing › the libraries inside Fusion carry their latest security fixes"
+     "journey": "You do nothing › the libraries inside Fusion carry their latest security fixes",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "CI: Windows links the C runtime statically; builds and clippy 1.100 on the owner's self-hosted Mac runner (hosted runners blocked by billing); cargo fmt checked in every Rust workspace",
      "where": "PR 5, 9, 58, 108",
      "gap": "",
-     "journey": "Each PR builds and tests on your own Mac runner › Windows builds link cleanly"
+     "journey": "Each PR builds and tests on your own Mac runner › Windows builds link cleanly",
+     "verified": true
     },
     {
      "status": "l",
@@ -293,161 +328,184 @@
      "feature": "Flow engine in the app: typed ports, memo by content (done work never re-runs), lanes for CPU/GPU/disk/remote, retries with backoff, flows.db",
      "where": "pre-PR (P3, P4, ADR-025)",
      "gap": "",
-     "journey": "You do nothing › each step's result is kept by its inputs › change a setting and only what depends on it runs again › GPU and CPU work wait their turn"
+     "journey": "You do nothing › each step's result is kept by its inputs › change a setting and only what depends on it runs again › GPU and CPU work wait their turn",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Transcription shown as the built-in default flow; your daily transcription runs exactly as before",
      "where": "pre-PR (P4)",
      "gap": "",
-     "journey": "Workflows › Transcription › see your daily pipeline as a flow with the watcher's numbers › Make a copy to change it; the original keeps running as before"
+     "journey": "Workflows › Transcription › see your daily pipeline as a flow with the watcher's numbers › Make a copy to change it; the original keeps running as before",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Canvas: wrong connections refused, versions kept, dry run, run page with pause, resume, cancel, retry, review steps",
      "where": "pre-PR (P5)",
      "gap": "",
-     "journey": "Workflows › New or Edit › drag nodes, connect ports (wrong types refused, the hint says why) › Dry run › Save keeps versions › Run over everything, a collection or picks › pause, resume, retry"
+     "journey": "Workflows › New or Edit › drag nodes, connect ports (wrong types refused, the hint says why) › Dry run › Save keeps versions › Run over everything, a collection or picks › pause, resume, retry",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Model and web steps: prompt (AI prompt node fed by earlier steps' text, data and resource), map, reduce, ask with citations, HTTP request with an allow-list; waits for a model server that isn't up",
      "where": "pre-PR (P7, ADR-025, ADR-029)",
      "gap": "",
-     "journey": "On the canvas add Prompt › wire text or data from earlier steps › pick Settings › AI's model or another endpoint › answers cached; map / reduce for long text; Ask cites passages; HTTP request only to allowed hosts"
+     "journey": "On the canvas add Prompt › wire text or data from earlier steps › pick Settings › AI's model or another endpoint › answers cached; map / reduce for long text; Ask cites passages; HTTP request only to allowed hosts",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Rivet-style run visualizer: one file's path through a run, replay from any step",
      "where": "PR 27 (ADR-050)",
      "gap": "",
-     "journey": "Open a run › pick a file › see its path through every step › click a step › Replay from here"
+     "journey": "Open a run › pick a file › see its path through every step › click a step › Replay from here",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Workflow engine status and limits on the System page: runs at once, retries and waits, most steps per file",
      "where": "PR 41",
      "gap": "",
-     "journey": "System › Workflow engine › see runs, steps and lanes › Settings tab sets runs at once, retries and waits, most steps per file › applies at once"
+     "journey": "System › Workflow engine › see runs, steps and lanes › Settings tab sets runs at once, retries and waits, most steps per file › applies at once",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Atomic audio nodes: decode, measure, restore, denoise, silence, VAD, level, cut, whisper, SenseVoice, voiceprints; flow transcription-steps",
      "where": "PR 43 (ADR-061)",
      "gap": "",
-     "journey": "Workflows › copy 'Transcription, step by step' › each stage (decode, restore, VAD, whisper, SenseVoice, voiceprints) is its own node you can swap or skip"
+     "journey": "Workflows › copy 'Transcription, step by step' › each stage (decode, restore, VAD, whisper, SenseVoice, voiceprints) is its own node you can swap or skip",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Control flow: if / else, switch, by kind, merge, pick, for each, sub-flows (flow.call)",
      "where": "PR 43 (ADR-061)",
      "gap": "",
-     "journey": "On the canvas add If / else or Switch › test a fact or a tag › route each file down its branch › Merge after › call another flow as a sub-flow"
+     "journey": "On the canvas add If / else or Switch › test a fact or a tag › route each file down its branch › Merge after › call another flow as a sub-flow",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Run a program (exec.cli): a command-line tool in the sandbox as a node, succeeded / failed branches",
      "where": "PR 43, 68",
      "gap": "Works on the Mac in the default build since PR 68; its VMs are removed after the command.",
-     "journey": "Add 'Run a program' › type a command with {in} and {out} › it runs in a VM with the file read-only › succeeded or failed branches"
+     "journey": "Add 'Run a program' › type a command with {in} and {out} › it runs in a VM with the file read-only › succeeded or failed branches",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "More small nodes (PR 88): pictures (boxes drawn, resize, regions, corners), sound features (loudness, pitch, tempo), speakers onto transcript lines, text (keywords, links, tidy, tone of documents and email, names via the AI model), export as JSON / XML and boxes as COCO / YOLO; built-in flow text-analysis",
      "where": "PR 88 (ADR-087)",
      "gap": "Pose, gaze, SAM, sound embeddings and zero-shot video classes left out until a local model is pinned. No emotion from faces or voices.",
-     "journey": "On the canvas add Keywords, Tone, Draw boxes, Sound features or Save as a file › wire them after any step › results land on the file's page or in exports"
+     "journey": "On the canvas add Keywords, Tone, Draw boxes, Sound features or Save as a file › wire them after any step › results land on the file's page or in exports",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Body pose (ViTPose), where people look (MobileGaze), Segment Anything cut-outs (SlimSAM); built-in flows bodies-and-gaze and video-bodies-and-gaze, run by hand",
      "where": "PR 93 (ADR-088)",
      "gap": "Merged 8 Dec; real models tested in the cloud, not yet on the Mac. Gaze weights are personal non-commercial. No emotion, age or other traits.",
-     "journey": "Workflows › 'Bodies, gaze and cut-outs (pictures)' or '(videos)' › Run › each person's 17 body points, where each face looks (and at what), and masks of the objects land on the file's page and in search"
+     "journey": "Workflows › 'Bodies, gaze and cut-outs (pictures)' or '(videos)' › Run › each person's 17 body points, where each face looks (and at what), and masks of the objects land on the file's page and in search",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Sound search (CLAP): every new recording and video listened to every ten seconds, tagged (speech, music, applause, dog barking…); Search page 'Moments that sound like…', 'Listen to my recordings' backfill, MCP search_sounds",
      "where": "PR 93 (ADR-088)",
      "gap": "Merged 8 Dec; runs by itself; about 160 MB of models on first use. Not yet on the Mac.",
-     "journey": "Search › type 'dog barking' or 'applause' › 'Moments that sound like…' lists recordings at that time › click to play from there › older recordings: 'Listen to my recordings'"
+     "journey": "Search › type 'dog barking' or 'applause' › 'Moments that sound like…' lists recordings at that time › click to play from there › older recordings: 'Listen to my recordings'",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Loop nodes: For each and Repeat (while / until, most rounds, cancel), each running a body flow",
      "where": "PR 81 (ADR-086)",
      "gap": "Merged 8 Dec; browser-tested in the cloud, not yet on the Mac.",
-     "journey": "Add For each or Repeat › pick the body flow › set until, most rounds › run › cancel any time"
+     "journey": "Add For each or Repeat › pick the body flow › set until, most rounds › run › cancel any time",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Workflows page: workflows, runs, webhooks tabs; per-workflow page; Steps table; item inspector with Retry and Replay from here",
      "where": "PR 44, 62 (ADR-062)",
      "gap": "The Runs tab answered 404 until PR 62.",
-     "journey": "Open Workflows in the menu › tabs for workflows, runs, webhooks › open a workflow: how it starts, steps, runs, versions, Run / Edit / On-Off › open a run: steps table and an item inspector"
+     "journey": "Open Workflows in the menu › tabs for workflows, runs, webhooks › open a workflow: how it starts, steps, runs, versions, Run / Edit / On-Off › open a run: steps table and an item inspector",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Webhooks: start or resume runs (hook.wait), called locally or through the Cloudflare tunnel, per-hook token in the keychain; tag.added triggers",
      "where": "PR 44 (ADR-062)",
      "gap": "",
-     "journey": "Workflows › Webhooks › Add › copy the URL (local or through your tunnel) › a service calls it › a run starts, or a run waiting at 'Wait for a webhook' goes on › or tag a file to start a flow"
+     "journey": "Workflows › Webhooks › Add › copy the URL (local or through your tunnel) › a service calls it › a run starts, or a run waiting at 'Wait for a webhook' goes on › or tag a file to start a flow",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Inngest-style flow control: concurrency, throttle, rate limit, debounce, priority, cancel on an event, retries; event triggers; sleep and wait-for-event steps",
      "where": "PR 75 (ADR-079)",
      "gap": "Cloud tests only; not yet used on the Mac.",
-     "journey": "In a workflow's settings › set concurrency, throttle, rate limit, debounce, priority, cancel on an event › start it from an event › add Sleep or Wait for an event"
+     "journey": "In a workflow's settings › set concurrency, throttle, rate limit, debounce, priority, cancel on an event › start it from an event › add Sleep or Wait for an event",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Traces, step logs, Dashboard, Events and a run timeline; bulk re-runs",
      "where": "PR 75 (ADR-079)",
      "gap": "Cloud tests only; not yet used on the Mac.",
-     "journey": "Workflows › Dashboard › see throughput and failures › open a run's Timeline and step logs › select runs › Re-run in bulk"
+     "journey": "Workflows › Dashboard › see throughput and failures › open a run's Timeline and step logs › select runs › Re-run in bulk",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Shadow runs, A/B variants, scores and the Compare tab",
      "where": "PR 75 (ADR-079)",
      "gap": "Cloud tests only; not yet used on the Mac.",
-     "journey": "Make a variant of a flow or run it as a shadow › a score node grades each result › Workflows › Compare shows which variant wins"
+     "journey": "Make a variant of a flow or run it as a shadow › a score node grades each result › Workflows › Compare shows which variant wins",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Heard events at GET /api/events/heard; the start-up crash from two /api/events routes fixed",
      "where": "PR 78, 84",
      "gap": "The crash fix (PR 78) is in the Mac build; the heard-events route (PR 84) isn't yet.",
-     "journey": "You do nothing › flows hear the app's events · the app starts cleanly again"
+     "journey": "You do nothing › flows hear the app's events · the app starts cleanly again",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Human approval node (flow.approve): Approvals page, notification, Telegram Approve / Reject buttons, timeout, audit kept",
      "where": "PR 45 (ADR-063)",
      "gap": "",
-     "journey": "Add 'Ask a person to approve' › the run stops › you get a notification and a Telegram message with Approve / Reject › answer in either › the run goes down that branch; who, how and when are kept"
+     "journey": "Add 'Ask a person to approve' › the run stops › you get a notification and a Telegram message with Approve / Reject › answer in either › the run goes down that branch; who, how and when are kept",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "AI agent node (agent.run): objective, tools you pick, sandboxed shell, max turns, minutes, tokens, context size, compaction; local model or a frontier endpoint",
      "where": "PR 46 (ADR-064)",
      "gap": "The model loop works; its shell builds by default on the Mac now but hasn't run there (no model set).",
-     "journey": "Add 'AI agent' › write the objective, pick its tools (searches, graph, folder, shell, web) › set turns, minutes, tokens, context, compaction › it returns tags, items and metadata"
+     "journey": "Add 'AI agent' › write the objective, pick its tools (searches, graph, folder, shell, web) › set turns, minutes, tokens, context, compaction › it returns tags, items and metadata",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Model as judge (llm.judge) and the 'Entities, judged, doubtful ones to an agent' flow",
      "where": "PR 46 (ADR-064)",
      "gap": "",
-     "journey": "Add 'Judge with a model' after a finding step › each item gets a 0–1 score › the built-in flow sends only items under 0.7 to the agent"
+     "journey": "Add 'Judge with a model' after a finding step › each item gets a 0–1 score › the built-in flow sends only items under 0.7 to the agent",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "AI spend ledger and budgets: every model call priced, budgets per month, workflow, run and file; AI budget, Estimate AI cost, Within budget?, Maths nodes; remote training priced too",
      "where": "PR 47, 57 (ADR-065)",
      "gap": "",
-     "journey": "Settings › AI spend › set a monthly budget and per run, file and workflow › add 'Within AI budget?' before a paid call › over budget waits or fails › each workflow card shows its spend"
+     "journey": "Settings › AI spend › set a monthly budget and per run, file and workflow › add 'Within AI budget?' before a paid call › over budget waits or fails › each workflow card shows its spend",
+     "verified": true
     },
     {
      "status": "l",
@@ -487,28 +545,32 @@
      "feature": "WebAssembly plugins in the binary (wasmtime), opt-in programs, plugin secrets, fusion plugin check/run/list/link/allow",
      "where": "PR 11 (P6 part 1)",
      "gap": "",
-     "journey": "Drop a plugin folder in › Reload › its nodes appear on the canvas › they run in the sandbox inside Fusion › a program plugin runs only after fusion plugin allow"
+     "journey": "Drop a plugin folder in › Reload › its nodes appear on the canvas › they run in the sandbox inside Fusion › a program plugin runs only after fusion plugin allow",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Plugins call out through the host, hooks as flows, install from an index with approval, Settings › Plugins",
      "where": "PR 12 (P6 part 2, ADR-037)",
      "gap": "",
-     "journey": "Settings › Plugins › pick one from the index › see what it may reach › Install › its hooks and web calls go through Fusion"
+     "journey": "Settings › Plugins › pick one from the index › see what it may reach › Install › its hooks and web calls go through Fusion",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Python node: CPython 3.12 for WASI in the sandbox, pinned, approved by code hash, fuel / memory / time caps",
      "where": "PR 15 (P6b, ADR-040)",
      "gap": "",
-     "journey": "Add the Python node › write code › approve it once (by its hash) › it runs inside Fusion with time and memory caps"
+     "journey": "Add the Python node › write code › approve it once (by its hash) › it runs inside Fusion with time and memory caps",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "microsandbox VMs for tools (Label Studio, OpenRefine, Run a program, chat shell, agent shell)",
      "where": "PR 3, 10, 35, 43, 68",
      "gap": "In the default Mac build since PR 68. Verified there: VM boot, Run a program, OpenRefine. Not yet: Label Studio (about 1.5 GB image, disk is tight), chat shell, agent shell.",
-     "journey": "Start Label Studio, OpenRefine, a chat shell or Run a program › Fusion boots a small VM with only that job's files › no internet unless allowed"
+     "journey": "Start Label Studio, OpenRefine, a chat shell or Run a program › Fusion boots a small VM with only that job's files › no internet unless allowed",
+     "verified": false
     },
     {
      "status": "l",
@@ -534,21 +596,24 @@
      "feature": "Whole answers, continue where it stopped, auto-compaction, attachments, per-chat folders",
      "where": "PR 2",
      "gap": "",
-     "journey": "Ask a long question › the answer comes out whole › Continue › long chats compact by themselves › attach files or give the chat its own folder"
+     "journey": "Ask a long question › the answer comes out whole › Continue › long chats compact by themselves › attach files or give the chat its own folder",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "A shell per conversation in a microVM, Fusion's tools as commands; fix tools for transcripts and the graph, each fix a training label",
      "where": "PR 3 (ADR-031)",
      "gap": "Builds by default on the Mac now; the chat's bash tool not yet tried there.",
-     "journey": "In a chat tick Shell › the AI runs Fusion's tools as commands in a VM › tick Fix › it can fix lines and graph names; each fix shows as 'Changed' and teaches Whisper"
+     "journey": "In a chat tick Shell › the AI runs Fusion's tools as commands in a VM › tick Fix › it can fix lines and graph names; each fix shows as 'Changed' and teaches Whisper",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Ask searches documents, emails and on-screen text by meaning too, citing pages",
      "where": "PR 67 (ADR-075)",
      "gap": "Not tried on the Mac with real files. Text read off photos isn't included.",
-     "journey": "Ask about a contract or an email › the answer cites the file and page, like [x12 p.3]"
+     "journey": "Ask about a contract or an email › the answer cites the file and page, like [x12 p.3]",
+     "verified": false
     },
     {
      "status": "l",
@@ -567,56 +632,64 @@
      "feature": "Transcription with whisper.cpp: big batches, progress saved on long files, skip / backup / overwrite, Urdu-only mode, language probe",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "Add a watched folder › recordings are transcribed in big batches with progress › a long file resumes where it stopped › Urdu-only mode leaves English files for later"
+     "journey": "Add a watched folder › recordings are transcribed in big batches with progress › a long file resumes where it stopped › Urdu-only mode leaves English files for later",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Same-named speakers become one person, plus Merge and Unmerge people",
      "where": "PR 103 (ADR-093)",
      "gap": "Asked 8 Dec evening.",
-     "journey": ""
+     "journey": "",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "No more '0 transcribed' notifications: the count is right, and a run with nothing new stays quiet",
      "where": "PR 99",
      "gap": "Owner saw '0 transcribed' over and over on 8 Dec.",
-     "journey": ""
+     "journey": "",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Sound repair before transcribing: declip, declick, dehum, GTCRN, LavaSR, dereverb, isolate; set per watched folder",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "Watched folder › Before transcribing › pick fixes (hum, clicks, noise) or auto › whisper hears the cleaned sound"
+     "journey": "Watched folder › Before transcribing › pick fixes (hum, clicks, noise) or auto › whisper hears the cleaned sound",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Speakers: CAM++ voiceprints, diarisation, known voices, voice rules; SenseVoice line tags kept as they are",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "You do nothing › each line gets its speaker › name a voice once › it's known everywhere after"
+     "journey": "You do nothing › each line gets its speaker › name a voice once › it's known everywhere after",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Music or talk, reuse parts heard before, garbled-line repair, translation, sentiment and mentions per line",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "You do nothing › music is set aside, repeats are reused, garbled lines repaired › translate or see sentiment per line"
+     "journey": "You do nothing › music is set aside, repeats are reused, garbled lines repaired › translate or see sentiment per line",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Restore the sound of a whole file (audio.restore_file) to a 48 kHz FLAC",
      "where": "PR 39 (ADR-059)",
      "gap": "",
-     "journey": "Workflows › 'Restore the sound' › run it on a recording › a cleaned 48 kHz FLAC sits beside it"
+     "journey": "Workflows › 'Restore the sound' › run it on a recording › a cleaned 48 kHz FLAC sits beside it",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Waveform player with people at their timecodes (their face, else a letter), under the video too; offloaded files play from the store copy",
      "where": "PR 79",
      "gap": "In the Mac build (it's the newest master PR there); not confirmed used.",
-     "journey": "Open a recording or video › a waveform under it shows people at their times (face or letter) › click one to jump › offloaded files play from the store copy"
+     "journey": "Open a recording or video › a waveform under it shows people at their times (face or letter) › click one to jump › offloaded files play from the store copy",
+     "verified": false
     },
     {
      "status": "l",
@@ -635,77 +708,88 @@
      "feature": "Screen and meeting capture (source.screen): off by default, pause, excluded apps and titles, keep days; keyframes linked to who was speaking",
      "where": "PR 22 (SC, ADR-045)",
      "gap": "macOS Screen Recording permission for the fusion binary never checked on the Mac.",
-     "journey": "Settings › Screen capture › On › pick excluded apps › recordings with sound are transcribed › a video's frames show who was speaking when"
+     "journey": "Settings › Screen capture › On › pick excluded apps › recordings with sound are transcribed › a video's frames show who was speaking when",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Every video node runs by itself on keyframes (video-frames v5): OCR, meaning, CLIP, scenes, objects, captions, faces found, face restore, upscale for small videos; 'Look at my videos' backfill",
      "where": "PR 77 (ADR-078)",
      "gap": "Not yet seen on the Mac. Many models download on first use, and the Mac is low on disk.",
-     "journey": "Add videos to a watched folder › keyframes get OCR, meaning, CLIP, scenes, objects, captions and faces by themselves › older ones: 'Look at my videos'"
+     "journey": "Add videos to a watched folder › keyframes get OCR, meaning, CLIP, scenes, objects, captions and faces by themselves › older ones: 'Look at my videos'",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "OCR on keyframes and pictures (image.ocr), searchable at its time, MCP on_screen",
      "where": "PR 30, 65 (SC.2, ADR-046)",
      "gap": "Latin script only, no Urdu. Keyframe and photo text are searchable by meaning (photos since PR 90).",
-     "journey": "Search for words shown on screen › hits open the video at that moment › agents ask MCP on_screen"
+     "journey": "Search for words shown on screen › hits open the video at that moment › agents ask MCP on_screen",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Picture search finds moments in videos (CLIP on keyframes)",
      "where": "PR 69",
      "gap": "Not yet seen on the Mac.",
-     "journey": "Search 'whiteboard' or 'beach' › results include moments inside videos › click to play from there"
+     "journey": "Search 'whiteboard' or 'beach' › results include moments inside videos › click to play from there",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Faces in videos found and recognised by themselves (flow video-faces, while recognition is on); turning recognition on backfills",
      "where": "PR 66 (ADR-073)",
      "gap": "Not yet seen on the Mac.",
-     "journey": "Turn on face recognition › faces in videos are matched to people you named › switching it on goes back over older videos"
+     "journey": "Turn on face recognition › faces in videos are matched to people you named › switching it on goes back over older videos",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Lookalikes, nearby and Find duplicates (Duplicates page, System card, MCP); review only, nothing deleted",
      "where": "PR 77 (ADR-078)",
      "gap": "Used on the Mac 8 Dec: a similar video was wrongly marked a duplicate; fix in progress (next row).",
-     "journey": "Open a picture or keyframe › Like this shows lookalikes and nearby shots › Duplicates page lists copies › you decide; nothing is deleted"
+     "journey": "Open a picture or keyframe › Like this shows lookalikes and nearby shots › Duplicates page lists copies › you decide; nothing is deleted",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Duplicates only when truly the same: similar but different videos listed apart, under Similar, with a score; the Duplicates page loads again",
      "where": "PR 100",
      "gap": "Owner found a similar but different video marked a duplicate on 8 Dec.",
-     "journey": ""
+     "journey": "",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Existing videos in watched folders get the same treatment as screen recordings",
      "where": "PR 34, 77 (SC.4)",
      "gap": "",
-     "journey": "Put an old videos folder in Watched folders › each gets the full keyframe treatment"
+     "journey": "Put an old videos folder in Watched folders › each gets the full keyframe treatment",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Actions on screen inferred by a vision model from keyframe pairs (clicks, typing, keys, scrolling)",
      "where": "PR 36 (SC.5)",
      "gap": "Run by hand (video-actions); needs a vision model set in Settings › AI. Never run on a real recording.",
-     "journey": "Open a screen recording › Workflows › run 'Actions on screen' › each pair of keyframes gets the inferred clicks, typing and scrolling"
+     "journey": "Open a screen recording › Workflows › run 'Actions on screen' › each pair of keyframes gets the inferred clicks, typing and scrolling",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Task label by the person, review and correction of each step ('Steps on screen'), action dataset for computer-use models",
      "where": "PR 37 (SC.6, ADR-055)",
      "gap": "",
-     "journey": "Open the video › 'Steps on screen' › type the task › check or correct each step › run the action dataset flow"
+     "journey": "Open the video › 'Steps on screen' › type the task › check or correct each step › run the action dataset flow",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Video playback on its page, watching copy, poster, WebVTT captions",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "Click a video › it plays on its page with a poster, a light watching copy and captions"
+     "journey": "Click a video › it plays on its page with a poster, a light watching copy and captions",
+     "verified": true
     },
     {
      "status": "l",
@@ -719,21 +803,24 @@
      "feature": "Small video nodes from the owner's scripts: frames every N seconds, shot cuts, drop repeated frames (Keyframes in 3 parts, Keyframes kept), motion events and still stretches, cut a clip, summary reel, frames to a video or a PDF, objects tracked across frames; built-in flow video-analysis",
      "where": "PR 88 (ADR-087)",
      "gap": "Tested in the cloud with ffmpeg-made videos; never run on the Mac. Run by hand only.",
-     "journey": "Workflows › 'Video analysis, step by step' › run it on a video › see shot cuts, a short reel, motion events, a PDF of keyframes and tracked objects"
+     "journey": "Workflows › 'Video analysis, step by step' › run it on a video › see shot cuts, a short reel, motion events, a PDF of keyframes and tracked objects",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Video workflows by frames and by shots; Scene search page (/scenes): find shots by words, by a dropped or pasted still, or like a frame, with % match, timecodes and the clip; video-scenes runs by itself on new videos; MCP search_scenes",
      "where": "PR 94 (ADR-089)",
      "gap": "Merged 8 Dec; real CLIP and Florence-2 check passed 19/19 in the cloud, not yet on the Mac. Vague words can tie two shots on CLIP B/32. Cloud video embeddings (Bedrock, TwelveLabs) only as future plugins.",
-     "journey": "Add videos to a watched folder › each is cut into shots and indexed by itself › Scene search › type what you'd see or drop a still › click a card to play the shot › Like this for more · older videos: Index my videos"
+     "journey": "Add videos to a watched folder › each is cut into shots and indexed by itself › Scene search › type what you'd see or drop a still › click a card to play the shot › Like this for more · older videos: Index my videos",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Video training set (video-dataset): shots scored for looks (LAION aesthetic), watermark and motion, poor ones dropped, clipped, captioned (Florence-2), exported for finetrainers and as a Hugging Face video folder",
      "where": "PR 94 (ADR-089)",
      "gap": "Merged 8 Dec; real run exported a clip and caption in the cloud. Run by hand. Refine later: parquet, per-shot NSFW, optical-flow motion.",
-     "journey": "Workflows › Video training set › Run on chosen videos › exports/<video>/video-dataset holds videos/, videos.txt, prompts.txt and metadata.jsonl"
+     "journey": "Workflows › Video training set › Run on chosen videos › exports/<video>/video-dataset holds videos/, videos.txt, prompts.txt and metadata.jsonl",
+     "verified": false
     },
     {
      "status": "l",
@@ -759,112 +846,128 @@
      "feature": "Every new picture goes through the pictures flow by itself (facts, place, sidecars, colours, codes, CLIP, objects, captions, moderation, OCR); 'Look at my pictures' backfills older ones",
      "where": "PR 65 (ADR-074)",
      "gap": "Tested with the real app and real models in the cloud (pictures_e2e, 35 checks); not yet run on the Mac's photos. Since PR 90 photo text is indexed by meaning too.",
-     "journey": "Add a photos folder › every new picture gets facts, place, colours, codes, objects, captions, moderation and OCR by itself › older ones: Files › 'Look at my pictures'"
+     "journey": "Add a photos folder › every new picture gets facts, place, colours, codes, objects, captions, moderation and OCR by itself › older ones: Files › 'Look at my pictures'",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Pictures with no model: decode, flatten, colours, QR and barcodes, EXIF, offline place names",
      "where": "PR 23, 65 (P10, ADR-047)",
      "gap": "Runs by itself since PR 65; not yet seen on the Mac.",
-     "journey": "You do nothing (inside the pictures flow) › a picture's page shows camera, date, place, colours and any QR or barcode"
+     "journey": "You do nothing (inside the pictures flow) › a picture's page shows camera, date, place, colours and any QR or barcode",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "HEIC / HEIF (iPhone photos) through macOS ImageIO",
      "where": "PR 25",
      "gap": "Used by the pictures flow on every new photo; never tried on the Mac with real photos.",
-     "journey": "Add your iPhone photos folder › HEIC opens like any picture on the Mac"
+     "journey": "Add your iPhone photos folder › HEIC opens like any picture on the Mac",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Faces found on this computer (YuNet)",
      "where": "PR 26, 66 (ADR-048)",
      "gap": "Runs by itself in picture-faces and on video keyframes. Not yet seen on the Mac.",
-     "journey": "Turn on recognition (or it runs in picture-faces) › faces are found in pictures and keyframes"
+     "journey": "Turn on recognition (or it runs in picture-faces) › faces are found in pictures and keyframes",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Face recognition for people you name (SFace), off until turned on, local only",
      "where": "PR 28, 66 (ADR-049)",
      "gap": "Used on the Mac 8 Dec: some matches are wrong (the owner matched to other people's faces); fix in progress (row below).",
-     "journey": "Faces › turn recognition on › name a few faces › new and old pictures and videos are matched to them"
+     "journey": "Faces › turn recognition on › name a few faces › new and old pictures and videos are matched to them",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Faces page: name, not them, merge, forget, the recognition switch, lookalike groups, Find faces in my files",
      "where": "PR 29, 66",
      "gap": "Fills once recognition is on. Not yet seen on the Mac.",
-     "journey": "Open Faces in the top bar › name a group, mark 'not them', merge two people, forget a face › turn recognition on or off"
+     "journey": "Open Faces in the top bar › name a group, mark 'not them', merge two people, forget a face › turn recognition on or off",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Right face matches: fix wrong matches; Select all and Select none; a similarity slider; remove faces from a person or add other faces to them",
      "where": "PR 102 (ADR-091)",
      "gap": "Asked 8 Dec evening after wrong matches on the Mac.",
-     "journey": ""
+     "journey": "",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Find pictures by what they show: CLIP (image.embed), a picture search on the Search page, MCP search_pictures",
      "where": "PR 32, 65, 69 (ADR-051)",
      "gap": "Not yet seen on the Mac.",
-     "journey": "Search › type what's in the picture › matching pictures appear in a strip › agents use search_pictures"
+     "journey": "Search › type what's in the picture › matching pictures appear in a strip › agents use search_pictures",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Objects (YOLOX), find in picture by words (OWLv2), captions",
      "where": "PR 38, 65 (ADR-057)",
      "gap": "Objects and captions run in the pictures flow; find by words is on Search as Show where since PR 90. Not yet seen on the Mac.",
-     "journey": "You do nothing › a picture's page lists objects and a caption › use 'Find in picture' on the canvas to look for something by words"
+     "journey": "You do nothing › a picture's page lists objects and a caption › use 'Find in picture' on the canvas to look for something by words",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Built-in captioners: BLIP and Florence-2 (captions, find, handwriting), downloaded on first use",
      "where": "PR 54, 55, 65 (ADR-070, ADR-071)",
      "gap": "BLIP runs in the pictures flow and on keyframes. Not yet seen on the Mac.",
-     "journey": "You do nothing › each picture and keyframe gets a caption (BLIP) › pick Florence-2 for captions, finding and handwriting"
+     "journey": "You do nothing › each picture and keyframe gets a caption (BLIP) › pick Florence-2 for captions, finding and handwriting",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "XMP / IPTC metadata and sidecars, Google Takeout JSON (meta.sidecar); tagged names linked to people",
      "where": "PR 51, 53, 65 (ADR-068, ADR-069)",
      "gap": "Not yet run on a real Takeout export.",
-     "journey": "Add photos with XMP or a Google Takeout export › titles, keywords and tagged people come in › tagged names link to the person"
+     "journey": "Add photos with XMP or a Google Takeout export › titles, keywords and tagged people come in › tagged names link to the person",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "image.moderate: flag sensitive pictures (nudity, violence, weapons), also a dataset filter",
      "where": "PR 49, 65",
      "gap": "Not yet seen on the Mac.",
-     "journey": "You do nothing › sensitive pictures are flagged › a dataset can leave them out"
+     "journey": "You do nothing › sensitive pictures are flagged › a dataset can leave them out",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Restore faces (GFPGAN; CodeFormer opt-in, non-commercial) and upscale (Real-ESRGAN x2/x4, pictures and keyframes)",
      "where": "PR 39 (ADR-059)",
      "gap": "",
-     "journey": "Workflows › 'Pictures: upscale and restore faces' › run on chosen pictures › sharper faces and 2× or 4× size"
+     "journey": "Workflows › 'Pictures: upscale and restore faces' › run on chosen pictures › sharper faces and 2× or 4× size",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "People in this picture: tag a person by their face; person page Faces tab",
      "where": "PR 48 (ADR-066)",
      "gap": "Fills once recognition is on. Not yet seen on the Mac.",
-     "journey": "Open a picture › 'People in this picture' › type a name under a face › the person's page shows it on their Faces tab"
+     "journey": "Open a picture › 'People in this picture' › type a name under a face › the person's page shows it on their Faces tab",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "A person's page suggests 'Looks like them' faces and 'Sounds like them' voices, with clips; It's them, Not them, Undo",
      "where": "PR 73",
      "gap": "In the Mac build; not confirmed used. Voiceprints found by flows aren't suggested yet.",
-     "journey": "Open a person › Voices tab: 'Sounds like them' with Play clip › Faces tab: 'Looks like them' › It's them / Not them / Undo"
+     "journey": "Open a person › Voices tab: 'Sounds like them' with Play clip › Faces tab: 'Looks like them' › It's them / Not them / Undo",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Text read off photos searchable by meaning; Show where draws a box around the words or thing you searched for in a picture (MCP search_pictures show_where)",
      "where": "PR 90 (ADR-074)",
      "gap": "Merged 8 Dec. Real-model e2e passes (photo OCR text lands in the meaning index); Show where only tried on test pictures, where it found no box. With a paid embedding provider, photo text needs Paid embeddings too. Not yet on the Mac.",
-     "journey": "Search by meaning for a sign or a receipt's text › the photo comes up › Show where › a box marks the words or the thing"
+     "journey": "Search by meaning for a sign or a receipt's text › the photo comes up › Show where › a box marks the words or the thing",
+     "verified": false
     },
     {
      "status": "l",
@@ -897,28 +1000,32 @@
      "feature": "Document nodes: doc.meta, doc.text, doc.render, doc.ocr, doc.split, doc.to_pdf (PDF/A via anytopdf-rs); PDF, DOCX, PPTX, XLSX/ODS, ODT/ODP, MD, HTML, EPUB, TXT",
      "where": "PR 50 (P13, ADR-072)",
      "gap": "Runs by itself on new documents; searchable by words and by meaning. Not tried on the Mac with real files.",
-     "journey": "Drop documents in a watched folder › they're read (scans OCR'd), split and indexed by words and meaning › 'Make a searchable PDF/A' from the canvas"
+     "journey": "Drop documents in a watched folder › they're read (scans OCR'd), split and indexed by words and meaning › 'Make a searchable PDF/A' from the canvas",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Search by meaning over documents, emails and OCR text (text.embed in the document, email and video flows), older files caught up in the background, Ask and MCP search_meaning",
      "where": "PR 67 (ADR-075)",
      "gap": "Runs by itself with the local model; with a paid provider, build it in Settings › Ask. Photos' OCR text is included since PR 90. Not tried on the Mac with real files.",
-     "journey": "You do nothing › documents, emails and on-screen text are indexed by meaning › Ask or MCP search_meaning finds them by what they mean"
+     "journey": "You do nothing › documents, emails and on-screen text are indexed by meaning › Ask or MCP search_meaning finds them by what they mean",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Settings › Email accounts",
      "where": "PR 40 (P14 part 1, ADR-058)",
      "gap": "Its flow runs by itself, but never tried with a real mailbox.",
-     "journey": "Settings › Email accounts › add an address and app password › new mail arrives like a watched folder › people and text found, searchable"
+     "journey": "Settings › Email accounts › add an address and app password › new mail arrives like a watched folder › people and text found, searchable",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Kinds of file and flows per watched folder (and per mailbox)",
      "where": "PR 42 (ADR-060)",
      "gap": "",
-     "journey": "Watched folder › Kinds of file and flows › tick what it takes in and which flows run › the same for a mailbox"
+     "journey": "Watched folder › Kinds of file and flows › tick what it takes in and which flows run › the same for a mailbox",
+     "verified": true
     },
     {
      "status": "l",
@@ -951,56 +1058,72 @@
      "feature": "Search: words, meaning, file names, spelling variants (Sonic), stop words, sort, columns, paging",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "Search › type words, a meaning, a name or a file › spelling variants found › sort, pick columns, page through"
+     "journey": "Search › type words, a meaning, a name or a file › spelling variants found › sort, pick columns, page through",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Knowledge graph: WebGL map, Same thing?, groups, claims, snapshots, DBpedia types, graph tools",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "Graph › see who talks with whom › open a person or thing in full › merge 'Same thing?' › groups, claims, snapshots"
+     "journey": "Graph › see who talks with whom › open a person or thing in full › merge 'Same thing?' › groups, claims, snapshots",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Notes pages (BlockSuite), fields on everything, links with fields, highlights and comments, collections as channels, duplicates",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "Open any recording, collection or person › write notes, add fields and links › highlight words and comment › collections show as channels"
+     "journey": "Open any recording, collection or person › write notes, add fields and links › highlight words and comment › collections show as channels",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Topic and person pages in three panes, like your knowledge-graph explorer: facts, People and Places cards, connections, sources and quotes on the left, notes in the middle, the source reader with mentions highlighted on the right; both sides and every card fold away; MCP get_dossier",
      "where": "PR 110, 112 (ADR-095)",
      "gap": "Merged 10 Dec. Not yet used on the Mac.",
-     "journey": "Click a topic or a person › facts, people and places on the left › write notes in the middle › click a source › the reader shows it with mentions highlighted › up and down go through them › [ and ] fold the sides"
+     "journey": "Click a topic or a person › facts, people and places on the left › write notes in the middle › click a source › the reader shows it with mentions highlighted › up and down go through them › [ and ] fold the sides",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Junk people and places cleaned up: Urdu and English word lists, then DBpedia, then the AI model in batches, then duplicates grouped under one; runs on a schedule; ⋯ fix menus and Clean up names on pages; Undo; fusion graph review",
      "where": "PR 114 (ADR-096)",
      "gap": "Merged 11 Dec. Tested with a stand-in model; not yet on the Mac's graph.",
-     "journey": "Open a topic › Clean up names › junk words like 'Hoon' or 'Kaha' are gone, duplicates grouped › ⋯ on a name to fix it by hand › Undo · or let the schedule do it each day"
+     "journey": "Open a topic › Clean up names › junk words like 'Hoon' or 'Kaha' are gone, duplicates grouped › ⋯ on a name to fix it by hand › Undo · or let the schedule do it each day",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "DBpedia through one of your nodes: name lookups, Spotlight and SPARQL go over the node link to your own machine, which answers from DBpedia Spotlight in a sandbox VM there (or its label copy) and refuses public addresses",
+     "where": "ADR-101",
+     "gap": "Built 13 Dec. Tested with two linked Fusions and a stand-in Spotlight; the real Spotlight VM (x86-64 node, 16 GB) not tried yet.",
+     "journey": "Settings › Knowledge graph › DBpedia through one of your nodes › pick the node › Start Spotlight › Try a name › Look it up",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Faces and Datasets tabs on each recording's page: who is seen in it, and every dataset row made from it, its transcript or other derived files, linked",
      "where": "PR 101",
      "gap": "Asked 8 Dec evening.",
-     "journey": ""
+     "journey": "",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Tags and metadata as nodes: meta.get/put/update, tag.add/remove, Tags page, tag.added events, 'like' test in If / Switch; names confirmed by the owner",
      "where": "PR 48, 56 (ADR-066)",
      "gap": "",
-     "journey": "Open a file › type a tag and press Enter › or use Add tags in a flow › a new tag can start a workflow › Tags page lists them"
+     "journey": "Open a file › type a tag and press Enter › or use Add tags in a flow › a new tag can start a workflow › Tags page lists them",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "search.tags, search.graph, search.content; voice.index/search; face.index/search/tag",
      "where": "PR 48, 66 (ADR-066)",
      "gap": "face.index runs in the faces flows while recognition is on.",
-     "journey": "On the canvas, use Find by tags, Search the graph, Search everything, voice and face search as nodes › feed their results into other steps"
+     "journey": "On the canvas, use Find by tags, Search the graph, Search everything, voice and face search as nodes › feed their results into other steps",
+     "verified": true
     },
     {
      "status": "l",
@@ -1033,91 +1156,104 @@
      "feature": "Datasets v1: Work and tech Q&A from your own voice, PII masked, review rows, frozen versions with a digest, no leakage between splits, JSONL export",
      "where": "pre-PR (P8, ADR-028, ADR-030)",
      "gap": "",
-     "journey": "Datasets › built-in flow 'Work and tech Q&A (my voice)' › PII masked › review rows (keep / drop) › Freeze › Export JSONL"
+     "journey": "Datasets › built-in flow 'Work and tech Q&A (my voice)' › PII masked › review rows (keep / drop) › Freeze › Export JSONL",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Screen-text datasets for vision models (data.frames)",
      "where": "PR 33 (SC.3, ADR-052)",
      "gap": "",
-     "journey": "Workflows › 'Dataset: screen text' › keyframes with their text become rows › export with pictures"
+     "journey": "Workflows › 'Dataset: screen text' › keyframes with their text become rows › export with pictures",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Action datasets for computer-use models (data.actions)",
      "where": "PR 37",
      "gap": "",
-     "journey": "Review steps on screen › run 'Dataset: screen actions' › checked steps become computer-use rows"
+     "journey": "Review steps on screen › run 'Dataset: screen actions' › checked steps become computer-use rows",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Speech dataset: tick lines in Search, check their words (fix the transcript if needed), they join Fine-tune › Speech",
      "where": "PR 78 (ADR-038)",
      "gap": "In the Mac build; not confirmed used.",
-     "journey": "Search › tick lines › Add to speech dataset › check the words (fix if needed) › Datasets › Fine-tune › Speech lists them"
+     "journey": "Search › tick lines › Add to speech dataset › check the words (fix if needed) › Datasets › Fine-tune › Speech lists them",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Eval sets and base-vs-tuned compare (eval.set, eval.compare, flow dataset-eval)",
      "where": "PR 72",
      "gap": "Tested with stand-in models only; there's no tuned chat model yet to compare.",
-     "journey": "Datasets › Evals › build an eval set from a frozen version › test rows never go to training › compare base and tuned"
+     "journey": "Datasets › Evals › build an eval set from a frozen version › test rows never go to training › compare base and tuned",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Benchmarks: trusted evaluation data for an agent, in a review-and-improve loop: run, review where the model fails, fix rows, train again, compare",
      "where": "PR 87 (ADR-083)",
      "gap": "Merged 8 Dec; never run against a real tuned model or on the Mac.",
-     "journey": "Datasets › Benchmarks › build one from trusted rows › run the model or agent › review the failures › fix or add rows › train again › compare › see where the tuned model fails › fix or add rows › train again › compare"
+     "journey": "Datasets › Benchmarks › build one from trusted rows › run the model or agent › review the failures › fix or add rows › train again › compare › see where the tuned model fails › fix or add rows › train again › compare",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Better answer? page (hot or not for answers): pick a topic, several models write questions grounded in your archive and answer them; pick best and worst blind; each pick is an SFT row (prefer-sft) and a DPO row (prefer-dpo) at once; inline edit; feedback sends the worst back to be rewritten; Leaderboard",
      "where": "PR 86, 95 (ADR-084)",
      "gap": "In the Mac's checkout (PR 91) but not confirmed used; not tried with real models. No flow node to fill the queue on a schedule.",
-     "journey": "Open Better answer? › type or pick a topic › tick models › Write about it › pick the best (← / →) and the worst › edit the best (E) or say what's wrong with the worst › rows land in prefer-sft and prefer-dpo › freeze and fine-tune"
+     "journey": "Open Better answer? › type or pick a topic › tick models › Write about it › pick the best (← / →) and the worst › edit the best (E) or say what's wrong with the worst › rows land in prefer-sft and prefer-dpo › freeze and fine-tune",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Refine a dataset in OpenRefine (in a VM) or with Python, back as a new draft, re-masked",
      "where": "PR 35, 68 (RF, ADR-056)",
      "gap": "OpenRefine now works on the Mac in the default build; the full round trip on a real dataset not yet.",
-     "journey": "Datasets › Refine › open a version in OpenRefine (in a VM) or write a Python fix › bring it back as a new draft, masked again"
+     "journey": "Datasets › Refine › open a version in OpenRefine (in a VM) or write a Python fix › bring it back as a new draft, masked again",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Make data from documents: split into chunks (by headings, paragraphs, size or code; fix cuts by hand on Make data › Chunks), domain label tree and tagging, questions in a style you pick, answers with reasoning and an improve pass, multi-turn conversations; flows dataset-doc-qa and dataset-doc-dialogue, run by hand",
      "where": "PR 95 (ADR-090)",
      "gap": "Merged 8 Dec; tested with a stand-in model in the cloud, not yet on the Mac or with a real model.",
-     "journey": "Make data › Chunks › pick a document › Preview › cut or merge by hand › Keep my cuts › Flows › 'Questions and answers from documents' › Run › review the rows › Freeze › Export JSON Lines"
+     "journey": "Make data › Chunks › pick a document › Preview › cut or merge by hand › Keep my cuts › Flows › 'Questions and answers from documents' › Run › review the rows › Freeze › Export JSON Lines",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Picture questions and answers (pictures, or a PDF's pages as pictures) and distilling a topic with no documents (topic tree, questions per area, answers with reasoning); flows dataset-image-qa, dataset-pdf-qa, dataset-distill",
      "where": "PR 95 (ADR-090)",
      "gap": "Merged 8 Dec; needs a vision model in Settings › AI for pictures. Pictures from a ZIP: import the ZIP first. Not yet on the Mac.",
-     "journey": "Workflows › 'Distil a topic' › type the topic, depth and breadth › Run › a label tree and answered questions land in 'distilled' › or run 'Picture questions' on pictures or a PDF › review › freeze"
+     "journey": "Workflows › 'Distil a topic' › type the topic, depth and breadth › Run › a label tree and answered questions land in 'distilled' › or run 'Picture questions' on pictures or a PDF › review › freeze",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Eval questions (true/false, single choice, multiple choice, short answer, open) from documents; a Leaderboard (Elo) from your blind picks on Better answer?; a Playground that asks up to three models side by side",
      "where": "PR 95 (ADR-090)",
      "gap": "Merged 8 Dec; not yet on the Mac. Compare models still scores exact match, F1 and a judge, not per question type.",
-     "journey": "Playground › tick up to three models › type a question › Ask › compare replies, time and tokens › keep chatting · Better answer? › Leaderboard shows which model wins your picks"
+     "journey": "Playground › tick up to three models › type a question › Ask › compare replies, time and tokens › keep chatting · Better answer? › Leaderboard shows which model wins your picks",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Genre and audience pairs per document, and every dataset prompt editable for the home (Make data › Prompts); tokens and cost per model, day and source on the AI spend page",
      "where": "PR 95 (ADR-090)",
      "gap": "Merged 8 Dec; not yet on the Mac. No latency per model on the spend page yet.",
-     "journey": "Make data › Prompts › edit 'Questions from a chunk' › Keep › every flow uses it (a node's own prompt still wins) › Reset puts the built-in text back › Settings › AI spend shows what each run used"
+     "journey": "Make data › Prompts › edit 'Questions from a chunk' › Keep › every flow uses it (a node's own prompt still wins) › Reset puts the built-in text back › Settings › AI spend shows what each run used",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Topics word cloud and grid per namespace, a page per topic, and datasets generated from picked topics: review the grounded data first, OpenRefine round trip with automatic re-import, then models, sample count, grounded or general, and your own prompt; the Refine tab goes and each dataset opens in OpenRefine (new version) or Label Studio with a template",
      "where": "PR 104 (ADR-092)",
      "gap": "Asked 8 Dec evening.",
-     "journey": ""
+     "journey": "",
+     "verified": true
     },
     {
      "status": "l",
@@ -1150,49 +1286,56 @@
      "feature": "Fine-tune the embedding model: active-learning pairs, adapter trained in the binary, before / after evaluation, one-click switch",
      "where": "PR 6 (FT, ADR-034)",
      "gap": "",
-     "journey": "Datasets › Fine-tune › answer pairs › Train › see before / after scores › Switch search by meaning to it (and back)"
+     "journey": "Datasets › Fine-tune › answer pairs › Train › see before / after scores › Switch search by meaning to it (and back)",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Same or not? page: judge face, voice and picture pairs; trains an adapter, judged on held-out answers; Use it switches faces, voices and pictures to it",
      "where": "PR 83 (ADR-082)",
      "gap": "In the Mac build; not confirmed used. It needs faces and voices indexed first.",
-     "journey": "Open Same or not? › answer pairs of faces, voices or pictures › Train › see how it scores on held-out answers › Use it"
+     "journey": "Open Same or not? › answer pairs of faces, voices or pictures › Train › see how it scores on held-out answers › Use it",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Label Studio labelling (in a VM or your own), Fine-tune page, publish adapters to Hugging Face (private)",
      "where": "PR 10",
      "gap": "The VM runs on the Mac now, but the Label Studio image (about 1.5 GB) hasn't been tried there.",
-     "journey": "Datasets › Fine-tune › Start Label Studio › answer similar or not there › Fusion pulls the answers › Publish the adapter to a private Hugging Face repo"
+     "journey": "Datasets › Fine-tune › Start Label Studio › answer similar or not there › Fusion pulls the answers › Publish the adapter to a private Hugging Face repo",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Whisper LoRA on your corrected and picked lines, WER before / after, switch and back",
      "where": "PR 13, 78 (FT-S, ADR-038)",
      "gap": "The trainer is Python in a VM or a folder you run on a GPU machine; never run for real.",
-     "journey": "Datasets › Fine-tune › Speech › Train (on the Mac in a VM, or a GPU folder) › WER before and after › Switch transcription to it"
+     "journey": "Datasets › Fine-tune › Speech › Train (on the Mac in a VM, or a GPU folder) › WER before and after › Switch transcription to it",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Train on a rented GPU: RunPod and AWS SageMaker compute plugins, priced and held to budgets, multipart uploads, a check and a cheap trial with your keys first",
      "where": "PR 18, 57, 74 (FT-R, ADR-041)",
      "gap": "Never run with the owner's real RunPod or AWS accounts, and the plugins aren't built on the Mac (no train.wasm; needs make plugins).",
-     "journey": "Settings › Plugins › add your RunPod or AWS keys › Check and a cheap trial first › Train on a rented GPU › priced against your budget › results come back by themselves"
+     "journey": "Settings › Plugins › add your RunPod or AWS keys › Check and a cheap trial first › Train on a rented GPU › priced against your budget › results come back by themselves",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Lambda Labs and Azure ML GPU training plugins; OpenAI-compatible chat fine-tuning with a custom base URL (Azure OpenAI and others); Fine-tune › Chat model and Evals pages",
      "where": "PR 72 (ADR-041)",
      "gap": "None tried with real accounts. OpenAI's own self-serve fine-tuning stops taking new jobs on 15 Dec.",
-     "journey": "Settings › Plugins › add Lambda, Azure ML or an OpenAI-compatible endpoint with its base URL › Datasets › Fine-tune › Chat model › start a job › Evals compares"
+     "journey": "Settings › Plugins › add Lambda, Azure ML or an OpenAI-compatible endpoint with its base URL › Datasets › Fine-tune › Chat model › start a job › Evals compares",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Real-server proofs: a real IMAP server (Dovecot), the MCP SDK's OAuth client, nebula 1.10, the trainer on a CPU and each provider's API shape; four bugs fixed",
      "where": "PR 92",
      "gap": "Merged 8 Dec. The owner's own RunPod, AWS, Lambda, Azure, mailbox and ChatGPT accounts are still to try.",
-     "journey": "Add a real key › Check › cheap trial › the result and its cost come back › the feature's row turns Done"
+     "journey": "Add a real key › Check › cheap trial › the result and its cost come back › the feature's row turns Done",
+     "verified": false
     },
     {
      "status": "l",
@@ -1214,6 +1357,13 @@
      "where": "later",
      "gap": "",
      "journey": "(Planned) Watch a remote training's progress live › its scores on Workflows › Compare"
+    },
+    {
+     "status": "l",
+     "feature": "The whole learning loop running by itself: capture › understand › connect › your corrections › a versioned dataset › a trained adapter › evaluated on held-out data › switched in only when it beats the current model › repeat",
+     "where": "plan (next milestone)",
+     "gap": "Every stage exists on its own today; joining them into one loop that runs without hand-offs is the next milestone.",
+     "journey": "(Planned) Correct a few transcripts or face matches › Fusion adds them to a dataset › trains a small adapter on your machine or your GPU box › scores it against held-out examples › switches to it only if it's better, and tells you › keep correcting"
     }
    ]
   },
@@ -1251,35 +1401,40 @@
      "feature": "Telegram bot, notifications, MCP server through the Cloudflare tunnel, transcript exports (text, subtitles, Markdown, JSON, PDF), IIIF",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "Message the Telegram bot › get notifications › connect an AI app to the MCP server through your tunnel › export transcripts"
+     "journey": "Message the Telegram bot › get notifications › connect an AI app to the MCP server through your tunnel › export transcripts",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Encrypted backups and restore; storage remotes; nodes over Noise with schedules; desktop app (Tauri)",
      "where": "pre-PR (pytts)",
      "gap": "",
-     "journey": "System › Backups › encrypted backups and restore › add storage remotes › other machines as nodes with work schedules › the desktop app"
+     "journey": "System › Backups › encrypted backups and restore › add storage remotes › other machines as nodes with work schedules › the desktop app",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "MCP tools added: search_results, search_faces, resource_info, video_frames, on_screen, search_pictures, search_meaning, similar_pictures, nearby_pictures, find_duplicates, mesh",
      "where": "PR 20, 22, 30, 65, 67, 76, 77",
      "gap": "",
-     "journey": "Your AI app asks Fusion's MCP for results, faces, pictures, meaning, lookalikes, duplicates or mesh devices"
+     "journey": "Your AI app asks Fusion's MCP for results, faces, pictures, meaning, lookalikes, duplicates or mesh devices",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "MCP sign-in with OAuth 2.1 so ChatGPT and other remote apps can connect; you allow each app in Settings › MCP",
      "where": "PR 71 (ADR-077)",
      "gap": "Not tried live against ChatGPT.",
-     "journey": "In ChatGPT add Fusion's MCP URL › Fusion asks you › allow it once in Settings › MCP › ChatGPT searches your archive with a token that expires"
+     "journey": "In ChatGPT add Fusion's MCP URL › Fusion asks you › allow it once in Settings › MCP › ChatGPT searches your archive with a token that expires",
+     "verified": false
     },
     {
      "status": "d",
      "feature": "Real Telegram buttons for approvals (bot linked)",
      "where": "PR 45",
      "gap": "",
-     "journey": "With the Telegram bot linked › an approval arrives with Approve / Reject buttons › tap one"
+     "journey": "With the Telegram bot linked › an approval arrives with Approve / Reject buttons › tap one",
+     "verified": true
     },
     {
      "status": "l",
@@ -1298,14 +1453,16 @@
      "feature": "North star: a platform for human-to-bot knowledge transfer (any modality in, curated datasets, models you own out, all local)",
      "where": "MEMORY",
      "gap": "",
-     "journey": "Bring audio, video, screen work, documents and email › curate datasets › leave with models you own, all on your Mac"
+     "journey": "Bring audio, video, screen work, documents and email › curate datasets › leave with models you own, all on your Mac",
+     "verified": true
     },
     {
      "status": "d",
      "feature": "Competitor scan: nobody does the full loop; watch Screenpipe",
      "where": "scan artifact",
      "gap": "",
-     "journey": "(Reference) Read the competitor scan › Fusion is the only one joining capture, people, curation and training"
+     "journey": "(Reference) Read the competitor scan › Fusion is the only one joining capture, people, curation and training",
+     "verified": true
     },
     {
      "status": "i",

@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "pytts's settings (pytts/settings.py) and ports (pytts/ports.py), in Rust: what the app and the bridge crates use"
+description = "Fusion's settings and ports: paths, defaults and the brand, shared by the app and its crates"
 
 [dependencies]
 pycompat = { path = "../pycompat" }

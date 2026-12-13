@@ -1,7 +1,7 @@
 # 0.1.0 (2026-12-13)
 
 The first public release of Fusion: a local-first app for your own recordings, videos, pictures, documents
-and email, in one binary. What it does, area by area (the README lists every feature with its user journeys):
+and email, in one binary. What it does, area by area (docs/FEATURES.md lists every feature, what is verified, and its user journeys):
 
 ## Platform and core
 
@@ -141,6 +141,7 @@ and email, in one binary. What it does, area by area (the README lists every fea
 - Notes pages (BlockSuite), fields on everything, links with fields, highlights and comments, collections as channels, duplicates
 - Topic and person pages in three panes, like your knowledge-graph explorer: facts, People and Places cards, connections, sources and quotes on the left, notes in the middle, the source reader with mentions highlighted on the right; both sides and every card fold away; MCP get_dossier
 - Junk people and places cleaned up: Urdu and English word lists, then DBpedia, then the AI model in batches, then duplicates grouped under one; runs on a schedule; ⋯ fix menus and Clean up names on pages; Undo; fusion graph review
+- DBpedia through one of your nodes: name lookups, Spotlight and SPARQL go over the node link to your own machine, which answers from DBpedia Spotlight in a sandbox VM there (or its label copy) and refuses public addresses
 - Faces and Datasets tabs on each recording's page: who is seen in it, and every dataset row made from it, its transcript or other derived files, linked
 - Tags and metadata as nodes: meta.get/put/update, tag.add/remove, Tags page, tag.added events, 'like' test in If / Switch; names confirmed by the owner
 - search.tags, search.graph, search.content; voice.index/search; face.index/search/tag

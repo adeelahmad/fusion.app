@@ -1,0 +1,43 @@
+# Network activity: every connection Fusion can make
+
+Fusion is local first. With a fresh install and nothing turned on, it talks to the internet only to **download
+pinned models and tools the first time a feature needs them**. Everything else below is off until you set it up. Fusion has no telemetry,
+analytics, crash reporting or update check.
+
+This list was made from the source (every outgoing URL in `rust/`) on 13 December 2026. If you find a connection that
+isn't here, that is a bug: please [report it](../SECURITY.md).
+
+## What can leave your computer
+
+| When | Where to | What is sent | On by default? | How to stop it |
+|---|---|---|---|---|
+| A model is needed for the first time (speech, voices, faces, pictures, OCR, embeddings) | `huggingface.co`, `github.com` release files, `ocrs-models.s3-accelerate.amazonaws.com` | A plain download request for a pinned file; the file is checked against its SHA-256 | Yes, on first use | Put the model files in place yourself, or don't use that feature |
+| ffmpeg isn't on your computer | `github.com` (eugeneware/ffmpeg-static release b6.1.1) | A download request; checked by size and SHA-256 | Yes, only when no ffmpeg is found | `FUSION_FFMPEG_DOWNLOAD=0`, or install ffmpeg |
+| The graph types and links names | `lookup.dbpedia.org` (and `api.dbpedia-spotlight.org` in *text* mode) | **Names only** (a person, place or thing's name) in *names* mode; transcript lines in *text* mode | No on a new install; installs from before 0.1.0 keep *names* | In Settings, find *DBpedia* and pick *off*, point it at your own DBpedia, or send it through one of your nodes (next row) |
+| DBpedia through one of your nodes (Settings › Knowledge graph › *DBpedia through one of your nodes*) | Your own node, over the node link (Noise, the keys you trusted); the node answers only from services on its own network | The same names or lines as above, to your node only. The node refuses to forward them to a public address | No | Pick *DBpedia’s own services* there |
+| DBpedia Spotlight's first start on a node | `*.dbpedia.org` (HTTPS) from inside the node's sandbox VM | A download of the English Spotlight model (about 2 GB), once; nothing of yours | No, only when you press *Start Spotlight* | Stop it; later starts have no network at all |
+| You add an AI provider (Settings › AI) | The provider you chose: OpenAI, Azure OpenAI, Anthropic, OpenRouter, Google, or your own URL (Ollama and LM Studio stay on your computer) | The prompt: your question and the passages Fusion picked to answer it, or the text a workflow node sends | No | Use a local model, or remove the provider |
+| Ask uses the web (a chat with *Web* ticked) | Your SearXNG, `api.search.brave.com`, `html.duckduckgo.com`, then the pages it reads | The search words and page requests | No (*Web* is off in a new chat) | Leave *Web* unticked |
+| Telegram bot | `api.telegram.org` | Alerts, approval buttons, your questions and Fusion's answers | No | In Settings, find *Telegram* and remove the token |
+| MCP tunnel for ChatGPT or another app | Cloudflare (`*.trycloudflare.com`) | Requests from the app you connected to Fusion's read-only MCP tools, and their answers | No | In Settings, find *MCP* and stop the tunnel |
+| Email | Your IMAP server | Your sign-in; messages are downloaded | No | Remove the account |
+| Storage remotes, offload and backups | The remote you configured through rclone (S3, Drive, SFTP...) and `downloads.rclone.org` for rclone itself | Your files (backups are encrypted) | No | Remove the remote |
+| Remote training (RunPod, AWS, Lambda, Azure, an OpenAI-compatible fine-tune API) | That provider's API | The dataset version you chose to train on, and the job | No | Don't start a remote run; remove the key |
+| Publish an adapter | `huggingface.co` | The adapter's weights and numbers about it, never your text; the repository is private unless you say otherwise | No | Don't publish |
+| Add a node (another machine of yours) | That machine over SSH and Noise; `api.github.com` and `github.com` for the latest release build; CMake from `github.com` when building there | Fusion's binary, then work items sent to that machine | No | Remove the node |
+| Mesh (phones and laptops by Nebula) | Your own devices | Fusion's web app and API, inside the encrypted tunnel | No | Settings › Mesh: revoke the device |
+| Sandbox tools (OpenRefine, Label Studio, Run a program) | `github.com` (OpenRefine release), Docker Hub (`heartexlabs/label-studio`, pinned by digest), the microVM image registry | Download requests; the VM may reach the network only as the tool needs | No | Don't start those tools |
+| Webhooks and HTTP nodes in your workflows | The URLs you typed | What the workflow sends | No | Edit the workflow |
+
+## What never leaves
+
+Your recordings, transcripts, the catalogue, faces, voiceprints, the graph, datasets and settings stay in Fusion's
+home folder unless one of the rows above sends them because you turned it on. Secrets (API keys, tokens,
+passwords) stay in the OS keychain and are only sent to the service they belong to.
+
+## Listening
+
+The web app and API listen on `127.0.0.1:8765` only. Every request needs the token Fusion keeps in its home folder,
+requests must name this machine as their host (no DNS rebinding), and changes need the `X-Fusion` header (no
+cross-site forms). Setting `web_host` to `0.0.0.0` opens it to your network; the token is still required. Webhooks
+(`/hooks/<id>`) answer only to their own secret.

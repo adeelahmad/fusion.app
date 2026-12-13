@@ -4,8 +4,12 @@
 //! again after a 429 or a server error, and every answer kept in a cache beside the catalogue
 //! (<catalogue>.dbpedia.db, shared with the original: the same cache keys). A local copy of
 //! DBpedia's labels answers lookups with nothing sent.
+//!
+//! Through a node (ADR-101): with a node chosen ([`DBpedia::set_node`]), lookups, Spotlight and SPARQL go over
+//! the node link to one of the owner's own machines, which answers from its own services (DBpedia Spotlight in a
+//! microsandbox VM there, its label copy, a Lookup or SPARQL it runs) and never from the internet ([`serve`]).
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use fusion_catalogue::sql::Conn;
@@ -164,6 +168,26 @@ pub fn urlencode(params: &[(&str, Py)]) -> String {
         .join("&")
 }
 
+/// A request's cache key (the original's: sha256 of `[kind, url, sorted params]`, 40 hex digits).
+fn cache_key(kind: &str, url: &str, params: &[(&str, Py)]) -> Result<String> {
+    use sha2::Digest;
+    let mut sorted: Vec<&(&str, Py)> = params.iter().collect();
+    sorted.sort_by(|a, b| a.0.cmp(b.0));
+    let items = Py::List(
+        sorted
+            .iter()
+            .map(|(k, v)| Py::List(vec![s(*k), v.clone()]))
+            .collect(),
+    );
+    let text = pycompat::json_dumps(&Py::List(vec![s(kind), s(url), items]), false)
+        .map_err(|e| PyError::new("TypeError", e))?;
+    Ok(sha2::Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>()[..40]
+        .to_string())
+}
+
 /// The DBpedia client: its settings, the cache and how it has done.
 pub struct DBpedia {
     pub path: String,
@@ -178,6 +202,93 @@ pub struct DBpedia {
     last: f64,
     stats: [i64; 3],
     db: Conn,
+    /// The node asked instead of DBpedia's own services ("": none).
+    node: String,
+    /// Answering for another machine: only services on this one's network.
+    local_only: bool,
+}
+
+/// Asks a node (by id or name) one DBpedia question over the node link (set by the server: [`set_via`]).
+pub type Via = Arc<dyn Fn(&str, Dict) -> Result<Dict> + Send + Sync>;
+/// Starts, stops or tells the state of this machine's own DBpedia service VM (`start` | `stop` | `state`).
+pub type Service = Arc<dyn Fn(&str) -> Result<Dict> + Send + Sync>;
+
+static VIA: Mutex<Option<Via>> = Mutex::new(None);
+static SERVICE: Mutex<Option<Service>> = Mutex::new(None);
+static LOCAL_SPOTLIGHT: Mutex<Option<String>> = Mutex::new(None);
+
+/// How questions reach a node (the server sets it once its node link is there).
+pub fn set_via(via: Via) {
+    *VIA.lock().unwrap_or_else(|e| e.into_inner()) = Some(via);
+}
+
+/// One message to a node over the node link (by id or name), as DBpedia's questions go.
+pub fn ask_node(node: &str, msg: Dict) -> Result<Dict> {
+    let via = VIA.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    match via {
+        Some(f) => f(node, msg),
+        None => Err(link_down(
+            "the node link isn't running here (it runs with `fusion serve`)",
+        )),
+    }
+}
+
+/// This machine's own DBpedia service (the build with the sandbox sets it).
+pub fn set_service(service: Service) {
+    *SERVICE.lock().unwrap_or_else(|e| e.into_inner()) = Some(service);
+}
+
+/// The address of this machine's own Spotlight while its VM runs (None: not running).
+pub fn set_local_spotlight(url: Option<String>) {
+    *LOCAL_SPOTLIGHT.lock().unwrap_or_else(|e| e.into_inner()) = url;
+}
+
+/// This machine's own Spotlight's address, while its VM runs.
+pub fn local_spotlight() -> Option<String> {
+    LOCAL_SPOTLIGHT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+/// This machine's DBpedia service VM: `start` | `stop` | `state`.
+pub fn service(action: &str) -> Result<Dict> {
+    let svc = SERVICE.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    match svc {
+        Some(f) => f(action),
+        None => Err(PyError::new(
+            "ValueError",
+            "this Fusion can't run DBpedia's service itself (it's built without the sandbox)",
+        )),
+    }
+}
+
+/// Whether an address is on the owner's own machines: this one, the local network, a `.local` name.
+pub fn is_local(url: &str) -> bool {
+    let rest = url.split("://").nth(1).unwrap_or(url);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let authority = authority.rsplit('@').next().unwrap_or_default();
+    let host = if let Some(v6) = authority.strip_prefix('[') {
+        v6.split(']').next().unwrap_or_default()
+    } else {
+        authority.split(':').next().unwrap_or_default()
+    };
+    let host = host.to_ascii_lowercase();
+    if host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") {
+        return true;
+    }
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => {
+            ip.is_loopback() || ip.is_private() || ip.is_link_local() || {
+                let o = ip.octets();
+                o[0] == 100 && (64..128).contains(&o[1]) // the shared range overlay networks use
+            }
+        }
+        Ok(std::net::IpAddr::V6(ip)) => {
+            ip.is_loopback() || (ip.segments()[0] & 0xfe00) == 0xfc00 // unique local
+        }
+        Err(_) => false,
+    }
 }
 
 fn setting(cfg: &Settings, k: &str, default: &str) -> String {
@@ -208,7 +319,7 @@ impl DBpedia {
         conn.executescript(
             "CREATE TABLE IF NOT EXISTS answers (key TEXT PRIMARY KEY, kind TEXT, status INTEGER, body TEXT, \
              fetched REAL);CREATE TABLE IF NOT EXISTS labels (key TEXT NOT NULL, label TEXT, uri TEXT NOT NULL, \
-             types TEXT, PRIMARY KEY (key, uri));",
+             types TEXT, PRIMARY KEY (key, uri));CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT);",
         )?;
         conn.commit()?;
         let mut d = DBpedia {
@@ -224,6 +335,8 @@ impl DBpedia {
             last: 0.0,
             stats: [0; 3],
             db: conn,
+            node: String::new(),
+            local_only: false,
         };
         d.configure(cfg);
         Ok(d)
@@ -249,6 +362,97 @@ impl DBpedia {
         );
         self.sparql_url = setting(cfg, "dbpedia_sparql_url", "https://dbpedia.org/sparql");
         self.confidence = crate::py::number(cfg.get("dbpedia_confidence")).unwrap_or(0.5);
+        if !self.local_only {
+            self.node = self.node().unwrap_or_default();
+        }
+    }
+
+    /// The node DBpedia's questions go to ("": DBpedia's own services, as the addresses say).
+    pub fn node(&self) -> Result<String> {
+        Ok(self
+            .db
+            .first("SELECT value FROM prefs WHERE key = 'node'", &[])?
+            .map(|r| crate::py::str_or_empty(r.get("value")))
+            .unwrap_or_default())
+    }
+
+    /// Sends DBpedia's questions to this node (by id or name) from now on ("": not through a node).
+    pub fn set_node(&mut self, node: &str) -> Result<()> {
+        let node = pycompat::strip(node).to_string();
+        self.db.execute(
+            "INSERT OR REPLACE INTO prefs VALUES ('node', ?)",
+            &[s(node.clone())],
+        )?;
+        self.db.commit()?;
+        self.node = node;
+        Ok(())
+    }
+
+    /// One question to the node: its answer's `results`, kept in the cache like the services' answers.
+    fn via(&mut self, kind: &str, params: &[(&str, Py)]) -> Result<Vec<Py>> {
+        let node = self.node.clone();
+        let ck = cache_key(&format!("node:{kind}"), &node, params)?;
+        if let Some(row) = self
+            .db
+            .first("SELECT body FROM answers WHERE key = ?", &[s(ck.clone())])?
+        {
+            self.stats[1] += 1;
+            if let Ok(Py::List(l)) = pycompat::json_loads(&row.get("body").to_str()) {
+                return Ok(l);
+            }
+        }
+        let mut msg = Dict::new();
+        msg.insert(s("t"), s("dbpedia"));
+        msg.insert(s("kind"), s(kind));
+        for (k, v) in params {
+            msg.insert(s(*k), v.clone());
+        }
+        self.stats[0] += 1;
+        let answer = ask_node(&node, msg).map_err(|e| {
+            self.stats[2] += 1;
+            link_down(format!("DBpedia through the node {node}: {}", e.message))
+        })?;
+        let results = match answer.get_str("results") {
+            Some(Py::List(l)) => l.clone(),
+            _ => Vec::new(),
+        };
+        let body = pycompat::json_dumps(&Py::List(results.clone()), false)
+            .map_err(|e| PyError::new("TypeError", e))?;
+        self.db.execute(
+            "INSERT OR REPLACE INTO answers VALUES (?, ?, ?, ?, ?)",
+            &[
+                s(ck),
+                s(format!("node:{kind}")),
+                int(200),
+                s(body),
+                float(fusion_catalogue::clock::time()),
+            ],
+        )?;
+        self.db.commit()?;
+        Ok(results)
+    }
+
+    fn dicts(list: Vec<Py>) -> Vec<Dict> {
+        list.into_iter()
+            .filter_map(|x| match x {
+                Py::Dict(d) => Some(d),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Refuses a service that isn't on this machine's network, when answering for another machine.
+    fn local(&self, what: &str, url: &str) -> Result<()> {
+        if !self.local_only || is_local(url) {
+            return Ok(());
+        }
+        Err(PyError::new(
+            "ValueError",
+            format!(
+                "this node has no {what} of its own (its address is {url}, not on this network): start DBpedia's \
+                 service on it (Settings, Knowledge graph, DBpedia through a node) or give the address of one it runs"
+            ),
+        ))
     }
 
     /// `mode`: off | names | text.
@@ -266,22 +470,7 @@ impl DBpedia {
         post: bool,
         accept: &str,
     ) -> Result<Option<String>> {
-        use sha2::Digest;
-        let mut sorted: Vec<&(&str, Py)> = params.iter().collect();
-        sorted.sort_by(|a, b| a.0.cmp(b.0));
-        let items = Py::List(
-            sorted
-                .iter()
-                .map(|(k, v)| Py::List(vec![s(*k), v.clone()]))
-                .collect(),
-        );
-        let text = pycompat::json_dumps(&Py::List(vec![s(kind), s(url), items]), false)
-            .map_err(|e| PyError::new("TypeError", e))?;
-        let ck: String = sha2::Sha256::digest(text.as_bytes())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()[..40]
-            .to_string();
+        let ck = cache_key(kind, url, params)?;
         if let Some(row) = self.db.first(
             "SELECT status, body FROM answers WHERE key = ?",
             &[s(ck.clone())],
@@ -383,6 +572,21 @@ impl DBpedia {
         if k.is_empty() {
             return Ok(Vec::new());
         }
+        let here = self.labels(&k)?;
+        if !here.is_empty() {
+            return Ok(here);
+        }
+        if !self.node.is_empty() {
+            let got = self.via("lookup", &[("name", s(name)), ("max", int(max_results))])?;
+            return Ok(Self::dicts(got));
+        }
+        let url = self.lookup_url.clone();
+        self.local("DBpedia Lookup", &url)?;
+        self.ask_lookup(&url, name, max_results)
+    }
+
+    /// The local copy's resources called this (a folded name).
+    fn labels(&self, k: &str) -> Result<Vec<Dict>> {
         let rows = self.db.all(
             "SELECT label, uri, types FROM labels WHERE key = ? LIMIT 20",
             &[s(k)],
@@ -405,10 +609,13 @@ impl DBpedia {
                 })
                 .collect());
         }
-        let url = self.lookup_url.clone();
+        Ok(Vec::new())
+    }
+
+    fn ask_lookup(&mut self, url: &str, name: &str, max_results: i64) -> Result<Vec<Dict>> {
         let Some(text) = self.ask(
             "lookup",
-            &url,
+            url,
             &[
                 ("query", s(name)),
                 ("format", s("JSON")),
@@ -517,7 +724,13 @@ impl DBpedia {
         if pycompat::strip(text).is_empty() {
             return Ok(Vec::new());
         }
+        if !self.node.is_empty() {
+            let conf = self.confidence;
+            let got = self.via("spot", &[("text", s(text)), ("confidence", float(conf))])?;
+            return Ok(Self::dicts(got));
+        }
         let url = self.spotlight_url.clone();
+        self.local("DBpedia Spotlight", &url)?;
         let conf = self.confidence;
         let Some(body) = self.ask(
             "spot",
@@ -585,7 +798,13 @@ impl DBpedia {
     }
 
     fn sparql(&mut self, query: &str) -> Result<Vec<Py>> {
+        if !self.node.is_empty() {
+            return self.via("sparql", &[("query", s(query))]);
+        }
         let url = self.sparql_url.clone();
+        if self.local_only && !is_local(&url) {
+            return Ok(Vec::new()); // no SPARQL of its own: the cards go without an abstract
+        }
         let Some(body) = self.ask(
             "sparql",
             &url,
@@ -690,6 +909,87 @@ pub fn with<T>(cfg: &Settings, f: impl FnOnce(&mut DBpedia) -> Result<T>) -> Res
     f(d).map(Some)
 }
 
+/// What a name is, from Spotlight alone (for a node with Spotlight and no Lookup): the resources it links
+/// the whole name to, in Lookup's shape.
+fn names_by_spot(d: &mut DBpedia, name: &str, max_results: i64) -> Result<Vec<Dict>> {
+    let k = key(name);
+    let mut out: Vec<Dict> = Vec::new();
+    for r in d.spot(name)? {
+        let surface = crate::db::at(&r, "surface").to_str();
+        let uri = crate::db::at(&r, "uri").to_str();
+        if key(&surface) != k || out.iter().any(|o| crate::db::at(o, "uri").to_str() == uri) {
+            continue;
+        }
+        let label = uri.rsplit('/').next().unwrap_or_default().replace('_', " ");
+        let mut o = Dict::new();
+        o.insert(s("uri"), s(uri));
+        o.insert(s("label"), s(label));
+        o.insert(s("redirects"), crate::py::strs(&[surface]));
+        o.insert(s("classes"), crate::db::at(&r, "classes").clone());
+        o.insert(s("type"), crate::db::at(&r, "type").clone());
+        o.insert(s("comment"), s(""));
+        o.insert(s("refs"), crate::db::at(&r, "support").clone());
+        out.push(o);
+        if out.len() as i64 >= max_results {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+/// A node's answer to another machine's DBpedia question (`{t: dbpedia, kind, ...}`): from this machine's own
+/// services only (its Spotlight VM, its label copy, a Lookup or SPARQL on its network), never the internet.
+pub fn serve(cfg: &Settings, msg: &Dict) -> Result<Dict> {
+    // its own client (the same cache): never the node this machine itself may send its own questions to
+    let mut d = DBpedia::new(cfg)?;
+    d.local_only = true;
+    d.node.clear();
+    if let Some(url) = local_spotlight() {
+        d.spotlight_url = url;
+    }
+    let results = answer(&mut d, msg)?;
+    let mut reply = Dict::new();
+    reply.insert(s("results"), Py::List(results));
+    Ok(reply)
+}
+
+fn answer(d: &mut DBpedia, msg: &Dict) -> Result<Vec<Py>> {
+    let text = |k: &str| msg.get_str(k).map(Py::to_str).unwrap_or_default();
+    let dicts = |l: Vec<Dict>| l.into_iter().map(Py::Dict).collect::<Vec<_>>();
+    match text("kind").as_str() {
+        "lookup" => {
+            let name = text("name");
+            let max = msg
+                .get_str("max")
+                .and_then(|m| crate::py::py_int(m).ok())
+                .unwrap_or(5)
+                .clamp(1, 20);
+            let here = d.labels(&key(&name))?;
+            if !here.is_empty() {
+                return Ok(dicts(here));
+            }
+            let lookup = d.lookup_url.clone();
+            if is_local(&lookup) {
+                return Ok(dicts(d.ask_lookup(&lookup, &name, max)?));
+            }
+            let spotlight = d.spotlight_url.clone();
+            d.local("DBpedia Lookup or Spotlight", &spotlight)?;
+            Ok(dicts(names_by_spot(d, &name, max)?))
+        }
+        "spot" => {
+            if let Some(c) = msg.get_str("confidence").and_then(crate::py::number) {
+                d.confidence = c.clamp(0.0, 1.0);
+            }
+            Ok(dicts(d.spot(&text("text"))?))
+        }
+        "sparql" => d.sparql(&text("query")),
+        other => Err(PyError::new(
+            "ValueError",
+            format!("no such DBpedia question: {other}"),
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -713,5 +1013,119 @@ mod tests {
             urlencode(&[("q", s("a b&c")), ("n", int(5))]),
             "q=a+b%26c&n=5"
         );
+    }
+
+    #[test]
+    fn local_addresses_are_the_owners_machines() {
+        for yes in [
+            "http://127.0.0.1:2222/rest/annotate",
+            "http://localhost/rest",
+            "http://[::1]:80/x",
+            "http://192.168.1.20:8080/api/search",
+            "http://10.0.0.5/sparql",
+            "http://box.local:2222/rest",
+            "http://100.70.1.2/rest",
+            "http://[fd12::1]/x",
+        ] {
+            assert!(is_local(yes), "{yes}");
+        }
+        for no in [
+            "https://api.dbpedia-spotlight.org/en/annotate",
+            "https://lookup.dbpedia.org/api/search",
+            "http://8.8.8.8/x",
+            "http://localhost.evil.com/x",
+            "http://user@lookup.dbpedia.org/",
+        ] {
+            assert!(!is_local(no), "{no}");
+        }
+    }
+
+    fn settings(name: &str) -> Settings {
+        let dir =
+            std::env::temp_dir().join(format!("fusion-dbpedia-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut cfg = Settings::defaults(&fusion_config::settings::PATHS);
+        cfg.set("db", s(dir.join("pytts.db").to_string_lossy().to_string()));
+        cfg
+    }
+
+    fn ask(kind: &str, pairs: &[(&str, Py)]) -> Dict {
+        let mut m = Dict::new();
+        m.insert(s("t"), s("dbpedia"));
+        m.insert(s("kind"), s(kind));
+        for (k, v) in pairs {
+            m.insert(s(*k), v.clone());
+        }
+        m
+    }
+
+    #[test]
+    fn a_node_answers_only_from_its_own_machines() -> Result<()> {
+        let cfg = settings("serve");
+        // the default addresses are DBpedia's public ones: refused, nothing sent
+        let refused = serve(&cfg, &ask("lookup", &[("name", s("Lahore"))]));
+        let message = refused.err().map(|e| e.message).unwrap_or_default();
+        assert!(
+            message.contains("no DBpedia Lookup or Spotlight of its own"),
+            "{message}"
+        );
+        let refused = serve(&cfg, &ask("spot", &[("text", s("Lahore is a city"))]));
+        assert!(refused.is_err());
+        // no SPARQL of its own: nothing, not an error
+        let none = serve(&cfg, &ask("sparql", &[("query", s("SELECT 1"))]))?;
+        assert_eq!(none.get_str("results"), Some(&Py::List(Vec::new())));
+        // its label copy answers
+        let d = DBpedia::new(&cfg)?;
+        d.put_labels(&[vec![
+            s("lahore"),
+            s("Lahore"),
+            s("http://dbpedia.org/resource/Lahore"),
+            s("City"),
+        ]])?;
+        let got = serve(&cfg, &ask("lookup", &[("name", s("Lahore"))]))?;
+        let Some(Py::List(l)) = got.get_str("results") else {
+            panic!("no results: {got:?}");
+        };
+        assert_eq!(l.len(), 1);
+        assert!(
+            pycompat::json_dumps(&l[0], false)
+                .unwrap_or_default()
+                .contains("resource/Lahore")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn with_a_node_chosen_questions_go_to_it_and_are_kept() -> Result<()> {
+        let cfg = settings("via");
+        let mut d = DBpedia::new(&cfg)?;
+        d.set_node("gpu-box")?;
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = calls.clone();
+        set_via(Arc::new(move |node: &str, msg: Dict| {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            assert_eq!(node, "gpu-box");
+            assert_eq!(
+                msg.get_str("kind").map(Py::to_str).as_deref(),
+                Some("lookup")
+            );
+            let mut hit = Dict::new();
+            hit.insert(s("uri"), s("http://dbpedia.org/resource/Multan"));
+            hit.insert(s("label"), s("Multan"));
+            hit.insert(s("type"), s("Location"));
+            let mut reply = Dict::new();
+            reply.insert(s("results"), Py::List(vec![Py::Dict(hit)]));
+            Ok(reply)
+        }));
+        let first = d.lookup("Multan", 5)?;
+        assert_eq!(first.len(), 1);
+        let again = d.lookup("Multan", 5)?;
+        assert_eq!(again.len(), first.len());
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // the choice is kept with the cache
+        assert_eq!(DBpedia::new(&cfg)?.node()?, "gpu-box");
+        d.set_node("")?;
+        assert_eq!(DBpedia::new(&cfg)?.node()?, "");
+        Ok(())
     }
 }

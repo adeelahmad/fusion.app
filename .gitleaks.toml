@@ -1,0 +1,17 @@
+# gitleaks: the default rules, minus values that are invented for tests and grant nothing.
+# Run: gitleaks git .   (or scripts/scan.sh)
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test-only values"
+paths = [
+  # a throwaway P-256 key and the RFC 6455 sample WebSocket key, for the desktop proxy's own tests
+  '''desktop/desktop-core/tests/wrapper_proxy\.rs''',
+]
+regexes = [
+  # the stores parity test's placeholder content key
+  '''0123456789abcdefXYZ''',
+  # a list of key names in the maintainers' notes, not a key
+  '''MCP/Telegram/HF/Label''',
+]

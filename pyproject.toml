@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 name = "pytts-whisper"
 version = "2.17.0"
 license = {text = "MIT"}
-description = "Batch transcription (whisper.cpp) for Roman Urdu / English: searchable catalogue, web UI, AI summaries and search, voices, watched folders, audio restoration"
+description = "The original Python app Fusion grew from, kept only as the reference its parity tests are recorded with; never shipped or run by Fusion"
 readme = "README.md"
 requires-python = ">=3.9"
 keywords = ["transcription", "whisper", "whisper.cpp", "urdu", "roman urdu", "speech", "diarization", "search"]

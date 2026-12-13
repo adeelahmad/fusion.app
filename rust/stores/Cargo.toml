@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "Unit 6's default store (copies.py's copier), snapshots of the catalogue and its indexes (offsite.py) and encrypted backups (backup.py)"
+description = "Fusion's default store, snapshots of the catalogue and its indexes, and encrypted backups"
 
 [dependencies]
 pycompat = { path = "../pycompat" }

@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "Unit 12: the command line (cli.py, commands.py, manage.py): its parsers as argparse words them, and the commands whose work is in Rust"
+description = "Fusion's command line: its parsers and the commands"
 
 [dependencies]
 pycompat = { path = "../pycompat" }

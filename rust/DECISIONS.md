@@ -3417,3 +3417,39 @@ things have no such clue. The design adds an AI rung, a nightly realign, and a d
 **Consequences:** the two guess tables and their `by` values are stored (a one-way door, additive). Guesses go stale
 by design when homes/kinds change, and are kept until then. Refine later: guesses from meaning (embeddings), flow runs
 and emails' own day on the day page, a week view, goals, buttons on a home that run a workflow.
+
+## ADR-101: DBpedia through one of the owner's nodes, answered from that node's own services
+
+**Status:** accepted, 2026-12-13 (the owner: "do allow running it via a node (and microsandbox on node)", after
+choosing DBpedia off for new installs).
+
+**Context:** the graph's DBpedia lookups send names (and in *text* mode, lines) to DBpedia's public servers. The
+owner wants them answered on their own machines. English DBpedia Spotlight needs about 16 GB of memory, more than the
+laptop should give, so it belongs on a bigger node.
+
+**Decision:**
+- **The choice is stored with the DBpedia cache**, not in the settings table (which mirrors the original app): a
+  `prefs(key, value)` table in `<catalogue>.dbpedia.db`, key `node` (a node's id or name; empty for none). Additive.
+- **Questions, not HTTP, cross the node link.** With a node chosen, `DBpedia::lookup` (after this machine's label copy),
+  `spot` and `sparql` send `{t: "dbpedia", kind: lookup|spot|sparql, ...}` over the existing Noise session
+  (`NodesApi::dbpedia_via`, registered with `fusion_reads::dbpedia::set_via`). Answers are cached here like the
+  services' answers (kind `node:<kind>`). With no node link running, the lookup fails as "link down"; it never falls
+  back to the internet.
+- **The node answers from its own network only** (`fusion_reads::dbpedia::serve`): its label copy, then a Lookup at a
+  local address (loopback, private ranges, 100.64/10, `.local`, fc00::/7), then Spotlight's links for the whole name;
+  `spot` needs a local Spotlight; `sparql` with no local endpoint answers nothing. A public address is refused with a
+  message saying what to do. A node never forwards to another node.
+- **Spotlight in a microsandbox VM on the node** (`rust/app/src/dbpedia_node.rs`, sandbox builds): image
+  `dbpedia/dbpedia-spotlight` pinned by manifest digest, `spotlight.sh en`, 2 CPUs, 16 GiB (admitted through Fusion's
+  memory limit), port 80 published on 127.0.0.1 only, the model kept in `<home>/graph/spotlight`. The first start may
+  reach `*.dbpedia.org` on 443 to download the model; later starts have no network. Started, stopped and checked from
+  the asking machine with `{t: "dbpedia.service", action}`.
+- API: `GET|PUT /api/graph/dbpedia/node`, `POST /api/graph/dbpedia/node/service` (`{action, on?}`),
+  `POST /api/graph/dbpedia/node/test` (`{name}`); Settings › Knowledge graph shows the picker, the VM buttons and a
+  try-a-name box.
+
+**Consequences:** the `dbpedia` and `dbpedia.service` message types and the `prefs` table are new names other
+versions see (one-way, additive; an older node answers "no such request"). The Spotlight image is amd64 only, so the
+node must be x86-64. The "Run any sandbox on a chosen node" work (ADR-100) may move the VM onto its placement
+abstraction later, keeping the digest, memory, mount and first-start-only egress. Refine later: a DBpedia Lookup VM
+(needs an index built from the Databus), other Spotlight languages, the label dump fetched onto the node from the UI.

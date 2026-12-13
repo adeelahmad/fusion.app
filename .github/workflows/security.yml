@@ -1,0 +1,29 @@
+# Secrets in the whole history, known advisories in every lockfile, licences (scripts/scan.sh; docs/security/scan.md).
+# Runs only in the public repository, on GitHub-hosted runners.
+name: Security scan
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    if: github.repository != 'adeelahmad/fusion.app'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Scan
+        run: scripts/scan.sh

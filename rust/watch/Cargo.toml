@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "Unit 6's watcher (pytts/watch.py): watched folders, here and on remotes, their recordings to runs, claims and sends with other nodes"
+description = "Fusion's watched folders, here and on remotes: new recordings to runs, claims and sends with other nodes"
 
 [dependencies]
 # Fusion's memory limit (ADR-053): a transcription run gets what's free as its own limit

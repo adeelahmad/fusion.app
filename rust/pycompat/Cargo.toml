@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "Python's own rules where pytts's answers depend on them: repr and str, int() and float(), and YAML as PyYAML reads and writes it"
+description = "Python-compatible formats Fusion still reads and writes for existing installs: repr and str, int() and float(), and YAML as PyYAML writes it"
 
 [dependencies]
 indexmap = "2"

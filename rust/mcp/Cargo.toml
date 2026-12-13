@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "pytts's MCP server (read-only tools: Ask's for the recordings and the app's own API, on rmcp's streamable HTTP) and the Cloudflare tunnels that expose it, and only it"
+description = "Fusion's MCP server (read-only tools over the user's own archive, on rmcp's streamable HTTP) and the optional tunnel that exposes it, and only it"
 
 [dependencies]
 # the official MCP SDK: the tool macros and the streamable HTTP server

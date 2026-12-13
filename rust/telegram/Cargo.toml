@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "pytts's Telegram bot: alerts and failed-file warnings to the owner's chat, and questions to pytts from Telegram (the Bot API by long polling)"
+description = "Fusion's Telegram bot: alerts to the owner's chat, approvals, and questions to Fusion from Telegram (the Bot API by long polling)"
 
 [dependencies]
 # the Bot API (HTTPS, the platform's certificates, as rust/ask reaches its providers) and the app's own API

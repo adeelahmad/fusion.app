@@ -817,6 +817,20 @@ pub fn router() -> Router<Original> {
             "/api/graph/snapshots/{id}/revert",
             post(route_123).fallback(original::proxy),
         )
+        .route(
+            "/api/graph/dbpedia/node",
+            get(route_dbpedia_node)
+                .put(route_dbpedia_node_set)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/graph/dbpedia/node/service",
+            post(route_dbpedia_node_service).fallback(original::proxy),
+        )
+        .route(
+            "/api/graph/dbpedia/node/test",
+            post(route_dbpedia_node_test).fallback(original::proxy),
+        )
         .route("/api/graph/status", get(route_84).fallback(original::proxy))
         .route(
             "/api/highlights/{hid}",
@@ -6301,6 +6315,34 @@ async fn route_refine_back(State(original): State<Original>, req: Request) -> Re
         req,
     )
     .await
+}
+
+async fn route_dbpedia_node(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/graph/dbpedia/node", HashMap::new(), req).await
+}
+
+async fn route_dbpedia_node_set(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/graph/dbpedia/node", HashMap::new(), req).await
+}
+
+async fn route_dbpedia_node_service(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/graph/dbpedia/node/service", HashMap::new(), req).await
+}
+
+async fn route_dbpedia_node_test(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/graph/dbpedia/node/test", HashMap::new(), req).await
 }
 
 async fn route_sandboxes(State(original): State<Original>, req: Request) -> Response {

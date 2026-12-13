@@ -1225,6 +1225,58 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-audio"
+version = "0.1.0"
+dependencies = [
+ "cathar",
+ "fusion-config",
+ "fusion-ml",
+ "fusion-nodes",
+ "fusion-reads",
+ "hound",
+ "media-soxr",
+ "process_control",
+ "pycompat",
+ "realfft",
+ "sha1 0.10.7",
+ "zip",
+]
+
+[[package]]
+name = "fusion-catalogue"
+version = "0.1.0"
+dependencies = [
+ "fancy-regex",
+ "fusion-config",
+ "nix 0.29.0",
+ "num-bigint",
+ "num-traits",
+ "pycompat",
+ "rusqlite",
+]
+
+[[package]]
+name = "fusion-config"
+version = "0.1.0"
+dependencies = [
+ "apple-native-keyring-store",
+ "fusion-native-prefs",
+ "keyring-core",
+ "listeners",
+ "nix 0.29.0",
+ "num-bigint",
+ "num-integer",
+ "num-traits",
+ "pycompat",
+ "serde_json",
+ "socket2",
+ "sysinfo",
+ "winapi-util",
+ "windows-native-keyring-store",
+ "zbus-secret-service-keyring-store",
+]
+
+[[package]]
 name = "fusion-memory"
 version = "0.1.0"
 dependencies = [
@@ -1235,6 +1287,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-ml"
+version = "0.1.0"
+dependencies = [
+ "fusion-memory",
+ "kaldi-native-fbank",
+ "libloading 0.9.1",
+ "ndarray",
+ "ort",
+ "realfft",
+ "serde_json",
+ "sha2 0.10.9",
+ "sherpa-onnx",
+ "sherpa-onnx-sys",
+ "tokenizers",
+ "ureq 3.5.2",
+]
+
+[[package]]
 name = "fusion-native-prefs"
 version = "0.1.0"
 dependencies = [
@@ -1242,6 +1312,61 @@ dependencies = [
  "core-foundation-sys",
  "serde_json",
  "windows-registry",
+]
+
+[[package]]
+name = "fusion-nodes"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "fusion-catalogue",
+ "fusion-config",
+ "fusion-reads",
+ "futures-util",
+ "getrandom 0.3.4",
+ "nix 0.29.0",
+ "num-traits",
+ "pycompat",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "snow",
+ "tar",
+ "tokio",
+ "ureq 3.5.2",
+ "x25519-dalek",
+ "zip",
+]
+
+[[package]]
+name = "fusion-reads"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "blake2 0.10.6",
+ "fastrand",
+ "flate2",
+ "fst",
+ "fusion-catalogue",
+ "fusion-config",
+ "fusion-spend",
+ "getrandom 0.3.4",
+ "indexmap",
+ "nix 0.29.0",
+ "num-bigint",
+ "num-traits",
+ "plist",
+ "pycompat",
+ "regex",
+ "rusqlite",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "subsetter",
+ "ttf-parser",
+ "ureq 3.5.2",
+ "xattr",
+ "zip",
 ]
 
 [[package]]
@@ -2462,131 +2587,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fusion-audio"
-version = "0.1.0"
-dependencies = [
- "cathar",
- "hound",
- "media-soxr",
- "process_control",
- "pycompat",
- "fusion-config",
- "fusion-ml",
- "fusion-nodes",
- "fusion-reads",
- "realfft",
- "sha1 0.10.7",
- "zip",
-]
-
-[[package]]
-name = "fusion-catalogue"
-version = "0.1.0"
-dependencies = [
- "fancy-regex",
- "nix 0.29.0",
- "num-bigint",
- "num-traits",
- "pycompat",
- "fusion-config",
- "rusqlite",
-]
-
-[[package]]
-name = "fusion-config"
-version = "0.1.0"
-dependencies = [
- "apple-native-keyring-store",
- "fusion-native-prefs",
- "keyring-core",
- "listeners",
- "nix 0.29.0",
- "num-bigint",
- "num-integer",
- "num-traits",
- "pycompat",
- "serde_json",
- "socket2",
- "sysinfo",
- "winapi-util",
- "windows-native-keyring-store",
- "zbus-secret-service-keyring-store",
-]
-
-[[package]]
-name = "fusion-ml"
-version = "0.1.0"
-dependencies = [
- "fusion-memory",
- "kaldi-native-fbank",
- "libloading 0.9.1",
- "ndarray",
- "ort",
- "realfft",
- "serde_json",
- "sha2 0.10.9",
- "sherpa-onnx",
- "sherpa-onnx-sys",
- "tokenizers",
- "ureq 3.5.2",
-]
-
-[[package]]
-name = "fusion-nodes"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "flate2",
- "futures-util",
- "getrandom 0.3.4",
- "nix 0.29.0",
- "num-traits",
- "pycompat",
- "fusion-catalogue",
- "fusion-config",
- "fusion-reads",
- "sha1 0.10.7",
- "sha2 0.10.9",
- "snow",
- "tar",
- "tokio",
- "ureq 3.5.2",
- "x25519-dalek",
- "zip",
-]
-
-[[package]]
-name = "fusion-reads"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "blake2 0.10.6",
- "fastrand",
- "flate2",
- "fst",
- "fusion-spend",
- "getrandom 0.3.4",
- "indexmap",
- "nix 0.29.0",
- "num-bigint",
- "num-traits",
- "plist",
- "pycompat",
- "fusion-catalogue",
- "fusion-config",
- "regex",
- "rusqlite",
- "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
- "subsetter",
- "ttf-parser",
- "ureq 3.5.2",
- "xattr",
- "zip",
-]
-
-[[package]]
 name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3065,9 +3065,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "foldhash",
  "indexmap",

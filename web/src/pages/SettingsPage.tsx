@@ -30,6 +30,7 @@ import {SPEND_ID, SpendCard} from '../components/SpendSettings';
 import {CaptureSettings} from '../components/CaptureSettings';
 import {MailSettings} from '../components/MailSettings';
 import {MeshSettings} from '../components/MeshSettings';
+import {DbpediaNodeSettings} from '../components/DbpediaNodeSettings';
 import Add from '@react-spectrum/s2/icons/Add';
 import Delete from '@react-spectrum/s2/icons/Delete';
 import {get, post, put, useApi} from '../api';
@@ -274,6 +275,7 @@ export default function SettingsPage() {
                   now={data!.now[st.key]} source={data!.source[st.key]} configFile={data!.config_file}
                   apiKey={key} onApiKey={setKey} keySaved={!!orig.ai_api_key} keyFromEnv={!!orig.ai_key_from_env} />
               ))}
+              {g === 'Knowledge graph' && <DbpediaNodeSettings />}
             </section>
           ))}
           {showFields && <YourFields />}

@@ -2,7 +2,7 @@
 name = "fusion-ml"
 version = "0.1.0"
 edition = "2024"
-description = "pytts's models in Rust (unit 13): Silero VAD and CAM++ voiceprints through ort, GTCRN and SenseVoice through sherpa-onnx"
+description = "Fusion's speech models: Silero VAD and CAM++ voiceprints through ort, GTCRN and SenseVoice through sherpa-onnx"
 license = "MIT"
 
 [dependencies]

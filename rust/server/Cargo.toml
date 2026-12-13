@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "The API's own runtime (pytts/web/server.py's services and its own routes, pause_api.py, the rest of system_api.py): the front door without the original (ADR-019, the lift)"
+description = "Fusion's server runtime: the API's services, request guard, pause and system routes"
 
 [dependencies]
 pycompat = { path = "../pycompat" }

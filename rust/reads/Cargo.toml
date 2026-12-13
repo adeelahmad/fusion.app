@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "Unit 3: the catalogue's reads and search (catalog.py, collect.py, select.py, rules.py, fieldsets.py, words.py, stopwords.py, text.py, activity.py, detail.py, people.py, versions.py, pages.py, iiif.py, export.py, metadata.py)"
+description = "Fusion's catalogue reads and search: words, people, metadata, versions, pages, IIIF and export"
 
 [dependencies]
 pycompat = { path = "../pycompat" }

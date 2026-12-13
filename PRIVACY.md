@@ -1,0 +1,68 @@
+# Privacy
+
+Fusion is software you run on your own computer. There is no Fusion account, no Fusion server and no Fusion
+company that receives your data. This page says what Fusion keeps, where, what can leave your computer, and what
+you control. It describes version 0.1.0, a public alpha.
+
+## What Fusion keeps, and where
+
+Everything is in Fusion's home folder on your computer (`~/.config/fusion` on a new install; an existing
+`~/.config/pytts` is used where it already exists) and in the folders you add:
+
+- the catalogue (SQLite): files, transcripts, speakers, people, tags, metadata, the knowledge graph, workflow runs;
+- what models found: faces and their embeddings, voiceprints, picture and text embeddings, OCR text;
+- datasets you make, their versions, and models or adapters you train;
+- settings (in the OS's own place: a plist on macOS, the registry on Windows, XDG on Linux);
+- secrets (AI keys, tokens, passwords) in the OS keychain (Keychain, Credential Manager, Secret Service), never in
+  Fusion's files.
+
+The catalogue is **not encrypted by Fusion** on your disk: it relies on your disk encryption (FileVault, BitLocker,
+LUKS), which we recommend you turn on. Backups Fusion makes are encrypted (AES-256-GCM, the key locked by your
+passphrase and a recovery key).
+
+## What can leave your computer
+
+Only what a feature you turned on sends, to the service you chose. On a new install, one thing reaches the internet by
+itself: **model and tool downloads** (pinned files, checked by hash) the first time a feature needs them. **DBpedia
+lookups**, which type and link names in the knowledge graph, start off on a new install; turn them on in Settings
+(*DBpedia*: *names* sends only a name, never your recordings). Installs from before 0.1.0 keep the setting they had,
+which was *names*. To keep even the names at home, send DBpedia's questions to one of your own nodes running DBpedia
+Spotlight in a sandbox VM (Settings › Knowledge graph). Every connection is listed in [docs/network.md](docs/network.md).
+
+Fusion has **no telemetry, analytics, crash reporting or update check**.
+
+When you add a cloud AI provider, Fusion sends it the prompt a task needs: your question and the passages picked to
+answer it, or what a workflow node sends. Fusion records each paid call's tokens and cost in its spend log, and
+budgets can stop calls that would go over. Local models (built in, or Ollama and LM Studio) keep it all on your
+computer.
+
+## Sensitive processing is opt-in
+
+| Processing | Default | Notes |
+|---|---|---|
+| Face recognition (matching faces to people) | **Off** | Faces can be found in pictures, but they are only matched to people once you turn recognition on. Local models only. |
+| Voiceprints (who is speaking) | On for transcription | Local model; voiceprints stay in the catalogue. You name people; Fusion suggests, you confirm. |
+| Screen recording | **Off** | Pauses for password managers and private browser windows by default; old captures are deleted after the days you set. |
+| Microphone in screen recording | **Off** | A separate switch. |
+| Inferring emotion, age, gender or other personal traits from faces or voices | **Never** | Fusion has no node for it and won't add one. |
+| Cloud AI, Telegram, the MCP tunnel, remote training, email accounts, storage remotes | **Off** | Each needs you to add it. |
+
+Recording other people can be regulated where you live (consent to record calls and meetings, biometric data
+laws). Fusion gives you the switches; using them lawfully is up to you.
+
+## Deleting data
+
+Deleting a file, recording or person in Fusion removes it from the catalogue and its indexes. Files in your own
+folders are yours: Fusion never deletes them unless an action says so and you confirm (screen captures it made
+itself are deleted after their keep-days). To remove everything, quit Fusion and delete its home folder, then remove
+its Keychain items (they are named Fusion or pytts). Backups and anything you sent to a cloud service follow that
+service's rules.
+
+*Verification status:* deletion, backup and restore are covered by automated tests (including byte-for-byte
+parity with the original app's backup format), but a full restore of a real archive onto a new computer has not yet
+been rehearsed for 0.1.0. See the [threat model](docs/threat-model.md) for what is and isn't verified.
+
+## Questions and problems
+
+Open an issue for privacy questions. Report anything that could expose someone's data privately, as
+[SECURITY.md](SECURITY.md) says.

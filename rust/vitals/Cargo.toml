@@ -2,7 +2,7 @@
 name = "fusion-vitals"
 version = "0.1.0"
 edition = "2024"
-description = "pytts's system vitals while a batch runs (pytts/vitals.py): CPU, load, RAM, swap, disk, the process tree, GPU and thermals"
+description = "Fusion's system vitals while work runs: CPU, load, RAM, swap, disk, the process tree, GPU and thermals"
 license = "MIT"
 
 [dependencies]

@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "Unit 7: nodes (peer.py, replicate.py, nodes.py, sends.py, service.py, web/nodes_api.py): other machines running pytts, kept in step over Noise_XX"
+description = "Fusion's nodes: the user's other machines running Fusion, kept in step over Noise_XX"
 
 [dependencies]
 pycompat = { path = "../pycompat" }

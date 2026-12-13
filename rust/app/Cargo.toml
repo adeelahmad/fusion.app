@@ -4,7 +4,7 @@ version = "0.1.0"
 license = "MIT"
 edition = "2024"
 publish = false
-description = "pytts in Rust: the front door owns the server, the Python original answers what is not ported yet"
+description = "Fusion: the one binary (command line, server and web app) for a local-first personal AI platform: capture, understand, connect, learn"
 
 # The program is `fusion` (ADR-026); `make app` and `make install` keep a `pytts` link to it, and run
 # as `pytts` it reads as it always did

@@ -4,6 +4,7 @@
 
 mod ask;
 mod cli;
+mod dbpedia_node;
 mod flowcli;
 mod flows;
 mod guard;
@@ -578,10 +579,15 @@ async fn serve(
         let said = tokio::task::spawn_blocking(move || {
             let paths = fusion_config::settings::Paths::from_env(&env);
             let home = std::path::PathBuf::from(paths.home.to_string());
+            // a home Fusion has never run in starts with the new installs' settings (DBpedia off)
+            let fresh = match fusion_config::fresh::seed(&paths) {
+                Ok(said) => said,
+                Err(e) => Some(format!("settings: {}", e.message)),
+            };
             let secrets = fusion_config::vault::startup_env(&env, &home);
             // the settings into the plist or the registry, the same way (prefs.rs, ADR-043)
             let settings = fusion_config::prefs::startup_env(&env, &paths);
-            [secrets, settings]
+            [fresh, secrets, settings]
         })
         .await;
         for said in said.into_iter().flatten().flatten() {
@@ -780,7 +786,7 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_steps::events::route);
     // Fusion's datasets and ontology (`/api/datasets…`, `/api/ontology…`, plan P8): Rust's own, with or without the original
     fusion_reads::api::add_handler(fusion_datasets::api::route);
-    // kinds of things and typed links (ADR-098)
+    // kinds of things and typed links (ADR-101)
     fusion_reads::api::add_handler(fusion_datasets::kinds_api::route);
     // face recognition (`/api/faces…`, ADR-049): the switch, people and groups; its model downloads into <home>/models
     fusion_reads::api::add_handler(fusion_steps::faces::route);
@@ -797,6 +803,10 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(sandboxes::route);
     // stopped VMs idle longer than the Sandboxes page's setting (3 days) are removed every hour
     sandboxes::start_cleanup(fusion_reads::api::home(&api));
+    // DBpedia through one of the owner's nodes (`/api/graph/dbpedia/node…`, ADR-101), and this machine's own
+    // Spotlight VM, which another node may ask for
+    fusion_reads::api::add_handler(dbpedia_node::route);
+    dbpedia_node::install(fusion_reads::api::home(&api));
     fusion_reads::api::add_handler(fusion_steps::lookalike::route);
     // a person's approval in a flow (`/api/approvals…`): the Approvals page, Telegram's buttons, agents
     fusion_reads::api::add_handler(fusion_steps::approve::route);

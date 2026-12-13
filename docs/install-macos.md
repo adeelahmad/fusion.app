@@ -1,0 +1,46 @@
+# Installing Fusion on a Mac
+
+Fusion for the Mac needs Apple Silicon (M1 or newer) and macOS 13.4 or later.
+
+1. Download the DMG from the [latest release](https://github.com/adeelahmad/fusion.app/releases) and open it.
+2. Drag the Fusion icon onto the Applications folder.
+3. The first time only, let your Mac open it. Pick one way:
+   - **System Settings:** double-click Fusion in Applications; macOS says it can't check it, click Done. Open
+     **System Settings › Privacy & Security**, scroll down, click **Open Anyway** next to "Fusion was blocked", then
+     **Open Anyway** again.
+   - **Terminal:** `xattr -dr com.apple.quarantine /Applications/Fusion.app`, then double-click Fusion.
+
+After that it opens like any app. Add a folder of recordings, documents or pictures and it starts work; models
+download the first time they're needed.
+
+## Why macOS asks
+
+Apple only skips that warning for apps signed with a paid Apple Developer ID and notarised by Apple. Fusion's alpha
+builds are **ad-hoc signed** (`codesign -s -`) and **not notarised**: the project has no Apple Developer account
+yet. The DMG is built in the open from this repository; its SHA-256 is published beside it on the release page, so
+you can check what you downloaded:
+
+```sh
+shasum -a 256 ~/Downloads/Fusion_*.dmg
+```
+
+Prefer to build it yourself? `make desktop` from a checkout gives the same app (see the README).
+
+## Permissions Fusion asks for
+
+macOS asks the first time a feature needs one, never at install:
+
+- **Keychain**: when you save an AI key, token or password. Fusion keeps secrets there, not in files.
+- **Screen Recording** and **Microphone**: only if you turn on screen capture (off by default; the microphone is a
+  separate switch, also off).
+- **Files and folders**: for the folders you add.
+
+## The bundle id is `local.pytts.desktop`, on purpose
+
+Fusion was called pytts until December 2026. The desktop app keeps the bundle identifier `local.pytts.desktop`
+because macOS ties to it the desktop app's own data (`~/Library/Application Support/local.pytts.desktop`: window
+state and the shell's settings), its Keychain access, the permissions you granted it (Screen Recording,
+Microphone, Files) and its place in Login Items. (Fusion's own settings are in the `local.fusion` preferences
+domain and its home folder, which don't depend on the bundle id.) Changing it would
+make every existing install look like a new app: settings and permissions lost, the Keychain asking again. It will
+only change with a migration step that carries those over, and that is a decision recorded in an ADR first.

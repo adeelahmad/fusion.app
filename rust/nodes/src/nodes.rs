@@ -757,6 +757,26 @@ impl NodeService {
                 ));
                 Ok(d(vec![("results", Py::Dict(got))]))
             }
+            // another node's DBpedia question, answered from this machine's own services only (ADR-101)
+            "dbpedia" => {
+                let cfg = self.ctx.cfg.clone();
+                blocking(move || fusion_reads::dbpedia::serve(&cfg, &msg)).await
+            }
+            // this machine's DBpedia service VM, started, stopped or looked at from another node
+            "dbpedia.service" => {
+                let action = match get(&msg, "action") {
+                    x if x.truthy() => x.to_str(),
+                    _ => "state".into(),
+                };
+                if !["start", "stop", "state"].contains(&action.as_str()) {
+                    return Err(PyError::new("ValueError", "action: start, stop or state"));
+                }
+                (self.log)(&format!(
+                    "node: DBpedia service {action} from {}",
+                    head(peer_id, 7)
+                ));
+                blocking(move || fusion_reads::dbpedia::service(&action)).await
+            }
             _ => base(msg).await,
         }
     }

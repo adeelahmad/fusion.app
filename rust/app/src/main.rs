@@ -5,6 +5,7 @@
 mod ask;
 mod cli;
 mod dbpedia_node;
+mod demo;
 mod flowcli;
 mod flows;
 mod guard;
@@ -234,6 +235,10 @@ fn main() -> ExitCode {
         .is_some_and(|w| w == "ns" || w == "namespaces")
     {
         return namespaces::command(&words[1..]);
+    }
+    // fusion demo load [--use]: invented meetings in a Demo namespace, to try Fusion with
+    if words.first().is_some_and(|w| w == "demo") {
+        return demo::command(&words[1..]);
     }
     // fusion sandbox [check]: boot the microVM once (ADR-031)
     if words.first().is_some_and(|w| w == "sandbox") {
@@ -806,6 +811,8 @@ fn start_services(alone: bool) {
     // DBpedia through one of the owner's nodes (`/api/graph/dbpedia/node…`, ADR-101), and this machine's own
     // Spotlight VM, which another node may ask for
     fusion_reads::api::add_handler(dbpedia_node::route);
+    // the demo (`/api/demo`): the first-run screen's "Explore the demo"
+    fusion_reads::api::add_handler(demo::route);
     dbpedia_node::install(fusion_reads::api::home(&api));
     fusion_reads::api::add_handler(fusion_steps::lookalike::route);
     // a person's approval in a flow (`/api/approvals…`): the Approvals page, Telegram's buttons, agents

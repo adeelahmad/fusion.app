@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   scan:
-    if: github.repository != 'adeelahmad/fusion.app'
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

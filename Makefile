@@ -29,7 +29,7 @@ NODE_MAX := 26
 ZIP ?= $(firstword $(wildcard $(HOME)/Downloads/fusion.zip) $(wildcard $(HOME)/Downloads/pytts.zip) $(HOME)/Downloads/fusion.zip)
 
 .DEFAULT_GOAL := all
-.PHONY: all help tools web app desktop plugins run sandbox install update test clean signing hooks commits fmt version changelog release features scan
+.PHONY: all help tools web app desktop plugins run sandbox install update test clean signing hooks commits fmt version changelog release features scan dmg
 LINK := $(HOME)/.local/bin/fusion
 OLD_LINK := $(HOME)/.local/bin/pytts
 
@@ -112,6 +112,9 @@ desktop: app ## The desktop app (on a Mac: Fusion.app, running the fusion built 
 	@# macOS caches an app's icon by its path: without this a rebuilt Fusion.app kept the old icon in the Dock and Finder
 	@if [ "$(UNAME)" = Darwin ]; then touch "$(DESKTOP_APP)"; \
 	  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$(DESKTOP_APP)" || true; fi
+
+dmg: desktop ## The Mac DMG testers download (dist/Fusion-VERSION-macOS-ARM64.dmg: the app with fusion inside, signed ad-hoc, READ ME FIRST)
+	scripts/dmg.sh "$$(scripts/version.sh)" dist
 
 plugins: app ## The compute plugins (RunPod, AWS SageMaker, Lambda, Azure ML, OpenAI-compatible fine-tuning; ADR-041): built as WebAssembly and linked (then set their keys in Settings › Plugins)
 	rustup target add wasm32-wasip1

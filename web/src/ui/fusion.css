@@ -545,6 +545,7 @@ select.fu-input { padding-right: 8px; }
 
 /* ---------------------------------------------------------------- dashboard */
 .fu-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); gap: calc(24px * var(--fu-d)) 24px; }
+.fu-welcome { margin: 0 0 16px; padding-left: 1.25em; display: grid; gap: 8px; max-width: 70ch; }
 .fu-kpi { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .fu-kpi .fu-kpilabel { font-size: .9375rem; font-weight: 600; color: var(--fu-ink-2); }
 .fu-kpi .fu-kpinum { font-size: 2.5rem; line-height: 1.05; font-weight: 900; letter-spacing: -0.02em; color: var(--fu-ink); font-variant-numeric: tabular-nums; }

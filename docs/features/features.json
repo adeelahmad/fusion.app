@@ -317,6 +317,22 @@
      "where": "ST later",
      "gap": "",
      "journey": "(Planned) Offloaded copies nobody points to are swept › the node inbox can move to the store too"
+    },
+    {
+     "status": "d",
+     "feature": "Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)",
+     "where": "second-review PR",
+     "gap": "",
+     "journey": "Start Fusion with nothing in it › the Dashboard shows Welcome › press Explore the demo › Fusion restarts on the Demo namespace › search, people and the graph show the invented meetings › switch back to Main and your own data is untouched",
+     "verified": false
+    },
+    {
+     "status": "m",
+     "feature": "Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clippy with the sandbox feature, an unsigned DMG with READ ME FIRST)",
+     "where": "second-review PR",
+     "gap": "Ad-hoc signed, not notarised.",
+     "journey": "Run Actions › Desktop with a tag › the release gets the DMG, a Mac tarball and a Linux tarball with checksums › open the DMG, drag Fusion to Applications, Open Anyway once › Fusion starts its own bundled fusion",
+     "verified": false
     }
    ]
   },

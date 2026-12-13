@@ -8,22 +8,37 @@
 
 # Fusion
 
+**Personal AI infrastructure.** Don't just store your knowledge. Turn it into intelligence you own.
+
+> **Public alpha (0.1.0).** Mac and Linux today; Windows coming soon. Learning loops in development. Fusion works
+> every day for its maintainer, but it is early: expect rough edges, read [what is verified](docs/FEATURES.md)
+> before relying on a feature, and keep backups of anything that matters.
+
+**Fusion is a platform for building AI that learns from your life, on infrastructure you control.** It takes in
+your recordings, videos, pictures, documents and email; understands them with models that run on your computer;
+connects them around the people in them (voices, faces, names); and turns your corrections into datasets and
+models you own. It is one open-source program, with nothing else to install, and nothing leaves your computer
+unless you choose a service that sends it.
+
 **Capture. Understand. Connect. Learn. Repeat.**
 
-> **Public alpha (0.1.0).** Fusion works every day for its maintainer, but it is early: expect rough edges, read
-> [what is verified](docs/FEATURES.md) before relying on a feature, and keep backups of anything that matters.
+| | What it gives you |
+|---|---|
+| **Personal memory** | Everything you recorded, filmed, photographed, read or were sent, transcribed and searchable by words, meaning, faces, scenes and sounds. |
+| **Personal knowledge** | A graph of the people, places and topics in it, with the quotes that connect them and people at the hub. |
+| **Personal automation** | Workflows you compose on a canvas from atomic nodes (if/else, loops, approvals, webhooks), run on your computer or another of yours. |
+| **Personal intelligence** | Ask questions with cited answers, summaries and reports, using local models by default or a provider you choose. |
+| **Personal learning** | Your corrections become versioned datasets that fine-tune small models (Whisper, embeddings, vision, chat) you own, checked on held-out data. |
 
-**Your data. Your knowledge. Your AI.** Fusion is an open-source, local-first AI platform for one person and their
-own data. It takes in your recordings, videos, pictures, documents and email; transcribes, reads and looks at them
-with models that run on your computer; connects what it finds in a knowledge graph with people at the hub (voices,
-faces, names); and turns your corrections into datasets for training small models you own. It is one program, with
-nothing else to install, and nothing leaves your computer unless you choose a service that sends it.
+**Try it in a minute:** start Fusion and press **Explore the demo** on the first screen (or run
+`fusion demo load --use`). It opens six invented, transcribed meetings with named speakers in a namespace of their
+own, so your own data is never mixed in.
 
 <p align="center">
   <img alt="A person's page in Fusion: who they talk with, places, quotes and the transcript beside it" src="docs/screenshots/person.png" width="860">
 </p>
 
-<!-- demo: a 60-second recording of a file becoming a transcript, a graph, a dataset and a tuned model goes here once recorded -->
+<!-- demo: the 90-second video (script in docs/demo-video.md) goes here once recorded -->
 
 ## Download and install
 

@@ -21,7 +21,7 @@ yet. The DMG is built in the open from this repository; its SHA-256 is published
 you can check what you downloaded:
 
 ```sh
-shasum -a 256 ~/Downloads/Fusion_*.dmg
+shasum -a 256 ~/Downloads/Fusion-*-macOS-ARM64.dmg
 ```
 
 Prefer to build it yourself? `make desktop` from a checkout gives the same app (see the README).

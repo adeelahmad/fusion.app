@@ -106,7 +106,7 @@ fn edit<T>(env: &Env, f: impl FnOnce(&mut Registry) -> Result<T, String>) -> Res
 }
 
 /// The API starts again (on the namespace the list now says), after this answer has gone.
-fn restart_soon() {
+pub fn restart_soon() {
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_millis(400));
         fusion_server::ask_restart();

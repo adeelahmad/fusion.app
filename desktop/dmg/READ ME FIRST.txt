@@ -1,0 +1,25 @@
+Fusion for Mac (public alpha)
+Needs a Mac with Apple Silicon (M1 or newer) and macOS 13.4 or later.
+
+1. Drag the Fusion icon onto the Applications folder in this window.
+
+2. The first time only, let your Mac open it. Fusion is not from the App Store, so macOS asks once.
+   Pick ONE of these:
+
+   Easy way:
+     a. Open Applications and double-click Fusion. macOS says it can't open it. Click Done (or OK).
+     b. Open System Settings, click Privacy & Security, and scroll down.
+     c. Next to "Fusion was blocked", click Open Anyway, then Open Anyway again (enter your Mac password if asked).
+
+   Quick way (Terminal):
+     Open Terminal (press Cmd+Space, type Terminal, press Return), paste this line and press Return:
+       xattr -dr com.apple.quarantine /Applications/Fusion.app
+     Then double-click Fusion in Applications.
+
+3. After that, Fusion opens like any app. Add a folder of recordings, documents or pictures and it starts work.
+   Models download the first time they're needed. Everything runs and stays on your Mac.
+
+Why the extra step: Fusion is signed on the build machine but not notarised by Apple (that needs a paid Apple
+Developer account). Check the download against SHA256SUMS on the release page:
+  shasum -a 256 ~/Downloads/Fusion-*.dmg
+More: https://github.com/adeelahmad/fusion.app/blob/master/docs/install-macos.md

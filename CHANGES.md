@@ -40,6 +40,8 @@ and email, in one binary. What it does, area by area (docs/FEATURES.md lists eve
 - Long actions run in the background: the dialog closes, a Jobs list in the header shows progress and Stop, a toast says when it ends
 - Security updates: wasmtime, snow, x25519-dalek and web libraries
 - CI: Windows links the C runtime statically; builds and clippy 1.100 on the owner's self-hosted Mac runner (hosted runners blocked by billing); cargo fmt checked in every Rust workspace
+- Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)
+- Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clippy with the sandbox feature, an unsigned DMG with READ ME FIRST)
 
 ## Workflows and canvas
 

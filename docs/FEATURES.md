@@ -5,9 +5,9 @@
 Fusion is a public alpha. This is the whole catalogue: what is built, what is planned, and how honest each
 claim is. Back to the [README](../README.md).
 
-🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵🔵
+🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵🔵
 
-🟢 Verified **79** · 🟡 Built, not yet verified **64** · 🔵 Planned **35** · 🟣 Idea **2**
+🟢 Verified **79** · 🟡 Built, not yet verified **66** · 🔵 Planned **35** · 🟣 Idea **2**
 
 - **🟢 Verified**: built, and used for real by a person on a real device (the maintainer's Mac in daily use),
   with real accounts where it needs one.
@@ -25,7 +25,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Platform and core
 
-35 of 40 built, 25 verified
+37 of 42 built, 25 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -69,6 +69,8 @@ before pull request numbering began. The same list with search and filters is on
 | 🟢&nbsp;Verified | CI: Windows links the C runtime statically; builds and clippy 1.100 on the owner's self-hosted Mac runner (hosted runners blocked by billing); cargo fmt checked in every Rust workspace<details><summary>User journey</summary>Each PR builds and tests on your own Mac runner → Windows builds link cleanly</details> | PR 5, 9, 58, 108 |
 | 🔵&nbsp;Planned | Edit curated metadata as properties, Logseq-style<details><summary>User journey</summary>(Planned) On a file's page, edit any curated fact as a property, like Logseq → flows and search use your value</details> | plan (later) |
 | 🔵&nbsp;Planned | Storage leftovers: sweep orphaned offloaded copies, offload the inbox<details><summary>User journey</summary>(Planned) Offloaded copies nobody points to are swept → the node inbox can move to the store too</details> | ST later |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)<details><summary>User journey</summary>Start Fusion with nothing in it → the Dashboard shows Welcome → press Explore the demo → Fusion restarts on the Demo namespace → search, people and the graph show the invented meetings → switch back to Main and your own data is untouched</details> | second-review PR |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clippy with the sandbox feature, an unsigned DMG with READ ME FIRST)<details><summary>User journey</summary>Run Actions → Desktop with a tag → the release gets the DMG, a Mac tarball and a Linux tarball with checksums → open the DMG, drag Fusion to Applications, Open Anyway once → Fusion starts its own bundled fusion</details><br><sub>Ad-hoc signed, not notarised.</sub> | second-review PR |
 
 ## Workflows and canvas
 

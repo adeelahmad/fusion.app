@@ -3,6 +3,7 @@ target/
 node_modules/
 # The web app is built by `make` and by CI when missing; the binary embeds it
 web/dist/
+/dist/
 
 # Python reference app caches
 __pycache__/

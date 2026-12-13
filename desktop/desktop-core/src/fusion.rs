@@ -162,7 +162,14 @@ pub fn wait_until_up(ports: &[u16], timeout: Duration, mut give_up: impl FnMut()
     }
 }
 
-/// The program to run: `$FUSION_BIN` or `$PYTTS_BIN`, the one built with this app (`FUSION_BIN_BUILT`
+/// `fusion` beside this program (Fusion.app/Contents/MacOS/fusion in the DMG), when it's there.
+pub fn bundled() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let here = exe.parent()?.join(if cfg!(windows) { "fusion.exe" } else { BIN });
+    (here != exe && runnable(&here)).then_some(here)
+}
+
+/// The program to run: `$FUSION_BIN` or `$PYTTS_BIN`, then the copy inside the app (`bundled`), the one built with this app (`FUSION_BIN_BUILT`
 /// when it was built: the checkout's binary, which `make` builds first), then `fusion` in `~/.local/bin`
 /// (`make install`'s), Homebrew's `/opt/homebrew/bin`, `/usr/local/bin`, `~/bin` and each folder of
 /// `env`'s `PATH` (pass the login shell's environment), then `pytts` (its name before) in the same.
@@ -174,6 +181,8 @@ pub fn find(env: &BTreeMap<String, String>) -> Option<PathBuf> {
             cands.push(PathBuf::from(b));
         }
     }
+    // the copy inside the app itself (the DMG's Fusion.app carries `fusion` in Contents/MacOS, beside this program)
+    cands.extend(bundled());
     for built in [option_env!("FUSION_BIN_BUILT"), option_env!("PYTTS_BIN_BUILT")].into_iter().flatten() {
         if !built.is_empty() {
             cands.push(PathBuf::from(built));

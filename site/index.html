@@ -22,6 +22,8 @@ header img.banner{max-width:560px;width:100%}
 h1{font-size:40px;line-height:1.15;margin:16px 0 8px}
 h2{font-size:26px;margin:48px 0 12px}
 .lead{font-size:19px;color:var(--ink2);max-width:760px;margin:0 auto}
+.kicker{text-transform:uppercase;letter-spacing:.12em;font-size:13px;font-weight:700;color:var(--ink2);margin:16px 0 0}
+.status{font-size:15px;color:var(--ink2);margin:10px auto 0}
 .loop{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:28px 0}
 .loop span{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-weight:600}
 .loop i{color:var(--ink2);font-style:normal;align-self:center}
@@ -56,10 +58,12 @@ footer{margin:64px 0 40px;color:var(--ink2);font-size:14px;text-align:center}
     <img class="banner" alt="Fusion" src="brand/readme-banner-light.png">
   </picture>
   <div><span class="badge">Public alpha · 0.1.0</span></div>
-  <h1>Your data. Your knowledge. Your AI.</h1>
-  <p class="lead">Fusion is an open-source, local-first AI platform. It turns your recordings, videos, pictures,
-  documents and email into connected, searchable knowledge with people at the hub, and turns your corrections into
-  datasets for training small models you own. One program, on your computer.</p>
+  <p class="kicker">Personal AI infrastructure</p>
+  <h1>Don't just store your knowledge. Turn it into intelligence you own.</h1>
+  <p class="lead">Fusion is a platform for building AI that learns from your life, on infrastructure you control. It
+  takes in your recordings, videos, pictures, documents and email, understands them on your computer, connects them
+  around the people in them, and turns your corrections into datasets and models you own.</p>
+  <p class="status">Public alpha. Mac and Linux today; Windows coming soon. Learning loops in development.</p>
   <div class="loop"><span>Capture</span><i>→</i><span>Understand</span><i>→</i><span>Connect</span><i>→</i><span>Learn</span><i>→</i><span>Repeat</span></div>
   <div class="cta">
     <a class="btn" href="https://github.com/adeelahmad/fusion.app/releases">Download</a>
@@ -69,6 +73,16 @@ footer{margin:64px 0 40px;color:var(--ink2);font-size:14px;text-align:center}
 </header>
 
 <img class="shot" src="screenshots/person.png" alt="A person's page in Fusion: who they talk with, places, quotes and the transcript beside it">
+
+<h2>Five capabilities</h2>
+<div class="grid">
+  <div class="card"><h3>Personal memory</h3><p>Everything you recorded, filmed, photographed, read or were sent, transcribed and searchable by words, meaning, faces, scenes and sounds.</p></div>
+  <div class="card"><h3>Personal knowledge</h3><p>A graph of the people, places and topics in it, with the quotes that connect them and people at the hub.</p></div>
+  <div class="card"><h3>Personal automation</h3><p>Workflows you compose on a canvas from atomic nodes (if/else, loops, approvals, webhooks), run on your computer or another of yours.</p></div>
+  <div class="card"><h3>Personal intelligence</h3><p>Questions answered with citations, summaries and reports, from local models by default or a provider you choose.</p></div>
+  <div class="card"><h3>Personal learning</h3><p>Your corrections become versioned datasets that fine-tune small models you own, checked on held-out data.</p></div>
+</div>
+<p>Try it in a minute: start Fusion and press <b>Explore the demo</b>. Six invented meetings open in a namespace of their own, so your own data is never mixed in.</p>
 
 <h2>Three things to try first</h2>
 <div class="grid">

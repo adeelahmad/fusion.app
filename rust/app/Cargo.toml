@@ -44,6 +44,9 @@ fusion-resources = { path = "../resources" }
 fusion-flow = { path = "../flow" }
 # Fusion's memory limit (ADR-053): the budget the models, flows, VMs and plugins share
 fusion-memory = { path = "../memory" }
+# the demo pack (rust/demo/pack.tar.gz), unpacked into the Demo namespace
+flate2 = "1"
+tar = "0.4"
 # Fusion's plugins (plan P6, ADR-038): WebAssembly nodes run in the binary, outside programs once allowed
 fusion-plugins = { path = "../plugins" }
 fusion-steps = { path = "../steps" }

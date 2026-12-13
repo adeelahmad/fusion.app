@@ -5,15 +5,9 @@
 Fusion is a public alpha. This is the whole catalogue: what is built, what is planned, and how honest each
 claim is. Back to the [README](../README.md).
 
-<<<<<<< HEAD
 🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵🔵
 
-🟢 Verified **79** · 🟡 Built, not yet verified **66** · 🔵 Planned **35** · 🟣 Idea **2**
-=======
-🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵🔵
-
-🟢 Verified **79** · 🟡 Built, not yet verified **65** · 🔵 Planned **35** · 🟣 Idea **2**
->>>>>>> origin/master
+🟢 Verified **79** · 🟡 Built, not yet verified **67** · 🔵 Planned **35** · 🟣 Idea **2**
 
 - **🟢 Verified**: built, and used for real by a person on a real device (the maintainer's Mac in daily use),
   with real accounts where it needs one.

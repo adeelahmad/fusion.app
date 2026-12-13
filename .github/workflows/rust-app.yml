@@ -23,8 +23,8 @@ jobs:
         include:
           # Linux decides; macOS and Windows are kept, but a red one doesn't fail the run. Windows builds
           # once the Unix-only calls have their Windows paths (task #142).
-          - name: macos-14          # Apple Silicon
-            runner: '"macos-14"'
+          - name: macos-15          # Apple Silicon (GitHub retired macos-14)
+            runner: '"macos-15"'
             binary: fusion
             optional: true
           - name: ubuntu-latest

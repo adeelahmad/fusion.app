@@ -1,0 +1,2 @@
+# Generated files are checked byte for byte (brand/build.mjs --check): keep LF on Windows checkouts too
+*.svg text eol=lf

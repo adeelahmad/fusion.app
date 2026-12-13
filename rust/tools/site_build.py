@@ -93,7 +93,45 @@ def shot(k):
     h=hashlib.sha256(open(f'docs/screenshots/brochure/{k}.jpg','rb').read()).hexdigest()[:10]
     return f'screenshots/brochure/{k}-{h}.jpg'
 fig=''.join(f'<figure class="shot"><img src="{shot(k)}" alt="{e(t)}: {e(d)}" loading="eager"><figcaption><b>{e(t)}</b>{e(d)}</figcaption></figure>' for k,t,d in shots if os.path.exists(f'docs/screenshots/brochure/{k}.jpg'))
-see=f'''<section class="band see" aria-label="Screens"><h2>See it working</h2><p class="sub">Real screens from the current build, with invented example data.</p><div class="shots">{fig}</div></section>'''
+# the scroll tour: chapters in order, each with its screens (name, zoom point x% y%, zoom). site/tour.js animates it.
+TOUR=[("capture","1 · Capture","Everything comes in by itself.",
+  "Point Fusion at folders, email accounts and recordings. Built-in workflows pick up audio, video, pictures and documents as they arrive, and the Dashboard shows what is in your archive.",
+  ["Watched folders, local or remote","Email accounts over IMAP","Built-in flows for audio, video, pictures and documents"],
+  [("workflows",18,47,1.45),("dashboard",30,37,1.45)]),
+ ("understand","2 · Understand","Every file becomes something you can read.",
+  "Local models transcribe with speakers named, read the text in pictures and scans, and describe what is in videos. The player shows who spoke when, with chapters, a summary and action items.",
+  ["Transcription with speakers named","Text, objects and scenes in pictures and video","Summaries and action items"],
+  [("player",22,78,1.6)]),
+ ("connect","3 · Connect","People are the hub.",
+  "Voices, faces, names and mentions point to one person. The graph links people, places and things across your files, and a person's page shows who they talk with and every quote.",
+  ["One page per person, with voices and faces","A knowledge graph of people, places and things","Quotes highlighted in the transcript"],
+  [("graph",50,74,1.5),("person",80,40,1.55)]),
+ ("find","4 · Find","Find it by words, meaning or speaker.",
+  "Search everything at once, with filters for speaker, language and date. Each hit opens at the moment it was said, and similar spellings catch what transcription got slightly wrong.",
+  ["Words, meaning, pictures and sounds","Filters for speaker, language and date","Every hit opens at its moment"],
+  [("search",84,70,1.6)]),
+ ("automate","5 · Automate","Compose what happens, on a canvas.",
+  "Every workflow is steps connected on a canvas. Copy a built-in one or make your own, with loops, approvals, budgets and AI steps, and it runs again on every new file.",
+  ["No code needed","Loops, approvals, budgets and webhooks","AI agents with tools you choose, in a sandbox"],
+  [("canvas",33,62,1.5)]),
+ ("curate","6 · Curate","Turn what you know into datasets.",
+  "Pick topics from your library and generate examples from them. Read each one as a plain sentence: keep it, fix it or throw it out, then finish a version.",
+  ["Topics from your own library","Examples you can read and fix","Versions you can export"],
+  [("topics",34,60,1.5),("datasets",33,66,1.45)]),
+ ("learn","7 · Learn","Train small models you own.",
+  "Make questions and answers, dialogues and eval questions from documents and pictures, then fine-tune speech, search and chat models on your own corrections and compare them with evals. Learning loops are in development.",
+  ["Q&A, dialogues and eval questions from your files","Fine-tuning for speech, search and chat","Evals that show what got better"],
+  [("makedata",28,47,1.4)])]
+def tour_html():
+    """The tour section: a plain list of chapters that site/tour.js turns into a pinned, scroll-driven stage."""
+    SHOT={a:(b,c) for a,b,c in shots}
+    ch=f'''<li class="tc tc-intro" id="tour-loop"><p class="tc-eye">The Fusion loop</p><h3>Five steps, one loop.</h3><p>Fusion gathers what you record and read, understands it with models on your own computer, connects it around the people in it, and turns it into data and models you own. Then it does it again for every new file. Scroll to see each part.</p><ul class="tc-verbs"><li>Capture.</li><li>Understand.</li><li>Connect.</li><li>Learn.</li><li>Repeat.</li></ul></li>'''
+    for k,eye,t,d,xs,sh in TOUR:
+        ims=''.join(f'<img src="{shot(n)}" alt="{e(SHOT[n][0])}: {e(SHOT[n][1])}" data-fx="{x}" data-fy="{y}" data-z="{z}" width="1480" height="1125" loading="lazy">' for n,x,y,z in sh if os.path.exists(f'docs/screenshots/brochure/{n}.jpg'))
+        ch+=f'<li class="tc" id="tour-{k}"><div><p class="tc-eye">{eye}</p><h3>{e(t)}</h3><p>{e(d)}</p><ul>{"".join(f"<li>{e(x)}</li>" for x in xs)}</ul></div><div class="tc-shots">{ims}</div></li>'
+    ch+=f'''<li class="tc tc-end" id="tour-repeat"><p class="tc-eye">Repeat</p><h3>All of it, on your computer.</h3><p>One app for Mac and Linux, local models by default, and cloud AI only if you choose it. Fusion is open source and in public alpha.</p><p class="tc-cta"><a href="{REPO}/releases">Download for Mac or Linux</a><a href="#areas">Everything it can do</a></p></li>'''
+    return f'''<section class="tour" id="tour" aria-labelledby="tour-h"><a class="tour-skip" href="#see">Skip the tour</a><div class="tour-head"><h2 id="tour-h">See how it works</h2><p>A walk through Fusion, screen by screen, with invented example data.</p></div><ol class="tour-ch">{ch}</ol></section>'''
+see=f'''<section class="band see" id="see" aria-label="Screens"><h2>See it working</h2><p class="sub">Real screens from the current build, with invented example data.</p><div class="shots">{fig}</div></section>'''
 legend=''.join(f'<div><b><span class="k" style="background:var(--s{k})"></span>{n_}</b>{d}</div>' for k,n_,d in [
 ('v','Verified','Built, and used for real on a real computer, with real accounts where it needs one.'),
 ('u','Built','Built and covered by automated tests, often end to end with real models, but not yet used for real.'),
@@ -151,9 +189,9 @@ hero=hero.replace('{CTA}',f'<p class="cta"><a class="btn" href="{REPO}/releases"
 page=f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 {head(TITLE, DESC, "")}
-<style>{css}</style></head><body>
+<style>{css}{open('site/tour.css').read()}</style></head><body>
 {nav}
-{hero}{see}
+{hero}{tour_html()}{see}
 <header class="band">
 <h2 style="font-size:clamp(30px,4.4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;font-weight:900">Everything Fusion can do</h2>
 <p class="lede">Every feature, grouped by what it works on, and how far along each one honestly is.</p>
@@ -186,6 +224,7 @@ for(const tb of document.querySelectorAll("tbody")){{let v=0;const gm=tb.querySe
 for(const r of tb.querySelectorAll("tr.f")){{const ok=!t||gm||r.textContent.toLowerCase().includes(t);r.hidden=!ok;v+=ok}}
 tb.hidden=!v;any+=v}}none.hidden=!!any}})}}
 </script>
+<script>{open('site/tour.js').read()}</script>
 </body></html>'''
 # the catalogue page keeps its own body; its head is the shared one
 cat=open('site/catalogue.html').read()

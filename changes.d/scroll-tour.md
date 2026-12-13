@@ -1,0 +1,1 @@
+- The website's front page has a scroll tour: the Fusion loop draws itself, real screens fly in and come together in one window, then each part (capture, understand, connect, find, automate, curate, learn) comes forward and zooms to what matters as you scroll; with reduced motion, without JavaScript, or in print it is a plain list of the same chapters.

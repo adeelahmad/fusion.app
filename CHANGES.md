@@ -1,7 +1,7 @@
 # 0.1.0 (2026-12-13)
 
 The first public release of Fusion: a local-first app for your own recordings, videos, pictures, documents
-and email, in one binary. What it does, area by area (the README lists every feature with its user journeys):
+and email, in one binary. What it does, area by area (docs/FEATURES.md lists every feature, what is verified, and its user journeys):
 
 ## Platform and core
 
@@ -40,6 +40,8 @@ and email, in one binary. What it does, area by area (the README lists every fea
 - Long actions run in the background: the dialog closes, a Jobs list in the header shows progress and Stop, a toast says when it ends
 - Security updates: wasmtime, snow, x25519-dalek and web libraries
 - CI: Windows links the C runtime statically; builds and clippy 1.100 on the owner's self-hosted Mac runner (hosted runners blocked by billing); cargo fmt checked in every Rust workspace
+- Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)
+- Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clippy with the sandbox feature, an unsigned DMG with READ ME FIRST)
 
 ## Workflows and canvas
 
@@ -141,6 +143,7 @@ and email, in one binary. What it does, area by area (the README lists every fea
 - Notes pages (BlockSuite), fields on everything, links with fields, highlights and comments, collections as channels, duplicates
 - Topic and person pages in three panes, like your knowledge-graph explorer: facts, People and Places cards, connections, sources and quotes on the left, notes in the middle, the source reader with mentions highlighted on the right; both sides and every card fold away; MCP get_dossier
 - Junk people and places cleaned up: Urdu and English word lists, then DBpedia, then the AI model in batches, then duplicates grouped under one; runs on a schedule; ⋯ fix menus and Clean up names on pages; Undo; fusion graph review
+- DBpedia through one of your nodes: name lookups, Spotlight and SPARQL go over the node link to your own machine, which answers from DBpedia Spotlight in a sandbox VM there (or its label copy) and refuses public addresses
 - Faces and Datasets tabs on each recording's page: who is seen in it, and every dataset row made from it, its transcript or other derived files, linked
 - Tags and metadata as nodes: meta.get/put/update, tag.add/remove, Tags page, tag.added events, 'like' test in If / Switch; names confirmed by the owner
 - search.tags, search.graph, search.content; voice.index/search; face.index/search/tag
@@ -170,6 +173,7 @@ and email, in one binary. What it does, area by area (the README lists every fea
 - Train on a rented GPU: RunPod and AWS SageMaker compute plugins, priced and held to budgets, multipart uploads, a check and a cheap trial with your keys first
 - Lambda Labs and Azure ML GPU training plugins; OpenAI-compatible chat fine-tuning with a custom base URL (Azure OpenAI and others); Fine-tune › Chat model and Evals pages
 - Real-server proofs: a real IMAP server (Dovecot), the MCP SDK's OAuth client, nebula 1.10, the trainer on a CPU and each provider's API shape; four bugs fixed
+- The learning loop: your Same or not? corrections become a frozen dataset version, an adapter is trained and judged on held-out answers against the model in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; Learning page, learning-faces/voices/pictures workflows, learning_status MCP tool, a demo world
 
 ## Outputs and integrations
 

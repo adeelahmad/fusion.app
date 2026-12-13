@@ -51,6 +51,14 @@ fn query<'a>(req: &'a Request, k: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
+/// The pairs asked differ each time; tests pick the same ones every run, so whether training helps on them doesn't
+/// depend on the clock.
+#[cfg(test)]
+fn seed() -> u64 {
+    0x5a3e
+}
+
+#[cfg(not(test))]
 fn seed() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

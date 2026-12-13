@@ -5,6 +5,7 @@ mod chat;
 mod flow;
 mod hub;
 mod labelstudio;
+mod learn;
 mod math;
 mod prefer;
 mod same;

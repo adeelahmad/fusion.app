@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "pytts's audio plumbing in Rust (unit 5 / L4): audio.py (the prepare chain's filters, timelines, media metadata, quality measurements, the restoration plan and its DSP steps), prep.py and restore.py (the model steps: GTCRN through fusion-ml, the rest through cathar)"
+description = "Fusion's audio: the prepare chain's filters, timelines, media metadata, quality measurements, restoration plans and their DSP and model steps"
 license = "MIT"
 
 [dependencies]

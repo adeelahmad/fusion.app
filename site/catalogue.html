@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fusion: technical catalogue</title>
+<meta name="description" content="Fusion is an open-source, local-first AI platform: it turns your recordings, documents, pictures and email into connected knowledge and datasets for models you own. Public alpha.">
+<meta property="og:title" content="Fusion: Capture. Understand. Connect. Learn. Repeat.">
+<meta property="og:description" content="An open-source, local-first personal AI platform. Public alpha.">
+<meta property="og:image" content="brand/opengraph-light.png">
+<link rel="icon" href="brand/icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#F8F8F8;--surface:#FFFFFF;--ink:#131313;--ink2:#505050;--line:#E1E1E1;--accent:#3B63FB;--good:#05834E;--warn:#9A6700;--plan:#3B63FB;--idea:#7B4FD8}
+@media (prefers-color-scheme:dark){:root{--bg:#161616;--surface:#1F1F1F;--ink:#F1F1F1;--ink2:#B4B4B4;--line:#363636;--accent:#5B82FF;--good:#44C98E;--warn:#E3B341;--plan:#5B82FF;--idea:#A98BF0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+header{padding:56px 0 24px;text-align:center}
+header img.banner{max-width:560px;width:100%}
+.badge{display:inline-block;border:1px solid var(--accent);color:var(--accent);border-radius:999px;padding:2px 12px;font-size:13px;font-weight:600;letter-spacing:.02em}
+h1{font-size:40px;line-height:1.15;margin:16px 0 8px}
+h2{font-size:26px;margin:48px 0 12px}
+.lead{font-size:19px;color:var(--ink2);max-width:760px;margin:0 auto}
+.kicker{text-transform:uppercase;letter-spacing:.12em;font-size:13px;font-weight:700;color:var(--ink2);margin:16px 0 0}
+.status{font-size:15px;color:var(--ink2);margin:10px auto 0}
+.loop{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:28px 0}
+.loop span{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-weight:600}
+.loop i{color:var(--ink2);font-style:normal;align-self:center}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:20px}
+.btn{display:inline-block;padding:10px 18px;border-radius:999px;background:var(--accent);color:#fff;text-decoration:none;font-weight:600}
+.btn.alt{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.shot{width:100%;border-radius:12px;border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.08)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0;color:var(--ink2)}
+pre{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;font-size:14px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.filters input{flex:1;min-width:220px;padding:9px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:15px}
+.chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:14px}
+.chip[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+.area{margin:22px 0 6px;font-size:19px}
+.row{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0}
+.row .st{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.st.v{color:var(--good)}.st.d{color:var(--warn)}.st.l{color:var(--plan)}.st.i{color:var(--idea)}
+.row .gap{font-size:13px;color:var(--ink2);margin-top:4px}
+.row details{font-size:14px;color:var(--ink2);margin-top:4px}
+.counts{color:var(--ink2);font-size:14px}
+footer{margin:64px 0 40px;color:var(--ink2);font-size:14px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/readme-banner-dark.png">
+    <img class="banner" alt="Fusion" src="brand/readme-banner-light.png">
+  </picture>
+  <div><span class="badge">Public alpha · 0.1.0</span></div>
+  <p class="kicker">Personal AI infrastructure</p>
+  <h1>Don't just store your knowledge. Turn it into intelligence you own.</h1>
+  <p class="lead">Fusion is a platform for building AI that learns from your life, on infrastructure you control. It
+  takes in your recordings, videos, pictures, documents and email, understands them on your computer, connects them
+  around the people in them, and turns your corrections into datasets and models you own.</p>
+  <p class="status">Public alpha. Mac and Linux today; Windows coming soon. Learning loops in development.</p>
+  <div class="loop"><span>Capture</span><i>→</i><span>Understand</span><i>→</i><span>Connect</span><i>→</i><span>Learn</span><i>→</i><span>Repeat</span></div>
+  <div class="cta">
+    <a class="btn" href="https://github.com/adeelahmad/fusion.app/releases">Download</a>
+    <a class="btn alt" href="https://github.com/adeelahmad/fusion.app">Source on GitHub</a>
+    <a class="btn alt" href="#features">Every feature</a>
+    <a class="btn alt" href="index.html">Overview</a>
+  </div>
+</header>
+
+<img class="shot" src="screenshots/person.png" alt="A person's page in Fusion: who they talk with, places, quotes and the transcript beside it">
+
+<h2>Five capabilities</h2>
+<div class="grid">
+  <div class="card"><h3>Personal memory</h3><p>Everything you recorded, filmed, photographed, read or were sent, transcribed and searchable by words, meaning, faces, scenes and sounds.</p></div>
+  <div class="card"><h3>Personal knowledge</h3><p>A graph of the people, places and topics in it, with the quotes that connect them and people at the hub.</p></div>
+  <div class="card"><h3>Personal automation</h3><p>Workflows you compose on a canvas from atomic nodes (if/else, loops, approvals, webhooks), run on your computer or another of yours.</p></div>
+  <div class="card"><h3>Personal intelligence</h3><p>Questions answered with citations, summaries and reports, from local models by default or a provider you choose.</p></div>
+  <div class="card"><h3>Personal learning</h3><p>Your corrections become versioned datasets that fine-tune small models you own, checked on held-out data.</p></div>
+</div>
+<p>Try it in a minute: start Fusion and press <b>Explore the demo</b>. Six invented meetings open in a namespace of their own, so your own data is never mixed in.</p>
+
+<h2>Three things to try first</h2>
+<div class="grid">
+  <div class="card"><h3>Find anything anyone said</h3><p>Add a folder of recordings. Fusion transcribes them on your computer, tells voices apart, and makes every word searchable; a result plays from that moment.</p></div>
+  <div class="card"><h3>See who and what connects</h3><p>People, places and topics from your recordings, documents and email, linked in a graph with the quotes that connect them. Face recognition stays off until you turn it on.</p></div>
+  <div class="card"><h3>Teach a model your way</h3><p>Correct a line, a face match or an example. Your corrections become versioned datasets to export or fine-tune small models, on your machine or a GPU you rent.</p></div>
+</div>
+
+<h2>Install</h2>
+<p><b>Mac (Apple Silicon):</b> download the DMG from <a href="https://github.com/adeelahmad/fusion.app/releases">Releases</a>. The alpha isn't notarised by Apple yet, so the first time, use <i>System Settings › Privacy &amp; Security › Open Anyway</i> (<a href="https://github.com/adeelahmad/fusion.app/blob/master/docs/install-macos.md">why</a>). <b>Linux (x86-64):</b> the tarball on the same page. <b>From source:</b></p>
+<pre>git clone https://github.com/adeelahmad/fusion.app.git fusion &amp;&amp; cd fusion
+make &amp;&amp; make run      # then open http://127.0.0.1:8765</pre>
+
+<h2>Private by design</h2>
+<div class="grid">
+  <div class="card"><h3>Local first</h3><p>Files, transcripts, faces, voiceprints, the graph and datasets stay in Fusion's folder. Built-in nodes run local models; cloud AI only if you add it.</p></div>
+  <div class="card"><h3>You decide</h3><p>Face recognition, screen and microphone capture, bots, tunnels and cloud training are off until you turn them on. Secrets live in the OS keychain.</p></div>
+  <div class="card"><h3>Checked, not promised</h3><p>Every network connection is <a href="https://github.com/adeelahmad/fusion.app/blob/master/docs/network.md">listed</a>; read the <a href="https://github.com/adeelahmad/fusion.app/blob/master/PRIVACY.md">privacy notes</a>, the <a href="https://github.com/adeelahmad/fusion.app/blob/master/docs/threat-model.md">threat model</a> and the <a href="https://github.com/adeelahmad/fusion.app/blob/master/docs/security/scan.md">latest scan</a>.</p></div>
+</div>
+
+<h2 id="features">Every feature, and how sure we are</h2>
+<p class="counts" id="counts">Loading the feature list…</p>
+<p class="counts"><b class="st v">Verified</b>: used for real on a real device. <b class="st d">Built, not yet verified</b>: covered by automated tests only, expect rough edges. <b class="st l">Planned</b> and <b class="st i">Idea</b>: not built yet.</p>
+<div class="filters">
+  <input id="q" type="search" placeholder="Search features" aria-label="Search features">
+  <button class="chip" data-s="all" aria-pressed="true">All</button>
+  <button class="chip" data-s="v" aria-pressed="false">Verified</button>
+  <button class="chip" data-s="d" aria-pressed="false">Built, not yet verified</button>
+  <button class="chip" data-s="l" aria-pressed="false">Planned</button>
+</div>
+<div id="list"></div>
+
+<footer>Fusion is MIT licensed. Made in the open at <a href="https://github.com/adeelahmad/fusion.app">github.com/adeelahmad/fusion.app</a>.</footer>
+</div>
+<script>
+const LABEL = {v: "Verified", d: "Built, not yet verified", l: "Planned", i: "Idea", p: "In progress"};
+let DATA = null, filter = "all";
+const shown = r => ("dmw".includes(r.status) ? (r.verified ? "v" : "d") : r.status);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function journeys(r) {
+  for (const j of DATA.journeys) if (r.feature.includes(j.match)) return j.journeys.map(x => [x.title, x.steps]);
+  return r.journey ? [["", r.journey]] : [];
+}
+function render() {
+  const q = document.getElementById("q").value.toLowerCase().trim();
+  const list = document.getElementById("list"); list.textContent = "";
+  for (const a of DATA.areas) {
+    const rows = a.rows.filter(r => (filter === "all" || shown(r) === filter || (filter === "l" && shown(r) === "i"))
+      && (!q || (r.feature + " " + (r.gap || "") + " " + (r.journey || "")).toLowerCase().includes(q)));
+    if (!rows.length) continue;
+    list.appendChild(el("h3", "area", a.area));
+    for (const r of rows) {
+      const box = el("div", "row"), s = shown(r);
+      box.appendChild(el("div", "st " + s, LABEL[s] || s));
+      box.appendChild(el("div", "", r.feature));
+      const js = journeys(r);
+      if (js.length) {
+        const d = el("details"); d.appendChild(el("summary", "", js.length > 1 ? `User journeys (${js.length})` : "User journey"));
+        for (const [t, steps] of js) d.appendChild(el("p", "", (t ? t + ": " : "") + steps.split(" › ").join(" → ")));
+        box.appendChild(d);
+      }
+      if (r.gap) box.appendChild(el("div", "gap", r.gap));
+      list.appendChild(box);
+    }
+  }
+}
+fetch("features.json").then(r => r.json()).then(d => {
+  DATA = d;
+  const all = d.areas.flatMap(a => a.rows), c = k => all.filter(r => shown(r) === k).length;
+  document.getElementById("counts").textContent =
+    `${c("v")} verified · ${c("d")} built, not yet verified · ${c("l") + c("i")} planned or ideas`;
+  render();
+}).catch(() => { document.getElementById("counts").textContent = "The feature list couldn't load; see docs/FEATURES.md on GitHub."; });
+document.getElementById("q").addEventListener("input", render);
+for (const b of document.querySelectorAll(".chip")) b.addEventListener("click", () => {
+  filter = b.dataset.s; for (const x of document.querySelectorAll(".chip")) x.setAttribute("aria-pressed", String(x === b)); render();
+});
+</script>
+</body>
+</html>

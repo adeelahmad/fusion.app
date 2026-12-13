@@ -817,6 +817,26 @@ pub fn router() -> Router<Original> {
             "/api/graph/snapshots/{id}/revert",
             post(route_123).fallback(original::proxy),
         )
+        .route(
+            "/api/demo",
+            get(route_demo)
+                .post(route_demo_load)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/graph/dbpedia/node",
+            get(route_dbpedia_node)
+                .put(route_dbpedia_node_set)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/graph/dbpedia/node/service",
+            post(route_dbpedia_node_service).fallback(original::proxy),
+        )
+        .route(
+            "/api/graph/dbpedia/node/test",
+            post(route_dbpedia_node_test).fallback(original::proxy),
+        )
         .route("/api/graph/status", get(route_84).fallback(original::proxy))
         .route(
             "/api/highlights/{hid}",
@@ -1651,6 +1671,36 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/tune/hub",
             get(route_368).put(route_369).fallback(original::proxy),
+        )
+        .route(
+            "/api/learning",
+            get(route_learning_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/learning/demo",
+            post(route_learning_demo_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/learning/{kind}",
+            get(route_learning_kind_get)
+                .put(route_learning_kind_put)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/learning/{kind}/run",
+            post(route_learning_kind_run_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/learning/{kind}/rollback",
+            post(route_learning_kind_rollback_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/learning/runs/{id}/switch",
+            post(route_learning_runs_id_switch_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/learning/runs/{id}/keep",
+            post(route_learning_runs_id_keep_post).fallback(original::proxy),
         )
         .route("/api/same", get(route_same_get).fallback(original::proxy))
         .route(
@@ -5791,6 +5841,101 @@ async fn route_prefer_dpo_files_post(State(original): State<Original>, req: Requ
     fusion_reads::handle("POST /api/prefer/dpo-files", HashMap::new(), req).await
 }
 
+async fn route_learning_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/learning", HashMap::new(), req).await
+}
+
+async fn route_learning_demo_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/learning/demo", HashMap::new(), req).await
+}
+
+async fn route_learning_kind_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/learning/{kind}",
+        path_params("/api/learning/{kind}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_learning_kind_put(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "PUT /api/learning/{kind}",
+        path_params("/api/learning/{kind}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_learning_kind_run_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/learning/{kind}/run",
+        path_params("/api/learning/{kind}/run", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_learning_kind_rollback_post(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/learning/{kind}/rollback",
+        path_params("/api/learning/{kind}/rollback", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_learning_runs_id_switch_post(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/learning/runs/{id}/switch",
+        path_params("/api/learning/runs/{id}/switch", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_learning_runs_id_keep_post(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/learning/runs/{id}/keep",
+        path_params("/api/learning/runs/{id}/keep", req.uri().path()),
+        req,
+    )
+    .await
+}
+
 async fn route_same_get(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -6301,6 +6446,48 @@ async fn route_refine_back(State(original): State<Original>, req: Request) -> Re
         req,
     )
     .await
+}
+
+async fn route_demo(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/demo", HashMap::new(), req).await
+}
+
+async fn route_demo_load(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/demo", HashMap::new(), req).await
+}
+
+async fn route_dbpedia_node(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/graph/dbpedia/node", HashMap::new(), req).await
+}
+
+async fn route_dbpedia_node_set(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/graph/dbpedia/node", HashMap::new(), req).await
+}
+
+async fn route_dbpedia_node_service(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/graph/dbpedia/node/service", HashMap::new(), req).await
+}
+
+async fn route_dbpedia_node_test(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/graph/dbpedia/node/test", HashMap::new(), req).await
 }
 
 async fn route_sandboxes(State(original): State<Original>, req: Request) -> Response {

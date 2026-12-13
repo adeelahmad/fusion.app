@@ -16,3 +16,13 @@ get a reply within a week.
 - The desktop app
 
 Keys, tokens and private keys in tests are invented for the tests and grant nothing.
+
+## What we've checked
+
+- [PRIVACY.md](PRIVACY.md): what Fusion keeps, what can leave your computer, what is opt-in.
+- [docs/network.md](docs/network.md): every connection Fusion can make.
+- [docs/threat-model.md](docs/threat-model.md): what we defend, from whom, and the known gaps.
+- [docs/security/scan.md](docs/security/scan.md): the latest secret, advisory and licence scan (`scripts/scan.sh`;
+  CI runs it weekly and on every pull request).
+
+Fusion 0.1.0 is a public alpha and has had no external security audit.

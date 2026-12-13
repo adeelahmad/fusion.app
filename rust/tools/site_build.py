@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Write site/index.html, the project site's front page (the brochure), from docs/features/brochure.json, site/brochure.css
+and docs/screenshots/brochure/. --check fails when site/index.html is stale. The technical catalogue is site/catalogue.html,
+which reads docs/features/features.json in the browser."""
+import json,html,re,os,sys
+ROOT=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.chdir(ROOT)
+e=html.escape
+G=json.load(open('docs/features/brochure.json'))
+CATALOGUE=sum(len(a['rows']) for a in json.load(open('docs/features/features.json'))['areas'])
+css=open('site/brochure.css').read()
+# status colours and columns
+css=css.replace('tr[data-s=a] .ok{background:var(--a)}tr[data-s=b] .ok{background:var(--b)}tr[data-s=s] .ok{background:var(--s)}',
+ 'tr[data-s=v] .ok{background:var(--sv)}tr[data-s=u] .ok{background:var(--su)}tr[data-s=x] .ok{background:var(--sx)}tr[data-s=s] .ok{background:var(--ss)}')
+css=css.replace('.c{width:9.5em;','.c{width:8.2em;')
+css=css.replace('.c{width:8.5em}thead th{white-space:nowrap}','.c{width:7.2em}thead th{white-space:nowrap;font-size:11px}')
+extra='''
+:root{--sv:light-dark(#05834E,#44C98E);--su:light-dark(#3B63FB,#5B82FF);--sx:light-dark(#b45309,#fbbf24);--ss:light-dark(#6b7280,#9ca3af)}
+.stat.v b{color:var(--sv)}.stat.u b{color:var(--su)}.stat.x b{color:var(--sx)}.stat.s b{color:var(--ss)}
+.pill{display:none;margin-top:6px;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:999px;width:max-content}
+tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,var(--bg))}tr[data-s=u] .pill{color:var(--su);background:color-mix(in srgb,var(--su) 12%,var(--bg))}tr[data-s=x] .pill{color:var(--sx);background:color-mix(in srgb,var(--sx) 14%,var(--bg))}tr[data-s=s] .pill{color:var(--ss);background:color-mix(in srgb,var(--ss) 14%,var(--bg))}
+.eyebrow{font-size:18px;font-weight:700;color:var(--fa);margin:0 0 10px}
+.headline{font-size:clamp(34px,5vw,56px);line-height:1.04;letter-spacing:-.025em;font-weight:900;margin:0 0 18px;text-wrap:balance}
+.verbs{font-weight:800;font-size:19px;margin:0 0 14px}.verbs span{color:var(--fa)}
+.status{display:flex;flex-wrap:wrap;gap:8px;margin:0}.status span{font-size:14px;padding:5px 12px;border-radius:999px;background:var(--soft);color:var(--ink)}
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:6px}
+.shot{margin:0}.shot img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--rule);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.shot figcaption{font-size:14.5px;color:var(--mute);margin-top:8px}.shot figcaption b{color:var(--ink);display:block;font-size:16px}
+.see h2{font-size:clamp(26px,3.4vw,36px);letter-spacing:-.02em;margin:0 0 6px;font-weight:900}.see p.sub{color:var(--mute);margin:0 0 20px;max-width:70ch}
+.legend2{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:10px;margin:0 0 18px}
+.legend2 div{font-size:14px;color:var(--mute);line-height:1.45}.legend2 b{color:var(--ink);display:flex;align-items:center;gap:7px}
+.count-note{font-size:14px;color:var(--mute);max-width:80ch;margin:0 0 18px}
+@media screen and (max-width:700px){.c,thead th:not(:first-child){display:none}.pill{display:block}tr.f th{padding-right:0}.shots{grid-template-columns:1fr}}
+@media print{.see{padding-top:0;padding-bottom:6px}thead small{display:none}thead th{font-size:11px!important}tr.f th{padding:5px 6px 5px 0!important}.see+header{padding-top:10px}.stats{margin-bottom:10px}.see h2{font-size:24px}.shots{gap:10px}.shot figcaption{font-size:11px}.shot figcaption b{font-size:12.5px}.headline{font-size:29px;margin-bottom:10px}.what{font-size:12.5px;margin-bottom:8px}.hero-top{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px}.bigloop{padding:10%}.hero .kicker{margin-top:14px}.loop{margin-top:10px}.loop li{padding:10px 9px}.loop p{margin-bottom:6px}.pillars{margin-top:8px}.eyebrow{font-size:14px}.verbs{font-size:14px}.status span{font-size:11px;padding:3px 9px}.legend2 div{font-size:11px}.count-note{font-size:11px}.legend2{margin-bottom:10px}}
+'''
+css=css.replace('/* VOICE work: a public product page, plain and friendly','/* VOICE work: an investor and early-user brochure, plain and friendly',1)
+css+=extra+'.cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.btn{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--fa);color:#fff}.btn.alt{background:var(--soft);color:var(--ink)}@media print{.cta{display:none}}.topnav{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:flex-end;max-width:1180px;margin:0 auto;padding:16px max(5vw,16px) 0;font-weight:600;font-size:15px}.topnav a{color:var(--ink);text-decoration:none}.topnav a:hover{color:var(--fa)}.count-note a,.foot a{color:var(--fa)}@media print{.topnav{display:none}}'
+S=[('v','Verified','Used for real'),('u','Built','Tested, not yet verified'),('x','Experimental','Needs real accounts or hardware'),('s','Coming soon','On the roadmap')]
+LAB={k:n for k,n,_ in S}
+rows=[r for g in G for r in g['rows']]
+tot={k:sum(1 for r in rows if r[3]==k) for k,_,_ in S}
+n=len(rows)
+chips="".join(f'<a href="#{g["id"]}"><span>{g["icon"]}</span>{e(g["name"])}</a>' for g in G)
+body=""
+for g in G:
+    body+=f'<tbody id="{g["id"]}" style="--g:{g["col"]}"><tr class="gh"><th colspan="5" scope="rowgroup"><div class="gh-in"><span class="tile">{g["icon"]}</span><span><b>{e(g["name"])}</b><small>{e(g["tag"])}</small></span><span class="cnt">{len(g["rows"])} features</span></div></th></tr>'
+    for em,t,d,st in g['rows']:
+        cells="".join(f'<td class="c" data-l="{lab}">{"<span class=ok aria-label=Yes>✓</span>" if st==k else "<span class=no aria-hidden=true>–</span>"}</td>' for k,lab,_ in S)
+        body+=f'<tr class="f" data-s="{st}"><th scope="row"><span class="em">{em}</span><span><b>{e(t)}</b><small>{e(d)}</small><span class="pill">{LAB[st]}</span></span></th>{cells}</tr>'
+    body+='</tbody>'
+thead='<thead><tr><th scope="col">Feature</th>'+''.join(f'<th scope="col"><span class="k" style="background:var(--s{k})"></span>{n_}<small>{d}</small></th>' for k,n_,d in S)+'</tr></thead>'
+P='M 100,50 C 77,15 55,5 32,18 C -5,39 12,89 44,83 C 67,79 83,53 100,30 C 117,7 145,8 164,24 C 193,49 174,88 146,83 C 125,80 112,64 100,50'
+logo=f'<div class="brand"><svg class="mk" viewBox="0 0 192 96" aria-hidden="true"><path transform="translate(-4 2)" d="{P}" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Fusion</b></div>'
+steps=[("📥","Capture","Everything you record, receive and read, gathered on your own computer.",["Watched folders, local or remote","Email accounts","Screen and meeting capture, when you turn it on","Documents, pictures and videos of every common kind"]),
+("🧠","Understand","Local models read, listen and look, so every file becomes searchable.",["Transcription with speakers named","Text, objects, scenes and captions in pictures and video","Documents read, scans OCR'd","Search by words, meaning, picture or sound"]),
+("🕸️","Connect","People are the hub: voices, faces, names and mentions meet in one place.",["One page per person, with voices and faces","A knowledge graph of people, places and things","Topics, homes and kinds to organise it all","Your day on one page"]),
+("🎓","Learn","Your knowledge becomes clean datasets and small models you own.",["Datasets made and reviewed from your own data","Blind picks that become training data","Fine-tuning for search, speech and chat","Evals that show what got better"]),
+("🔁","Repeat","Workflows and agents run the loop again on every new file.",["A visual workflow canvas, no code needed","AI agents with tools you choose, in a sandbox","Approvals, budgets and webhooks","Connect ChatGPT and other AI apps, with your OK"])]
+loop=''.join(f'<li><span class="ic">{a}</span><h3>{t}.</h3><p>{d}</p><ul>{"".join(f"<li>{x}</li>" for x in xs)}</ul></li>' for a,t,d,xs in steps)
+pill=[("🏠","Local first","Your data and models stay on your computer. Cloud AI only if you choose it."),
+("📦","One app","One download for Mac and Linux, with nothing else to install. Windows is coming soon."),
+("🔐","Private by design","Face recognition and screen capture are off until you turn them on. Secrets live in your keychain.")]
+pills=''.join(f'<div class="pillar"><span class="ic">{a}</span><span><b>{t}</b>{d}</span></div>' for a,t,d in pill)
+hero=f'''<section class="band hero" aria-label="About Fusion">
+{logo}
+<div class="hero-top"><div>
+<p class="eyebrow">Personal AI Infrastructure</p>
+<h1 class="headline">Don't just store your knowledge. Turn it into intelligence you own.</h1>
+<p class="what">Fusion is a platform for building AI that learns from your life, on infrastructure you control. It takes in your recordings, videos, pictures, documents and email, understands them with models on your own computer, connects them around the people in them, and turns your corrections into datasets and models you own.</p>
+<p class="verbs">Capture. Understand. Connect. Learn. <span>Repeat.</span></p>
+<p class="status"><span>Public alpha</span><span>Mac and Linux today, Windows coming soon</span><span>Learning loops in development</span></p>
+{{CTA}}
+</div>
+<div class="bigloop"><svg viewBox="-12 -6 214 108" aria-hidden="true"><path d="{P}" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+<p class="kicker">The Fusion loop</p>
+<ol class="loop">{loop}</ol>
+<div class="pillars">{pills}</div>
+</section>
+'''
+shots=[("graph","Knowledge graph","People, places and things from your files, and how they connect."),
+("canvas","Workflow canvas","Steps connected on a canvas: what runs on every new file."),
+("search","Search","Words, meaning and speakers across everything, each hit opening at the moment it was said."),
+("datasets","Dataset builder","Examples as plain sentences: keep, fix or throw out, then make more and finish.")]
+fig=''.join(f'<figure class="shot"><img src="screenshots/brochure/{k}.jpg" alt="{e(t)}: {e(d)}" loading="eager"><figcaption><b>{e(t)}</b>{e(d)}</figcaption></figure>' for k,t,d in shots if os.path.exists(f'docs/screenshots/brochure/{k}.jpg'))
+see=f'''<section class="band see" aria-label="Screens"><h2>See it working</h2><p class="sub">Real screens from the current build, with invented example data.</p><div class="shots">{fig}</div></section>'''
+legend=''.join(f'<div><b><span class="k" style="background:var(--s{k})"></span>{n_}</b>{d}</div>' for k,n_,d in [
+('v','Verified','Built, and used for real on a real computer, with real accounts where it needs one.'),
+('u','Built','Built and covered by automated tests, often end to end with real models, but not yet used for real.'),
+('x','Experimental','Built, but never run for real, because it needs real accounts, rented GPUs or a trained model.'),
+('s','Coming soon','Planned. Timing may change.')])
+REPO="https://github.com/adeelahmad/Fusion"
+nav=f'''<nav class="topnav" aria-label="Site"><a href="{REPO}/releases">Download</a><a href="{REPO}">Source on GitHub</a><a href="catalogue.html">Technical catalogue</a><a href="{REPO}/blob/master/PRIVACY.md">Privacy</a></nav>'''
+hero=hero.replace('{CTA}',f'<p class="cta"><a class="btn" href="{REPO}/releases">Download for Mac or Linux</a><a class="btn alt" href="#areas">Everything it can do</a></p>')
+page=f'''<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fusion: personal AI infrastructure</title>
+<meta name="description" content="Fusion is a platform for building AI that learns from your life, on infrastructure you control. Open source, local first.">
+<link rel="icon" href="brand/icon.svg" type="image/svg+xml">
+<meta property="og:image" content="brand/opengraph-light.png">
+<meta name="claude:search" content="A product brochure for Fusion, personal AI infrastructure: a first page on what Fusion is and its five-part loop, real screenshots, then every feature in a compare-plans style table ticked as Verified, Built, Experimental or Coming soon. Prints cleanly to PDF for investors and early users.">
+<style>{css}</style></head><body>
+{nav}
+{hero}{see}
+<header class="band">
+<h2 style="font-size:clamp(30px,4.4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;font-weight:900">Everything Fusion can do</h2>
+<p class="lede">Every feature, grouped by what it works on, and how far along each one honestly is.</p>
+<div class="stats">
+<div class="stat"><b>{n}</b><span>features in {len(G)} areas</span></div>
+<div class="stat v"><b>{tot["v"]}</b><span>verified</span></div>
+<div class="stat u"><b>{tot["u"]}</b><span>built, being verified</span></div>
+<div class="stat x"><b>{tot["x"]}</b><span>experimental</span></div>
+<div class="stat s"><b>{tot["s"]}</b><span>coming soon</span></div>
+</div>
+<div class="legend2">{legend}</div>
+<p class="count-note">Why {n} and not {CATALOGUE}? The <a href="catalogue.html">full technical catalogue</a> has {CATALOGUE} entries, one per piece of work. Here, entries that make one thing you'd use are grouped into one feature, some are split so each feature does one job, and build and release plumbing is folded into "Regular updates".</p>
+<nav class="chips" id="areas" aria-label="Areas">{chips}</nav>
+<div class="tools"><input type="search" id="q" placeholder="Search features" aria-label="Search features"></div>
+</header>
+<main class="wrap">
+<table>
+{thead}
+{body}
+</table>
+<p class="empty" id="none" hidden>No feature matches that search.</p>
+</main>
+<footer class="band foot">
+<p>Everything runs on your own computer by default. Face recognition and screen recording are off until you turn them on, and cloud AI is used only if you choose it. Fusion is a public alpha: read what's verified before relying on a feature, and keep backups. Fusion is MIT licensed and made in the open at <a href="{REPO}">GitHub</a>.</p>
+</footer>
+<script>
+{{const q=document.getElementById("q"),none=document.getElementById("none");
+q.addEventListener("input",()=>{{const t=q.value.trim().toLowerCase();let any=0;
+for(const tb of document.querySelectorAll("tbody")){{let v=0;const gm=tb.querySelector(".gh").textContent.toLowerCase().includes(t);
+for(const r of tb.querySelectorAll("tr.f")){{const ok=!t||gm||r.textContent.toLowerCase().includes(t);r.hidden=!ok;v+=ok}}
+tb.hidden=!v;any+=v}}none.hidden=!!any}})}}
+</script>
+</body></html>'''
+OUT='site/index.html'
+if '--check' in sys.argv:
+    if not os.path.exists(OUT) or open(OUT).read()!=page:
+        sys.exit(f"{OUT} is stale: run python3 -I rust/tools/site_build.py")
+else:
+    open(OUT,'w').write(page)
+    print(n,tot)

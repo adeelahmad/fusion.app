@@ -1,6 +1,6 @@
 [package]
 name = "fusion-desktop"
-description = "Your recordings transcribed and searchable on this computer"
+description = "Fusion for the desktop: your recordings, videos, pictures, documents and email turned into connected knowledge and your own AI, on this computer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

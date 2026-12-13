@@ -148,6 +148,45 @@ impl NodesApi {
         Ok(svc)
     }
 
+    /// A node by its id or its name (as Settings shows it).
+    pub async fn find(&self, node: &str) -> Result<Dict> {
+        let all = self.peers().await?;
+        let by = |k: &str| {
+            all.iter()
+                .find(|p| !node.is_empty() && get(p, k).to_str() == node)
+                .cloned()
+        };
+        by("id")
+            .or_else(|| by("name"))
+            .ok_or_else(|| db::key_error(format!("no node called {node}")))
+    }
+
+    /// One question to a node (by id or name) over the node link.
+    pub async fn ask_node(&self, node: &str, msg: Dict, timeout: f64) -> Result<Dict> {
+        let p = self.find(node).await?;
+        let svc = self.ready().await?;
+        svc.ask(&get(&p, "id").to_str(), msg, timeout).await
+    }
+
+    /// How DBpedia's questions reach a node (ADR-101): blocking, on its own thread, so it can be called from
+    /// anywhere (the graph's workers, the API's handlers).
+    pub fn dbpedia_via(self: &Arc<Self>) -> fusion_reads::dbpedia::Via {
+        let me = Arc::downgrade(self);
+        Arc::new(move |node: &str, msg: Dict| {
+            let Some(me) = me.upgrade() else {
+                return Err(PyError::new("ValueError", "Fusion is stopping"));
+            };
+            let node = node.to_string();
+            let rt = me.rt.clone();
+            std::thread::scope(|scope| {
+                scope
+                    .spawn(move || rt.block_on(me.ask_node(&node, msg, 120.0)))
+                    .join()
+                    .unwrap_or_else(|_| Err(PyError::new("ValueError", "the node link failed")))
+            })
+        })
+    }
+
     /// The service, when there is one (the System page's status).
     pub async fn running(&self) -> Option<Arc<NodeService>> {
         self.service.lock().await.clone()

@@ -1,0 +1,50 @@
+# The project site on GitHub Pages: site/index.html (the brochure, written by rust/tools/site_build.py from
+# docs/features/brochure.json) and site/catalogue.html (every catalogue row, read from docs/features/features.json).
+# Runs only in the public repository, on GitHub-hosted runners. One-time setting there:
+# Settings › Pages › Build and deployment › Source: GitHub Actions.
+name: Pages
+
+on:
+  push:
+    branches: [master]
+    paths: [site/**, docs/features/**, docs/screenshots/**, rust/tools/site_build.py, brand/**, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The feature list is current
+        run: |
+          python3 -I rust/tools/features_doc.py --check
+          python3 -I rust/tools/site_build.py --check
+      - name: Put the site together
+        run: |
+          mkdir -p _site/brand _site/screenshots/brochure
+          cp site/index.html site/catalogue.html _site/
+          cp docs/screenshots/brochure/*.jpg _site/screenshots/brochure/
+          cp docs/features/features.json _site/
+          cp docs/screenshots/*.png _site/screenshots/
+          cp brand/icon/icon.svg brand/social/readme-banner-light.png brand/social/readme-banner-dark.png \
+             brand/social/opengraph-light.png _site/brand/
+          python3 -I -c "import json; json.load(open('_site/features.json'))"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

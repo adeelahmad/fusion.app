@@ -4,9 +4,12 @@
 
 mod ask;
 mod cli;
+mod dbpedia_node;
+mod demo;
 mod flowcli;
 mod flows;
 mod guard;
+mod learning;
 mod mcp;
 mod memory;
 mod namespaces;
@@ -233,6 +236,10 @@ fn main() -> ExitCode {
         .is_some_and(|w| w == "ns" || w == "namespaces")
     {
         return namespaces::command(&words[1..]);
+    }
+    // fusion demo load [--use]: invented meetings in a Demo namespace, to try Fusion with
+    if words.first().is_some_and(|w| w == "demo") {
+        return demo::command(&words[1..]);
     }
     // fusion sandbox [check]: boot the microVM once (ADR-031)
     if words.first().is_some_and(|w| w == "sandbox") {
@@ -578,10 +585,15 @@ async fn serve(
         let said = tokio::task::spawn_blocking(move || {
             let paths = fusion_config::settings::Paths::from_env(&env);
             let home = std::path::PathBuf::from(paths.home.to_string());
+            // a home Fusion has never run in starts with the new installs' settings (DBpedia off)
+            let fresh = match fusion_config::fresh::seed(&paths) {
+                Ok(said) => said,
+                Err(e) => Some(format!("settings: {}", e.message)),
+            };
             let secrets = fusion_config::vault::startup_env(&env, &home);
             // the settings into the plist or the registry, the same way (prefs.rs, ADR-043)
             let settings = fusion_config::prefs::startup_env(&env, &paths);
-            [secrets, settings]
+            [fresh, secrets, settings]
         })
         .await;
         for said in said.into_iter().flatten().flatten() {
@@ -780,7 +792,7 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_steps::events::route);
     // Fusion's datasets and ontology (`/api/datasets…`, `/api/ontology…`, plan P8): Rust's own, with or without the original
     fusion_reads::api::add_handler(fusion_datasets::api::route);
-    // kinds of things and typed links (ADR-098)
+    // kinds of things and typed links (ADR-101)
     fusion_reads::api::add_handler(fusion_datasets::kinds_api::route);
     // face recognition (`/api/faces…`, ADR-049): the switch, people and groups; its model downloads into <home>/models
     fusion_reads::api::add_handler(fusion_steps::faces::route);
@@ -797,6 +809,12 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(sandboxes::route);
     // stopped VMs idle longer than the Sandboxes page's setting (3 days) are removed every hour
     sandboxes::start_cleanup(fusion_reads::api::home(&api));
+    // DBpedia through one of the owner's nodes (`/api/graph/dbpedia/node…`, ADR-101), and this machine's own
+    // Spotlight VM, which another node may ask for
+    fusion_reads::api::add_handler(dbpedia_node::route);
+    // the demo (`/api/demo`): the first-run screen's "Explore the demo"
+    fusion_reads::api::add_handler(demo::route);
+    dbpedia_node::install(fusion_reads::api::home(&api));
     fusion_reads::api::add_handler(fusion_steps::lookalike::route);
     // a person's approval in a flow (`/api/approvals…`): the Approvals page, Telegram's buttons, agents
     fusion_reads::api::add_handler(fusion_steps::approve::route);
@@ -829,6 +847,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(plugin::route);
     if alone {
         flows::start(&api);
+        // the learning loops the owner turned on (ADR-103): a turn when enough new corrections are in
+        fusion_tune::learn::keep_learning(api.clone());
         // the watched email accounts (P14): each new message catalogued, for the `email` flow
         fusion_mail::watch::start(api.clone());
     }
@@ -1159,6 +1179,8 @@ mod caption_model_tests {
             }
             #[cfg(unix)]
             assert!(std::os::unix::fs::symlink(dir.join(f.path), &to).is_ok());
+            #[cfg(not(unix))]
+            assert!(std::fs::copy(dir.join(f.path), &to).is_ok());
         }
         let _ = super::BLIP_CACHE.set(cache.clone());
         fusion_images::infer::set_caption_runner(Box::new(super::caption_model));

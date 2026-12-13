@@ -410,12 +410,19 @@ and play it.
 
 It's built as transcripts are done (`graph_auto`), with words and rules - Fusion's own mentions (names with
 sahab / ji / Mr, family words, places, occasions, dates), capitalised names, your named voices, names the graph
-already knows - and **DBpedia** (`graph_dbpedia`): `names` (the default) sends only a name, to DBpedia Lookup,
+already knows - and **DBpedia** (`graph_dbpedia`): `names` sends only a name, to DBpedia Lookup,
 to say what it is and link it (a single first name of a person is someone you know, and isn't sent); `text`
 sends lines to DBpedia Spotlight to find more names (best pointed at your own Spotlight, `dbpedia_spotlight_url`);
-`off` sends nothing. Every answer is kept in `pytts.dbpedia.db` beside the catalogue, so a name is asked about
+`off` sends nothing (a new home starts with `off`; a home from before 0.1.0 keeps what it had, `names` unless
+changed). Every answer is kept in `pytts.dbpedia.db` beside the catalogue, so a name is asked about
 once; `fusion graph dbpedia-import labels.ttl.bz2 [instance-types.ttl.bz2]` loads DBpedia's own label dump so
-lookups answer with nothing sent. A transcript, its speakers or its details changing builds that recording again;
+lookups answer with nothing sent. **DBpedia through one of your nodes** (Settings › Knowledge graph, under the DBpedia
+settings): pick a node and every lookup, Spotlight and SPARQL question goes over the node link to it instead of to
+DBpedia's servers. **Start Spotlight on** *node* runs DBpedia Spotlight in a sandbox VM there (an x86-64 node with
+about 16 GB of memory; the first start downloads the English model, about 2 GB, and later starts have no network);
+the node answers names from its own label copy first, then a DBpedia Lookup on its network if you set one, then
+Spotlight, and refuses to use a public address. **Look it up** tries a name the way the graph would. A node with no
+SPARQL of its own answers without abstracts and pictures. A transcript, its speakers or its details changing builds that recording again;
 naming a voice builds the recordings that say the name.
 
 **Refine with AI** (on a recording's Graph tab, a collection's, or any selection of recordings: **Graph** in the

@@ -20,6 +20,9 @@
 //! - [`prefer`]: "Better answer?": prompts and answers about a topic from several models, picked best and worst by
 //!   the owner, as SFT and DPO rows at once (ADR-084).
 //! - [`chat`]: a chat model fine-tuned on a frozen dataset version through a fine-tuning plugin (OpenAI-compatible).
+//! - [`learn`]: the learning loop (ADR-103): corrections frozen in a dataset version, an adapter trained, judged
+//!   against the model in use on held-out answers, used only when better (after the owner's OK unless they chose
+//!   otherwise), rolled back in one call; `/api/learning…`.
 //! - [`build`]: Make more on the Datasets page: a model writes new examples of a kind said in plain words.
 //! - [`api`]: the routes, `/api/tune…`.
 
@@ -44,6 +47,7 @@ pub mod fit;
 pub mod host;
 pub mod hub;
 pub mod labelstudio;
+pub mod learn;
 pub mod pick;
 pub mod playground;
 pub mod prefer;

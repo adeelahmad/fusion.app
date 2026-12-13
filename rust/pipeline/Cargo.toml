@@ -2,7 +2,7 @@
 name = "fusion-pipeline"
 version = "0.1.0"
 edition = "2024"
-description = "pytts's transcription pipeline in Rust (unit 5, L4): pipeline.py, audio.py and prep.py, with whisper.cpp through whisper-rs"
+description = "Fusion's transcription pipeline: audio preparation and whisper.cpp through whisper-rs"
 license = "MIT"
 
 [dependencies]

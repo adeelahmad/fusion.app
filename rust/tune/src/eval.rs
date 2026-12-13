@@ -182,11 +182,16 @@ pub struct Side {
     pub retrieval: Retrieval,
 }
 
-pub fn report(w: &[f32], dim: usize, held: &[Example], distractors: &[Vec<f32>]) -> Report {
-    let side = |w: Option<&[f32]>| Side {
+/// One side: the model as it was (`None`) or through an adapter, on the held-out answers.
+pub fn side(w: Option<&[f32]>, dim: usize, held: &[Example], distractors: &[Vec<f32>]) -> Side {
+    Side {
         pairs: pairs(w, dim, held),
         retrieval: retrieval(w, dim, held, distractors),
-    };
+    }
+}
+
+pub fn report(w: &[f32], dim: usize, held: &[Example], distractors: &[Vec<f32>]) -> Report {
+    let side = |w: Option<&[f32]>| side(w, dim, held, distractors);
     let before = side(None);
     let after = side(Some(w));
     let better = (after.retrieval.mrr > before.retrieval.mrr + 1e-9

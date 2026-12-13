@@ -3,6 +3,7 @@ target/
 node_modules/
 # The web app is built by `make` and by CI when missing; the binary embeds it
 web/dist/
+/dist/
 
 # Python reference app caches
 __pycache__/
@@ -23,3 +24,55 @@ rust/plugins/compute/*/finetune.wasm
 
 # Agent tool logs
 .aladdin/
+
+# Credentials and secrets: never commit them (Fusion keeps its own in the OS secret store)
+.env
+.env.*
+!.env.example
+*.env
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+*.mobileprovision
+*.provisionprofile
+*.p8
+*.cer
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.netrc
+.npmrc
+.pypirc
+credentials.json
+client_secret*.json
+service-account*.json
+*-credentials.json
+token.json
+ask-secrets.json
+.aws/
+.azure/
+.gcloud/
+.docker/config.json
+.git-credentials
+rclone.conf
+*.ovpn
+*.mobileconfig
+*.secret
+secrets.*
+!secrets.rs
+# nebula / mesh certificates and keys made while testing
+*.crt
+ca.key
+host.key
+# local databases and recordings made while trying Fusion out
+*.db-wal
+*.db-shm
+# test fixtures are invented data and stay tracked
+!rust/fixture/**
+!rust/app-cases/**
+!**/tests/fixtures/**
+!web/.npmrc

@@ -21,7 +21,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "shortDescription": "Your recordings transcribed and searchable on this computer",
+    "shortDescription": "Your data, your knowledge, your AI: a local-first personal AI platform",
+    "longDescription": "Fusion turns your recordings, videos, pictures, documents and email into connected, searchable knowledge with people at the hub, and into datasets for training models you own. Everything runs and stays on this computer unless you choose otherwise.",
+    "category": "Productivity",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

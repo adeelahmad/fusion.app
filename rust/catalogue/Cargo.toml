@@ -5,7 +5,7 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "pytts's catalogue (pytts/store.py, dbcare.py, upkeep.py, sqlconsole.py), in Rust: the SQLite file, its care and its upkeep"
+description = "Fusion's catalogue: the SQLite file, its care and its upkeep"
 
 [features]
 # SQLite built into the binary (the app); without it, the system's libsqlite3 (the one Python's

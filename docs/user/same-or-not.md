@@ -64,3 +64,6 @@ Everything on the page is in the API (`/api/same…`):
   voices as the model has them.
 - A small model trained end to end on the faces or voices themselves (rather than an adapter on their prints) is
   for later.
+
+To keep learning as you answer, with a dataset version per turn, a score against the model in use and one-click roll
+back, see [Learning](learning.md).

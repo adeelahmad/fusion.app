@@ -635,6 +635,7 @@ async fn the_tools_answer_over_streamable_http() {
             "get_person",
             "graph_ask",
             "job_status",
+            "learning_status",
             "list_collections",
             "list_homes",
             "list_kinds",

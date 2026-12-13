@@ -379,6 +379,8 @@ pub async fn start(api: Arc<Api>, host: &str, port: u16, watch: bool) -> Arc<Run
     let control: Arc<dyn fusion_nodes::nodes::Control> =
         Arc::new(crate::pause::NodeControl(pausing.clone()));
     let nodes = NodesApi::new(api.clone(), Some(control), log, on_event);
+    // DBpedia's questions reach a node over the node link (ADR-101)
+    fusion_reads::dbpedia::set_via(nodes.dbpedia_via());
     let storage = StorageMore::new(api.clone(), Some(nodes.clone()));
     let me = Arc::new(Runtime {
         api: api.clone(),

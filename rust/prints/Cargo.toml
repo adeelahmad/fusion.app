@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.97"
 publish = false
-description = "pytts's audio prints in Rust (prints.py): landmark hashes of what a recording sounds like, and the log-structured index that finds part of one recording in another (the run's reuse_parts)"
+description = "Fusion's audio prints: landmark hashes of what a recording sounds like, and the index that finds part of one recording in another"
 license = "MIT"
 
 [dependencies]

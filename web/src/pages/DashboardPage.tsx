@@ -14,6 +14,7 @@ import {ago, hours, language, plural, stem} from '../format';
 import {navigate} from '../router';
 import {Columns, Meter, MiniColumns, RankBars, Tone} from '../components/Charts';
 import {ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
+import {Welcome, welcomeDismissed} from '../components/Welcome';
 
 const MEASURES: [string, string, (v: number) => string][] = [
   ['transcribed', 'Transcribed', v => v.toLocaleString()],
@@ -92,6 +93,7 @@ export default function DashboardPage() {
   let a = useApi<any>(`/api/analytics?days=${days}`);
   let [action, setAction] = useState<string>('');
   let feed = useApi<any[]>(`/api/activity${qs({limit: 40, action})}`);
+  let [hideWelcome, setHideWelcome] = useState(welcomeDismissed);
   if (d.error) {
     return <Page><ErrorNote error={d.error} onRetry={d.reload} /></Page>;
   }
@@ -106,6 +108,7 @@ export default function DashboardPage() {
   return (
     <Page>
       <PageHeader title="Dashboard" description="What's in the archive, how it's used, and how fast it's transcribed. Activity stays on this machine (Settings can turn it off)." />
+      {!t.files && !hideWelcome && <Welcome onDismiss={() => setHideWelcome(true)} />}
 
       <Section attn="high" title="The archive">
         <div className="fu-kpis">

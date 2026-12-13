@@ -2,7 +2,7 @@
 name = "fusion-candle"
 version = "0.1.0"
 edition = "2024"
-description = "pytts's PyTorch-only models on candle: the Roman Urdu translator and inaVAMOS's music/speech check"
+description = "Fusion's models on candle: the Roman Urdu translator and the music/speech check"
 license = "MIT"
 
 [dependencies]

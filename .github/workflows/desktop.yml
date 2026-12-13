@@ -1,0 +1,193 @@
+# The desktop app and the sandbox build (public repository, GitHub-hosted runners).
+#
+# - mac: `fusion` with the sandbox (the microVM feature, as `make` builds it on Apple silicon), the Tauri
+#   Fusion.app around it, and the DMG testers download (scripts/dmg.sh: the program inside the app, signed ad-hoc,
+#   "READ ME FIRST.txt"). Kept as an artifact of every run.
+# - linux: the sandbox feature linted, and the Linux tarball.
+# - release (Run workflow with a tag, e.g. v0.1.0): the tag made on this commit and a GitHub release with the DMG,
+#   both tarballs and SHA256SUMS. Not notarised: there is no Apple Developer ID (docs/install-macos.md).
+name: Desktop
+
+on:
+  pull_request:
+    paths: ["desktop/**", "rust/**", "web/**", "scripts/dmg.sh", ".github/workflows/desktop.yml"]
+  push:
+    branches: [master]
+    paths: ["desktop/**", "rust/**", "web/**", "scripts/dmg.sh", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Publish a release with this tag (e.g. v0.1.0); empty: only build"
+        type: string
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-15
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - name: Own temp dir
+        run: |
+          t="$RUNNER_TEMP/fusion-tmp"; rm -rf "$t" && mkdir -p "$t" && chmod 700 "$t"
+          echo "TMPDIR=$t" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust/app -> target
+            desktop -> target
+          key: desktop
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build tools
+        run: command -v cmake >/dev/null || brew install cmake
+      - name: sherpa-onnx's libraries after a cache restore
+        run: >-
+          rm -rf rust/app/target/sherpa-onnx-prebuilt rust/app/target/release/sherpa-onnx-prebuilt
+          rust/app/target/release/build/sherpa-onnx-sys* rust/app/target/release/.fingerprint/sherpa-onnx-sys*
+      - name: The web app
+        run: |
+          if [ ! -f web/dist/index.html ]; then
+            npm --prefix web ci --include=dev
+            npm --prefix web run build
+          fi
+      - name: Lint (the app with the sandbox)
+        run: cargo clippy --release --locked --features sandbox --manifest-path rust/app/Cargo.toml --all-targets -- -D warnings
+      - name: Build fusion (with the sandbox)
+        run: cargo build --release --locked --features sandbox --manifest-path rust/app/Cargo.toml
+      - name: The sandbox's own check
+        # boots a microVM where the runner allows it (hosted macOS has no nested virtualization: then it says why)
+        run: perl -e 'alarm 300; exec @ARGV' rust/app/target/release/fusion sandbox check || echo "::notice::the sandbox can't boot a VM on this runner"
+      - name: Lint and test (the desktop app)
+        working-directory: desktop
+        run: |
+          make ui
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test -p desktop-core --locked
+      - name: Build Fusion.app
+        working-directory: desktop
+        run: |
+          cargo tauri --version >/dev/null 2>&1 || cargo install tauri-cli --version '=3.0.0-alpha.6' --locked
+          FUSION_BIN_BUILT=/Applications/Fusion.app/Contents/MacOS/fusion \
+            cargo tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: The DMG
+        run: |
+          v="${{ inputs.tag }}"; v="${v#v}"
+          [ -n "$v" ] || v=$(scripts/version.sh)
+          scripts/dmg.sh "$v" dist
+          cd rust/app/target/release && ln -sfn fusion pytts && \
+            tar czf "$GITHUB_WORKSPACE/dist/fusion-macOS-ARM64.tar.gz" fusion pytts \
+              $(ls -d libsherpa-onnx-c-api.* libonnxruntime* 2>/dev/null)
+          cd "$GITHUB_WORKSPACE/dist" && shasum -a 256 fusion-macOS-ARM64.tar.gz > fusion-macOS-ARM64.tar.gz.sha256
+          ls -la "$GITHUB_WORKSPACE/dist"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - name: Own temp dir
+        run: |
+          t="$RUNNER_TEMP/fusion-tmp"; rm -rf "$t" && mkdir -p "$t" && chmod 700 "$t"
+          echo "TMPDIR=$t" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/app -> target
+          key: desktop-linux
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build tools
+        run: sudo apt-get update && sudo apt-get install -y cmake clang libclang-dev
+      - name: sherpa-onnx's libraries after a cache restore
+        run: >-
+          rm -rf rust/app/target/sherpa-onnx-prebuilt rust/app/target/release/sherpa-onnx-prebuilt
+          rust/app/target/release/build/sherpa-onnx-sys* rust/app/target/release/.fingerprint/sherpa-onnx-sys*
+      - name: The web app
+        run: |
+          if [ ! -f web/dist/index.html ]; then
+            npm --prefix web ci --include=dev
+            npm --prefix web run build
+          fi
+      - name: Lint (the app with the sandbox)
+        run: cargo clippy --release --locked --features sandbox --manifest-path rust/app/Cargo.toml --all-targets -- -D warnings
+      - name: Build fusion
+        run: cargo build --release --locked --manifest-path rust/app/Cargo.toml
+      - name: Pack
+        run: |
+          mkdir -p dist
+          cd rust/app/target/release && ln -sfn fusion pytts && \
+            tar czf "$GITHUB_WORKSPACE/dist/fusion-Linux-X64.tar.gz" fusion pytts \
+              $(ls -d libsherpa-onnx-c-api.* libonnxruntime* 2>/dev/null)
+          cd "$GITHUB_WORKSPACE/dist" && sha256sum fusion-Linux-X64.tar.gz > fusion-Linux-X64.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: ${{ !github.event.repository.private && inputs.tag != '' }}
+    needs: [mac, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          cd dist && cat *.sha256 > SHA256SUMS && ls -la
+          v="${TAG#v}"
+          cat > notes.md <<EOF
+          Fusion $v, a public alpha.
+
+          - **Mac (Apple silicon, macOS 13.4 or later):** download \`Fusion-$v-macOS-ARM64.dmg\`, drag Fusion to
+            Applications, then follow "READ ME FIRST" in the DMG once (the app is not notarised, so macOS asks).
+          - **Linux (x86-64):** \`fusion-Linux-X64.tar.gz\`; unpack and run \`./fusion serve\`.
+          - **Command line on a Mac:** \`fusion-macOS-ARM64.tar.gz\`.
+
+          Check downloads against SHA256SUMS. What's built and what's verified: docs/FEATURES.md.
+          Install notes: docs/install-macos.md. Privacy: PRIVACY.md.
+          EOF
+          sed -i 's/^          //' notes.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Fusion $v (public alpha)" --prerelease --notes-file notes.md \
+            Fusion-*.dmg Fusion-*.dmg.sha256 fusion-*.tar.gz fusion-*.tar.gz.sha256 SHA256SUMS

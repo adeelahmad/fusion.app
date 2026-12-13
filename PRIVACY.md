@@ -29,7 +29,9 @@ lookups**, which type and link names in the knowledge graph, start off on a new 
 which was *names*. To keep even the names at home, send DBpedia's questions to one of your own nodes running DBpedia
 Spotlight in a sandbox VM (Settings › Knowledge graph). Every connection is listed in [docs/network.md](docs/network.md).
 
-Fusion has **no telemetry, analytics, crash reporting or update check**.
+Fusion has **no telemetry, analytics, crash reporting or update check**. (The project's website,
+adeelahmad.github.io/fusion.app, uses Google Tag Manager to count visits. That is the website only: the app you
+install loads nothing from Google and has no trackers.)
 
 When you add a cloud AI provider, Fusion sends it the prompt a task needs: your question and the passages picked to
 answer it, or what a workflow node sends. Fusion records each paid call's tokens and cost in its spend log, and

@@ -95,16 +95,56 @@ legend=''.join(f'<div><b><span class="k" style="background:var(--s{k})"></span>{
 ('s','Coming soon','Planned. Timing may change.')])
 REPO="https://github.com/adeelahmad/fusion.app"
 GTM=open('site/gtm.html').read().strip()
+DOMAIN="https://fusion.app.adeelahmad.net"
+TITLE="Fusion: personal AI infrastructure, open source and local first"
+DESC=("Fusion is a platform for building AI that learns from your life, on infrastructure you control. It transcribes, "
+      "searches and connects your recordings, videos, pictures, documents and email around people, and turns your "
+      "corrections into datasets and models you own. Open source, MIT, Mac and Linux.")
+CAT_TITLE="Fusion: technical catalogue of every feature"
+CAT_DESC=("Every Fusion feature by area, with user journeys, marked verified, built, planned or idea. "
+          "Fusion is open-source personal AI infrastructure that runs on your own computer.")
+def head(title, desc, path):
+    """The <head> both pages share: Tag Manager, title, description, canonical URL, icons, Open Graph, Twitter card,
+    and JSON-LD describing Fusion as a SoftwareApplication."""
+    url=f"{DOMAIN}/{path}"
+    ld=json.dumps({"@context":"https://schema.org","@type":"SoftwareApplication","name":"Fusion",
+        "applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.1.0",
+        "description":DESC,"url":DOMAIN+"/","downloadUrl":f"{REPO}/releases","codeRepository":REPO,
+        "license":"https://opensource.org/licenses/MIT","isAccessibleForFree":True,
+        "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
+        "image":f"{DOMAIN}/brand/opengraph-light.png","screenshot":[f"{DOMAIN}/{shot(k)}" for k,_,_ in shots]},
+        ensure_ascii=False)
+    return f'''{GTM}
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{e(title)}</title>
+<meta name="description" content="{e(desc)}">
+<link rel="canonical" href="{url}">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#3B63FB">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="brand/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="brand/icon-180.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="alternate" type="text/plain" title="Fusion for LLMs" href="llms.txt">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Fusion">
+<meta property="og:title" content="{e(title)}">
+<meta property="og:description" content="{e(desc)}">
+<meta property="og:url" content="{url}">
+<meta property="og:image" content="{DOMAIN}/brand/opengraph-light.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Fusion: Capture. Understand. Connect. Learn. Repeat.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{e(title)}">
+<meta name="twitter:description" content="{e(desc)}">
+<meta name="twitter:image" content="{DOMAIN}/brand/opengraph-light.png">
+<script type="application/ld+json">{ld}</script>'''
 nav=f'''<nav class="topnav" aria-label="Site"><a href="{REPO}/releases">Download</a><a href="{REPO}">Source on GitHub</a><a href="catalogue.html">Technical catalogue</a><a href="{REPO}/blob/master/PRIVACY.md">Privacy</a></nav>'''
 hero=hero.replace('{CTA}',f'<p class="cta"><a class="btn" href="{REPO}/releases">Download for Mac or Linux</a><a class="btn alt" href="#areas">Everything it can do</a></p>')
 page=f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-{GTM}<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fusion: personal AI infrastructure</title>
-<meta name="description" content="Fusion is a platform for building AI that learns from your life, on infrastructure you control. Open source, local first.">
-<link rel="icon" href="brand/icon.svg" type="image/svg+xml">
-<meta property="og:image" content="brand/opengraph-light.png">
-<meta name="claude:search" content="A product brochure for Fusion, personal AI infrastructure: a first page on what Fusion is and its five-part loop, real screenshots, then every feature in a compare-plans style table ticked as Verified, Built, Experimental or Coming soon. Prints cleanly to PDF for investors and early users.">
+{head(TITLE, DESC, "")}
 <style>{css}</style></head><body>
 {nav}
 {hero}{see}
@@ -141,10 +181,33 @@ for(const r of tb.querySelectorAll("tr.f")){{const ok=!t||gm||r.textContent.toLo
 tb.hidden=!v;any+=v}}none.hidden=!!any}})}}
 </script>
 </body></html>'''
-OUT='site/index.html'
+# the catalogue page keeps its own body; its head is the shared one
+cat=open('site/catalogue.html').read()
+a=cat.index('<meta charset="utf-8">')+len('<meta charset="utf-8">'); b=cat.index('<style>')
+catalogue=cat[:a]+"\n"+head(CAT_TITLE, CAT_DESC, "catalogue.html")+"\n"+cat[b:]
+# what search engines and language models read
+cat_rows=json.load(open('docs/features/features.json'))['areas']
+LABEL={'v':'Verified','u':'Built','x':'Experimental','s':'Coming soon'}
+full=[f"# Fusion\n\n> {DESC}\n",
+      "Status: public alpha 0.1.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.",
+      f"Website: {DOMAIN}/  Source: {REPO}  Downloads: {REPO}/releases  Licence: MIT\n",
+      "Statuses: Verified = used for real on a real computer; Built = covered by automated tests, not yet used for real; "
+      "Experimental = built but needs real accounts or hardware to run; Coming soon = planned.\n"]
+for g in G:
+    full.append(f"## {g['name']}\n\n{g['tag']}\n")
+    full+= [f"- **{t}** ({LABEL[st]}): {d}" for _,t,d,st in g['rows']]
+    full.append("")
+full.append("## Technical catalogue\n")
+for area in cat_rows:
+    full.append(f"### {area['area']}\n")
+    full+= [f"- {r['feature']}" for r in area['rows']]
+    full.append("")
+outputs={'site/index.html':page,'site/catalogue.html':catalogue,'site/llms-full.txt':"\n".join(full).rstrip()+"\n"}
+stale=[k for k,v in outputs.items() if not os.path.exists(k) or open(k).read()!=v]
 if '--check' in sys.argv:
-    if not os.path.exists(OUT) or open(OUT).read()!=page:
-        sys.exit(f"{OUT} is stale: run python3 -I rust/tools/site_build.py")
+    if stale:
+        sys.exit(f"{', '.join(stale)} stale: run python3 -I rust/tools/site_build.py")
 else:
-    open(OUT,'w').write(page)
+    for k,v in outputs.items():
+        open(k,'w').write(v)
     print(n,tot)

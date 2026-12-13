@@ -21,12 +21,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux decides; macOS and Windows are kept, but a red one doesn't fail the run. Windows builds
+          # Linux and macOS decide; Windows is kept, but a red one doesn't fail the run. Windows builds
           # once the Unix-only calls have their Windows paths (task #142).
           - name: macos-15          # Apple Silicon (GitHub retired macos-14)
             runner: '"macos-15"'
             binary: fusion
-            optional: true
+            optional: false
           - name: ubuntu-latest
             runner: '"ubuntu-latest"'
             binary: fusion
@@ -120,13 +120,13 @@ jobs:
       - name: Tests (native preferences)
         run: cargo test --release --locked --manifest-path rust/native-prefs/Cargo.toml
         env:
-          CARGO_TARGET_DIR: rust/app/target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
           FUSION_TEST_NATIVE_PREFS: "1"
       # Fusion's memory limit (ADR-053): the budget, and the OS's own limit on a program (Linux, Windows)
       - name: Tests (memory limit)
         run: cargo test --release --locked --manifest-path rust/memory/Cargo.toml
         env:
-          CARGO_TARGET_DIR: rust/app/target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
 
       # AI spend and budgets (ADR-065): prices, the ledger, budgets and the guard
       - name: Tests (AI spend)
@@ -134,7 +134,7 @@ jobs:
           cargo clippy --release --locked --manifest-path rust/spend/Cargo.toml --all-targets -- -D warnings
           cargo test --release --locked --manifest-path rust/spend/Cargo.toml
         env:
-          CARGO_TARGET_DIR: rust/app/target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
 
       # Pictures (P10, ADR-045): fusion-images on every platform (RAW previews, frames, colours, codes, EXIF, places)
       - name: Tests (pictures)
@@ -142,7 +142,7 @@ jobs:
           cargo clippy --release --locked --manifest-path rust/images/Cargo.toml --all-targets --features fixtures -- -D warnings
           cargo test --release --locked --manifest-path rust/images/Cargo.toml
         env:
-          CARGO_TARGET_DIR: rust/app/target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
 
       # Documents (P13, ADR-072): every reader over invented files, PDF/A made and read back, the doc.* nodes
       - name: Tests (documents)
@@ -167,7 +167,7 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo test --release --locked --manifest-path rust/tune/Cargo.toml
         env:
-          CARGO_TARGET_DIR: rust/app/target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
 
       # Refining datasets (ADR-056): tables and re-masking, a stand-in OpenRefine end to end, a Python fix in the sandbox.
       # Linux only, reusing the app's build folder.
@@ -177,13 +177,13 @@ jobs:
           cargo clippy --release --locked --manifest-path rust/refine/Cargo.toml --all-targets -- -D warnings
           cargo test --release --locked --manifest-path rust/refine/Cargo.toml
         env:
-          CARGO_TARGET_DIR: rust/app/target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
 
       # The engine and the plugins (P6): their own workspaces, sharing the app's target folder
       - name: Tests (the engine and the plugins)
         if: runner.os == 'Linux'
         env:
-          CARGO_TARGET_DIR: rust/app/target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
         run: |
           cargo test --release --locked --manifest-path rust/flow/Cargo.toml
           rustup target add wasm32-wasip1

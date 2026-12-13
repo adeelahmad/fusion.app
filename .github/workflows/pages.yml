@@ -36,7 +36,11 @@ jobs:
         run: |
           mkdir -p _site/brand _site/screenshots/brochure
           cp site/index.html site/catalogue.html _site/
-          cp docs/screenshots/brochure/*.jpg _site/screenshots/brochure/
+          # served under content-hash names, as site_build.py writes them (a re-sent picture is never a stale copy)
+          for f in docs/screenshots/brochure/*.jpg; do
+            h=$(sha256sum "$f" | cut -c1-10); cp "$f" "_site/screenshots/brochure/$(basename "$f" .jpg)-$h.jpg"
+          done
+          for s in $(grep -o 'screenshots/brochure/[^"]*' _site/index.html); do test -s "_site/$s"; done
           cp docs/features/features.json _site/
           cp docs/screenshots/*.png _site/screenshots/
           cp brand/icon/icon.svg brand/social/readme-banner-light.png brand/social/readme-banner-dark.png \

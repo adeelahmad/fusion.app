@@ -81,18 +81,25 @@ shots=[("graph","Knowledge graph","People, places and things from your files, an
 ("canvas","Workflow canvas","Steps connected on a canvas: what runs on every new file."),
 ("search","Search","Words, meaning and speakers across everything, each hit opening at the moment it was said."),
 ("datasets","Dataset builder","Examples as plain sentences: keep, fix or throw out, then make more and finish.")]
-fig=''.join(f'<figure class="shot"><img src="screenshots/brochure/{k}.jpg" alt="{e(t)}: {e(d)}" loading="eager"><figcaption><b>{e(t)}</b>{e(d)}</figcaption></figure>' for k,t,d in shots if os.path.exists(f'docs/screenshots/brochure/{k}.jpg'))
+import hashlib
+def shot(k):
+    """A screenshot's served name carries its content hash, so a changed or re-sent picture is never a stale cached copy."""
+    h=hashlib.sha256(open(f'docs/screenshots/brochure/{k}.jpg','rb').read()).hexdigest()[:10]
+    return f'screenshots/brochure/{k}-{h}.jpg'
+fig=''.join(f'<figure class="shot"><img src="{shot(k)}" alt="{e(t)}: {e(d)}" loading="eager"><figcaption><b>{e(t)}</b>{e(d)}</figcaption></figure>' for k,t,d in shots if os.path.exists(f'docs/screenshots/brochure/{k}.jpg'))
 see=f'''<section class="band see" aria-label="Screens"><h2>See it working</h2><p class="sub">Real screens from the current build, with invented example data.</p><div class="shots">{fig}</div></section>'''
 legend=''.join(f'<div><b><span class="k" style="background:var(--s{k})"></span>{n_}</b>{d}</div>' for k,n_,d in [
 ('v','Verified','Built, and used for real on a real computer, with real accounts where it needs one.'),
 ('u','Built','Built and covered by automated tests, often end to end with real models, but not yet used for real.'),
 ('x','Experimental','Built, but never run for real, because it needs real accounts, rented GPUs or a trained model.'),
 ('s','Coming soon','Planned. Timing may change.')])
-REPO="https://github.com/adeelahmad/Fusion"
+REPO="https://github.com/adeelahmad/fusion.app"
+GTM=open('site/gtm.html').read().strip()
 nav=f'''<nav class="topnav" aria-label="Site"><a href="{REPO}/releases">Download</a><a href="{REPO}">Source on GitHub</a><a href="catalogue.html">Technical catalogue</a><a href="{REPO}/blob/master/PRIVACY.md">Privacy</a></nav>'''
 hero=hero.replace('{CTA}',f'<p class="cta"><a class="btn" href="{REPO}/releases">Download for Mac or Linux</a><a class="btn alt" href="#areas">Everything it can do</a></p>')
 page=f'''<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8">
+{GTM}<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fusion: personal AI infrastructure</title>
 <meta name="description" content="Fusion is a platform for building AI that learns from your life, on infrastructure you control. Open source, local first.">
 <link rel="icon" href="brand/icon.svg" type="image/svg+xml">
@@ -124,7 +131,7 @@ page=f'''<!DOCTYPE html>
 <p class="empty" id="none" hidden>No feature matches that search.</p>
 </main>
 <footer class="band foot">
-<p>Everything runs on your own computer by default. Face recognition and screen recording are off until you turn them on, and cloud AI is used only if you choose it. Fusion is a public alpha: read what's verified before relying on a feature, and keep backups. Fusion is MIT licensed and made in the open at <a href="{REPO}">GitHub</a>.</p>
+<p>Everything runs on your own computer by default. Face recognition and screen recording are off until you turn them on, and cloud AI is used only if you choose it. Fusion is a public alpha: read what's verified before relying on a feature, and keep backups. This website uses Google Tag Manager to count visits; the Fusion app itself has no trackers or analytics. Fusion is MIT licensed and made in the open at <a href="{REPO}">GitHub</a>.</p>
 </footer>
 <script>
 {{const q=document.getElementById("q"),none=document.getElementById("none");

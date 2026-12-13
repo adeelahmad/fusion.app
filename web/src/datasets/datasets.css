@@ -1,0 +1,112 @@
+/* Datasets (plan P8): rows as question and answer, masks marked, the review queue by recording. */
+.fu-dsrows { display: flex; flex-direction: column; gap: 10px; }
+.fu-dsrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 14px 16px;
+  border-radius: 12px; background: var(--fu-surface); border: 1px solid var(--fu-line); }
+.fu-dsrow[data-state="review"] { box-shadow: inset 3px 0 0 var(--fu-warn); }
+.fu-dsrow[data-state="dropped"] .fu-dsq, .fu-dsrow[data-state="dropped"] .fu-dsa { opacity: .6; text-decoration: line-through; text-decoration-thickness: 1px; }
+.fu-dsq { font: 700 1rem/1.4 var(--fu-font); color: var(--fu-ink); }
+.fu-dsa { margin-top: 4px; font-size: 1rem; line-height: 1.5; color: var(--fu-ink); white-space: pre-wrap; }
+.fu-dsmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 8px; font-size: .875rem; color: var(--fu-ink-2); }
+.fu-dsacts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.fu-dsctx { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--fu-well); font-size: .9375rem; line-height: 1.5;
+  white-space: pre-wrap; color: var(--fu-ink-2); }
+.fu-dsctx summary { cursor: pointer; font-weight: 700; color: var(--fu-ink-2); }
+.fu-mask { display: inline-block; padding: 0 6px; margin: 0 1px; border-radius: 6px; background: var(--fu-accent-tint); color: var(--fu-link);
+  font: 700 .8125rem/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+.fu-dsgroup { display: flex; flex-direction: column; gap: 10px; }
+.fu-dsgrouphead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 2px; }
+.fu-dsgrouphead b { font-size: 1.0625rem; }
+.fu-dskpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+.fu-dsbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fu-dslist { display: flex; flex-direction: column; gap: 10px; }
+.fu-dsfiles { display: flex; flex-direction: column; gap: 6px; }
+.fu-dsfiles > div { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 12px; align-items: center; font-size: .9375rem; }
+.fu-dsdigest { font: 600 .8125rem/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fu-ink-2); overflow-wrap: anywhere; }
+.fu-topic { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.fu-topic .fu-topicwords { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.fu-topic .fu-topicwords span { padding: 2px 8px; border-radius: 999px; background: var(--fu-fill); font-size: .8125rem; }
+@media (max-width: 720px) { .fu-dsrow, .fu-topic { grid-template-columns: minmax(0, 1fr); } .fu-dsacts { justify-content: flex-start; } }
+
+/* Fine-tune: before and after on held-out answers */
+.fu-table { border-collapse: collapse; margin-block: 12px; font-size: 13px; }
+.fu-table th, .fu-table td { text-align: start; padding: 4px 12px 4px 0; border-block-end: 1px solid var(--fu-line, rgba(127, 127, 127, 0.25)); }
+.fu-table td:not(:first-child), .fu-table th:not(:first-child) { text-align: end; font-variant-numeric: tabular-nums; }
+
+/* Topics (ADR-092): the grid under the word cloud, and the refine bar on a dataset's page */
+.fu-topicgrid { table-layout: auto; }
+.fu-topicgrid tr[aria-selected="true"] td { background: var(--fu-accent-soft, rgba(38, 128, 235, 0.08)); }
+.fu-topicgrid td { padding: 6px 12px; }
+.fu-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.fu-refinebar { display: flex; flex-direction: column; gap: 8px; margin-block: 8px 12px; }
+
+/* The Datasets page (Dec 2026 redesign): datasets on the left, the picked one on the right; examples read as words */
+.fu-dspage { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
+.fu-dsrail { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 12px; }
+.fu-dsrail > .fu-input { margin-bottom: 6px; }
+.fu-dsrail > .fu-link { margin-top: 10px; font-size: .875rem; }
+.fu-dspick { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; color: var(--fu-ink);
+  text-decoration: none; border: 1px solid transparent; background: none; text-align: start; font: inherit; cursor: pointer; }
+.fu-dspick:hover { background: var(--fu-hover); }
+.fu-dspick[aria-current="page"] { background: var(--fu-surface); border-color: var(--fu-line); box-shadow: inset 3px 0 0 var(--fu-accent); }
+.fu-dspick b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fu-dspick .fu-muted { font-size: .8125rem; }
+.fu-dsnew { flex-direction: row; align-items: center; gap: 6px; color: var(--fu-link); font-weight: 600; }
+.fu-dsmain { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.fu-dshead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+.fu-ex { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border-radius: 14px; background: var(--fu-surface);
+  border: 1px solid var(--fu-line); }
+.fu-ex[data-state="review"] { box-shadow: inset 3px 0 0 var(--fu-accent); }
+.fu-ex[data-warn="true"] { box-shadow: inset 3px 0 0 var(--fu-notice); }
+.fu-ex[data-state="dropped"] .fu-exsay, .fu-ex[data-state="dropped"] .fu-exdoes, .fu-ex[data-state="dropped"] .fu-exsteps { opacity: .55; }
+.fu-exwho { font-size: .75rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--fu-ink-3); margin-bottom: 4px; display: block; }
+.fu-exsay { font-size: 1.0625rem; line-height: 1.5; color: var(--fu-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fu-exanswer { padding: 10px 12px; border-radius: 10px; background: var(--fu-well); font-size: 1rem; }
+.fu-expassage { padding: 10px 14px; border-radius: 10px; background: var(--fu-well); border-inline-start: 3px solid var(--fu-line); font-size: 1rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18em; overflow: auto; }
+.fu-exfrom { font-size: .8125rem; color: var(--fu-ink-3); margin-top: 6px; }
+.fu-exfrom a { margin-inline-start: 6px; }
+.fu-dsnote { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; padding: 12px 16px; border-radius: 12px; background: var(--fu-well); margin-bottom: 12px; }
+.fu-dsnote p { margin: 0; flex: 1 1 320px; }
+.fu-exdoes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 10px 12px; border-radius: 10px;
+  background: var(--fu-good-bg); color: var(--fu-ink); }
+.fu-exdoes[data-tone="warn"] { background: var(--fu-warn-bg); }
+.fu-exsteps { margin: 0; padding: 10px 12px 10px 32px; border-radius: 10px; background: var(--fu-well); display: flex; flex-direction: column; gap: 6px; }
+.fu-exsteps li > span + span, .fu-exdoes > span { margin-inline-start: 10px; }
+.fu-exfields { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; padding: 10px 12px; border-radius: 10px; background: var(--fu-well); }
+.fu-exfields > div { display: contents; }
+.fu-exfields dt { color: var(--fu-ink-2); font-weight: 600; }
+.fu-exfields dd { margin: 0; overflow-wrap: anywhere; }
+.fu-exgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fu-exfoot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--fu-line); }
+.fu-exstate { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; font-size: .875rem; }
+.fu-exraw { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--fu-well); font: .8125rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+.fu-exfix { display: flex; flex-direction: column; gap: 10px; }
+.fu-excall { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--fu-well); }
+.fu-exfield { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 10px; align-items: center; }
+.fu-exbar { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.fu-exsearch { flex: 1 1 260px; max-width: 480px; }
+.fu-exsel { display: inline-flex; align-items: center; gap: 6px; font-size: .875rem; color: var(--fu-ink-2); }
+.fu-exsel select, .fu-exsel input:not([type="checkbox"]) { width: auto; min-width: 120px; }
+.fu-exkinds { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 8px; }
+.fu-extable { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 32%); gap: 16px; align-items: start; }
+.fu-extable table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+.fu-extable th, .fu-extable td { text-align: start; padding: 8px 10px; border-bottom: 1px solid var(--fu-line); }
+.fu-extable tr[aria-selected="true"] td { background: var(--fu-accent-tint); }
+.fu-extable tbody tr { cursor: pointer; }
+.fu-exone { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fu-exside { position: sticky; top: 12px; }
+@media (max-width: 900px) {
+  .fu-dspage, .fu-extable, .fu-exgrid { grid-template-columns: minmax(0, 1fr); }
+  .fu-dsrail { position: static; flex-direction: row; flex-wrap: wrap; }
+  .fu-exside { position: static; }
+}
+.fu-bdtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.fu-bdtile { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; text-align: start; font: inherit;
+  color: var(--fu-ink); background: var(--fu-surface); border: 1.5px solid var(--fu-line); cursor: pointer; }
+.fu-bdtile:hover { background: var(--fu-hover); }
+.fu-bdtile[aria-checked="true"] { border-color: var(--fu-accent); box-shadow: 0 0 0 1px var(--fu-accent); background: var(--fu-accent-tint); }
+.fu-bdtile span { font-size: .875rem; line-height: 1.4; color: var(--fu-ink-2); }
+.fu-exsteps li > b + span { margin-inline-start: 10px; }
+.fu-exsteps li > span + span { margin-inline-start: 10px; }
+.fu-extable .fu-items th { position: static; }

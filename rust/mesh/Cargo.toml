@@ -1,0 +1,39 @@
+[package]
+name = "fusion-mesh"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's mesh (ADR-080): a Nebula-compatible certificate authority in the binary. Fusion signs Nebula certificates (v2 ASN.1 with v1 protobuf copies) for its own machines and for the user's phones and laptops (Mobile Nebula), keeps the CA key in the OS secret store, and revokes a device in one click; /api/mesh"
+
+[dependencies]
+fusion-config = { path = "../config" }
+fusion-reads = { path = "../reads" }
+fusion-resources = { path = "../resources" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+# Ed25519 (BSD-3-Clause) signs certificates; X25519 (BSD-3-Clause) is the hosts' key agreement, as Nebula's curve25519
+ed25519-dalek = "3"
+x25519-dalek = { version = "3", features = ["static_secrets"] }
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+getrandom = "0.3"
+# QR codes (MIT OR Apache-2.0) as SVG, for Mobile Nebula to scan
+qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
+# The tunnel (part 2). Noise IX handshakes (Apache-2.0 OR MIT), as Nebula's flynn/noise; the raw split gives the data
+# keys, which AES-256-GCM and ChaCha20-Poly1305 (Apache-2.0 OR MIT) use with the packet header as associated data
+snow = { version = "0.10", default-features = false, features = ["use-curve25519", "use-aes-gcm", "use-chacha20poly1305", "use-sha2", "use-getrandom", "risky-raw-split"] }
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
+# a userspace IPv4 and TCP stack (0BSD), so devices reach Fusion at its mesh address with no TUN device or root
+smoltcp = { version = "0.14", default-features = false, features = ["std", "log", "medium-ip", "proto-ipv4", "socket-tcp", "auto-icmp-echo-reply"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

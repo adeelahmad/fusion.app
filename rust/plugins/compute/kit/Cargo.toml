@@ -1,0 +1,18 @@
+[package]
+name = "fusion-compute-kit"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+publish = false
+description = "What Fusion's compute plugins share (ADR-041): the job and its reply, calls out through fusion.http, AWS Signature Version 4"
+
+[dependencies]
+serde_json = "1"
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

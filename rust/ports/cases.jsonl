@@ -1,0 +1,1707 @@
+{"fn": "constants", "args": [], "ok": [3, 75]}
+{"fn": "role", "args": [["hello", "a:b:c", "key_name-1"]], "ok": ""}
+{"fn": "role", "args": [["{name} has {count} itemsΣΊΣΥΦΟΣ", "a..b"]], "ok": ""}
+{"fn": "role", "args": [["ab", "ns:key.path"]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀cline1\nline2", "Hello World", "line1\nline2"]], "ok": ""}
+{"fn": "role", "args": [[]], "ok": ""}
+{"fn": "role", "args": [["HELLO", "tab\tseparated", "ünïcödé"]], "ok": ""}
+{"fn": "role", "args": [["a.b.cünïcödé"]], "ok": ""}
+{"fn": "role", "args": [["abc", "key_name-1", "ab"]], "ok": ""}
+{"fn": "role", "args": [["  padded  ", "😀"]], "ok": ""}
+{"fn": "role", "args": [["ünïcödéHello World", "日本語のテキスト", "a😀b😀c"]], "ok": ""}
+{"fn": "role", "args": [["abc", "HELLO", "a"]], "ok": ""}
+{"fn": "role", "args": [["./x/**/*.json"]], "ok": ""}
+{"fn": "role", "args": [["emoji 👍🏽 mixemoji 👍🏽 mix", "a.b.c", "a"]], "ok": ""}
+{"fn": "role", "args": [["::"]], "ok": ""}
+{"fn": "role", "args": [["emoji 👍🏽 mixab"]], "ok": ""}
+{"fn": "role", "args": [["straße", "ΣΊΣΥΦΟΣ", "emoji 👍🏽 mix"]], "ok": ""}
+{"fn": "role", "args": [["ns:key.path", "a.b.c"]], "ok": ""}
+{"fn": "role", "args": [["ünïcödé", "tab\tseparated", "étab\tseparated"]], "ok": ""}
+{"fn": "role", "args": [["İstanbul日本語のテキスト", "﻿bom"]], "ok": ""}
+{"fn": "role", "args": [["hello world./x/**/*.json"]], "ok": ""}
+{"fn": "role", "args": [["ΣΊΣΥΦΟΣ", "a:b:c"]], "ok": ""}
+{"fn": "role", "args": [["﻿bom{name} has {count} items", "a.b.c"]], "ok": ""}
+{"fn": "role", "args": [["::", "a:b:c﻿bom"]], "ok": ""}
+{"fn": "role", "args": [["a.b.c", ""]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀c", "Hello World"]], "ok": ""}
+{"fn": "role", "args": [["HELLO", "key_name-1a..b", "line1\nline2"]], "ok": ""}
+{"fn": "role", "args": [["straße", "hello world"]], "ok": ""}
+{"fn": "role", "args": [["é"]], "ok": ""}
+{"fn": "role", "args": [["a.b.c", "aba..b"]], "ok": ""}
+{"fn": "role", "args": [["a.b.c﻿bom"]], "ok": ""}
+{"fn": "role", "args": [["abca", "key_name-1", "İstanbul"]], "ok": ""}
+{"fn": "role", "args": [[":"]], "ok": ""}
+{"fn": "role", "args": [["{name} has {count} items", "", "a"]], "ok": ""}
+{"fn": "role", "args": [["ΣΊΣΥΦΟΣ"]], "ok": ""}
+{"fn": "role", "args": [["hello", ":"]], "ok": ""}
+{"fn": "role", "args": [["日本語のテキスト", "ab"]], "ok": ""}
+{"fn": "role", "args": [["trailing."]], "ok": ""}
+{"fn": "role", "args": [["ünïcödé", "İstanbul"]], "ok": ""}
+{"fn": "role", "args": [["ΣΊΣΥΦΟΣ", "hello world./x/**/*.json"]], "ok": ""}
+{"fn": "role", "args": [["hello worldtrailing.", "é", "a日本語のテキスト"]], "ok": ""}
+{"fn": "role", "args": [["./x/**/*.jsonİstanbul"]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀c", "a.b.c"]], "ok": ""}
+{"fn": "role", "args": [["a.b.c", "İstanbul", "ns:key.path"]], "ok": ""}
+{"fn": "role", "args": [["tab\tseparated", ".leading", "﻿bom"]], "ok": ""}
+{"fn": "role", "args": [["ünïcödé", "ab", ":"]], "ok": ""}
+{"fn": "role", "args": [["a:b:c", "a", "ab"]], "ok": ""}
+{"fn": "role", "args": [["emoji 👍🏽 mix"]], "ok": ""}
+{"fn": "role", "args": [["HELLO", "key_name-1", "key_name-1"]], "ok": ""}
+{"fn": "role", "args": [["abc"]], "ok": ""}
+{"fn": "role", "args": [["İstanbula", "emoji 👍🏽 mix"]], "ok": ""}
+{"fn": "role", "args": [["./x/**/*.json", "Hello World"]], "ok": ""}
+{"fn": "role", "args": [["hello", "tab\tseparated"]], "ok": ""}
+{"fn": "role", "args": [["emoji 👍🏽 mix", "a..b"]], "ok": ""}
+{"fn": "role", "args": [["trailing.:", "straßeünïcödé", "  padded  :"]], "ok": ""}
+{"fn": "role", "args": [["hello world", "trailing."]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀cHello World"]], "ok": ""}
+{"fn": "role", "args": [["", "trailing.", "line1\nline2"]], "ok": ""}
+{"fn": "role", "args": [["hello world", "aa:b:c", "./x/**/*.json"]], "ok": ""}
+{"fn": "role", "args": [["hello world", "line1\nline2", ""]], "ok": ""}
+{"fn": "role", "args": [[".leading", "﻿bom"]], "ok": ""}
+{"fn": "role", "args": [["a..b"]], "ok": ""}
+{"fn": "role", "args": [["ab", ":", "trailing.trailing."]], "ok": ""}
+{"fn": "role", "args": [["hello", "key_name-1"]], "ok": ""}
+{"fn": "role", "args": [["key_name-1İstanbul"]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀c", "é", "ünïcödé"]], "ok": ""}
+{"fn": "role", "args": [["İstanbul"]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀c", "a.b.c", "😀"]], "ok": ""}
+{"fn": "role", "args": [["emoji 👍🏽 mix", "line1\nline2"]], "ok": ""}
+{"fn": "role", "args": [[".leadingHello World"]], "ok": ""}
+{"fn": "role", "args": [["hello world", "line1\nline2"]], "ok": ""}
+{"fn": "role", "args": [["ab"]], "ok": ""}
+{"fn": "role", "args": [["./x/**/*.jsona..b"]], "ok": ""}
+{"fn": "role", "args": [["line1\nline2", "straße  padded  "]], "ok": ""}
+{"fn": "role", "args": [["straßetab\tseparated", "./x/**/*.json", "😀"]], "ok": ""}
+{"fn": "role", "args": [["./x/**/*.jsontab\tseparated"]], "ok": ""}
+{"fn": "role", "args": [["emoji 👍🏽 mix  padded  ", "﻿bom"]], "ok": ""}
+{"fn": "role", "args": [["line1\nline2"]], "ok": ""}
+{"fn": "role", "args": [["{name} has {count} items"]], "ok": ""}
+{"fn": "role", "args": [["日本語のテキスト", "hello world"]], "ok": ""}
+{"fn": "role", "args": [["İstanbul", "ns:key.path", "ns:key.path"]], "ok": ""}
+{"fn": "role", "args": [["emoji 👍🏽 mix", "emoji 👍🏽 mix", "ns:key.path"]], "ok": ""}
+{"fn": "role", "args": [["line1\nline2.leading", "HELLO"]], "ok": ""}
+{"fn": "role", "args": [["abc", "a", "line1\nline2"]], "ok": ""}
+{"fn": "role", "args": [["ns:key.path"]], "ok": ""}
+{"fn": "role", "args": [["asrc/a/b.ts", "😀", "hello world"]], "ok": ""}
+{"fn": "role", "args": [["src/a/b.ts", "src/a/b.ts"]], "ok": ""}
+{"fn": "role", "args": [["hello", "trailing."]], "ok": ""}
+{"fn": "role", "args": [["ns:key.path", ":", ":"]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀c", "key_name-1HELLO"]], "ok": ""}
+{"fn": "role", "args": [["tab\tseparated"]], "ok": ""}
+{"fn": "role", "args": [["a..b", ".leadingline1\nline2"]], "ok": ""}
+{"fn": "role", "args": [["ünïcödé", "line1\nline2é", "é"]], "ok": ""}
+{"fn": "role", "args": [[".leading", "a:b:c"]], "ok": ""}
+{"fn": "role", "args": [["src/a/b.ts", "straße"]], "ok": ""}
+{"fn": "role", "args": [["HELLO"]], "ok": ""}
+{"fn": "role", "args": [["Hello Worlda.b.c", ""]], "ok": ""}
+{"fn": "role", "args": [["a:b:c"]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀c", "HELLOa.b.c"]], "ok": ""}
+{"fn": "role", "args": [["😀", "ΣΊΣΥΦΟΣ", "  padded  ﻿bom"]], "ok": ""}
+{"fn": "role", "args": [["./x/**/*.json", "line1\nline2", ""]], "ok": ""}
+{"fn": "role", "args": [[":", "é"]], "ok": ""}
+{"fn": "role", "args": [["emoji 👍🏽 mixhello", "a:b:c", "src/a/b.ts"]], "ok": ""}
+{"fn": "role", "args": [["a:b:c", ".leading", "İstanbul"]], "ok": ""}
+{"fn": "role", "args": [["tab\tseparated", "İstanbul", "Hello World"]], "ok": ""}
+{"fn": "role", "args": [["﻿bom", "HELLO"]], "ok": ""}
+{"fn": "role", "args": [["straße"]], "ok": ""}
+{"fn": "role", "args": [["a.b.c", "a.b.cemoji 👍🏽 mix"]], "ok": ""}
+{"fn": "role", "args": [["a..bhello world", "é"]], "ok": ""}
+{"fn": "role", "args": [["hello world", "hello world"]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀c", "ünïcödé"]], "ok": ""}
+{"fn": "role", "args": [["  padded  ", "a😀b😀csrc/a/b.ts"]], "ok": ""}
+{"fn": "role", "args": [["ünïcödé", "a:b:c", "emoji 👍🏽 mix"]], "ok": ""}
+{"fn": "role", "args": [["Hello World"]], "ok": ""}
+{"fn": "role", "args": [["ünïcödé"]], "ok": ""}
+{"fn": "role", "args": [["ünïcödé", "./x/**/*.json😀", "ab"]], "ok": ""}
+{"fn": "role", "args": [[".leading", "  padded  "]], "ok": ""}
+{"fn": "role", "args": [["./x/**/*.json:"]], "ok": ""}
+{"fn": "role", "args": [["a.b.cünïcödé", "./x/**/*.json"]], "ok": ""}
+{"fn": "role", "args": [["key_name-1a.b.c"]], "ok": ""}
+{"fn": "role", "args": [["😀", "Hello World"]], "ok": ""}
+{"fn": "role", "args": [[":", "😀", "trailing."]], "ok": ""}
+{"fn": "role", "args": [["helloabc", "  padded  ", ".leading"]], "ok": ""}
+{"fn": "role", "args": [["﻿bom"]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀c", "ns:key.path", "line1\nline2"]], "ok": ""}
+{"fn": "role", "args": [["﻿bom", "key_name-1", "src/a/b.tskey_name-1"]], "ok": ""}
+{"fn": "role", "args": [["./x/**/*.json", "a:b:c"]], "ok": ""}
+{"fn": "role", "args": [["src/a/b.ts", "hello world"]], "ok": ""}
+{"fn": "role", "args": [["", "a.b.cab"]], "ok": ""}
+{"fn": "role", "args": [["hello world", "a:b:c", "key_name-1"]], "ok": ""}
+{"fn": "role", "args": [["", "  padded  ab", "  padded  "]], "ok": ""}
+{"fn": "role", "args": [["  padded  "]], "ok": ""}
+{"fn": "role", "args": [["HELLO", "line1\nline2ab", "key_name-1"]], "ok": ""}
+{"fn": "role", "args": [["./x/**/*.json", "a..b", "é"]], "ok": ""}
+{"fn": "role", "args": [["ab", "{name} has {count} items", "helloab"]], "ok": ""}
+{"fn": "role", "args": [["straße", "hello"]], "ok": ""}
+{"fn": "role", "args": [["./x/**/*.json", "ünïcödé"]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀c", "İstanbul"]], "ok": ""}
+{"fn": "role", "args": [[":", "😀:", "HELLO"]], "ok": ""}
+{"fn": "role", "args": [["é", "ünïcödé"]], "ok": ""}
+{"fn": "role", "args": [[":", "hello world", "line1\nline2"]], "ok": ""}
+{"fn": "role", "args": [["é", "abc"]], "ok": ""}
+{"fn": "role", "args": [["trailing.", "./x/**/*.json"]], "ok": ""}
+{"fn": "role", "args": [["İstanbul", "./x/**/*.json"]], "ok": ""}
+{"fn": "role", "args": [["ns:key.path", "Hello Worldünïcödé", "a:b:c"]], "ok": ""}
+{"fn": "role", "args": [["a:b:c", "src/a/b.ts"]], "ok": ""}
+{"fn": "role", "args": [["a", "key_name-1"]], "ok": ""}
+{"fn": "role", "args": [["key_name-1"]], "ok": ""}
+{"fn": "role", "args": [["tab\tseparated", "key_name-1straße", "a.b.c"]], "ok": ""}
+{"fn": "role", "args": [["ns:key.pathünïcödé", ":", "a"]], "ok": ""}
+{"fn": "role", "args": [["Hello World", "a.b.c", "emoji 👍🏽 mix"]], "ok": ""}
+{"fn": "role", "args": [["tab\tseparated", "tab\tseparated", "﻿bom"]], "ok": ""}
+{"fn": "role", "args": [["src/a/b.ts", "﻿bom", "Hello World"]], "ok": ""}
+{"fn": "role", "args": [["a..b", "straße"]], "ok": ""}
+{"fn": "role", "args": [["./x/**/*.json", "hello worldstraße", "a.b.cabc"]], "ok": ""}
+{"fn": "role", "args": [[""]], "ok": ""}
+{"fn": "role", "args": [["ns:key.path", "a.b.c", "a:b:c./x/**/*.json"]], "ok": ""}
+{"fn": "role", "args": [["日本語のテキスト", "a😀b😀cΣΊΣΥΦΟΣ"]], "ok": ""}
+{"fn": "role", "args": [["Hello World", "line1\nline2:"]], "ok": ""}
+{"fn": "role", "args": [["straße", "é"]], "ok": ""}
+{"fn": "role", "args": [["ns:key.pathΣΊΣΥΦΟΣ"]], "ok": ""}
+{"fn": "role", "args": [[":", "ns:key.path"]], "ok": ""}
+{"fn": "role", "args": [["ünïcödé", "HELLOa..b"]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀c", "", "  padded  "]], "ok": ""}
+{"fn": "role", "args": [["a:b:c", "trailing."]], "ok": ""}
+{"fn": "role", "args": [["ΣΊΣΥΦΟΣ", "😀trailing.", "aabc"]], "ok": ""}
+{"fn": "role", "args": [["  padded  ", "straße", "ns:key.patha..b"]], "ok": ""}
+{"fn": "role", "args": [["hello world"]], "ok": ""}
+{"fn": "role", "args": [["key_name-1", "ns:key.path"]], "ok": ""}
+{"fn": "role", "args": [["  padded  ", "ünïcödé", "hello"]], "ok": ""}
+{"fn": "role", "args": [["src/a/b.ts"]], "ok": ""}
+{"fn": "role", "args": [["日本語のテキスト", "a😀b😀c", "ab"]], "ok": ""}
+{"fn": "role", "args": [["abc", "İstanbul./x/**/*.json"]], "ok": ""}
+{"fn": "role", "args": [[":", "a"]], "ok": ""}
+{"fn": "role", "args": [[".leading", ":"]], "ok": ""}
+{"fn": "role", "args": [["trailing.", "é"]], "ok": ""}
+{"fn": "role", "args": [["./x/**/*.jsonkey_name-1", ""]], "ok": ""}
+{"fn": "role", "args": [["Hello Worldsrc/a/b.ts"]], "ok": ""}
+{"fn": "role", "args": [["İstanbulab", ".leading", "trailing."]], "ok": ""}
+{"fn": "role", "args": [["😀Hello World"]], "ok": ""}
+{"fn": "role", "args": [["日本語のテキスト", "line1\nline2"]], "ok": ""}
+{"fn": "role", "args": [["trailing.", "hellostraße", "ab"]], "ok": ""}
+{"fn": "role", "args": [["﻿bomline1\nline2"]], "ok": ""}
+{"fn": "role", "args": [["ns:key.pathstraße", "a"]], "ok": ""}
+{"fn": "role", "args": [["src/a/b.ts", ":", "İstanbul./x/**/*.json"]], "ok": ""}
+{"fn": "role", "args": [["src/a/b.tsa..b"]], "ok": ""}
+{"fn": "role", "args": [["a"]], "ok": ""}
+{"fn": "role", "args": [["a:b:c", "Hello World"]], "ok": ""}
+{"fn": "role", "args": [[".leading"]], "ok": ""}
+{"fn": "role", "args": [["a.b.c", "ns:key.path", ""]], "ok": ""}
+{"fn": "role", "args": [["{name} has {count} items", "trailing.", ".leading"]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀c", "a"]], "ok": ""}
+{"fn": "role", "args": [["hello"]], "ok": ""}
+{"fn": "role", "args": [["straße", "a..ba:b:c"]], "ok": ""}
+{"fn": "role", "args": [["a..b", "Hello World.leading", ":"]], "ok": ""}
+{"fn": "role", "args": [["  padded  ", "key_name-1", "hello"]], "ok": ""}
+{"fn": "role", "args": [["abc", "straße"]], "ok": ""}
+{"fn": "role", "args": [["ns:key.path", ":", "😀"]], "ok": ""}
+{"fn": "role", "args": [[":a.b.c", "abc", "HELLO.leading"]], "ok": ""}
+{"fn": "role", "args": [["a..bünïcödé"]], "ok": ""}
+{"fn": "role", "args": [["a😀b😀c"]], "ok": ""}
+{"fn": "role", "args": [["b", "a", "B", "é", "10", "9", "a"]], "ok": ""}
+{"fn": "free", "args": ["./x/**/*.json", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a😀b😀cé", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ns:key.path", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["😀", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["éünïcödé", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["line1\nline2", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["straße", 2], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["line1\nline2", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["emoji 👍🏽 mix", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["abc", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["Hello World", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["key_name-1", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["", 0], "ok": true}
+{"fn": "free", "args": [".leading", 2], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["HELLO", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a:b:c", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [".leading", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["Hello World", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["trailing.", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["./x/**/*.json", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["key_name-1", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["emoji 👍🏽 mix", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["HELLOhello", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["src/a/b.ts", 2], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["src/a/b.ts", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["", -2147483648], "error": "OverflowError: bind(): port must be 0-65535."}
+{"fn": "free", "args": ["a😀b😀c", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["trailing.src/a/b.ts", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a.b.c", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["", 100], "ok": true}
+{"fn": "free", "args": ["trailing.", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ab", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a😀b😀c", 2], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["emoji 👍🏽 mix", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["trailing.", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ns:key.path", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["key_name-1", 0], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["hello world", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["tab\tseparated", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["line1\nline2", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["{name} has {count} items", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["emoji 👍🏽 mix", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["Hello World:", 0], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ns:key.pathsrc/a/b.ts", 0], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["hello", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["Hello World", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["  padded  ", 2], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ab😀", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a:b:c", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a..b", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["hello world", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["  padded  ", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["key_name-1", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [":a..b", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [".leading", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [".leading", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["Hello World", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ΣΊΣΥΦΟΣ", 0], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ns:key.path", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["", 2], "ok": true}
+{"fn": "free", "args": ["😀", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a..bhello world", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["trailing.", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a:b:ca.b.c", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a.b.c", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ns:key.path", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["hello world", 2], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["é", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["line1\nline2:", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["key_name-1日本語のテキスト", 0], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["  padded  ", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ab{name} has {count} items", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [":", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ünïcödé", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["line1\nline2  padded  ", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a..b", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ns:key.path", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ΣΊΣΥΦΟΣ", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a.b.c", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["é", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [".leadingab", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["straße", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["abHELLO", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["", 2147483647], "error": "OverflowError: bind(): port must be 0-65535."}
+{"fn": "free", "args": ["abc", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["trailing.", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["aline1\nline2", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ΣΊΣΥΦΟΣ", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["hellohello world", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["straße", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["  padded  ab", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["é", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ns:key.path", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["line1\nline2", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["😀", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["😀", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["Hello World", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["trailing.src/a/b.ts", 2], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a:b:c", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["﻿bom", 0], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ab", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["emoji 👍🏽 mix", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [".leading", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["İstanbul", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ΣΊΣΥΦΟΣ", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["é", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["Hello Worldline1\nline2", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a:b:c{name} has {count} items", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["İstanbul", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["İstanbul", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["﻿bom", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a:b:c", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["key_name-1", 2], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ΣΊΣΥΦΟΣ", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["{name} has {count} items", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["emoji 👍🏽 mix", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["﻿bom", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["src/a/b.ts", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["abc", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["tab\tseparated", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["{name} has {count} items", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["emoji 👍🏽 mix", 2], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ΣΊΣΥΦΟΣ", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ΣΊΣΥΦΟΣ", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a😀b😀c", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["straßeHELLO", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["trailing.", 2], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["İstanbul", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["tab\tseparatedhello", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["", 255], "ok": true}
+{"fn": "free", "args": ["a", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["trailing.", 0], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ab", 0], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a.b.c", 0], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["éemoji 👍🏽 mix", 0], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["line1\nline2hello world", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["日本語のテキスト", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["line1\nline2", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["abc", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["abline1\nline2", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [".leading", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a.b.c", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["src/a/b.ts", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["hello", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["straße", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["日本語のテキストtab\tseparated", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["日本語のテキスト", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["é", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["line1\nline2", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ΣΊΣΥΦΟΣ", 2], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a.b.c", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ünïcödé", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["HELLO", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ns:key.path", 0], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a😀b😀c", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a.b.c", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["﻿bom", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a:b:c", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["line1\nline2", 2], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["Hello World", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a:b:c", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a..b", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a.b.cab", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["key_name-1", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["{name} has {count} itemsİstanbul", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["src/a/b.tsİstanbul", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [":", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["abé", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [":src/a/b.ts", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [".leading", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["HELLO", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["日本語のテキスト", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [":", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["😀", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["src/a/b.ts日本語のテキスト", 7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["tab\tseparated", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["HELLO", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["hello worldns:key.path", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a", -100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["日本語のテキストa.b.c", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a.b.cHello World", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a.b.c./x/**/*.json", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ΣΊΣΥΦΟΣa.b.c", 1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["./x/**/*.json", 42], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["é", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["src/a/b.ts", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ns:key.path", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["straße", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["key_name-1", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["İstanbul", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": [".leading", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["  padded  ", 255], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["  padded  ", -2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["hello world./x/**/*.json", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a", 2147483647], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ünïcödé", -1], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["hello", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["héllo wörld", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["👍🏽 thumbs", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["日本語", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["İstanbul", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["ılık ırmak", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["👨‍👩‍👧 family", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a b", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a😀b", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["﻿bom", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a²b x½ y①", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["aⅠb Ⅻ", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["a𐐀b 𝐀bc", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["कि ٣٤", 100], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["./x/**/*.json", -7], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["./x/**/*.json", 0], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["./x/**/*.json", 2147483648], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["./x/**/*.json", -2147483649], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["./x/**/*.json", 9007199254740993], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["./x/**/*.json", 9223372036854775807], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "free", "args": ["./x/**/*.json", -9223372036854775808], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "occupy", "args": [-1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [-2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [-100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [-7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [-2147483649], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [9007199254740993], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "occupy", "args": [-9223372036854775808], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [-100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [-2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [-1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [-7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [-2147483649], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [9007199254740993], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "release", "args": [-9223372036854775808], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["straße", "﻿bomünïcödé", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "b", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["src/a/b.ts", "line1\nline2.leading", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["emoji 👍🏽 mix", " 👍🏽 ", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["trailing.", "ΣΊΣΥΦΟΣ", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ns:key.path", "TH", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": [".b", "a.b.c", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab  padded  ", "straße", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ns:key.path", ".pat", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["{name} has {count} itemsİstanbul", "trailing.", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a..b", "a.b.c", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a.b.c", "line1\nline2", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["emoji 👍🏽 mix", ":{name} has {count} items", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a..b", "a😀b😀c", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["./x/**/*.json", "abc", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a", "a", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ΣΊΣΥΦΟΣ", "a..bns:key.path", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["́", "é", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["me-1{name} h", "key_name-1{name} has {count} items", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["キス", "日本語のテキスト", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["straße", "a😀b😀c", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a.b.", "a.b.c", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["abc", "😀abc", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ünïcödé", "ÏC", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a😀b😀c:", "😀", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["é", "src/a/b.ts", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語のテキスト", "ünïcödé", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語のテキスト", "{name} has {count} items", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["A", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["line1\nline2", "a:b:ctab\tseparated", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["Hello World", "a😀b😀c", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ünïcödé", "Hello World", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["emoji 👍🏽 mixhello", "hello world", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a", "é", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["", "key_name-1", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "hello world", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["abcabc", "  padded  ", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": [".leading", "日本語のテキスト", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["﻿bom", "😀", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["Hello World", "d", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "src/a/b.ts", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["  padded  emoji 👍🏽 mix", "a..b  padded  ", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ns:key.path", "src/a/b.ts", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["tab\tseparated", "a.b.c", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["é", "key_name-1", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a:b:c", "ns:key.pathé", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["", "hello", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["Hello World", "é", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["B", "a😀b😀c", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["key.pat", "ns:key.path", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["**/*.js", "./x/**/*.json", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日", "ünïcödé日本語のテキスト", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["﻿bom", "  padded  ", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["😀", "  padded  ", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["key_name-1", "HELLO", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["emoji 👍🏽 mixhello", "  padded  {name} has {count} items", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["{name} has {count} items", "a", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["  padded  ", "straße", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["src/a/b.ts", "é", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "B", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["﻿bom", "ns:key.path", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["trailing.", "İstanbul日本語のテキスト", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a", "emoji 👍🏽 mix", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["line1\nline2", "src/a/b.ts", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ünïcödé日本語のテキスト", "İstanbul", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["c", "a😀b😀c", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["{name} has {count} items", "a..b", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["HELLOİstanbul", ":{name} has {count} items", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ünïcödé", "é", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a.b.c", ".", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語のテキスト", "ab", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a:b:ca..b", "b", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["straßestraße", "straßestraße", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語のテキスト", "本語の", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["", "Hello World", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ödé", "ünïcödéabc", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a.b.c", "abc", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": [":", "日本語のテキスト", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["emoji 👍🏽 mix", "😀", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": [":", "İstanbul", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": [".leading", "i", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["trailing.", "abc", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["", "trailing.", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["key_name-1", "emoji 👍🏽 mix", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["abc", "{name} has {count} items", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["hellostraße", ".leading", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["{name} has {count} items", ".leading", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["straße", "key_name-1", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a.b.c", "c", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a", "straße", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a😀b😀c", "Hello World", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a:b:c", "﻿bom", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a:b:c", "日本語のテキスト", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["HELLO", "tab\tseparatedhello world", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ng", ".leading", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["﻿bom", "abc", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a😀b😀c", "ab", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["name} ha", "{name} has {count} itemsa", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["hello world", "abc", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["c", "a.b.c", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["./x/**/*.json😀", "hello world", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語のテキスト", "日本語のテ", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a😀b😀c", "a..b", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["😀", "😀", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["hello world", "a..b", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["straße", ":line1\nline2", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["i ", "emoji 👍🏽 mix", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["hello", "", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ns:key.path", "Hello World", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a", "İstanbulé", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["abc", "hello", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a😀", "Hello World", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ünïcödé", "emoji 👍🏽 mixhello", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ünïcödé", "İstanbulkey_name-1", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["..", "a..b", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a..b", "./x/**/*.json", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["straße", "t", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": [".leading", "line1\nline2", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["tab\tseparated😀", "line1\nline2", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["Hello World", "./x/**/*.json", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": [":", "src/a/b.ts", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ns:key.path  padded  ", "a.b.c", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["HELLO", "hello worldsrc/a/b.ts", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["HELLOHello World", "﻿bom{name} has {count} items", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["{name} has {count} items", "t} i", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["HELLO", "ns:key.path", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["emoji 👍🏽 mix", "src/a/b.ts", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["bul", "İstanbul", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["line1\nline2", "😀", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["tab\tseparated", "./x/**/*.json", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": [".leadingabc", "ns:key.path", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["HELLOemoji 👍🏽 mix", "HELLOE", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ünïcödé", "Hello Worlda😀b😀c", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a", "a", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["Hello World", "key_name-1", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["emoji 👍🏽 mix", "src/a/b.ts", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a😀b😀c", "ab  padded  ", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a.b.ca:b:c", ".", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["hello worldHello World", "hello", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["HELLO", "straßea:b:c", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["straße", "hello world", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["tra", "trailing.", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["straße", "key_name-1", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["E", "key_name-1", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語のテキスト", "ΣΊΣΥΦΟΣ", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語のテキスト", ":Hello World", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["é", "😀", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["", "ns:key.path", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a:b:c", "ΣΊΣΥΦΟΣ", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["tab\tseparated", "a😀b😀c", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["straße", "a:b:c", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "ab", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a😀b😀c./x/**/*.json", "ab", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["HELLO", "﻿bom", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": [" {cou", "{name} has {count} items", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["tab\tseparated", "a", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ΊΣΥΦΟΣ", "ΣΊΣΥΦΟΣ", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["trailing.", "emoji 👍🏽 mix", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["hello", "hello world", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ababc", "ünïcödé", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["  padded  ", "straße", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["", "trailing.", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a:b:c", "😀", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["..b", "a..b", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["src/a/b.ts", "ns:key.path", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["İstanbul", "日本語のテキスト./x/**/*.json", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["b", "a😀b😀c", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["abc.leading", "﻿bom", -2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["é", "é", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["é", "﻿bomünïcödé", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a😀b😀c", "😀b😀c", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["line1\nline2", "key_name-1", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["c", "src/a/b.tsa:b:c", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["😀", "😀", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語のテキスト", "hello world", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["Hello World", "a:b:c  padded  ", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["./x/**/*.json", "İstanbul", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["trailing.", "ab", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ΣΊΣΥΦΟΣtrailing.", "😀", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["İstanbulé", "a", 2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": [":", ":", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["﻿bom", "ab", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["{name} has {count} itemsa..b", "HELLO", -100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["hello world", "﻿bom", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ns:key.path", "ünïcödéa😀b😀c", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語のテキストline1\nline2", "éa", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ünïcödé", "É", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["İstanbul", "ul", 1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語のテキスト", "日本語のテキスト", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語のテキスト", "a.b.c", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["/X/**/*.JS", "./x/**/*.json", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": [" 👍🏽", "emoji 👍🏽 mix", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["key_name-1", "tab\tseparated", 7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["hello", "a:b:c", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ns:key.path", "key_name-1a.b.c", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語のテキスト", "tab\tseparated", 42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["bc", "abc", 255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["tab\tseparated.leading", "n", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["tab\tseparated", "eparate", 2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["héllo wörld", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["👍🏽 thumbs", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["日本語", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["é", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["İstanbul", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["straße", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ılık ırmak", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["👨‍👩‍👧 family", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a b", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ΣΊΣΥΦΟΣ", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a😀b", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["﻿bom", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a²b x½ y①", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["aⅠb Ⅻ", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["a𐐀b 𝐀bc", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["कि ٣٤", "ab", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "héllo wörld", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "👍🏽 thumbs", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "日本語", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "é", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "İstanbul", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "straße", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "ılık ırmak", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "👨‍👩‍👧 family", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "a b", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "ΣΊΣΥΦΟΣ", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "a😀b", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "﻿bom", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "a²b x½ y①", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "aⅠb Ⅻ", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "a𐐀b 𝐀bc", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "कि ٣٤", 100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "ab", -7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "ab", -1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "ab", 0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "ab", 2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "ab", -2147483649], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "ab", 9007199254740993], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "ab", 9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["ab", "ab", -9223372036854775808], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [-1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [2147483647], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [-2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [0], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [255], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [2], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [1], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [9223372036854775807], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [42], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [-100], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [-7], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [2147483648], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [-2147483649], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [9007199254740993], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "holder", "args": [-9223372036854775808], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ünïcödé", 255, "trailing.", "nïcödé"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["HELLO", 42, "trailing.", "trai"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [".leading😀", 7, "lead", "{name} has {count} itemsa😀b😀c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["straße", 7, "ß", ":"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["", 100, "a😀b😀c", "a"], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "claim", "args": ["trailing.", -2147483648, "anb", "日本語のテキストİstanbul"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ab", 7, "ab", "é"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["straße", 255, "a😀b😀c", "ns:key.pathİstanbul"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["tab\tseparated", 42, "key_name-1a..b", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a😀b😀c./x/**/*.json", 0, "a.b.c", "日本語のテキスト"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a..b", 2, "é", "trailing."], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ab", 42, "é", "a:b:c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [".leading日本語のテキスト", -100, "éHello World", "a"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["src/a/b.ts", 2, "trailing.trailing.", ""], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a.b.c", 42, "tab\tseparated", "line1\nline2"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["abé", -1, "😀", "😀"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["trailing.HELLO", 2, "key_name-1", "emoji 👍🏽 mix"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["éİstanbul", -1, "emoji 👍🏽 mix", "ns:key.path"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ΣΊΣΥΦΟΣhello", 100, "a..b", ".leading"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["abchello", 2, "a:b:c", "src/a/b.ts"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["  padded  ", 1, "abc", "c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["src/a/b.ts", 0, "key_name-1a..b", ""], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a:b:c", -100, "abc", "é"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ス", 2, "abc", "日本語のテキスト"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["😀", 2, "é日本語のテキスト", "emoji 👍🏽 mixhello"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["tab\tseparated", 255, "line1\nline2", "Hello World"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["{name} has {count} items", -1, "a.b.cHELLO", "{name} has {count} items./x/**/*.json"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ns:key.path", 1, "ns:key.path", "ns:key.path"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [".leading", -2147483648, "a.b.ca", "straße"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a:b:c", -2147483648, "ab", "{name} has {count} itemshello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a", 1, "abc", "aba😀b😀c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["line1\nline2", 42, "日本語のテキストHELLO", "abhello"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [" ", 42, ":", "  padded  "], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["﻿bomhello world", 0, ".leading", "tab\tseparated"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["straße", 7, "1", "line1\nline2key_name-1"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a😀b😀cab", 7, "日本語のテ", "日本語のテキスト"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["{name} has {count} items", 2, "", ".leading"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a😀b😀c", 2, "a..bHELLO", "line1\nline2"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["tab\tseparated", 9223372036854775807, "straße", "ünïcödé./x/**/*.json"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["Hello World", 2, "HELLO", "LO"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["İstanbul", 2, "l", "ünïcödé"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", 100, "😀", "trailing."], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ünïcödé", 42, "./x/**/*.json", "﻿bom"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [":", 0, "hello world", "ld"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["{name} has {count} items", 0, "ünïcödé", "a"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["E", 42, "é", "src/a/b.ts"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["{name} has {count} itemsabc", 9223372036854775807, "emoji 👍🏽 mixHello World", "ünïcödé"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["HELLO", 7, "a:b:c", ".leading"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["{name} has {count} items", 255, "é", "a..b"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [":", 7, "HELLO./x/**/*.json", "abHello World"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [".leading日本語のテキスト", 1, "ΣΊΣΥΦΟΣ", "ΟΣ"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["  padded  ", 2, ":", "src/a/b.ts"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [":", 2, "trailing.", "src/a/b.ts"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["﻿bom", 9223372036854775807, "", "emoji 👍🏽 mix"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["straße", -100, "a..b", "éa"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a", -2147483648, "ab", "a.b.c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["é", 1, "a.b.c", "a:b:chello"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a.b.c:", -2147483648, "straße", ":"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix:", 9223372036854775807, "  padded  ", "key_name-1"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["A..B", 0, "İstanbul😀", "a..b"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["b", 0, "abc", "a.b.cé"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ns:key.patha..b", 1, "ha..", "  padded  "], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ns:key.path", 2, "a.b.chello", "abcHELLO"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["﻿bom", 9223372036854775807, "tab\tseparated日本語のテキスト", ".leading"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["é", -100, "ab", "ΣΊΣΥΦΟΣ"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ns:key.path", 0, ":", "a:b:c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["hello world", 255, "src/a/b.ts", "/a/b"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [":b:c", -2147483648, ":", "hello worlda:b:c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["日本語の", 1, ":", "日本語のテキスト😀"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -1, "a.b.c", "İstanbul"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["e", 7, "日本語のテキスト", "é"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["helloabc", 255, "bc", "abc"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["", -2147483648, "emoji 👍🏽 mix", ""], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "claim", "args": ["", 7, "ns:key.path", "hello world"], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "claim", "args": ["src/a/b.ts", 2147483647, "İstanbul", "a"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["src/a/b.ts", -2147483648, "/", ".leading"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["trailing.", 0, "a😀b😀c", "ns:key.path"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["hello worlda..b", 1, "key_name-1", "a.b.c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["src/a/b.tshello world", 42, "😀", "a😀b😀c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ab", 7, "key_name-1", "{name} has {count} items"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["l", -100, "hello", "é"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["HELLO", -100, "key_name-1", "emoji 👍🏽 mix"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["tab\tseparated", 9223372036854775807, "emoji 👍🏽 mix", "  padded  trailing."], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["line1\nline2", -2147483648, "straße", ""], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["﻿bomhello world", -100, "a.b.c", "ns:key.path"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["src/a/b.ts", -1, "éa😀b😀c", ".leading"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["  padded  line1\nline2", 7, "Hello World", "HELLO"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a😀b😀c", 2, "straßeünïcödé", "key_name-1"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["Hello Worlda😀b😀c", 2, "emoji 👍🏽 mix", "a:b:ctab\tseparated"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["tab\tseparated", 42, "  padded  ", "hello"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a😀b😀c", 9223372036854775807, "tab\tseparated", "a.b.ckey_name-1"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["hello world", 7, "hello ", "é./x/**/*.json"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a😀b😀c", 100, "ünïcödé", "😀"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["key_name-1a😀b😀c", 2147483647, "key", "src/a/b.ts"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["b😀", -1, "日本語のテキスト./x/**/*.json", "a😀b😀c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [".leading", 0, "a:b:c", "HELLO"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a.b.c", -100, "😀", "  padded  "], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["src/a/b.ts", 255, ":", "﻿bomabc"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["", 255, "abc", "hello world"], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "claim", "args": ["e", 2, "key_name-1", "straße"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["RLD", 7, "hello world", "straße"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["Hello WorldΣΊΣΥΦΟΣ", -100, "ΣΊΣΥΦ", "abc"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["😀", -1, "  padded  ", "😀"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["straße", 7, ".ts", "src/a/b.ts"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ünïcödé", -2147483648, "hello", "😀"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -1, "a😀b😀c", "﻿boma.b.c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ünïcödé", 2, "aline1\nline2", "e"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ns:key.path", 2, "a..b", "HELLOa..b"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["  padded  ", -1, "ünïcödé", "a.b.c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["İstanbul", 9223372036854775807, "ST", "./x/**/*.json"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["hello world", -100, "a😀b😀cns:key.path", "😀"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["İstanbulstraße", 7, "s", ""], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["straße", 1, "{name} has {count} items./x/**/*.json", "hello"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ns:key.path", 255, "a..b", "日本語のテキスト"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a", 42, "😀a.b.c", "ab"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["abHELLO", 1, "日本語のテキスト", "tab\tseparatedline1\nline2"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["😀é", -100, "a.b.c", "é"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [".JSO", 100, "a😀b😀c./x/**/*.json", "a"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["key_name-1key_name-1", 2, "hellohello world", "Hello World"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["/a/b.t", 42, "./x/**/*.json", "src/a/b.ts"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [":emoji 👍🏽 mix", 7, "ab", "ΣΊΣΥΦΟΣ"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [" 👍🏽", 42, "src/a/b.ts", "emoji 👍🏽 mix"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["﻿bom", -100, "", "straße"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [":", 9223372036854775807, "emoji 👍🏽 mix", "emoji 👍🏽 mix"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a:b:c", 42, "日本語のテキスト", "emoji 👍🏽 mix"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["hello", 2147483647, "tab\tseparatedtrailing.", "src/a/b.ts"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ö", 7, "ΣΊΣΥΦΟΣ", "ünïcödé"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["key_name-1", 2147483647, "HELLO", "O"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", 255, "a", "tab\tseparated"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [":", 255, "  padded  ", ":"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a😀b😀c", 7, "😀", "😀"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["line1\nline2é", -100, "a", "ünïcödé"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ca", 9223372036854775807, "abc", "a😀b😀cabc"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["./x/**/*.json", 7, "./x/**/*.json", "trailing."], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ΣΊΣΥΦΟΣ{name} has {count} items", 255, "abca.b.c", "HELLO"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ünïcödé😀", 42, "﻿bom﻿bom", "hello"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["hello worldemoji 👍🏽 mix", -100, "İstanbul", "﻿bom"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["hello world", 2, "j", "./x/**/*.json"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["abc", 42, ":", "hello"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a.b.c", 42, ".", "trailing."], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", 1, "a", "straße"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ns:key.path", 2, "é", "HELLO"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["hello", 9223372036854775807, "emoji 👍🏽 mix", "trailing."], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["HELLO", 255, "L", "line1\nline2"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a", 9223372036854775807, "a.b.cé", "tab\tseparated"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["日本語のテキスト", 0, "ab:", "日本語"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["key_name-1", 1, "ab", "tab\tseparated"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["hello", -2147483648, "tab\tseparated", "hello"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix.leading", 255, "./x/**/*.json", "abc"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a", 9223372036854775807, "a", "  padded  "], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["日本語のテキスト", 1, "😀", "ünïcödé"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a😀b😀c", 9223372036854775807, "straßetab\tseparated", "ab"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ab", 100, "straßeHello World", "straße"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ns:key.path", 2, "tab\tseparated", "日本語のテキストa:b:c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["﻿bom", 7, "a:b:c", "b:c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["src/a/b.ts", -100, "😀ab", "  padded  "], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a.b.c", 1, "日本語のテキスト", "./x/**/*.json"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a  padded  ", 100, "abc", "key_name-1a..b"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["  padded  ", 2, "line1\nline2", "İstanbul"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["é", -100, "separa", "tab\tseparated"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", 2147483647, "NÏCÖD", "ünïcödé"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["straße", -1, "😀", ".leading😀"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["İstanbul", -100, "{name} has {count} itemsa:b:c", "a😀b😀c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ns:key.path", 2, "ünïcödé:", "./x/**/*.json"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a..b", 1, "Hello World", "a😀b😀c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a.b.c", 1, "HELLO", "a..b:"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["hello world", 7, ":", ":"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a😀b😀c", 7, "ab", "key_name-1"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["{name} has {count} itemsa..b", 100, "line1\nline2", "é"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["İstanbul", 1, ":", "./x/**/*.json"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["straße", 1, "trailing.a.b.c", "a"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["  padded  Hello World", -1, "İstanbul", "a..b"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ns:key.path", 42, "a😀b😀ctrailing.", "src/a/b.ts"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["line1\nlin", 42, ":", "line1\nline2😀"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["﻿bom", -100, "hello world", "hello"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["İstanbul", 100, "ns:key.path", "İs"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["{name} has {count} items", -100, "trailing.", ":HELLO"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["abc", 100, "src/a/b.ts", "😀"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["{name} has {count} items", 2147483647, "ünïcödé", "HELLO"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ns:key.path", 1, "İstanbul", "  padded  "], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["..b", 255, "😀", "ns:key.patha..b"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ünïcödé", -100, "ΣΊΣΥΦΟΣ", "日本語のテキスト"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["{name} has {count} items", 0, ".leading", "T} "], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a..b", 2147483647, "src/a/b.ts", "a.b.c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["Hello World", -1, "a", "a"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["straße", -1, "straße", "a.b.c"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["abİstanbul", -2147483648, "a", "tab\tseparatedtrailing."], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["hello", 2, "", "key_name-1"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["😀", 100, ":", "src/a/b.ts"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [".leadinga😀b😀c", -1, "😀", "trailing.hello"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a:b:ckey_name-1", -2147483648, "ns:key.path", "./x/**/*.json"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": [":", 0, ".leading", ""], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["😀", 0, "a😀b😀c", "{name} has {count} items"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["İstanbul", -2147483648, ":", "key_name-1"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["src/a/b.ts", 2147483647, "src/a/b.ts", ":"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["abc", -100, "trailing.a😀b😀c", "HELLOünïcödé"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a:b:c", 7, "ünïcödé", "emoji 👍🏽 mix"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["HELLO", 7, "日本語のテキスト", ""], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["./x/**/*.json", 1, "HELLO﻿bom", "a.b.c.leading"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["héllo wörld", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["👍🏽 thumbs", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["日本語", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "claim", "args": ["é", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["İstanbul", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["straße", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ılık ırmak", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["👨‍👩‍👧 family", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a b", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["ΣΊΣΥΦΟΣ", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a😀b", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["﻿bom", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a²b x½ y①", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["aⅠb Ⅻ", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["a𐐀b 𝐀bc", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["कि ٣٤", -2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -7, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -1, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", 0, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", 2147483648, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483649, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", 9007199254740993, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", 9223372036854775807, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -9223372036854775808, "a..b:", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "héllo wörld", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "👍🏽 thumbs", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "日本語", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "é", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "İstanbul", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "straße", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "ılık ırmak", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "👨‍👩‍👧 family", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a b", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "ΣΊΣΥΦΟΣ", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a😀b", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "﻿bom", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a²b x½ y①", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "aⅠb Ⅻ", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a𐐀b 𝐀bc", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "कि ٣٤", "hello world"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "héllo wörld"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "👍🏽 thumbs"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "日本語"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", ""], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "é"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "İstanbul"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "straße"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "ılık ırmak"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "👨‍👩‍👧 family"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "a b"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "ΣΊΣΥΦΟΣ"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "a😀b"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "﻿bom"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "a²b x½ y①"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "aⅠb Ⅻ"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "a𐐀b 𝐀bc"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "claim", "args": ["emoji 👍🏽 mix", -2147483648, "a..b:", "कि ٣٤"], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "stop_child", "args": ["hello world"], "error": "KeyError: 'hello world'"}
+{"fn": "stop_child", "args": ["İstanbul"], "error": "KeyError: 'İstanbul'"}
+{"fn": "stop_child", "args": ["tab\tseparated"], "error": "KeyError: 'tab\\tseparated'"}
+{"fn": "stop_child", "args": ["a:b:c"], "error": "KeyError: 'a:b:c'"}
+{"fn": "stop_child", "args": [""], "error": "KeyError: ''"}
+{"fn": "stop_child", "args": [".leading  padded  "], "error": "KeyError: '.leading  padded  '"}
+{"fn": "stop_child", "args": ["İstanbulkey_name-1"], "error": "KeyError: 'İstanbulkey_name-1'"}
+{"fn": "stop_child", "args": ["a..b"], "error": "KeyError: 'a..b'"}
+{"fn": "stop_child", "args": ["﻿bom"], "error": "KeyError: '\\ufeffbom'"}
+{"fn": "stop_child", "args": ["HELLO"], "error": "KeyError: 'HELLO'"}
+{"fn": "stop_child", "args": ["ab😀"], "error": "KeyError: 'ab😀'"}
+{"fn": "stop_child", "args": ["ΣΊΣΥΦΟΣ"], "error": "KeyError: 'ΣΊΣΥΦΟΣ'"}
+{"fn": "stop_child", "args": ["ab"], "error": "KeyError: 'ab'"}
+{"fn": "stop_child", "args": [".leading"], "error": "KeyError: '.leading'"}
+{"fn": "stop_child", "args": ["ünïcödé"], "error": "KeyError: 'ünïcödé'"}
+{"fn": "stop_child", "args": ["ababc"], "error": "KeyError: 'ababc'"}
+{"fn": "stop_child", "args": [":"], "error": "KeyError: ':'"}
+{"fn": "stop_child", "args": ["key_name-1é"], "error": "KeyError: 'key_name-1é'"}
+{"fn": "stop_child", "args": ["😀İstanbul"], "error": "KeyError: '😀İstanbul'"}
+{"fn": "stop_child", "args": ["straße"], "error": "KeyError: 'straße'"}
+{"fn": "stop_child", "args": ["😀"], "error": "KeyError: '😀'"}
+{"fn": "stop_child", "args": ["aemoji 👍🏽 mix"], "error": "KeyError: 'aemoji 👍🏽 mix'"}
+{"fn": "stop_child", "args": ["日本語のテキストé"], "error": "KeyError: '日本語のテキストé'"}
+{"fn": "stop_child", "args": [":src/a/b.ts"], "error": "KeyError: ':src/a/b.ts'"}
+{"fn": "stop_child", "args": ["﻿bom﻿bom"], "error": "KeyError: '\\ufeffbom\\ufeffbom'"}
+{"fn": "stop_child", "args": ["hello"], "error": "KeyError: 'hello'"}
+{"fn": "stop_child", "args": ["{name} has {count} items"], "error": "KeyError: '{name} has {count} items'"}
+{"fn": "stop_child", "args": ["emoji 👍🏽 mix"], "error": "KeyError: 'emoji 👍🏽 mix'"}
+{"fn": "stop_child", "args": ["trailing."], "error": "KeyError: 'trailing.'"}
+{"fn": "stop_child", "args": ["line1\nline2"], "error": "KeyError: 'line1\\nline2'"}
+{"fn": "stop_child", "args": ["Hello World"], "error": "KeyError: 'Hello World'"}
+{"fn": "stop_child", "args": ["a.b.c"], "error": "KeyError: 'a.b.c'"}
+{"fn": "stop_child", "args": ["  padded  "], "error": "KeyError: '  padded  '"}
+{"fn": "stop_child", "args": ["é"], "error": "KeyError: 'é'"}
+{"fn": "stop_child", "args": ["a😀b😀c"], "error": "KeyError: 'a😀b😀c'"}
+{"fn": "stop_child", "args": ["HELLO日本語のテキスト"], "error": "KeyError: 'HELLO日本語のテキスト'"}
+{"fn": "stop_child", "args": ["src/a/b.ts"], "error": "KeyError: 'src/a/b.ts'"}
+{"fn": "stop_child", "args": ["trailing.abc"], "error": "KeyError: 'trailing.abc'"}
+{"fn": "stop_child", "args": ["key_name-1trailing."], "error": "KeyError: 'key_name-1trailing.'"}
+{"fn": "stop_child", "args": ["日本語のテキスト"], "error": "KeyError: '日本語のテキスト'"}
+{"fn": "stop_child", "args": ["ns:key.pathabc"], "error": "KeyError: 'ns:key.pathabc'"}
+{"fn": "stop_child", "args": ["éa"], "error": "KeyError: 'éa'"}
+{"fn": "stop_child", "args": ["abc"], "error": "KeyError: 'abc'"}
+{"fn": "stop_child", "args": ["ns:key.path"], "error": "KeyError: 'ns:key.path'"}
+{"fn": "stop_child", "args": ["./x/**/*.json"], "error": "KeyError: './x/**/*.json'"}
+{"fn": "stop_child", "args": ["a"], "error": "KeyError: 'a'"}
+{"fn": "stop_child", "args": ["﻿bomsrc/a/b.ts"], "error": "KeyError: '\\ufeffbomsrc/a/b.ts'"}
+{"fn": "stop_child", "args": ["emoji 👍🏽 mixkey_name-1"], "error": "KeyError: 'emoji 👍🏽 mixkey_name-1'"}
+{"fn": "stop_child", "args": ["abtrailing."], "error": "KeyError: 'abtrailing.'"}
+{"fn": "stop_child", "args": [":./x/**/*.json"], "error": "KeyError: ':./x/**/*.json'"}
+{"fn": "stop_child", "args": ["HELLOHELLO"], "error": "KeyError: 'HELLOHELLO'"}
+{"fn": "stop_child", "args": ["a:b:cHELLO"], "error": "KeyError: 'a:b:cHELLO'"}
+{"fn": "stop_child", "args": ["{name} has {count} itemsa:b:c"], "error": "KeyError: '{name} has {count} itemsa:b:c'"}
+{"fn": "stop_child", "args": ["key_name-1"], "error": "KeyError: 'key_name-1'"}
+{"fn": "stop_child", "args": ["éhello world"], "error": "KeyError: 'éhello world'"}
+{"fn": "stop_child", "args": ["./x/**/*.jsona..b"], "error": "KeyError: './x/**/*.jsona..b'"}
+{"fn": "stop_child", "args": ["helloemoji 👍🏽 mix"], "error": "KeyError: 'helloemoji 👍🏽 mix'"}
+{"fn": "stop_child", "args": ["a:b:c  padded  "], "error": "KeyError: 'a:b:c  padded  '"}
+{"fn": "stop_child", "args": ["aİstanbul"], "error": "KeyError: 'aİstanbul'"}
+{"fn": "stop_child", "args": ["{name} has {count} items:"], "error": "KeyError: '{name} has {count} items:'"}
+{"fn": "stop_child", "args": ["日本語のテキストabc"], "error": "KeyError: '日本語のテキストabc'"}
+{"fn": "stop_child", "args": [":a..b"], "error": "KeyError: ':a..b'"}
+{"fn": "stop_child", "args": ["日本語のテキスト:"], "error": "KeyError: '日本語のテキスト:'"}
+{"fn": "stop_child", "args": ["  padded  HELLO"], "error": "KeyError: '  padded  HELLO'"}
+{"fn": "stop_child", "args": ["hellosrc/a/b.ts"], "error": "KeyError: 'hellosrc/a/b.ts'"}
+{"fn": "stop_child", "args": ["{name} has {count} itemshello world"], "error": "KeyError: '{name} has {count} itemshello world'"}
+{"fn": "stop_child", "args": ["tab\tseparatedtrailing."], "error": "KeyError: 'tab\\tseparatedtrailing.'"}
+{"fn": "stop_child", "args": ["abcİstanbul"], "error": "KeyError: 'abcİstanbul'"}
+{"fn": "stop_child", "args": ["{name} has {count} itemsa..b"], "error": "KeyError: '{name} has {count} itemsa..b'"}
+{"fn": "stop_child", "args": ["a:b:ca😀b😀c"], "error": "KeyError: 'a:b:ca😀b😀c'"}
+{"fn": "stop_child", "args": [".leadinga..b"], "error": "KeyError: '.leadinga..b'"}
+{"fn": "stop_child", "args": ["aba..b"], "error": "KeyError: 'aba..b'"}
+{"fn": "stop_child", "args": ["aa..b"], "error": "KeyError: 'aa..b'"}
+{"fn": "stop_child", "args": ["{name} has {count} itemsΣΊΣΥΦΟΣ"], "error": "KeyError: '{name} has {count} itemsΣΊΣΥΦΟΣ'"}
+{"fn": "stop_child", "args": ["./x/**/*.jsonHELLO"], "error": "KeyError: './x/**/*.jsonHELLO'"}
+{"fn": "stop_child", "args": ["trailing.line1\nline2"], "error": "KeyError: 'trailing.line1\\nline2'"}
+{"fn": "stop_child", "args": ["emoji 👍🏽 mixabc"], "error": "KeyError: 'emoji 👍🏽 mixabc'"}
+{"fn": "stop_child", "args": ["HELLOemoji 👍🏽 mix"], "error": "KeyError: 'HELLOemoji 👍🏽 mix'"}
+{"fn": "stop_child", "args": ["Hello Worldünïcödé"], "error": "KeyError: 'Hello Worldünïcödé'"}
+{"fn": "stop_child", "args": ["ab:"], "error": "KeyError: 'ab:'"}
+{"fn": "stop_child", "args": ["ns:key.pathİstanbul"], "error": "KeyError: 'ns:key.pathİstanbul'"}
+{"fn": "stop_child", "args": ["emoji 👍🏽 mixemoji 👍🏽 mix"], "error": "KeyError: 'emoji 👍🏽 mixemoji 👍🏽 mix'"}
+{"fn": "stop_child", "args": ["line1\nline2abc"], "error": "KeyError: 'line1\\nline2abc'"}
+{"fn": "stop_child", "args": ["日本語のテキストsrc/a/b.ts"], "error": "KeyError: '日本語のテキストsrc/a/b.ts'"}
+{"fn": "stop_child", "args": ["helloa😀b😀c"], "error": "KeyError: 'helloa😀b😀c'"}
+{"fn": "stop_child", "args": [".leadingΣΊΣΥΦΟΣ"], "error": "KeyError: '.leadingΣΊΣΥΦΟΣ'"}
+{"fn": "stop_child", "args": ["key_name-1Hello World"], "error": "KeyError: 'key_name-1Hello World'"}
+{"fn": "stop_child", "args": ["ΣΊΣΥΦΟΣHello World"], "error": "KeyError: 'ΣΊΣΥΦΟΣHello World'"}
+{"fn": "stop_child", "args": ["HELLOsrc/a/b.ts"], "error": "KeyError: 'HELLOsrc/a/b.ts'"}
+{"fn": "stop_child", "args": ["HELLOhello world"], "error": "KeyError: 'HELLOhello world'"}
+{"fn": "stop_child", "args": ["ünïcödé.leading"], "error": "KeyError: 'ünïcödé.leading'"}
+{"fn": "stop_child", "args": ["emoji 👍🏽 mixab"], "error": "KeyError: 'emoji 👍🏽 mixab'"}
+{"fn": "stop_child", "args": ["src/a/b.tsİstanbul"], "error": "KeyError: 'src/a/b.tsİstanbul'"}
+{"fn": "stop_child", "args": ["line1\nline2hello"], "error": "KeyError: 'line1\\nline2hello'"}
+{"fn": "stop_child", "args": ["İstanbulhello"], "error": "KeyError: 'İstanbulhello'"}
+{"fn": "stop_child", "args": ["😀ünïcödé"], "error": "KeyError: '😀ünïcödé'"}
+{"fn": "stop_child", "args": ["ΣΊΣΥΦΟΣ{name} has {count} items"], "error": "KeyError: 'ΣΊΣΥΦΟΣ{name} has {count} items'"}
+{"fn": "stop_child", "args": ["line1\nline2./x/**/*.json"], "error": "KeyError: 'line1\\nline2./x/**/*.json'"}
+{"fn": "stop_child", "args": ["a.b.cns:key.path"], "error": "KeyError: 'a.b.cns:key.path'"}
+{"fn": "stop_child", "args": ["hello worldline1\nline2"], "error": "KeyError: 'hello worldline1\\nline2'"}
+{"fn": "stop_child", "args": ["日本語のテキスト{name} has {count} items"], "error": "KeyError: '日本語のテキスト{name} has {count} items'"}
+{"fn": "stop_child", "args": ["a😀b😀ctrailing."], "error": "KeyError: 'a😀b😀ctrailing.'"}
+{"fn": "stop_child", "args": ["a:b:ca..b"], "error": "KeyError: 'a:b:ca..b'"}
+{"fn": "stop_child", "args": ["line1\nline2trailing."], "error": "KeyError: 'line1\\nline2trailing.'"}
+{"fn": "stop_child", "args": ["./x/**/*.jsonünïcödé"], "error": "KeyError: './x/**/*.jsonünïcödé'"}
+{"fn": "stop_child", "args": ["ünïcödé日本語のテキスト"], "error": "KeyError: 'ünïcödé日本語のテキスト'"}
+{"fn": "stop_child", "args": ["hello world{name} has {count} items"], "error": "KeyError: 'hello world{name} has {count} items'"}
+{"fn": "stop_child", "args": ["abc  padded  "], "error": "KeyError: 'abc  padded  '"}
+{"fn": "stop_child", "args": ["😀src/a/b.ts"], "error": "KeyError: '😀src/a/b.ts'"}
+{"fn": "stop_child", "args": ["a😀b😀cünïcödé"], "error": "KeyError: 'a😀b😀cünïcödé'"}
+{"fn": "stop_child", "args": ["key_name-1﻿bom"], "error": "KeyError: 'key_name-1\\ufeffbom'"}
+{"fn": "stop_child", "args": ["İstanbul😀"], "error": "KeyError: 'İstanbul😀'"}
+{"fn": "stop_child", "args": ["key_name-1key_name-1"], "error": "KeyError: 'key_name-1key_name-1'"}
+{"fn": "stop_child", "args": ["😀Hello World"], "error": "KeyError: '😀Hello World'"}
+{"fn": "stop_child", "args": ["a😀b😀c.leading"], "error": "KeyError: 'a😀b😀c.leading'"}
+{"fn": "stop_child", "args": ["İstanbulhello world"], "error": "KeyError: 'İstanbulhello world'"}
+{"fn": "stop_child", "args": ["key_name-1abc"], "error": "KeyError: 'key_name-1abc'"}
+{"fn": "stop_child", "args": ["ünïcödé  padded  "], "error": "KeyError: 'ünïcödé  padded  '"}
+{"fn": "stop_child", "args": ["a..b{name} has {count} items"], "error": "KeyError: 'a..b{name} has {count} items'"}
+{"fn": "stop_child", "args": ["tab\tseparatedab"], "error": "KeyError: 'tab\\tseparatedab'"}
+{"fn": "stop_child", "args": ["hellohello world"], "error": "KeyError: 'hellohello world'"}
+{"fn": "stop_child", "args": ["src/a/b.tsa.b.c"], "error": "KeyError: 'src/a/b.tsa.b.c'"}
+{"fn": "stop_child", "args": ["ünïcödéns:key.path"], "error": "KeyError: 'ünïcödéns:key.path'"}
+{"fn": "stop_child", "args": ["😀:"], "error": "KeyError: '😀:'"}
+{"fn": "stop_child", "args": ["a:b:cΣΊΣΥΦΟΣ"], "error": "KeyError: 'a:b:cΣΊΣΥΦΟΣ'"}
+{"fn": "stop_child", "args": ["a..babc"], "error": "KeyError: 'a..babc'"}
+{"fn": "stop_child", "args": ["line1\nline2😀"], "error": "KeyError: 'line1\\nline2😀'"}
+{"fn": "stop_child", "args": ["ns:key.pathünïcödé"], "error": "KeyError: 'ns:key.pathünïcödé'"}
+{"fn": "stop_child", "args": ["line1\nline2tab\tseparated"], "error": "KeyError: 'line1\\nline2tab\\tseparated'"}
+{"fn": "stop_child", "args": ["emoji 👍🏽 mix日本語のテキスト"], "error": "KeyError: 'emoji 👍🏽 mix日本語のテキスト'"}
+{"fn": "stop_child", "args": ["😀a:b:c"], "error": "KeyError: '😀a:b:c'"}
+{"fn": "stop_child", "args": ["ΣΊΣΥΦΟΣ😀"], "error": "KeyError: 'ΣΊΣΥΦΟΣ😀'"}
+{"fn": "stop_child", "args": ["abcline1\nline2"], "error": "KeyError: 'abcline1\\nline2'"}
+{"fn": "stop_child", "args": ["src/a/b.tsstraße"], "error": "KeyError: 'src/a/b.tsstraße'"}
+{"fn": "stop_child", "args": ["İstanbulHELLO"], "error": "KeyError: 'İstanbulHELLO'"}
+{"fn": "stop_child", "args": ["a.b.ca:b:c"], "error": "KeyError: 'a.b.ca:b:c'"}
+{"fn": "stop_child", "args": ["a.b.cünïcödé"], "error": "KeyError: 'a.b.cünïcödé'"}
+{"fn": "stop_child", "args": ["a😀b😀csrc/a/b.ts"], "error": "KeyError: 'a😀b😀csrc/a/b.ts'"}
+{"fn": "stop_child", "args": ["日本語のテキスト.leading"], "error": "KeyError: '日本語のテキスト.leading'"}
+{"fn": "stop_child", "args": ["{name} has {count} itemsabc"], "error": "KeyError: '{name} has {count} itemsabc'"}
+{"fn": "stop_child", "args": ["emoji 👍🏽 mixa😀b😀c"], "error": "KeyError: 'emoji 👍🏽 mixa😀b😀c'"}
+{"fn": "stop_child", "args": ["  padded  ./x/**/*.json"], "error": "KeyError: '  padded  ./x/**/*.json'"}
+{"fn": "stop_child", "args": ["hello😀"], "error": "KeyError: 'hello😀'"}
+{"fn": "stop_child", "args": ["{name} has {count} itemstrailing."], "error": "KeyError: '{name} has {count} itemstrailing.'"}
+{"fn": "stop_child", "args": ["key_name-1tab\tseparated"], "error": "KeyError: 'key_name-1tab\\tseparated'"}
+{"fn": "stop_child", "args": ["😀key_name-1"], "error": "KeyError: '😀key_name-1'"}
+{"fn": "stop_child", "args": ["  padded  hello"], "error": "KeyError: '  padded  hello'"}
+{"fn": "stop_child", "args": ["İstanbulline1\nline2"], "error": "KeyError: 'İstanbulline1\\nline2'"}
+{"fn": "stop_child", "args": ["{name} has {count} items{name} has {count} items"], "error": "KeyError: '{name} has {count} items{name} has {count} items'"}
+{"fn": "stop_child", "args": ["  padded  key_name-1"], "error": "KeyError: '  padded  key_name-1'"}
+{"fn": "stop_child", "args": ["日本語のテキストhello"], "error": "KeyError: '日本語のテキストhello'"}
+{"fn": "stop_child", "args": ["Hello WorldΣΊΣΥΦΟΣ"], "error": "KeyError: 'Hello WorldΣΊΣΥΦΟΣ'"}
+{"fn": "stop_child", "args": ["😀😀"], "error": "KeyError: '😀😀'"}
+{"fn": "stop_child", "args": ["hello worldns:key.path"], "error": "KeyError: 'hello worldns:key.path'"}
+{"fn": "stop_child", "args": ["ab{name} has {count} items"], "error": "KeyError: 'ab{name} has {count} items'"}
+{"fn": "stop_child", "args": ["  padded  :"], "error": "KeyError: '  padded  :'"}
+{"fn": "stop_child", "args": ["ünïcödétrailing."], "error": "KeyError: 'ünïcödétrailing.'"}
+{"fn": "stop_child", "args": ["a😀b😀cline1\nline2"], "error": "KeyError: 'a😀b😀cline1\\nline2'"}
+{"fn": "stop_child", "args": ["tab\tseparatedstraße"], "error": "KeyError: 'tab\\tseparatedstraße'"}
+{"fn": "stop_child", "args": ["src/a/b.tstrailing."], "error": "KeyError: 'src/a/b.tstrailing.'"}
+{"fn": "stop_child", "args": ["a..bline1\nline2"], "error": "KeyError: 'a..bline1\\nline2'"}
+{"fn": "stop_child", "args": ["😀a😀b😀c"], "error": "KeyError: '😀a😀b😀c'"}
+{"fn": "stop_child", "args": ["a:b:ctab\tseparated"], "error": "KeyError: 'a:b:ctab\\tseparated'"}
+{"fn": "stop_child", "args": ["hellons:key.path"], "error": "KeyError: 'hellons:key.path'"}
+{"fn": "stop_child", "args": ["line1\nline2line1\nline2"], "error": "KeyError: 'line1\\nline2line1\\nline2'"}
+{"fn": "stop_child", "args": ["ans:key.path"], "error": "KeyError: 'ans:key.path'"}
+{"fn": "stop_child", "args": ["a:b:csrc/a/b.ts"], "error": "KeyError: 'a:b:csrc/a/b.ts'"}
+{"fn": "stop_child", "args": ["abctab\tseparated"], "error": "KeyError: 'abctab\\tseparated'"}
+{"fn": "stop_child", "args": ["abcemoji 👍🏽 mix"], "error": "KeyError: 'abcemoji 👍🏽 mix'"}
+{"fn": "stop_child", "args": ["a:b:cHello World"], "error": "KeyError: 'a:b:cHello World'"}
+{"fn": "stop_child", "args": ["ns:key.pathstraße"], "error": "KeyError: 'ns:key.pathstraße'"}
+{"fn": "stop_child", "args": ["line1\nline2straße"], "error": "KeyError: 'line1\\nline2straße'"}
+{"fn": "stop_child", "args": ["tab\tseparatedİstanbul"], "error": "KeyError: 'tab\\tseparatedİstanbul'"}
+{"fn": "stop_child", "args": ["Hello Worlda"], "error": "KeyError: 'Hello Worlda'"}
+{"fn": "stop_child", "args": ["emoji 👍🏽 mix{name} has {count} items"], "error": "KeyError: 'emoji 👍🏽 mix{name} has {count} items'"}
+{"fn": "stop_child", "args": ["trailing.a😀b😀c"], "error": "KeyError: 'trailing.a😀b😀c'"}
+{"fn": "stop_child", "args": ["ns:key.pathHello World"], "error": "KeyError: 'ns:key.pathHello World'"}
+{"fn": "stop_child", "args": ["line1\nline2  padded  "], "error": "KeyError: 'line1\\nline2  padded  '"}
+{"fn": "stop_child", "args": ["abctrailing."], "error": "KeyError: 'abctrailing.'"}
+{"fn": "stop_child", "args": ["a:b:cstraße"], "error": "KeyError: 'a:b:cstraße'"}
+{"fn": "stop_child", "args": ["line1\nline2{name} has {count} items"], "error": "KeyError: 'line1\\nline2{name} has {count} items'"}
+{"fn": "stop_child", "args": ["line1\nline2a..b"], "error": "KeyError: 'line1\\nline2a..b'"}
+{"fn": "stop_child", "args": ["hello  padded  "], "error": "KeyError: 'hello  padded  '"}
+{"fn": "stop_child", "args": ["emoji 👍🏽 mixhello world"], "error": "KeyError: 'emoji 👍🏽 mixhello world'"}
+{"fn": "stop_child", "args": ["ΣΊΣΥΦΟΣabc"], "error": "KeyError: 'ΣΊΣΥΦΟΣabc'"}
+{"fn": "stop_child", "args": ["a😀b😀cstraße"], "error": "KeyError: 'a😀b😀cstraße'"}
+{"fn": "stop_child", "args": ["trailing.hello world"], "error": "KeyError: 'trailing.hello world'"}
+{"fn": "stop_child", "args": ["helloünïcödé"], "error": "KeyError: 'helloünïcödé'"}
+{"fn": "stop_child", "args": ["aHello World"], "error": "KeyError: 'aHello World'"}
+{"fn": "stop_child", "args": ["éns:key.path"], "error": "KeyError: 'éns:key.path'"}
+{"fn": "stop_child", "args": ["key_name-1hello world"], "error": "KeyError: 'key_name-1hello world'"}
+{"fn": "stop_child", "args": ["trailing.HELLO"], "error": "KeyError: 'trailing.HELLO'"}
+{"fn": "stop_child", "args": ["ns:key.pathHELLO"], "error": "KeyError: 'ns:key.pathHELLO'"}
+{"fn": "stop_child", "args": ["line1\nline2hello world"], "error": "KeyError: 'line1\\nline2hello world'"}
+{"fn": "stop_child", "args": [".leading.leading"], "error": "KeyError: '.leading.leading'"}
+{"fn": "stop_child", "args": ["İstanbul.leading"], "error": "KeyError: 'İstanbul.leading'"}
+{"fn": "stop_child", "args": ["﻿bom😀"], "error": "KeyError: '\\ufeffbom😀'"}
+{"fn": "stop_child", "args": ["a😀b😀ca"], "error": "KeyError: 'a😀b😀ca'"}
+{"fn": "stop_child", "args": ["  padded  {name} has {count} items"], "error": "KeyError: '  padded  {name} has {count} items'"}
+{"fn": "stop_child", "args": ["ab日本語のテキスト"], "error": "KeyError: 'ab日本語のテキスト'"}
+{"fn": "stop_child", "args": ["héllo wörld"], "error": "KeyError: 'héllo wörld'"}
+{"fn": "stop_child", "args": ["👍🏽 thumbs"], "error": "KeyError: '👍🏽 thumbs'"}
+{"fn": "stop_child", "args": ["日本語"], "error": "KeyError: '日本語'"}
+{"fn": "stop_child", "args": ["ılık ırmak"], "error": "KeyError: 'ılık ırmak'"}
+{"fn": "stop_child", "args": ["👨‍👩‍👧 family"], "error": "KeyError: '👨\\u200d👩\\u200d👧 family'"}
+{"fn": "stop_child", "args": ["a b"], "error": "KeyError: 'a\\xa0b'"}
+{"fn": "stop_child", "args": ["a😀b"], "error": "KeyError: 'a😀b'"}
+{"fn": "stop_child", "args": ["a²b x½ y①"], "error": "KeyError: 'a²b x½ y①'"}
+{"fn": "stop_child", "args": ["aⅠb Ⅻ"], "error": "KeyError: 'aⅠb Ⅻ'"}
+{"fn": "stop_child", "args": ["a𐐀b 𝐀bc"], "error": "KeyError: 'a𐐀b 𝐀bc'"}
+{"fn": "stop_child", "args": ["कि ٣٤"], "error": "KeyError: 'कि ٣٤'"}
+{"fn": "stop_missing", "args": [], "ok": true}
+{"fn": "in_use_os", "args": [-100, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [-1, "Hello World"], "ok": false}
+{"fn": "in_use_os", "args": [7, "hello world"], "ok": false}
+{"fn": "in_use_os", "args": [255, "日本語のテキスト"], "ok": false}
+{"fn": "in_use_os", "args": [2, "😀"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, ".leading"], "ok": false}
+{"fn": "in_use_os", "args": [100, "ab"], "ok": false}
+{"fn": "in_use_os", "args": [1, "a😀b😀c"], "ok": false}
+{"fn": "in_use_os", "args": [7, "ünïcödé"], "ok": false}
+{"fn": "in_use_os", "args": [100, "abc"], "ok": false}
+{"fn": "in_use_os", "args": [42, "hello world"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "a.b.c"], "ok": false}
+{"fn": "in_use_os", "args": [1, "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "in_use_os", "args": [42, "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "in_use_os", "args": [2, "日本語のテキスト"], "ok": false}
+{"fn": "in_use_os", "args": [1, "a﻿bom"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "İstanbul"], "ok": false}
+{"fn": "in_use_os", "args": [1, "ab"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "a..b"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "a"], "ok": false}
+{"fn": "in_use_os", "args": [2, "a:b:c"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "tab\tseparated"], "ok": false}
+{"fn": "in_use_os", "args": [42, "./x/**/*.jsonİstanbul"], "ok": false}
+{"fn": "in_use_os", "args": [7, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [42, "a"], "ok": false}
+{"fn": "in_use_os", "args": [42, "  padded  "], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "tab\tseparated"], "ok": false}
+{"fn": "in_use_os", "args": [255, "straße"], "ok": false}
+{"fn": "in_use_os", "args": [1, "./x/**/*.jsonline1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "Hello World"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "hello"], "ok": false}
+{"fn": "in_use_os", "args": [-100, ".leadinga.b.c"], "ok": false}
+{"fn": "in_use_os", "args": [255, "a..b"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "é"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "HELLO"], "ok": false}
+{"fn": "in_use_os", "args": [0, "HELLO"], "ok": false}
+{"fn": "in_use_os", "args": [1, ""], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "emoji 👍🏽 mixHello World"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "./x/**/*.json"], "ok": false}
+{"fn": "in_use_os", "args": [100, "a😀b😀cİstanbul"], "ok": false}
+{"fn": "in_use_os", "args": [7, "straße"], "ok": false}
+{"fn": "in_use_os", "args": [2, "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "in_use_os", "args": [0, "a..b"], "ok": false}
+{"fn": "in_use_os", "args": [255, "abcab"], "ok": false}
+{"fn": "in_use_os", "args": [0, "tab\tseparatedtab\tseparated"], "ok": false}
+{"fn": "in_use_os", "args": [0, "abc"], "ok": false}
+{"fn": "in_use_os", "args": [7, "日本語のテキストabc"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "abc"], "ok": false}
+{"fn": "in_use_os", "args": [-1, "abline1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [42, "a.b.c"], "ok": false}
+{"fn": "in_use_os", "args": [42, ":"], "ok": false}
+{"fn": "in_use_os", "args": [-1, ":"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "abline1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [1, "hello"], "ok": false}
+{"fn": "in_use_os", "args": [7, "abc"], "ok": false}
+{"fn": "in_use_os", "args": [0, "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "in_use_os", "args": [100, ".leading"], "ok": false}
+{"fn": "in_use_os", "args": [255, "é"], "ok": false}
+{"fn": "in_use_os", "args": [100, "straße"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "a.b.c"], "ok": false}
+{"fn": "in_use_os", "args": [42, "./x/**/*.json"], "ok": false}
+{"fn": "in_use_os", "args": [-1, "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "in_use_os", "args": [2, "HELLO"], "ok": false}
+{"fn": "in_use_os", "args": [-1, "./x/**/*.json"], "ok": false}
+{"fn": "in_use_os", "args": [-1, "key_name-1"], "ok": false}
+{"fn": "in_use_os", "args": [100, "straßea😀b😀c"], "ok": false}
+{"fn": "in_use_os", "args": [0, "key_name-1"], "ok": false}
+{"fn": "in_use_os", "args": [1, "a"], "ok": false}
+{"fn": "in_use_os", "args": [255, "😀"], "ok": false}
+{"fn": "in_use_os", "args": [100, "日本語のテキスト"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "straße"], "ok": false}
+{"fn": "in_use_os", "args": [255, "a:b:c"], "ok": false}
+{"fn": "in_use_os", "args": [42, "{name} has {count} items"], "ok": false}
+{"fn": "in_use_os", "args": [255, "emoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "日本語のテキストtab\tseparated"], "ok": false}
+{"fn": "in_use_os", "args": [255, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [42, "a.b.c.leading"], "ok": false}
+{"fn": "in_use_os", "args": [2, "a..b"], "ok": false}
+{"fn": "in_use_os", "args": [42, ":abc"], "ok": false}
+{"fn": "in_use_os", "args": [7, "tab\tseparated"], "ok": false}
+{"fn": "in_use_os", "args": [-2147483648, "日本語のテキスト"], "ok": false}
+{"fn": "in_use_os", "args": [-2147483648, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [7, ".leading"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "trailing."], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "日本語のテキスト"], "ok": false}
+{"fn": "in_use_os", "args": [255, "  padded  "], "ok": false}
+{"fn": "in_use_os", "args": [1, "﻿bom"], "ok": false}
+{"fn": "in_use_os", "args": [0, "ab"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "key_name-1"], "ok": false}
+{"fn": "in_use_os", "args": [7, "emoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_os", "args": [7, "ns:key.path.leading"], "ok": false}
+{"fn": "in_use_os", "args": [-2147483648, "İstanbul"], "ok": false}
+{"fn": "in_use_os", "args": [1, "HELLO"], "ok": false}
+{"fn": "in_use_os", "args": [7, "  padded  Hello World"], "ok": false}
+{"fn": "in_use_os", "args": [2, "İstanbul"], "ok": false}
+{"fn": "in_use_os", "args": [0, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [0, "trailing.日本語のテキスト"], "ok": false}
+{"fn": "in_use_os", "args": [255, "tab\tseparatedsrc/a/b.ts"], "ok": false}
+{"fn": "in_use_os", "args": [100, "./x/**/*.jsonns:key.path"], "ok": false}
+{"fn": "in_use_os", "args": [7, "a..b"], "ok": false}
+{"fn": "in_use_os", "args": [7, "ünïcödé😀"], "ok": false}
+{"fn": "in_use_os", "args": [-1, "hello{name} has {count} items"], "ok": false}
+{"fn": "in_use_os", "args": [42, "﻿bom"], "ok": false}
+{"fn": "in_use_os", "args": [1, "ünïcödékey_name-1"], "ok": false}
+{"fn": "in_use_os", "args": [0, "{name} has {count} items"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "a😀b😀ca.b.c"], "ok": false}
+{"fn": "in_use_os", "args": [255, ":"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "  padded  "], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, ":"], "ok": false}
+{"fn": "in_use_os", "args": [2, "abc"], "ok": false}
+{"fn": "in_use_os", "args": [1, "trailing."], "ok": false}
+{"fn": "in_use_os", "args": [100, "src/a/b.ts"], "ok": false}
+{"fn": "in_use_os", "args": [255, "src/a/b.ts"], "ok": false}
+{"fn": "in_use_os", "args": [0, "HELLOa.b.c"], "ok": false}
+{"fn": "in_use_os", "args": [2, "key_name-1HELLO"], "ok": false}
+{"fn": "in_use_os", "args": [0, "./x/**/*.json"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "trailing.line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [-1, "😀line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "tab\tseparated"], "ok": false}
+{"fn": "in_use_os", "args": [-2147483648, "﻿bom"], "ok": false}
+{"fn": "in_use_os", "args": [100, "ns:key.path"], "ok": false}
+{"fn": "in_use_os", "args": [-2147483648, "key_name-1"], "ok": false}
+{"fn": "in_use_os", "args": [-1, "a😀b😀c"], "ok": false}
+{"fn": "in_use_os", "args": [-1, "a.b.c"], "ok": false}
+{"fn": "in_use_os", "args": [7, "Hello World"], "ok": false}
+{"fn": "in_use_os", "args": [0, "日本語のテキスト"], "ok": false}
+{"fn": "in_use_os", "args": [-1, ".leading"], "ok": false}
+{"fn": "in_use_os", "args": [255, "./x/**/*.json"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, ".leadingHello World"], "ok": false}
+{"fn": "in_use_os", "args": [-2147483648, "emoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_os", "args": [-2147483648, "é"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "a:b:c"], "ok": false}
+{"fn": "in_use_os", "args": [7, "a.b.c{name} has {count} items"], "ok": false}
+{"fn": "in_use_os", "args": [0, "a😀b😀c﻿bom"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "key_name-1"], "ok": false}
+{"fn": "in_use_os", "args": [2, ":é"], "ok": false}
+{"fn": "in_use_os", "args": [255, "tab\tseparated"], "ok": false}
+{"fn": "in_use_os", "args": [-1, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "ab"], "ok": false}
+{"fn": "in_use_os", "args": [7, "a😀b😀c"], "ok": false}
+{"fn": "in_use_os", "args": [-1, "a./x/**/*.json"], "ok": false}
+{"fn": "in_use_os", "args": [42, "Hello World"], "ok": false}
+{"fn": "in_use_os", "args": [100, "trailing."], "ok": false}
+{"fn": "in_use_os", "args": [-1, "a..b"], "ok": false}
+{"fn": "in_use_os", "args": [7, "HELLOé"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "ab"], "ok": false}
+{"fn": "in_use_os", "args": [7, "{name} has {count} items"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "src/a/b.ts"], "ok": false}
+{"fn": "in_use_os", "args": [-2147483648, "Hello World"], "ok": false}
+{"fn": "in_use_os", "args": [1, "{name} has {count} items"], "ok": false}
+{"fn": "in_use_os", "args": [42, "straße"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "straßea..b"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "a:b:c:"], "ok": false}
+{"fn": "in_use_os", "args": [255, "HELLO"], "ok": false}
+{"fn": "in_use_os", "args": [100, "Hello World"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "emoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, ""], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "hello"], "ok": false}
+{"fn": "in_use_os", "args": [-2147483648, "straße"], "ok": false}
+{"fn": "in_use_os", "args": [42, "./x/**/*.json﻿bom"], "ok": false}
+{"fn": "in_use_os", "args": [0, "ünïcödéa.b.c"], "ok": false}
+{"fn": "in_use_os", "args": [1, "a..b"], "ok": false}
+{"fn": "in_use_os", "args": [0, "ünïcödé:"], "ok": false}
+{"fn": "in_use_os", "args": [0, "emoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_os", "args": [255, "a😀b😀c"], "ok": false}
+{"fn": "in_use_os", "args": [0, "İstanbul"], "ok": false}
+{"fn": "in_use_os", "args": [7, "İstanbultrailing."], "ok": false}
+{"fn": "in_use_os", "args": [255, "src/a/b.ts日本語のテキスト"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "﻿bom"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "a.b.c"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "emoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "hello world"], "ok": false}
+{"fn": "in_use_os", "args": [100, "a.b.c"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "😀"], "ok": false}
+{"fn": "in_use_os", "args": [2, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [255, "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "in_use_os", "args": [0, "straßeHello World"], "ok": false}
+{"fn": "in_use_os", "args": [2, "{name} has {count} items"], "ok": false}
+{"fn": "in_use_os", "args": [-2147483648, "hello world"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "a😀b😀c"], "ok": false}
+{"fn": "in_use_os", "args": [7, "ns:key.path"], "ok": false}
+{"fn": "in_use_os", "args": [0, "src/a/b.tsemoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_os", "args": [42, "a:b:c"], "ok": false}
+{"fn": "in_use_os", "args": [255, "Hello World"], "ok": false}
+{"fn": "in_use_os", "args": [255, "İstanbul"], "ok": false}
+{"fn": "in_use_os", "args": [1, "a:b:c"], "ok": false}
+{"fn": "in_use_os", "args": [0, "line1\nline2😀"], "ok": false}
+{"fn": "in_use_os", "args": [1, "a.b.c😀"], "ok": false}
+{"fn": "in_use_os", "args": [2, ""], "ok": false}
+{"fn": "in_use_os", "args": [42, "ünïcödé"], "ok": false}
+{"fn": "in_use_os", "args": [100, "ab./x/**/*.json"], "ok": false}
+{"fn": "in_use_os", "args": [1, "  padded  "], "ok": false}
+{"fn": "in_use_os", "args": [255, "key_name-1ns:key.path"], "ok": false}
+{"fn": "in_use_os", "args": [255, ".leading"], "ok": false}
+{"fn": "in_use_os", "args": [9223372036854775807, "HELLO"], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "abc"], "ok": false}
+{"fn": "in_use_os", "args": [-1, "  padded  "], "ok": false}
+{"fn": "in_use_os", "args": [2147483647, "tab\tseparated日本語のテキスト"], "ok": false}
+{"fn": "in_use_os", "args": [-7, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [2147483648, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [-2147483649, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [9007199254740993, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [-9223372036854775808, "line1\nline2"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "héllo wörld"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "👍🏽 thumbs"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "日本語"], "ok": false}
+{"fn": "in_use_os", "args": [-100, ""], "ok": false}
+{"fn": "in_use_os", "args": [-100, "é"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "İstanbul"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "straße"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "ılık ırmak"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "👨‍👩‍👧 family"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "a b"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "a😀b"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "a²b x½ y①"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "aⅠb Ⅻ"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "a𐐀b 𝐀bc"], "ok": false}
+{"fn": "in_use_os", "args": [-100, "कि ٣٤"], "ok": false}
+{"fn": "in_use_other", "args": ["ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "in_use_other", "args": ["straße"], "ok": false}
+{"fn": "in_use_other", "args": ["Hello World"], "ok": false}
+{"fn": "in_use_other", "args": ["{name} has {count} itemsa"], "ok": false}
+{"fn": "in_use_other", "args": ["hello"], "ok": false}
+{"fn": "in_use_other", "args": ["😀"], "ok": false}
+{"fn": "in_use_other", "args": ["emoji 👍🏽 mix.leading"], "ok": false}
+{"fn": "in_use_other", "args": ["ns:key.path"], "ok": false}
+{"fn": "in_use_other", "args": ["emoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_other", "args": ["key_name-1日本語のテキスト"], "ok": false}
+{"fn": "in_use_other", "args": [".leading"], "ok": false}
+{"fn": "in_use_other", "args": ["abc😀"], "ok": false}
+{"fn": "in_use_other", "args": ["a.b.c"], "ok": false}
+{"fn": "in_use_other", "args": ["a..b"], "ok": false}
+{"fn": "in_use_other", "args": [":"], "ok": false}
+{"fn": "in_use_other", "args": ["hello world"], "ok": false}
+{"fn": "in_use_other", "args": ["İstanbulİstanbul"], "ok": false}
+{"fn": "in_use_other", "args": ["日本語のテキスト"], "ok": false}
+{"fn": "in_use_other", "args": ["emoji 👍🏽 mixa..b"], "ok": false}
+{"fn": "in_use_other", "args": ["ab"], "ok": false}
+{"fn": "in_use_other", "args": [""], "ok": false}
+{"fn": "in_use_other", "args": ["﻿bom"], "ok": false}
+{"fn": "in_use_other", "args": ["hellons:key.path"], "ok": false}
+{"fn": "in_use_other", "args": ["tab\tseparatedab"], "ok": false}
+{"fn": "in_use_other", "args": ["abc"], "ok": false}
+{"fn": "in_use_other", "args": ["trailing."], "ok": false}
+{"fn": "in_use_other", "args": ["HELLO"], "ok": false}
+{"fn": "in_use_other", "args": ["a:b:c"], "ok": false}
+{"fn": "in_use_other", "args": ["src/a/b.ts"], "ok": false}
+{"fn": "in_use_other", "args": ["é"], "ok": false}
+{"fn": "in_use_other", "args": ["a.b.chello world"], "ok": false}
+{"fn": "in_use_other", "args": ["line1\nline2"], "ok": false}
+{"fn": "in_use_other", "args": ["İstanbula"], "ok": false}
+{"fn": "in_use_other", "args": ["tab\tseparated"], "ok": false}
+{"fn": "in_use_other", "args": ["a😀b😀c"], "ok": false}
+{"fn": "in_use_other", "args": ["İstanbul"], "ok": false}
+{"fn": "in_use_other", "args": ["ünïcödé"], "ok": false}
+{"fn": "in_use_other", "args": ["line1\nline2﻿bom"], "ok": false}
+{"fn": "in_use_other", "args": ["日本語のテキストİstanbul"], "ok": false}
+{"fn": "in_use_other", "args": ["src/a/b.ts  padded  "], "ok": false}
+{"fn": "in_use_other", "args": ["./x/**/*.json"], "ok": false}
+{"fn": "in_use_other", "args": ["key_name-1.leading"], "ok": false}
+{"fn": "in_use_other", "args": ["key_name-1a.b.c"], "ok": false}
+{"fn": "in_use_other", "args": ["a"], "ok": false}
+{"fn": "in_use_other", "args": ["key_name-1"], "ok": false}
+{"fn": "in_use_other", "args": ["{name} has {count} itemshello world"], "ok": false}
+{"fn": "in_use_other", "args": ["a.b.csrc/a/b.ts"], "ok": false}
+{"fn": "in_use_other", "args": ["hello.leading"], "ok": false}
+{"fn": "in_use_other", "args": ["aa"], "ok": false}
+{"fn": "in_use_other", "args": ["tab\tseparated﻿bom"], "ok": false}
+{"fn": "in_use_other", "args": ["  padded  ns:key.path"], "ok": false}
+{"fn": "in_use_other", "args": ["abchello"], "ok": false}
+{"fn": "in_use_other", "args": ["src/a/b.tsé"], "ok": false}
+{"fn": "in_use_other", "args": ["emoji 👍🏽 mixhello world"], "ok": false}
+{"fn": "in_use_other", "args": ["  padded  "], "ok": false}
+{"fn": "in_use_other", "args": ["ns:key.patha.b.c"], "ok": false}
+{"fn": "in_use_other", "args": ["abcab"], "ok": false}
+{"fn": "in_use_other", "args": ["abcemoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_other", "args": ["hello worldns:key.path"], "ok": false}
+{"fn": "in_use_other", "args": ["line1\nline2a..b"], "ok": false}
+{"fn": "in_use_other", "args": ["ΣΊΣΥΦΟΣabc"], "ok": false}
+{"fn": "in_use_other", "args": ["a..ba.b.c"], "ok": false}
+{"fn": "in_use_other", "args": ["trailing.a😀b😀c"], "ok": false}
+{"fn": "in_use_other", "args": ["straße  padded  "], "ok": false}
+{"fn": "in_use_other", "args": ["😀ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "in_use_other", "args": ["helloabc"], "ok": false}
+{"fn": "in_use_other", "args": ["  padded  :"], "ok": false}
+{"fn": "in_use_other", "args": ["a😀b😀ctab\tseparated"], "ok": false}
+{"fn": "in_use_other", "args": ["abca😀b😀c"], "ok": false}
+{"fn": "in_use_other", "args": ["﻿bomhello world"], "ok": false}
+{"fn": "in_use_other", "args": ["HELLOa😀b😀c"], "ok": false}
+{"fn": "in_use_other", "args": ["line1\nline2a"], "ok": false}
+{"fn": "in_use_other", "args": ["ünïcödékey_name-1"], "ok": false}
+{"fn": "in_use_other", "args": ["{name} has {count} items"], "ok": false}
+{"fn": "in_use_other", "args": ["a.b.cemoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_other", "args": ["trailing.src/a/b.ts"], "ok": false}
+{"fn": "in_use_other", "args": ["日本語のテキストsrc/a/b.ts"], "ok": false}
+{"fn": "in_use_other", "args": ["src/a/b.tsemoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_other", "args": ["emoji 👍🏽 mixab"], "ok": false}
+{"fn": "in_use_other", "args": ["﻿boma..b"], "ok": false}
+{"fn": "in_use_other", "args": ["ns:key.patha:b:c"], "ok": false}
+{"fn": "in_use_other", "args": ["﻿bom日本語のテキスト"], "ok": false}
+{"fn": "in_use_other", "args": ["line1\nline2é"], "ok": false}
+{"fn": "in_use_other", "args": ["ahello world"], "ok": false}
+{"fn": "in_use_other", "args": ["a😀b😀c﻿bom"], "ok": false}
+{"fn": "in_use_other", "args": ["hello worldsrc/a/b.ts"], "ok": false}
+{"fn": "in_use_other", "args": [":İstanbul"], "ok": false}
+{"fn": "in_use_other", "args": ["日本語のテキスト日本語のテキスト"], "ok": false}
+{"fn": "in_use_other", "args": ["line1\nline2ns:key.path"], "ok": false}
+{"fn": "in_use_other", "args": ["Hello Worlda.b.c"], "ok": false}
+{"fn": "in_use_other", "args": ["a😀b😀cabc"], "ok": false}
+{"fn": "in_use_other", "args": ["emoji 👍🏽 mixns:key.path"], "ok": false}
+{"fn": "in_use_other", "args": ["src/a/b.tsabc"], "ok": false}
+{"fn": "in_use_other", "args": ["İstanbul{name} has {count} items"], "ok": false}
+{"fn": "in_use_other", "args": ["line1\nline2abc"], "ok": false}
+{"fn": "in_use_other", "args": ["atab\tseparated"], "ok": false}
+{"fn": "in_use_other", "args": ["src/a/b.tshello world"], "ok": false}
+{"fn": "in_use_other", "args": ["ünïcödéa.b.c"], "ok": false}
+{"fn": "in_use_other", "args": ["straßea😀b😀c"], "ok": false}
+{"fn": "in_use_other", "args": ["ünïcödéstraße"], "ok": false}
+{"fn": "in_use_other", "args": ["hello worlda..b"], "ok": false}
+{"fn": "in_use_other", "args": ["hello worldtab\tseparated"], "ok": false}
+{"fn": "in_use_other", "args": ["ΣΊΣΥΦΟΣa.b.c"], "ok": false}
+{"fn": "in_use_other", "args": ["a:b:c./x/**/*.json"], "ok": false}
+{"fn": "in_use_other", "args": ["trailing.hello"], "ok": false}
+{"fn": "in_use_other", "args": ["a.b.cünïcödé"], "ok": false}
+{"fn": "in_use_other", "args": ["HELLOΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "in_use_other", "args": ["src/a/b.tsİstanbul"], "ok": false}
+{"fn": "in_use_other", "args": ["ünïcödéİstanbul"], "ok": false}
+{"fn": "in_use_other", "args": ["aa😀b😀c"], "ok": false}
+{"fn": "in_use_other", "args": ["a:b:cHELLO"], "ok": false}
+{"fn": "in_use_other", "args": ["line1\nline2Hello World"], "ok": false}
+{"fn": "in_use_other", "args": ["line1\nline2src/a/b.ts"], "ok": false}
+{"fn": "in_use_other", "args": ["trailing.line1\nline2"], "ok": false}
+{"fn": "in_use_other", "args": ["ΣΊΣΥΦΟΣhello"], "ok": false}
+{"fn": "in_use_other", "args": ["a:b:cabc"], "ok": false}
+{"fn": "in_use_other", "args": ["a..bsrc/a/b.ts"], "ok": false}
+{"fn": "in_use_other", "args": ["a😀b😀c.leading"], "ok": false}
+{"fn": "in_use_other", "args": ["tab\tseparatedtrailing."], "ok": false}
+{"fn": "in_use_other", "args": ["a😀b😀chello world"], "ok": false}
+{"fn": "in_use_other", "args": ["trailing.key_name-1"], "ok": false}
+{"fn": "in_use_other", "args": ["ΣΊΣΥΦΟΣtrailing."], "ok": false}
+{"fn": "in_use_other", "args": ["日本語のテキスト:"], "ok": false}
+{"fn": "in_use_other", "args": ["ΣΊΣΥΦΟΣ  padded  "], "ok": false}
+{"fn": "in_use_other", "args": ["helloHELLO"], "ok": false}
+{"fn": "in_use_other", "args": ["straßeab"], "ok": false}
+{"fn": "in_use_other", "args": ["ns:key.pathé"], "ok": false}
+{"fn": "in_use_other", "args": [":.leading"], "ok": false}
+{"fn": "in_use_other", "args": ["HELLOtab\tseparated"], "ok": false}
+{"fn": "in_use_other", "args": ["hello world  padded  "], "ok": false}
+{"fn": "in_use_other", "args": ["emoji 👍🏽 mixünïcödé"], "ok": false}
+{"fn": "in_use_other", "args": ["{name} has {count} items😀"], "ok": false}
+{"fn": "in_use_other", "args": ["trailing.a:b:c"], "ok": false}
+{"fn": "in_use_other", "args": ["a..ba"], "ok": false}
+{"fn": "in_use_other", "args": ["aemoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_other", "args": ["./x/**/*.json{name} has {count} items"], "ok": false}
+{"fn": "in_use_other", "args": ["abc{name} has {count} items"], "ok": false}
+{"fn": "in_use_other", "args": [":key_name-1"], "ok": false}
+{"fn": "in_use_other", "args": ["emoji 👍🏽 mixtrailing."], "ok": false}
+{"fn": "in_use_other", "args": ["emoji 👍🏽 mixline1\nline2"], "ok": false}
+{"fn": "in_use_other", "args": ["😀Hello World"], "ok": false}
+{"fn": "in_use_other", "args": ["a..b﻿bom"], "ok": false}
+{"fn": "in_use_other", "args": ["hello worldabc"], "ok": false}
+{"fn": "in_use_other", "args": ["hellokey_name-1"], "ok": false}
+{"fn": "in_use_other", "args": [".leadingline1\nline2"], "ok": false}
+{"fn": "in_use_other", "args": ["ünïcödétab\tseparated"], "ok": false}
+{"fn": "in_use_other", "args": ["tab\tseparateda"], "ok": false}
+{"fn": "in_use_other", "args": ["ahello"], "ok": false}
+{"fn": "in_use_other", "args": ["HELLOtrailing."], "ok": false}
+{"fn": "in_use_other", "args": ["HELLOa.b.c"], "ok": false}
+{"fn": "in_use_other", "args": ["hello worlda:b:c"], "ok": false}
+{"fn": "in_use_other", "args": ["ns:key.pathhello world"], "ok": false}
+{"fn": "in_use_other", "args": ["emoji 👍🏽 mix./x/**/*.json"], "ok": false}
+{"fn": "in_use_other", "args": ["straßeünïcödé"], "ok": false}
+{"fn": "in_use_other", "args": ["a./x/**/*.json"], "ok": false}
+{"fn": "in_use_other", "args": ["straßekey_name-1"], "ok": false}
+{"fn": "in_use_other", "args": ["src/a/b.ts{name} has {count} items"], "ok": false}
+{"fn": "in_use_other", "args": ["emoji 👍🏽 mix{name} has {count} items"], "ok": false}
+{"fn": "in_use_other", "args": ["abhello"], "ok": false}
+{"fn": "in_use_other", "args": ["aba😀b😀c"], "ok": false}
+{"fn": "in_use_other", "args": ["::"], "ok": false}
+{"fn": "in_use_other", "args": ["﻿bomHello World"], "ok": false}
+{"fn": "in_use_other", "args": [":ünïcödé"], "ok": false}
+{"fn": "in_use_other", "args": ["a.b.cline1\nline2"], "ok": false}
+{"fn": "in_use_other", "args": ["hello worlda"], "ok": false}
+{"fn": "in_use_other", "args": ["ans:key.path"], "ok": false}
+{"fn": "in_use_other", "args": [".leading日本語のテキスト"], "ok": false}
+{"fn": "in_use_other", "args": ["İstanbul:"], "ok": false}
+{"fn": "in_use_other", "args": ["é日本語のテキスト"], "ok": false}
+{"fn": "in_use_other", "args": ["ns:key.path﻿bom"], "ok": false}
+{"fn": "in_use_other", "args": ["a..bemoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_other", "args": ["é😀"], "ok": false}
+{"fn": "in_use_other", "args": ["{name} has {count} itemsns:key.path"], "ok": false}
+{"fn": "in_use_other", "args": ["line1\nline2hello"], "ok": false}
+{"fn": "in_use_other", "args": ["hellotab\tseparated"], "ok": false}
+{"fn": "in_use_other", "args": ["a😀b😀cé"], "ok": false}
+{"fn": "in_use_other", "args": ["line1\nline2./x/**/*.json"], "ok": false}
+{"fn": "in_use_other", "args": ["a:b:c:"], "ok": false}
+{"fn": "in_use_other", "args": [".leadinga😀b😀c"], "ok": false}
+{"fn": "in_use_other", "args": ["ΣΊΣΥΦΟΣhello world"], "ok": false}
+{"fn": "in_use_other", "args": ["ab﻿bom"], "ok": false}
+{"fn": "in_use_other", "args": [":ab"], "ok": false}
+{"fn": "in_use_other", "args": [".leadingtrailing."], "ok": false}
+{"fn": "in_use_other", "args": ["./x/**/*.jsonstraße"], "ok": false}
+{"fn": "in_use_other", "args": ["straßehello world"], "ok": false}
+{"fn": "in_use_other", "args": ["./x/**/*.jsonab"], "ok": false}
+{"fn": "in_use_other", "args": ["trailing.tab\tseparated"], "ok": false}
+{"fn": "in_use_other", "args": ["aba..b"], "ok": false}
+{"fn": "in_use_other", "args": ["Hello WorldHELLO"], "ok": false}
+{"fn": "in_use_other", "args": ["hellotrailing."], "ok": false}
+{"fn": "in_use_other", "args": ["aünïcödé"], "ok": false}
+{"fn": "in_use_other", "args": ["ΣΊΣΥΦΟΣemoji 👍🏽 mix"], "ok": false}
+{"fn": "in_use_other", "args": [":  padded  "], "ok": false}
+{"fn": "in_use_other", "args": ["{name} has {count} items﻿bom"], "ok": false}
+{"fn": "in_use_other", "args": ["ns:key.pathünïcödé"], "ok": false}
+{"fn": "in_use_other", "args": ["日本語のテキストhello world"], "ok": false}
+{"fn": "in_use_other", "args": ["  padded  ab"], "ok": false}
+{"fn": "in_use_other", "args": ["atrailing."], "ok": false}
+{"fn": "in_use_other", "args": ["Hello Worldé"], "ok": false}
+{"fn": "in_use_other", "args": ["a.b.c.leading"], "ok": false}
+{"fn": "in_use_other", "args": ["héllo wörld"], "ok": false}
+{"fn": "in_use_other", "args": ["👍🏽 thumbs"], "ok": false}
+{"fn": "in_use_other", "args": ["日本語"], "ok": false}
+{"fn": "in_use_other", "args": ["ılık ırmak"], "ok": false}
+{"fn": "in_use_other", "args": ["👨‍👩‍👧 family"], "ok": false}
+{"fn": "in_use_other", "args": ["a b"], "ok": false}
+{"fn": "in_use_other", "args": ["a😀b"], "ok": false}
+{"fn": "in_use_other", "args": ["a²b x½ y①"], "ok": false}
+{"fn": "in_use_other", "args": ["aⅠb Ⅻ"], "ok": false}
+{"fn": "in_use_other", "args": ["a𐐀b 𝐀bc"], "ok": false}
+{"fn": "in_use_other", "args": ["कि ٣٤"], "ok": false}
+{"fn": "eaddrinuse", "args": [], "ok": 98}
+{"fn": "constants", "args": [], "ok": [3, 75]}
+{"fn": "eaddrinuse", "args": [], "ok": 98}
+{"fn": "role", "args": [[]], "ok": ""}
+{"fn": "role", "args": [["pytts"]], "ok": "pytts"}
+{"fn": "role", "args": [["pytts", "ui"]], "ok": "ui"}
+{"fn": "role", "args": [["/usr/local/bin/pytts", "api", "--port", "1"]], "ok": "api"}
+{"fn": "role", "args": [["python3", "-m", "pytts", "serve"]], "ok": "serve"}
+{"fn": "role", "args": [["python3", "-m", "pytts", "--debug", "watch", "x"]], "ok": "watch"}
+{"fn": "role", "args": [["python3", "-m", "pytts", "-v"]], "ok": "pytts"}
+{"fn": "role", "args": [["python3", "-m", "pytts", "transcribe", "a.mp3"]], "ok": "pytts"}
+{"fn": "role", "args": [["python3", "pytts", "ui"]], "ok": "ui"}
+{"fn": "role", "args": [["x", "y", "pytts", "ui"]], "ok": ""}
+{"fn": "role", "args": [["-m", "pytts", "ui"]], "ok": "ui"}
+{"fn": "role", "args": [["pytts", "-m", "api"]], "ok": "api"}
+{"fn": "role", "args": [["python3", "-m", "pytts.cli", "ui"]], "ok": ""}
+{"fn": "role", "args": [["python", "/opt/pytts", "--x", "--", "ui"]], "ok": "ui"}
+{"fn": "role", "args": [["node", "server.js"]], "ok": ""}
+{"fn": "role", "args": [["bash", "-c", "pytts ui"]], "ok": ""}
+{"fn": "role", "args": [["pytts", "UI"]], "ok": "pytts"}
+{"fn": "role", "args": [["pytts", "serve", "ui"]], "ok": "serve"}
+{"fn": "role", "args": [["python3", "-m", "pytts", "-m", "pytts", "api"]], "ok": "pytts"}
+{"fn": "role", "args": [["C:\\pytts\\pytts.exe", "ui"]], "ok": ""}
+{"fn": "role", "args": [["pytts", ""]], "ok": "pytts"}
+{"fn": "free", "args": ["", 18900], "ok": true}
+{"fn": "free", "args": ["127.0.0.1", 18900], "ok": true}
+{"fn": "free", "args": ["0.0.0.0", 18900], "ok": true}
+{"fn": "free", "args": ["localhost", 18900], "ok": true}
+{"fn": "free", "args": ["::1", 18900], "error": "OSError: [Errno 97] Address family not supported by protocol"}
+{"fn": "free", "args": ["::", 18900], "error": "OSError: [Errno 97] Address family not supported by protocol"}
+{"fn": "free", "args": ["127.0.0.1", 0], "ok": true}
+{"fn": "free", "args": ["127.0.0.1", 18901], "ok": true}
+{"fn": "free", "args": ["127.0.0.1", 65535], "ok": true}
+{"fn": "free", "args": ["127.0.0.1", 65536], "error": "OverflowError: bind(): port must be 0-65535."}
+{"fn": "free", "args": ["127.0.0.1", -1], "error": "OverflowError: bind(): port must be 0-65535."}
+{"fn": "free", "args": ["example.org", 18900], "error": "ValueError: the probe uses the hosts '', '127.0.0.1', '0.0.0.0', 'localhost', '::1', '::'"}
+{"fn": "occupy", "args": [18901], "ok": true}
+{"fn": "free", "args": ["127.0.0.1", 18901], "ok": false}
+{"fn": "free", "args": ["", 18901], "ok": false}
+{"fn": "free", "args": ["0.0.0.0", 18901], "ok": false}
+{"fn": "free", "args": ["localhost", 18901], "ok": false}
+{"fn": "holder", "args": [18901], "ok": null}
+{"fn": "claim", "args": ["127.0.0.1", 18901, "the API", "--port"], "error": "PortsExit: pytts: port 18901 (the API) is taken by another program. Free it, or use another port (--port); to see who has it: lsof -nP -iTCP:18901 -sTCP:LISTEN"}
+{"fn": "release", "args": [18901], "ok": true}
+{"fn": "free", "args": ["127.0.0.1", 18901], "ok": true}
+{"fn": "release", "args": [18901], "ok": false}
+{"fn": "occupy", "args": [20000], "error": "ValueError: the probe uses ports 18900-18999"}
+{"fn": "spawn", "args": ["web", "ui", 18910], "ok": true}
+{"fn": "free", "args": ["127.0.0.1", 18910], "ok": false}
+{"fn": "holder", "args": [18910], "ok": {"child": "web", "name": "python3", "cmdline": "python3 -c import os, socket, sys, time\ns = socket.socket()\ns.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\ns.bind(('127.0.0.1', int(sys.argv[-1])))\ns.listen()\nparent = os.getppid()\nwhile os.getppid() == parent:\n    time.sleep(0.2)\n -m pytts ui 18910", "pytts": "ui"}}
+{"fn": "claim", "args": ["127.0.0.1", 18910, "the web app", "--port"], "ok": null}
+{"fn": "free", "args": ["127.0.0.1", 18910], "ok": true}
+{"fn": "holder", "args": [18910], "ok": null}
+{"fn": "spawn", "args": ["api", "api", 18911], "ok": true}
+{"fn": "holder", "args": [18911], "ok": {"child": "api", "name": "python3", "cmdline": "python3 -c import os, socket, sys, time\ns = socket.socket()\ns.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\ns.bind(('127.0.0.1', int(sys.argv[-1])))\ns.listen()\nparent = os.getppid()\nwhile os.getppid() == parent:\n    time.sleep(0.2)\n -m pytts api 18911", "pytts": "api"}}
+{"fn": "claim", "args": ["127.0.0.1", 18911, "the API", "--api-port"], "error": "PortsExit: pytts: port 18911 (the API) is taken by another pytts (pid <api>: pytts api). Stop that one first - Ctrl-C where it runs, or kill <api>; if it's the background service: pytts service uninstall - or use another port (--api-port)"}
+{"fn": "claim", "args": ["", 18911, "the API", "--port"], "error": "PortsExit: pytts: port 18911 (the API) is taken by another pytts (pid <api>: pytts api). Stop that one first - Ctrl-C where it runs, or kill <api>; if it's the background service: pytts service uninstall - or use another port (--port)"}
+{"fn": "stop_child", "args": ["api"], "ok": true}
+{"fn": "free", "args": ["127.0.0.1", 18911], "ok": true}
+{"fn": "stop_child", "args": ["api"], "error": "KeyError: 'api'"}
+{"fn": "spawn", "args": ["other", "", 18912], "ok": true}
+{"fn": "holder", "args": [18912], "ok": {"child": "other", "name": "python3", "cmdline": "python3 -c import os, socket, sys, time\ns = socket.socket()\ns.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\ns.bind(('127.0.0.1', int(sys.argv[-1])))\ns.listen()\nparent = os.getppid()\nwhile os.getppid() == parent:\n    time.sleep(0.2)\n other 18912", "pytts": ""}}
+{"fn": "claim", "args": ["127.0.0.1", 18912, "the web app", "--port"], "error": "PortsExit: pytts: port 18912 (the web app) is taken by python3 (pid <other>). Free it, or use another port (--port); to see who has it: lsof -nP -iTCP:18912 -sTCP:LISTEN"}
+{"fn": "stop_child", "args": ["other"], "ok": true}
+{"fn": "spawn", "args": ["serve", "serve", 18913], "ok": true}
+{"fn": "holder", "args": [18913], "ok": {"child": "serve", "name": "python3", "cmdline": "python3 -c import os, socket, sys, time\ns = socket.socket()\ns.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\ns.bind(('127.0.0.1', int(sys.argv[-1])))\ns.listen()\nparent = os.getppid()\nwhile os.getppid() == parent:\n    time.sleep(0.2)\n -m pytts serve 18913", "pytts": "serve"}}
+{"fn": "claim", "args": ["127.0.0.1", 18913, "the web app", "--port"], "error": "PortsExit: pytts: port 18913 (the web app) is taken by another pytts (pid <serve>: pytts serve). Stop that one first - Ctrl-C where it runs, or kill <serve>; if it's the background service: pytts service uninstall - or use another port (--port)"}
+{"fn": "stop_child", "args": ["serve"], "ok": true}
+{"fn": "spawn", "args": ["watch", "watch", 18914], "ok": true}
+{"fn": "holder", "args": [18914], "ok": {"child": "watch", "name": "python3", "cmdline": "python3 -c import os, socket, sys, time\ns = socket.socket()\ns.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\ns.bind(('127.0.0.1', int(sys.argv[-1])))\ns.listen()\nparent = os.getppid()\nwhile os.getppid() == parent:\n    time.sleep(0.2)\n -m pytts watch 18914", "pytts": "watch"}}
+{"fn": "claim", "args": ["127.0.0.1", 18914, "the web app", "--port"], "error": "PortsExit: pytts: port 18914 (the web app) is taken by another pytts (pid <watch>: pytts watch). Stop that one first - Ctrl-C where it runs, or kill <watch>; if it's the background service: pytts service uninstall - or use another port (--port)"}
+{"fn": "stop_child", "args": ["watch"], "ok": true}
+{"fn": "spawn", "args": ["cli", "transcribe", 18915], "ok": true}
+{"fn": "holder", "args": [18915], "ok": {"child": "cli", "name": "python3", "cmdline": "python3 -c import os, socket, sys, time\ns = socket.socket()\ns.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\ns.bind(('127.0.0.1', int(sys.argv[-1])))\ns.listen()\nparent = os.getppid()\nwhile os.getppid() == parent:\n    time.sleep(0.2)\n -m pytts transcribe 18915", "pytts": "pytts"}}
+{"fn": "claim", "args": ["127.0.0.1", 18915, "the web app", "--port"], "error": "PortsExit: pytts: port 18915 (the web app) is taken by another pytts (pid <cli>: pytts pytts). Stop that one first - Ctrl-C where it runs, or kill <cli>; if it's the background service: pytts service uninstall - or use another port (--port)"}
+{"fn": "stop_child", "args": ["cli"], "ok": true}
+{"fn": "spawn", "args": ["twice", "ui", 18916], "ok": true}
+{"fn": "spawn", "args": ["twice", "ui", 18917], "error": "ValueError: child twice is running"}
+{"fn": "stop_child", "args": ["twice"], "ok": true}
+{"fn": "holder", "args": [18999], "ok": null}
+{"fn": "claim", "args": ["127.0.0.1", 18999, "the API", "--port"], "ok": null}
+{"fn": "stop_missing", "args": [], "ok": true}
+{"fn": "in_use_os", "args": [98, "x"], "ok": true}
+{"fn": "in_use_os", "args": [48, "Address already in use"], "ok": true}
+{"fn": "in_use_os", "args": [13, "Permission denied"], "ok": false}
+{"fn": "in_use_os", "args": [2, "address ALREADY in use here"], "ok": true}
+{"fn": "in_use_os", "args": [0, ""], "ok": false}
+{"fn": "in_use_os", "args": [-1, "x"], "ok": false}
+{"fn": "in_use_other", "args": ["Address already in use"], "ok": false}

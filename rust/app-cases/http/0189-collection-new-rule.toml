@@ -1,0 +1,16 @@
+[request]
+method = "POST"
+path = "/api/collections"
+body = '{"name": "لانچ کی تیاری", "description": "", "text": "said contains party"}'
+
+[request.headers]
+Authorization = "Bearer tok"
+Content-Type = "application/json"
+X-Pytts = "1"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

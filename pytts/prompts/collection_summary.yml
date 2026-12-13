@@ -1,0 +1,20 @@
+title: Collection summary
+description: What the recordings of a collection are about together - themes, people, timeline, decisions, open questions.
+steps:
+  - id: notes
+    skip_single: true    # short enough for one call: the next step reads the recordings themselves
+    map: |
+      Part {part} of {parts} of the collection "{title}" ({count} recordings, {date}). For each recording in
+      this part: what it's about, who talks, decisions, amounts, dates and open questions, citing [#id @ hh:mm:ss].
+      {chunk}
+  - id: summary
+    reduce: |
+      Write a summary of the collection "{title}" ({count} recordings, {date}, {duration} in all) from the notes
+      below, in Markdown:
+      ## Overview (2-4 sentences)
+      ## Themes (each with the recordings it comes up in, as [#id])
+      ## Timeline (dated, oldest first)
+      ## People (who, and what they're involved in)
+      ## Decisions and open questions
+      Cite every point as [#id] or [#id @ hh:mm:ss]. Don't invent anything that isn't in the notes.
+      {notes}

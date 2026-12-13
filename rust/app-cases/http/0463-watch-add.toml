@@ -1,0 +1,16 @@
+[request]
+method = "POST"
+path = "/api/watch"
+body = '{"path": "/tmp/pytts-rust-fixture/media", "options": {"min_size": " 20k ", "only": ["*.wav"], "prep": {"preset": "quiet", "vad_threshold": 0.4567}, "poll_minutes": 5}, "start": false}'
+
+[request.headers]
+Authorization = "Bearer tok"
+Content-Type = "application/json"
+X-Pytts = "1"
+
+[response]
+status = 400
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

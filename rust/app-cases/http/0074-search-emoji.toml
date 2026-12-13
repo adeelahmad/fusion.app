@@ -1,0 +1,13 @@
+[request]
+method = "GET"
+path = "/api/search?q=%F0%9F%91%8D"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

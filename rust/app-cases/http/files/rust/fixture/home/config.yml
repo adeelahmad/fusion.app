@@ -1,0 +1,7 @@
+# The settings of the recording's API (rust/tools/make_fixture.py).
+graph_auto: false
+graph_dbpedia: "off"
+watch_on_start: false
+search_engine: sqlite
+retry_failed: false
+sql_console: true

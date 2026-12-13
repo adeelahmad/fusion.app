@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fusion</title>
+    <link rel="stylesheet" href="starting.css" />
+    <script src="starting.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <section id="starting">
+        <svg class="mark" width="96" height="48" viewBox="0 0 192 96" aria-hidden="true"><path transform="translate(1.25 0.1)" pathLength="1" d="M 100,50 C 77,15 55,5 32,18 C -5,39 12,89 44,83 C 67,79 83,53 100,30 C 117,7 145,8 164,24 C 193,49 174,88 146,83 C 125,80 112,64 100,50" /></svg>
+        <h1>Starting Fusion</h1>
+        <p>Your library opens here in a moment.</p>
+      </section>
+
+      <section id="missing" hidden>
+        <h1>Fusion isn't installed here</h1>
+        <p>Build and install it, then open this app again. In the folder Fusion came in:</p>
+        <pre tabindex="0">make install</pre>
+        <p class="hint">
+          Installed somewhere else? Set <code>FUSION_BIN</code> to it in your shell's profile (<code>~/.zprofile</code>).
+        </p>
+      </section>
+
+      <section id="failed" hidden>
+        <h1>Fusion didn't start</h1>
+        <p id="detail"></p>
+        <p>To see what it says, run it in Terminal, then open this app again:</p>
+        <pre tabindex="0">fusion serve</pre>
+      </section>
+    </main>
+  </body>
+</html>

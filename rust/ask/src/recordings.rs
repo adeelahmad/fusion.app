@@ -1,0 +1,773 @@
+//! The recordings, read from the catalogue beside the original (fusion-catalogue; SQLite in WAL lets a
+//! reader in while the original writes): searching the transcripts, reading one, facts about one, the
+//! people, a listing. What the model is given is text with [#id @ hh:mm:ss] places to cite.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use fusion_catalogue::Store;
+use fusion_catalogue::store::{at, int, text};
+use pycompat::{Dict, Py};
+
+pub struct Recordings {
+    store: Arc<Store>,
+}
+
+/// Whom a chat belongs to: its recording, its collection (neither: Ask's own).
+pub type ChatOwner = (Option<i64>, Option<i64>);
+
+pub fn hms(t: f64) -> String {
+    let t = if t.is_finite() && t > 0.0 {
+        t as u64
+    } else {
+        0
+    };
+    format!("{:02}:{:02}:{:02}", t / 3600, (t / 60) % 60, t % 60)
+}
+
+pub(crate) fn seconds(v: &Py) -> f64 {
+    match v {
+        Py::Float(f) => *f,
+        Py::Int(i) => i.to_string().parse().unwrap_or(0.0),
+        _ => 0.0,
+    }
+}
+
+fn opt_str(d: &Dict, k: &str) -> String {
+    match at(d, k) {
+        Py::None => String::new(),
+        v => v.to_str(),
+    }
+}
+
+/// A date as the tools show it (yyyy-mm-dd, local), or "date unknown".
+pub(crate) fn date_of(v: &Py) -> String {
+    date(v)
+}
+
+fn date(v: &Py) -> String {
+    let t = seconds(v);
+    if t <= 0.0 {
+        return "date unknown".into();
+    }
+    pycompat::datetime::local_strftime("%Y-%m-%d", t)
+}
+
+/// "[hh:mm:ss]" or "hh:mm:ss" or "mm:ss" or seconds.
+pub fn time_of(v: &serde_json::Value) -> Option<f64> {
+    match v {
+        serde_json::Value::Number(n) => n.as_f64(),
+        serde_json::Value::String(s) => {
+            let s = s.trim().trim_matches(['[', ']']);
+            if s.is_empty() {
+                return None;
+            }
+            let parts: Option<Vec<f64>> =
+                s.split(':').map(|p| p.trim().parse::<f64>().ok()).collect();
+            Some(
+                parts?
+                    .iter()
+                    .rev()
+                    .enumerate()
+                    .map(|(i, p)| p * 60f64.powi(i as i32))
+                    .sum(),
+            )
+        }
+        _ => None,
+    }
+}
+
+impl Recordings {
+    pub fn open(db: &str) -> Result<Recordings, String> {
+        let store = Store::new(db)
+            .and_then(Store::open)
+            .map_err(|e| format!("the catalogue ({db}): {}", e.message))?;
+        Ok(Recordings {
+            store: Arc::new(store),
+        })
+    }
+
+    /// The catalogue itself (the reads crate's searches take it).
+    pub fn store(&self) -> &Arc<Store> {
+        &self.store
+    }
+
+    pub(crate) fn rows(&self, sql: &str, args: &[Py]) -> Result<Vec<Dict>, String> {
+        self.store
+            .with(|db| db.dicts(sql, args))
+            .map_err(|e| e.message)
+    }
+
+    fn media_of(&self, id: i64) -> Result<Option<Dict>, String> {
+        Ok(self
+            .rows(
+                "SELECT m.id, m.path, COALESCE(NULLIF(m.title, ''), m.name) AS name, m.dir, m.dated, m.duration, \
+                 r.language FROM media m LEFT JOIN results r ON r.media_id = m.id WHERE m.id = ?",
+                &[int(id)],
+            )?
+            .into_iter()
+            .next())
+    }
+
+    pub fn name_of(&self, id: i64) -> Option<String> {
+        self.media_of(id)
+            .ok()
+            .flatten()
+            .map(|m| opt_str(&m, "name"))
+    }
+
+    fn voices_in(&self, id: i64) -> Result<HashMap<String, String>, String> {
+        Ok(self
+            .rows(
+                "SELECT sp.label, v.name AS voice FROM speakers sp LEFT JOIN voices v ON v.id = sp.voice_id WHERE sp.media_id = ?",
+                &[int(id)],
+            )?
+            .iter()
+            .filter_map(|r| {
+                let v = opt_str(r, "voice");
+                (!v.is_empty()).then(|| (opt_str(r, "label"), v))
+            })
+            .collect())
+    }
+
+    /// The lines that match (all the words, prefix-matched; "quoted phrases", OR, NOT work), grouped by
+    /// recording, best first; when no line has all the words, lines with any of them.
+    pub fn search(
+        &self,
+        query: &str,
+        speaker: &str,
+        language: &str,
+        folder: &str,
+        limit: usize,
+    ) -> Result<(String, Vec<(i64, String)>), String> {
+        let limit = limit.clamp(1, 50);
+        let opt = |s: &str| {
+            if s.trim().is_empty() {
+                Py::None
+            } else {
+                text(s.trim())
+            }
+        };
+        let run = |q: &str| {
+            self.store
+                .search(
+                    q,
+                    &opt(language),
+                    &opt(speaker),
+                    &opt(folder),
+                    &int((limit * 8) as i64),
+                )
+                .map_err(|e| e.message)
+        };
+        let mut hits = run(query)?;
+        let mut lead = String::new();
+        let words: Vec<&str> = query.split_whitespace().collect();
+        let plain = words.len() > 1
+            && !["\"", " OR ", " AND ", " NOT ", "NEAR("]
+                .iter()
+                .any(|op| query.contains(op));
+        if hits.is_empty() && plain {
+            let any = words
+                .iter()
+                .map(|w| format!("\"{}\"*", w.replace('"', "")))
+                .collect::<Vec<_>>()
+                .join(" OR ");
+            hits = run(&any)?;
+            lead = "No line has all of those words; lines with any of them:\n".into();
+        }
+        if hits.is_empty() {
+            return Ok((
+                "no matching recordings. Try other words or spellings (Roman Urdu is spelled many ways), or fewer words".into(),
+                Vec::new(),
+            ));
+        }
+        let mut order: Vec<String> = Vec::new();
+        let mut by: HashMap<String, Vec<Dict>> = HashMap::new();
+        for h in hits {
+            let p = opt_str(&h, "path");
+            if !by.contains_key(&p) {
+                order.push(p.clone());
+            }
+            by.entry(p).or_default().push(h);
+        }
+        let mut out = vec![format!(
+            "{lead}{} recording(s) match; showing {}:",
+            order.len(),
+            order.len().min(limit)
+        )];
+        let mut cited = Vec::new();
+        for p in order.iter().take(limit) {
+            let Some(id) = self.store.media_id(&text(p)).map_err(|e| e.message)? else {
+                continue;
+            };
+            let m = self.media_of(id)?.unwrap_or_default();
+            let name = opt_str(&m, "name");
+            let lines = &by[p];
+            let mut voices: Vec<String> = lines
+                .iter()
+                .map(|l| opt_str(l, "voice"))
+                .filter(|v| !v.is_empty())
+                .collect();
+            voices.dedup();
+            out.push(format!(
+                "#{id} {name} · {} · {} · {} · {} matching lines",
+                date(at(&m, "dated")),
+                hms(seconds(at(&m, "duration"))),
+                if voices.is_empty() {
+                    "speakers unnamed".into()
+                } else {
+                    voices.join(", ")
+                },
+                lines.len()
+            ));
+            for l in lines.iter().take(4) {
+                let who = match opt_str(l, "voice") {
+                    v if !v.is_empty() => v,
+                    _ => opt_str(l, "speaker"),
+                };
+                out.push(format!(
+                    "   [{}] {who}: {}",
+                    hms(seconds(at(l, "t0"))),
+                    opt_str(l, "snippet").replace(['[', ']'], "**")
+                ));
+            }
+            cited.push((id, name));
+        }
+        Ok((out.join("\n"), cited))
+    }
+
+    /// A recording's transcript from a time on, a page at a time.
+    pub fn read(
+        &self,
+        id: i64,
+        start: Option<f64>,
+        max_chars: usize,
+    ) -> Result<(String, (i64, String)), String> {
+        let Some(m) = self.media_of(id)? else {
+            return Err(format!("no recording #{id}"));
+        };
+        let name = opt_str(&m, "name");
+        let voices = self.voices_in(id)?;
+        let segs = self.store.segments(&int(id)).map_err(|e| e.message)?;
+        let start = start.unwrap_or(0.0);
+        let limit = max_chars.clamp(500, 12_000);
+        let mut out = vec![format!("#{id} {name}")];
+        let mut used = 0;
+        let mut any = false;
+        for s in segs
+            .iter()
+            .filter(|s| seconds(at(s, "t0")) + 0.001 >= start)
+        {
+            let label = opt_str(s, "speaker");
+            let who = voices.get(&label).cloned().unwrap_or(label);
+            let line = format!(
+                "[{}] {who}: {}",
+                hms(seconds(at(s, "t0"))),
+                opt_str(s, "text")
+            );
+            if used + line.len() > limit && any {
+                let next = hms(seconds(at(s, "t0")));
+                out.push(format!(
+                    "… continues at [{next}] (read_recording file_id={id} start={next})"
+                ));
+                break;
+            }
+            used += line.len() + 1;
+            any = true;
+            out.push(line);
+        }
+        if !any {
+            return Ok((
+                format!(
+                    "#{id}: no transcript{}",
+                    if start > 0.0 { " after that time" } else { "" }
+                ),
+                (id, name),
+            ));
+        }
+        Ok((out.join("\n"), (id, name)))
+    }
+
+    /// Facts about one recording: date, length, speakers, the AI notes saved for it.
+    pub fn info(&self, id: i64) -> Result<(String, (i64, String)), String> {
+        let Some(m) = self.media_of(id)? else {
+            return Err(format!("no recording #{id}"));
+        };
+        let name = opt_str(&m, "name");
+        let speakers = self.rows(
+            "SELECT sp.label, sp.seconds, v.name AS voice FROM speakers sp LEFT JOIN voices v ON v.id = sp.voice_id \
+             WHERE sp.media_id = ? ORDER BY sp.seconds DESC",
+            &[int(id)],
+        )?;
+        let spk: Vec<String> = speakers
+            .iter()
+            .map(|s| {
+                let who = match opt_str(s, "voice") {
+                    v if !v.is_empty() => v,
+                    _ => opt_str(s, "label"),
+                };
+                format!("{who} {:.1} min", seconds(at(s, "seconds")) / 60.0)
+            })
+            .collect();
+        let lines = self.rows(
+            "SELECT COUNT(*) AS n FROM segments WHERE media_id = ?",
+            &[int(id)],
+        )?;
+        let notes = self.rows(
+            "SELECT title, content FROM ai_docs WHERE media_id = ? ORDER BY created DESC LIMIT 2",
+            &[int(id)],
+        )?;
+        let mut out = vec![
+            format!(
+                "#{id} {name} · {} · {} · {}",
+                date(at(&m, "dated")),
+                hms(seconds(at(&m, "duration"))),
+                opt_str(&m, "language")
+            ),
+            format!("folder: {}", opt_str(&m, "dir")),
+            format!(
+                "speakers: {}",
+                if spk.is_empty() {
+                    "none indexed".into()
+                } else {
+                    spk.join(", ")
+                }
+            ),
+            format!(
+                "lines: {}",
+                lines.first().map(|r| opt_str(r, "n")).unwrap_or_default()
+            ),
+        ];
+        for n in notes {
+            let content: String = opt_str(&n, "content").chars().take(3000).collect();
+            out.push(format!("AI note '{}':\n{content}", opt_str(&n, "title")));
+        }
+        Ok((out.join("\n"), (id, name)))
+    }
+
+    /// The named voices who speak in these recordings, with how much they speak there.
+    pub fn speakers_in(&self, ids: &[i64]) -> Result<String, String> {
+        let rows = self.rows(
+            "SELECT v.name, COUNT(DISTINCT sp.media_id) AS files, ROUND(SUM(sp.seconds) / 60.0, 1) AS minutes FROM speakers sp \
+             JOIN voices v ON v.id = sp.voice_id WHERE COALESCE(v.auto, 0) = 0 AND sp.media_id IN (SELECT value FROM \
+             json_each(?)) GROUP BY v.id ORDER BY minutes DESC",
+            &[text(&fusion_reads::db::ids_json(ids))],
+        )?;
+        Ok(if rows.is_empty() {
+            "no named voices in these recordings".into()
+        } else {
+            rows.iter()
+                .map(|v| {
+                    format!(
+                        "{}: {} recordings, {} min",
+                        opt_str(v, "name"),
+                        opt_str(v, "files"),
+                        opt_str(v, "minutes")
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+    }
+
+    pub fn speakers(&self) -> Result<String, String> {
+        let vs = self.store.voices().map_err(|e| e.message)?;
+        let named: Vec<String> = vs
+            .iter()
+            .filter(|v| !at(v, "auto").truthy())
+            .map(|v| {
+                format!(
+                    "{}: {} recordings, {} min",
+                    opt_str(v, "name"),
+                    opt_str(v, "files"),
+                    opt_str(v, "minutes")
+                )
+            })
+            .collect();
+        Ok(if named.is_empty() {
+            "no named voices yet (speakers are 'Unknown N' until someone names them)".into()
+        } else {
+            named.join("\n")
+        })
+    }
+
+    /// Recordings by their facts: newest, oldest, longest, shortest; a language, a year, part of a folder.
+    pub fn list(
+        &self,
+        sort: &str,
+        limit: usize,
+        language: &str,
+        year: &str,
+        folder: &str,
+        scope: Option<&[i64]>,
+    ) -> Result<String, String> {
+        let mut sql = "SELECT m.id, COALESCE(NULLIF(m.title, ''), m.name) AS name, m.dated, m.duration, r.language \
+                       FROM media m LEFT JOIN results r ON r.media_id = m.id WHERE 1 = 1"
+            .to_string();
+        let mut args = Vec::new();
+        if let Some(ids) = scope {
+            sql.push_str(" AND m.id IN (SELECT value FROM json_each(?))");
+            args.push(text(&fusion_reads::db::ids_json(ids)));
+        }
+        if !language.trim().is_empty() {
+            sql.push_str(" AND r.language = ?");
+            args.push(text(language.trim()));
+        }
+        if let Ok(y) = year.trim().parse::<i32>() {
+            sql.push_str(" AND strftime('%Y', m.dated, 'unixepoch', 'localtime') = ?");
+            args.push(text(&format!("{y:04}")));
+        }
+        if !folder.trim().is_empty() {
+            sql.push_str(" AND m.dir LIKE ?");
+            args.push(text(&format!("%{}%", folder.trim())));
+        }
+        sql.push_str(match sort {
+            "oldest" => " ORDER BY m.dated ASC",
+            "longest" => " ORDER BY m.duration DESC",
+            "shortest" => " ORDER BY m.duration ASC",
+            _ => " ORDER BY m.dated DESC",
+        });
+        sql.push_str(" LIMIT ?");
+        args.push(int(limit.clamp(1, 50) as i64));
+        let rows = self.rows(&sql, &args)?;
+        if rows.is_empty() {
+            return Ok("no recordings with those facts".into());
+        }
+        Ok(rows
+            .iter()
+            .map(|r| {
+                format!(
+                    "#{} {} · {} · {} · {}",
+                    opt_str(r, "id"),
+                    opt_str(r, "name"),
+                    date(at(r, "dated")),
+                    hms(seconds(at(r, "duration"))),
+                    opt_str(r, "language")
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n"))
+    }
+
+    pub fn count(&self) -> Result<i64, String> {
+        let r = self.rows("SELECT COUNT(*) AS n FROM media", &[])?;
+        Ok(r.first()
+            .and_then(|r| fusion_catalogue::store::as_i64(at(r, "n")))
+            .unwrap_or(0))
+    }
+
+    /// The catalogue's chats (the history the web app lists): a new one, a message, a message replaced.
+    pub fn new_chat(&self, title: &str) -> Result<i64, String> {
+        self.new_chat_for(title, None, None)
+    }
+
+    /// A chat about one recording or one collection (listed with its chats), or neither (Ask's history).
+    pub fn new_chat_for(
+        &self,
+        title: &str,
+        media_id: Option<i64>,
+        collection_id: Option<i64>,
+    ) -> Result<i64, String> {
+        let now = now();
+        let t: String = title.chars().take(200).collect();
+        let opt = |x: Option<i64>| x.map_or(Py::None, int);
+        self.store
+            .with(|db| {
+                let done = db.execute(
+                    "INSERT INTO chats(media_id, title, created, updated, collection_id) VALUES (?, ?, ?, ?, ?)",
+                    &[opt(media_id), text(&t), Py::Float(now), Py::Float(now), opt(collection_id)],
+                )?;
+                db.commit()?;
+                Ok(done.lastrowid)
+            })
+            .map_err(|e| e.message)
+    }
+
+    /// Whom a chat belongs to: (its recording, its collection); None: no such chat.
+    pub fn chat_scope(&self, chat: i64) -> Result<Option<ChatOwner>, String> {
+        Ok(self
+            .rows(
+                "SELECT media_id, collection_id FROM chats WHERE id = ?",
+                &[int(chat)],
+            )?
+            .first()
+            .map(|r| {
+                (
+                    fusion_catalogue::store::as_i64(at(r, "media_id")),
+                    fusion_catalogue::store::as_i64(at(r, "collection_id")),
+                )
+            }))
+    }
+
+    /// A collection's conversation: its recordings (brought up to date when it's made by rules).
+    pub fn collection_scope(&self, cid: i64) -> Result<crate::finding::Scope, String> {
+        let id = fusion_reads::collect::resolve(&self.store, &int(cid)).map_err(|e| e.message)?;
+        fusion_reads::collect::ensure_fresh(&self.store, Some(id)).map_err(|e| e.message)?;
+        let ids = fusion_reads::collect::member_ids(&self.store, id).map_err(|e| e.message)?;
+        let name = self
+            .rows("SELECT name FROM collections WHERE id = ?", &[int(id)])?
+            .first()
+            .map(|r| opt_str(r, "name"))
+            .unwrap_or_default();
+        Ok(crate::finding::Scope::new(
+            &format!("the collection \"{name}\""),
+            ids,
+            Some(id),
+            None,
+        ))
+    }
+
+    /// A recording's conversation: that recording alone.
+    pub fn recording_scope(&self, mid: i64) -> Result<crate::finding::Scope, String> {
+        let Some(m) = self.media_of(mid)? else {
+            return Err(format!("no recording #{mid}"));
+        };
+        Ok(crate::finding::Scope::new(
+            &format!("the recording #{mid} {}", opt_str(&m, "name")),
+            vec![mid],
+            None,
+            Some(mid),
+        ))
+    }
+
+    /// The people, places and things the graph has heard in reach (None: everywhere).
+    pub fn graph_size(&self, scope: Option<&[i64]>) -> Result<i64, String> {
+        let r = match scope {
+            None => self.rows("SELECT COUNT(*) AS n FROM kg_entities WHERE hidden = 0", &[])?,
+            Some(ids) => self.rows(
+                "SELECT COUNT(DISTINCT x.entity_id) AS n FROM kg_evidence x WHERE x.entity_id IS NOT NULL AND x.media_id IN \
+                 (SELECT value FROM json_each(?))",
+                &[text(&fusion_reads::db::ids_json(ids))],
+            )?,
+        };
+        Ok(r.first()
+            .and_then(|r| fusion_catalogue::store::as_i64(at(r, "n")))
+            .unwrap_or(0))
+    }
+
+    pub fn chat_history(&self, chat: i64) -> Result<Vec<(String, String)>, String> {
+        Ok(self
+            .rows(
+                "SELECT role, content FROM chat_messages WHERE chat_id = ? ORDER BY id",
+                &[int(chat)],
+            )?
+            .iter()
+            .map(|r| (opt_str(r, "role"), opt_str(r, "content")))
+            .collect())
+    }
+
+    /// Add a message (None) or replace one; its id.
+    pub fn put_message(
+        &self,
+        chat: i64,
+        id: Option<i64>,
+        role: &str,
+        content: &str,
+        meta: &serde_json::Value,
+    ) -> Result<i64, String> {
+        let now = now();
+        let meta =
+            pycompat::json_dumps(&pycompat::from_json(meta), false).unwrap_or_else(|_| "{}".into());
+        self.store
+            .with(|db| {
+                let id = match id {
+                    Some(id) => {
+                        db.execute(
+                            "UPDATE chat_messages SET content = ?, meta = ?, at = ? WHERE id = ?",
+                            &[text(content), text(&meta), Py::Float(now), int(id)],
+                        )?;
+                        id
+                    }
+                    None => db
+                        .execute(
+                            "INSERT INTO chat_messages(chat_id, role, content, meta, at) VALUES (?, ?, ?, ?, ?)",
+                            &[int(chat), text(role), text(content), text(&meta), Py::Float(now)],
+                        )?
+                        .lastrowid,
+                };
+                db.execute("UPDATE chats SET updated = ? WHERE id = ?", &[Py::Float(now), int(chat)])?;
+                db.commit()?;
+                Ok(id)
+            })
+            .map_err(|e| e.message)
+    }
+
+    /// The recordings among these ids that exist, with their names.
+    pub fn names(&self, ids: &[i64]) -> Result<Vec<(i64, String)>, String> {
+        let mut out = Vec::new();
+        for part in ids.chunks(500) {
+            let marks = vec!["?"; part.len()].join(", ");
+            let args: Vec<Py> = part.iter().map(|i| int(*i)).collect();
+            for r in self.rows(
+                &format!(
+                    "SELECT id, COALESCE(NULLIF(title, ''), name) AS name FROM media WHERE id IN ({marks}) ORDER BY id"
+                ),
+                &args,
+            )? {
+                if let Some(id) = fusion_catalogue::store::as_i64(at(&r, "id")) {
+                    out.push((id, opt_str(&r, "name")));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// A collection of these recordings, added by hand (collect.create, as the Collections page makes
+    /// one): its id and its name, made unique ("Name (2)") when another has it.
+    pub fn make_collection(
+        &self,
+        name: &str,
+        description: &str,
+        ids: &[i64],
+    ) -> Result<(i64, String), String> {
+        let base: String = name
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(72)
+            .collect();
+        let base = if base.trim().is_empty() {
+            "Found by Ask".to_string()
+        } else {
+            base.trim().to_string()
+        };
+        let mut name = base.clone();
+        let mut n = 2;
+        while !self
+            .rows(
+                "SELECT id FROM collections WHERE name = ? COLLATE NOCASE",
+                &[text(&name)],
+            )?
+            .is_empty()
+        {
+            name = format!("{base} ({n})");
+            n += 1;
+        }
+        let description: String = description.trim().chars().take(2000).collect();
+        let cid = fusion_reads::collect::create(
+            &self.store,
+            &Py::Str(name.clone()),
+            &description,
+            &Py::None,
+            None,
+            ids,
+        )
+        .map_err(|e| e.message)?;
+        Ok((cid, name))
+    }
+
+    /// A report, saved with the AI notes (catalog.save_doc), so the Ask page's list has it.
+    pub fn save_report(
+        &self,
+        title: &str,
+        md: &str,
+        question: &str,
+        model: &str,
+        meta: &serde_json::Value,
+    ) -> Result<i64, String> {
+        let meta =
+            pycompat::json_dumps(&pycompat::from_json(meta), false).unwrap_or_else(|_| "{}".into());
+        self.store
+            .with(|db| {
+                let done = db.execute(
+                    "INSERT INTO ai_docs(media_id, kind, title, workflow, prompt, model, content, meta, created, collection_id, voice) \
+                     VALUES (NULL, 'report', ?, '', ?, ?, ?, ?, ?, NULL, NULL)",
+                    &[text(title), text(question), text(model), text(md), text(&meta), Py::Float(now())],
+                )?;
+                db.commit()?;
+                Ok(done.lastrowid)
+            })
+            .map_err(|e| e.message)
+    }
+}
+
+pub fn now() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> (std::path::PathBuf, Recordings) {
+        let dir = std::env::temp_dir().join(format!(
+            "fusion-ask-rec-{}-{}",
+            std::process::id(),
+            fastrand::u32(..)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixture/home/pytts.db");
+        std::fs::copy(src, dir.join("pytts.db")).unwrap();
+        let r = Recordings::open(&dir.join("pytts.db").to_string_lossy()).unwrap();
+        (dir, r)
+    }
+
+    #[test]
+    fn searches_reads_and_keeps_chats() {
+        let (dir, r) = fixture();
+        assert!(r.count().unwrap() > 0);
+        let (found, cited) = r.search("party", "", "", "", 5).unwrap();
+        assert!(
+            found.contains("matching lines") && !cited.is_empty(),
+            "{found}"
+        );
+        let (none, cited0) = r.search("zzzxqq", "", "", "", 5).unwrap();
+        assert!(none.starts_with("no matching") && cited0.is_empty());
+        let (any, _) = r.search("party zzzxqq", "", "", "", 5).unwrap();
+        assert!(any.starts_with("No line has all"), "{any}");
+        let id = cited[0].0;
+        let (page, _) = r.read(id, None, 600).unwrap();
+        assert!(page.contains("continues at"), "{page}");
+        assert!(r.info(id).unwrap().0.contains("speakers:"));
+        assert!(r.read(999_999, None, 600).is_err());
+        assert!(!r.list("newest", 3, "", "", "", None).unwrap().is_empty());
+        let one = r.list("newest", 10, "", "", "", Some(&[2])).unwrap();
+        assert!(one.starts_with("#2 ") && !one.contains("\n#1 "), "{one}");
+        assert!(r.speakers_in(&[2]).unwrap().contains("Ali"));
+        assert!(r.graph_size(None).unwrap() > r.graph_size(Some(&[2])).unwrap());
+        let chat = r.new_chat_for("About a budget", Some(2), None).unwrap();
+        assert_eq!(r.chat_scope(chat).unwrap(), Some((Some(2), None)));
+        assert_eq!(r.recording_scope(2).unwrap().ids, vec![2]);
+        assert!(r.collection_scope(999).is_err());
+        let chat = r.new_chat("When is the launch?").unwrap();
+        let m = r
+            .put_message(
+                chat,
+                None,
+                "user",
+                "When is the launch?",
+                &serde_json::json!({"deep": false}),
+            )
+            .unwrap();
+        let a = r
+            .put_message(chat, None, "assistant", "draft", &serde_json::json!({}))
+            .unwrap();
+        r.put_message(
+            chat,
+            Some(a),
+            "assistant",
+            "On the 15th [#1 @ 00:00:13].",
+            &serde_json::json!({"status": "complete"}),
+        )
+        .unwrap();
+        assert!(m > 0);
+        let h = r.chat_history(chat).unwrap();
+        assert_eq!(h.len(), 2);
+        assert_eq!(h[1].1, "On the 15th [#1 @ 00:00:13].");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn times_as_people_write_them() {
+        use serde_json::json;
+        assert_eq!(time_of(&json!("00:03:21")), Some(201.0));
+        assert_eq!(time_of(&json!("[1:05]")), Some(65.0));
+        assert_eq!(time_of(&json!(12.5)), Some(12.5));
+        assert_eq!(time_of(&json!("soon")), None);
+        assert_eq!(hms(3725.9), "01:02:05");
+    }
+}

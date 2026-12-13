@@ -1,0 +1,16 @@
+[request]
+method = "POST"
+path = "/api/hooks"
+body = '{"flow": "photos", "title": "From the scanner", "action": "start"}'
+
+[request.headers]
+Authorization = "Bearer $FUSION_TOKEN"
+Content-Type = "application/json"
+X-Fusion = "1"
+
+[response]
+status = 403
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

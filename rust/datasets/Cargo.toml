@@ -1,0 +1,30 @@
+[package]
+name = "fusion-datasets"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's datasets (plan P8, ADR-028): the fusion_datasets catalogue extension (the ontology, datasets, versions, content-addressed rows, provenance, review decisions), PII masking with keyed pseudonyms, splits, freezing, exporters, and /api/datasets and /api/ontology"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+# the engine: the process's runner (review gates approved, frozen versions announced to blocked steps), canonical JSON
+fusion-flow = { path = "../flow" }
+# references (`m<id>`, `x<id>`) and JSON <-> Py, as the other Fusion routes use them
+fusion-resources = { path = "../resources" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+getrandom = "0.3"
+regex = "1"
+fastrand = "2"
+log = "0.4"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

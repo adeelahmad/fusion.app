@@ -1,0 +1,119 @@
+1
+00:00:00,000 --> 00:00:02,000
+hello Ali, Lahore pohanch gayi hoon, flight theek thi
+
+2
+00:00:03,150 --> 00:00:06,150
+shukar hai, ghar ka kya haal hai, renovation shuru hui
+
+3
+00:00:06,590 --> 00:00:10,590
+haan kitchen ka kaam chal raha hai, Khan sahab ne kaha do hafte lagenge
+
+4
+00:00:11,310 --> 00:00:13,310
+acha, budget ka khayal rakhna, twelve lakh se zyada nahi
+
+5
+00:00:13,810 --> 00:00:16,810
+bilkul, aur party ki tayyari bhi ho rahi hai
+
+6
+00:00:17,850 --> 00:00:19,850
+hello Ali, Lahore pohanch gayi hoon, flight theek thi (2)
+
+7
+00:00:20,850 --> 00:00:23,850
+shukar hai, ghar ka kya haal hai, renovation shuru hui (2)
+
+8
+00:00:24,150 --> 00:00:28,150
+haan kitchen ka kaam chal raha hai, Khan sahab ne kaha do hafte lagenge (2)
+
+9
+00:00:29,100 --> 00:00:31,100
+acha, budget ka khayal rakhna, twelve lakh se zyada nahi (2)
+
+10
+00:00:32,180 --> 00:00:35,180
+bilkul, aur party ki tayyari bhi ho rahi hai (2)
+
+11
+00:00:35,670 --> 00:00:37,670
+hello Ali, Lahore pohanch gayi hoon, flight theek thi (3)
+
+12
+00:00:38,090 --> 00:00:41,090
+shukar hai, ghar ka kya haal hai, renovation shuru hui (3)
+
+13
+00:00:41,550 --> 00:00:45,550
+haan kitchen ka kaam chal raha hai, Khan sahab ne kaha do hafte lagenge (3)
+
+14
+00:00:46,370 --> 00:00:48,370
+acha, budget ka khayal rakhna, twelve lakh se zyada nahi (3)
+
+15
+00:00:49,090 --> 00:00:52,090
+bilkul, aur party ki tayyari bhi ho rahi hai (3)
+
+16
+00:00:53,260 --> 00:00:55,260
+hello Ali, Lahore pohanch gayi hoon, flight theek thi (4)
+
+17
+00:00:55,970 --> 00:00:58,970
+shukar hai, ghar ka kya haal hai, renovation shuru hui (4)
+
+18
+00:00:59,590 --> 00:01:03,590
+haan kitchen ka kaam chal raha hai, Khan sahab ne kaha do hafte lagenge (4)
+
+19
+00:01:04,090 --> 00:01:06,090
+acha, budget ka khayal rakhna, twelve lakh se zyada nahi (4)
+
+20
+00:01:07,210 --> 00:01:10,210
+bilkul, aur party ki tayyari bhi ho rahi hai (4)
+
+21
+00:01:11,010 --> 00:01:13,010
+hello Ali, Lahore pohanch gayi hoon, flight theek thi (5)
+
+22
+00:01:13,450 --> 00:01:16,450
+shukar hai, ghar ka kya haal hai, renovation shuru hui (5)
+
+23
+00:01:17,090 --> 00:01:21,090
+haan kitchen ka kaam chal raha hai, Khan sahab ne kaha do hafte lagenge (5)
+
+24
+00:01:21,470 --> 00:01:23,470
+acha, budget ka khayal rakhna, twelve lakh se zyada nahi (5)
+
+25
+00:01:24,450 --> 00:01:27,450
+bilkul, aur party ki tayyari bhi ho rahi hai (5)
+
+26
+00:01:27,870 --> 00:01:29,870
+hello Ali, Lahore pohanch gayi hoon, flight theek thi (6)
+
+27
+00:01:30,700 --> 00:01:33,700
+shukar hai, ghar ka kya haal hai, renovation shuru hui (6)
+
+28
+00:01:34,360 --> 00:01:38,360
+haan kitchen ka kaam chal raha hai, Khan sahab ne kaha do hafte lagenge (6)
+
+29
+00:01:38,770 --> 00:01:40,770
+acha, budget ka khayal rakhna, twelve lakh se zyada nahi (6)
+
+30
+00:01:41,740 --> 00:01:44,740
+bilkul, aur party ki tayyari bhi ho rahi hai (6)

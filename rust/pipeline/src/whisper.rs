@@ -1,0 +1,326 @@
+//! pipeline.py's whisper.cpp step (`Batch.whisper`): transcribe some samples of the prepared audio and
+//! give back its segments (seconds of the audio it was given). Two engines:
+//! - built in (the default): whisper.cpp linked in through whisper-rs, run as whisper-cli runs it
+//!   (`-bs`, `-l`, `-t`, `-mc 0` unless with_context, greedy best_of 5 for the fallback temperatures);
+//! - the program (`whisper_engine: program`): whisper-cli as the original runs it, its -oj JSON read back,
+//!   for runs that must match earlier ones exactly.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use fusion_reads::text::Seg;
+use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+
+/// What a whisper run is told (the run's settings).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Opts {
+    pub model: PathBuf,
+    pub language: String,
+    pub threads: i32,
+    pub beam_size: i32,
+    pub with_context: bool,
+    /// `whisper_args`, split as shlex splits them.
+    pub extra: Vec<String>,
+}
+
+/// The flags of whisper_args the built-in engine understands, and what they set.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Extra {
+    pub flash_attn: bool,
+    pub suppress_nst: bool,
+    pub no_fallback: bool,
+    pub temperature: Option<f32>,
+    pub temperature_inc: Option<f32>,
+    pub entropy_thold: Option<f32>,
+    pub logprob_thold: Option<f32>,
+    pub no_speech_thold: Option<f32>,
+    pub best_of: Option<i32>,
+    pub max_len: Option<i32>,
+    pub split_on_word: bool,
+    pub max_context: Option<i32>,
+    pub audio_ctx: Option<i32>,
+    pub prompt: Option<String>,
+    pub no_gpu: bool,
+}
+
+/// whisper_args for the built-in engine: whisper-cli's spellings of the flags it takes; anything else is an
+/// error that says to run the program instead.
+pub fn parse_extra(args: &[String]) -> Result<Extra, String> {
+    // (flash attention is whisper-cli's default since whisper.cpp 1.8: -nfa turns it off)
+    let mut x = Extra {
+        flash_attn: true,
+        ..Extra::default()
+    };
+    let mut it = args.iter().peekable();
+    while let Some(flag) = it.next() {
+        let mut value = |name: &str| -> Result<String, String> {
+            it.next()
+                .cloned()
+                .ok_or_else(|| format!("whisper_args: {name} needs a value"))
+        };
+        let num = |name: &str, v: String| -> Result<f32, String> {
+            v.parse::<f32>()
+                .map_err(|_| format!("whisper_args: {name} {v:?} isn't a number"))
+        };
+        let int = |name: &str, v: String| -> Result<i32, String> {
+            v.parse::<i32>()
+                .map_err(|_| format!("whisper_args: {name} {v:?} isn't a whole number"))
+        };
+        match flag.as_str() {
+            "-fa" | "--flash-attn" => x.flash_attn = true,
+            "-nfa" | "--no-flash-attn" => x.flash_attn = false,
+            "-sns" | "--suppress-nst" => x.suppress_nst = true,
+            "-nf" | "--no-fallback" => x.no_fallback = true,
+            "-sow" | "--split-on-word" => x.split_on_word = true,
+            "-ng" | "--no-gpu" => x.no_gpu = true,
+            "-tp" | "--temperature" => x.temperature = Some(num(flag, value(flag)?)?),
+            "-tpi" | "--temperature-inc" => x.temperature_inc = Some(num(flag, value(flag)?)?),
+            "-et" | "--entropy-thold" => x.entropy_thold = Some(num(flag, value(flag)?)?),
+            "-lpt" | "--logprob-thold" => x.logprob_thold = Some(num(flag, value(flag)?)?),
+            "-nth" | "--no-speech-thold" => x.no_speech_thold = Some(num(flag, value(flag)?)?),
+            "-bo" | "--best-of" => x.best_of = Some(int(flag, value(flag)?)?),
+            "-ml" | "--max-len" => x.max_len = Some(int(flag, value(flag)?)?),
+            "-mc" | "--max-context" => x.max_context = Some(int(flag, value(flag)?)?),
+            "-ac" | "--audio-ctx" => x.audio_ctx = Some(int(flag, value(flag)?)?),
+            "--prompt" => x.prompt = Some(value(flag)?),
+            other => {
+                return Err(format!(
+                    "whisper_args: the built-in whisper.cpp doesn't take {other}; \
+                     set whisper_engine: program to run whisper-cli with it"
+                ));
+            }
+        }
+    }
+    Ok(x)
+}
+
+/// The models loaded, by file, flash attention and GPU (a model is loaded once and shared by the GPU slots,
+/// each with its own state), each with its place in Fusion's memory limit (ADR-053).
+type Key = (PathBuf, bool, bool);
+type Loaded = Mutex<HashMap<Key, (Arc<WhisperContext>, fusion_memory::Resident)>>;
+
+fn contexts() -> &'static Loaded {
+    static CTX: OnceLock<Loaded> = OnceLock::new();
+    CTX.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// How long a model waits for room under the memory limit (other work finishing) before it gives up.
+const LOAD_WAIT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// A model let go when Fusion's memory limit needs the room: not while a transcription uses it.
+fn unload(key: &Key) -> bool {
+    let Ok(mut map) = contexts().try_lock() else {
+        return false;
+    };
+    match map.get(key) {
+        Some((c, _)) if Arc::strong_count(c) == 1 => {
+            map.remove(key);
+            true
+        }
+        _ => false,
+    }
+}
+
+fn context(model: &Path, x: &Extra) -> Result<Arc<WhisperContext>, String> {
+    let key = (model.to_path_buf(), x.flash_attn, x.no_gpu);
+    let lost = || "whisper.cpp stopped after an earlier error".to_string();
+    if let Some((c, r)) = contexts().lock().map_err(|_| lost())?.get(&key) {
+        r.touch();
+        return Ok(c.clone());
+    }
+    if !model.is_file() {
+        return Err(format!("whisper model not found: {}", model.display()));
+    }
+    // room for it under the memory limit first (its file, a fifth more, and whisper.cpp's buffers)
+    let name = model.file_name().map_or_else(
+        || model.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let lease = fusion_memory::admit(
+        &format!("the speech model {name}"),
+        fusion_memory::model_size(model, 200 * fusion_memory::MIB),
+        LOAD_WAIT,
+    )
+    .map_err(|e| e.to_string())?;
+    let mut map = contexts().lock().map_err(|_| lost())?;
+    if let Some((c, _)) = map.get(&key) {
+        return Ok(c.clone());
+    }
+    // whisper.cpp's own logging (model loading, buffers) off the terminal, as whisper-cli's stderr was
+    whisper_rs::install_logging_hooks();
+    let p = WhisperContextParameters {
+        use_gpu: !x.no_gpu,
+        flash_attn: x.flash_attn,
+        ..Default::default()
+    };
+    let path = model.to_string_lossy().into_owned();
+    let ctx = WhisperContext::new_with_params(&path, p)
+        .map_err(|e| format!("whisper.cpp couldn't load {}: {e}", model.display()))?;
+    let ctx = Arc::new(ctx);
+    let k = key.clone();
+    let resident = lease.keep(move || unload(&k));
+    map.insert(key, (ctx.clone(), resident));
+    Ok(ctx)
+}
+
+/// The built-in engine over 16 kHz mono samples; `progress` gets whisper.cpp's percentages, `stop` is asked
+/// between steps (true: give up). Segments as whisper-cli's -oj gives them: seconds from its offsets.
+pub fn transcribe(
+    o: &Opts,
+    samples: &[f32],
+    mut progress: impl FnMut(i32) + 'static,
+    stop: impl FnMut() -> bool + 'static,
+) -> Result<Vec<Seg>, String> {
+    let x = parse_extra(&o.extra)?;
+    let ctx = context(&o.model, &x)?;
+    let mut state = ctx
+        .create_state()
+        .map_err(|e| format!("whisper.cpp: {e}"))?;
+    // whisper-cli: beam search above a beam of one, else greedy (best of 5 either way: the fallbacks')
+    let best_of = x.best_of.unwrap_or(5);
+    let mut p = if o.beam_size > 1 {
+        FullParams::new(SamplingStrategy::BeamSearch {
+            beam_size: o.beam_size,
+            patience: -1.0,
+        })
+    } else {
+        FullParams::new(SamplingStrategy::Greedy { best_of })
+    };
+    p.set_greedy_best_of(best_of);
+    p.set_n_threads(o.threads.max(1));
+    p.set_language(Some(o.language.as_str()));
+    p.set_translate(false);
+    p.set_print_special(false);
+    p.set_print_progress(false);
+    p.set_print_realtime(false);
+    p.set_print_timestamps(false);
+    if let Some(mc) = x.max_context {
+        p.set_n_max_text_ctx(mc);
+    } else if !o.with_context {
+        p.set_n_max_text_ctx(0);
+    }
+    if let Some(t) = x.temperature {
+        p.set_temperature(t);
+    }
+    if x.no_fallback {
+        p.set_temperature_inc(0.0);
+    } else if let Some(t) = x.temperature_inc {
+        p.set_temperature_inc(t);
+    }
+    if let Some(v) = x.entropy_thold {
+        p.set_entropy_thold(v);
+    }
+    if let Some(v) = x.logprob_thold {
+        p.set_logprob_thold(v);
+    }
+    if let Some(v) = x.no_speech_thold {
+        p.set_no_speech_thold(v);
+    }
+    if let Some(v) = x.max_len {
+        p.set_max_len(v);
+        p.set_token_timestamps(v > 0);
+    }
+    if x.split_on_word {
+        p.set_split_on_word(true);
+    }
+    if let Some(v) = x.audio_ctx {
+        p.set_audio_ctx(v);
+    }
+    if x.suppress_nst {
+        p.set_suppress_nst(true);
+    }
+    let prompt = x.prompt.clone().unwrap_or_default();
+    if !prompt.is_empty() {
+        p.set_initial_prompt(&prompt);
+    }
+    p.set_progress_callback_safe(move |pct: i32| progress(pct));
+    p.set_abort_callback_safe(stop);
+    state
+        .full(p, samples)
+        .map_err(|e| format!("whisper.cpp: {e}"))?;
+    let mut out = Vec::new();
+    for seg in state.as_iter() {
+        let text = seg
+            .to_str_lossy()
+            .map_err(|e| format!("whisper.cpp: {e}"))?;
+        let text = text.trim().to_string();
+        if !text.is_empty() {
+            // centiseconds, as whisper-cli's JSON writes them (x 10 ms) and the original reads them (/ 1000)
+            let t0 = (seg.start_timestamp() * 10) as f64 / 1000.0;
+            let t1 = (seg.end_timestamp() * 10) as f64 / 1000.0;
+            out.push((Some(t0), Some(t1), text));
+        }
+    }
+    Ok(out)
+}
+
+/// The program engine's command line, as the original builds it: whisper-cli -m model -l lang -t threads
+/// -bs beam -np -pp -otxt -oj -of <base> [-mc 0] <whisper_args> -f <wav>.
+pub fn program_cmd(bin: &str, o: &Opts, base: &Path, wav: &Path) -> Vec<String> {
+    let mut cmd: Vec<String> = vec![
+        bin.into(),
+        "-m".into(),
+        o.model.to_string_lossy().into_owned(),
+        "-l".into(),
+        o.language.clone(),
+        "-t".into(),
+        o.threads.to_string(),
+        "-bs".into(),
+        o.beam_size.to_string(),
+        "-np".into(),
+        "-pp".into(),
+        "-otxt".into(),
+        "-oj".into(),
+        "-of".into(),
+        base.to_string_lossy().into_owned(),
+    ];
+    if !o.with_context {
+        cmd.extend(["-mc".to_string(), "0".to_string()]);
+    }
+    cmd.extend(o.extra.iter().cloned());
+    cmd.extend(["-f".to_string(), wav.to_string_lossy().into_owned()]);
+    cmd
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn reads_whisper_cli_flags() {
+        let x = parse_extra(&s(&["-sns", "-fa", "-tp", "0.1", "--prompt", "salaam"]))
+            .unwrap_or_default();
+        assert!(x.suppress_nst && x.flash_attn);
+        assert_eq!(x.temperature, Some(0.1));
+        assert_eq!(x.prompt.as_deref(), Some("salaam"));
+        assert!(parse_extra(&s(&["-ovtt"])).is_err_and(|e| e.contains("whisper_engine: program")));
+        assert!(parse_extra(&s(&["-tp"])).is_err());
+    }
+
+    #[test]
+    fn builds_the_programs_command_as_the_original() {
+        let o = Opts {
+            model: "m.bin".into(),
+            language: "ur".into(),
+            threads: 4,
+            beam_size: 2,
+            with_context: false,
+            extra: s(&["-sns"]),
+        };
+        let cmd = program_cmd(
+            "whisper-cli",
+            &o,
+            Path::new("/t/all.out"),
+            Path::new("/t/all.speech.wav"),
+        );
+        assert_eq!(
+            cmd.join(" "),
+            "whisper-cli -m m.bin -l ur -t 4 -bs 2 -np -pp -otxt -oj -of /t/all.out -mc 0 -sns -f /t/all.speech.wav"
+        );
+    }
+}

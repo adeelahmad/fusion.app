@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = ["desktop-core", "src-tauri", "e2e"]
+# `cargo test` from here skips the desktop shell (it needs WebKitGTK on Linux).
+# Build the app with `cargo tauri dev` or `cargo build -p fusion-desktop`.
+default-members = ["desktop-core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.89"
+
+[workspace.dependencies]
+desktop-core = { path = "desktop-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace.lints.rust]
+# Optional parts are cargo features; the ones you left out at generation are simply absent.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(cef)', 'cfg(feature, values("embed", "postgres", "bm25", "watch", "ai", "llama", "mcp", "tts", "stt", "mail", "oauth", "telemetry", "plugins", "jobs-queue", "rclone", "tailscale", "http-api", "webview", "web-wrapper", "single-instance", "pdf", "wizard", "updater", "ipc-worker", "background-agent", "daemon", "python-example", "claude-mcp", "tray-menu", "app-shell", "supply-chain", "release-channels", "ts", "evals", "kv", "cache", "i18n", "chromium"))'] }
+
+[profile.release]
+lto = "thin"

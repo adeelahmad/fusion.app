@@ -1,0 +1,14 @@
+[request]
+method = "GET"
+path = "/api/watch"
+
+[request.headers]
+Authorization = "Bearer tok"
+X-Pytts = "1"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

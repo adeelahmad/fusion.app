@@ -1,0 +1,513 @@
+{"name": "0001-info", "method": "GET", "path": "/api/info", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0002-dashboard", "method": "GET", "path": "/api/dashboard", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0003-activity", "method": "GET", "path": "/api/activity", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0004-ai-models", "method": "GET", "path": "/api/ai/models", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0005-ai-status", "method": "GET", "path": "/api/ai/status", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0006-ai-workflows", "method": "GET", "path": "/api/ai/workflows", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0007-catalogue-check", "method": "GET", "path": "/api/catalogue/check", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0008-chats", "method": "GET", "path": "/api/chats", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0009-collections", "method": "GET", "path": "/api/collections", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0010-docs", "method": "GET", "path": "/api/docs", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0011-failed", "method": "GET", "path": "/api/failed", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0012-fields", "method": "GET", "path": "/api/fields", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0013-graph", "method": "GET", "path": "/api/graph", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0014-graph-bans", "method": "GET", "path": "/api/graph/bans", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0015-graph-centrality", "method": "GET", "path": "/api/graph/centrality", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0016-graph-claims", "method": "GET", "path": "/api/graph/claims", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0017-graph-context", "method": "GET", "path": "/api/graph/context", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0018-graph-dbpedia", "method": "GET", "path": "/api/graph/dbpedia", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0019-graph-duplicates", "method": "GET", "path": "/api/graph/duplicates", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0020-graph-export", "method": "GET", "path": "/api/graph/export", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0021-graph-frequent", "method": "GET", "path": "/api/graph/frequent", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0022-graph-groups", "method": "GET", "path": "/api/graph/groups", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0023-graph-groups-membership", "method": "GET", "path": "/api/graph/groups/membership", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0024-graph-groups-stats", "method": "GET", "path": "/api/graph/groups/stats", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0025-graph-link-evidence", "method": "GET", "path": "/api/graph/link-evidence", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0026-graph-link-types", "method": "GET", "path": "/api/graph/link-types", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0027-graph-merges", "method": "GET", "path": "/api/graph/merges", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0028-graph-pairs", "method": "GET", "path": "/api/graph/pairs", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0029-graph-path", "method": "GET", "path": "/api/graph/path", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0030-graph-reading", "method": "GET", "path": "/api/graph/reading", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0031-graph-recs", "method": "GET", "path": "/api/graph/recs", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0032-graph-snapshots", "method": "GET", "path": "/api/graph/snapshots", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0033-graph-status", "method": "GET", "path": "/api/graph/status", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0034-jobs", "method": "GET", "path": "/api/jobs", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0035-logs", "method": "GET", "path": "/api/logs", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0036-merges", "method": "GET", "path": "/api/merges", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0037-nodes", "method": "GET", "path": "/api/nodes", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0038-page-blobs", "method": "GET", "path": "/api/page-blobs", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0039-pause", "method": "GET", "path": "/api/pause", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0040-repair-tools", "method": "GET", "path": "/api/repair/tools", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0041-rules-fields", "method": "GET", "path": "/api/rules/fields", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0042-sample", "method": "GET", "path": "/api/sample", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0043-settings", "method": "GET", "path": "/api/settings", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0044-sonic", "method": "GET", "path": "/api/sonic", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0045-speakers", "method": "GET", "path": "/api/speakers", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0046-sql-tables", "method": "GET", "path": "/api/sql/tables", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0047-stopwords", "method": "GET", "path": "/api/stopwords", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0048-storage", "method": "GET", "path": "/api/storage", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0049-storage-copies", "method": "GET", "path": "/api/storage/copies", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0050-storage-providers", "method": "GET", "path": "/api/storage/providers", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0051-storage-snapshots", "method": "GET", "path": "/api/storage/snapshots", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0052-system", "method": "GET", "path": "/api/system", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0053-system-performance", "method": "GET", "path": "/api/system/performance", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0054-voice-rules", "method": "GET", "path": "/api/voice-rules", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0055-voices", "method": "GET", "path": "/api/voices", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0056-watch", "method": "GET", "path": "/api/watch", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0057-watch-filters", "method": "GET", "path": "/api/watch/filters", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0058-words", "method": "GET", "path": "/api/words", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0059-words-trend", "method": "GET", "path": "/api/words/trend", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0060-workers", "method": "GET", "path": "/api/workers", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0061-analytics-7", "method": "GET", "path": "/api/analytics?days=7", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0062-analytics-30", "method": "GET", "path": "/api/analytics?days=30", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0063-analytics-365", "method": "GET", "path": "/api/analytics?days=365", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0064-failed-limit", "method": "GET", "path": "/api/failed?limit=1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0065-failed-1", "method": "GET", "path": "/api/failed/1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0066-search-party", "method": "GET", "path": "/api/search?q=party", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0067-search-lahore", "method": "GET", "path": "/api/search?q=Lahore", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0068-search-phrase", "method": "GET", "path": "/api/search?q=%22twelve%20lakh%22", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0069-search-prefix", "method": "GET", "path": "/api/search?q=renov", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0070-search-two-words", "method": "GET", "path": "/api/search?q=budget%20kitchen", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0071-search-or", "method": "GET", "path": "/api/search?q=party%20OR%20budget", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0072-search-not", "method": "GET", "path": "/api/search?q=Lahore%20-party", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0073-search-urdu", "method": "GET", "path": "/api/search?q=%D9%85%DB%8C%DA%BA", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0074-search-emoji", "method": "GET", "path": "/api/search?q=%F0%9F%91%8D", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0075-search-nothing", "method": "GET", "path": "/api/search?q=zzzqqq", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0076-search-empty", "method": "GET", "path": "/api/search?q=", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0077-search-sort-date", "method": "GET", "path": "/api/search?q=&sort=date", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0078-search-sort-duration", "method": "GET", "path": "/api/search?q=&sort=duration", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0079-search-page-2", "method": "GET", "path": "/api/search?q=&per_page=2&page=2", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0080-search-speaker", "method": "GET", "path": "/api/search?q=&f.speaker=Ali", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0081-search-lang", "method": "GET", "path": "/api/search?q=&f.language=roman-urdu", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0082-search-kind", "method": "GET", "path": "/api/search?q=&f.kind=ok", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0083-search-year", "method": "GET", "path": "/api/search?q=&f.year=2024", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0084-suggest-sha", "method": "GET", "path": "/api/search/suggest?q=sha", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0085-suggest-lah", "method": "GET", "path": "/api/search/suggest?q=lah", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0086-suggest-میں", "method": "GET", "path": "/api/search/suggest?q=%D9%85%DB%8C%DA%BA", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0087-find-Ali", "method": "GET", "path": "/api/find?q=Ali", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0088-refs-Ali", "method": "GET", "path": "/api/refs?q=Ali&kinds=media,voice,collection&limit=6", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0089-find-budget", "method": "GET", "path": "/api/find?q=budget", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0090-refs-budget", "method": "GET", "path": "/api/refs?q=budget&kinds=media,voice,collection&limit=6", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0091-find-Sara", "method": "GET", "path": "/api/find?q=Sara", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0092-refs-Sara", "method": "GET", "path": "/api/refs?q=Sara&kinds=media,voice,collection&limit=6", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0093-refs-ids", "method": "GET", "path": "/api/refs?ids=m1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0094-graph-search", "method": "GET", "path": "/api/graph/search?q=Ali", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0095-graph-search-limit", "method": "GET", "path": "/api/graph/search?q=Sara&limit=5", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0096-graph-in-recording", "method": "GET", "path": "/api/graph/in-recording?media_id=1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0097-graph-node-e4", "method": "GET", "path": "/api/graph/node/e4", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0098-graph-node-e7", "method": "GET", "path": "/api/graph/node/e7", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0099-graph-node-v1", "method": "GET", "path": "/api/graph/node/v1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0100-graph-node-v2", "method": "GET", "path": "/api/graph/node/v2", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0101-graph-node-x9", "method": "GET", "path": "/api/graph/node/x9", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0102-graph-node-1", "method": "GET", "path": "/api/graph/node/1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0103-graph-group-1", "method": "GET", "path": "/api/graph/groups/1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0104-graph-group-2", "method": "GET", "path": "/api/graph/groups/2", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0105-graph-group-3", "method": "GET", "path": "/api/graph/groups/3", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0106-graph-group-4", "method": "GET", "path": "/api/graph/groups/4", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0107-graph-group-99", "method": "GET", "path": "/api/graph/groups/99", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0108-graph-path-e4-e7", "method": "GET", "path": "/api/graph/path?from=e4&to=e7", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0109-graph-path-v1-e11", "method": "GET", "path": "/api/graph/path?from=v1&to=e11", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0110-graph-evidence-talk", "method": "GET", "path": "/api/graph/link-evidence?source=v1&target=v2&kind=talk", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0111-graph-evidence-relation", "method": "GET", "path": "/api/graph/link-evidence?relation_id=1&kind=relation", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0112-graph-recs-ids", "method": "GET", "path": "/api/graph/recs?ids=4,5", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0113-graph-reading-5", "method": "GET", "path": "/api/graph/reading?limit=5", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0114-graph-pairs-open", "method": "GET", "path": "/api/graph/pairs?state=open&limit=5", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0115-graph-export-graphml", "method": "GET", "path": "/api/graph/export?format=graphml", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0116-graph-centrality-all", "method": "GET", "path": "/api/graph/centrality?scope=all", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0117-file-1", "method": "GET", "path": "/api/files/1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0118-file-1-activity", "method": "GET", "path": "/api/files/1/activity", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0119-file-1-chapters", "method": "GET", "path": "/api/files/1/chapters", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0120-file-1-description", "method": "GET", "path": "/api/files/1/description", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0121-file-1-garbled", "method": "GET", "path": "/api/files/1/garbled", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0122-file-1-highlights", "method": "GET", "path": "/api/files/1/highlights", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0123-file-1-history", "method": "GET", "path": "/api/files/1/history", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0124-file-1-iiif", "method": "GET", "path": "/api/files/1/iiif", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0125-file-1-lines", "method": "GET", "path": "/api/files/1/lines", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0126-file-1-meta", "method": "GET", "path": "/api/files/1/meta", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0127-file-1-notes", "method": "GET", "path": "/api/files/1/notes", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0128-file-1-similar", "method": "GET", "path": "/api/files/1/similar", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0129-file-1-speakers-matches", "method": "GET", "path": "/api/files/1/speakers/matches", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0130-file-1-peaks", "method": "GET", "path": "/api/files/1/peaks?n=120", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0131-file-1-peaks-cached", "method": "GET", "path": "/api/files/1/peaks?n=120&cached=1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0132-file-1-export-txt", "method": "GET", "path": "/api/files/1/export?format=txt", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0133-file-1-export-srt", "method": "GET", "path": "/api/files/1/export?format=srt", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0134-file-1-export-vtt", "method": "GET", "path": "/api/files/1/export?format=vtt", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0135-file-1-export-dialog", "method": "GET", "path": "/api/files/1/export?format=dialog", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0136-file-1-export-md", "method": "GET", "path": "/api/files/1/export?format=md", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0137-file-1-export-json", "method": "GET", "path": "/api/files/1/export?format=json", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0138-file-1-export-notes", "method": "GET", "path": "/api/files/1/export?format=notes", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0139-file-1-export-iiif", "method": "GET", "path": "/api/files/1/export?format=iiif", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0140-file-1-version-1", "method": "GET", "path": "/api/files/1/versions/1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0141-file-2", "method": "GET", "path": "/api/files/2", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0142-file-2-lines", "method": "GET", "path": "/api/files/2/lines", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0143-file-3", "method": "GET", "path": "/api/files/3", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0144-file-3-lines", "method": "GET", "path": "/api/files/3/lines", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0145-file-4", "method": "GET", "path": "/api/files/4", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0146-file-4-lines", "method": "GET", "path": "/api/files/4/lines", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0147-file-5", "method": "GET", "path": "/api/files/5", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0148-file-5-lines", "method": "GET", "path": "/api/files/5/lines", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0149-file-missing", "method": "GET", "path": "/api/files/999", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0150-file-bad-id", "method": "GET", "path": "/api/files/abc", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0151-iiif-1", "method": "GET", "path": "/iiif/1/manifest", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0152-media-1-range", "method": "GET", "path": "/media/1", "headers": {"Authorization": "Bearer tok", "Range": "bytes=0-63"}}
+{"name": "0153-media-missing", "method": "GET", "path": "/media/999", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0154-public-media-1", "method": "GET", "path": "/public/media/1", "headers": {}}
+{"name": "0155-person-Hina", "method": "GET", "path": "/api/people/Hina", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0156-person-Hina-feed", "method": "GET", "path": "/api/people/Hina/feed", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0157-person-Hina-sentiment", "method": "GET", "path": "/api/people/Hina/sentiment", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0158-voice-Hina-merges", "method": "GET", "path": "/api/voices/Hina/merges", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0159-person-Ali", "method": "GET", "path": "/api/people/Ali", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0160-person-Ali-feed", "method": "GET", "path": "/api/people/Ali/feed", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0161-person-Ali-sentiment", "method": "GET", "path": "/api/people/Ali/sentiment", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0162-voice-Ali-merges", "method": "GET", "path": "/api/voices/Ali/merges", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0163-person-Sara", "method": "GET", "path": "/api/people/Sara", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0164-person-Sara-feed", "method": "GET", "path": "/api/people/Sara/feed", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0165-person-Sara-sentiment", "method": "GET", "path": "/api/people/Sara/sentiment", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0166-voice-Sara-merges", "method": "GET", "path": "/api/voices/Sara/merges", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0167-person-Bilal", "method": "GET", "path": "/api/people/Bilal", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0168-person-Bilal-feed", "method": "GET", "path": "/api/people/Bilal/feed", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0169-person-Bilal-sentiment", "method": "GET", "path": "/api/people/Bilal/sentiment", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0170-voice-Bilal-merges", "method": "GET", "path": "/api/voices/Bilal/merges", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0171-person-Nobody", "method": "GET", "path": "/api/people/Nobody", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0172-person-Nobody-feed", "method": "GET", "path": "/api/people/Nobody/feed", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0173-person-Nobody-sentiment", "method": "GET", "path": "/api/people/Nobody/sentiment", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0174-voice-Nobody-merges", "method": "GET", "path": "/api/voices/Nobody/merges", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0175-speaker-1-similar", "method": "GET", "path": "/api/speakers/1/similar", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0176-docs-1", "method": "GET", "path": "/api/docs/1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0177-docs-1-download", "method": "GET", "path": "/api/docs/1/download", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0178-chats-missing", "method": "GET", "path": "/api/chats/1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0179-jobs-missing", "method": "GET", "path": "/api/jobs/1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0180-pages-search", "method": "GET", "path": "/api/pages/search", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0181-page-blob-missing", "method": "GET", "path": "/api/page-blobs/none", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0182-field-values-m1", "method": "GET", "path": "/api/field-values?target=m1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0183-storage-browse", "method": "GET", "path": "/api/storage/browse", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0184-storage-remote-missing", "method": "GET", "path": "/api/storage/remotes/none", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0185-storage-download-missing", "method": "GET", "path": "/api/storage/download?path=none:file.txt", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0186-watch-remote-folder", "method": "GET", "path": "/api/watch/remote-folder?path=none:folder", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0187-collection-missing", "method": "GET", "path": "/api/collections/99", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0188-collection-new", "method": "POST", "path": "/api/collections", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"name\": \"Clients\", \"description\": \"Meetings and calls\"}"}
+{"name": "0189-collection-new-rule", "method": "POST", "path": "/api/collections", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"name\": \"لانچ کی تیاری\", \"description\": \"\", \"text\": \"said contains party\"}"}
+{"name": "0190-collection-new-blank", "method": "POST", "path": "/api/collections", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"name\": \"  \", \"description\": \"\"}"}
+{"name": "0191-collection-items-add", "method": "POST", "path": "/api/collections/1/items", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"ids\": [1, 4], \"action\": \"add\"}"}
+{"name": "0192-collection-seen", "method": "POST", "path": "/api/collections/1/seen", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0193-collection-star", "method": "PATCH", "path": "/api/collections/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"starred\": true}"}
+{"name": "0194-collection-rename", "method": "PATCH", "path": "/api/collections/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"name\": \"Client talks\", \"description\": \"Meetings\", \"text\": null}"}
+{"name": "0195-collections-after", "method": "GET", "path": "/api/collections", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0195a-collection-search-new-all", "method": "GET", "path": "/api/search?f.collection=client%20TALKS&since=0&new_first=1&sort=name&per=50", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0195b-collection-search-new-none", "method": "GET", "path": "/api/search?f.collection=Client%20talks&since=4102444800&sort=name&per=1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0195c-collection-search-two-collections", "method": "GET", "path": "/api/search?f.collection=Client%20talks&f.collection=nope&since=0&new_first=1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0195d-collection-search-since-text", "method": "GET", "path": "/api/search?f.collection=Client%20talks&since=soon&new_first=yes", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0196-collection-1", "method": "GET", "path": "/api/collections/1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0197-collection-2", "method": "GET", "path": "/api/collections/2", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0198-collection-1-iiif", "method": "GET", "path": "/api/collections/1/iiif", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0199-collection-2-iiif", "method": "GET", "path": "/api/collections/2/iiif", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0200-collection-1-voices", "method": "GET", "path": "/api/collections/1/voices", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0201-collection-2-voices", "method": "GET", "path": "/api/collections/2/voices", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0202-collection-1-rag", "method": "GET", "path": "/api/collections/1/rag", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0203-collection-2-rag", "method": "GET", "path": "/api/collections/2/rag", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0204-collection-voices", "method": "PUT", "path": "/api/collections/1/voices", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"Ali\": \"Ali Raza\"}"}
+{"name": "0205-search-collection", "method": "GET", "path": "/api/search?q=&collection=1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0206-collection-items-remove", "method": "POST", "path": "/api/collections/1/items", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"ids\": [4], \"action\": \"remove\"}"}
+{"name": "0207-collection-1-after", "method": "GET", "path": "/api/collections/1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0208-field-new", "method": "POST", "path": "/api/fields", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"scope\": \"recording\", \"label\": \"Place\", \"type\": \"text\", \"help\": \"Where it was recorded\"}"}
+{"name": "0209-fields-after", "method": "GET", "path": "/api/fields", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0210-field-value-set", "method": "PUT", "path": "/api/field-values", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"target\": \"m1\", \"changes\": {\"place\": \"Lahore\"}}"}
+{"name": "0211-field-values-after", "method": "GET", "path": "/api/field-values?target=m1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0212-field-def-edit", "method": "PATCH", "path": "/api/field-defs/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"label\": \"City\", \"help\": \"\"}"}
+{"name": "0213-field-edit", "method": "PATCH", "path": "/api/fields/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"label\": \"Town\"}"}
+{"name": "0214-field-value-clear", "method": "PUT", "path": "/api/field-values", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"target\": \"m1\", \"changes\": {\"place\": null}}"}
+{"name": "0215-rules-preview", "method": "POST", "path": "/api/rules/preview", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"text\": \"party\", \"limit\": 6}"}
+{"name": "0216-rules-preview-bad", "method": "POST", "path": "/api/rules/preview", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"text\": \"speaker:\", \"limit\": 6}"}
+{"name": "0217-note-new", "method": "POST", "path": "/api/files/1/notes", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"text\": \"Ask about the launch party card\"}"}
+{"name": "0218-note-on-line", "method": "POST", "path": "/api/files/1/notes", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"text\": \"Lahore trip\", \"idx\": 5}"}
+{"name": "0219-note-edit", "method": "PATCH", "path": "/api/notes/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"text\": \"Ask Sara about the card\"}"}
+{"name": "0220-file-1-notes-after", "method": "GET", "path": "/api/files/1/notes", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0221-highlight-new", "method": "POST", "path": "/api/files/1/highlights", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"idx0\": 2, \"off0\": 0, \"idx1\": 2, \"off1\": 10, \"color\": \"yellow\"}"}
+{"name": "0222-highlight-color", "method": "PATCH", "path": "/api/highlights/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"color\": \"green\"}"}
+{"name": "0223-file-1-highlights-after", "method": "GET", "path": "/api/files/1/highlights", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0224-meta-title", "method": "PATCH", "path": "/api/files/1/meta", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"title\": \"Launch planning (March)\"}"}
+{"name": "0225-meta-notes", "method": "PATCH", "path": "/api/files/1/meta", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"notes\": \"The client came\"}"}
+{"name": "0226-description", "method": "PATCH", "path": "/api/files/1/description", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"summary\": \"Launch plans and the party card\"}"}
+{"name": "0227-segment-edit", "method": "PATCH", "path": "/api/files/1/segments/2", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"text\": \"aur Sara ko bhi bata dena, card aa gaya hai\"}"}
+{"name": "0228-file-1-lines-after", "method": "GET", "path": "/api/files/1/lines", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0229-apply-speaker", "method": "POST", "path": "/api/files/1/apply", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"changes\": [{\"idx\": 3, \"speaker\": \"Sara\"}], \"source\": \"hand\", \"label\": \"speaker change\"}"}
+{"name": "0230-file-1-history-after", "method": "GET", "path": "/api/files/1/history", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0231-undo", "method": "POST", "path": "/api/files/1/undo", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0232-revert-batch", "method": "POST", "path": "/api/files/1/changes/1/revert", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0233-chapters-set", "method": "PUT", "path": "/api/files/1/chapters", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"items\": [{\"t\": 0, \"title\": \"Launch plans\", \"text\": \"\"}, {\"t\": 30, \"title\": \"The launch party\", \"text\": \"\"}]}"}
+{"name": "0234-file-1-chapters-after", "method": "GET", "path": "/api/files/1/chapters", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0235-chapters-clear", "method": "DELETE", "path": "/api/files/1/chapters", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0236-version-save", "method": "POST", "path": "/api/files/1/versions", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"label\": \"Saved by hand\"}"}
+{"name": "0237-file-1-version-1-after", "method": "GET", "path": "/api/files/1/versions/1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0238-version-restore", "method": "POST", "path": "/api/files/1/versions/2/restore", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0239-segment-delete", "method": "DELETE", "path": "/api/files/1/segments/0", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0240-highlight-delete", "method": "DELETE", "path": "/api/highlights/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0241-note-delete", "method": "DELETE", "path": "/api/notes/2", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0242-meta-many", "method": "POST", "path": "/api/meta", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"ids\": [2, 3], \"changes\": {\"title\": \"Budget\"}}"}
+{"name": "0243-selection", "method": "POST", "path": "/api/selection", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"ids\": [1, 2, 3]}"}
+{"name": "0244-selection-query", "method": "POST", "path": "/api/selection", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"query\": {\"q\": \"party\"}, \"except\": [4]}"}
+{"name": "0245-speakers-name", "method": "POST", "path": "/api/speakers/name", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"ids\": [1], \"name\": \"Ali\"}"}
+{"name": "0246-speakers-unname", "method": "POST", "path": "/api/speakers/unname", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"ids\": [1]}"}
+{"name": "0247-voice-rename", "method": "POST", "path": "/api/voices/Bilal/rename", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"to\": \"Bilal Khan\"}"}
+{"name": "0248-voices-after", "method": "GET", "path": "/api/voices", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0249-voice-delete", "method": "DELETE", "path": "/api/voices/Bilal%20Khan", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0250-merge-undo-missing", "method": "POST", "path": "/api/merges/1/undo", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0251-stopwords-set", "method": "PUT", "path": "/api/stopwords", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"leave_out\": [\"hai\", \"ka\"]}"}
+{"name": "0252-stopwords-after", "method": "GET", "path": "/api/stopwords", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0253-page-put", "method": "PUT", "path": "/api/pages/m1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"title\": \"Notes\", \"doc\": {\"blocks\": []}}"}
+{"name": "0254-page-get", "method": "GET", "path": "/api/pages/m1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0255-page-blob-put", "method": "PUT", "path": "/api/page-blobs/k1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "hello blob"}
+{"name": "0256-page-blob-get", "method": "GET", "path": "/api/page-blobs/k1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0257-page-blobs-after", "method": "GET", "path": "/api/page-blobs", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0258-page-blob-delete", "method": "DELETE", "path": "/api/page-blobs/k1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0259-activity-add", "method": "POST", "path": "/api/activity", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"action\": \"view\", \"media_id\": 1, \"detail\": \"\"}"}
+{"name": "0260-activity-add-bad", "method": "POST", "path": "/api/activity", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"action\": \"opened\", \"media_id\": 1, \"detail\": \"\"}"}
+{"name": "0261-activity-after", "method": "GET", "path": "/api/activity", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0262-activity-clear", "method": "DELETE", "path": "/api/activity", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0263-pause-now", "method": "POST", "path": "/api/pause", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0264-pause-after", "method": "GET", "path": "/api/pause", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0265-pause-resume", "method": "POST", "path": "/api/pause/resume", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0266-settings-nothing", "method": "POST", "path": "/api/settings", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0267-settings-change", "method": "POST", "path": "/api/settings", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"remote_poll_minutes\": 7}"}
+{"name": "0268-settings-bad", "method": "POST", "path": "/api/settings", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"remote_poll_minutes\": \"often\"}"}
+{"name": "0269-settings-unknown", "method": "POST", "path": "/api/settings", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"no_such_setting\": 1}"}
+{"name": "0270-log-level", "method": "PUT", "path": "/api/logs/level", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"level\": \"info\"}"}
+{"name": "0271-log-client", "method": "POST", "path": "/api/logs/client", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"level\": \"info\", \"message\": \"from the recording\"}"}
+{"name": "0272-sql-count", "method": "POST", "path": "/api/sql", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"query\": \"SELECT count(*) AS n FROM media\"}"}
+{"name": "0273-sql-write", "method": "POST", "path": "/api/sql", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"query\": \"DELETE FROM media\"}"}
+{"name": "0274-sql-bad", "method": "POST", "path": "/api/sql", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"query\": \"SELEC nothing\"}"}
+{"name": "0275-graph-snapshot", "method": "POST", "path": "/api/graph/snapshots", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"name\": \"Before\"}"}
+{"name": "0276-graph-snapshots-after", "method": "GET", "path": "/api/graph/snapshots", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0277-graph-snapshot-revert", "method": "POST", "path": "/api/graph/snapshots/1/revert", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"keep\": true}"}
+{"name": "0278-graph-snapshot-delete", "method": "DELETE", "path": "/api/graph/snapshots/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0279-graph-hidden-names", "method": "PUT", "path": "/api/graph/hidden-names", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"names\": [\"Khan sahab\"]}"}
+{"name": "0280-graph-link-type", "method": "PUT", "path": "/api/graph/link-types", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"type\": \"works with\", \"symmetric\": true}"}
+{"name": "0281-graph-link-types-after", "method": "GET", "path": "/api/graph/link-types", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0282-graph-link-type-delete", "method": "DELETE", "path": "/api/graph/link-types?type=works%20with", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0283-graph-bans-delete", "method": "DELETE", "path": "/api/graph/bans?key=x", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0284-graph-groups-new", "method": "POST", "path": "/api/graph/groups", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"max_size\": \"lots\"}"}
+{"name": "0285-graph-entity-notes", "method": "PATCH", "path": "/api/graph/entities/11", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"notes\": \"the contractor\"}"}
+{"name": "0286-graph-entity-hide", "method": "PATCH", "path": "/api/graph/entities/11", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"hidden\": true}"}
+{"name": "0287-graph-entity-show", "method": "PATCH", "path": "/api/graph/entities/11", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"hidden\": false}"}
+{"name": "0288-graph-entity-rename", "method": "PATCH", "path": "/api/graph/entities/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"name\": \"Tariq (designer)\"}"}
+{"name": "0289-graph-node-e1-after", "method": "GET", "path": "/api/graph/node/e1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0290-graph-relation-new", "method": "POST", "path": "/api/graph/relations", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"src\": 4, \"dst\": 5, \"type\": \"manager of\"}"}
+{"name": "0291-graph-after-relation", "method": "GET", "path": "/api/graph", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0292-graph-relation-edit", "method": "PATCH", "path": "/api/graph/relations/16", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"type\": \"mentor of\"}"}
+{"name": "0293-graph-relation-delete", "method": "DELETE", "path": "/api/graph/relations/16", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0294-graph-merge", "method": "POST", "path": "/api/graph/merge", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"keep\": 14, \"ids\": [12]}"}
+{"name": "0295-graph-merges-after", "method": "GET", "path": "/api/graph/merges", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0296-graph-merge-undo", "method": "POST", "path": "/api/graph/merges/1/undo", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0297-graph-entity-delete", "method": "DELETE", "path": "/api/graph/entities/2", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0298-graph-bans-after", "method": "GET", "path": "/api/graph/bans", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0299-graph-merge-missing", "method": "POST", "path": "/api/graph/merge", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"keep\": 1, \"ids\": [2]}"}
+{"name": "0300-graph-merge-undo-missing", "method": "POST", "path": "/api/graph/merges/1/undo", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0301-graph-link", "method": "POST", "path": "/api/graph/link", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"a\": 1, \"b\": 2}"}
+{"name": "0302-graph-relation-missing", "method": "POST", "path": "/api/graph/relations", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"src\": 1, \"dst\": 2, \"type\": \"knows\"}"}
+{"name": "0303-graph-relation-edit-missing", "method": "PATCH", "path": "/api/graph/relations/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"type\": \"knows\"}"}
+{"name": "0304-graph-relation-delete-missing", "method": "DELETE", "path": "/api/graph/relations/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0305-graph-entity-edit-missing", "method": "PATCH", "path": "/api/graph/entities/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"name\": \"Ali\"}"}
+{"name": "0306-graph-entity-delete-missing", "method": "DELETE", "path": "/api/graph/entities/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0307-graph-claim-edit-missing", "method": "PATCH", "path": "/api/graph/claims/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"status\": \"accepted\"}"}
+{"name": "0308-graph-claim-delete-missing", "method": "DELETE", "path": "/api/graph/claims/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0309-graph-duplicates-undo", "method": "POST", "path": "/api/graph/duplicates/undo", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0310-graph-duplicate-pair", "method": "POST", "path": "/api/graph/duplicates/1/2", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"action\": \"different\"}"}
+{"name": "0311-graph-pair", "method": "POST", "path": "/api/graph/pairs/1/2", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"action\": \"dismiss\"}"}
+{"name": "0312-graph-export-selection", "method": "POST", "path": "/api/graph/export-selection", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"ids\": [1, 2]}"}
+{"name": "0313-ai-test", "method": "POST", "path": "/api/ai/test", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0314-ai-ask", "method": "POST", "path": "/api/ai/ask", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"question\": \"Who is coming to the launch party?\"}"}
+{"name": "0315-ai-chat", "method": "POST", "path": "/api/ai/chat", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"file_id\": 1, \"message\": \"Summarise it\"}"}
+{"name": "0316-ai-run", "method": "POST", "path": "/api/ai/run", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"file_id\": 1, \"workflow\": \"summary\"}"}
+{"name": "0317-watch-filter-test", "method": "POST", "path": "/api/watch/filters/test", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"path\": \"/tmp/a.wav\"}"}
+{"name": "0318-storage-mkdir-missing", "method": "POST", "path": "/api/storage/mkdir", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"path\": \"none:folder\"}"}
+{"name": "0319-storage-cache-clear", "method": "POST", "path": "/api/storage/cache/clear", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0320-collection-delete", "method": "DELETE", "path": "/api/collections/2", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0321-field-def-delete", "method": "DELETE", "path": "/api/field-defs/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0322-field-delete-missing", "method": "DELETE", "path": "/api/fields/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0323-docs-delete", "method": "DELETE", "path": "/api/docs/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0324-collections-end", "method": "GET", "path": "/api/collections", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0325-dashboard-end", "method": "GET", "path": "/api/dashboard", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0326-no-token", "method": "GET", "path": "/api/info", "headers": {}}
+{"name": "0327-wrong-token", "method": "GET", "path": "/api/info", "headers": {"Authorization": "Bearer nope"}}
+{"name": "0328-cookie-token", "method": "GET", "path": "/api/info", "headers": {"Cookie": "pytts_token=tok"}}
+{"name": "0329-no-x-pytts", "method": "POST", "path": "/api/settings", "headers": {"Authorization": "Bearer tok", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0330-bad-json", "method": "POST", "path": "/api/collections", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{not json"}
+{"name": "0331-not-an-object", "method": "POST", "path": "/api/collections", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "[1, 2]"}
+{"name": "0332-login-wrong", "method": "POST", "path": "/api/login", "headers": {"X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"token\": \"nope\"}"}
+{"name": "0333-login", "method": "POST", "path": "/api/login", "headers": {"X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"token\": \"tok\"}"}
+{"name": "0334-logout", "method": "POST", "path": "/api/logout", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0335-unknown-route", "method": "GET", "path": "/api/nothing-here", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0336-wrong-method", "method": "DELETE", "path": "/api/info", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0337-sample-voice", "method": "GET", "path": "/api/sample?voice=Ali", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0338-sample-speaker", "method": "GET", "path": "/api/sample?speaker=1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0339-sql-empty", "method": "POST", "path": "/api/sql", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0340-file-1-version-2", "method": "GET", "path": "/api/files/1/versions/2", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0341-person-Unknown 1", "method": "GET", "path": "/api/people/Unknown%201", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0342-person-Unknown 1-feed", "method": "GET", "path": "/api/people/Unknown%201/feed", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0343-person-Unknown 1-sentiment", "method": "GET", "path": "/api/people/Unknown%201/sentiment", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0344-voice-Unknown 1-merges", "method": "GET", "path": "/api/voices/Unknown%201/merges", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0345-voice-rename-unknown", "method": "POST", "path": "/api/voices/Unknown%201/rename", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"to\": \"Bilal\"}"}
+{"name": "0346-voices-renamed", "method": "GET", "path": "/api/voices", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0347-person-bilal-now", "method": "GET", "path": "/api/people/Bilal", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0348-voice-delete-bilal", "method": "DELETE", "path": "/api/voices/Bilal", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0349-voices-end", "method": "GET", "path": "/api/voices", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0350-music", "method": "GET", "path": "/api/music", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0351-music-q", "method": "GET", "path": "/api/music?q=Launch", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0352-music-q-none", "method": "GET", "path": "/api/music?q=zzz", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0353-music-page-2", "method": "GET", "path": "/api/music?page=2&per=1", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0354-classes", "method": "GET", "path": "/api/classes", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0355-class-song", "method": "GET", "path": "/api/files/6/class", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0356-class-mixed", "method": "GET", "path": "/api/files/3/class", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0357-class-plain", "method": "GET", "path": "/api/files/1/class", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0358-search-class-mixed", "method": "GET", "path": "/api/search?f.class=mixed", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0359-search-class-music", "method": "GET", "path": "/api/search?f.class=music", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0360-cover-info-song", "method": "GET", "path": "/api/files/6/cover/info", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0361-cover-song", "method": "GET", "path": "/api/files/6/cover", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0362-cover-none", "method": "GET", "path": "/api/files/1/cover", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0363-tags-song", "method": "GET", "path": "/api/files/6/tags", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0364-tags-plain", "method": "GET", "path": "/api/files/1/tags", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0365-class-2-music", "method": "PUT", "path": "/api/files/2/class", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"class\": \"music\"}"}
+{"name": "0366-music-after-music", "method": "GET", "path": "/api/music", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0367-search-after-music", "method": "GET", "path": "/api/search", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0368-dashboard-after-music", "method": "GET", "path": "/api/dashboard", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0369-speakers-after-music", "method": "GET", "path": "/api/speakers", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0370-voices-after-music", "method": "GET", "path": "/api/voices", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0371-find-after-music", "method": "GET", "path": "/api/find?q=budget", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0372-person-after-music", "method": "GET", "path": "/api/people/Ali", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0373-feed-after-music", "method": "GET", "path": "/api/people/Ali/feed", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0374-words-after-music", "method": "GET", "path": "/api/words", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0375-trend-after-music", "method": "GET", "path": "/api/words/trend?word=budget", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0376-graph-status-after-music", "method": "GET", "path": "/api/graph/status", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0377-similar-after-music", "method": "GET", "path": "/api/files/5/similar", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0378-classes-after-music", "method": "GET", "path": "/api/classes", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0379-class-2-mixed", "method": "PUT", "path": "/api/files/2/class", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"class\": \"mixed\"}"}
+{"name": "0380-search-after-mixed", "method": "GET", "path": "/api/search", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0381-class-2-auto", "method": "PUT", "path": "/api/files/2/class", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"class\": \"auto\"}"}
+{"name": "0382-class-2-after", "method": "GET", "path": "/api/files/2/class", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0383-cover-upload", "method": "PUT", "path": "/api/files/1/cover", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"data\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwDwAEhQGAhIqMIQAAAABJRU5ErkJggg==\"}"}
+{"name": "0384-cover-uploaded", "method": "GET", "path": "/api/files/1/cover", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0385-cover-info-uploaded", "method": "GET", "path": "/api/files/1/cover/info", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0386-cover-remove", "method": "DELETE", "path": "/api/files/1/cover", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}}
+{"name": "0387-cover-info-removed", "method": "GET", "path": "/api/files/1/cover/info", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0388-tags-edit", "method": "PATCH", "path": "/api/files/6/tags", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"set\": {\"title\": \"Opening Night (live)\", \"comment\": \"from the launch\"}, \"remove\": [\"genre\"]}"}
+{"name": "0389-music-tags-edited", "method": "GET", "path": "/api/music", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0390-music-q-edited", "method": "GET", "path": "/api/music?q=live", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0391-tags-reset-one", "method": "PATCH", "path": "/api/files/6/tags", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"reset\": [\"title\"]}"}
+{"name": "0392-tags-reset-all", "method": "PATCH", "path": "/api/files/6/tags", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"reset\": true}"}
+{"name": "0393-class-bad", "method": "PUT", "path": "/api/files/2/class", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"class\": \"jazz\"}"}
+{"name": "0394-class-bad-missing", "method": "PUT", "path": "/api/files/999/class", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"class\": \"jazz\"}"}
+{"name": "0395-class-missing", "method": "PUT", "path": "/api/files/999/class", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"class\": \"music\"}"}
+{"name": "0396-class-missing-get", "method": "GET", "path": "/api/files/999/class", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0397-cover-missing", "method": "GET", "path": "/api/files/999/cover", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0398-cover-not-picture", "method": "PUT", "path": "/api/files/1/cover", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"data\": \"bm90IGEgcGljdHVyZQ==\"}"}
+{"name": "0399-cover-bad-base64", "method": "PUT", "path": "/api/files/1/cover", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"data\": \"%%%\"}"}
+{"name": "0400-cover-no-data", "method": "PUT", "path": "/api/files/1/cover", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0401-cover-not-json", "method": "PUT", "path": "/api/files/1/cover", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{nope"}
+{"name": "0402-cover-list", "method": "PUT", "path": "/api/files/1/cover", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "[1]"}
+{"name": "0403-tags-bad-name", "method": "PATCH", "path": "/api/files/6/tags", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"set\": {\"a.b\": \"x\"}}"}
+{"name": "0404-tags-bad-set", "method": "PATCH", "path": "/api/files/6/tags", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"set\": [\"x\"]}"}
+{"name": "0405-tags-bad-reset", "method": "PATCH", "path": "/api/files/6/tags", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"reset\": 3}"}
+{"name": "0406-tags-long", "method": "PATCH", "path": "/api/files/6/tags", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"set\": {\"title\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}}"}
+{"name": "0407-music-bad-page", "method": "GET", "path": "/api/music?page=x", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0408-notifications", "method": "GET", "path": "/api/notifications", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0409-notifications-bad-limit", "method": "GET", "path": "/api/notifications?limit=x", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0410-notifications-settings", "method": "GET", "path": "/api/notifications/settings", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0411-notifications-settings-bad", "method": "PUT", "path": "/api/notifications/settings", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"kinds\": {\"failed\": \"loud\", \"nope\": \"app\"}, \"folders\": {\"/x\": 3}}"}
+{"name": "0412-notifications-settings-set", "method": "PUT", "path": "/api/notifications/settings", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"kinds\": {\"failed\": \"app\"}, \"collections\": {\"3\": \"popup\"}, \"folders\": {\"/rec\": \"off\"}, \"quiet\": {\"on\": true, \"from\": \"00:00\", \"to\": \"00:00\"}, \"group_minutes\": \"5\", \"voices\": [\" Ali \", \"Sara\"], \"low_disk_gb\": 2.5}"}
+{"name": "0413-notifications-settings-reset", "method": "PUT", "path": "/api/notifications/settings", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"kinds\": {\"failed\": \"both\"}, \"collections\": {\"3\": null}, \"folders\": {\"/rec\": \"default\"}, \"quiet\": {\"on\": false, \"from\": \"22:00\", \"to\": \"07:00\"}, \"group_minutes\": 10, \"voices\": [], \"low_disk_gb\": 0}"}
+{"name": "0414-notifications-read-bad", "method": "POST", "path": "/api/notifications/read", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"ids\": [1, \"2\"]}"}
+{"name": "0415-notifications-read-all", "method": "POST", "path": "/api/notifications/read", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"all\": true}"}
+{"name": "0416-notifications-dismiss", "method": "POST", "path": "/api/notifications/dismiss", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"ids\": [1, 2]}"}
+{"name": "0417-notifications-popups-bad", "method": "GET", "path": "/api/notifications/popups?after=x", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0418-notifications-popups", "method": "GET", "path": "/api/notifications/popups?after=0", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0419-notifications-not-json", "method": "POST", "path": "/api/notifications/read", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "nope"}
+{"name": "0420-dedup-compare", "method": "GET", "path": "/api/dedup/compare?a=1&b=2", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0421-dedup-compare-bad", "method": "GET", "path": "/api/dedup/compare?a=x&b=2", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0422-dedup-compare-missing", "method": "GET", "path": "/api/dedup/compare?a=1&b=99999", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0423-dedup-hidden-none", "method": "GET", "path": "/api/dedup/hidden", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0424-dedup-distinct", "method": "POST", "path": "/api/dedup/distinct", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"pairs\": [[2, 1], [3, 3]]}"}
+{"name": "0425-dedup-distinct-bad", "method": "POST", "path": "/api/dedup/distinct", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"pairs\": [[1]]}"}
+{"name": "0426-dedup-hide-bad", "method": "POST", "path": "/api/dedup/hide", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"pairs\": [{\"copy\": 2}]}"}
+{"name": "0427-dedup-hide", "method": "POST", "path": "/api/dedup/hide", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"pairs\": [{\"copy\": 2, \"keep\": 1, \"how\": \"alike\", \"score\": 0.91}]}"}
+{"name": "0428-dedup-of", "method": "GET", "path": "/api/files/2/duplicate", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0429-dedup-hidden", "method": "GET", "path": "/api/dedup/hidden", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0430-dedup-of-bad", "method": "GET", "path": "/api/files/x/duplicate", "headers": {"Authorization": "Bearer tok"}}
+{"name": "0431-dedup-undo", "method": "POST", "path": "/api/dedup/undo", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"ids\": [2]}"}
+{"name": "0432-dedup-undo-all", "method": "POST", "path": "/api/dedup/undo", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"all\": true}"}
+{"name": "0433-dedup-scan-bad", "method": "POST", "path": "/api/dedup/scan", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"same\": 0.5, \"review\": 0.9}"}
+{"name": "0434-dedup-scan-bad-scope", "method": "POST", "path": "/api/dedup/scan", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"scope\": \"nope\"}"}
+{"name": "0435-dedup-judge-bad", "method": "POST", "path": "/api/dedup/judge", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"pairs\": []}"}
+{"name": "0436-dedup-judge", "method": "POST", "path": "/api/dedup/judge", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"pairs\": [[1, 2]]}"}
+{"name": "0437-dedup-scan", "method": "POST", "path": "/api/dedup/scan", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"scope\": \"collections\", \"collections\": [1]}"}
+{"name": "0438-dedup-scan-not-numbers", "method": "POST", "path": "/api/dedup/scan", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"same\": \"x\"}"}
+{"name": "0439-backups-overview", "method": "GET", "path": "/api/backups", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0440-backups-passphrase-short", "method": "POST", "path": "/api/backups/passphrase", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"passphrase\": \"short\"}"}
+{"name": "0441-backups-passphrase-bad-json", "method": "POST", "path": "/api/backups/passphrase", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "nope"}
+{"name": "0442-backups-place-no-key", "method": "POST", "path": "/api/backups/places", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"target\": \"/tmp/pytts-backup-x\"}"}
+{"name": "0443-backups-place-bad-kind", "method": "POST", "path": "/api/backups/places", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"target\": \"/tmp/pytts-backup-x\", \"schedule\": {\"kind\": \"yearly\"}}"}
+{"name": "0444-backups-place-bad-at", "method": "POST", "path": "/api/backups/places", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"target\": \"/tmp/pytts-backup-x\", \"schedule\": {\"at\": \"25:00\"}}"}
+{"name": "0445-backups-place-no-target", "method": "POST", "path": "/api/backups/places", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0446-backups-place-not-object", "method": "POST", "path": "/api/backups/places", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "[1]"}
+{"name": "0447-backups-place-bad-keep", "method": "POST", "path": "/api/backups/places", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"target\": \"x:y\", \"keep\": {\"daily\": \"many\"}}"}
+{"name": "0448-backups-change-unknown", "method": "PATCH", "path": "/api/backups/places/nope", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"name\": \"x\"}"}
+{"name": "0449-backups-forget-unknown", "method": "DELETE", "path": "/api/backups/places/nope", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0450-backups-now-unknown", "method": "POST", "path": "/api/backups/places/nope/now", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0451-backups-check-unknown", "method": "POST", "path": "/api/backups/places/nope/check", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"full\": true}"}
+{"name": "0452-backups-browse-no-target", "method": "POST", "path": "/api/backups/browse", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0453-backups-browse-empty", "method": "POST", "path": "/api/backups/browse", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"target\": \"/tmp/pytts-no-backups-here\"}"}
+{"name": "0454-backups-browse-machine-missing", "method": "POST", "path": "/api/backups/browse", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"target\": \"/tmp/pytts-no-backups-here\", \"machine\": \"m1\"}"}
+{"name": "0455-backups-restore-no-what", "method": "POST", "path": "/api/backups/restore", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"target\": \"/tmp/pytts-no-backups-here\"}"}
+{"name": "0456-backups-restore-no-place", "method": "POST", "path": "/api/backups/restore", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"target\": \"/tmp/pytts-no-backups-here\", \"what\": [\"recordings\", \"nope\"]}"}
+{"name": "0457-backups-restore-bad-key", "method": "POST", "path": "/api/backups/restore", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"target\": \"/tmp/pytts-no-backups-here\", \"machine\": \"m2\", \"what\": {\"catalogue\": 1}, \"passphrase\": \"wrong one\"}"}
+{"name": "0458-watch-add-missing", "method": "POST", "path": "/api/watch", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"path\": \"/nonexistent/pytts-folder\"}"}
+{"name": "0459-watch-add-bad-size", "method": "POST", "path": "/api/watch", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"path\": \"/tmp/pytts-rust-fixture/media\", \"options\": {\"min_size\": \"abc\"}}"}
+{"name": "0460-watch-add-bad-prep", "method": "POST", "path": "/api/watch", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"path\": \"/tmp/pytts-rust-fixture/media\", \"options\": {\"prep\": {\"preset\": \"nope\"}}}"}
+{"name": "0461-watch-add-bad-poll", "method": "POST", "path": "/api/watch", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"path\": \"gd:x\", \"options\": {\"poll_minutes\": 0}}"}
+{"name": "0462-watch-add-bad-node", "method": "POST", "path": "/api/watch", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"path\": \"/tmp/pytts-rust-fixture/media\", \"options\": {\"nodes\": [\"NOPE\"]}}"}
+{"name": "0463-watch-add", "method": "POST", "path": "/api/watch", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"path\": \"/tmp/pytts-rust-fixture/media\", \"options\": {\"min_size\": \" 20k \", \"only\": [\"*.wav\"], \"prep\": {\"preset\": \"quiet\", \"vad_threshold\": 0.4567}, \"poll_minutes\": 5}, \"start\": false}"}
+{"name": "0464-watch-list-after-add", "method": "GET", "path": "/api/watch", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0465-watch-change-missing", "method": "PATCH", "path": "/api/watch/999", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"options\": {}}"}
+{"name": "0466-watch-change", "method": "PATCH", "path": "/api/watch/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"enabled\": false, \"options\": {\"ignore\": [\"*.mp3\"], \"global_ignore\": 0}}"}
+{"name": "0467-watch-list-after-change", "method": "GET", "path": "/api/watch", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0468-watch-retry-none", "method": "POST", "path": "/api/watch/retry", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0469-watch-stop", "method": "POST", "path": "/api/watch/stop", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0470-watch-remove", "method": "DELETE", "path": "/api/watch/1", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0471-watch-list-after-remove", "method": "GET", "path": "/api/watch", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0472-retranscribe-missing", "method": "POST", "path": "/api/files/999/retranscribe", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0473-retranscribe-bad-prep", "method": "POST", "path": "/api/files/1/retranscribe", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"prep\": {\"preset\": \"nope\"}}"}
+{"name": "0474-failed-retry-none", "method": "POST", "path": "/api/failed/retry", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0475-failed-retry-all", "method": "POST", "path": "/api/failed/retry", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"all\": true}"}
+{"name": "0476-queue-not-watching", "method": "POST", "path": "/api/watch/queue", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"top\": \"x\"}"}
+{"name": "0477-watch-add-files-none", "method": "POST", "path": "/api/watch/add", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0478-watch-add-files-missing", "method": "POST", "path": "/api/watch/add", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"files\": [\"/nonexistent/x.wav\"]}"}
+{"name": "0479-tools-find", "method": "POST", "path": "/api/tools/find", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0480-system-no-worker", "method": "POST", "path": "/api/system/nope/start", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0481-system-watcher-pause", "method": "POST", "path": "/api/system/watcher/pause", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0482-system-watcher-bad", "method": "POST", "path": "/api/system/watcher/fly", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0483-system-run-pause", "method": "POST", "path": "/api/system/run/pause", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0484-system-api-stop", "method": "POST", "path": "/api/system/api/stop", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0485-system-ai-cancel", "method": "POST", "path": "/api/system/ai/cancel", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"id\": 5}"}
+{"name": "0486-system-ai-now", "method": "POST", "path": "/api/system/ai/now", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0487-system-ui-stop", "method": "POST", "path": "/api/system/ui/stop", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0488-system-nodes-bad", "method": "POST", "path": "/api/system/nodes/fly", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0489-system-copier-now", "method": "POST", "path": "/api/system/copier/now", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0490-system-sender-bad", "method": "POST", "path": "/api/system/sender/fly", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0491-system-ai-bad", "method": "POST", "path": "/api/system/ai/fly", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0492-export-nothing", "method": "POST", "path": "/api/export", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0493-export-gone", "method": "GET", "path": "/api/exports/nope.zip", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1"}}
+{"name": "0494-forget-unconfirmed", "method": "POST", "path": "/api/forget", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"ids\": [1]}"}
+{"name": "0495-forget-none", "method": "POST", "path": "/api/forget", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"confirm\": true, \"ids\": [999999]}"}
+{"name": "0496-reprocess-nothing", "method": "POST", "path": "/api/reprocess", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0497-reprocess-summary-no-ai", "method": "POST", "path": "/api/reprocess", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"actions\": [\"summary\"], \"ids\": [1]}"}
+{"name": "0498-reprocess-bad-prep", "method": "POST", "path": "/api/reprocess", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"actions\": [\"files\"], \"ids\": [1], \"prep\": {\"preset\": \"nope\"}}"}
+{"name": "0499-listen-bad-id", "method": "POST", "path": "/api/files/x/listen", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0500-repair-bad-id", "method": "POST", "path": "/api/files/x/repair", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0501-repair-tool-unknown", "method": "POST", "path": "/api/repair/tools/install", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"tool\": \"nope\"}"}
+{"name": "0502-downloads-browser", "method": "POST", "path": "/api/downloads/save", "headers": {"Cookie": "pytts_token=tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"url\": \"/api/info\"}"}
+{"name": "0503-downloads-reveal-unknown", "method": "POST", "path": "/api/downloads/reveal", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"path\": \"/nope\"}"}
+{"name": "0504-watch-send-missing", "method": "POST", "path": "/api/watch/77/send", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0505-watch-send-bad-id", "method": "POST", "path": "/api/watch/x/send", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{}"}
+{"name": "0506-class-bad", "method": "PUT", "path": "/api/files/1/class", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"class\": \"bogus\"}"}
+{"name": "0507-rag-search-empty", "method": "POST", "path": "/api/collections/1/rag/search", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"q\": \" \"}"}
+{"name": "0508-graph-ask-empty", "method": "POST", "path": "/api/graph/ask", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"question\": \" \"}"}
+{"name": "0509-export-job", "method": "POST", "path": "/api/export", "headers": {"Authorization": "Bearer tok", "X-Pytts": "1", "Content-Type": "application/json"}, "body": "{\"ids\": [1], \"formats\": [\"txt\"]}"}

@@ -1,0 +1,21 @@
+title: Entities
+description: People, places, organisations, money, dates, occasions and topics mentioned - with emoji, who said it and when.
+steps:
+  - id: found
+    skip_single: true    # short enough for one call: the next step reads the transcript
+    map: |
+      Part {part} of {parts} of "{title}". List everything mentioned that someone might look for later:
+      people (by name or relation, e.g. "Khan sahab", "phupho"), places, organisations, amounts of money,
+      dates and times, occasions (launches, birthdays, holidays...), products and topics. For each: the exact words,
+      the kind, who said it and the timestamp. Only what is actually in the text; "none" if none.
+
+      {chunk}
+  - id: entities
+    reduce: |
+      Merge these into one deduplicated list in Markdown, one section per kind, each starting with its emoji:
+      ## 👤 People   ## 👪 Family   ## 📍 Places   ## 🏢 Organisations   ## 💰 Money   ## 📅 Dates and times
+      ## 🎉 Occasions   ## 🏷️ Topics
+      Under each: - **<name or words>** - <what about it, in a few words> (<who said it>, [hh:mm:ss])
+      Leave out sections with nothing in them. Finish with one line: the three topics that come up most.
+
+      {found}

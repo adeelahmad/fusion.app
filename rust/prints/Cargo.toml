@@ -1,0 +1,26 @@
+[package]
+name = "fusion-prints"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "pytts's audio prints in Rust (prints.py): landmark hashes of what a recording sounds like, and the log-structured index that finds part of one recording in another (the run's reuse_parts)"
+license = "MIT"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+# index.db through Python's sqlite3 rules (sql::Conn)
+fusion-catalogue = { path = "../catalogue" }
+num-traits = "0.2"
+# the spectrogram's FFT (the one fusion-audio and cathar already use)
+realfft = "3.5"
+
+[dev-dependencies]
+# WAVs for examples/printscan.rs (the run reads them with fusion-audio)
+hound = "3.5"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

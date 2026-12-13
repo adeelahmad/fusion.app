@@ -1,0 +1,20 @@
+[request]
+method = "GET"
+path = "/media/1"
+
+[request.headers]
+Authorization = "Bearer tok"
+Range = "bytes=0-63"
+
+[response]
+status = 206
+binary = true
+optional_headers = []
+
+[response.headers]
+accept-ranges = "bytes"
+cache-control = "private"
+content-range = "bytes 0-63/4363374"
+content-type = "audio/x-wav"
+etag = "[..]"
+last-modified = "[..]"

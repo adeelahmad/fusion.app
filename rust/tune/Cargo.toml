@@ -1,0 +1,52 @@
+[package]
+name = "fusion-tune"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's fine-tuning of the embedding model (ADR-034) and the speech model (ADR-038): pairs picked for the owner to label (active learning, hard negatives, free labels from the graph), a linear adapter on the model's own vectors trained in Rust, a held-out evaluation before and after, search by meaning switched to it, and /api/tune"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+# Fusion's memory limit (ADR-053): training and the VMs take their memory from it
+fusion-memory = { path = "../memory" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+# replies as the other Fusion routes give them (JSON <-> Py)
+fusion-resources = { path = "../resources" }
+# "Same or not?" answers go in a dataset of the owner's (ADR-082)
+# a frozen dataset version's rows, for fine-tuning a chat model on them (ADR-041 amended 2026-12-07)
+fusion-datasets = { path = "../datasets" }
+# "Better answer?" (ADR-084): its model calls counted as `prefer` in AI spend, held to the budgets
+fusion-spend = { path = "../spend" }
+# the adapter's training: candle (Apache-2.0/MIT), already in the binary for the PyTorch models (fusion-candle)
+candle-core = "0.11.1"
+candle-nn = "0.11.1"
+# whisper.cpp's f16 weights (candle's own half)
+half = "2"
+rusqlite = { version = "=0.43.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+fastrand = "2"
+log = "0.4"
+# Label Studio's API (on 127.0.0.1, or an address the owner gives), as fusion-reads reaches the web
+ureq = { version = "3", features = ["platform-verifier"] }
+form_urlencoded = "1"
+getrandom = "0.3"
+# a job packed for a compute plugin, and its result unpacked (ADR-041); both already in the binary
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
+# Label Studio in a microVM (ADR-031's runtime): only in builds with the sandbox
+microsandbox = { version = "0.8.4", optional = true, default-features = false, features = ["local", "net", "download-binaries"] }
+tokio = { version = "1", optional = true, features = ["rt", "time"] }
+
+[features]
+sandbox = ["dep:microsandbox", "dep:tokio"]
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

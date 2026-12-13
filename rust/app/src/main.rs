@@ -1,0 +1,1336 @@
+//! pytts in Rust, one binary: `pytts api` (the server), `pytts ui` (the web app) and every other
+//! command (the CLI crate). No Python: with `PYTTS_STANDALONE=0` the Python original is started
+//! behind the front door, to check the port against it.
+
+mod ask;
+mod cli;
+mod flowcli;
+mod flows;
+mod guard;
+mod mcp;
+mod memory;
+mod namespaces;
+mod original;
+mod place;
+mod plugin;
+mod python;
+mod sandbox;
+mod sandboxes;
+mod socket;
+mod sources;
+mod telegram;
+mod train_remote;
+mod triage;
+mod ui;
+#[allow(
+    unused_imports,
+    reason = "the generated router imports each method function it may wire"
+)]
+mod units;
+
+use std::process::ExitCode;
+
+use axum::serve::ListenerExt;
+use fusion_config::{Env, ports};
+
+use cli::Mode;
+
+/// How long a stopping server waits for its open connections to close. The web app's event streams stay
+/// open as long as a browser tab does, so without a limit a stopped Fusion can live on for hours, holding
+/// flows.db and the Telegram bot from the Fusion started after it.
+const SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// `served` to its end, or, once `stopping` is told, at most `grace` more ([`SHUTDOWN_GRACE`]): past that
+/// the connections still open are left to close with the process.
+async fn within_grace(
+    served: impl std::future::Future<Output = std::io::Result<()>>,
+    stopping: std::sync::Arc<tokio::sync::Notify>,
+    grace: std::time::Duration,
+) -> std::io::Result<()> {
+    tokio::pin!(served);
+    tokio::select! {
+        r = &mut served => r,
+        () = async {
+            stopping.notified().await;
+            tokio::time::sleep(grace).await;
+        } => {
+            eprintln!(
+                "fusion: connections still open {}s after stopping (a browser tab's event stream?); stopping anyway",
+                grace.as_secs()
+            );
+            Ok(())
+        }
+    }
+}
+
+/// Runs a picture model for fusion-images (`yunet`, ...) through fusion-ml's ONNX Runtime.
+fn picture_model(
+    id: &str,
+    inputs: Vec<fusion_images::infer::Tensor>,
+) -> Result<Vec<fusion_images::infer::Tensor>, String> {
+    let inputs = inputs
+        .into_iter()
+        .map(|t| (t.name, t.shape, t.data))
+        .collect();
+    let out = fusion_ml::vision::run(id, inputs).map_err(|e| e.0)?;
+    Ok(out
+        .into_iter()
+        .map(|(name, shape, data)| fusion_images::infer::Tensor { name, shape, data })
+        .collect())
+}
+
+/// Runs a picture model that reads words too (`owlv2`) through fusion-ml.
+fn prompted_model(
+    id: &str,
+    texts: &[String],
+    inputs: Vec<fusion_images::infer::Tensor>,
+) -> Result<Vec<fusion_images::infer::Tensor>, String> {
+    let inputs = inputs
+        .into_iter()
+        .map(|t| (t.name, t.shape, t.data))
+        .collect();
+    let out = fusion_ml::vision::run_prompted(id, texts, inputs).map_err(|e| e.0)?;
+    Ok(out
+        .into_iter()
+        .map(|(name, shape, data)| fusion_images::infer::Tensor { name, shape, data })
+        .collect())
+}
+
+/// Where the built-in captioner's files are kept (tests point it elsewhere first).
+static BLIP_CACHE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// The built-in captioner, loaded on first use (its files downloaded first, pinned; ADR-070) and kept.
+static CAPTIONER: std::sync::Mutex<Option<fusion_candle::blip::Captioner>> =
+    std::sync::Mutex::new(None);
+
+/// Writes about a picture with a built-in model, for fusion-images: BLIP on candle (`blip`, no prompt) or Florence-2
+/// on ONNX Runtime (`florence-2`, asked `prompt`; ADR-071).
+fn caption_model(
+    id: &str,
+    prompt: &str,
+    pixels: fusion_images::infer::Tensor,
+) -> Result<String, String> {
+    if id == fusion_images::florence::MODEL {
+        return fusion_ml::florence::generate(pixels.data, prompt, 256).map_err(|e| e.0);
+    }
+    if id != fusion_images::describe::MODEL {
+        return Err(format!("there's no captioning model called {id}"));
+    }
+    let mut held = CAPTIONER
+        .lock()
+        .map_err(|_| "the captioner broke on an earlier picture; restart Fusion".to_string())?;
+    if held.is_none() {
+        let cache = BLIP_CACHE.get_or_init(|| fusion_pipeline::work::cache_dir().join("blip"));
+        let log = |line: &str| eprintln!("fusion: captioner: {line}");
+        let (weights, tokenizer) = fusion_candle::blip::fetch(cache, &log).map_err(|e| e.0)?;
+        let device = fusion_candle::pick_device("auto", true);
+        *held = Some(
+            fusion_candle::blip::Captioner::load(&weights, &tokenizer, &device).map_err(|e| e.0)?,
+        );
+    }
+    match held.as_mut() {
+        Some(c) => c.caption(&pixels.data).map_err(|e| e.0),
+        None => Err("the captioner didn't load".into()),
+    }
+}
+
+fn main() -> ExitCode {
+    // local embeddings (rag.py's fastembed) in this process, for the models fusion-ml runs
+    fusion_reads::rag::set_local_embed(fusion_ml::textembed::fastembed);
+    // the catalogue extensions this binary has (ADR-025), so a salvage keeps their tables; nothing is opened here
+    fusion_resources::register();
+    fusion_datasets::register();
+    fusion_steps::faces::register();
+    fusion_steps::pictures::register();
+    // sound search (ADR-088): the CLAP vectors `sound.embed` keeps
+    fusion_steps::sounds::register();
+    fusion_steps::scenes::register();
+    // the voice index flows keep (`voice.index`, ADR-066)
+    fusion_steps::voices::register();
+    // email (P14): who was in each email, linked to people
+    fusion_mail::people::register();
+    // what a Merge people moved, to be moved back on Unmerge (ADR-093)
+    fusion_catalogue::people::register();
+    fusion_reads::homes::register();
+    // fine-tuning the embedding model (ADR-034): its extension, and the adapter search by meaning uses
+    fusion_tune::register();
+    // fine-tuning the speech model (ADR-038): its models are measured with this binary's own whisper.cpp
+    fusion_tune::speech::set_transcriber(speech_transcribe);
+    fusion_tune::speech::remote::set_plugins(plugin::compute_call, plugin::compute_list);
+    // and what training there costs, checked against and written to the AI spend ledger (ADR-065)
+    fusion_tune::speech::remote::set_spend(plugin::training_check, plugin::training_record);
+    // chat models fine-tuned through a fine-tuning plugin (OpenAI-compatible; ADR-041 amended 2026-12-07)
+    fusion_tune::chat::set_list(plugin::finetune_list);
+    // Fusion's memory limit (ADR-053): what the owner set, or what the app gave this run
+    memory::start();
+    // the picture nodes' models (faces, ADR-048) on this binary's ONNX Runtime
+    fusion_images::infer::set_runner(Box::new(picture_model));
+    // and CLIP's text side, for search by words and tags (ADR-051)
+    fusion_images::infer::set_text_runner(Box::new(|id, texts| {
+        fusion_ml::vision::embed_texts(id, texts).map_err(|e| e.0)
+    }));
+    // and OWLv2, which reads what to find beside the picture (ADR-060)
+    fusion_images::infer::set_prompted_runner(Box::new(prompted_model));
+    // and the built-in captioners, BLIP on candle (ADR-070) and Florence-2 (ADR-071)
+    fusion_images::infer::set_caption_runner(Box::new(caption_model));
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    // every command but api and ui runs in the CLI crate (unit 12)
+    // (--debug, on any command, as the original takes it)
+    let words: Vec<String> = args
+        .iter()
+        .filter(|a| *a != "--debug")
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let debug = words.len() != args.len();
+    // fusion plugin ...: the plugin commands (ADR-027, ADR-038)
+    if words.first().is_some_and(|w| w == "plugin") {
+        return plugin::run(&words[1..]);
+    }
+    // fusion flow run <flow> <file>...: a flow on files, through the running app (P16)
+    if words.first().is_some_and(|w| w == "flow") {
+        return flowcli::main(&words[1..]);
+    }
+    // fusion secrets [status|os|file]: where the secrets are kept (ADR-042)
+    if words.first().is_some_and(|w| w == "secrets") {
+        return secrets_command(&words[1..]);
+    }
+    // fusion memory [status|limit <size>|idle <minutes>]: Fusion's memory limit (ADR-053)
+    if words.first().is_some_and(|w| w == "memory") {
+        return memory::command(&words[1..]);
+    }
+    // fusion sources [<folder> --kinds ... --flow id=on|off]: what each watched folder takes and runs (ADR-060)
+    if words.first().is_some_and(|w| w == "sources") {
+        return sources::command(&words[1..]);
+    }
+    // fusion prefs [status|native|file]: where the settings are kept (ADR-043)
+    if words.first().is_some_and(|w| w == "prefs") {
+        return prefs_command(&words[1..]);
+    }
+    // fusion mesh ...: the mesh's CA and devices (ADR-080)
+    if words.first().is_some_and(|w| w == "mesh") {
+        let env = fusion_config::env::Env::process();
+        let paths = fusion_config::settings::Paths::from_env(&env);
+        let home = std::path::PathBuf::from(paths.home.to_string());
+        let now = fusion_mesh::api::now();
+        return match fusion_mesh::cli::run(&home, &words[1..], now) {
+            Ok(text) => {
+                print!("{text}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::from(if e.status == 400 { 2 } else { 1 })
+            }
+        };
+    }
+    // fusion train-remote check|trial <plugin>: a compute plugin tried with real keys, on invented data (ADR-041)
+    if words.first().is_some_and(|w| w == "train-remote") {
+        return train_remote::command(&words[1..]);
+    }
+    // fusion ns [list|new|use|rename|order|delete|restore]: namespaces (ADR-076)
+    if words
+        .first()
+        .is_some_and(|w| w == "ns" || w == "namespaces")
+    {
+        return namespaces::command(&words[1..]);
+    }
+    // fusion sandbox [check]: boot the microVM once (ADR-031)
+    if words.first().is_some_and(|w| w == "sandbox") {
+        return sandbox::command(&words[1..]);
+    }
+    // fusion python ...: the Python node's runtime and approvals (P6b, ADR-038)
+    if words.first().is_some_and(|w| w == "python") {
+        return python::run(&words[1..]);
+    }
+    let mut args = args;
+    // (a first word that isn't a command is a file: the transcription run; none at all: the server)
+    let (cmd, rest) = fusion_cli::run::command(&words);
+    // (`pytts --debug` alone is the run with nothing given, as in the original; nothing at all: the server)
+    if (!words.is_empty() || debug) && fusion_cli::OWN.contains(&cmd) {
+        match fusion_cli::run(cmd, rest, debug, original::ROOT) {
+            fusion_cli::Outcome::Exit(code) => {
+                return ExitCode::from(u8::try_from(code).unwrap_or(1));
+            }
+            // (`serve --api-only` is `api ...`: served below, as if asked for)
+            fusion_cli::Outcome::Run(run) => {
+                args = run.into_iter().map(std::ffi::OsString::from).collect();
+                if debug && args.first().is_some_and(|a| a == "api") {
+                    args.push("--debug".into()); // (the original takes it from there)
+                }
+            }
+        }
+    }
+    // pytts api and pytts ui: read as argparse reads them (its help and usage errors are the
+    // original's), then served here
+    if let Some(cmd) = args
+        .first()
+        .and_then(|a| a.to_str())
+        .filter(|c| matches!(*c, "api" | "ui"))
+        .map(str::to_string)
+    {
+        let rest: Vec<String> = args[1..]
+            .iter()
+            .filter(|a| *a != "--debug")
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let debug = rest.len() + 1 != args.len();
+        match fusion_cli::spelled(&cmd, &rest) {
+            Err(code) => return ExitCode::from(u8::try_from(code).unwrap_or(1)),
+            Ok(words) => {
+                args = std::iter::once(cmd)
+                    .chain(words)
+                    .chain(debug.then(|| "--debug".to_string()))
+                    .map(std::ffi::OsString::from)
+                    .collect();
+            }
+        }
+    }
+    match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt.block_on(app(args)),
+        Err(e) => {
+            eprintln!("fusion: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn app(args: Vec<std::ffi::OsString>) -> ExitCode {
+    let mut env = Env::process();
+    if args.iter().any(|a| a == "--debug") {
+        env.set("PYTTS_DEBUG", "1"); // (debug logging, as the original's main sets it)
+    }
+    match cli::parse(&args, &env) {
+        Ok(Mode::Api {
+            host,
+            port,
+            other_port,
+            launch,
+            config,
+            db,
+        }) => {
+            let mut units_env = env.clone();
+            if launch == original::Launch::Recording {
+                // as rust/tools/original.sh starts the original on the fixture
+                let repo = std::fs::canonicalize(original::ROOT)
+                    .unwrap_or_else(|_| std::path::PathBuf::from(original::ROOT));
+                for k in [
+                    "PYTTS_AI_API_KEY",
+                    "OPENAI_API_KEY",
+                    "PYTTS_CONFIG",
+                    "WFT_CONFIG",
+                    "PYTTS_SUPERVISOR",
+                ] {
+                    units_env.remove(k);
+                }
+                units_env.set("PYTTS_HOME", &place::recording_home(original::ROOT));
+                let bin = repo.join("tests/bin");
+                units_env.set("PYTTS_RCLONE", &bin.join("rclone").to_string_lossy());
+                let path = format!("{}:{}", bin.display(), env.get("PATH").unwrap_or_default());
+                units_env.set("PATH", &path);
+                if original::standalone() {
+                    prepare_fixture(&repo, &place::recording_home(original::ROOT), &env);
+                }
+            }
+            fusion_reads::tools::set_base_path(units_env.get("PATH").unwrap_or_default());
+            place::set(place::Place {
+                host: if host.is_empty() {
+                    "0.0.0.0".into()
+                } else {
+                    host.clone()
+                },
+                env: units_env,
+                config,
+                db,
+            });
+            serve(&env, host, port, other_port, launch).await
+        }
+        Ok(Mode::Ui { host, port, api }) => serve_ui(&env, &host, port, &api, &args).await,
+        Ok(Mode::UiBuild) => build_ui(),
+        Err(failure) => {
+            eprintln!("{}", failure.message);
+            ExitCode::from(failure.status)
+        }
+    }
+}
+
+/// The fixture as rust/tools/original.sh prepares it for the original (the recording, the front door alone):
+/// a fresh copy's own dates moved to today, the recordings copied afresh to where the catalogue has them.
+fn prepare_fixture(repo: &std::path::Path, home: &str, env: &Env) {
+    // the dates are moved by the original's script, so only a parity build (`--features parity`) runs it:
+    // the fusion binary runs no Python (unit SB)
+    #[cfg(not(feature = "parity"))]
+    let _ = home;
+    #[cfg(feature = "parity")]
+    if std::path::Path::new(home) != repo.join("rust/fixture/home") {
+        let python = env
+            .non_empty("PYTTS_PYTHON")
+            .unwrap_or("python3.11")
+            .to_string();
+        let script = repo.join("rust/tools/shift_fixture_dates.py");
+        let db = std::path::Path::new(home).join("pytts.db");
+        if let Err(e) = std::process::Command::new(&python)
+            .arg("-I")
+            .arg(&script)
+            .arg(&db)
+            .status()
+        {
+            eprintln!("fusion: the fixture's dates: {e}");
+        }
+    }
+    let folder = fixture_folder(env.non_empty("PARITY_FIXTURES"));
+    let media = folder.join("media");
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::create_dir_all(&media);
+    for e in std::fs::read_dir(repo.join("rust/fixture/media"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let dest = media.join(e.file_name());
+        if std::fs::copy(e.path(), &dest).is_ok()
+            && let Ok(meta) = e.metadata()
+            && let (Ok(modified), Ok(accessed)) = (meta.modified(), meta.accessed())
+            && let Ok(f) = std::fs::File::options().write(true).open(&dest)
+        {
+            let _ = f.set_times(
+                std::fs::FileTimes::new()
+                    .set_modified(modified)
+                    .set_accessed(accessed),
+            );
+        }
+    }
+}
+
+/// Where prepare_fixture puts the fixture's recordings: /tmp/pytts-rust-fixture, as the recording had them,
+/// unless the replay's tools name a folder for fixtures (PARITY_FIXTURES, which only they set: never /tmp);
+/// then its pytts-rust-fixture, and rust/tools/shift_fixture_dates.py points the fresh copy's catalogue there.
+fn fixture_folder(fixtures: Option<&str>) -> std::path::PathBuf {
+    match fixtures.filter(|f| !f.is_empty()) {
+        Some(f) => std::path::Path::new(f).join("pytts-rust-fixture"),
+        None => std::path::PathBuf::from("/tmp/pytts-rust-fixture"),
+    }
+}
+
+/// How serving ended.
+enum Ended {
+    /// Ctrl-C, SIGTERM, or the supervisor gone.
+    Asked,
+    /// The original stopped on its own, with this status (75: it was asked to restart).
+    Original(i32),
+}
+
+/// `fusion secrets`: where the home's secrets are; `os` moves them into the system's own store (Keychain,
+/// Credential Manager, Secret Service), `file` back to files readable by you only.
+fn secrets_command(words: &[String]) -> ExitCode {
+    let env = Env::process();
+    let paths = fusion_config::settings::Paths::from_env(&env);
+    let home = std::path::PathBuf::from(paths.home.to_string());
+    let name = fusion_config::vault::store_name();
+    let moved = match words.first().map(String::as_str) {
+        None | Some("status") => Ok(Vec::new()),
+        Some("os") => fusion_config::vault::enable(&home),
+        Some("file") => fusion_config::vault::disable(&home),
+        Some(_) => {
+            eprintln!(
+                "usage: fusion secrets [status|os|file]\n  status  where the secrets are (the default)\n  \
+                 os      move them into {name}\n  file    move them back to files readable by you only"
+            );
+            return ExitCode::from(2);
+        }
+    };
+    if let Err(e) = moved {
+        eprintln!("fusion secrets: {e}; they stay where they are");
+        return ExitCode::FAILURE;
+    }
+    let st = fusion_config::vault::status(&home);
+    let list = |k: &str| {
+        st[k]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| "none".into())
+    };
+    if st["store"] == "os" {
+        println!("secrets: kept in {name} ({})", list("in_store"));
+        if list("on_disk") != "none" {
+            println!("on disk, moved in at the next start: {}", list("on_disk"));
+        }
+    } else {
+        println!(
+            "secrets: in files readable by you only, in {} ({}); `fusion secrets os` moves them into {name}",
+            home.display(),
+            list("on_disk")
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+/// `fusion prefs`: where the settings are; `native` moves config.yml's values into the plist (macOS) or the
+/// registry (Windows), `file` back to config.yml.
+fn prefs_command(words: &[String]) -> ExitCode {
+    use fusion_config::prefs;
+    let paths = fusion_config::settings::Paths::from_env(&Env::process());
+    let moved = match words.first().map(String::as_str) {
+        None | Some("status") => Ok(true),
+        Some("native") if !fusion_has_native_prefs() => {
+            eprintln!(
+                "fusion prefs: this system keeps preferences in files ($XDG_CONFIG_HOME): config.yml stays"
+            );
+            return ExitCode::FAILURE;
+        }
+        Some("native") => prefs::enable(&paths),
+        Some("file") => prefs::disable(&paths),
+        Some(_) => {
+            eprintln!(
+                "usage: fusion prefs [status|native|file]\n  status  where the settings are (the default)\n  \
+                 native  move them into {}\n  file    move them back to config.yml",
+                prefs::location()
+            );
+            return ExitCode::from(2);
+        }
+    };
+    if let Err(e) = moved {
+        eprintln!(
+            "fusion prefs: {}; the settings stay where they are",
+            e.message
+        );
+        return ExitCode::FAILURE;
+    }
+    let st = prefs::status(&paths);
+    println!("settings: in {}", st["where"].as_str().unwrap_or_default());
+    ExitCode::SUCCESS
+}
+
+fn fusion_has_native_prefs() -> bool {
+    !fusion_config::prefs::location().is_empty()
+}
+
+async fn serve(
+    env: &Env,
+    host: String,
+    port: u16,
+    other_port: &str,
+    launch: original::Launch,
+) -> ExitCode {
+    let host = if host.is_empty() {
+        "0.0.0.0".to_string()
+    } else {
+        host
+    };
+    // As the original: an earlier pytts web app on the port is stopped, anything else is a message.
+    if launch != original::Launch::Recording
+        && let Err(e) = ports::claim(&host, port, "the API", other_port)
+    {
+        eprintln!(
+            "{}",
+            if e.kind == "SystemExit" {
+                e.message
+            } else {
+                format!("fusion: {}: {}", e.kind, e.message)
+            }
+        );
+        return ExitCode::FAILURE;
+    }
+    // Bound before the original starts, so a port in use fails at once and nothing is left running.
+    let listener = match tokio::net::TcpListener::bind((host.as_str(), port)).await {
+        Ok(listener) => listener,
+        Err(e) if ports::io_in_use(&e) => {
+            eprintln!(
+                "fusion api: port {port} on {host} is taken (fusion api --port N for another)"
+            );
+            return ExitCode::from(ports::IN_USE as u8);
+        }
+        Err(e) => {
+            eprintln!("fusion: can't listen on {host}:{port}: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    original::report_fallbacks();
+    let alone = original::standalone();
+    let launch_watch = match &launch {
+        original::Launch::Python { rest } => Some(rest.iter().any(|a| a == "--watch")),
+        original::Launch::Recording => None,
+    };
+    if alone || original::owns("backup") {
+        // a restored catalogue and settings go in place before anything opens the catalogue
+        let place = place::get();
+        if let Some(said) = fusion_stores::backup_api::apply_pending(
+            &place.env,
+            place.config.clone(),
+            place.db.clone(),
+        ) {
+            eprintln!("fusion: {said}");
+        }
+    }
+    // secrets into the system's own store (Keychain, Credential Manager, Secret Service) for the usual
+    // home, or back to files with FUSION_SECRET_STORE=file (fusion_config::vault, ADR-042); after a
+    // restore, so restored secrets files move in too
+    if alone && matches!(launch, original::Launch::Python { .. }) {
+        let env = place::get().env.clone();
+        let said = tokio::task::spawn_blocking(move || {
+            let paths = fusion_config::settings::Paths::from_env(&env);
+            let home = std::path::PathBuf::from(paths.home.to_string());
+            let secrets = fusion_config::vault::startup_env(&env, &home);
+            // the settings into the plist or the registry, the same way (prefs.rs, ADR-043)
+            let settings = fusion_config::prefs::startup_env(&env, &paths);
+            [secrets, settings]
+        })
+        .await;
+        for said in said.into_iter().flatten().flatten() {
+            eprintln!("fusion: {said}");
+        }
+    }
+    // the API's file socket (api_socket), as the original's server opens it (the original opens its
+    // own when there is one; the recording's fixture has none)
+    let socket = if alone && matches!(launch, original::Launch::Python { .. }) {
+        match file_socket() {
+            Ok(socket) => socket,
+            Err(message) => {
+                eprintln!("fusion api: {message}");
+                return ExitCode::from(ports::IN_USE as u8);
+            }
+        }
+    } else {
+        None
+    };
+    let original = if alone {
+        // the access token (web.token), as the original's server makes it: when there's none, and a
+        // new one with --new-token (the recording's fixture keeps its own)
+        if let original::Launch::Python { rest } = &launch {
+            let rotate = rest.iter().any(|a| a == "--new-token");
+            let paths = fusion_config::settings::Paths::from_env(&place::get().env);
+            let home = std::path::PathBuf::from(paths.home.to_string());
+            if let Err(e) = fusion_cli::services::token(&home, rotate) {
+                eprintln!("fusion: {}: {}", e.kind, e.message);
+                return ExitCode::FAILURE;
+            }
+        }
+        eprintln!("fusion api (Rust): http://{host}:{port}/api");
+        original::Original::none()
+    } else {
+        let original = match original::Original::start(launch).await {
+            Ok(original) => original,
+            Err(message) => {
+                eprintln!("fusion: {message}");
+                return ExitCode::FAILURE;
+            }
+        };
+        eprintln!(
+            "fusion api (Rust front door): http://{host}:{port}/api, the Python original on {}",
+            original.base()
+        );
+        place::set_original(original.base());
+        fusion_reads::jobs_api::set_original(original.base());
+        original::set_global(&original);
+        original
+    };
+    let watch = matches!(&launch_watch, Some(true));
+    start_services(alone);
+    if alone {
+        let place = place::get();
+        let api =
+            fusion_reads::api::shared(place.env.clone(), place.config.clone(), place.db.clone());
+        fusion_server::runtime::start(api, &host, port, watch).await;
+    }
+    // Started by a supervisor (pytts serve, the desktop app): stop with it, however it ends.
+    #[cfg(unix)]
+    ports::leave_with_parent(env, || {
+        let _ = nix::sys::signal::kill(nix::unistd::getpid(), nix::sys::signal::Signal::SIGTERM);
+    });
+    #[cfg(not(unix))]
+    let _ = env;
+    // the MCP server (rust/mcp: its own port, the tunnels its settings ask for) and its settings page's routes
+    let units_env = place::get().env.clone();
+    let mcp = mcp::start(&units_env, &host, port).await;
+    // webhooks' calls that come through the MCP server's tunnel are answered as this server's own /hooks/{id}
+    fusion_mcp::server::set_hook_handler(Some(std::sync::Arc::new(units::hook_call)));
+    // the Telegram bot (rust/telegram: alerts from the notifications, questions to Ask; long polling, no port)
+    let telegram = telegram::start(&units_env, &host, port).await;
+    let app = app_routes(
+        ask_routes(env, &host),
+        &units_env,
+        &host,
+        mcp.clone(),
+        telegram.clone(),
+    )
+    .with_state(original.clone());
+    let listener = listener.tap_io(|tcp| {
+        let _ = tcp.set_nodelay(true);
+    });
+    let (ended_tx, ended_rx) = tokio::sync::oneshot::channel();
+    let stopping = original.clone();
+    let done = tokio_util::sync::CancellationToken::new();
+    let on_socket = socket.map(|socket| socket.serve(app.clone(), done.clone()));
+    let stopping_now = std::sync::Arc::new(tokio::sync::Notify::new());
+    let told = stopping_now.clone();
+    let served = axum::serve(listener, app).with_graceful_shutdown(async move {
+        let ended = tokio::select! {
+            () = original::shutdown_signal() => Ended::Asked,
+            status = stopping.ended() => Ended::Original(status),
+            () = fusion_server::restart_asked() => Ended::Original(ports::RESTART),
+        };
+        done.cancel(); // (the file socket stops taking requests too)
+        units::fusion_reads::stop_streams(); // (open pages' event streams end, so the shutdown can finish)
+        // The original's event streams stay open until it stops: stop it first, so the open
+        // connections end and the shutdown can finish.
+        stopping.stop().await;
+        let _ = ended_tx.send(ended);
+        told.notify_one();
+    });
+    let served = within_grace(
+        std::future::IntoFuture::into_future(served),
+        stopping_now,
+        SHUTDOWN_GRACE,
+    )
+    .await;
+    original.stop().await;
+    if let Some(on_socket) = on_socket {
+        on_socket.await;
+    }
+    if let Some(m) = &mcp {
+        m.stop().await; // its tunnels closed: they live in this process
+    }
+    if let Some(t) = &telegram {
+        t.stop().await; // what it read is confirmed to Telegram, so it isn't read again
+    }
+    flows::stop().await; // (Fusion's flow runner: running items finish, or go back to ready for the next start)
+    if let Err(e) = served {
+        eprintln!("fusion: serving: {e}");
+        return ExitCode::FAILURE;
+    }
+    match ended_rx.await {
+        // Under pytts serve, 75 asks it to start the API again; any other status is the original's.
+        Ok(Ended::Original(status)) => {
+            if status != ports::RESTART {
+                eprintln!("fusion: the Python original stopped (status {status})");
+            }
+            ExitCode::from(u8::try_from(status).unwrap_or(1))
+        }
+        Ok(Ended::Asked) | Err(_) => ExitCode::SUCCESS,
+    }
+}
+
+/// The API's file socket (api_socket: `server.socket_path`), open and listening; None when the settings
+/// ask for none. Err: why it can't be used (another API's, or something else is there).
+fn file_socket() -> Result<Option<socket::FileSocket>, String> {
+    let place = place::get();
+    let api = fusion_reads::api::shared(place.env.clone(), place.config.clone(), place.db.clone());
+    let cfg = api
+        .cfg()
+        .map_err(|e| format!("{}: {}", e.kind, e.message))?;
+    let at = fusion_cli::services::socket_path(&cfg, &place.env)
+        .map_err(|e| format!("{}: {}", e.kind, e.message))?;
+    if at.is_empty() {
+        return Ok(None);
+    }
+    let socket = match socket::FileSocket::open(&at) {
+        Ok(socket) => socket,
+        // (Windows: a pipe that can't be made is said, and the port still works)
+        Err(e) if cfg!(windows) => {
+            eprintln!("fusion api: no named pipe ({e}); the port still works");
+            return Ok(None);
+        }
+        Err(e) => return Err(e),
+    };
+    println!("fusion api: also on the {} {at}", socket::KIND);
+    Ok(Some(socket))
+}
+
+/// What this front door runs itself instead of the original (ADR-019: the lift): the notifications'
+/// look and the backups (their routes and their schedule), unless the reads unit is sent back to the
+/// original (`RUST_ANYTHING_UNIT_PYTTS_READS=original`).
+fn start_services(alone: bool) {
+    let place = place::get();
+    let api = fusion_reads::api::shared(place.env.clone(), place.config.clone(), place.db.clone());
+    fusion_reads::api::add_handler(if alone {
+        fusion_server::handle
+    } else {
+        fusion_server::handle_original
+    });
+    // Fusion's resources (`/api/resources…`, ADR-025): Rust's own, with or without the original
+    fusion_reads::api::add_handler(fusion_resources::api::route);
+    // screen capture (`/api/capture…`, ADR-045): its settings and the recorder this process runs
+    fusion_reads::api::add_handler(fusion_server::capture::route);
+    // the Python node (`/api/python…`, P6b), before the flows' routes: a flow saved from the canvas has its
+    // Python code approved as it's saved
+    fusion_reads::api::add_handler(python::route);
+    // Fusion's flows (`/api/flows…`, ADR-025): the routes always (without the runner they say why); the runner when
+    // the API runs alone (the watcher and the catalogue are this process's)
+    fusion_reads::api::add_handler(fusion_steps::api::route);
+    // webhooks (ADR-062): /api/hooks…, the calls (/hooks/{id}) and a run's steps
+    fusion_reads::api::add_handler(fusion_steps::hooks::route);
+    // eval sets and base-vs-tuned comparisons (`/api/evals…`, ADR-081)
+    fusion_reads::api::add_handler(fusion_steps::evals::route);
+    // benchmarks: trusted evaluation data for an agent, in a loop (`/api/bench…`, ADR-083)
+    fusion_reads::api::add_handler(fusion_steps::bench::api::route);
+    // datasets from documents, topics and pictures (ADR-090): the home's prompt templates, chunks cut by hand, label
+    // trees
+    fusion_reads::api::add_handler(fusion_steps::prompts::route);
+    fusion_reads::api::add_handler(fusion_steps::chunk::route);
+    fusion_reads::api::add_handler(fusion_steps::makedata::route);
+    // events (ADR-079): /api/events, heard by event triggers, waits and cancels
+    fusion_reads::api::add_handler(fusion_steps::events::route);
+    // Fusion's datasets and ontology (`/api/datasets…`, `/api/ontology…`, plan P8): Rust's own, with or without the original
+    fusion_reads::api::add_handler(fusion_datasets::api::route);
+    // kinds of things and typed links (ADR-098)
+    fusion_reads::api::add_handler(fusion_datasets::kinds_api::route);
+    // face recognition (`/api/faces…`, ADR-049): the switch, people and groups; its model downloads into <home>/models
+    fusion_reads::api::add_handler(fusion_steps::faces::route);
+    // a person's Voices tab: speakers that sound like them to confirm or turn down, and a clip of each to listen to
+    fusion_reads::api::add_handler(fusion_steps::voices::route);
+    // a resource's metadata and tags (`/api/resources/{id}/metadata|tags`, `/api/tags…`, ADR-066)
+    fusion_reads::api::add_handler(fusion_steps::metadata::route);
+    fusion_reads::api::add_handler(fusion_steps::pictures::route);
+    // sounds found by words and sounds like a moment (`/api/sounds…`, ADR-088)
+    fusion_reads::api::add_handler(fusion_steps::sounds::route);
+    // scene search (`/api/scenes/search`, ADR-089): a video's shots found by words or by a picture
+    fusion_reads::api::add_handler(fusion_steps::scenes::route);
+    // the Sandboxes page (`/api/sandboxes…`): the microVMs, what started each, their images and disk
+    fusion_reads::api::add_handler(sandboxes::route);
+    // stopped VMs idle longer than the Sandboxes page's setting (3 days) are removed every hour
+    sandboxes::start_cleanup(fusion_reads::api::home(&api));
+    fusion_reads::api::add_handler(fusion_steps::lookalike::route);
+    // a person's approval in a flow (`/api/approvals…`): the Approvals page, Telegram's buttons, agents
+    fusion_reads::api::add_handler(fusion_steps::approve::route);
+    // a recording's steps on screen (`/api/resources/{id}/actions`, `/task`, ADR-055): the task label and their review
+    fusion_reads::api::add_handler(fusion_steps::actions::route);
+    // AI spend (`/api/spend…`, ADR-065): the ledger every model call is written to, the prices and the budgets
+    match fusion_spend::install(&fusion_reads::api::home(&api)) {
+        Ok(_) => {}
+        Err(e) => {
+            eprintln!("AI spend: {e} (model calls go unrecorded and no budget holds them back)")
+        }
+    }
+    fusion_reads::api::add_handler(fusion_steps::budget::route);
+    fusion_ml::vision::set_models_dir(fusion_reads::api::home(&api).join("models"));
+    // fine-tuning the embedding model (`/api/tune…`, ADR-034)
+    fusion_reads::api::add_handler(fusion_tune::api::route);
+    // and the "same or not" adapters the owner picked (ADR-082): faces, voices and pictures compared through them
+    fusion_tune::same::view::load(&fusion_reads::api::home(&api));
+    // refining datasets (`/api/refine…`, ADR-056): OpenRefine (a VM of Fusion's own, or the owner's) and Python fixes
+    fusion_reads::api::add_handler(fusion_refine::api::route);
+    // email accounts (`/api/mail…`, P14): the inboxes watched over IMAP, and the people in their mail
+    fusion_reads::api::add_handler(fusion_mail::api::route);
+    // the mesh (`/api/mesh…`, ADR-080): Fusion's Nebula certificate authority, its devices, QR codes to join
+    fusion_reads::api::add_handler(fusion_mesh::api::route);
+    fusion_mesh::mesh::keep_renewed(fusion_reads::api::home(&api));
+    // the mesh's tunnel (ADR-080, part 2): this machine on the mesh while it's on; devices reach the web app and the
+    // API at its mesh address
+    fusion_mesh::tunnel::start(fusion_reads::api::home(&api), mesh_ports(place));
+    // Fusion's plugins (`/api/plugins…`, plan P6)
+    fusion_reads::api::add_handler(plugin::route);
+    if alone {
+        flows::start(&api);
+        // the watched email accounts (P14): each new message catalogued, for the `email` flow
+        fusion_mail::watch::start(api.clone());
+    }
+    if !alone && original::rust_owns().is_empty() {
+        return;
+    }
+    fusion_reads::near::keep(api.clone()); // words spelled otherwise (search_engine auto or sonic)
+    if alone || original::owns("notify") {
+        fusion_reads::notify::start(api.clone());
+    }
+    if alone || original::owns("backup") {
+        fusion_reads::api::add_handler(fusion_stores::backup_api::handle);
+        fusion_stores::backup_api::start(api);
+    }
+}
+
+/// The TCP ports devices reach at this machine's mesh address: the web app's and the API's, from the settings.
+fn mesh_ports(place: &place::Place) -> Vec<u16> {
+    use pycompat::{Dict, Py};
+    let paths = fusion_config::settings::Paths::from_env(&place.env);
+    let Ok((cfg, _)) = fusion_config::settings::load(
+        &Py::Dict(Dict::new()),
+        place.config.as_deref(),
+        &paths,
+        &place.env,
+    ) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for key in ["web_port", "api_port"] {
+        if let Py::Int(p) = cfg.get(key)
+            && let Ok(p) = u16::try_from(p)
+            && p != 0
+            && !out.contains(&p)
+        {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Unit 2b's routes (Ask), unless its kill switch sends it back to the original
+/// (RUST_ANYTHING_UNIT_ASK=original) or it can't start (its reason is printed).
+/// Every route the server answers: Ask's, the MCP server's and Telegram's settings pages, failed files, and the units.
+/// axum panics when two of them take the same method on the same path, so a test builds it all (`router_tests`).
+fn app_routes(
+    ask: axum::Router<original::Original>,
+    env: &Env,
+    host: &str,
+    mcp: Option<std::sync::Arc<fusion_mcp::Mcp>>,
+    telegram: Option<std::sync::Arc<fusion_telegram::Telegram>>,
+) -> axum::Router<original::Original> {
+    ask.merge(mcp::routes(env, host, mcp))
+        .merge(namespaces::router(env, host))
+        .merge(telegram::routes(env, host, telegram))
+        .merge(triage::router()) // failed files (rust/server triage): Rust's own routes
+        .merge(units::router())
+}
+
+fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
+    if env.get("RUST_ANYTHING_UNIT_ASK") == Some("original") {
+        return axum::Router::new();
+    }
+    let home = fusion_config::settings::Paths::from_env(env)
+        .home
+        .to_string();
+    match fusion_ask::Ask::new(env.clone()) {
+        Ok(ask) => ask::router(ask::AskState {
+            ask,
+            guard: guard::Guard::new(host, std::path::Path::new(&home)),
+        }),
+        Err(e) => {
+            eprintln!("fusion: Ask isn't available ({e}): /api/ask goes to the original");
+            axum::Router::new()
+        }
+    }
+}
+
+/// `pytts ui`: the web app service (unit 11, `ui.rs`). SIGUSR2 (System › Web app › Restart) stops it
+/// and starts it again: under pytts serve by exiting with RESTART, on its own by running itself again.
+async fn serve_ui(
+    env: &Env,
+    host: &str,
+    port: u16,
+    api: &str,
+    args: &[std::ffi::OsString],
+) -> ExitCode {
+    if let Err(e) = ports::claim(host, port, "the web app", "--port") {
+        eprintln!(
+            "{}",
+            if e.kind == "SystemExit" {
+                e.message
+            } else {
+                format!("fusion: {}: {}", e.kind, e.message)
+            }
+        );
+        return ExitCode::FAILURE;
+    }
+    let dist = ui::dist();
+    let server = match ui::Ui::new(api, host, dist.clone()) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("fusion ui: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let bind = if host.is_empty() { "0.0.0.0" } else { host };
+    let listener = match tokio::net::TcpListener::bind((bind, port)).await {
+        Ok(l) => l,
+        Err(e) if ports::io_in_use(&e) => {
+            eprintln!("fusion ui: port {port} on {host} is taken (fusion ui --port N for another)");
+            return ExitCode::from(ports::IN_USE as u8);
+        }
+        Err(e) => {
+            eprintln!("fusion: can't listen on {host}:{port}: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    println!(
+        "fusion ui {}: http://{host}:{port}/ (the API: {api}){}",
+        fusion_config::VERSION,
+        if ui::built(&dist) {
+            ""
+        } else {
+            " - the web app isn't built: fusion ui --build"
+        }
+    );
+    #[cfg(unix)]
+    ports::leave_with_parent(env, || {
+        let _ = nix::sys::signal::kill(nix::unistd::getpid(), nix::sys::signal::Signal::SIGTERM);
+    });
+    #[cfg(not(unix))]
+    let _ = env;
+    let restart = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    #[cfg_attr(
+        not(unix),
+        expect(unused_variables, reason = "only Unix's SIGUSR2 asks for a restart")
+    )]
+    let asked = restart.clone();
+    let stopping_now = std::sync::Arc::new(tokio::sync::Notify::new());
+    let told = stopping_now.clone();
+    let served = axum::serve(listener, server.router()).with_graceful_shutdown(async move {
+        #[cfg(unix)]
+        {
+            let mut usr2 =
+                match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::user_defined2())
+                {
+                    Ok(s) => s,
+                    Err(_) => {
+                        original::shutdown_signal().await;
+                        told.notify_one();
+                        return;
+                    }
+                };
+            tokio::select! {
+                () = original::shutdown_signal() => {}
+                _ = usr2.recv() => asked.store(true, std::sync::atomic::Ordering::SeqCst),
+            }
+        }
+        #[cfg(not(unix))]
+        original::shutdown_signal().await;
+        told.notify_one();
+    });
+    let served = within_grace(
+        std::future::IntoFuture::into_future(served),
+        stopping_now,
+        SHUTDOWN_GRACE,
+    )
+    .await;
+    if let Err(e) = served {
+        eprintln!("fusion: serving: {e}");
+        return ExitCode::FAILURE;
+    }
+    if restart.load(std::sync::atomic::Ordering::SeqCst) {
+        return restart_self(env, args);
+    }
+    ExitCode::SUCCESS
+}
+
+/// `ports.restart_self`: under pytts serve, exit with RESTART (it starts this again); on its own,
+/// run this same command line again.
+fn restart_self(env: &Env, args: &[std::ffi::OsString]) -> ExitCode {
+    if env.non_empty("PYTTS_SUPERVISOR").is_some() {
+        return ExitCode::from(ports::RESTART as u8);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        if let Ok(me) = std::env::current_exe() {
+            let mut again = std::process::Command::new(me);
+            // (by the name it was started with: `pytts` through the old name's link stays `pytts`)
+            if let Some(name) = std::env::args_os().next() {
+                again.arg0(name);
+            }
+            let e = again.args(args).exec();
+            eprintln!("fusion ui: restarting: {e}");
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = args;
+    ExitCode::FAILURE
+}
+
+/// `pytts ui --build`: npm ci (or install) and npm run build in web/, writing web/dist.
+fn build_ui() -> ExitCode {
+    let source = std::path::Path::new(original::ROOT).join("web");
+    let dist = ui::dist();
+    let fail = |m: String| {
+        eprintln!("{m}");
+        ExitCode::FAILURE
+    };
+    if !source.join("package.json").is_file() {
+        return fail("the web app's source (web/) isn't here: this is an installed copy, which comes with the app built. \
+                     Rebuilding needs a source checkout."
+            .into());
+    }
+    let Some(npm) = fusion_reads::tools::find("npm", "") else {
+        return fail("building the web app needs Node.js 20+ (npm): https://nodejs.org or your package manager".into());
+    };
+    let steps: [&[&str]; 2] = [
+        if source.join("package-lock.json").is_file() {
+            &["ci"]
+        } else {
+            &["install"]
+        },
+        &["run", "build"],
+    ];
+    for step in steps {
+        println!("fusion: npm {} (in {})", step.join(" "), source.display());
+        let status = std::process::Command::new(&npm)
+            .args(step)
+            .current_dir(&source)
+            .env("npm_config_fund", "false")
+            .env("npm_config_audit", "false")
+            .status();
+        match status {
+            Ok(s) if s.success() => {}
+            Ok(s) => {
+                return fail(format!(
+                    "`{}` failed (exit {})",
+                    step.join(" "),
+                    s.code().unwrap_or(-1)
+                ));
+            }
+            Err(e) => return fail(format!("`{}` failed ({e})", step.join(" "))),
+        }
+    }
+    if !ui::built(&dist) {
+        return fail(format!(
+            "the build finished but {} isn't there",
+            dist.join("index.html").display()
+        ));
+    }
+    println!("fusion: built {}", dist.display());
+    ExitCode::SUCCESS
+}
+
+/// A clip heard by the built-in whisper.cpp as transcription runs it (the owner's language, threads, beam and
+/// whisper_args), for the speech model's before-and-after word error rate (ADR-038).
+fn speech_transcribe(
+    model: &std::path::Path,
+    samples: &[f32],
+    cfg: &fusion_config::Settings,
+) -> Result<String, String> {
+    let int = |k: &str, d: i64| cfg.get(k).to_str().trim().parse::<i64>().unwrap_or(d);
+    let o = fusion_pipeline::whisper::Opts {
+        model: model.to_path_buf(),
+        language: cfg
+            .get("language")
+            .str_value()
+            .unwrap_or("auto")
+            .to_string(),
+        threads: int("threads", 4).clamp(1, 64) as i32,
+        beam_size: int("beam_size", 5).clamp(1, 16) as i32,
+        with_context: false,
+        extra: shlex::split(&cfg.get("whisper_args").to_str()).unwrap_or_default(),
+    };
+    let segs = fusion_pipeline::whisper::transcribe(&o, samples, |_| {}, || false)?;
+    Ok(segs
+        .iter()
+        .map(|s| s.2.trim())
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(" "))
+}
+
+#[cfg(test)]
+mod fixture_tests {
+    use std::path::PathBuf;
+
+    #[test]
+    fn the_fixture_moves_only_when_the_tools_name_a_folder() {
+        // nothing set (the app as everyone runs it): where it always was
+        assert_eq!(
+            super::fixture_folder(None),
+            PathBuf::from("/tmp/pytts-rust-fixture")
+        );
+        assert_eq!(
+            super::fixture_folder(Some("")),
+            PathBuf::from("/tmp/pytts-rust-fixture")
+        );
+        // the replay's tools: in their folder
+        assert_eq!(
+            super::fixture_folder(Some("/scratch/fixtures")),
+            PathBuf::from("/scratch/fixtures/pytts-rust-fixture")
+        );
+    }
+}
+
+/// The built-in captioner from a folder that already holds its two files (`FUSION_BLIP_DIR`; CI doesn't download
+/// 271 MB for this): a picture gets a caption.
+#[cfg(test)]
+mod caption_model_tests {
+    use fusion_images::image::{DynamicImage, Rgb, RgbImage};
+
+    #[test]
+    fn the_built_in_captioner_describes_a_picture() {
+        let Some(dir) = std::env::var_os("FUSION_BLIP_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        // the cache as fetch keeps it, made of links to the folder's files
+        let cache = std::path::PathBuf::from(std::env::var_os("TMPDIR").unwrap_or_default())
+            .join(format!("blip-cache-{}", std::process::id()));
+        for f in [fusion_candle::blip::WEIGHTS, fusion_candle::blip::TOKENIZER] {
+            let to = f.local_path(&cache);
+            if let Some(p) = to.parent() {
+                assert!(std::fs::create_dir_all(p).is_ok());
+            }
+            #[cfg(unix)]
+            assert!(std::os::unix::fs::symlink(dir.join(f.path), &to).is_ok());
+        }
+        let _ = super::BLIP_CACHE.set(cache.clone());
+        fusion_images::infer::set_caption_runner(Box::new(super::caption_model));
+        let img = DynamicImage::ImageRgb8(RgbImage::from_fn(640, 480, |_, y| {
+            if y < 240 {
+                Rgb([135, 206, 235])
+            } else {
+                Rgb([34, 139, 34])
+            }
+        }));
+        let words = fusion_images::describe::describe(&img);
+        let _ = std::fs::remove_dir_all(&cache);
+        match words {
+            Ok(w) => assert!(w.chars().next().is_some_and(char::is_uppercase), "{w}"),
+            Err(e) => panic!("{}", e.message),
+        }
+    }
+}
+
+/// Florence-2 through this binary's runners, from a folder that already holds its files (`FUSION_FLORENCE_DIR`, the
+/// same folder as `FUSION_DETECT_DIR` when both are set: the models folder is set once): a drawn red square is
+/// captioned and found where it was drawn.
+#[cfg(test)]
+mod florence_model_tests {
+    use fusion_images::image::{DynamicImage, Rgb, RgbImage};
+
+    #[test]
+    fn florence_captions_and_finds_a_drawn_red_square() {
+        let Some(dir) = std::env::var_os("FUSION_FLORENCE_DIR") else {
+            return;
+        };
+        fusion_ml::vision::set_models_dir(std::path::PathBuf::from(dir));
+        fusion_images::infer::set_caption_runner(Box::new(super::caption_model));
+        let mut img = RgbImage::from_pixel(640, 480, Rgb([245, 245, 245]));
+        for y in 200..360 {
+            for x in 360..560 {
+                img.put_pixel(x, y, Rgb([220, 20, 20]));
+            }
+        }
+        let img = DynamicImage::ImageRgb8(img);
+        let words = fusion_images::florence::caption(&img, fusion_images::florence::Detail::Short);
+        assert!(
+            words
+                .as_ref()
+                .is_ok_and(|w| w.to_lowercase().contains("red")),
+            "{words:?}"
+        );
+        let found = fusion_images::florence::find(&img, &["a red square".into()]);
+        let Ok(found) = found else {
+            panic!("{found:?}");
+        };
+        assert!(
+            found
+                .iter()
+                .any(|o| (o.x - 360.0).abs() < 25.0 && (o.y - 200.0).abs() < 25.0),
+            "{found:?}"
+        );
+    }
+}
+
+/// The picture models through this binary's runners, on a drawn picture, from a folder that already holds them
+/// (`FUSION_DETECT_DIR`; CI doesn't download 190 MB for this): OWLv2 finds the red square where it was drawn.
+#[cfg(test)]
+mod picture_model_tests {
+    use fusion_images::image::{DynamicImage, Rgb, RgbImage};
+
+    #[test]
+    fn owlv2_finds_a_drawn_red_square_yolox_runs_and_nothing_is_flagged() {
+        let Some(dir) = std::env::var_os("FUSION_DETECT_DIR") else {
+            return;
+        };
+        fusion_ml::vision::set_models_dir(std::path::PathBuf::from(dir));
+        fusion_images::infer::set_runner(Box::new(super::picture_model));
+        fusion_images::infer::set_prompted_runner(Box::new(super::prompted_model));
+        fusion_images::infer::set_text_runner(Box::new(|id, texts| {
+            fusion_ml::vision::embed_texts(id, texts).map_err(|e| e.0)
+        }));
+        let mut img = RgbImage::from_pixel(640, 480, Rgb([245, 245, 245]));
+        for y in 200..360 {
+            for x in 360..560 {
+                img.put_pixel(x, y, Rgb([220, 20, 20]));
+            }
+        }
+        let img = DynamicImage::ImageRgb8(img);
+        let found = fusion_images::objects::find(
+            &img,
+            &["a red square".into(), "a dog".into()],
+            fusion_images::objects::FIND_AT,
+        )
+        .unwrap();
+        let best = found.first().unwrap();
+        assert_eq!(best.label, "a red square", "{found:?}");
+        let (cx, cy) = (best.x + best.width / 2.0, best.y + best.height / 2.0);
+        assert!(
+            (cx - 460.0).abs() < 40.0 && (cy - 280.0).abs() < 40.0,
+            "{best:?}"
+        );
+        // nothing everyday on a plain picture
+        let objects =
+            fusion_images::objects::detect(&img, fusion_images::objects::DETECT_AT).unwrap();
+        assert!(objects.iter().all(|o| o.score < 0.9), "{objects:?}");
+        // and a red square is nothing to flag
+        let m = fusion_images::moderate::moderate(&img).unwrap();
+        assert!(
+            m.flagged(fusion_images::moderate::FLAG_AT).is_empty(),
+            "{m:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod grace_tests {
+    use super::within_grace;
+    use std::sync::Arc;
+    use std::time::Duration;
+    use tokio::sync::Notify;
+
+    #[tokio::test]
+    async fn a_server_that_never_finishes_stops_after_the_grace() {
+        let stopping = Arc::new(Notify::new());
+        stopping.notify_one();
+        let never = std::future::pending::<std::io::Result<()>>();
+        let ended = tokio::time::timeout(
+            Duration::from_secs(5),
+            within_grace(never, stopping, Duration::from_millis(50)),
+        )
+        .await;
+        assert!(matches!(ended, Ok(Ok(()))));
+    }
+
+    #[tokio::test]
+    async fn without_a_stop_it_waits_for_the_server() {
+        let stopping = Arc::new(Notify::new());
+        let never = std::future::pending::<std::io::Result<()>>();
+        let ended = tokio::time::timeout(
+            Duration::from_millis(200),
+            within_grace(never, stopping, Duration::from_millis(10)),
+        )
+        .await;
+        assert!(ended.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_server_that_ends_gives_its_own_result() {
+        let stopping = Arc::new(Notify::new());
+        let failed = async { Err(std::io::Error::other("bind")) };
+        let ended = within_grace(failed, stopping, Duration::from_secs(60)).await;
+        assert!(ended.is_err());
+    }
+}
+
+/// The whole router builds: no two routes take the same method on the same path (axum panics at start when they do,
+/// as `GET /api/events` did twice once). Ask's routes are in it when Ask starts on an empty home.
+#[cfg(test)]
+mod router_tests {
+    #[test]
+    fn every_route_is_taken_once() {
+        let home = std::path::PathBuf::from(std::env::var_os("TMPDIR").unwrap_or_default())
+            .join(format!("router-test-{}", std::process::id()));
+        assert!(std::fs::create_dir_all(&home).is_ok());
+        let mut env = fusion_config::Env::default();
+        env.set("FUSION_HOME", &home.to_string_lossy());
+        env.set("PYTTS_HOME", &home.to_string_lossy());
+        // axum panics here, failing the test, when two routes overlap
+        let app = super::app_routes(
+            super::ask_routes(&env, "127.0.0.1"),
+            &env,
+            "127.0.0.1",
+            None,
+            None,
+        );
+        let _ = std::fs::remove_dir_all(&home);
+        assert!(app.has_routes());
+    }
+}

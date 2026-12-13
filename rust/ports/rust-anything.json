@@ -1,0 +1,275 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/home/claude/pytts",
+  "unit": "rust/tools/ports_probe.py",
+  "language": "python",
+  "kind": "pyo3",
+  "crate_name": "pytts-ports",
+  "exports": [
+    {
+      "name": "constants",
+      "file": "rust/tools/ports_probe.py",
+      "line": 62,
+      "params": [],
+      "returns": "int[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "role",
+      "file": "rust/tools/ports_probe.py",
+      "line": 66,
+      "params": [
+        {
+          "name": "cmd",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "free",
+      "file": "rust/tools/ports_probe.py",
+      "line": 70,
+      "params": [
+        {
+          "name": "host",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "port",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "occupy",
+      "file": "rust/tools/ports_probe.py",
+      "line": 74,
+      "params": [
+        {
+          "name": "port",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "release",
+      "file": "rust/tools/ports_probe.py",
+      "line": 90,
+      "params": [
+        {
+          "name": "port",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "spawn",
+      "file": "rust/tools/ports_probe.py",
+      "line": 98,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "pytts_role",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "port",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "holder",
+      "file": "rust/tools/ports_probe.py",
+      "line": 116,
+      "params": [
+        {
+          "name": "port",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Record<string, unknown> | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "claim",
+      "file": "rust/tools/ports_probe.py",
+      "line": 124,
+      "params": [
+        {
+          "name": "host",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "port",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "what",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "other_port",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "stop_child",
+      "file": "rust/tools/ports_probe.py",
+      "line": 131,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "stop_missing",
+      "file": "rust/tools/ports_probe.py",
+      "line": 135,
+      "params": [],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "in_use_os",
+      "file": "rust/tools/ports_probe.py",
+      "line": 140,
+      "params": [
+        {
+          "name": "err",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "in_use_other",
+      "file": "rust/tools/ports_probe.py",
+      "line": 144,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "eaddrinuse",
+      "file": "rust/tools/ports_probe.py",
+      "line": 148,
+      "params": [],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "PortsExit",
+      "file": "rust/tools/ports_probe.py",
+      "line": 39,
+      "reason": "class: inherits from Exception"
+    }
+  ],
+  "end_state": "scaffold"
+}

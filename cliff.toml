@@ -1,0 +1,44 @@
+# git-cliff (https://git-cliff.org, MIT/Apache-2.0): turns the Conventional Commits of a release into the
+# "Every commit" list under the release's notes in CHANGES.md. scripts/release.sh runs it with the range;
+# `make changelog` shows what the next release would say. Rules: docs/releases.md.
+
+[changelog]
+header = ""
+body = """
+{% for group, commits in commits | group_by(attribute="group") %}
+#### {{ group | striptags | trim | upper_first }}
+{% for commit in commits %}
+- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{% if commit.breaking %}**[breaking]** {% endif %}\
+{{ commit.message | split(pat="\n") | first | trim }} \
+([{{ commit.id | truncate(length=7, end="") }}](https://github.com/adeelahmad/fusion.app/commit/{{ commit.id }}))\
+{% endfor %}
+{% endfor %}
+"""
+footer = ""
+trim = true
+
+[git]
+conventional_commits = true
+# the few older commits that weren't Conventional Commits are left out rather than failing the release
+filter_unconventional = true
+split_commits = false
+protect_breaking_commits = true
+filter_commits = false
+topo_order = false
+sort_commits = "oldest"
+commit_preprocessors = [
+  # "(#104)" at the end of a squashed commit becomes a link to the pull request
+  { pattern = '\(#([0-9]+)\)', replace = "([#${1}](https://github.com/adeelahmad/fusion.app/pull/${1}))" },
+]
+# the order of the groups is the order of these lines (the <!-- n --> prefix sorts them)
+commit_parsers = [
+  { message = "^chore\\(release\\)", skip = true },
+  { message = "^feat", group = "<!-- 0 -->New" },
+  { message = "^fix", group = "<!-- 1 -->Fixed" },
+  { message = "^perf", group = "<!-- 2 -->Faster" },
+  { message = "^docs", group = "<!-- 3 -->Docs" },
+  { message = "^refactor", group = "<!-- 4 -->Reworked" },
+  { message = "^test", group = "<!-- 5 -->Tests" },
+  { message = "^(build|ci)", group = "<!-- 6 -->Build and CI" },
+  { message = "^(style|chore|revert)", group = "<!-- 7 -->Other" },
+]

@@ -1,0 +1,26 @@
+title: Summary
+description: Overview, key points, decisions and action items, with timestamps. Long recordings are summarised part by part, then merged.
+steps:
+  - id: notes
+    skip_single: true    # short enough for one call: the next step reads the transcript
+    map: |
+      This is part {part} of {parts} of the recording "{title}" ({date}; speakers: {speakers}).
+      Note everything that matters in this part: topics, facts, names, numbers, decisions, requests, promises
+      and disagreements, each with its timestamp and who said it. Bullet points, no introduction.
+
+      {chunk}
+  - id: summary
+    reduce: |
+      Below are notes on consecutive parts of the recording "{title}" ({date}, {duration}; speakers: {speakers}).
+      Write the summary in Markdown with these sections:
+      ## Overview
+      (3-5 sentences: what this recording is, who is in it, what happened)
+      ## Key points
+      (bullets with [hh:mm:ss] timestamps)
+      ## Decisions
+      ## Action items
+      (who - what - when, if said)
+      ## Open questions
+      Leave out a section that would be empty.
+
+      {notes}

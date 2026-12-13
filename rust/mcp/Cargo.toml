@@ -1,0 +1,57 @@
+[package]
+name = "fusion-mcp"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "pytts's MCP server (read-only tools: Ask's for the recordings and the app's own API, on rmcp's streamable HTTP) and the Cloudflare tunnels that expose it, and only it"
+
+[dependencies]
+# the official MCP SDK: the tool macros and the streamable HTTP server
+rmcp = { version = "3.12", default-features = false, features = ["macros", "server", "transport-streamable-http-server"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+tokio-util = "0.7"
+axum = "0.8"
+# the app's own API, on this machine (plain HTTP)
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# OAuth (ADR-077): tokens kept as their SHA-256, PKCE's S256
+sha2 = "0.11"
+async-trait = "0.1"
+base64 = "0.22"
+getrandom = "0.3"
+uuid = "1"
+url = "2"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+# a quick tunnel (*.trycloudflare.com), and its edge connection for the named tunnel
+cloudflare-quick-tunnel = "0.3.1"
+# (its QUIC types, named in the named tunnel's connection; the features are the crate's)
+quinn = { version = "0.11", default-features = false }
+# the Cloudflare v4 API: the named tunnel, its ingress and its DNS record
+cloudflare = { version = "0.14", default-features = false, features = ["rustls-tls"] }
+
+# cloudflared and its watchdog stopped together (their process group), as the app stops the original
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", default-features = false, features = ["process", "signal"] }
+
+# (Windows: cloudflared in a job object that ends it when pytts ends, however)
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects"] }
+
+# a stand-in for cloudflared in the tests (std only): it acts as Cloudflare's edge on a local port
+[[example]]
+name = "fake_cloudflared"
+path = "examples/fake_cloudflared.rs"
+
+# the server with OAuth alone on a port, for a real MCP client's OAuth flow (rust/tools/mcp_oauth_client)
+[[example]]
+name = "oauth_serve"
+path = "examples/oauth_serve.rs"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

@@ -1,0 +1,16 @@
+[request]
+method = "PUT"
+path = "/api/files/2/class"
+body = '{"class": "mixed"}'
+
+[request.headers]
+Authorization = "Bearer tok"
+Content-Type = "application/json"
+X-Pytts = "1"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

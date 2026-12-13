@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-background="layer-1">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Fusion</title>
+    <meta name="description" content="Fusion: your recordings, videos, pictures, documents and email, understood and connected around the people in them, on your own computer." />
+    <meta name="application-name" content="Fusion" />
+    <meta name="apple-mobile-web-app-title" content="Fusion" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1F1F1F" />
+    <!-- Icons and the social picture come from brand/ (node brand/build.mjs copies them into web/public). -->
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Link previews. Fusion runs on your own machine at an address only you know, so these stay relative:
+         docs/STYLE_GUIDE.md (Social and link previews) says why there is no og:url or canonical link. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Fusion" />
+    <meta property="og:title" content="Fusion" />
+    <meta property="og:description" content="Capture. Understand. Connect. Learn. Repeat. Your own media and documents, connected around the people in them, on your own computer." />
+    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Fusion infinity mark above the words Fusion and Capture. Understand. Connect. Learn. Repeat." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Fusion" />
+    <meta name="twitter:description" content="Capture. Understand. Connect. Learn. Repeat." />
+    <meta name="twitter:image" content="/og-image.png" />
+    <meta name="twitter:image:alt" content="The Fusion infinity mark above the words Fusion and Capture. Understand. Connect. Learn. Repeat." />
+    <style>body { margin: 0; }</style>
+  </head>
+  <body>
+    <noscript>Fusion needs JavaScript switched on in this browser.</noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

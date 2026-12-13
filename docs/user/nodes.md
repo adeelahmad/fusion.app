@@ -1,0 +1,74 @@
+# Nodes: other computers running Fusion
+
+A node is another computer that runs its own Fusion and stays in sync with this one. You add it over SSH from
+**Settings › Nodes › Add a node**. Fusion copies itself there, sets the node up
+so the two trust each other, and starts it as a service. You don't install anything there yourself.
+
+## What happens when you press Set it up
+
+The dialog shows each step as it goes, for example:
+
+1. **Connecting to 10.0.20.11.** Fusion signs in over SSH and shows the computer in one line:
+   `10.0.20.11: Linux x86_64, NVIDIA GeForce RTX 3050 OEM (8192 MiB), 12 CPU cores`.
+2. **Copying Fusion.** This step depends on the node's system and processor. See below.
+3. **Setting it up as a node.** Fusion runs `fusion node init` there with the name, port, device and settings
+   you chose.
+4. **Starting it as a service** (when *Run as a service* is on).
+5. **Trusting it here.**
+6. **First sync.**
+
+## A node on a different kind of computer (a Linux GPU box from a Mac)
+
+A Mac's Fusion can't run on Linux. When the node's system or processor differs from this computer's,
+Fusion gets a matching Fusion onto the node in one of three ways, trying them in this order:
+
+1. **The latest release (the default).** Fusion asks GitHub for the latest Fusion release, downloads its
+   build for the node's platform (`fusion-Linux-X64.tar.gz` for Linux on Intel or AMD), checks it against
+   the SHA-256 the release publishes, and keeps it in `node-builds/releases/<version>/` in Fusion's home so
+   the next node doesn't download it again. It's unpacked on the node next to the old one and started once
+   (`fusion --version`) before it replaces anything: a node whose system is too old for it (the Linux build
+   needs glibc 2.39, Ubuntu 24.04 or newer) keeps what it had and gets a build made there instead (3).
+   - The repository is private, so Fusion uses a GitHub token from this computer: `GH_TOKEN` or
+     `GITHUB_TOKEN`, else the GitHub CLI's (`gh auth login` once). The token goes only to GitHub and is
+     never logged. Without one, Fusion says so and builds on the node.
+   - Released Linux builds use the CPU. Set **Device** to *CUDA (NVIDIA)* to skip the release and build
+     with CUDA on the node instead.
+2. **A build you keep here.** If the `node-builds` folder in Fusion's home (`~/.config/fusion/node-builds/`
+   on a new install) holds a build for the node's platform, Fusion copies it over (started once there first, the same way).
+   The file is named as CI names it: `fusion-Linux-X64.tar.gz` (Linux on Intel or AMD) or
+   `fusion-Linux-ARM64.tar.gz` (Linux on ARM). It's the `.tar.gz` from a CI run's artifacts.
+3. **A build made on the node.** Otherwise Fusion sends the source it was built from (the checkout `make`
+   ran in) and builds Fusion on the node:
+   - Rust goes into `<install folder>/build`, just for this build. Nothing is installed system-wide.
+   - If the C build tools (cmake, clang, a C++ compiler) are missing and `sudo` there needs no password,
+     Fusion installs them with `apt-get` or `dnf`. If `sudo` asks for a password, the setup stops and shows
+     the one command to run on the node, for example
+     `sudo apt-get install -y build-essential cmake clang libclang-dev curl bzip2 pkg-config`. Run it, then
+     press **Set it up** again.
+   - **CMake.** whisper.cpp's CUDA part needs CMake 3.18 or newer (Ubuntu 20.04 ships 3.16). When the
+     node's cmake is older or doesn't run, Fusion downloads Kitware's CMake 3.31.10 into
+     `<install folder>/build/cmake`, checked against its pinned SHA-256, and builds with that.
+   - **The GPU.** When the node has an NVIDIA GPU and the CUDA toolkit (`nvcc`, also found in
+     `/usr/local/cuda-*/bin` or `/opt/cuda/bin` when it's not on `PATH`), Fusion builds with CUDA for that
+     GPU's architecture only, so transcription runs on the GPU. Before the long build it checks that `nvcc`
+     can compile with the system's C++ compiler (adding `-allow-unsupported-compiler` when the only
+     problem is a newer gcc than that CUDA knows). If there's a GPU but no `nvcc`, it builds for the CPU
+     and says so. If the CUDA build fails, Fusion builds for the CPU instead and the result says why.
+     Set **Device** to *cpu* to skip CUDA.
+   - **When a build fails**, the setup shows the first real error from the build (CMake's, the
+     compiler's or cargo's) and where the whole log is on the node: `<install folder>/build/build.log`
+     (`build-cuda.log` for the CUDA build).
+   - The first build takes 10 to 30 minutes. The build folder is kept, so **Update** rebuilds only what
+     changed.
+
+**Update** on a node works the same way: the latest release, or a kept build, or a rebuild on the node.
+
+What Fusion downloads for this: the release build from GitHub (1), and for a build on the node only Rust
+(from rustup.rs), the system's build tools (from its package manager), CMake from Kitware when the node's
+is too old, the crates `Cargo.lock` pins, and the sherpa-onnx libraries the build fetches. Fusion copies
+its own source only to the node you're setting up, over the same SSH connection.
+
+## Agents
+
+An agent can do the same thing through the API: `POST /api/nodes` with the same fields as the dialog
+(`host`, `user`, `dir`, `device`, `node_port`, `env`, `paths`). It runs as a job that reports the same steps.

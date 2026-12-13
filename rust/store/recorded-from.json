@@ -1,0 +1,98 @@
+{
+  "unit": "rust/tools/store_probe.py",
+  "files": 43,
+  "fingerprint": "22f1803cdf2603ab",
+  "file_sha256": {
+    "pytts/__init__.py": "446385a98b2febf864b115863b4b86b47b49ee4124ec1c0b76e4507ba03e2606",
+    "pytts/audio.py": "750996d016f9afeefe95b728c90d58f7b273496aa7d48a89885133ad8523777f",
+    "pytts/audioclass.py": "26dfbdb5270ef52b35df6ddd4374cc4962f4474c1ed1b8623cd9a7e93fb6a370",
+    "pytts/bootstrap.py": "f5ae07aed8ee00534a614861ca7645ae74a8db018384ed7cb6e671e1bfaeb1d4",
+    "pytts/catalog.py": "d12e3a817218b712f5985e33bfde85aa1d3537d9525a46595016981f51489785",
+    "pytts/collect.py": "7ed57ee86ef9cf6b95a2c4b09b803df36b0606b8d62797f53f882f9a1bbf3944",
+    "pytts/dbcare.py": "09503f9cd16018baf30703d4177d2528bd3f9588abe7dad91527d01123cbcb9f",
+    "pytts/detail.py": "22392907a75ffe568c3421e0a82fece11ac8a139a59e9d0e5e87c69a2257bc06",
+    "pytts/fieldsets.py": "01746910397e8d5080e9cdfea11ee075772dfe226d26564057e62762f67caa04",
+    "pytts/fsmeta.py": "95ccd2fbbad5c62672145451691ee0f3216691ed80706c8d3444aa1a8c604768",
+    "pytts/limit.py": "bc4795bfd48e8ef119d4ef08f19fbd2b7e0fcd312e28a5ed253cb9b39d8f293d",
+    "pytts/listening.py": "a78e0792d517a6bdd74483f15988d2c0f9cf53e4a4e1e0c56a936d0740af33df",
+    "pytts/logs.py": "37993cc860e88ae7a6778f09090c38fc5e5671b451441530518a9697ed12151b",
+    "pytts/metadata.py": "0a151a701b064870200c47dd24bb1cc4163073f4f06eb5721edfe8a4911289b9",
+    "pytts/nodes.py": "93a8ba188a1ac0c550ff2387dcfda91f1c055009b5a1fd40c1da487aab30465e",
+    "pytts/offsite.py": "868e1e36afa9987f1a0dd2fbdaac4b1f0c4f6d7882dafd9d2482dbde4c0ab89e",
+    "pytts/peer.py": "ea46979dd7cbe3058ce432bcce495e45e1d80e6ad8273eb2a275f0aedad8bb4e",
+    "pytts/pipeline.py": "0e90bf03e5e5f4810046f3cfeb33d964be2e80ad60f4a51cfdb8309b3fdd24b8",
+    "pytts/ports.py": "e49128cf54d6ddfd71c1fdc14b8640fb3ea103b308970e1712a4c3dbbec94971",
+    "pytts/prints.py": "4c0517df47b17eb26bcd7f554634bf08c6293456c510c459b5cb3a5183431a22",
+    "pytts/provision.py": "394df84d8a42130b1d744b9e9c8382255d13b1ccd061c13ba0186ebdbba25c91",
+    "pytts/replicate.py": "caffbcd744294ff1057c47826acde90b676a55ce1627c417a8c8a5e41e910de4",
+    "pytts/restore.py": "b2e50bbcbc49d00f13e2c6dd86892d27fea46f4d4aa8ebc90c8ee8809c9f8c0a",
+    "pytts/rules.py": "938044390dd470ce32066486c719fc347fe4c46d8f4d64689d562a767e37c751",
+    "pytts/select.py": "17e52e9b1840018c7d742134426828eabb287ad914f9394ace295654d85c1a18",
+    "pytts/sends.py": "c418b6746e09a3d789365b2434e7fa91c66b64271b45de8d0b42c89ead9e140c",
+    "pytts/settings.py": "2cc716708464485f84823182ab43182300d2e055c1620c6fb5a0b977be3156af",
+    "pytts/sonic.py": "289a979a62179dad61cb5a89f9dc7d778b7c26dc108da7b1a98080f7ab8eafe0",
+    "pytts/sqlconsole.py": "7de444287257de55628ac492868ffa6a1532a2c4827fc61878cffe71e3727c3e",
+    "pytts/stopwords.py": "5c0a6ebee0c858db08d3385ef212307070a95b1d20e4c022ccb1933ca6bea895",
+    "pytts/storage.py": "9cbe64d24cef0b8bf2c90349efdee882a9e59407da20b766cf522a050e9010e9",
+    "pytts/store.py": "1cb12ed7f6bacd9d33fe330b801c575969e5136f8bd88f4d0902a5b76af39221",
+    "pytts/text.py": "d426562e2c487a99df9c81eca83ebf6c91260b884cea9307df8ce705ed8d5bb2",
+    "pytts/tools.py": "1b687b9b77ce3a5dc3765e332157a23b959b21121ebdbefdf7f2f8647a072227",
+    "pytts/ui.py": "805a217a3c9986cd3e1835124c6bca6744b33a9ce7c3d1a447ba4e76b5936897",
+    "pytts/upkeep.py": "bea409f19d5f7427bd9009d512df3d35e225eb83de15ef492e6fedb7975113f8",
+    "pytts/versions.py": "beb681570b5ddbcb6764c617339b89ab7693ee1cbca94ffbe0fe7db3d983f638",
+    "pytts/vitals.py": "42c4b10a8140d9e0ec8a65f918a84a1895e2f8cb1eb1466e60bc70134c599c71",
+    "pytts/voice.py": "aad2aa372156badc2079659c81ba3c6857edbd4bdd15ef082b1b9fa87848d7b0",
+    "pytts/voicerules.py": "6505bb1958d9c342a4e0905f1e0dfe6e43177a750b7b3d19008949aa0fa95881",
+    "pytts/watchfilter.py": "cf9cc4c1eab8ce1cc04a64fc8f971d77f61d345c7e588611d234e90284ea5916",
+    "pytts/words.py": "a630c0635821425e7e9df1a61ac87af49ab51e4060e7232a464a3a328adbe4ae",
+    "rust/tools/store_probe.py": "8e86e0a7b6664d1ea6d72a396730e8b2f29fc34817a6eef8eaeb0ecd193a10a5"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": "Australia/Melbourne"
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": null
+  },
+  "cases": 11659,
+  "cases_hash": "08e8ecf69229c347",
+  "coverage": {
+    "lines": 450,
+    "reached": 434,
+    "files": [
+      {
+        "file": "rust/tools/store_probe.py",
+        "lines": 450,
+        "reached": 434,
+        "missed": "59, 91-92, 143-144, 148-149, 157, 160-165, 718-719"
+      }
+    ]
+  },
+  "generated": 11659,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "python3",
+    "version": "Python 3.11.18"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "rust/store",
+      "--inputs",
+      "rust/store/inputs.jsonl"
+    ],
+    "cwd": "../.."
+  }
+}

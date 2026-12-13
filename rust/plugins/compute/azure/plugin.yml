@@ -1,0 +1,37 @@
+# Fusion's Azure compute plugin (ADR-041): trains a job folder (a speech fine-tune) as an Azure Machine Learning job.
+# Build: make plugins (or cargo build --release --target wasm32-wasip1, then copy the .wasm here as train.wasm).
+id: azure
+name: Azure Machine Learning
+version: 0.1.0
+fusion: ">=2.17"
+description: >-
+  Trains on an Azure GPU as an Azure Machine Learning command job: Fusion uploads the job to your workspace's
+  datastore, Azure ML runs it on one machine (serverless, or your compute cluster) and stops it when it ends (or
+  after the hours you set), Fusion downloads the result and deletes both from the datastore.
+permissions:
+  network: ["login.microsoftonline.com", "management.azure.com", "*.blob.core.windows.net", "prices.azure.com"]
+settings:
+  tenant_id: {type: string, default: "", label: "Directory (tenant) id"}
+  client_id: {type: string, default: "", label: "App (client) id of a service principal (Contributor on the workspace, Storage Blob Data Contributor on its storage)"}
+  client_secret: {type: secret, label: "That app's client secret"}
+  subscription_id: {type: string, default: "", label: "Subscription id"}
+  resource_group: {type: string, default: "", label: "Resource group"}
+  workspace: {type: string, default: "", label: "Azure Machine Learning workspace"}
+  datastore: {type: string, default: workspaceblobstore, label: "Datastore for the job and its result (a blob container)"}
+  instance_type: {type: string, default: Standard_NC4as_T4_v3, label: "VM size (serverless)"}
+  compute: {type: string, default: "", label: "Compute cluster name (left empty: serverless, the VM size above)"}
+  image: {type: string, default: "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404", label: "Docker image (Linux, Python 3.12, CUDA)"}
+  region: {type: string, default: eastus, label: "The workspace's region (for the price)"}
+  usd_per_hour: {type: number, default: 0, label: "Price per hour in USD (0: Azure's list price, an estimate)"}
+  max_hours: {type: number, default: 4, label: "Stop after this many hours"}
+  api_version: {type: string, default: "2025-09-01", label: "Azure ML API version"}
+nodes:
+  - id: train
+    role: make
+    group: compute/train
+    title: Train on Azure Machine Learning
+    doc: Trains a job folder as an Azure Machine Learning command job and brings the result back.
+    wasm: train.wasm
+    outputs: {result: Text}
+    timeout_s: 21600
+    max_wait_s: 259200

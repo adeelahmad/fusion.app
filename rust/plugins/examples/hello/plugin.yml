@@ -1,0 +1,16 @@
+# An example Fusion plugin: one extract node, a WebAssembly module built from src/main.rs.
+id: hello
+name: Hello
+version: 0.1.0
+fusion: ">=2.17"
+description: Counts a document's words and says hello.
+settings:
+  greeting: {type: string, default: Hello, label: Greeting}
+nodes:
+  - id: count
+    role: extract
+    title: Count words
+    wasm: count.wasm
+    inputs: {resource: Resource}
+    outputs: {text: Text}
+    timeout_s: 30

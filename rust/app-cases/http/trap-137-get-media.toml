@@ -1,0 +1,14 @@
+[request]
+method = "GET"
+path = "/media/-7"
+
+[request.headers]
+Authorization = "Bearer tok"
+Range = "bytes=0-63"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

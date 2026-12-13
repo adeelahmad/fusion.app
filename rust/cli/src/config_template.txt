@@ -1,0 +1,81 @@
+# pytts settings ({path}). Every key is optional; flags and PYTTS_<KEY> env vars override these.
+# workers: 2                 # whisper.cpp jobs sharing the GPU
+# cpu_workers: 0             # VAD / speaker / classify processes (0 = workers)
+# device: auto               # auto | cuda | mps | cpu (for torch / ONNX models)
+# classify_device: auto      # the music/speech check's device (cpu avoids MPS memory growth)
+# classify_batch_size: 8    # windows per pass; each 30 s window needs ~0.5 GB at peak
+# classify_sample_minutes: 10  # long files: the music/speech check samples this much of them (0 = all)
+# worker_memory_gb: 0        # restart workers past this much memory (0 = max(8 GB, 15% of RAM))
+# model: large-v3            # large-v3 | turbo | /path/to/ggml-model.bin | hf:<repo>/<file.bin>
+# whisper_bin: {root}/whisper.cpp/build/bin/whisper-cli
+# ffmpeg_path: ""            # ffmpeg (default: on PATH, Homebrew's, MacPorts', the login shell's PATH)
+# translator_dir: {root}/../roman-urdu-translator
+# only_urdu: false           # true = English files are probed and left for later
+# only_known_voices: false   # true = transcribe only files where a named voice speaks; index the voices of the rest
+# diarize: auto              # off | auto | windows | pyannote
+# group_voices: true         # same person across files -> one voice ("Unknown N" until you name it)
+# group_sim: 0.70            # how alike two speakers must be to count as the same person
+# enhance: off               # off | auto | declick,declip,dehum,gtcrn,isolate,lavasr,vocals,audiosep:speech
+# level: auto                # quiet voices lifted: auto | normal | strong | whisper | off
+# silence: auto              # pauses cut: auto | normal | gentle (keeps whispers) | off
+# vad_threshold: 0.5         # speech detection: lower hears quieter speech (0.3)
+# denoiser: gtcrn            # enhance=auto on noisy files: gtcrn (fast) | isolate (Inworld voice isolator; GPU)
+# ignore: ["*.tmp", "Backups.backupdb", "2019/**"]   # globs to leave out (also: .pyttsignore files)
+# within: 30d                # only files created in the last 30 days (7d, 2w, 6mo, 1y)
+# after: 2024-01-01          # ... on or after this date;  before: 2025-01-01 (strictly before)
+# date_field: created        # created | modified | recorded (the recording's own date tag)
+# min_size: 100k             # max_size: 2G
+# min_duration: 30s          # max_duration: 3h
+# checkpoint_minutes: 15      # long files: save progress every ~15 min of audio (resume after a stop)
+# outputs: [txt, srt, dialog]   # add json for a structured transcript next to each file
+# existing: skip             # skip | backup | overwrite
+# skip_min_bytes: 1          # transcripts at least this big count as done
+# same_recording: reuse      # reuse | skip | transcribe: a copy of a recording done before
+# reuse_parts: true          # lines heard in a recording done before are taken from it, not transcribed again
+# backfill_voices: true      # index the voices of files transcribed before (no re-transcription)
+# db: {db}
+# AI (summaries, workflows, chat, archive search). Off until set; transcripts are sent to the provider.
+# ai_provider: openai        # openai | azure | anthropic | openrouter | ollama | lmstudio | custom
+# ai_base_url: ""            # custom / azure: https://<resource>.openai.azure.com/openai/deployments/<name>
+# ai_model: ""               # pytts ai models lists them; key: PYTTS_AI_API_KEY or the web UI's settings
+# ai_context_tokens: 32000   # long transcripts are split to fit (an Ollama server's own num_ctx wins if smaller)
+# ai_reasoning: auto         # thinking models: none | low | medium | high (auto: none on ollama / lmstudio)
+# ai_output_language: English
+# ai_concurrent: 2           # AI calls at once (the rest wait their turn); ai_per_minute: 0 = no rate limit
+# ai_retries: 5              # tries again when the server is busy / rate-limiting / unreachable / too slow
+# ai_retry_forever: false    # ... or until it goes through; waits grow 2 s, 4 s, 8 s ... to ai_backoff_max
+# ai_call_timeout: 900       # seconds before a call with no complete answer is given up (and tried again)
+# web_port: 8765             # the web app (pytts ui / serve); web_host: 0.0.0.0 to reach it from other machines
+# api_port: 8767             # the API behind it (pytts api); keep api_host 127.0.0.1 - the web app forwards to it
+# api_socket: ""             # auto: the API also listens on api.sock beside the catalogue (Windows: a named pipe)
+# downloads_dir: ""          # the desktop app saves downloads and exports here (empty: your Downloads folder)
+# watch_dirs: [~/Recordings] # pytts watch / pytts serve --watch: new recordings are transcribed automatically
+# watch_settle: 120          # seconds a new file must stay unchanged before it's taken
+# watch_ignore_presets: [system, nas, partial, sync]   # ready-made lists watched folders leave out
+# remote_poll_minutes: 5     # a watched folder on a remote (remote:path) is listed this often
+# watch_only_known_voices: false  # watched folders: transcribe only recordings with a named voice; just index
+#                            # the voices of the others (they're transcribed once you name one of their voices)
+# activity: true             # log views, plays, exports and edits for the dashboard (stays on this machine)
+# dedup_same: 0.97          # transcripts this alike are duplicates (Duplicates); dedup_review: 0.80, shown side by side
+# retry_failed: true         # a failed background action is tried again after 1, 5 and 30 minutes
+# sql_console: false         # System > SQL: read-only queries over the catalogue (no writes, ATTACH or PRAGMA)
+# iiif_base: ""              # IIIF manifests' ids start here (default: the address the web app is opened at)
+# embed_provider: auto       # collection indexes (RAG): the AI provider's embeddings, else fastembed (local)
+# embed_model: ""            # e.g. nomic-embed-text on Ollama (ollama pull nomic-embed-text)
+# rag_passages: 12           # passages an answer from a collection's index reads
+# rclone_path: ""            # storage: rclone (default: on PATH, else fetched); rclone_config: its config file
+# repair_garbled: ask        # garbled lines: ask (the recording page offers to repair them) | auto | off
+# repair_steps: denoise,dehum,declip,isolate,level,slow   # also declick, dereverb, restore, upscale
+# mains_hz: 50               # the hum to remove; cathar_path: "" (cargo install cathar-cli)
+# repair_tools: []           # more tools: [{name: quark, step: restore, command: "python infer.py -i {in} -o {out}"}]
+# node_enabled: true         # nodes (other machines running pytts): sync with them, Noise-encrypted on node_port
+# node_port: 8790            # node_sync_seconds: 30; node_defer_minutes: 0 (leave new files to a faster node)
+# snapshot_minutes: 60       # the catalogue and its indexes snapshotted to the store (only what changed is sent);
+# snapshot_keep: 14          # pytts store snapshots / pytts store restore; snapshot_store: "" (.pytts in the store)
+# remote_cache_gb: 20        # remote recordings fetched to transcribe or play stay in a mirror within this,
+# remote_cache_days: 30      # least recently used out first; vfs_cache_gb / vfs_cache_hours: streaming cache
+# wordcloud_stopwords: ""    # more words to leave out of word clouds, e.g. "acha, theek"
+# stopwords_add: ""          # your stop words (search, word clouds, graph); stopwords_keep: built-in ones to count
+# graph_auto: true           # each transcript's graph built when it's done (people, voices, names, places, dates)
+# graph_dbpedia: names       # off | names | text (lines to DBpedia Spotlight); dbpedia_*_url: your own DBpedia
+# graph_owner_names: [Sam]   # your own names: the map's "Hide owner names" rule leaves them out

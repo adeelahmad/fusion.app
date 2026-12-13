@@ -1,0 +1,40 @@
+//! fusion-documents: documents (plan P13). Every format is read inside the binary, in pure Rust: PDF (lopdf for
+//! text and metadata, hayro to draw pages), Word, PowerPoint and OpenDocument (zip and XML), spreadsheets
+//! (calamine), Markdown (pulldown-cmark), HTML (scraper), EPUB (zip, its OPF and XHTML) and plain text in any
+//! encoding (chardetng, encoding_rs). Nothing to install, nothing run outside the binary.
+//!
+//! - [`read`] reads a file into a [`read::Doc`]: its format, metadata and parts (pages, slides, sheets, sections).
+//! - [`pdf`] reads PDFs and draws their pages; [`office`], [`sheet`], [`epub`], [`markup`] and [`plain`] the rest.
+//! - [`split`] cuts a document into pages, sections or chunks of a size.
+//! - [`topdf`] makes any document (or a scanned PDF with its OCR) into a searchable PDF/A-3a with anytopdf-pdf.
+//! - [`steps`] holds the nodes `doc.meta`, `doc.text`, `doc.render`, `doc.ocr`, `doc.split`, `doc.to_pdf`;
+//!   [`flows`] the built-in flows `document` and `document-pdf`.
+
+#![forbid(unsafe_code)]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
+pub mod epub;
+pub mod flows;
+pub mod markup;
+pub mod office;
+pub mod pdf;
+pub mod plain;
+pub mod read;
+pub mod sheet;
+pub mod split;
+pub mod steps;
+pub mod topdf;
+mod xml;
+mod zipped;
+
+#[cfg(test)]
+mod tests;

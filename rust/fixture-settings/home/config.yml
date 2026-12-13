@@ -1,0 +1,8 @@
+# pytts settings (the settings unit's recording)
+workers: 3            # three at once
+language: ur
+outputs: [txt, srt]   # and the text
+watch_dirs:
+  - ~/Recordings
+  - /data/in
+web_port: 8765

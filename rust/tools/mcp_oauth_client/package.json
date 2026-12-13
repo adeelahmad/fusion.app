@@ -1,0 +1,9 @@
+{
+  "name": "fusion-mcp-oauth-client-check",
+  "private": true,
+  "description": "A real MCP client (the official SDK) connecting to Fusion's MCP server through its OAuth flow (ADR-077). Test tool only, never shipped.",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2"
+  }
+}

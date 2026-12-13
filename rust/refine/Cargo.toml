@@ -1,0 +1,57 @@
+[package]
+name = "fusion-refine"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's dataset refining (ADR-054): a dataset version opened in OpenRefine (run by Fusion in a microsandbox VM, or one the owner runs), edited there, and brought back as a new version with OpenRefine's operation history kept for replay; Python fixes over a version in the binary's sandbox; the nodes data.openrefine and data.python; /api/refine"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+# replies as the other Fusion routes give them (JSON <-> Py)
+fusion-resources = { path = "../resources" }
+# the datasets (P8): versions, rows, masking
+fusion-datasets = { path = "../datasets" }
+# the engine (the nodes) and the app's handle on the API (fusion-steps' App)
+fusion-flow = { path = "../flow" }
+fusion-steps = { path = "../steps" }
+# the Python node's sandbox (P6b, ADR-040): scripted fixes run there
+fusion-plugins = { path = "../plugins" }
+# Label Studio (ADR-034's, run by Datasets › Fine-tune): a version opened there with a template (ADR-091)
+fusion-tune = { path = "../tune" }
+# Fusion's memory limit (ADR-053): the VM takes its memory from it
+fusion-memory = { path = "../memory" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+# OpenRefine's tables in and out (Unlicense/MIT; already in the binary)
+csv = "1"
+# OpenRefine's API on 127.0.0.1 (or an address the owner gives), as fusion-reads reaches the web
+ureq = { version = "3", features = ["platform-verifier"] }
+form_urlencoded = "1"
+# OpenRefine's release, unpacked once (pinned by SHA-256)
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
+sha2 = "0.10"
+getrandom = "0.3"
+fastrand = "2"
+log = "0.4"
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt", "time", "sync"] }
+tokio-util = "0.7"
+# OpenRefine in a microVM (ADR-031's runtime): only in builds with the sandbox
+microsandbox = { version = "0.8.4", optional = true, default-features = false, features = ["local", "net", "download-binaries"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+
+[features]
+sandbox = ["dep:microsandbox"]
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

@@ -1,0 +1,13 @@
+[request]
+method = "GET"
+path = "/api/search?q=&per_page=2&page=2"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

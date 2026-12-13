@@ -1,0 +1,13 @@
+[request]
+method = "GET"
+path = "/api/info"
+
+[request.headers]
+Authorization = "Bearer nope"
+
+[response]
+status = 401
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

@@ -1,0 +1,17 @@
+title: Action items
+description: Every task, request and promise - who, what, by when - as a checklist.
+steps:
+  - id: found
+    skip_single: true    # short enough for one call: the next step reads the transcript
+    map: |
+      Part {part} of {parts} of "{title}". List every task, request, promise or follow-up someone agreed to or
+      asked for: who, what, by when (if said), and the timestamp. Only what is actually in the text; "none" if none.
+
+      {chunk}
+  - id: items
+    reduce: |
+      Merge these into one deduplicated checklist in Markdown, grouped by person:
+      ### <person>
+      - [ ] <action> - due <when, if said> ([hh:mm:ss])
+
+      {found}

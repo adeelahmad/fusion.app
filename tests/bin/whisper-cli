@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Fake whisper.cpp CLI for the sandbox. Finds tone bursts in -f (10 ms frames) and emits one
+segment per burst; the burst's frequency picks the text, so tests know what each segment is:
+  200+k Hz quiet-speech Urdu    440+k Hz Urdu    880+k Hz English    (k = burst id 0..39)
+  660 [BLANK_AUDIO]   550 music notes   330 stutter   990 CRASHME (translator crash)
+Writes <of>.txt (-otxt) and <of>.json (-oj, whisper.cpp layout, offsets in ms).
+FAKE_WHISPER_RTF=x sleeps x * input seconds; FAKE_WHISPER_LOG=<file> appends a JSON line per run;
+FAKE_WHISPER_FAIL=1 exits 1 like a crashed model load. -pp prints whisper.cpp-style progress lines."""
+import json
+import os
+import sys
+import time
+
+import numpy as np
+import soundfile as sf
+
+UR_WORDS = ("ek do teen char paanch chhe saat aath nau das gyarah barah terah chaudah pandrah solah "
+            "satrah atharah unees bees ikkees baees teyees chaubees pachees chhabbees sattaees "
+            "atthaees untees tees iktees battees taitees chauntees paintees chhattees saintees "
+            "artees untaalees chaalees").split()
+
+
+def text_for(freq):
+    def k(base):
+        return int(round(freq - base))
+    if 150 <= freq < 260:
+        return f"woh baat jo main ne aap ko bataya tha {UR_WORDS[k(200) % 40]}"
+    if 320 <= freq < 340:
+        return "nahi nahi nahi nahi nahi nahi"
+    if 380 <= freq < 500:
+        return f"haan bhai theek hai hum kal phir baat karte hain {UR_WORDS[k(440) % 40]}"
+    if 540 <= freq < 560:
+        return "♪ la la la ♪"
+    if 650 <= freq < 670:
+        return "[BLANK_AUDIO]"
+    if 860 <= freq < 940:
+        return f"this is the part where we talk about the plan for item {k(880)}"
+    if 980 <= freq < 1000:
+        return "CRASHME yeh baat hai"
+    return "hmm"
+
+
+def bursts(audio, sr):
+    hop = sr // 100
+    n = len(audio) // hop
+    if n == 0:
+        return []
+    rms = np.sqrt((audio[:n * hop].reshape(n, hop) ** 2).mean(axis=1) + 1e-12)
+    loud = 20 * np.log10(rms) > -30
+    out, start, quiet = [], None, 0
+    for i, v in enumerate(loud):
+        if v:
+            if start is None:
+                start = i
+            quiet = 0
+        elif start is not None:
+            quiet += 1
+            if quiet >= 30:  # 0.3 s of quiet ends a burst
+                out.append((start, i - quiet + 1))
+                start, quiet = None, 0
+    if start is not None:
+        out.append((start, n - quiet))
+    return [(a * hop, b * hop) for a, b in out if b - a >= 5]
+
+
+def freq_of(x, sr):
+    size = 1 << int(np.ceil(np.log2(max(len(x), 2) * 4)))
+    spec = np.abs(np.fft.rfft(x * np.hanning(len(x)), size))
+    i = int(np.argmax(spec[1:-1])) + 1
+    a, b, c = np.log(spec[i - 1] + 1e-12), np.log(spec[i] + 1e-12), np.log(spec[i + 1] + 1e-12)
+    shift = 0.5 * (a - c) / (a - 2 * b + c) if (a - 2 * b + c) != 0 else 0.0
+    return (i + shift) * sr / size
+
+
+def stamp(ms):
+    h, ms = divmod(ms, 3600000)
+    m, ms = divmod(ms, 60000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def main(argv):
+    opts, i, flags = {}, 0, set()
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-m", "-l", "-t", "-bs", "-of", "-f", "-mc"):
+            opts[a] = argv[i + 1]
+            i += 2
+        else:
+            flags.add(a)
+            i += 1
+    t0 = time.time()
+    if os.environ.get("FAKE_WHISPER_FAIL") == "1":
+        sys.stderr.write("whisper_init_from_file_with_params_no_state: failed to load model\n")
+        return 1
+    audio, sr = sf.read(opts["-f"], dtype="float32")
+    if audio.ndim > 1:
+        audio = audio.mean(axis=1)
+    segs = []
+    for a, b in bursts(audio, sr):
+        ms_a, ms_b = int(round(a / sr * 100)) * 10, int(round(b / sr * 100)) * 10
+        segs.append((ms_a, ms_b, " " + text_for(freq_of(audio[a:b], sr))))
+    total = float(os.environ.get("FAKE_WHISPER_RTF", "0")) * len(audio) / sr
+    for pct in range(0, 101, 10):  # like whisper.cpp -pp
+        if pct:
+            time.sleep(total / 10)
+        if "-pp" in flags:
+            sys.stderr.write(f"whisper_print_progress_callback: progress = {pct:3d}%\n")
+            sys.stderr.flush()
+    base = opts["-of"]
+    if "-otxt" in flags:
+        with open(base + ".txt", "w", encoding="utf-8") as f:
+            f.write("".join(t + "\n" for _, _, t in segs))
+    if "-oj" in flags:
+        doc = {"systeminfo": "fake", "model": {"type": "fake"}, "params": {"language": opts.get("-l")},
+               "result": {"language": opts.get("-l")},
+               "transcription": [{"timestamps": {"from": stamp(a), "to": stamp(b)},
+                                  "offsets": {"from": a, "to": b}, "text": t} for a, b, t in segs]}
+        with open(base + ".json", "w", encoding="utf-8") as f:
+            json.dump(doc, f, ensure_ascii=False, indent=2)
+    if os.environ.get("FAKE_WHISPER_LOG"):
+        with open(os.environ["FAKE_WHISPER_LOG"], "a") as f:
+            f.write(json.dumps({"of": os.path.basename(base), "seconds": len(audio) / sr,
+                                "segments": len(segs), "flags": sorted(flags), "t0": t0,
+                                "t1": time.time(), "texts": [t.strip() for _, _, t in segs]}) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

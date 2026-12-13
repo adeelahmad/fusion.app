@@ -1,0 +1,33 @@
+# Fusion's OpenAI-compatible fine-tuning plugin (ADR-041 amended 2026-12-07): fine-tunes a chat model on a dataset
+# version through an OpenAI-compatible fine-tuning API (OpenAI's, Azure OpenAI's v1, or another server you name).
+# Build: make plugins (or cargo build --release --target wasm32-wasip1, then copy the .wasm here as finetune.wasm).
+id: openai
+name: OpenAI-compatible fine-tuning
+version: 0.1.0
+fusion: ">=2.17"
+description: >-
+  Fine-tunes a chat model through an OpenAI-compatible fine-tuning API: Fusion uploads the dataset version's train
+  and validation rows as chat JSON Lines, starts a supervised fine-tuning job, follows it, and gives back the new
+  model's name; then it deletes the uploaded files. The server is OpenAI's unless you set another address (Azure
+  OpenAI's `https://<resource>.openai.azure.com/openai/v1`, or any server that speaks the same API): the plugin may
+  reach only api.openai.com and the host of the address you set.
+permissions:
+  network: ["api.openai.com", "setting:base_url"]
+settings:
+  api_key: {type: secret, label: "API key"}
+  base_url: {type: string, default: "https://api.openai.com/v1", label: "API address (OpenAI-compatible, ending in /v1)"}
+  auth: {type: choice, default: bearer, choices: [bearer, api-key], label: "How the key is sent (Authorization: Bearer, or Azure's api-key header)"}
+  model: {type: string, default: gpt-4.1-mini-2025-04-14, label: "Base model to fine-tune"}
+  usd_per_million: {type: number, default: 0, label: "Training price per million tokens in USD (0: Fusion's table for OpenAI's models, an estimate)"}
+  extra: {type: string, default: "", label: "Extra JSON for the job (Azure: {\"trainingType\": \"GlobalStandard\"})"}
+  max_hours: {type: number, default: 24, label: "Give up waiting after this many hours"}
+nodes:
+  - id: finetune
+    role: make
+    group: compute/finetune
+    title: Fine-tune a chat model (OpenAI-compatible)
+    doc: Fine-tunes a chat model on chat JSON Lines through an OpenAI-compatible fine-tuning API and gives back its name.
+    wasm: finetune.wasm
+    outputs: {result: Text}
+    timeout_s: 3600
+    max_wait_s: 259200

@@ -1,0 +1,11 @@
+title: English translation
+description: The whole transcript in English, line by line with timestamps and speakers (Roman Urdu translated).
+steps:
+  - id: english
+    join: plain
+    map: |
+      Translate these transcript lines into natural English. Keep every line, its [hh:mm:ss] timestamp and the
+      speaker name exactly; translate only the words. Lines already in English stay as they are. Output only the
+      translated lines.
+
+      {chunk}

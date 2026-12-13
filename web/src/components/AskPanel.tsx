@@ -1,0 +1,797 @@
+// Ask (ADR-016): a conversation with the AI over the recordings, the web, folders on this computer and
+// earlier conversations, with the model, the sources (and how the recordings may be searched: their words,
+// their meaning, the knowledge graph), quick or deep research and the budgets. Each conversation keeps its
+// own choices, starting from the defaults (Ask settings); changing them changes only that conversation. What
+// the AI does shows as it goes; a question can be stopped, and one that stopped or failed goes on from its
+// last step (Continue), with another model if one is picked. Conversations are kept in the same history.
+import {RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {
+  Chat, Thread, ThreadItem, UserMessage, ResponseStatus, ResponseStatusTitle, ResponseStatusPanel, ExecutionTrace,
+  ExecutionTraceItem, MessageSource, SourceList, SourceListItem, MessageSuggestion, MessageSuggestionList, Alert,
+  PromptField, PromptFieldSubmitButton, PromptFieldToolbar, PromptFieldValue, PromptTokenField
+} from '@react-spectrum/ai';
+import {comment, mag} from '@react-spectrum/ai/loader';
+import {ActionButton} from '@react-spectrum/s2/ActionButton';
+import {Button} from '@react-spectrum/s2/Button';
+import {Checkbox} from '@react-spectrum/s2/Checkbox';
+import {DialogTrigger} from '@react-spectrum/s2/Dialog';
+import {NumberField} from '@react-spectrum/s2/NumberField';
+import {Header, Heading, Picker, PickerItem, PickerSection} from '@react-spectrum/s2/Picker';
+import {Popover} from '@react-spectrum/s2/Popover';
+import {SegmentedControl, SegmentedControlItem} from '@react-spectrum/s2/SegmentedControl';
+import {Switch} from '@react-spectrum/s2/Switch';
+import {Text} from '@react-spectrum/s2/Text';
+import {TextField} from '@react-spectrum/s2/TextField';
+import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
+import Add from '@react-spectrum/s2/icons/Add';
+import ChevronLeft from '@react-spectrum/s2/icons/ChevronLeft';
+import History from '@react-spectrum/s2/icons/History';
+import {get, useApi, ChatSummary, ChatMessage} from '../api';
+import {ago, plural} from '../format';
+import {describe, JobEvent, toolLabel} from '../jobs';
+import {
+  AskAttachment, AskChoice, AskDepth, AskOptions, AskResult, AskRun, AskScope, AskSearch, AskSource, askModels, budgetFor, chatSettings,
+  choiceOf, conversationHref, defaultChoice, followAsk, linkSources, readAttachment, retryAsk, saveChatSettings, startAsk, stopAsk
+} from '../ask';
+import {collectionsChanged} from '../App';
+import {Markdown} from './Markdown';
+import {useFit} from './ChatPanel';
+import {download} from '../download';
+
+interface Message {
+  id: string;
+  role: 'user' | 'assistant' | 'status' | 'alert';
+  text: string;
+  meta?: any;
+  steps?: JobEvent[];
+  status?: 'pending' | 'success' | 'failed';
+  streaming?: boolean;
+  run?: string;
+  resumable?: boolean;
+}
+
+const STEP_TYPES = ['tool', 'result', 'thinking', 'note', 'fix', 'plan', 'phase', 'collection', 'ai.retry', 'ai.waiting', 'call'];
+
+const TOOL_LABELS: Record<string, string> = {
+  search_recordings: 'Searching the recordings',
+  search_words: 'Searching the words',
+  search_meaning: 'Searching by meaning',
+  graph_find: 'Looking in the graph',
+  graph_walk: 'Walking the graph',
+  search_conversations: 'Looking through earlier conversations',
+  read_conversation: 'Reading an earlier conversation',
+  read_recording: 'Reading a transcript',
+  recording_info: 'Looking at a recording',
+  list_recordings: 'Listing recordings',
+  list_speakers: 'Listing people',
+  web_search: 'Searching the web',
+  read_web_page: 'Reading a page',
+  search_files: 'Searching your files',
+  read_file: 'Reading a file',
+  list_folder: 'Looking in a folder',
+  add_to_collection: 'Adding to the collection',
+  remove_from_collection: 'Taking out of the collection',
+  collection_so_far: 'Looking at the collection so far',
+  name_collection: 'Naming the collection',
+  bash: 'Running a command',
+  fix_line: 'Fixing a line',
+  fix_words: 'Fixing a word',
+  graph_fix: 'Fixing the graph',
+  graph_merge: 'Merging in the graph',
+  graph_link: 'Linking in the graph',
+  graph_forget: 'Removing from the graph',
+  undo_fix: 'Undoing a change'
+};
+
+function stepLabel(e: JobEvent) {
+  switch (e.type) {
+    case 'tool': {
+      let what = TOOL_LABELS[e.name] || toolLabel(e.name);
+      let ids = Array.isArray(e.args?.file_ids) ? e.args.file_ids.map((i: number) => `#${i}`).join(', ') : '';
+      let walk = e.args?.from ? `${e.args.from}${e.args?.to ? ` to ${e.args.to}` : ''}` : '';
+      let arg = e.args?.command || e.args?.find || e.args?.query || e.args?.pattern || e.args?.url || e.args?.path || e.args?.name || e.args?.type || walk || e.args?.conversation || ids
+        || (e.args?.file_id != null ? `#${e.args.file_id}` : '');
+      return arg ? `${what}: ${String(arg).slice(0, 90)}` : what;
+    }
+    case 'result':
+      return `${TOOL_LABELS[e.name] || toolLabel(e.name)}: ${String(e.text || '').split('\n')[0].slice(0, 110)}`;
+    case 'thinking':
+      return 'Thinking';
+    case 'fix':
+      return `Changed: ${String(e.text || '').split('\n')[0].slice(0, 110)}`;
+    case 'plan':
+      return `Plan: ${(e.items || []).length} parts`;
+    case 'collection':
+      return `${plural(e.count || 0, 'recording')} in the collection`;
+    case 'phase':
+      return e.text || e.phase;
+    case 'call':
+      return e.label === 'research' ? `Asking ${e.model}` : `Asking ${e.model}: ${e.label}`;
+    default:
+      return describe(e) || e.type;
+  }
+}
+
+function stepDetail(e: JobEvent) {
+  let text = e.type === 'plan' ? (e.items || []).map((p: string, i: number) => `${i + 1}. ${p}`).join('\n')
+    : ['result', 'thinking', 'note', 'fix'].includes(e.type) ? String(e.text || '')
+      : e.args ? JSON.stringify(e.args, null, 1) : '';
+  if (!text) {
+    return undefined;
+  }
+  return <pre className={style({font: 'code-xs', whiteSpace: 'pre-wrap', margin: 0})}>{text.slice(0, 1500)}</pre>;
+}
+
+function toMessages(messages: ChatMessage[]): Message[] {
+  let out: Message[] = [];
+  messages.forEach((m, i) => {
+    if (m.role === 'user') {
+      out.push({id: `u${i}`, role: 'user', text: m.content, meta: m.meta});
+      return;
+    }
+    let steps = (m.meta?.steps || []) as JobEvent[];
+    if (steps.length) {
+      out.push({id: `s${i}`, role: 'status', text: plural(m.meta?.tool_calls ?? steps.filter(s => s.type === 'tool').length, 'step'), steps, status: m.meta?.status === 'failed' ? 'failed' : 'success', run: m.meta?.run_id});
+    }
+    let partial = m.meta?.status === 'failed' || m.meta?.status === 'stopped';
+    out.push({id: `a${i}`, role: partial && !m.meta?.answer && m.content.startsWith('(') ? 'alert' : 'assistant', text: m.content, meta: m.meta,
+      run: m.meta?.run_id, resumable: partial});
+  });
+  return out;
+}
+
+// the element's width, kept current as it resizes
+function useWidth(ref: RefObject<HTMLElement | null>) {
+  let [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    let el = ref.current;
+    if (!el) {
+      return;
+    }
+    setWidth(el.getBoundingClientRect().width);
+    let frame = 0;
+    let observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setWidth(el.getBoundingClientRect().width));
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [ref]);
+  return width;
+}
+
+const NARROW = 720;
+
+function Sources({sources}: {sources: AskSource[]}) {
+  let recs = sources.filter(s => s.kind === 'recording');
+  let web = sources.filter(s => s.kind === 'web');
+  let files = sources.filter(s => s.kind === 'file');
+  let talks = sources.filter(s => s.kind === 'conversation');
+  return (
+    <MessageSource label={plural(sources.length, 'source')}>
+      <SourceList>
+        {[
+          ...recs.map(s => <SourceListItem key={`r${s.id}`} href={`/file/${s.id}`}>{`#${s.id} ${s.name}`}</SourceListItem>),
+          ...web.map(s => <SourceListItem key={`w${s.n}`} href={s.url} target="_blank" rel="noreferrer">{`W${s.n} ${s.title || s.url}`}</SourceListItem>),
+          ...files.map(s => <SourceListItem key={`f${s.n}`}>{`F${s.n} ${s.path}${s.lines?.length ? ` (line ${s.lines.slice(0, 5).join(', ')})` : ''}`}</SourceListItem>),
+          ...talks.map(s => <SourceListItem key={`c${s.n}`} href={conversationHref(s)}>{`C${s.n} ${s.title || 'An earlier conversation'}${s.about && s.about !== 'Ask' ? ` (${s.about})` : ''}`}</SourceListItem>)
+        ]}
+      </SourceList>
+    </MessageSource>
+  );
+}
+
+function modelKey(endpoint: string, model: string) {
+  return `${endpoint}::${model}`;
+}
+
+const SEARCH_KINDS: {key: keyof AskSearch; label: string}[] = [
+  {key: 'words', label: 'By their words'},
+  {key: 'meaning', label: 'By meaning'},
+  {key: 'graph', label: 'Through the knowledge graph'}
+];
+
+export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswered, scope, placeholder}: {
+  suggestions?: string[]; initial?: string; onAnswered?: (r: AskResult | null) => void;
+  /** A CSS height, or 'fit': the window's height less the header (as the chat panel's). */
+  height?: number | string;
+  /** A conversation to open (from a link to it). */
+  chat?: number;
+  /** A collection's or a recording's conversations: its own list, and every question asked within it. */
+  scope?: AskScope;
+  /** The prompt's hint (scoped: "Ask about <it>"). */
+  placeholder?: string;
+}) {
+  let opts = useApi<AskOptions>('/api/ask/options');
+  let chats = useApi<ChatSummary[]>(scope?.collection_id != null ? `/api/chats?collection=${scope.collection_id}`
+    : scope?.file_id != null ? `/api/chats?file=${scope.file_id}` : '/api/chats');
+  let o = opts.data;
+  let [choice, setChoice] = useState<AskChoice | null>(null);
+  let [models, setModels] = useState<Record<string, string[]>>({});
+  let [chatId, setChatId] = useState<number | null>(null);
+  let [messages, setMessages] = useState<Message[]>([]);
+  let [value, setValue] = useState<PromptFieldValue>(() => new PromptFieldValue(initial ? [{type: 'text', text: initial}] : []));
+  let [showList, setShowList] = useState(true);
+  let [listOpen, setListOpen] = useState(false);
+  let [run, setRun] = useState<{id: string; events: JobEvent[]; text: string; label: string} | null>(null);
+  let [files, setFiles] = useState<AskAttachment[]>([]);
+  let [newDir, setNewDir] = useState('');
+  let [dirProblem, setDirProblem] = useState('');
+  let picker = useRef<HTMLInputElement>(null);
+  let ctl = useRef<AbortController | null>(null);
+  let root = useRef<HTMLDivElement>(null);
+  let saving = useRef<number | undefined>(undefined);
+  let narrow = useWidth(root) < NARROW;
+  let fitted = useFit(root, height === 'fit');
+
+  // a new conversation starts from the defaults (Ask settings); an earlier one comes back with its own
+  useEffect(() => {
+    if (o && !choice) {
+      setChoice(defaultChoice(o));
+    }
+  }, [o, choice]);
+
+  // each endpoint's models, for the picker
+  useEffect(() => {
+    if (!o) {
+      return;
+    }
+    for (let e of o.endpoints) {
+      if (e.problem) {
+        continue;
+      }
+      askModels(e.id).then(r => setModels(m => ({...m, [e.id]: r.models || []}))).catch(() => {});
+    }
+  }, [o]);
+
+  // a change is this conversation's alone (kept with it once it has begun); the defaults stay as they are
+  let change = (patch: Partial<AskChoice>) => {
+    if (!choice) {
+      return;
+    }
+    let next = {...choice, ...patch};
+    if (patch.depth && patch.depth !== choice.depth && o) {
+      ({steps: next.steps, minutes: next.minutes} = budgetFor(o.defaults, patch.depth));
+      if (patch.depth === 'collect') {
+        next.recordings = o.sources.recordings.available;  // a collection is made of recordings
+      }
+    }
+    setChoice(next);
+    if (chatId != null) {
+      let id = chatId;
+      window.clearTimeout(saving.current);
+      saving.current = window.setTimeout(() => {
+        saveChatSettings(id, next).catch(() => {});
+      }, 400);
+    }
+  };
+
+  useEffect(() => () => {
+    ctl.current?.abort();
+    window.clearTimeout(saving.current);
+  }, []);
+
+  let running = !!run;
+
+  let follow = (id: string, base: Message[]) => {
+    ctl.current?.abort();
+    let c = new AbortController();
+    ctl.current = c;
+    setRun({id, events: [], text: '', label: 'Starting'});
+    followAsk(id, ev => {
+      setRun(r => {
+        if (!r) {
+          return r;
+        }
+        let next = {...r, events: r.events.length > 400 ? [...r.events.slice(-300), ev] : [...r.events, ev]};
+        if (ev.type === 'text') {
+          next.text = r.text + (ev.text || '');
+        } else if (ev.type === 'restart') {
+          next.text = '';
+        }
+        let d = ev.type === 'text' ? '' : stepLabel(ev);
+        if (d && STEP_TYPES.includes(ev.type)) {
+          next.label = d;
+        }
+        return next;
+      });
+    }, c.signal).then(view => {
+      if (c.signal.aborted) {
+        return;
+      }
+      finished(view, base);
+    }, e => {
+      if (!c.signal.aborted) {
+        setRun(null);
+        setMessages(ms => [...ms.filter(m => !m.id.startsWith('live')), {id: `x${Date.now()}`, role: 'alert', text: String(e?.message || e), run: id, resumable: true}]);
+      }
+    });
+  };
+
+  let finished = (view: AskRun, base: Message[]) => {
+    setRun(r => {
+      let res = view.result;
+      let steps = (r?.events || []).filter(e => STEP_TYPES.includes(e.type) && e.type !== 'call' && e.type !== 'ai.waiting');
+      let out: Message[] = [...base];
+      if (steps.length) {
+        out.push({id: `s${Date.now()}`, role: 'status', text: plural(res?.tool_calls ?? steps.filter(s => s.type === 'tool').length, 'step'), steps, status: view.status === 'done' ? 'success' : 'failed', run: view.id});
+      }
+      if (res?.answer) {
+        out.push({id: `a${Date.now()}`, role: 'assistant', text: res.answer, meta: res, run: view.id});
+      }
+      if (view.status !== 'done') {
+        let why = view.status === 'cancelled' ? `Stopped after ${plural(res?.tool_calls ?? 0, 'step')}.` : `This question couldn't be finished: ${view.error || 'the AI didn’t answer'}.`;
+        out.push({id: `x${Date.now()}`, role: 'alert', text: `${why} ${res?.found ? `What was found (${plural(res.found, 'result')}) is kept. ` : ''}Continue goes on from the last step.`, run: view.id, resumable: view.resumable});
+      }
+      setMessages(out);
+      return null;
+    });
+    if (view.chat_id) {
+      setChatId(view.chat_id);
+    }
+    chats.reload();
+    if (view.result?.collection) {
+      collectionsChanged();
+    }
+    onAnswered?.(view.result);
+  };
+
+  // the live answer and steps while a question runs
+  let live: Message[] = useMemo(() => {
+    if (!run) {
+      return [];
+    }
+    let steps = run.events.filter(e => STEP_TYPES.includes(e.type));
+    return [
+      {id: 'live-status', role: 'status', text: run.label || 'Working', steps, status: 'pending'},
+      ...(run.text ? [{id: 'live', role: 'assistant' as const, text: run.text, streaming: true}] : [])
+    ];
+  }, [run]);
+
+  let items = useMemo(() => [...messages, ...live], [messages, live]);
+
+  let open = async (id: number) => {
+    ctl.current?.abort();
+    setRun(null);
+    setChatId(id);
+    let [c, own] = await Promise.all([
+      get<{messages: ChatMessage[]}>(`/api/chats/${id}`),
+      chatSettings(id).catch(() => null)
+    ]);
+    setMessages(toMessages(c.messages));
+    if (own) {
+      setChoice(choiceOf(own.settings, o ? defaultChoice(o) : own.defaults));
+    }
+  };
+
+  // a conversation linked to (?chat=12): opened once
+  useEffect(() => {
+    if (chat) {
+      open(chat).catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat]);
+
+  let ask = async (question: string) => {
+    if (!question.trim() || running || !choice) {
+      return;
+    }
+    let attached = files;
+    let base: Message[] = [...messages, {id: `u${Date.now()}`, role: 'user', text: question,
+      meta: attached.length ? {attachments: attached.map(f => ({name: f.name, size: f.size}))} : undefined}];
+    setMessages(base);
+    setFiles([]);
+    try {
+      let r = await startAsk({...choice, ...(scope || {}), question, chat_id: chatId,
+        ...(attached.length ? {attachments: attached.map(f => ({name: f.name, data: f.data}))} : {})});
+      if (r.chat_id) {
+        setChatId(r.chat_id);
+      }
+      if (r.attempt) {
+        // "continue" took up a question that stopped or failed: its earlier attempt gives way
+        base = base.filter(m => m.run !== r.run || m.role === 'user');
+        setMessages(base);
+      }
+      follow(r.run, base);
+    } catch (e: any) {
+      setFiles(attached);
+      setMessages([...base, {id: `x${Date.now()}`, role: 'alert', text: e.message}]);
+    }
+  };
+
+  let attach = async (list: FileList | null) => {
+    if (!list?.length) {
+      return;
+    }
+    try {
+      let read = await Promise.all(Array.from(list).map(readAttachment));
+      setFiles(f => [...f, ...read].slice(0, 20));
+    } catch (e: any) {
+      setMessages(ms => [...ms, {id: `x${Date.now()}`, role: 'alert', text: e.message}]);
+    }
+  };
+
+  // a folder for this conversation alone: checked (and kept) by the server once the conversation has begun
+  let addDir = async () => {
+    let path = newDir.trim();
+    if (!path || !choice) {
+      return;
+    }
+    let dirs = Array.from(new Set([...(choice.dirs || []), path]));
+    setDirProblem('');
+    if (chatId != null) {
+      try {
+        let kept = await saveChatSettings(chatId, {dirs});
+        setChoice({...choice, dirs: kept.settings.dirs || dirs});
+      } catch (e: any) {
+        setDirProblem(e.message);
+        return;
+      }
+    } else {
+      setChoice({...choice, dirs});
+    }
+    setNewDir('');
+  };
+
+  let removeDir = (d: string) => change({dirs: (choice?.dirs || []).filter(x => x !== d)});
+
+  let resume = async (id: string, withModel: boolean) => {
+    if (running || !choice) {
+      return;
+    }
+    // the run's earlier attempt gives way: its steps come back with the rest of the run's events
+    let base = messages.filter(m => m.run !== id || m.role === 'user');
+    setMessages(base);
+    try {
+      await retryAsk(id, withModel ? {endpoint: choice.endpoint, model: choice.model} : {});
+      follow(id, base);
+    } catch (e: any) {
+      setMessages([...base, {id: `x${Date.now()}`, role: 'alert', text: e.message, run: id, resumable: false}]);
+    }
+  };
+
+  let startNew = () => {
+    ctl.current?.abort();
+    window.clearTimeout(saving.current);
+    setRun(null);
+    setChatId(null);
+    setMessages([]);
+    setFiles([]);
+    setDirProblem('');
+    setListOpen(false);
+    setChoice(o ? defaultChoice(o) : null);
+  };
+
+  let list = chats.data || [];
+  let empty = messages.length === 0 && !run;
+  let problem = o && !o.ai.ready && choice?.endpoint === 'main' ? `Set up an AI provider in Settings first (${o.ai.problem}).` : undefined;
+  // the model's own search goes with the model: OpenAI's, Anthropic's and Gemini's have one
+  let chosen = o?.endpoints.find(e => e.id === choice?.endpoint);
+  let ownSearch = !!chosen && (['openai', 'anthropic'].includes(chosen.provider) || chosen.base_url.includes('generativelanguage.googleapis.com'));
+  let usableWeb = (o?.sources.web.backends || []).filter(b => b.usable && (b.name !== 'model' || ownSearch));
+  let sourcesLabel = choice ? [
+    choice.recordings && 'Recordings',
+    choice.conversations && 'Conversations',
+    choice.web && 'Web',
+    (choice.folders.length + (choice.dirs?.length || 0)) && plural(choice.folders.length + (choice.dirs?.length || 0), 'folder')
+  ].filter(Boolean).join(', ') || 'No sources' : 'Sources';
+  let meaning = o?.sources.meaning;
+  let graph = o?.sources.graph;
+  let kindNote = (key: keyof AskSearch) => {
+    if (key === 'meaning') {
+      if (!meaning || meaning.problem) {
+        return meaning?.problem ? ` (${meaning.problem})` : '';
+      }
+      return meaning.indexed ? ` (${meaning.indexed} of ${plural(meaning.recordings, 'recording')} indexed)` : ' (not built yet: Ask settings)';
+    }
+    if (key === 'graph') {
+      return graph?.available ? ` (${plural(graph.entities, 'name')})` : ' (nothing in it yet)';
+    }
+    return '';
+  };
+
+  let historyList = (
+    <>
+      {!list.length && <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>Conversations are kept here.</span>}
+      {list.map(c => (
+        <button key={c.id} type="button" onClick={() => {
+          setListOpen(false);
+          open(c.id);
+        }} aria-current={c.id === chatId ? 'true' : undefined} className={historyItem({isCurrent: c.id === chatId})}>
+          <span className={style({font: 'ui-sm', display: 'block', truncate: true})}>{c.title}</span>
+          <span className={style({font: 'ui-xs', color: 'neutral-subdued'})}>{ago(c.updated)}{c.questions ? ` · ${plural(c.questions, 'question')}` : ''}</span>
+        </button>
+      ))}
+    </>
+  );
+
+  let side = !narrow && showList;
+  let listing = narrow && listOpen;
+
+  let controls = choice && o && (
+    <div className={style({display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap'})}>
+      <Picker aria-label="Model" size="S" value={modelKey(choice.endpoint, choice.model)} styles={style({width: 220})}
+        onChange={k => {
+          let [endpoint, ...rest] = String(k).split('::');
+          change({endpoint, model: rest.join('::')});
+        }}>
+        {o.endpoints.map(e => {
+          let names = Array.from(new Set([...(models[e.id] || []), e.model, e.id === choice.endpoint ? choice.model : ''].filter(Boolean)));
+          return (
+            <PickerSection key={e.id} id={e.id}>
+              <Header><Heading>{e.problem ? `${e.label} (${e.problem})` : e.label}</Heading></Header>
+              {names.map(m => <PickerItem key={modelKey(e.id, m)} id={modelKey(e.id, m)} textValue={m}>{m}</PickerItem>)}
+            </PickerSection>
+          );
+        })}
+      </Picker>
+      <SegmentedControl aria-label="How deep" selectedKey={choice.depth} onSelectionChange={k => change({depth: k as AskDepth})}>
+        <SegmentedControlItem id="quick">Quick</SegmentedControlItem>
+        <SegmentedControlItem id="deep">Deep research</SegmentedControlItem>
+        <SegmentedControlItem id="collect" isDisabled={!o.sources.recordings.available}>Build a collection</SegmentedControlItem>
+      </SegmentedControl>
+      <DialogTrigger>
+        <ActionButton size="S">{sourcesLabel}</ActionButton>
+        <Popover>
+          <div className={style({display: 'flex', flexDirection: 'column', gap: 8, padding: 4, maxWidth: 360})}>
+            <span className={style({font: 'title-sm'})}>What the AI may use</span>
+            <Checkbox isSelected={choice.recordings} isDisabled={!o.sources.recordings.available || choice.depth === 'collect'} onChange={v => change({recordings: v})}>
+              {`Your recordings${o.sources.recordings.count != null ? ` (${o.sources.recordings.count})` : ''}`}
+            </Checkbox>
+            {choice.recordings && (
+              <div className={style({display: 'flex', flexDirection: 'column', gap: 4, paddingStart: 24})} role="group" aria-label="How the recordings may be searched">
+                <span className={style({font: 'detail-sm', color: 'neutral-subdued'})}>Searched (the AI picks the way)</span>
+                {SEARCH_KINDS.map(k => (
+                  <Checkbox key={k.key} size="S" isSelected={choice.search[k.key]}
+                    isDisabled={(k.key === 'meaning' && !meaning?.available) || (k.key === 'graph' && !graph?.available)}
+                    onChange={v => change({search: {...choice.search, [k.key]: v}})}>
+                    {`${k.label}${kindNote(k.key)}`}
+                  </Checkbox>
+                ))}
+                <Checkbox size="S" isSelected={!!choice.fixes} onChange={v => change({fixes: v})}>
+                  Fix transcripts and the graph
+                </Checkbox>
+                {choice.fixes && (
+                  <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
+                    The AI may correct misheard words, speakers, names and duplicates. Each change is listed in its steps and kept in the edit history, where you can undo it.
+                  </span>
+                )}
+              </div>
+            )}
+            <Checkbox isSelected={choice.conversations} onChange={v => change({conversations: v})}>
+              {`Earlier conversations${o.sources.conversations ? ` (${o.sources.conversations.count})` : ''}`}
+            </Checkbox>
+            <Checkbox isSelected={choice.web} isDisabled={!usableWeb.length} onChange={v => change({web: v})}>
+              {usableWeb.length ? `The web (${usableWeb.map(b => b.label).join(', then ')})` : 'The web (set up a search in Ask settings)'}
+            </Checkbox>
+            {o.sources.folders.length ? (
+              <>
+                <span className={style({font: 'detail-sm', color: 'neutral-subdued', marginTop: 4})}>Folders on this computer (read only)</span>
+                {o.sources.folders.map(f => (
+                  <Checkbox key={f.id} isSelected={choice.folders.includes(f.id)} isDisabled={!f.ok}
+                    onChange={v => change({folders: v ? [...choice.folders, f.id] : choice.folders.filter(x => x !== f.id)})}>
+                    {`${f.label}${f.ok ? '' : ' (not found)'}`}
+                  </Checkbox>
+                ))}
+              </>
+            ) : (
+              <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>No folders in Ask settings yet.</span>
+            )}
+            <span className={style({font: 'detail-sm', color: 'neutral-subdued', marginTop: 4})}>This conversation’s own folders (read only; nothing outside them)</span>
+            {(choice.dirs || []).map(d => (
+              <div key={d} className={style({display: 'flex', gap: 4, alignItems: 'center'})}>
+                <span className={style({font: 'body-xs', flexGrow: 1, truncate: true})} title={d}>{d}</span>
+                <ActionButton size="XS" isQuiet onPress={() => removeDir(d)} aria-label={`Remove ${d}`}><Text>Remove</Text></ActionButton>
+              </div>
+            ))}
+            <form onSubmit={e => {
+              e.preventDefault();
+              addDir();
+            }} className={style({display: 'flex', gap: 4, alignItems: 'end'})}>
+              <TextField aria-label="Add a folder" size="S" value={newDir} onChange={v => {
+                setNewDir(v);
+                setDirProblem('');
+              }} placeholder="/Users/me/Documents/project" styles={style({flexGrow: 1})}
+                errorMessage={dirProblem} isInvalid={!!dirProblem} />
+              <ActionButton size="S" type="submit" isDisabled={!newDir.trim()}><Add /><Text>Add</Text></ActionButton>
+            </form>
+            {o.sandbox && (
+              <Checkbox size="S" isSelected={!!choice.sandbox_write} onChange={v => change({sandbox_write: v})}>
+                Let the shell change these folders
+              </Checkbox>
+            )}
+            {o.sandbox && (
+              <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
+                The AI has a shell in a sandbox with no network: it sees only these folders and the attachments, read only unless you tick the box.
+              </span>
+            )}
+            <span className={style({font: 'body-xs', color: 'neutral-subdued', marginTop: 4})}>
+              {chatId != null ? 'These are this conversation’s own: changing them doesn’t change the defaults (Ask settings).' : 'A new conversation starts from the defaults in Ask settings; what you change here is kept with it.'}
+            </span>
+          </div>
+        </Popover>
+      </DialogTrigger>
+      <DialogTrigger>
+        <ActionButton size="S">{`${plural(choice.steps, 'step')} · ${choice.minutes} min${choice.report ? ' · report' : ''}`}</ActionButton>
+        <Popover>
+          <div className={style({display: 'flex', flexDirection: 'column', gap: 12, padding: 4, width: 280})}>
+            <span className={style({font: 'title-sm'})}>Budget for this question</span>
+            <NumberField label="Steps (searches and reads)" value={choice.steps} minValue={o.limits.steps[0]} maxValue={o.limits.steps[1]} onChange={v => change({steps: v || 1})} />
+            <NumberField label="Time limit (minutes)" value={choice.minutes} minValue={o.limits.minutes[0]} maxValue={o.limits.minutes[1]} onChange={v => change({minutes: v || 1})} />
+            {choice.web && <NumberField label="Web pages to read" value={choice.pages} minValue={o.limits.pages[0]} maxValue={o.limits.pages[1]} onChange={v => change({pages: v ?? 0})} />}
+            <Switch isSelected={choice.report} onChange={v => change({report: v})}>Also write a report</Switch>
+            <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>{choice.depth === 'collect'
+              ? 'When a budget runs out, the collection is made from what was found so far.'
+              : 'When a budget runs out, the AI answers from what it found.'}</span>
+          </div>
+        </Popover>
+      </DialogTrigger>
+    </div>
+  );
+
+  return (
+    <div ref={root} className={style({display: 'flex', gap: 16, minHeight: 0, minWidth: 0, width: 'full'})} style={{height: height === 'fit' ? (fitted ?? 480) : height}}>
+      {side && (
+        <nav aria-label="Earlier conversations" className={style({width: 240, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8, overflowY: 'auto', borderWidth: 0, borderEndWidth: 1, borderStyle: 'solid', borderColor: 'gray-200', paddingEnd: 12})}>
+          <ActionButton onPress={startNew}><Add /><Text>New conversation</Text></ActionButton>
+          <span className={style({font: 'detail-sm', color: 'neutral-subdued', marginTop: 8})}>History</span>
+          {historyList}
+        </nav>
+      )}
+      <div className={style({flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8})}>
+        <div className={style({display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap'})}>
+          {narrow ? (
+            <ActionButton isQuiet onPress={() => setListOpen(!listOpen)}>
+              {listing ? <ChevronLeft /> : <History />}
+              <Text>{listing ? 'Back to the conversation' : `History${list.length ? ` (${list.length})` : ''}`}</Text>
+            </ActionButton>
+          ) : (
+            <ActionButton isQuiet onPress={() => setShowList(!showList)} aria-label={showList ? 'Hide the history' : 'Show the history'}><History /></ActionButton>
+          )}
+          {!side && !listing && (messages.length > 0 || chatId != null) && <ActionButton isQuiet onPress={startNew}><Add /><Text>New conversation</Text></ActionButton>}
+          {!listing && controls}
+        </div>
+        {listing ? (
+          <nav aria-label="Earlier conversations" className={style({flexGrow: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4})}>
+            <ActionButton onPress={startNew} styles={style({alignSelf: 'start', marginBottom: 8})}><Add /><Text>New conversation</Text></ActionButton>
+            {historyList}
+          </nav>
+        ) : (
+          <div className={style({flexGrow: 1, minHeight: 0})}>
+            <Chat>
+              <Thread items={items} aria-label="Conversation" styles={style({height: 'full'})}>
+                {m => {
+                  switch (m.role) {
+                    case 'user':
+                      return (
+                        <ThreadItem id={m.id} textValue={m.text} styles={style({display: 'flex', flexDirection: 'column', alignItems: 'end', gap: 4})}>
+                          <UserMessage>{m.text}</UserMessage>
+                          {!!m.meta?.attachments?.length && (
+                            <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
+                              {`Attached: ${m.meta.attachments.map((a: {name: string}) => a.name).join(', ')}`}
+                            </span>
+                          )}
+                        </ThreadItem>
+                      );
+                    case 'status':
+                      return (
+                        <ThreadItem id={m.id} textValue={m.text}>
+                          <ResponseStatus status={m.status} defaultExpanded={m.status === 'pending'}>
+                            <ResponseStatusTitle pixelLoader={choice?.depth === 'quick' ? comment : mag}>{m.status === 'pending' ? m.text : `${m.status === 'failed' ? 'Stopped' : 'Done'} in ${m.text}`}</ResponseStatusTitle>
+                            {!!m.steps?.length && (
+                              <ResponseStatusPanel>
+                                <ExecutionTrace>
+                                  {m.steps.slice(-60).map((s, i, arr) => (
+                                    <ExecutionTraceItem key={i} status={m.status === 'pending' && i === arr.length - 1 ? 'pending' : s.type === 'ai.retry' ? 'failed' : 'success'} detail={stepDetail(s)}>
+                                      {stepLabel(s)}
+                                    </ExecutionTraceItem>
+                                  ))}
+                                </ExecutionTrace>
+                              </ResponseStatusPanel>
+                            )}
+                          </ResponseStatus>
+                        </ThreadItem>
+                      );
+                    case 'alert':
+                      return (
+                        <ThreadItem id={m.id} textValue={m.text}>
+                          <div className={style({display: 'flex', flexDirection: 'column', gap: 8})}>
+                            <Alert variant="negative">{m.text}</Alert>
+                            {m.run && m.resumable && (
+                              <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap'})}>
+                                <Button size="S" variant="accent" onPress={() => resume(m.run!, false)} isDisabled={running}>Continue</Button>
+                                <Button size="S" variant="secondary" onPress={() => resume(m.run!, true)} isDisabled={running}>{`Continue with ${choice?.model || 'the model picked'}`}</Button>
+                              </div>
+                            )}
+                          </div>
+                        </ThreadItem>
+                      );
+                    default: {
+                      let res = m.meta as AskResult | undefined;
+                      return (
+                        <ThreadItem id={m.id} textValue={m.text} isStreaming={m.streaming}>
+                          <div className={style({display: 'flex', flexDirection: 'column', gap: 8})}>
+                            <Markdown text={linkSources(m.text, res?.sources)} />
+                            {!!res?.sources?.length && <Sources sources={res.sources} />}
+                            {res && (res.status === 'budget' || res.fell_back || res.model) && (
+                              <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
+                                {[res.model && `${res.model}${res.fell_back ? ' (the fallback model)' : ''}`,
+                                  res.tool_calls != null && plural(res.tool_calls, 'step'),
+                                  res.pages ? plural(res.pages, 'page') : '',
+                                  res.status === 'budget' && `answered when it ran out of ${res.cut}`].filter(Boolean).join(' · ')}
+                              </span>
+                            )}
+                            {res?.report_id && (
+                              <span className={style({font: 'body-sm'})}>The report is saved with the AI notes (<a href={`/api/docs/${res.report_id}/download`} onClick={e => {
+                                e.preventDefault();
+                                download(`/api/docs/${res.report_id}/download`);
+                              }}>download it</a>).</span>
+                            )}
+                          </div>
+                        </ThreadItem>
+                      );
+                    }
+                  }
+                }}
+              </Thread>
+              {problem && <Alert variant="notice">{problem}</Alert>}
+              {opts.error && <Alert variant="negative">{`Ask isn't available: ${opts.error.message}`}</Alert>}
+              {empty && !problem && suggestions.length > 0 && (
+                <MessageSuggestionList title="Try asking">
+                  {suggestions.map(s => <MessageSuggestion key={s} onPress={() => setValue(new PromptFieldValue([{type: 'text', text: s}]))}>{s}</MessageSuggestion>)}
+                </MessageSuggestionList>
+              )}
+              <PromptField
+                value={value}
+                onChange={setValue}
+                isGenerating={running}
+                onStop={() => run && stopAsk(run.id).catch(() => {})}
+                aiDisclaimer="Answers come from the AI you picked, which is sent the parts of your recordings, pages and files it reads. Check what matters against the source."
+                onSubmit={v => {
+                  if (problem) {
+                    return;
+                  }
+                  let q = v.toString().trim();
+                  setValue(new PromptFieldValue([]));
+                  ask(q);
+                }}>
+                <PromptTokenField placeholder={problem || (choice?.depth === 'collect' ? 'Describe the recordings to collect, e.g. every talk about the product launch in Lahore' : placeholder || 'Ask about your recordings, the web or your files')} pixelLoader={choice?.depth === 'quick' ? comment : mag} />
+                <PromptFieldToolbar>
+                  <input ref={picker} type="file" multiple hidden onChange={e => {
+                    attach(e.currentTarget.files);
+                    e.currentTarget.value = '';
+                  }} />
+                  <ActionButton size="S" isQuiet onPress={() => picker.current?.click()} isDisabled={running} aria-label="Attach files"><Add /><Text>Attach</Text></ActionButton>
+                  {files.map((f, i) => (
+                    <ActionButton key={`${f.name}${i}`} size="XS" isQuiet onPress={() => setFiles(fs => fs.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}>
+                      <Text>{`${f.name} ✕`}</Text>
+                    </ActionButton>
+                  ))}
+                  <div style={{marginInlineStart: 'auto'}}>
+                    <PromptFieldSubmitButton />
+                  </div>
+                </PromptFieldToolbar>
+              </PromptField>
+            </Chat>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const historyItem = style({
+  display: 'block',
+  textAlign: 'start',
+  width: 'full',
+  paddingX: 8,
+  paddingY: 8,
+  borderRadius: 'default',
+  borderWidth: 0,
+  cursor: 'pointer',
+  color: 'neutral',
+  backgroundColor: {default: 'transparent', isCurrent: 'gray-100'}
+});

@@ -1,0 +1,299 @@
+//! The `/api/resources…` routes (research/fusion-plan-2026-12-02.md §10), behind the API's guard as every route is:
+//! listed in rust/app's rust-anything.json (so wired, and known for 405s) and answered by [`route`], which the app
+//! adds with `fusion_reads::api::add_handler`. Errors are the API's: ValueError 400, KeyError and LookupError 404.
+//!
+//! `POST /api/resources/scan` comes with the scanner (unit P10).
+
+use std::sync::Arc;
+
+use fusion_config::{PyError, Result};
+use fusion_reads::activity::Entry;
+use fusion_reads::api::{Api, Reply, Request};
+use fusion_reads::db;
+use pycompat::Py;
+
+use crate::derived::DerivedStore;
+use crate::model::{Kind, Origin, Ref};
+use crate::read::{self, Cursor, DEFAULT_LIMIT, Filter};
+
+pub const ROUTES: [&str; 15] = [
+    "GET /api/resources",
+    "GET /api/resources/frames",
+    "GET /api/resources/{id}/frames",
+    "GET /api/resources/results",
+    "POST /api/resources/find",
+    "GET /api/resources/{id}/analysis",
+    "GET /api/resources/kinds",
+    "GET /api/resources/search",
+    "GET /api/resources/{id}",
+    "GET /api/resources/{id}/derivatives",
+    "GET /api/resources/{id}/derivatives/{did}/file",
+    "GET /api/resources/{id}/file",
+    "GET /api/resources/{id}/parts",
+    "POST /api/resources/collect",
+    "GET /api/resources/collections/{id}",
+];
+
+/// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
+pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>> {
+    if !ROUTES.contains(&route) {
+        return None;
+    }
+    Some(answer(api, route, req))
+}
+
+fn value_error(message: impl Into<String>) -> PyError {
+    PyError::new("ValueError", message)
+}
+
+fn limit(req: &Request) -> Result<i64> {
+    req.int_query("limit", DEFAULT_LIMIT)
+}
+
+fn offset(req: &Request) -> Result<i64> {
+    req.int_query("offset", 0)
+}
+
+fn flag(req: &Request, k: &str) -> bool {
+    req.q_given(k)
+        .is_some_and(|v| ["1", "true", "yes", "on"].contains(&pycompat::lower(v).as_str()))
+}
+
+/// A comma-separated list of names (`kind=image,document`), each one of `all`.
+fn names<T: Copy>(
+    req: &Request,
+    k: &str,
+    all: &[T],
+    parse: fn(&str) -> Option<T>,
+    show: fn(T) -> &'static str,
+) -> Result<Vec<T>> {
+    let mut out = Vec::new();
+    for word in req.q_given(k).unwrap_or_default().split(',') {
+        let word = word.trim();
+        if word.is_empty() {
+            continue;
+        }
+        match parse(word) {
+            Some(x) => out.push(x),
+            None => {
+                let known: Vec<&str> = all.iter().map(|x| show(*x)).collect();
+                return Err(value_error(format!(
+                    "{k}: one of {}, not {}",
+                    known.join(", "),
+                    pycompat::str_repr(word)
+                )));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The display threshold asked for (0..1; a percentage over 1), else the default.
+fn threshold(req: &Request) -> Result<f64> {
+    match req.q_given("threshold") {
+        None => Ok(crate::results::DEFAULT_THRESHOLD),
+        Some(t) => {
+            let n: f64 = t
+                .trim()
+                .parse()
+                .map_err(|_| value_error("threshold: a number from 0 to 1"))?;
+            Ok(if n > 1.0 { n / 100.0 } else { n }.clamp(0.0, 1.0))
+        }
+    }
+}
+
+fn kinds(req: &Request) -> Result<Vec<Kind>> {
+    names(req, "kind", &Kind::ALL, Kind::parse, Kind::as_str)
+}
+
+fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
+    let st = api.store()?;
+    match route {
+        "GET /api/resources" => {
+            let f = Filter {
+                kinds: kinds(req)?,
+                origins: names(req, "origin", &Origin::ALL, Origin::parse, Origin::as_str)?,
+                parts: flag(req, "parts"),
+            };
+            let after = req.q_given("after").map(Cursor::parse).transpose()?;
+            Ok(Reply::ok(read::list(&st, &f, limit(req)?, after.as_ref())?))
+        }
+        "GET /api/resources/kinds" => Ok(Reply::ok(read::kinds(&st)?)),
+        "GET /api/resources/search" => {
+            let q = req.q("q").unwrap_or_default();
+            Ok(Reply::ok(read::search(&st, q, &kinds(req)?, limit(req)?)?))
+        }
+        "GET /api/resources/results" => {
+            let of = req.q_given("of").map(Ref::parse).transpose()?;
+            Ok(Reply::ok(crate::results::search(
+                &st,
+                req.q("q").unwrap_or_default(),
+                of,
+                threshold(req)?,
+                limit(req)?,
+            )?))
+        }
+        "GET /api/resources/{id}/analysis" => Ok(Reply::ok(crate::results::analysis(
+            &st,
+            Ref::parse(req.param("id"))?,
+            threshold(req)?,
+        )?)),
+        "POST /api/resources/find" => {
+            let d = req.json()?;
+            let path = match d.get_str("path") {
+                Some(Py::Str(p)) if !p.trim().is_empty() => p.trim().to_string(),
+                _ => return Err(value_error("path: the file's full path")),
+            };
+            let add = d.get_str("add").is_some_and(Py::truthy);
+            Ok(Reply::ok(crate::model::find_path(&st, &path, add)?))
+        }
+        "GET /api/resources/{id}" => Ok(Reply::ok(read::get(&st, Ref::parse(req.param("id"))?)?)),
+        "GET /api/resources/{id}/derivatives" => {
+            let r = Ref::parse(req.param("id"))?;
+            Ok(Reply::ok(read::derivatives(
+                &st,
+                r,
+                req.q_given("kind"),
+                offset(req)?,
+                limit(req)?,
+            )?))
+        }
+        "GET /api/resources/{id}/derivatives/{did}/file" => {
+            let r = Ref::parse(req.param("id"))?;
+            let did = req.int_param("did")?;
+            let home = fusion_reads::api::home(api);
+            let store = DerivedStore::for_home(&home, &api.env);
+            let cfg = api.cfg()?;
+            // a file moved to the default store streams from there (rclone serve: its cache keeps what's read)
+            let away = |p: &std::path::Path| Ok(fusion_reads::budget::remote_of(p).is_some());
+            let (path, mime) = read::derivative_file(&st, &store, r, did, &away)?;
+            if let Some(uri) = fusion_reads::budget::remote_of(&path) {
+                return fusion_reads::files_api::stream_remote(api, &cfg, req, &uri);
+            }
+            let headers = mime
+                .map(|m| vec![("Content-Type".to_string(), m)])
+                .unwrap_or_default();
+            Ok(Reply::File { path, headers })
+        }
+        "GET /api/resources/frames" => Ok(Reply::ok(read::person_frames(
+            &st,
+            req.q("person").unwrap_or_default(),
+            offset(req)?,
+            limit(req)?,
+        )?)),
+        "GET /api/resources/{id}/frames" => {
+            let r = Ref::parse(req.param("id"))?;
+            Ok(Reply::ok(read::frames(&st, r, offset(req)?, limit(req)?)?))
+        }
+        "GET /api/resources/{id}/file" => resource_file(api, &st, req),
+        "GET /api/resources/{id}/parts" => {
+            let r = Ref::parse(req.param("id"))?;
+            Ok(Reply::ok(read::parts(&st, r, offset(req)?, limit(req)?)?))
+        }
+        "POST /api/resources/collect" => {
+            let d = req.json()?;
+            let which = d
+                .get_str("collection")
+                .filter(|v| db::given(Some(v)))
+                .ok_or_else(|| value_error("collection: its id or name"))?;
+            let cid = fusion_reads::collect::resolve(&st, which)?;
+            let action = match d.get_str("action") {
+                None | Some(Py::None) => "add".to_string(),
+                Some(v) => v.to_str(),
+            };
+            let refs = fusion_reads::py::iter_or_empty(d.get_str("resources"))?
+                .iter()
+                .map(Ref::of_py)
+                .collect::<Result<Vec<Ref>>>()?;
+            if refs.is_empty() {
+                return Err(value_error(
+                    "resources: the ones to take (x<id> for a resource, m<id> for a recording)",
+                ));
+            }
+            let mut out = read::collect(&st, cid, &action, &refs)?;
+            api.log(
+                &st,
+                Entry::new("collection")
+                    .collection(cid)
+                    .detail(fusion_reads::py::dict([
+                        ("did", Py::Str(action)),
+                        ("count", Py::Int((refs.len() as i64).into())),
+                    ])),
+            );
+            fusion_reads::py::set(
+                &mut out,
+                "collection",
+                Py::Dict(fusion_reads::collect::get(&st, cid)?),
+            );
+            Ok(Reply::ok(out))
+        }
+        "GET /api/resources/collections/{id}" => {
+            let cid = fusion_reads::collect::resolve(&st, &Py::Str(req.param("id").to_string()))?;
+            Ok(Reply::ok(read::members(
+                &st,
+                cid,
+                flag(req, "excluded"),
+                offset(req)?,
+                limit(req)?,
+            )?))
+        }
+        _ => Err(PyError::new("LookupError", format!("no route {route}"))),
+    }
+}
+
+/// `GET /api/resources/{id}/file`: a resource's own file, streamed: a recording's sound through `/api/files/{id}/
+/// audio` (its local copy, or its remote through rclone serve); a file here as it is (byte ranges); one on a remote
+/// (`remote:path`) through rclone serve, whose cache keeps what was read within the local storage limit.
+fn resource_file(
+    api: &Arc<Api>,
+    st: &Arc<fusion_catalogue::Store>,
+    req: &Request,
+) -> Result<Reply> {
+    let r = Ref::parse(req.param("id"))?;
+    let here = crate::schema::here(st)?;
+    let found = read::resolve(st, &here, r)?;
+    if let Some(mid) = found.media_id {
+        return Ok(Reply::Raw {
+            status: 307,
+            headers: vec![("Location".into(), format!("/api/files/{mid}/audio"))],
+            body: Vec::new(),
+        });
+    }
+    let Some(rid) = found.resource_id else {
+        return Err(db::key_error("no such resource"));
+    };
+    let row = db::one(
+        st,
+        "SELECT path, mime, name FROM resources WHERE id = ?",
+        &[fusion_reads::py::int(rid)],
+    )?
+    .ok_or_else(|| db::key_error("no such resource"))?;
+    let path = match db::at(&row, "path") {
+        Py::Str(p) if !p.is_empty() => p.clone(),
+        _ => {
+            return Err(db::key_error(
+                "this resource has no file of its own (a part, or a page by its address)",
+            ));
+        }
+    };
+    let mut headers = vec![("Cache-Control".to_string(), "private".to_string())];
+    if let Py::Str(m) = db::at(&row, "mime")
+        && !m.is_empty()
+    {
+        headers.push(("Content-Type".into(), m.clone()));
+    }
+    let local = std::path::PathBuf::from(&path);
+    if local.is_file() {
+        return Ok(Reply::File {
+            path: local,
+            headers,
+        });
+    }
+    if fusion_reads::storage::is_remote(&path, None) {
+        let cfg = api.cfg()?;
+        return fusion_reads::files_api::stream_remote(api, &cfg, req, &path);
+    }
+    Err(db::key_error(
+        "its file isn't there any more (moved, or its volume isn't mounted)",
+    ))
+}

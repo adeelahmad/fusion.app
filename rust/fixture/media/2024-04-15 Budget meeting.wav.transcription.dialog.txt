@@ -1,0 +1,36 @@
+[00:00:00] S1: let's go through the budget for the house renovation before Friday
+[00:00:02] S2: the contractor quoted twelve lakh for the kitchen and bathroom
+[00:00:06] S1: that is more than we planned, can we ask for a second quote
+[00:00:11] S2: yes, I will call Khan sahab tomorrow and send you the numbers
+[00:00:14] S1: and the car payment is due on the first, remind me on Thursday
+[00:00:17] S2: noted, action items: second quote, car payment reminder
+[00:00:22] S1: let's go through the budget for the house renovation before Friday (2)
+[00:00:24] S2: the contractor quoted twelve lakh for the kitchen and bathroom (2)
+[00:00:28] S1: that is more than we planned, can we ask for a second quote (2)
+[00:00:33] S2: yes, I will call Khan sahab tomorrow and send you the numbers (2)
+[00:00:35] S1: and the car payment is due on the first, remind me on Thursday (2)
+[00:00:38] S2: noted, action items: second quote, car payment reminder (2)
+[00:00:43] S1: let's go through the budget for the house renovation before Friday (3)
+[00:00:46] S2: the contractor quoted twelve lakh for the kitchen and bathroom (3)
+[00:00:50] S1: that is more than we planned, can we ask for a second quote (3)
+[00:00:54] S2: yes, I will call Khan sahab tomorrow and send you the numbers (3)
+[00:00:58] S1: and the car payment is due on the first, remind me on Thursday (3)
+[00:01:01] S2: noted, action items: second quote, car payment reminder (3)
+[00:01:06] S1: let's go through the budget for the house renovation before Friday (4)
+[00:01:08] S2: the contractor quoted twelve lakh for the kitchen and bathroom (4)
+[00:01:12] S1: that is more than we planned, can we ask for a second quote (4)
+[00:01:17] S2: yes, I will call Khan sahab tomorrow and send you the numbers (4)
+[00:01:20] S1: and the car payment is due on the first, remind me on Thursday (4)
+[00:01:24] S2: noted, action items: second quote, car payment reminder (4)
+[00:01:29] S1: let's go through the budget for the house renovation before Friday (5)
+[00:01:31] S2: the contractor quoted twelve lakh for the kitchen and bathroom (5)
+[00:01:35] S1: that is more than we planned, can we ask for a second quote (5)
+[00:01:40] S2: yes, I will call Khan sahab tomorrow and send you the numbers (5)
+[00:01:42] S1: and the car payment is due on the first, remind me on Thursday (5)
+[00:01:46] S2: noted, action items: second quote, car payment reminder (5)
+[00:01:51] S1: let's go through the budget for the house renovation before Friday (6)
+[00:01:53] S2: the contractor quoted twelve lakh for the kitchen and bathroom (6)
+[00:01:57] S1: that is more than we planned, can we ask for a second quote (6)
+[00:02:02] S2: yes, I will call Khan sahab tomorrow and send you the numbers (6)
+[00:02:04] S1: and the car payment is due on the first, remind me on Thursday (6)
+[00:02:09] S2: noted, action items: second quote, car payment reminder (6)

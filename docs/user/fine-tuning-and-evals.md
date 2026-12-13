@@ -1,0 +1,66 @@
+# Fine-tuning a chat model, and checking it's better
+
+Fusion can send a frozen dataset version to a fine-tuning service that speaks the OpenAI fine-tuning API, follow the
+job to the model it makes, and then ask that model and its base the questions you held out, to show whether the
+fine-tune helped. Nothing leaves your computer until you press **Fine-tune**.
+
+## Set it up once
+
+1. From Fusion's folder, run `make plugins`, then restart Fusion.
+2. Settings › Plugins › **OpenAI-compatible fine-tuning**:
+   - **API key** (kept in your system's secret store).
+   - **Server**: `https://api.openai.com/v1` by default. Any server with the same API works, for example an Azure
+     OpenAI resource (`https://<your-resource>.openai.azure.com/openai/v1`, with **Key header** set to `api-key`).
+     Fusion lets the plugin reach only the server you name here.
+   - **Base model** (`gpt-4.1-mini-2025-04-14` by default) and, for servers whose prices Fusion doesn't know, the
+     **price per million training tokens**.
+   - **Extra job fields**: JSON added to the job as it is, for example `{"trainingType": "Standard"}` on Azure.
+   - "Stop after this many hours" (24 by default).
+
+OpenAI says its own self-serve fine-tuning stops taking new jobs on 15 December 2026; after that, use another
+server with the same API (Azure OpenAI, or a provider or local server that offers it).
+
+## Fine-tune
+
+Freeze a version of the dataset on the Datasets page first: only frozen versions are sent. Then open
+**Datasets › Fine-tune › Chat model**, pick the version and the plugin (its price shows under them) and press
+**Fine-tune**; runs show below with their state, model and cost, and a **Stop** button. Agents:
+`POST /api/tune/chat/train` with `{"dataset": "work-tech-qa"}` (the newest frozen version; add `"version": N` for
+another). The same call with `"quote": true` only asks the price. Fusion:
+
+1. writes the version's train rows (and its validation rows, when there are any) as chat examples: the row's input
+   as your turn, its output as the answer, after your system prompt if you give one. **Test rows are never sent**:
+   they are what the eval asks later.
+2. asks the plugin the price (tokens × epochs × the price per million tokens, labelled estimated) and checks it
+   against this month's AI budget. Over budget, nothing starts.
+3. uploads the files, starts the job and follows it (`GET /api/tune/chat/runs/{name}`); stop it with
+   `POST /api/tune/chat/runs/{name}/stop`.
+4. when it's done, keeps the model's name with the run, deletes the uploaded files from the server, and writes what
+   it cost to the spend ledger once.
+
+## Check it's better
+
+**Datasets › Fine-tune › Evals**: pick a frozen version and press **Carve eval set**, then pick the set and press
+**Compare base and fine-tuned** (the fine-tuned model is the newest made from that dataset unless you name one; name
+its provider and server too when it isn't on Settings › AI's server). The report shows each model's scores and, under
+**Show answers**, every question with both answers. Agents: `GET /api/evals`, `POST /api/evals/sets` (`{dataset,
+version, split, size, seed}`), `POST /api/evals/compare` (`{set, tuned_model, tuned_provider, tuned_base_url, model,
+max_rows, judge, judge_model}`), `GET /api/evals/reports/{key}`.
+
+The built-in workflow **Evaluate: fine-tuned vs base model** (`dataset-eval`, run by hand on any one item) has two
+nodes you can also use in your own workflows:
+
+- **Carve an eval set** (`eval.set`): the frozen version's test rows (or validation), minus any whose question is
+  also in the training rows, up to 100 picked by a seed. It's written once to `evals/sets/` in Fusion's folder with a
+  manifest and a digest, so the same set is asked every time. It waits while the version isn't frozen.
+- **Compare base and fine-tuned** (`eval.compare`): asks the base model (the node's model settings, Settings › AI by
+  default) and the fine-tuned one (the newest one made from the set's dataset, unless you name one) every question,
+  and scores both against the set's answers: exact match and word overlap (F1). Turn on **Judge with a model** to also
+  have a model say which answer is better, shown in a mixed order. The report (`evals/runs/`) says which is better and
+  shows every question with both answers. It is made once per set and models: the other items of the run, and a run
+  again, read it without asking the models again. Model calls count against your AI budgets like every model node's.
+
+## For agents
+
+Everything above is the HTTP API (`/api/tune/chat…`, `/api/evals…`) and the workflow nodes (`eval.set`, `eval.compare`), which any
+workflow, the MCP server's workflow tools or the API can start.

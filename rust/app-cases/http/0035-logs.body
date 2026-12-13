@@ -1,0 +1,1 @@
+{"level": "info", "folder": "[..]/rust/fixture/home/logs", "debug": false, "files": [{[..], "modified": [..]}, {[..], "modified": [..]}], "runs": [], "choices": ["debug", "info", "warning", "error"]}

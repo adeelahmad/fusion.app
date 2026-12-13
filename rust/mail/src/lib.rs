@@ -1,0 +1,39 @@
+//! fusion-mail: email as a source (plan P14). A watched IMAP account is a source like a watched folder: each new
+//! message is fetched once, kept as an `.eml` file and catalogued as an email resource, and the built-in flow `email`
+//! reads it: its headers as facts, its attachments as resources of their own (which go on to their own flows), its
+//! text for search, and the people in it linked to Fusion's people. Pure Rust, in the binary: IMAP over rustls, MIME
+//! with mail-parser.
+//!
+//! - [`imap`] watches a mailbox (ported from anytopdf-imap).
+//! - [`parse`] reads one message.
+//! - [`settings`] holds the accounts (`mail.json`) and their passwords (the system's own store).
+//! - [`watch`] runs the accounts and catalogues what they take.
+//! - [`people`] links addresses to people (the extension `fusion_mail`).
+//! - [`steps`] holds the nodes `email.parse`, `email.text` and `email.people`; [`flows`] the flow `email`.
+//! - [`api`] holds `/api/mail…`.
+
+#![forbid(unsafe_code)]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
+pub mod api;
+pub mod flows;
+pub mod imap;
+pub mod parse;
+pub mod people;
+pub mod settings;
+pub mod steps;
+pub mod watch;
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_real_server;

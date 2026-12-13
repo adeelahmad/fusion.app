@@ -1,0 +1,16 @@
+name: An idea
+description: Something Fusion should do, or do better
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: The job you're trying to get done, and what gets in the way today
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How it could work
+      description: Optional. Where in Fusion it would live, and what you'd click or type

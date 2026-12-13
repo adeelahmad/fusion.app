@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stand-in cmake for type-checking a Mac build on Linux: configures and builds nothing, but installs a
+# project's public header where its bindings look for it (soxr's), so bindgen still sees the real API.
+case "$1" in --version) echo "cmake version 3.28.3"; exit 0;; --build) exit 0;; esac
+prefix=""; src=""
+for a in "$@"; do
+  case "$a" in
+    -DCMAKE_INSTALL_PREFIX=*) prefix="${a#-DCMAKE_INSTALL_PREFIX=}";;
+    -*) ;;
+    *) [ -z "$src" ] && [ -d "$a" ] && src="$a";;
+  esac
+done
+if [ -n "$prefix" ]; then
+  mkdir -p "$prefix/include" "$prefix/lib"
+  [ -f "$src/src/soxr.h" ] && cp "$src/src/soxr.h" "$prefix/include/"
+fi
+exit 0

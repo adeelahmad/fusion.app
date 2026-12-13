@@ -1,0 +1,326 @@
+//! The tunnel in a scratch home: a device handshakes with this machine (both certificate versions), its packets are
+//! answered, a revoked device is refused, and (when `FUSION_NEBULA_BIN` names a folder holding `nebula` built from
+//! nebula's source, and this runs as root with /dev/net/tun) the real nebula reaches a TCP server on loopback at
+//! this machine's mesh address and pings it.
+
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use fusion_mesh::api;
+use fusion_mesh::cert::{Certificate, Version};
+use fusion_mesh::mesh;
+use fusion_mesh::tunnel::crypto::{Cipher, Sealer};
+use fusion_mesh::tunnel::wire::{self, Header, Meta, Payload};
+use fusion_mesh::tunnel::{Config, Node};
+use serde_json::{Value, json};
+
+fn home() -> tempfile::TempDir {
+    let base =
+        std::env::var("TMPDIR").unwrap_or_else(|_| std::env::temp_dir().display().to_string());
+    std::fs::create_dir_all(&base).unwrap();
+    tempfile::tempdir_in(base).unwrap()
+}
+
+fn call(home: &Path, route: &str, id: Option<&str>, body: Value) -> Value {
+    let method = route.split(' ').next().unwrap();
+    api::answer(home, route, &api::request(method, id, &body), api::now()).unwrap()
+}
+
+/// The mesh on, on `port`, reached at 127.0.0.1, and one laptop whose key Fusion made: (its certificates, key).
+fn mesh_with_laptop(h: &Path, port: u16) -> (Value, [u8; 32]) {
+    call(
+        h,
+        "PUT /api/mesh",
+        None,
+        json!({"enabled": true, "port": port, "public_addresses": [format!("127.0.0.1:{port}")]}),
+    );
+    let j = call(
+        h,
+        "POST /api/mesh/devices",
+        None,
+        json!({"name": "Test laptop", "kind": "laptop"}),
+    );
+    let (private, _) = mesh::host_key_from_pem(j["private_key_pem"].as_str().unwrap()).unwrap();
+    (j, private)
+}
+
+/// The tunnel on a thread until the flag drops.
+fn run(node: Node) -> Arc<AtomicBool> {
+    let on = Arc::new(AtomicBool::new(true));
+    let flag = on.clone();
+    std::thread::spawn(move || {
+        let mut node = node;
+        while flag.load(Ordering::Relaxed) {
+            node.turn(Duration::from_millis(20));
+        }
+    });
+    on
+}
+
+struct Device {
+    socket: UdpSocket,
+    send: Sealer,
+    receive: Sealer,
+    remote_index: u32,
+    counter: u64,
+    peer: Certificate,
+}
+
+/// A device's side of the handshake, as nebula's `handshake.Machine` does it.
+fn handshake(to: SocketAddr, cert: &Certificate, private: &[u8; 32]) -> Option<Device> {
+    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let params = Cipher::Aes.noise_params().parse().unwrap();
+    let mut hs = snow::Builder::new(params)
+        .local_private_key(private)
+        .unwrap()
+        .build_initiator()
+        .unwrap();
+    let p = Payload {
+        cert: cert.marshal_for_handshake().unwrap(),
+        initiator_index: 4242,
+        responder_index: 0,
+        time: 1,
+        cert_version: cert.version as u32,
+    };
+    let mut msg = Header::new(wire::HANDSHAKE, wire::HANDSHAKE_IX, 0, 1)
+        .encode()
+        .to_vec();
+    let mut body = vec![0u8; 2048];
+    let n = hs.write_message(&p.encode(), &mut body).unwrap();
+    msg.extend_from_slice(&body[..n]);
+    socket.send_to(&msg, to).unwrap();
+    let mut buf = vec![0u8; 4096];
+    let (n, _) = socket.recv_from(&mut buf).ok()?;
+    let h = Header::parse(&buf[..n]).unwrap();
+    assert_eq!(
+        (h.kind, h.subtype, h.remote_index, h.counter),
+        (wire::HANDSHAKE, 0, 4242, 2)
+    );
+    let mut out = vec![0u8; 4096];
+    let m = match hs.read_message(&buf[wire::HEADER_LEN..n], &mut out) {
+        Ok(m) => m,
+        Err(e) => panic!("{e:?} reading {n} bytes: {:02x?}", &buf[..n.min(48)]),
+    };
+    let reply = Payload::decode(&out[..m]).unwrap();
+    assert_eq!(reply.initiator_index, 4242);
+    assert_ne!(reply.responder_index, 0);
+    let version = if reply.cert_version == 2 {
+        Version::V2
+    } else {
+        Version::V1
+    };
+    let peer =
+        Certificate::recombine(version, &reply.cert, hs.get_remote_static().unwrap()).unwrap();
+    // a retransmitted first message gets the same answer
+    socket.send_to(&msg, to).unwrap();
+    let (n2, _) = socket.recv_from(&mut out).unwrap();
+    assert_eq!(&out[..n2], &buf[..n]);
+    let (k1, k2) = hs.dangerously_get_raw_split();
+    Some(Device {
+        socket,
+        send: Sealer::new(Cipher::Aes, &k1).unwrap(),
+        receive: Sealer::new(Cipher::Aes, &k2).unwrap(),
+        remote_index: reply.responder_index,
+        counter: 2,
+        peer,
+    })
+}
+
+impl Device {
+    fn send(&mut self, to: SocketAddr, kind: u8, subtype: u8, plain: &[u8]) {
+        self.counter += 1;
+        let h = Header::new(kind, subtype, self.remote_index, self.counter).encode();
+        let mut out = h.to_vec();
+        out.extend_from_slice(&self.send.seal(self.counter, &h, plain).unwrap());
+        self.socket.send_to(&out, to).unwrap();
+    }
+
+    fn receive(&mut self) -> (Header, Vec<u8>) {
+        let mut buf = vec![0u8; 4096];
+        let (n, _) = self.socket.recv_from(&mut buf).unwrap();
+        let h = Header::parse(&buf[..n]).unwrap();
+        let plain = self
+            .receive
+            .open(
+                h.counter,
+                &buf[..wire::HEADER_LEN],
+                &buf[wire::HEADER_LEN..n],
+            )
+            .unwrap();
+        (h, plain)
+    }
+}
+
+#[test]
+fn a_device_handshakes_in_either_version_and_is_answered() {
+    let h = home();
+    let (j, private) = mesh_with_laptop(h.path(), 4242);
+    let mut cfg = Config::load(h.path()).unwrap().unwrap();
+    cfg.port = 0;
+    let node = Node::bind(cfg, vec![]).unwrap();
+    let to = SocketAddr::from((Ipv4Addr::LOCALHOST, node.local_addr().unwrap().port()));
+    let on = run(node);
+    let certs = Certificate::from_pem_all(j["cert_pem"].as_str().unwrap()).unwrap();
+    for cert in &certs {
+        let mut d = handshake(to, cert, &private).expect("an answer");
+        // this machine answers in the device's version, with its own certificate
+        assert_eq!(d.peer.version, cert.version);
+        assert_eq!(d.peer.details.networks[0].to_string(), "10.73.0.1/16");
+        // a test is echoed
+        d.send(to, wire::TEST, wire::TEST_REQUEST, b"ping");
+        let (hd, plain) = d.receive();
+        assert_eq!(
+            (hd.kind, hd.subtype, hd.remote_index),
+            (wire::TEST, wire::TEST_REPLY, 4242)
+        );
+        assert_eq!(plain, b"ping");
+        // the lighthouse takes the device's addresses and acks
+        let update = Meta {
+            kind: wire::HOST_UPDATE_NOTIFICATION,
+            addresses: vec!["192.0.2.7:4242".parse().unwrap()],
+            ..Meta::default()
+        };
+        d.send(to, wire::LIGHTHOUSE, 0, &update.encode());
+        let (hd, plain) = d.receive();
+        assert_eq!(hd.kind, wire::LIGHTHOUSE);
+        assert_eq!(
+            Meta::decode(&plain).unwrap().kind,
+            wire::HOST_UPDATE_NOTIFICATION_ACK
+        );
+        // a replayed packet is dropped, an unknown index gets RecvError
+        let bogus = Header::new(wire::TEST, wire::TEST_REQUEST, 99, 5).encode();
+        let mut pkt = bogus.to_vec();
+        pkt.extend_from_slice(&[0u8; 32]);
+        d.socket.send_to(&pkt, to).unwrap();
+        let mut buf = [0u8; 64];
+        let (n, _) = d.socket.recv_from(&mut buf).unwrap();
+        let e = Header::parse(&buf[..n]).unwrap();
+        assert_eq!((e.kind, e.remote_index), (wire::RECV_ERROR, 99));
+    }
+    on.store(false, Ordering::Relaxed);
+}
+
+#[test]
+fn a_revoked_device_is_refused() {
+    let h = home();
+    let (j, private) = mesh_with_laptop(h.path(), 4243);
+    call(
+        h.path(),
+        "PUT /api/mesh/devices/{id}",
+        Some("test-laptop"),
+        json!({"revoked": true}),
+    );
+    let mut cfg = Config::load(h.path()).unwrap().unwrap();
+    cfg.port = 0;
+    let node = Node::bind(cfg, vec![]).unwrap();
+    let to = SocketAddr::from((Ipv4Addr::LOCALHOST, node.local_addr().unwrap().port()));
+    let on = run(node);
+    let certs = Certificate::from_pem_all(j["cert_pem"].as_str().unwrap()).unwrap();
+    assert!(handshake(to, &certs[0], &private).is_none());
+    on.store(false, Ordering::Relaxed);
+}
+
+/// The real nebula, in a TUN device of its own, reaches a TCP server on loopback through this machine.
+#[test]
+fn real_nebula_reaches_fusion_through_the_tunnel() {
+    let Ok(bin) = std::env::var("FUSION_NEBULA_BIN") else {
+        eprintln!("FUSION_NEBULA_BIN isn't set: the tunnel against the real nebula is skipped");
+        return;
+    };
+    if std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/net/tun")
+        .is_err()
+    {
+        eprintln!(
+            "no usable /dev/net/tun (run as root): the tunnel against the real nebula is skipped"
+        );
+        return;
+    }
+    let h = home();
+    let port = {
+        let s = UdpSocket::bind("127.0.0.1:0").unwrap();
+        s.local_addr().unwrap().port()
+    };
+    let (j, _) = mesh_with_laptop(h.path(), port);
+    // a server on loopback, as Fusion's web app: it answers each line in capitals
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let served = server.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in server.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut s = s;
+                let mut buf = [0u8; 4096];
+                while let Ok(n) = s.read(&mut buf) {
+                    if n == 0 {
+                        break;
+                    }
+                    let _ = s.write_all(&buf[..n].to_ascii_uppercase());
+                }
+            });
+        }
+    });
+    let cfg = Config::load(h.path()).unwrap().unwrap();
+    let node = Node::bind(cfg, vec![served]).unwrap();
+    let on = run(node);
+    // the laptop's config as Fusion wrote it, in a TUN device of its own
+    let config = j["config"]
+        .as_str()
+        .unwrap()
+        .replace("dev: fusion-mesh", "dev: fmtest0");
+    let f = h.path().join("laptop.yml");
+    std::fs::write(&f, config).unwrap();
+    let log = std::fs::File::create(h.path().join("nebula.log")).unwrap();
+    let mut nebula = std::process::Command::new(Path::new(&bin).join("nebula"))
+        .arg("-config")
+        .arg(&f)
+        .stdout(log.try_clone().unwrap())
+        .stderr(log)
+        .spawn()
+        .unwrap();
+    let mut answer = String::new();
+    for _ in 0..50 {
+        std::thread::sleep(Duration::from_millis(200));
+        let Ok(mut c) = std::net::TcpStream::connect_timeout(
+            &SocketAddr::from(([10, 73, 0, 1], served)),
+            Duration::from_secs(2),
+        ) else {
+            continue;
+        };
+        c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let big = "hello fusion ".repeat(2000);
+        c.write_all(big.as_bytes()).unwrap();
+        let mut got = vec![0u8; big.len()];
+        if c.read_exact(&mut got).is_ok() {
+            answer = String::from_utf8_lossy(&got).into_owned();
+        }
+        break;
+    }
+    let ping = std::process::Command::new("ping")
+        .args(["-c", "1", "-W", "3", "10.73.0.1"])
+        .output()
+        .map(|o| o.status.success());
+    let _ = nebula.kill();
+    let _ = nebula.wait();
+    on.store(false, Ordering::Relaxed);
+    let log = std::fs::read_to_string(h.path().join("nebula.log")).unwrap_or_default();
+    assert!(
+        answer == "HELLO FUSION ".repeat(2000),
+        "{} bytes came back; nebula's log:\n{log}",
+        answer.len()
+    );
+    if let Ok(ok) = ping {
+        assert!(
+            ok,
+            "ping 10.73.0.1 through the tunnel failed; nebula's log:\n{log}"
+        );
+    }
+}

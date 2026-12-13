@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Fake Sonic server for the tests: the Sonic Channel protocol as sonic-server 1.10 speaks it (PROTOCOL.md and
+server/src/channel/*.rs): a CONNECTED banner, START <mode> <password> -> STARTED <mode> protocol(1)
+buffer(20000), CRLF line ends, QUERY / SUGGEST answered PENDING <marker> then EVENT ... <marker> ..., PUSH -> OK,
+FLUSHO / FLUSHB / FLUSHC / COUNTB / COUNT -> RESULT <n>, TRIGGER consolidate|backup|restore -> OK, ERR / ENDED, text in double
+quotes (\\" and \\n escapes), commands longer than the buffer closing the connection. Searching: exact words,
+then words they begin, then words within Sonic's typo allowance (1 typo from 4 letters, 2 from 7, 3 from 10),
+best first. The index is kept in <store.kv.path>/fake.json (written on SIGTERM and every few seconds).
+--version prints "sonic-server 1.10.2". FAKE_SONIC_FAIL=1 exits at once (a Sonic that won't start)."""
+import asyncio
+import json
+import os
+import re
+import secrets
+import signal
+import sys
+import time
+
+BUFFER = 20000
+VERSION = "1.10.2"
+
+
+def tokens(text):
+    return re.findall(r"[^\W_]+(?:'[^\W_]+)*", text.lower())
+
+
+def distance(a, b):
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def typos(n):
+    return sum(1 for k in (4, 7, 10) if n >= k)
+
+
+def unescape(text):
+    out, i = [], 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and i + 1 < len(text):
+            n = text[i + 1]
+            if n == "n":
+                out.append("\n")
+            elif n == '"':
+                out.append('"')
+            elif n == "r":
+                pass
+            else:
+                out.append(c + n)
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+class Index:
+    def __init__(self, path):
+        self.path = path
+        self.objects = {}   # "c/b" -> {object: [words...]}
+        self.order = {}     # "c/b" -> {object: push counter}
+        self.n = 0
+        self.dirty = False
+        if path and os.path.isfile(path):
+            data = json.load(open(path))
+            self.objects = {k: {o: list(ws) for o, ws in v.items()} for k, v in data.get("objects", {}).items()}
+            self.order = data.get("order", {})
+            self.n = data.get("n", 0)
+
+    def save(self):
+        if self.path and self.dirty:
+            tmp = self.path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump({"objects": self.objects, "order": self.order, "n": self.n}, f)
+            os.replace(tmp, self.path)
+            self.dirty = False
+
+    def push(self, c, b, o, text):
+        key = f"{c}/{b}"
+        ws = self.objects.setdefault(key, {}).setdefault(o, [])
+        for t in tokens(text):
+            if t not in ws:
+                ws.append(t)
+        self.n += 1
+        self.order.setdefault(key, {})[o] = self.n
+        self.dirty = True
+
+    def flush(self, c, b=None, o=None):
+        n = 0
+        for key in list(self.objects):
+            kc, kb = key.split("/", 1)
+            if kc != c or (b is not None and kb != b):
+                continue
+            if o is None:
+                n += len(self.objects[key])
+                del self.objects[key]
+                self.order.pop(key, None)
+            elif o in self.objects[key]:
+                n += 1
+                del self.objects[key][o]
+                self.order.get(key, {}).pop(o, None)
+        self.dirty = self.dirty or bool(n)
+        return n
+
+    def count(self, c, b):
+        return len(self.objects.get(f"{c}/{b}", {}))
+
+    def vocabulary(self, key):
+        v = set()
+        for ws in self.objects.get(key, {}).values():
+            v.update(ws)
+        return v
+
+    def query(self, c, b, terms, limit, offset, alternates):
+        key = f"{c}/{b}"
+        objs = self.objects.get(key, {})
+        order = self.order.get(key, {})
+        vocab = self.vocabulary(key)
+        scores = {}
+        tried = 0
+        for t in tokens(terms):
+            for o, ws in objs.items():
+                if t in ws:
+                    scores[o] = scores.get(o, 0) + 1.0
+            if len(scores) < 1000 and tried < alternates:
+                alts = sorted(w for w in vocab if w != t and w.startswith(t))
+                alts += sorted((w for w in vocab if w != t and not w.startswith(t) and typos(len(t))
+                                and abs(len(w) - len(t)) <= typos(len(t)) and distance(w, t) <= typos(len(t))),
+                               key=lambda w: distance(w, t))
+                for w in alts:
+                    if tried >= alternates:
+                        break
+                    tried += 1
+                    for o, ws in objs.items():
+                        if w in ws:
+                            scores[o] = scores.get(o, 0) + (0.8 if w.startswith(t) else 0.5)
+        ranked = sorted(scores, key=lambda o: (-scores[o], -order.get(o, 0)))
+        return ranked[offset:offset + limit]
+
+    def suggest(self, c, b, word, limit):
+        w = word.lower()
+        return sorted(x for x in self.vocabulary(f"{c}/{b}") if x.startswith(w) and x != w)[:limit]
+
+
+class Server:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.password = cfg["channel"].get("auth_password", "")
+        kv = cfg.get("store", {}).get("kv", {}).get("path", "./data/store/kv/")
+        os.makedirs(kv, exist_ok=True)
+        self.index = Index(os.path.join(kv, "fake.json"))
+        search = cfg.get("search") or cfg.get("channel", {}).get("search") or {}
+        self.limit_max = int(search.get("query_limit_maximum", 100))
+        self.alternates = int(search.get("query_alternates_try", 4))
+        self.started = time.time()
+        self.commands = 0
+
+    async def client(self, reader, writer):
+        def send(line):
+            writer.write((line + "\r\n").encode())
+
+        send(f"CONNECTED <sonic-server v{VERSION}>")
+        await writer.drain()
+        mode = None
+        try:
+            while True:
+                raw = await reader.readline()
+                if not raw:
+                    return
+                if len(raw) > BUFFER + 3:
+                    sys.stderr.write(f"buffer overflow ({len(raw)}/{BUFFER + 3} bytes)\n")
+                    return
+                line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                parts = line.split()
+                if not parts:
+                    continue
+                cmd = parts[0].upper()
+                if mode is None:
+                    if cmd != "START" or len(parts) < 2 or parts[1] not in ("search", "ingest", "control"):
+                        send("ENDED not_recognized")
+                        await writer.drain()
+                        return
+                    if self.password and (len(parts) < 3 or parts[2] != self.password):
+                        send("ENDED authentication_failed")
+                        await writer.drain()
+                        return
+                    mode = parts[1]
+                    send(f"STARTED {mode} protocol(1) buffer({BUFFER})")
+                    await writer.drain()
+                    continue
+                self.commands += 1
+                for out in self.handle(mode, cmd, line):
+                    send(out)
+                await writer.drain()
+                if cmd == "QUIT":
+                    return
+        except (ConnectionError, asyncio.IncompleteReadError):
+            return
+        finally:
+            try:
+                writer.close()
+            except Exception:
+                pass
+
+    @staticmethod
+    def text_of(line):
+        m = re.match(r'^(\S+(?:\s+\S+)*?)\s+"(.*)"((?:\s+[A-Z]+\([^)]*\))*)\s*$', line)
+        if not m:
+            return None, None, None
+        mods = dict(re.findall(r"([A-Z]+)\(([^)]*)\)", m.group(3) or ""))
+        return m.group(1).split(), unescape(m.group(2)).strip(), mods
+
+    def handle(self, mode, cmd, line):
+        if cmd == "PING":
+            return ["PONG"]
+        if cmd == "QUIT":
+            return ["ENDED quit"]
+        allowed = {"search": ("QUERY", "SUGGEST", "LIST", "HELP"),
+                   "ingest": ("PUSH", "POP", "COUNT", "COUNTB", "COUNTC", "COUNTO", "FLUSHC", "FLUSHB", "FLUSHO", "HELP"),
+                   "control": ("TRIGGER", "INFO", "HELP")}[mode]
+        if cmd not in allowed:
+            return ["ERR unknown_command"]
+        parts = line.split()
+        if cmd in ("QUERY", "SUGGEST"):
+            head, text, mods = self.text_of(line)
+            if not head or len(head) != 3 or not text:
+                return ['ERR invalid_format(QUERY <collection> <bucket> "<terms>" [LIMIT(<count>)]? [OFFSET(<count>)]? '
+                        '[LANG(<locale>)]?)']
+            limit = int(mods.get("LIMIT", 10 if cmd == "QUERY" else 5))
+            if limit > (self.limit_max if cmd == "QUERY" else 20):
+                return ["ERR invalid_meta_value(LIMIT out of minimum/maximum bounds)"]
+            marker = secrets.token_hex(4)
+            if cmd == "QUERY":
+                got = self.index.query(head[1], head[2], text, limit, int(mods.get("OFFSET", 0)), self.alternates)
+            else:
+                got = self.index.suggest(head[1], head[2], text, limit)
+            return [f"PENDING {marker}", f"EVENT {cmd} {marker} {' '.join(got)}".rstrip() + ("" if got else " ")]
+        if cmd == "PUSH":
+            head, text, _ = self.text_of(line)
+            if not head or len(head) != 4 or not text:
+                return ['ERR invalid_format(PUSH <collection> <bucket> <object> "<text>")']
+            for name in head[1:4]:
+                if not (1 <= len(name) <= 128) or not name.isascii():
+                    return ["ERR invalid_argument(InvalidObject)"]
+            self.index.push(head[1], head[2], head[3], text)
+            return ["OK"]
+        if cmd in ("COUNT", "COUNTB") and len(parts) == 3:
+            return [f"RESULT {self.index.count(parts[1], parts[2])}"]
+        if cmd == "FLUSHC" and len(parts) == 2:
+            return [f"RESULT {self.index.flush(parts[1])}"]
+        if cmd == "FLUSHB" and len(parts) == 3:
+            return [f"RESULT {self.index.flush(parts[1], parts[2])}"]
+        if cmd == "FLUSHO" and len(parts) == 4:
+            return [f"RESULT {self.index.flush(parts[1], parts[2], parts[3])}"]
+        if cmd == "TRIGGER":
+            if len(parts) >= 2 and parts[1].lower() == "consolidate":
+                self.index.save()
+                return ["OK"]
+            if len(parts) == 3 and parts[1].lower() in ("backup", "restore"):
+                kv, fst = os.path.join(parts[2], "kv"), os.path.join(parts[2], "fst")
+                try:
+                    if parts[1].lower() == "backup":  # like Sonic: <path>/kv (the store), <path>/fst (its graphs)
+                        os.makedirs(kv, exist_ok=True)
+                        os.makedirs(fst, exist_ok=True)
+                        self.index.dirty = True
+                        keep, self.index.path = self.index.path, os.path.join(kv, "fake.json")
+                        self.index.save()
+                        self.index.path = keep
+                        with open(os.path.join(fst, "graphs.txt"), "w") as f:
+                            f.write("\n".join(sorted(self.index.objects)))
+                    else:
+                        restored = Index(os.path.join(kv, "fake.json"))
+                        self.index.objects, self.index.order, self.index.n = restored.objects, restored.order, restored.n
+                        self.index.dirty = True
+                        self.index.save()
+                except OSError:
+                    return ["ERR internal_error"]
+                return ["OK"]
+            return ["ERR invalid_format(TRIGGER [<action>]? [<data>]?)"]
+        if cmd == "INFO":
+            return [f"RESULT uptime({int(time.time() - self.started)}) clients_connected(1) "
+                    f"commands_total({self.commands}) command_latency_best(1) command_latency_worst(1) "
+                    f"kv_open_count(1) fst_open_count(1) fst_consolidate_count(0)"]
+        return ["ERR invalid_format"]
+
+
+async def main(cfg_path):
+    import tomllib
+    with open(cfg_path, "rb") as f:
+        cfg = tomllib.load(f)
+    host, _, port = cfg["channel"]["inet"].rpartition(":")
+    srv = Server(cfg)
+    server = await asyncio.start_server(srv.client, host.strip("[]"), int(port))
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, stop.set)
+
+    async def saver():
+        while True:
+            await asyncio.sleep(2)
+            srv.index.save()
+    task = asyncio.ensure_future(saver())
+    await stop.wait()
+    task.cancel()
+    server.close()
+    srv.index.save()
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if "--version" in args or "-V" in args:
+        print(f"sonic-server {VERSION}")
+        sys.exit(0)
+    if os.environ.get("FAKE_SONIC_FAIL") == "1":
+        sys.stderr.write("thread 'main' panicked: fake failure\n")
+        sys.exit(101)
+    cfg = args[args.index("-c") + 1] if "-c" in args else "./config.cfg"
+    asyncio.run(main(cfg))

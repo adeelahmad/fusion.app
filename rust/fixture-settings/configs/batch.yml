@@ -1,0 +1,4 @@
+batch:
+  workers: 5
+  model: turbo
+  not_a_setting: 1

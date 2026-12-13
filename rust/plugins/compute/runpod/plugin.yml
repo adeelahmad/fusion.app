@@ -1,0 +1,32 @@
+# Fusion's RunPod compute plugin (ADR-041): trains a job folder (a speech fine-tune) on a RunPod GPU pod.
+# Build: make (or cargo build --release --target wasm32-wasip1, then copy the .wasm here as train.wasm).
+id: runpod
+name: RunPod
+version: 0.2.0
+fusion: ">=2.17"
+description: >-
+  Trains on a RunPod GPU. Fusion uploads the job to a network volume made for it, starts a pod that trains and
+  writes the result back, downloads the result, then removes the pod and the volume.
+permissions:
+  network: ["api.runpod.io", "*.runpod.io"]
+settings:
+  api_key: {type: secret, label: "RunPod API key (Settings › API Keys: pods and network volumes, read and write)"}
+  s3_access_key: {type: secret, label: "S3 API key: access key (Settings › S3 API Keys)"}
+  s3_secret_key: {type: secret, label: "S3 API key: secret"}
+  data_center: {type: choice, default: EU-RO-1, choices: [EUR-IS-1, EU-RO-1, EU-CZ-1, US-KS-2, US-CA-2], label: "Data center (one with the S3 API)"}
+  gpu: {type: string, default: "NVIDIA GeForce RTX 4090", label: GPU type}
+  cloud: {type: choice, default: SECURE, choices: [SECURE, COMMUNITY], label: Cloud}
+  image: {type: string, default: "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404", label: "Image (Linux, Python 3.12)"}
+  max_hours: {type: number, default: 4, label: "Stop after this many hours"}
+  api: {type: string, default: "https://api.runpod.io/v2", label: API address}
+  s3: {type: string, default: "", label: "S3 address (left empty: the data center's)"}
+nodes:
+  - id: train
+    role: make
+    group: compute/train
+    title: Train on RunPod
+    doc: Trains a job folder on a RunPod GPU pod and brings the result back.
+    wasm: train.wasm
+    outputs: {result: Text}
+    timeout_s: 21600
+    max_wait_s: 172800

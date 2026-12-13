@@ -1,0 +1,22 @@
+[request]
+method = "GET"
+path = "/api/sample?voice=Ali"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 200
+binary = true
+optional_headers = []
+
+[response.headers]
+accept-ranges = "bytes"
+content-type = "audio/wav"
+etag = "[..]"
+last-modified = "[..]"
+x-sample-file = "2024-04-15 Budget meeting.wav"
+x-sample-label = "S1"
+x-sample-media = "2"
+x-sample-of = "19"
+x-sample-start = "6.38"

@@ -1,0 +1,1 @@
+{"built": [..], "nodes": 29, "links": 89, "modularity": 0.3368, "groups": 4, "levels": {"0": {"count": 4, "sizes": {"min": 6, "median": 8, "p90": 8, "max": 8}, "multi_source": 3, "with_recordings": 3}}, "loose_ends": 0, "options": {"max_size": 40, "min_size": 3, "max_levels": 4, "seed": 42, "recordings": true, "resolution": 1.0}}

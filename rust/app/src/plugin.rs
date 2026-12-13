@@ -1,0 +1,865 @@
+//! `fusion plugin ...`: the plugin commands (ADR-027, ADR-036), and `/api/plugins` (P6).
+//!
+//! - `new <id> --role <role> [--dir <folder>]` (unit RL): a starter plugin with one node of a role.
+//! - `check <folder>`: the plugin read and checked, or every problem.
+//! - `run <folder|id> <node> [--file <path>] [--kind <kind>] [--params <json>] [--settings <json>]`: one
+//!   call of a node outside any flow; its reply printed.
+//! - `list`; `link <folder>` / `unlink <id|folder>`; `allow <id> [--off]` (its outside programs);
+//!   `secret <id> <key>` (the value read from stdin; `--clear` takes it away); `hooks <id> [--off]`;
+//!   `available`, `install <id|file.zip> [--yes]` (what it asks for is shown first), `uninstall <id>`.
+//!
+//! The API: `GET /api/plugins`, `POST /api/plugins/{id}/allow` (`{"programs": true|false}`), `PUT
+//! /api/plugins/{id}/settings` (`{key: value}`; secrets go to plugin-secrets.json, the rest to
+//! plugins.json; null takes one away), `POST /api/plugins/{id}/hooks` (`{"on": bool}`), `GET
+//! /api/plugins/available`, `POST /api/plugins/install` (`{"id", "approve"}`: 409 with what it asks for
+//! until approved), `DELETE /api/plugins/{id}`. Plugins are read when the flow runner starts: a new plugin,
+//! link or setting takes effect at the next start; an allow at once.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use fusion_config::VERSION;
+use fusion_flow::Role;
+use fusion_flow::manifest::template;
+use fusion_plugins::home::problems_text;
+use fusion_plugins::{Home, Plugin, Plugins, check};
+use fusion_reads::api::{Api, Reply, Request};
+use serde_json::{Value, json};
+
+const USAGE: &str = "usage: fusion plugin new <id> --role <role> [--dir <folder>]\n\
+       fusion plugin check <folder>\n\
+       fusion plugin run <folder|id> <node> [--file <path>] [--kind <kind>] [--params <json>] [--settings <json>]\n\
+       fusion plugin list | link <folder> | unlink <id|folder> | allow <id> [--off] | secret <id> <key> [--clear]\n\
+       fusion plugin hooks <id> [--off] | available | install <id|file.zip> [--yes] | uninstall <id>\n\
+roles: source, meta, derive, extract, make, dataset, output, control, query";
+
+/// What `fusion plugin new` was asked for.
+#[derive(Debug, PartialEq)]
+pub struct New {
+    pub id: String,
+    pub role: Role,
+    pub dir: PathBuf,
+}
+
+/// Reads `new <id> --role <role> [--dir <folder>]`.
+pub fn parse(args: &[String]) -> Result<New, String> {
+    let mut it = args.iter();
+    match it.next().map(String::as_str) {
+        Some("new") => {}
+        Some(other) => return Err(format!("`fusion plugin {other}` isn't a plugin command")),
+        None => {
+            return Err(
+                "which plugin command? (new, check, run, list, link, unlink, allow, secret)".into(),
+            );
+        }
+    }
+    let mut id = None;
+    let mut role = None;
+    let mut dir = None;
+    while let Some(a) = it.next() {
+        let mut value = |name: &str| {
+            it.next()
+                .cloned()
+                .ok_or_else(|| format!("{name} needs a value"))
+        };
+        match a.as_str() {
+            "--role" => role = Some(value("--role")?),
+            "--dir" => dir = Some(value("--dir")?),
+            s if s.starts_with("--role=") => role = Some(s["--role=".len()..].to_string()),
+            s if s.starts_with("--dir=") => dir = Some(s["--dir=".len()..].to_string()),
+            s if s.starts_with('-') => return Err(format!("unknown option {s}")),
+            s if id.is_none() => id = Some(s.to_string()),
+            s => return Err(format!("one id only (got `{s}` too)")),
+        }
+    }
+    let id = id.ok_or("the plugin needs an id: fusion plugin new <id> --role <role>")?;
+    if !fusion_flow::step::kind_ok(&id) || id.contains('.') {
+        return Err(format!(
+            "`{id}` isn't a plugin id: use lower-case letters, digits, `_` and `-`"
+        ));
+    }
+    let role = role
+        .ok_or("which role? --role source|meta|derive|extract|make|dataset|output|control|query")?;
+    let role = Role::parse(&role).ok_or_else(|| format!("`{role}` isn't a role"))?;
+    let dir = dir.map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    Ok(New { id, role, dir })
+}
+
+/// Writes the starter plugin into `<dir>/<id>/`; refuses a folder that's already there and not empty.
+pub fn write(n: &New) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    let folder = n.dir.join(&n.id);
+    if folder
+        .read_dir()
+        .map(|mut d| d.next().is_some())
+        .unwrap_or(false)
+    {
+        return Err(format!(
+            "{} is already there and not empty; pick another id or folder",
+            folder.display()
+        ));
+    }
+    std::fs::create_dir_all(&folder)
+        .map_err(|e| format!("couldn't make {}: {e}", folder.display()))?;
+    let mut wrote = Vec::new();
+    for (name, text) in template(&n.id, n.role) {
+        let p = folder.join(&name);
+        std::fs::write(&p, text).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        wrote.push(p);
+    }
+    Ok((folder, wrote))
+}
+
+fn shown(p: &Path) -> String {
+    p.display().to_string()
+}
+
+/// This home's plugins.
+fn home() -> Home {
+    let env = fusion_config::Env::process();
+    Home::new(PathBuf::from(fusion_config::brand::home(&env).to_string()))
+}
+
+/// The value after `--name` (or `--name=value`) in `args`, taken out.
+fn take(args: &mut Vec<String>, name: &str) -> Result<Option<String>, String> {
+    if let Some(i) = args.iter().position(|a| a == name) {
+        if i + 1 >= args.len() {
+            return Err(format!("{name} needs a value"));
+        }
+        let v = args.remove(i + 1);
+        args.remove(i);
+        return Ok(Some(v));
+    }
+    let lead = format!("{name}=");
+    if let Some(i) = args.iter().position(|a| a.starts_with(&lead)) {
+        return Ok(Some(args.remove(i)[lead.len()..].to_string()));
+    }
+    Ok(None)
+}
+
+fn flag(args: &mut Vec<String>, name: &str) -> bool {
+    let before = args.len();
+    args.retain(|a| a != name);
+    args.len() != before
+}
+
+fn json_arg(v: Option<String>, name: &str) -> Result<Value, String> {
+    match v {
+        None => Ok(json!({})),
+        Some(t) => serde_json::from_str(&t).map_err(|e| format!("{name} isn't JSON: {e}")),
+    }
+}
+
+/// A plugin by its folder (when it is one) or its id in this home.
+fn find(what: &str) -> Result<Plugin, String> {
+    let dir = Path::new(what);
+    if dir.join("plugin.yml").is_file() {
+        return check(dir, VERSION).map_err(|p| problems_text(&p));
+    }
+    let ps = Plugins::load(home(), VERSION);
+    ps.get(what)
+        .cloned()
+        .ok_or_else(|| format!("`{what}` is neither a plugin folder nor a plugin of this home"))
+}
+
+fn print_plugin(p: &Plugin) {
+    println!(
+        "{} {} ({}): {} node(s)",
+        p.id,
+        p.version,
+        p.dir.display(),
+        p.nodes.len()
+    );
+    for n in &p.nodes {
+        let runs = match &n.wasm {
+            Some(w) => format!("WebAssembly {w}"),
+            None => format!("program {}", n.exec.join(" ")),
+        };
+        println!("  {} [{}] {}", n.kind(&p.id), n.role, runs);
+    }
+    for w in &p.warnings {
+        println!("  note: {w}");
+    }
+}
+
+/// `fusion plugin run`: one call, its reply printed (exit 1 when it failed).
+fn try_run(mut args: Vec<String>) -> Result<ExitCode, String> {
+    let file = take(&mut args, "--file")?;
+    let kind = take(&mut args, "--kind")?.unwrap_or_else(|| "document".into());
+    let params = json_arg(take(&mut args, "--params")?, "--params")?;
+    let given = json_arg(take(&mut args, "--settings")?, "--settings")?;
+    let [what, node] = args.as_slice() else {
+        return Err("run needs a plugin and a node: fusion plugin run <folder|id> <node>".into());
+    };
+    let p = find(what)?;
+    let ps = Plugins::load(home(), VERSION);
+    let (mut settings, _) = if ps.get(&p.id).is_some_and(|q| q.dir == p.dir) {
+        ps.settings_of(&p)
+    } else {
+        (Value::Object(p.defaults()), Vec::new())
+    };
+    if let (Some(s), Some(g)) = (settings.as_object_mut(), given.as_object()) {
+        s.extend(g.clone());
+    }
+    let resource = fusion_flow::ResourceView {
+        id: 0,
+        kind,
+        name: file.as_ref().and_then(|f| {
+            Path::new(f)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+        }),
+        path: file
+            .as_ref()
+            .map(|f| std::fs::canonicalize(f).map(|p| p.to_string_lossy().into_owned()))
+            .transpose()
+            .map_err(|e| format!("--file: {e}"))?,
+        ..Default::default()
+    };
+    let work = std::env::temp_dir().join(format!("fusion-plugin-run-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let r = rt.block_on(fusion_plugins::home::try_node(
+        &p,
+        node,
+        resource,
+        params,
+        settings,
+        &work,
+        &|f| eprintln!("progress {f}"),
+    ));
+    match r {
+        Ok(reply) => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&reply).unwrap_or_default()
+            );
+            if !reply.files.is_empty() {
+                eprintln!("(its files are in {})", work.display());
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(f) => {
+            let e = fusion_flow::contract::failure(f);
+            eprintln!("it failed ({}): {}", e.class.name(), e.message);
+            if !e.detail.is_empty() {
+                eprintln!("{}", e.detail);
+            }
+            Ok(ExitCode::from(1))
+        }
+    }
+}
+
+fn list(v: &Value) -> String {
+    let items: Vec<String> = v
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|x| {
+            x.as_str()
+                .map(str::to_string)
+                .unwrap_or_else(|| x.to_string())
+        })
+        .collect();
+    if items.is_empty() {
+        "none".into()
+    } else {
+        items.join(", ")
+    }
+}
+
+/// Every command but `new`.
+fn other(cmd: &str, rest: &[String]) -> Result<ExitCode, String> {
+    let mut args = rest.to_vec();
+    let h = home();
+    match cmd {
+        "check" => {
+            let [dir] = args.as_slice() else {
+                return Err("check needs a folder: fusion plugin check <folder>".into());
+            };
+            match check(Path::new(dir), VERSION) {
+                Ok(p) => {
+                    print_plugin(&p);
+                    println!("It checks.");
+                    Ok(ExitCode::SUCCESS)
+                }
+                Err(ps) => {
+                    eprintln!("{dir} isn't a plugin Fusion can use:");
+                    for p in ps {
+                        eprintln!("  {p}");
+                    }
+                    Ok(ExitCode::from(2))
+                }
+            }
+        }
+        "run" => try_run(args),
+        "list" => {
+            let ps = Plugins::load(h, VERSION);
+            if ps.loaded.is_empty() && ps.refused.is_empty() {
+                println!(
+                    "No plugins. Put one in {} or link a folder: fusion plugin link <folder>",
+                    ps.home.plugins_dir().display()
+                );
+            }
+            for p in &ps.loaded {
+                print_plugin(p);
+                if p.has_programs() {
+                    println!(
+                        "  its programs are {}",
+                        if ps.is_allowed(&p.id) {
+                            "allowed"
+                        } else {
+                            "not allowed (fusion plugin allow <id>)"
+                        }
+                    );
+                }
+            }
+            for (d, why) in &ps.refused {
+                println!("refused: {}: {why}", d.display());
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "link" => {
+            let [dir] = args.as_slice() else {
+                return Err("link needs a folder".into());
+            };
+            let p = h.link(Path::new(dir), VERSION)?;
+            println!(
+                "Linked `{}` ({}). Fusion takes it at its next start.",
+                p.id,
+                p.dir.display()
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        "unlink" => {
+            let [what] = args.as_slice() else {
+                return Err("unlink needs a plugin id or folder".into());
+            };
+            if h.unlink(what, VERSION)? {
+                println!("Unlinked `{what}`.");
+                Ok(ExitCode::SUCCESS)
+            } else {
+                Err(format!("no linked plugin `{what}`"))
+            }
+        }
+        "allow" => {
+            let off = flag(&mut args, "--off");
+            let [id] = args.as_slice() else {
+                return Err("allow needs a plugin id".into());
+            };
+            let ps = Plugins::load(h, VERSION);
+            ps.allow(id, !off)?;
+            println!(
+                "`{id}`'s programs are {} (they run as you, outside Fusion's sandbox).",
+                if off { "no longer allowed" } else { "allowed" }
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        "secret" => {
+            let clear = flag(&mut args, "--clear");
+            let [id, key] = args.as_slice() else {
+                return Err("secret needs a plugin id and a key".into());
+            };
+            let ps = Plugins::load(h.clone(), VERSION);
+            let p = ps
+                .get(id)
+                .ok_or_else(|| format!("there's no plugin `{id}`"))?;
+            if !p.secrets().contains(&key.as_str()) {
+                return Err(format!("`{id}` has no secret setting `{key}`"));
+            }
+            if clear {
+                h.set_secret(id, key, None)?;
+                println!("Took `{key}` away from `{id}`.");
+            } else {
+                eprintln!("Type or paste the value, then Enter:");
+                let mut v = String::new();
+                std::io::stdin()
+                    .read_line(&mut v)
+                    .map_err(|e| e.to_string())?;
+                h.set_secret(id, key, Some(v.trim()))?;
+                println!("Kept `{key}` for `{id}` in {}.", h.secrets_file().display());
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "hooks" => {
+            let off = flag(&mut args, "--off");
+            let [id] = args.as_slice() else {
+                return Err("hooks needs a plugin id".into());
+            };
+            let ps = Plugins::load(h, VERSION);
+            let n = set_hooks(&ps, id, !off)?;
+            println!(
+                "`{id}`'s {n} hook(s) are {} (Fusion takes it at its next start).",
+                if off { "off" } else { "on" }
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        "available" => {
+            let (entries, failed) = fusion_plugins::install::available(&h);
+            if entries.is_empty() && failed.is_empty() {
+                println!(
+                    "No sources. Add an index's URL to \"sources\" in {}.",
+                    h.config_file().display()
+                );
+            }
+            for e in entries {
+                println!("{} {} ({})", e.id, e.version, e.source);
+            }
+            for (s, why) in failed {
+                println!("didn't answer: {s}: {why}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "install" => {
+            let yes = flag(&mut args, "--yes");
+            let [what] = args.as_slice() else {
+                return Err("install needs a plugin id (from a source) or a .zip".into());
+            };
+            let out = if what.ends_with(".zip") && Path::new(what).is_file() {
+                let bytes = std::fs::read(what).map_err(|e| format!("{what}: {e}"))?;
+                fusion_plugins::install::install_zip(&h, &bytes, None, yes, VERSION)?
+            } else {
+                fusion_plugins::install::install(&h, what, yes, VERSION)?
+            };
+            match out {
+                fusion_plugins::install::Outcome::NeedsApproval { plugin, asks, .. } => {
+                    println!(
+                        "`{}` {} asks for:\n  hosts it calls: {}\n  programs it runs: {}\n  events it hooks: {}\n\
+                         Run the same command with --yes to install it.",
+                        plugin.id,
+                        plugin.version,
+                        list(&asks["network"]),
+                        list(&asks["programs"]),
+                        list(&asks["hooks"])
+                    );
+                    Ok(ExitCode::from(3))
+                }
+                fusion_plugins::install::Outcome::Installed {
+                    plugin, replaced, ..
+                } => {
+                    println!(
+                        "{} `{}` {}. Fusion takes it at its next start.",
+                        if replaced { "Updated" } else { "Installed" },
+                        plugin.id,
+                        plugin.version
+                    );
+                    Ok(ExitCode::SUCCESS)
+                }
+            }
+        }
+        "uninstall" => {
+            let [id] = args.as_slice() else {
+                return Err("uninstall needs a plugin id".into());
+            };
+            let to = fusion_plugins::install::uninstall(&h, id)?;
+            println!("Moved `{id}` to {}.", to.display());
+            Ok(ExitCode::SUCCESS)
+        }
+        _ => Err(format!("`fusion plugin {cmd}` isn't a plugin command")),
+    }
+}
+
+/// The plugins the flow runner took at its start (what `/api/plugins` shows and allows).
+static LOADED: std::sync::RwLock<Option<Arc<Plugins>>> = std::sync::RwLock::new(None);
+
+/// The plugins of `home`, read for the flow runner and kept for the API.
+pub fn load(home: &Path) -> Arc<Plugins> {
+    let ps = Arc::new(Plugins::load(Home::new(home), VERSION));
+    for (d, why) in &ps.refused {
+        fusion_reads::logs::warning(&format!("plugins: {} isn't taken: {why}", d.display()));
+    }
+    if let Ok(mut l) = LOADED.write() {
+        *l = Some(ps.clone());
+    }
+    ps
+}
+
+pub const ROUTES: [&str; 7] = [
+    "GET /api/plugins",
+    "POST /api/plugins/{id}/allow",
+    "PUT /api/plugins/{id}/settings",
+    "POST /api/plugins/{id}/hooks",
+    "GET /api/plugins/available",
+    "POST /api/plugins/install",
+    "DELETE /api/plugins/{id}",
+];
+
+/// The plugins taken at the runner's start, if it started.
+pub fn loaded() -> Option<Arc<Plugins>> {
+    LOADED.read().ok().and_then(|l| l.clone())
+}
+
+/// A plugin's hooks on or off: saved, and its hook flows put in the running runner.
+fn set_hooks(ps: &Plugins, id: &str, on: bool) -> Result<usize, String> {
+    let p = ps
+        .get(id)
+        .ok_or_else(|| format!("there's no plugin `{id}`"))?;
+    ps.home.set_hooks(id, on)?;
+    let flows = p.hook_flows(on);
+    if let Some(r) = fusion_flow::runner() {
+        for f in &flows {
+            r.put_flow(f.clone()).map_err(|p| problems_text(&p))?;
+        }
+    }
+    Ok(flows.len())
+}
+
+fn reply(status: u16, v: Value) -> Reply {
+    Reply::Json {
+        status,
+        body: fusion_resources::model::py_of_json(&v),
+    }
+}
+
+/// `/api/plugins…` (`fusion_reads::api::Extra`).
+pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config::Result<Reply>> {
+    if !ROUTES.contains(&route) {
+        return None;
+    }
+    let home = fusion_reads::api::home(api);
+    let ps = LOADED
+        .read()
+        .ok()
+        .and_then(|l| l.clone())
+        .unwrap_or_else(|| Arc::new(Plugins::load(Home::new(&home), VERSION)));
+    let body: Value = if req.body.iter().all(u8::is_ascii_whitespace) {
+        json!({})
+    } else {
+        match serde_json::from_slice(&req.body) {
+            Ok(v) => v,
+            Err(e) => {
+                return Some(Ok(fusion_reads::api::fail(
+                    &format!("the body isn't JSON: {e}"),
+                    400,
+                )));
+            }
+        }
+    };
+    let id = req.params.get("id").cloned().unwrap_or_default();
+    Some(Ok(match route {
+        "GET /api/plugins" => {
+            let mut v = ps.describe();
+            if let Some(o) = v.as_object_mut() {
+                o.insert("running".into(), json!(fusion_flow::runner().is_some()));
+            }
+            reply(200, v)
+        }
+        "POST /api/plugins/{id}/allow" => {
+            let allow = body
+                .get("programs")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            match ps.allow(&id, allow) {
+                Ok(()) => reply(200, json!({"id": id, "programs_allowed": allow})),
+                Err(e) if ps.get(&id).is_none() => fusion_reads::api::fail(&e, 404),
+                Err(e) => fusion_reads::api::fail(&e, 500),
+            }
+        }
+        "POST /api/plugins/{id}/hooks" => {
+            let on = body.get("on").and_then(Value::as_bool).unwrap_or(true);
+            match set_hooks(&ps, &id, on) {
+                Ok(n) => reply(200, json!({"id": id, "hooks_on": on, "flows": n})),
+                Err(e) if ps.get(&id).is_none() => fusion_reads::api::fail(&e, 404),
+                Err(e) => fusion_reads::api::fail(&e, 400),
+            }
+        }
+        "GET /api/plugins/available" => {
+            let (entries, failed) = fusion_plugins::install::available(&ps.home);
+            let failed: Vec<Value> = failed
+                .iter()
+                .map(|(s, why)| json!({"source": s, "why": why}))
+                .collect();
+            let list: Vec<Value> = entries
+                .iter()
+                .map(|e| {
+                    let mut v = serde_json::to_value(e).unwrap_or(Value::Null);
+                    if let Some(o) = v.as_object_mut() {
+                        let have = ps.get(&e.id).map(|p| p.version.clone());
+                        o.insert("installed".into(), json!(have));
+                    }
+                    v
+                })
+                .collect();
+            reply(200, json!({"plugins": list, "failed": failed}))
+        }
+        "POST /api/plugins/install" => {
+            let Some(want) = body.get("id").and_then(Value::as_str) else {
+                return Some(Ok(fusion_reads::api::fail(
+                    "which plugin? {\"id\": ...}",
+                    400,
+                )));
+            };
+            let approve = body
+                .get("approve")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            match fusion_plugins::install::install(&ps.home, want, approve, VERSION) {
+                Ok(o @ fusion_plugins::install::Outcome::NeedsApproval { .. }) => {
+                    reply(409, o.describe())
+                }
+                Ok(o) => {
+                    let mut v = o.describe();
+                    v["applies"] = json!("at the next start");
+                    reply(200, v)
+                }
+                Err(e) => fusion_reads::api::fail(&e, 400),
+            }
+        }
+        "DELETE /api/plugins/{id}" => {
+            if ps.get(&id).is_some() && ps.hooks_on(&id) {
+                let _ = set_hooks(&ps, &id, false);
+            }
+            match fusion_plugins::install::uninstall(&ps.home, &id) {
+                Ok(to) => reply(
+                    200,
+                    json!({"id": id, "moved_to": to.to_string_lossy(), "applies": "at the next start"}),
+                ),
+                Err(e) => fusion_reads::api::fail(&e, 404),
+            }
+        }
+        _ => {
+            let Some(p) = ps.get(&id) else {
+                return Some(Ok(fusion_reads::api::fail(
+                    &format!("there's no plugin `{id}`"),
+                    404,
+                )));
+            };
+            match put_settings(&ps, p, &body) {
+                Ok(v) => reply(200, v),
+                Err(e) => fusion_reads::api::fail(&e, 400),
+            }
+        }
+    }))
+}
+
+/// `PUT /api/plugins/{id}/settings`: each key its manifest declares; secrets to plugin-secrets.json (never
+/// answered back), the rest to plugins.json; null takes one away.
+fn put_settings(ps: &Plugins, p: &Plugin, body: &Value) -> Result<Value, String> {
+    let given = body.as_object().ok_or("the settings are a JSON object")?;
+    let mut c = ps.home.config()?;
+    let mine = c.settings.entry(p.id.clone()).or_default();
+    for (k, v) in given {
+        let s = p
+            .settings
+            .get(k)
+            .ok_or_else(|| format!("`{}` has no setting `{k}`", p.id))?;
+        let ok = match (s.ty.as_str(), v) {
+            (_, Value::Null) => true,
+            ("boolean", Value::Bool(_)) | ("number", Value::Number(_)) => true,
+            ("string" | "secret", Value::String(_)) => true,
+            ("choice", v) => s.choices.contains(v),
+            _ => false,
+        };
+        if !ok {
+            return Err(format!("`{k}` takes a {}", s.ty));
+        }
+        if s.ty == "secret" {
+            ps.home.set_secret(&p.id, k, v.as_str())?;
+        } else if v.is_null() {
+            mine.remove(k);
+        } else {
+            mine.insert(k.clone(), v.clone());
+        }
+    }
+    let shown = Value::Object(mine.clone());
+    ps.home.save(&c)?;
+    Ok(json!({"id": p.id, "settings": shown, "applies": "at the next start"}))
+}
+
+/// `fusion plugin ...`.
+pub fn run(args: &[String]) -> ExitCode {
+    if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    if args[0] != "new" {
+        return match other(&args[0], &args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("fusion plugin: {e}\n{USAGE}");
+                ExitCode::from(2)
+            }
+        };
+    }
+    let made = parse(args).and_then(|n| write(&n).map(|w| (n, w)));
+    match made {
+        Ok((n, (folder, files))) => {
+            println!(
+                "Made the plugin `{}` with one {} node in {}:",
+                n.id,
+                n.role,
+                shown(&folder)
+            );
+            for f in files {
+                println!("  {}", shown(&f));
+            }
+            println!(
+                "Next: build the node as a WebAssembly module (README.md says how, what it gets and what it \
+                 answers; reply.example.json is a reply of its role's shape), then `fusion plugin check`."
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("fusion plugin: {e}\n{USAGE}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// Fusion's own call of a compute plugin's node (ADR-041: a speech run trained on RunPod or AWS), from a thread
+/// of its own so it can wait on the node whatever runtime the caller is on.
+pub fn compute_call(
+    id: &str,
+    node: &str,
+    params: Value,
+    checkpoint: Option<Value>,
+    work: &Path,
+) -> Result<Value, String> {
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let ps = Plugins::load(home(), VERSION);
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| format!("couldn't start: {e}"))?;
+            let r = rt.block_on(ps.call_node(id, node, params, checkpoint, work))?;
+            serde_json::to_value(r).map_err(|e| e.to_string())
+        })
+        .join()
+        .unwrap_or_else(|_| Err(format!("{id}.{node} stopped the thread it ran on")))
+    })
+}
+
+/// Where a training run's cost is written in the AI spend ledger (source `training`, the run as its node).
+fn training_scope(run: &str) -> fusion_spend::Scope {
+    fusion_spend::Scope {
+        source: "training".into(),
+        node: run.to_string(),
+        ..fusion_spend::Scope::default()
+    }
+}
+
+/// Whether a training run that may cost `usd` fits the AI budgets (ADR-065): Ok, or which budget and what it has
+/// left. With no ledger (not installed yet), Ok.
+pub fn training_check(run: &str, _plugin: &str, usd: f64) -> Result<(), String> {
+    let Some(spend) = fusion_spend::get() else {
+        return Ok(());
+    };
+    match spend.would_cross(&training_scope(run), usd) {
+        None => Ok(()),
+        Some(over) => {
+            let which = match over.budget.as_str() {
+                "month" => "this month's AI budget".to_string(),
+                b => format!("the {b} AI budget"),
+            };
+            Err(format!(
+                "{which} ({}) has {} left",
+                fusion_spend::usd(over.limit),
+                fusion_spend::usd((over.limit - over.spent).max(0.0))
+            ))
+        }
+    }
+}
+
+/// Writes what a training run on a compute plugin cost to the AI spend ledger.
+pub fn training_record(run: &str, plugin: &str, what: &str, usd: f64) {
+    if let Some(spend) = fusion_spend::get() {
+        let t = fusion_spend::Target::new(&format!("plugin:{plugin}"), plugin, "", what);
+        spend.record_usd(&training_scope(run), &t, usd);
+    }
+}
+
+/// The compute plugins installed: `{"id", "node", "name"}` each.
+pub fn compute_list() -> Vec<Value> {
+    let ps = Plugins::load(home(), VERSION);
+    ps.in_group(fusion_tune::speech::remote::GROUP)
+        .into_iter()
+        .map(|(id, node)| {
+            let name = ps.get(&id).map(|p| p.name.clone()).unwrap_or_default();
+            json!({"id": id, "node": node, "name": name})
+        })
+        .collect()
+}
+
+/// The fine-tuning plugins installed (a chat model fine-tuned on a dataset version): `{"id", "node", "name"}` each.
+pub fn finetune_list() -> Vec<Value> {
+    let ps = Plugins::load(home(), VERSION);
+    ps.in_group(fusion_tune::chat::GROUP)
+        .into_iter()
+        .map(|(id, node)| {
+            let name = ps.get(&id).map(|p| p.name.clone()).unwrap_or_default();
+            json!({"id": id, "node": node, "name": name})
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(s: &str) -> Vec<String> {
+        s.split_whitespace().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn reads_the_command_line() {
+        assert_eq!(
+            parse(&words("new hello --role extract --dir plugins")).unwrap(),
+            New {
+                id: "hello".into(),
+                role: Role::Extract,
+                dir: PathBuf::from("plugins")
+            }
+        );
+        assert_eq!(
+            parse(&words("new hello --role=sink")).unwrap().role,
+            Role::Output
+        );
+        assert!(
+            parse(&words("new hello"))
+                .unwrap_err()
+                .contains("which role")
+        );
+        assert!(parse(&words("new Hello --role make")).is_err());
+        assert!(parse(&words("new a.b --role make")).is_err());
+        assert!(
+            parse(&words("new hello --role nope"))
+                .unwrap_err()
+                .contains("isn't a role")
+        );
+        assert!(parse(&words("bogus x")).is_err());
+    }
+
+    #[test]
+    fn writes_a_starter_that_checks_and_refuses_to_overwrite() {
+        // (temp_dir is TMPDIR: the gates set it to ~/scratch/tmp, never /tmp)
+        // (pid and time: a folder left by an earlier run, maybe another user's on a shared runner, can't collide)
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let base =
+            std::env::temp_dir().join(format!("fusion-plugin-new-{}-{nanos}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        for role in Role::ALL {
+            let n = New {
+                id: format!("p-{role}"),
+                role,
+                dir: base.clone(),
+            };
+            let (folder, files) = write(&n).unwrap();
+            assert_eq!(files.len(), 3);
+            let yml = std::fs::read_to_string(folder.join("plugin.yml")).unwrap();
+            let m: fusion_flow::manifest::PluginManifest =
+                serde_json::from_value(fusion_flow::manifest::from_template_yaml(&yml).unwrap())
+                    .unwrap();
+            let specs = m.specs().unwrap();
+            assert_eq!(specs[0].role, role);
+            assert!(specs[0].kind.starts_with(&format!("plugin.p-{role}.")));
+            assert!(write(&n).unwrap_err().contains("already there"));
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

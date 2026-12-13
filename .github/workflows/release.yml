@@ -1,0 +1,49 @@
+# Releases (docs/releases.md). After every merge to master this keeps one release pull request open
+# (branch release/next, "chore(release): X.Y.Z"): the next version worked out from the Conventional Commits since
+# the last release, written into every file that carries it, and the release's notes at the top of CHANGES.md.
+# Merging that pull request is the decision to release: the next run tags vX.Y.Z and publishes the GitHub release.
+# "Run workflow" here can force the kind of release (patch, minor or major). The same works on a computer:
+# `make release`. Runs on the owner's Mac (self-hosted runner; GitHub-hosted runners are refused for billing).
+#
+# Opening the pull request needs Settings › Actions › General › "Allow GitHub Actions to create and approve pull
+# requests" on; without it the run says so and the release branch is still pushed (open its pull request by hand).
+name: Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Kind of release (auto: from the commits)"
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release:
+    runs-on: [self-hosted, macOS]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Release pull request, or publish a merged release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUMP: ${{ inputs.bump || 'auto' }}
+        run: |
+          export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+          scripts/release.sh ci --bump "$BUMP"

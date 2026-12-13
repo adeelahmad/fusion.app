@@ -1,0 +1,95 @@
+#!/bin/sh
+# pytts launcher. Needs nothing but a POSIX shell and curl or wget.
+#
+# First run: fetches uv into ~/.config/pytts/bin, creates an isolated Python 3.12 environment in
+# ~/.config/pytts/venv (uv downloads Python itself if this machine has none), and installs what pytts
+# needs here: CUDA builds on NVIDIA machines, Metal/MPS on Apple Silicon, small CPU builds otherwise.
+# whisper.cpp is built on the first transcription if it isn't found. Later runs start straight away.
+#
+#   pytts install                 put `pytts` on your PATH (/usr/local/bin, else ~/.local/bin)
+#   PYTTS_PYTHON=/path/python     use that interpreter instead (pytts adds missing packages to it)
+#   PYTTS_HOME=/dir               settings, catalogue, caches and the environment (default ~/.config/pytts)
+#   PYTTS_PYTHON_VERSION=3.11     Python for the environment it creates (default 3.12)
+set -eu
+
+BASE_TAG=3  # = pytts.bootstrap.BASE_TAG: when it changes, the environment is topped up once
+
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd)
+PYTTS_HOME=${PYTTS_HOME:-$HOME/.config/pytts}
+export PYTTS_HOME
+VENV=${PYTTS_VENV:-$PYTTS_HOME/venv}
+export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+
+say() { printf 'pytts: %s\n' "$*" >&2; }
+
+if [ -n "${PYTTS_PYTHON:-}" ]; then
+  exec "$PYTTS_PYTHON" -m pytts "$@"
+fi
+
+PY=$VENV/bin/python
+if [ -x "$PY" ] && [ "$(cat "$VENV/.pytts-base" 2>/dev/null || true)" = "$BASE_TAG" ]; then
+  exec "$PY" -m pytts "$@"
+fi
+
+# ---- first run (or pytts grew new base needs) --------------------------------------------------
+fetch() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 3 -o "$2" "$1"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -O "$2" "$1"
+  else
+    say "can't download $1: install curl or wget"
+    exit 1
+  fi
+}
+
+UV=${PYTTS_UV:-}
+if [ -z "$UV" ]; then
+  if [ -x "$PYTTS_HOME/bin/uv" ]; then
+    UV=$PYTTS_HOME/bin/uv
+  elif command -v uv >/dev/null 2>&1; then
+    UV=$(command -v uv)
+  fi
+fi
+if [ -z "$UV" ]; then
+  arch=$(uname -m)
+  case $arch in
+    arm64 | aarch64) arch=aarch64 ;;
+    x86_64 | amd64) arch=x86_64 ;;
+    *) say "unsupported CPU: $arch"; exit 1 ;;
+  esac
+  case $(uname -s) in
+    Darwin) target=$arch-apple-darwin ;;
+    Linux)
+      if ldd --version 2>&1 | grep -qi musl; then target=$arch-unknown-linux-musl
+      else target=$arch-unknown-linux-gnu; fi ;;
+    *) say "unsupported system: $(uname -s)"; exit 1 ;;
+  esac
+  say "first run: fetching uv ($target) into $PYTTS_HOME/bin"
+  mkdir -p "$PYTTS_HOME/bin"
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  fetch "https://github.com/astral-sh/uv/releases/latest/download/uv-$target.tar.gz" "$tmp/uv.tar.gz"
+  tar -xzf "$tmp/uv.tar.gz" -C "$tmp"
+  mv "$tmp/uv-$target/uv" "$PYTTS_HOME/bin/uv"
+  chmod +x "$PYTTS_HOME/bin/uv"
+  rm -rf "$tmp"
+  trap - EXIT
+  UV=$PYTTS_HOME/bin/uv
+fi
+export PYTTS_UV="$UV"
+
+if [ ! -x "$PY" ]; then
+  say "creating the pytts environment in $VENV"
+  "$UV" venv --quiet --python "${PYTTS_PYTHON_VERSION:-3.12}" "$VENV"
+fi
+"$PY" -m pytts.bootstrap base
+exec "$PY" -m pytts "$@"

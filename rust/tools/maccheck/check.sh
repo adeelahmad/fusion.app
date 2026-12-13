@@ -1,0 +1,12 @@
+#!/bin/sh
+# Type-check a crate (default: the app) for Apple Silicon from Linux, with no macOS SDK: the C/C++
+# parts are not built (stand-in cc, ar and cmake make empty outputs) and nothing is linked, so this
+# finds Rust that does not compile on macOS (cfg gates, APIs Linux has and macOS lacks), not link errors.
+# Needs: rustup target add aarch64-apple-darwin. Usage: rust/tools/maccheck/check.sh [crate-dir]
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+crate=${1:-$here/../../app}
+export CC_aarch64_apple_darwin="$here/cc" CXX_aarch64_apple_darwin="$here/cc" AR_aarch64_apple_darwin="$here/ar"
+export CMAKE_aarch64_apple_darwin="$here/cmake"
+export DOCS_RS=1 WHISPER_DONT_GENERATE_BINDINGS=1   # whisper-rs-sys and sherpa-onnx-sys skip their native builds
+cd "$crate" && cargo clippy --release --target aarch64-apple-darwin --keep-going -- -D warnings

@@ -1,0 +1,374 @@
+//! The watched accounts, running: one thread per account that's on and has its password, which logs in, takes what's
+//! new (each message spooled into `<home>/mail/<id>/spool/` and catalogued as an email resource, `resource.added` on
+//! the bus so the `email` flow and the others see it), then waits for more (IDLE when the server has it, else a
+//! look every `poll_minutes`). A dropped connection or a server that's down is tried again later, waiting longer each
+//! time (up to 5 minutes); nothing is lost meanwhile, as progress is kept per UIDVALIDITY.
+//!
+//! A manager thread looks at `mail.json` every 30 seconds (and at once when the API changes it) and starts, restarts or
+//! stops the accounts' threads to match.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
+use std::time::Duration;
+
+use fusion_reads::api::Api;
+use fusion_reads::py::{dict, s};
+use pycompat::Py;
+use serde::Serialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::imap::{self, Delivery, Mailbox, MessageSink, PassReport, SpooledMessage, Watcher};
+use crate::settings::{self, Account};
+
+/// What an account is doing, for the app.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Status {
+    /// starting | watching | retrying | off | no password | not set up
+    pub state: String,
+    /// The last time it looked (seconds since 1970).
+    pub checked: Option<f64>,
+    /// Messages taken since Fusion started.
+    pub taken: u64,
+    pub last_taken: Option<f64>,
+    /// Messages skipped (not from a sender allowed) or parked (too big, or failing) since Fusion started.
+    pub skipped: u64,
+    pub parked: u64,
+    /// What went wrong last, in plain words.
+    pub error: Option<String>,
+    /// The server tells Fusion of new mail as it comes (IDLE).
+    pub idle: bool,
+}
+
+struct Worker {
+    key: String,
+    stop: Arc<AtomicBool>,
+    status: Arc<Mutex<Status>>,
+}
+
+#[derive(Default)]
+struct Shared {
+    workers: HashMap<String, Worker>,
+    started: bool,
+}
+
+static SHARED: LazyLock<Mutex<Shared>> = LazyLock::new(|| Mutex::new(Shared::default()));
+static WAKE: LazyLock<(Mutex<bool>, Condvar)> =
+    LazyLock::new(|| (Mutex::new(false), Condvar::new()));
+/// One pass at a time per account (its state file): the account's thread and "look now" take turns.
+static PASSES: LazyLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn now() -> f64 {
+    fusion_catalogue::clock::time()
+}
+
+fn pass_lock(id: &str) -> Arc<Mutex<()>> {
+    lock(&PASSES).entry(id.to_string()).or_default().clone()
+}
+
+/// Starts the manager (once a process); it starts the accounts' threads.
+pub fn start(api: Arc<Api>) {
+    {
+        let mut sh = lock(&SHARED);
+        if sh.started {
+            return;
+        }
+        sh.started = true;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("mail".into())
+        .spawn(move || {
+            loop {
+                reconcile(&api);
+                let (m, cv) = &*WAKE;
+                let mut woken = lock(m);
+                if !*woken {
+                    woken = cv
+                        .wait_timeout(woken, Duration::from_secs(30))
+                        .map(|(g, _)| g)
+                        .unwrap_or_else(|e| e.into_inner().0);
+                }
+                *woken = false;
+            }
+        });
+    if let Err(e) = spawned {
+        fusion_reads::logs::warning(&format!("mail: the watched accounts can't start: {e}"));
+    }
+}
+
+/// The manager looks at `mail.json` now (after the API changed it).
+pub fn poke() {
+    let (m, cv) = &*WAKE;
+    *lock(m) = true;
+    cv.notify_all();
+}
+
+/// What makes a worker the same: the account as set, and its secret's hash.
+fn key_of(a: &Account, secret: &str) -> String {
+    let mut h = Sha256::new();
+    h.update(serde_json::to_vec(a).unwrap_or_default());
+    h.update([0]);
+    h.update(secret.as_bytes());
+    format!("{:x}", h.finalize())
+}
+
+fn reconcile(api: &Arc<Api>) {
+    let home = fusion_reads::api::home(api);
+    let set = settings::load(&home);
+    let mut sh = lock(&SHARED);
+    let mut keep = Vec::new();
+    for a in &set.accounts {
+        let secret = settings::secret(&home, &a.id);
+        let why_not = if !a.enabled {
+            Some("off")
+        } else if !a.problems().is_empty() {
+            Some("not set up")
+        } else if secret.is_none() {
+            Some("no password")
+        } else {
+            None
+        };
+        if let Some(state) = why_not {
+            if let Some(w) = sh.workers.remove(&a.id) {
+                w.stop.store(true, Ordering::SeqCst);
+            }
+            let status = Arc::new(Mutex::new(Status {
+                state: state.into(),
+                ..Status::default()
+            }));
+            sh.workers.insert(
+                a.id.clone(),
+                Worker {
+                    key: String::new(),
+                    stop: Arc::new(AtomicBool::new(true)),
+                    status,
+                },
+            );
+            keep.push(a.id.clone());
+            continue;
+        }
+        let secret = secret.unwrap_or_default();
+        let key = key_of(a, &secret);
+        keep.push(a.id.clone());
+        if sh.workers.get(&a.id).is_some_and(|w| w.key == key) {
+            continue;
+        }
+        if let Some(w) = sh.workers.remove(&a.id) {
+            w.stop.store(true, Ordering::SeqCst);
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let status = Arc::new(Mutex::new(Status {
+            state: "starting".into(),
+            ..Status::default()
+        }));
+        let (acc, st, sp, ap) = (a.clone(), status.clone(), stop.clone(), api.clone());
+        let spawned = std::thread::Builder::new()
+            .name(format!("mail {}", a.id))
+            .spawn(move || run(&ap, &acc, &secret, &sp, &st));
+        if let Err(e) = spawned {
+            lock(&status).error = Some(format!("can't start: {e}"));
+        }
+        sh.workers
+            .insert(a.id.clone(), Worker { key, stop, status });
+    }
+    sh.workers.retain(|id, w| {
+        let on = keep.contains(id);
+        if !on {
+            w.stop.store(true, Ordering::SeqCst);
+        }
+        on
+    });
+}
+
+/// An account's thread, until it's stopped.
+fn run(api: &Arc<Api>, a: &Account, secret: &str, stop: &AtomicBool, status: &Mutex<Status>) {
+    let home = fusion_reads::api::home(api);
+    let mut backoff = Duration::from_secs(5);
+    let wait = Duration::from_secs(a.poll_minutes.clamp(1, 25) * 60);
+    while !stop.load(Ordering::SeqCst) {
+        let done = (|| -> Result<(), String> {
+            let cfg = a.config(secret)?;
+            let mut mailbox = imap::connect(&cfg).map_err(|e| format!("{e:#}"))?;
+            {
+                let mut s = lock(status);
+                s.state = "watching".into();
+                s.idle = mailbox.has_idle();
+                s.error = None;
+            }
+            fusion_reads::logs::info(&format!(
+                "mail: watching {} in {} ({})",
+                a.mailbox,
+                a.label(),
+                if mailbox.has_idle() {
+                    "told of new mail as it comes"
+                } else {
+                    "looking every few minutes"
+                }
+            ));
+            while !stop.load(Ordering::SeqCst) {
+                pass(api, &home, a, &mut mailbox, status)?;
+                backoff = Duration::from_secs(5);
+                mailbox.wait(wait).map_err(|e| format!("{e:#}"))?;
+            }
+            Ok(())
+        })();
+        if let Err(e) = done {
+            if stop.load(Ordering::SeqCst) {
+                break;
+            }
+            {
+                let mut s = lock(status);
+                s.state = "retrying".into();
+                s.error = Some(e.clone());
+            }
+            fusion_reads::logs::warning(&format!(
+                "mail: {}: {e}; trying again in {}s",
+                a.label(),
+                backoff.as_secs()
+            ));
+            let until = std::time::Instant::now() + backoff;
+            while std::time::Instant::now() < until && !stop.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            backoff = (backoff * 2).min(Duration::from_secs(300));
+        }
+    }
+}
+
+/// One look at the account's mailbox: what's new taken in. Errors from the state folder are the same as the
+/// connection's here: both are tried again later.
+fn pass(
+    api: &Arc<Api>,
+    home: &Path,
+    a: &Account,
+    mailbox: &mut dyn Mailbox,
+    status: &Mutex<Status>,
+) -> Result<PassReport, String> {
+    let opts = a.options(home)?;
+    let watcher = Watcher::new(a.host.trim(), a.user.trim(), &a.mailbox, opts);
+    let mut sink = Catalogue {
+        api: api.clone(),
+        account: a.clone(),
+    };
+    let pl = pass_lock(&a.id);
+    let _turn = lock(&pl);
+    let report = watcher
+        .poll_once(mailbox, &mut sink)
+        .map_err(|e| format!("{e:#}"))?;
+    let mut s = lock(status);
+    s.checked = Some(now());
+    if !report.delivered.is_empty() {
+        s.taken += report.delivered.len() as u64;
+        s.last_taken = Some(now());
+    }
+    s.skipped += report.rejected.len() as u64;
+    s.parked += report.parked.len() as u64;
+    Ok(report)
+}
+
+/// Takes each message into the catalogue: an email resource whose file is the spooled message.
+pub struct Catalogue {
+    pub api: Arc<Api>,
+    pub account: Account,
+}
+
+impl MessageSink for Catalogue {
+    fn deliver(&mut self, m: &SpooledMessage) -> anyhow::Result<Delivery> {
+        let id = catalogue(&self.api, &self.account, m).map_err(|e| anyhow::anyhow!(e))?;
+        self.api.publish(&dict([
+            ("type", s("resource.added")),
+            ("resource_id", Py::Int(id.into())),
+        ]));
+        Ok(Delivery {
+            output: None,
+            note: Some(format!("catalogued as x{id}")),
+        })
+    }
+}
+
+/// The message catalogued (found again by its file): its resource's id.
+pub fn catalogue(api: &Api, a: &Account, m: &SpooledMessage) -> Result<i64, String> {
+    use fusion_resources::model::{self, Kind, NewResource, Origin};
+    let bytes = std::fs::read(&m.path).map_err(|e| format!("read {}: {e}", m.path.display()))?;
+    let digest = format!("{:x}", Sha256::digest(&bytes));
+    let st = api
+        .store()
+        .map_err(|e| format!("the catalogue: {}", e.message))?;
+    let mut r = NewResource::new(Kind::Email, Origin::Imported);
+    r.path = Some(m.path.to_string_lossy().into_owned());
+    r.name = m.path.file_name().map(|n| n.to_string_lossy().into_owned());
+    r.ext = Some(".eml".into());
+    r.mime = Some("message/rfc822".into());
+    r.size = i64::try_from(m.size).ok();
+    r.mtime_ns = std::fs::metadata(&m.path)
+        .and_then(|md| md.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|d| i64::try_from(d.as_nanos()).ok());
+    r.digest = Some(digest);
+    r.url = Some(format!(
+        "imap://{}@{}/{};UIDVALIDITY={}/;UID={}",
+        a.user.trim(),
+        a.host.trim(),
+        m.mailbox,
+        m.uid_validity,
+        m.uid
+    ));
+    r.watch_path = Some(a.watch_path());
+    let (id, _) = model::add(&st, &r).map_err(|e| format!("the catalogue: {}", e.message))?;
+    Ok(id)
+}
+
+/// Every account's status, by id.
+pub fn statuses() -> HashMap<String, Value> {
+    lock(&SHARED)
+        .workers
+        .iter()
+        .map(|(id, w)| {
+            (
+                id.clone(),
+                serde_json::to_value(&*lock(&w.status)).unwrap_or(Value::Null),
+            )
+        })
+        .collect()
+}
+
+/// Logs in and opens the folder, without taking anything: what the server says.
+pub fn test(a: &Account, secret: &str) -> Result<Value, String> {
+    let cfg = a.config(secret)?;
+    let mut mailbox = imap::connect(&cfg).map_err(|e| format!("{e:#}"))?;
+    let st = mailbox.status().map_err(|e| format!("{e:#}"))?;
+    Ok(json!({
+        "ok": true,
+        "uid_validity": st.uid_validity,
+        "uid_next": st.uid_next,
+        "idle": mailbox.has_idle(),
+    }))
+}
+
+/// One look now, in this thread (the account's own thread waits its turn): what was taken.
+pub fn look_now(api: &Arc<Api>, a: &Account, secret: &str) -> Result<Value, String> {
+    let home = fusion_reads::api::home(api);
+    let cfg = a.config(secret)?;
+    let mut mailbox = imap::connect(&cfg).map_err(|e| format!("{e:#}"))?;
+    let status = lock(&SHARED)
+        .workers
+        .get(&a.id)
+        .map(|w| w.status.clone())
+        .unwrap_or_default();
+    let r = pass(api, &home, a, &mut mailbox, &status)?;
+    Ok(json!({
+        "taken": r.delivered.len(),
+        "failed": r.failed.len(),
+        "parked": r.parked.len(),
+        "skipped": r.rejected.len(),
+        "gone": r.vanished.len(),
+    }))
+}

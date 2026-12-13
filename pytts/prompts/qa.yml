@@ -1,0 +1,16 @@
+title: Summary + follow-ups
+description: A multi-turn example - summarise, then ask follow-up questions in the same conversation.
+output: all
+steps:
+  - id: summary
+    title: Summary
+    prompt: |
+      Summarise this recording ("{title}", {date}) in one paragraph, then list the main points with timestamps.
+
+      {transcript}
+  - id: unresolved
+    title: What's unresolved
+    ask: What is still unresolved or unclear at the end of the recording? Cite timestamps.
+  - id: next
+    title: Suggested next steps
+    ask: Given all that, what should happen next, and who should do it?

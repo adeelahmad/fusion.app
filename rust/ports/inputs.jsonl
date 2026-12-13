@@ -1,0 +1,88 @@
+{"fn": "constants", "args": []}
+{"fn": "eaddrinuse", "args": []}
+{"fn": "role", "args": [[]]}
+{"fn": "role", "args": [["pytts"]]}
+{"fn": "role", "args": [["pytts", "ui"]]}
+{"fn": "role", "args": [["/usr/local/bin/pytts", "api", "--port", "1"]]}
+{"fn": "role", "args": [["python3", "-m", "pytts", "serve"]]}
+{"fn": "role", "args": [["python3", "-m", "pytts", "--debug", "watch", "x"]]}
+{"fn": "role", "args": [["python3", "-m", "pytts", "-v"]]}
+{"fn": "role", "args": [["python3", "-m", "pytts", "transcribe", "a.mp3"]]}
+{"fn": "role", "args": [["python3", "pytts", "ui"]]}
+{"fn": "role", "args": [["x", "y", "pytts", "ui"]]}
+{"fn": "role", "args": [["-m", "pytts", "ui"]]}
+{"fn": "role", "args": [["pytts", "-m", "api"]]}
+{"fn": "role", "args": [["python3", "-m", "pytts.cli", "ui"]]}
+{"fn": "role", "args": [["python", "/opt/pytts", "--x", "--", "ui"]]}
+{"fn": "role", "args": [["node", "server.js"]]}
+{"fn": "role", "args": [["bash", "-c", "pytts ui"]]}
+{"fn": "role", "args": [["pytts", "UI"]]}
+{"fn": "role", "args": [["pytts", "serve", "ui"]]}
+{"fn": "role", "args": [["python3", "-m", "pytts", "-m", "pytts", "api"]]}
+{"fn": "role", "args": [["C:\\pytts\\pytts.exe", "ui"]]}
+{"fn": "role", "args": [["pytts", ""]]}
+{"fn": "free", "args": ["", 18900]}
+{"fn": "free", "args": ["127.0.0.1", 18900]}
+{"fn": "free", "args": ["0.0.0.0", 18900]}
+{"fn": "free", "args": ["localhost", 18900]}
+{"fn": "free", "args": ["::1", 18900]}
+{"fn": "free", "args": ["::", 18900]}
+{"fn": "free", "args": ["127.0.0.1", 0]}
+{"fn": "free", "args": ["127.0.0.1", 18901]}
+{"fn": "free", "args": ["127.0.0.1", 65535]}
+{"fn": "free", "args": ["127.0.0.1", 65536]}
+{"fn": "free", "args": ["127.0.0.1", -1]}
+{"fn": "free", "args": ["example.org", 18900]}
+{"fn": "occupy", "args": [18901]}
+{"fn": "free", "args": ["127.0.0.1", 18901]}
+{"fn": "free", "args": ["", 18901]}
+{"fn": "free", "args": ["0.0.0.0", 18901]}
+{"fn": "free", "args": ["localhost", 18901]}
+{"fn": "holder", "args": [18901]}
+{"fn": "claim", "args": ["127.0.0.1", 18901, "the API", "--port"]}
+{"fn": "release", "args": [18901]}
+{"fn": "free", "args": ["127.0.0.1", 18901]}
+{"fn": "release", "args": [18901]}
+{"fn": "occupy", "args": [20000]}
+{"fn": "spawn", "args": ["web", "ui", 18910]}
+{"fn": "free", "args": ["127.0.0.1", 18910]}
+{"fn": "holder", "args": [18910]}
+{"fn": "claim", "args": ["127.0.0.1", 18910, "the web app", "--port"]}
+{"fn": "free", "args": ["127.0.0.1", 18910]}
+{"fn": "holder", "args": [18910]}
+{"fn": "spawn", "args": ["api", "api", 18911]}
+{"fn": "holder", "args": [18911]}
+{"fn": "claim", "args": ["127.0.0.1", 18911, "the API", "--api-port"]}
+{"fn": "claim", "args": ["", 18911, "the API", "--port"]}
+{"fn": "stop_child", "args": ["api"]}
+{"fn": "free", "args": ["127.0.0.1", 18911]}
+{"fn": "stop_child", "args": ["api"]}
+{"fn": "spawn", "args": ["other", "", 18912]}
+{"fn": "holder", "args": [18912]}
+{"fn": "claim", "args": ["127.0.0.1", 18912, "the web app", "--port"]}
+{"fn": "stop_child", "args": ["other"]}
+{"fn": "spawn", "args": ["serve", "serve", 18913]}
+{"fn": "holder", "args": [18913]}
+{"fn": "claim", "args": ["127.0.0.1", 18913, "the web app", "--port"]}
+{"fn": "stop_child", "args": ["serve"]}
+{"fn": "spawn", "args": ["watch", "watch", 18914]}
+{"fn": "holder", "args": [18914]}
+{"fn": "claim", "args": ["127.0.0.1", 18914, "the web app", "--port"]}
+{"fn": "stop_child", "args": ["watch"]}
+{"fn": "spawn", "args": ["cli", "transcribe", 18915]}
+{"fn": "holder", "args": [18915]}
+{"fn": "claim", "args": ["127.0.0.1", 18915, "the web app", "--port"]}
+{"fn": "stop_child", "args": ["cli"]}
+{"fn": "spawn", "args": ["twice", "ui", 18916]}
+{"fn": "spawn", "args": ["twice", "ui", 18917]}
+{"fn": "stop_child", "args": ["twice"]}
+{"fn": "holder", "args": [18999]}
+{"fn": "claim", "args": ["127.0.0.1", 18999, "the API", "--port"]}
+{"fn": "stop_missing", "args": []}
+{"fn": "in_use_os", "args": [98, "x"]}
+{"fn": "in_use_os", "args": [48, "Address already in use"]}
+{"fn": "in_use_os", "args": [13, "Permission denied"]}
+{"fn": "in_use_os", "args": [2, "address ALREADY in use here"]}
+{"fn": "in_use_os", "args": [0, ""]}
+{"fn": "in_use_os", "args": [-1, "x"]}
+{"fn": "in_use_other", "args": ["Address already in use"]}

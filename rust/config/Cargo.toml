@@ -1,0 +1,44 @@
+[package]
+name = "fusion-config"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "pytts's settings (pytts/settings.py) and ports (pytts/ports.py), in Rust: what the app and the bridge crates use"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+num-bigint = "0.4"
+num-integer = "0.1"
+num-traits = "0.2"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+listeners = "0.6"
+socket2 = "0.6"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+# src/vault.rs: secrets in the OS's own store (Keychain, Credential Manager, Secret Service)
+keyring-core = "1.1"
+# src/prefs.rs: the settings in the plist (macOS) or the registry (Windows)
+fusion-native-prefs = { path = "../native-prefs" }
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", features = ["fs", "process", "signal", "user"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+# pure Rust D-Bus (no libdbus), so the binary needs nothing installed
+zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1"
+# src/win.rs, Windows' stand-ins for nix: free space through sysinfo's disks; a file's volume, index and
+# links through winapi-util (GetFileInformationByHandle, as os.stat reads them there)
+sysinfo = { version = "0.40", default-features = false, features = ["disk"] }
+winapi-util = "0.1"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

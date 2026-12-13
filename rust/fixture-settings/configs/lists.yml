@@ -1,0 +1,8 @@
+extensions: "MP3, .Wav ,flac"
+outputs: json,dialog
+ignore: [ "*.tmp", "", 2019/** ]
+watch_skip: []
+repair_tools:
+  - {name: quark, step: restore, command: "python infer.py {in} {out}"}
+peer_remotes: "[{node: abc, remote: r1}]"
+graph_owner_names: Sam, Ali

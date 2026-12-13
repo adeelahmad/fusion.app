@@ -1,0 +1,96 @@
+[package]
+name = "fusion"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+publish = false
+description = "pytts in Rust: the front door owns the server, the Python original answers what is not ported yet"
+
+# The program is `fusion` (ADR-026); `make app` and `make install` keep a `pytts` link to it, and run
+# as `pytts` it reads as it always did
+[[bin]]
+name = "fusion"
+path = "src/main.rs"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-ask = { path = "../ask" }
+# Ask's tools for the MCP server (rust/app/src/mcp.rs): its trait, and the stop token its tools take
+async-trait = "0.1"
+tokio-util = "0.7"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+axum = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["stream"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+fusion-reads = { path = "../reads" }
+fusion-stores = { path = "../stores" }
+fusion-server = { path = "../server" }
+fusion-cli = { path = "../cli" }
+fusion-mcp = { path = "../mcp" }
+# the Telegram bot (rust/app/src/telegram.rs), and the computer's name it says it's on
+fusion-telegram = { path = "../telegram" }
+fusion-nodes = { path = "../nodes" }
+fusion-ml = { path = "../ml" }
+# the built-in picture captioner, BLIP on candle (ADR-070)
+fusion-candle = { path = "../candle-models" }
+# `fusion sources` opens the catalogue for the watched folders (ADR-060)
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+# Fusion's resources (ADR-025): the catalogue extension, the read model, the derived store, /api/resources
+fusion-resources = { path = "../resources" }
+# Fusion's flow engine (ADR-025, plan P4): the runner in this process, the built-in steps and flow, /api/flows
+fusion-flow = { path = "../flow" }
+# Fusion's memory limit (ADR-053): the budget the models, flows, VMs and plugins share
+fusion-memory = { path = "../memory" }
+# Fusion's plugins (plan P6, ADR-038): WebAssembly nodes run in the binary, outside programs once allowed
+fusion-plugins = { path = "../plugins" }
+fusion-steps = { path = "../steps" }
+# AI spend and budgets (ADR-065): the ledger every model call is written to
+fusion-spend = { path = "../spend" }
+fusion-images = { path = "../images" }
+# Fusion's datasets (plan P8, ADR-028): the fusion_datasets extension, /api/datasets and /api/ontology
+fusion-datasets = { path = "../datasets" }
+# Fusion's fine-tuning of the embedding model (ADR-034): the fusion_tune extension, the adapter in use, /api/tune
+fusion-tune = { path = "../tune" }
+# refining datasets (ADR-054): OpenRefine in a microVM, Python fixes, the data.openrefine and data.python nodes
+fusion-refine = { path = "../refine" }
+# the Sandboxes page and `fusion sandbox ls|…`: the microVMs and images, read and managed through the SDK
+microsandbox = { version = "0.8.4", optional = true, default-features = false, features = ["local", "net", "download-binaries"] }
+# email as a source (P14): watched IMAP accounts, the email nodes and flow, /api/mail
+fusion-mail = { path = "../mail" }
+# the mesh: a Nebula-compatible CA and devices (ADR-080)
+fusion-mesh = { path = "../mesh" }
+# documents (P13): PDF, Office, OpenDocument, EPUB, Markdown, HTML and text read in the binary; OCR of scanned pages;
+# splitting; searchable PDF/A (anytopdf-pdf); the doc.* nodes and the flows document and document-pdf
+fusion-documents = { path = "../documents" }
+# the built-in whisper.cpp and whisper_args split as transcription splits them, for the speech model's
+# measurements (ADR-038); Macs add Metal below
+fusion-pipeline = { path = "../pipeline" }
+shlex = "1.3"
+# the web app's files built in (compressed), for a binary that runs away from its checkout
+rust-embed = { version = "8.14", features = ["compression"] }
+form_urlencoded = "1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+
+[features]
+# The Python original behind the front door, for checking the port only (PYTTS_STANDALONE=0, the recording's
+# replay and its fixture dates): never in a release. Without it the binary runs no Python (unit SB).
+parity = []
+# the microVM (ADR-031) for the Ask chat's shell, exec.cli, the agent's shell, Label Studio and OpenRefine:
+# `make` turns it on for Apple silicon Macs; `fusion sandbox check` boots it once
+# whisper.cpp on NVIDIA GPUs (needs the CUDA toolkit's nvcc where it's built): a Linux GPU node is built
+# with it on the node itself (rust/nodes/src/crossbuild.rs)
+cuda = ["fusion-pipeline/cuda"]
+sandbox = ["fusion-ask/sandbox", "fusion-tune/sandbox", "fusion-refine/sandbox", "dep:microsandbox"]
+
+# whisper.cpp on the GPU on Macs (Metal), as the original's whisper-cli is built there (ADR-019)
+[target.'cfg(target_os = "macos")'.dependencies]
+fusion-pipeline = { path = "../pipeline", features = ["metal"] }
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", default-features = false, features = ["fs", "process", "signal"] }
+
+[workspace]

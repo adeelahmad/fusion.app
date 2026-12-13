@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stand-in C compiler for type-checking a Mac build on Linux: makes each output empty (nothing is linked).
+out=""; prev=""
+for a in "$@"; do
+  [ "$prev" = "-o" ] && out="$a"
+  case "$a" in -o?*) out="${a#-o}";; esac
+  prev="$a"
+done
+[ -n "$out" ] && : > "$out"
+exit 0

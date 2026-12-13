@@ -1,0 +1,92 @@
+{
+ "@context": "http://iiif.io/api/presentation/3/context.json",
+ "id": "http://127.0.0.1:[..]/api/collections/2/iiif",
+ "type": "Collection",
+ "label": {
+  "none": [
+   "لانچ کی تیاری"
+  ]
+ },
+ "metadata": [
+  {
+   "label": {
+    "en": [
+     "Recordings"
+    ]
+   },
+   "value": {
+    "none": [
+     "3"
+    ]
+   }
+  },
+  {
+   "label": {
+    "en": [
+     "Rules"
+    ]
+   },
+   "value": {
+    "none": [
+     "said contains party"
+    ]
+   }
+  },
+  {
+   "label": {
+    "en": [
+     "Updated"
+    ]
+   },
+   "value": {
+    "none": [
+     "[..]"
+    ]
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "http://127.0.0.1:[..]/api/files/1/iiif",
+   "type": "Manifest",
+   "label": {
+    "none": [
+     "2024-03-02 Launch planning"
+    ]
+   },
+   "navDate": "2024-03-02T19:30:00Z"
+  },
+  {
+   "id": "http://127.0.0.1:[..]/api/files/3/iiif",
+   "type": "Manifest",
+   "label": {
+    "none": [
+     "2024-05-20 Call from Lahore"
+    ]
+   },
+   "navDate": "2024-05-20T21:10:00Z"
+  },
+  {
+   "id": "http://127.0.0.1:[..]/api/files/4/iiif",
+   "type": "Manifest",
+   "label": {
+    "none": [
+     "2024-06-01 Launch planning 2"
+    ]
+   },
+   "navDate": "2024-06-01T20:00:00Z"
+  }
+ ],
+ "homepage": [
+  {
+   "id": "http://127.0.0.1:[..]/collections/2",
+   "type": "Text",
+   "label": {
+    "en": [
+     "Open in [..]"
+    ]
+   },
+   "format": "text/html"
+  }
+ ]
+}

@@ -1,0 +1,1 @@
+{"target": "m1", "scope": "recording", "subtype": "", "fields": [{"id": 1, "name": "place", "label": "Place", "type": "text", "options": {}, "help": "Where it was recorded", "collection_id": null, "collection": null, "value": "Lahore", "updated": [..], "inherited": false}]}

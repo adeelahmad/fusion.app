@@ -1,0 +1,14 @@
+[request]
+method = "POST"
+path = "/api/system/ui/stop"
+
+[request.headers]
+Authorization = "Bearer tok"
+X-Pytts = "1"
+
+[response]
+status = 400
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

@@ -1,0 +1,35 @@
+[package]
+name = "fusion-flow"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's flow engine (plan P3): typed ports, the flow format, validation, routing, memo keys, and the runner with its lanes and per-item state in flows.db"
+
+[lib]
+name = "fusion_flow"
+
+# No pytts-* or fusion-* crates: what the engine needs from the app (the catalogue, the resources, the
+# watcher, pause, events) is a trait here, and P4 plugs the app's pieces in (README.md)
+[dependencies]
+async-trait = "0.1"
+fastrand = "2"
+log = "0.4"
+# the catalogue's own rusqlite, bundled as in the app (ADR-015): one libsqlite3 in the program
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip as fusion-reads has it (the app unifies it in): a number read from a flow's params is the same f64
+# here as in the app, so its memo key is too
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "sync", "time"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

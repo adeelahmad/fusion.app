@@ -1,0 +1,17 @@
+[request]
+method = "POST"
+path = "/api/logout"
+body = "{}"
+
+[request.headers]
+Authorization = "Bearer tok"
+Content-Type = "application/json"
+X-Pytts = "1"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"
+set-cookie = 'pytts_token=""; expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/'

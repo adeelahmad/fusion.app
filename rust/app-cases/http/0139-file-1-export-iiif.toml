@@ -1,0 +1,14 @@
+[request]
+method = "GET"
+path = "/api/files/1/export?format=iiif"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 302
+optional_headers = []
+
+[response.headers]
+content-type = "text/plain; charset=utf-8"
+location = "/api/files/1/iiif?download=1"

@@ -1,0 +1,44 @@
+//! The default flow: `email`, for each new email (one a watched account fetched, one dropped in a watched folder, or
+//! one attached to another): its facts and attachments, its text for search by words and by meaning, and the people in it. Run by hand over
+//! older ones.
+
+use fusion_flow::Flow;
+use serde_json::{Value, json};
+
+/// Its id.
+pub const EMAIL: &str = "email";
+
+/// The flow's JSON.
+pub fn email_json() -> Value {
+    json!({
+        "format": 1,
+        "id": EMAIL,
+        "version": 2,
+        "title": "Email (watched accounts and .eml files)",
+        "enabled": true,
+        "triggers": ["resource.added", "manual"],
+        "takes": {"op": "kind", "any": ["email"]},
+        "nodes": [
+            {"id": "parse", "step": "email.parse", "title": "Read the email"},
+            {"id": "text", "step": "email.text", "title": "Email text"},
+            {"id": "people", "step": "email.people", "title": "People in the email"},
+            {"id": "meaning", "step": "text.embed", "title": "Index text by meaning"}
+        ],
+        "edges": [
+            {"from": "text.text", "to": "meaning.after"}
+        ],
+        "layout": {"nodes": {"parse": {"x": 0, "y": 0}, "text": {"x": 260, "y": 0}, "people": {"x": 520, "y": 0},
+                             "meaning": {"x": 520, "y": 140}}}
+    })
+}
+
+/// The flows this crate brings (the app puts them in beside the built-in ones).
+pub fn flows() -> Vec<Flow> {
+    match Flow::from_json(&email_json().to_string()) {
+        Ok(f) => vec![f],
+        Err(p) => {
+            fusion_reads::logs::warning(&format!("mail: the email flow doesn't read: {p:?}"));
+            Vec::new()
+        }
+    }
+}

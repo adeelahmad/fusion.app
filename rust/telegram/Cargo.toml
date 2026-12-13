@@ -1,0 +1,29 @@
+[package]
+name = "fusion-telegram"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "pytts's Telegram bot: alerts and failed-file warnings to the owner's chat, and questions to pytts from Telegram (the Bot API by long polling)"
+
+[dependencies]
+# the Bot API (HTTPS, the platform's certificates, as rust/ask reaches its providers) and the app's own API
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio-util = "0.7"
+getrandom = "0.3"
+# a recording's date in /search's answers, in this computer's time zone
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+# a stand-in Bot API and a stand-in for the app's API in the tests
+[dev-dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

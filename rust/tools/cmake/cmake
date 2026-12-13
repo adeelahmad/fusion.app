@@ -1,0 +1,77 @@
+#!/bin/sh
+# The cmake that Linux builds of Fusion use (.cargo/config.toml points the cmake crate here for the Linux
+# targets). whisper.cpp (whisper-rs-sys) and libsoxr (media-soxr-sys) build with CMake, and a broken system
+# cmake used to stop the whole build: a pip-installed /usr/local/bin/cmake whose Python module is gone fails
+# with "ModuleNotFoundError: No module named 'cmake'" while `command -v cmake` still finds it.
+#
+# 1. FUSION_CMAKE, if set, is used as it is.
+# 2. Otherwise the first cmake on PATH (or in the usual places) that answers `cmake --version` is used.
+# 3. Otherwise Kitware's official CMake 3.31.10 is downloaded once, checked against its pinned SHA-256, and
+#    kept in ~/.cache/fusion/ (XDG_CACHE_HOME if set); later builds reuse it.
+set -eu
+
+self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+
+if [ -n "${FUSION_CMAKE:-}" ]; then exec "$FUSION_CMAKE" "$@"; fi
+
+works() {
+  [ -x "$1" ] && [ "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")" != "$self" ] &&
+    "$1" --version >/dev/null 2>&1
+}
+
+# a plain CMAKE in the environment (which the cmake crate would have used) still counts, when it runs
+if [ -n "${CMAKE:-}" ] && works "$(command -v "$CMAKE" 2>/dev/null || echo "$CMAKE")"; then exec "$CMAKE" "$@"; fi
+
+old_ifs=$IFS
+IFS=:
+for d in $PATH /usr/bin /usr/local/bin /opt/homebrew/bin /snap/bin; do
+  [ -n "$d" ] || continue
+  if works "$d/cmake"; then IFS=$old_ifs; exec "$d/cmake" "$@"; fi
+done
+IFS=$old_ifs
+
+version=3.31.10
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64 | Linux-amd64)
+    arch=linux-x86_64 sum=3cb3dd247b6a1de2d0f4b20c6fd4326c9024e894cebc9dc8699758887e566ca7 ;;
+  Linux-aarch64 | Linux-arm64)
+    arch=linux-aarch64 sum=a343c6294f770742904e6a6792e0956b5ff8212abfb63cac99237de2e210fa0f ;;
+  *)
+    echo "fusion: no working cmake found, and there is no pinned CMake download for $(uname -s) $(uname -m)." >&2
+    echo "Install CMake 3.20 or newer (or set FUSION_CMAKE to one), then build again." >&2
+    exit 1 ;;
+esac
+
+name=cmake-$version-$arch
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/fusion
+bin=$cache/$name/bin/cmake
+if ! works "$bin"; then
+  echo "fusion: no working cmake found; downloading CMake $version from Kitware into $cache" >&2
+  mkdir -p "$cache"
+  part=$(mktemp "$cache/$name.XXXXXX")
+  trap 'rm -f "$part"' EXIT
+  url=https://github.com/Kitware/CMake/releases/download/v$version/$name.tar.gz
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 3 -o "$part" "$url"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -O "$part" "$url"
+  else
+    echo "fusion: no working cmake, and neither curl nor wget to download one. Install CMake 3.20 or newer." >&2
+    exit 1
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$part" | cut -d' ' -f1)
+  else got=$(shasum -a 256 "$part" | cut -d' ' -f1); fi
+  if [ "$got" != "$sum" ]; then
+    echo "fusion: the CMake download's checksum is wrong ($got, expected $sum); nothing was used." >&2
+    exit 1
+  fi
+  # several build scripts can get here at once: unpack aside, then move into place (the first one wins)
+  unpack=$(mktemp -d "$cache/.$name.XXXXXX")
+  trap 'rm -rf "$part" "$unpack"' EXIT
+  tar -xzf "$part" -C "$unpack"
+  works "$bin" || { rm -rf "${cache:?}/$name"; mv "$unpack/$name" "$cache/$name" 2>/dev/null || true; }
+  rm -rf "$part" "$unpack"
+  trap - EXIT
+  works "$bin" || { echo "fusion: the downloaded CMake at $bin doesn't run." >&2; exit 1; }
+fi
+exec "$bin" "$@"

@@ -1,0 +1,1 @@
+{"ffmpeg": {"path": "/usr/bin/ffmpeg", "how": "PATH", "missing": null, "setting": null}, "ffprobe": {"path": "/usr/bin/ffprobe", "missing": null}}

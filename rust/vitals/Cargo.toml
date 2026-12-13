@@ -1,0 +1,32 @@
+[package]
+name = "fusion-vitals"
+version = "0.1.0"
+edition = "2024"
+description = "pytts's system vitals while a batch runs (pytts/vitals.py): CPU, load, RAM, swap, disk, the process tree, GPU and thermals"
+license = "MIT"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+num-bigint = "0.4"
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Apple Silicon clocks, utilisation, power, temperatures and fans without sudo (IOReport + SMC), in place of actop
+macmon = { version = "0.12.2", default-features = false }
+# macOS's thermal pressure (NSProcessInfo.thermalState)
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo"] }
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# src/winproc.rs: watch.py's pause and resume of a run there (psutil's NtSuspendProcess / NtResumeProcess,
+# through ntapi as sysinfo has it) and its Ctrl-Break (GenerateConsoleCtrlEvent)
+ntapi = "0.4"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

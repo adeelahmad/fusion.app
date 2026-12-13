@@ -1,0 +1,109 @@
+//! The built-in document flows.
+//!
+//! - `document`: for each new document (a watched folder's, an email's attachment, an upload): its details, its
+//!   text, OCR of the pages that have none, its pieces, and its text kept for search by meaning (`text.embed`). Off for a source whose `flows` say `"document": false`;
+//!   only taken from folders whose `kinds` include `document` (ADR-060). Run by hand over older ones.
+//! - `document-pdf`: by hand: OCR of pages without text, then a searchable PDF/A of the document.
+//! - `dataset-pdf-qa` (ADR-090): by hand: each page drawn, then questions and answers about it from a vision model
+//!   (`data.image_qa`), split, reviewed, frozen and exported into the dataset `image-qa`.
+
+use fusion_flow::Flow;
+use serde_json::{Value, json};
+
+/// Their ids.
+pub const DOCUMENT: &str = "document";
+pub const DOCUMENT_PDF: &str = "document-pdf";
+pub const DATASET_PDF_QA: &str = "dataset-pdf-qa";
+
+pub fn document_json() -> Value {
+    json!({
+        "format": 1,
+        "id": DOCUMENT,
+        "version": 2,
+        "title": "Documents (PDF, Word, Excel, PowerPoint, EPUB, Markdown, text)",
+        "enabled": true,
+        "triggers": ["resource.added", "manual"],
+        "takes": {"op": "kind", "any": ["document"]},
+        "nodes": [
+            {"id": "meta", "step": "doc.meta", "title": "Document details"},
+            {"id": "text", "step": "doc.text", "title": "Document text"},
+            {"id": "ocr", "step": "doc.ocr", "title": "Read scanned pages (OCR)"},
+            {"id": "split", "step": "doc.split", "title": "Split into parts"},
+            {"id": "meaning", "step": "text.embed", "title": "Index text by meaning"}
+        ],
+        "edges": [
+            {"from": "text.pages", "to": "ocr.pages"},
+            {"from": "ocr.pages", "to": "split.ocr"},
+            {"from": "split.chunks", "to": "meaning.after"}
+        ],
+        "layout": {"nodes": {"meta": {"x": 0, "y": -140}, "text": {"x": 0, "y": 0}, "ocr": {"x": 260, "y": 0},
+                             "split": {"x": 520, "y": 0}, "meaning": {"x": 780, "y": 0}}}
+    })
+}
+
+pub fn document_pdf_json() -> Value {
+    json!({
+        "format": 1,
+        "id": DOCUMENT_PDF,
+        "version": 1,
+        "title": "Make a searchable PDF (PDF/A)",
+        "enabled": true,
+        "triggers": ["manual"],
+        "takes": {"op": "kind", "any": ["document", "webpage"]},
+        "nodes": [
+            {"id": "text", "step": "doc.text", "title": "Document text"},
+            {"id": "ocr", "step": "doc.ocr", "title": "Read scanned pages (OCR)"},
+            {"id": "pdf", "step": "doc.to_pdf", "title": "Make a PDF"}
+        ],
+        "edges": [
+            {"from": "text.pages", "to": "ocr.pages"},
+            {"from": "ocr.pages", "to": "pdf.ocr"}
+        ],
+        "layout": {"nodes": {"text": {"x": 0, "y": 0}, "ocr": {"x": 260, "y": 0}, "pdf": {"x": 520, "y": 0}}}
+    })
+}
+
+pub fn dataset_pdf_qa_json() -> Value {
+    json!({
+        "format": 1,
+        "id": DATASET_PDF_QA,
+        "version": 1,
+        "title": "Dataset: questions and answers about a PDF's pages",
+        "enabled": true,
+        "triggers": ["manual"],
+        "takes": {"op": "kind", "any": ["document"]},
+        "nodes": [
+            {"id": "pages", "step": "doc.render", "title": "Draw pages", "params": {"max_pages": 50}},
+            {"id": "qa", "step": "data.image_qa", "title": "Questions about each page", "params": {"dataset": "image-qa"}},
+            {"id": "split", "step": "data.split", "title": "Split by file"},
+            {"id": "review", "step": "data.review", "title": "Your review"},
+            {"id": "freeze", "step": "data.version", "title": "Freeze the version"},
+            {"id": "jsonl", "step": "data.export.jsonl", "title": "JSON Lines"}
+        ],
+        "edges": [
+            {"from": "pages.pages", "to": "qa.pages"},
+            {"from": "qa.examples", "to": "split.examples"},
+            {"from": "split.examples", "to": "review.examples"},
+            {"from": "review.examples", "to": "freeze.examples"},
+            {"from": "freeze.version", "to": "jsonl.version"}
+        ],
+        "layout": {"nodes": {"pages": {"x": 0, "y": 0}, "qa": {"x": 260, "y": 0}, "split": {"x": 520, "y": 0},
+                             "review": {"x": 0, "y": 160}, "freeze": {"x": 260, "y": 160}, "jsonl": {"x": 520, "y": 160}}}
+    })
+}
+
+/// The flows this crate brings (the app puts them in beside the built-in ones).
+pub fn flows() -> Vec<Flow> {
+    [document_json(), document_pdf_json(), dataset_pdf_qa_json()]
+        .into_iter()
+        .filter_map(|j| match Flow::from_json(&j.to_string()) {
+            Ok(f) => Some(f),
+            Err(p) => {
+                fusion_reads::logs::warning(&format!(
+                    "documents: a document flow doesn't read: {p:?}"
+                ));
+                None
+            }
+        })
+        .collect()
+}

@@ -1,0 +1,539 @@
+//! Fusion's flow engine in the API's process (plan P4; ADR-025): the runner started with the API when it runs alone and
+//! stopped with it, over the catalogue (fusion-resources' output store and resources, on a connection of their own)
+//! and the app's watcher. [`AppHost`] is what the engine asks of the app (the node pause, a transcription going, the
+//! worker limit, the event bus, the watcher's queue, triage's look at a file), and what the built-in steps reach
+//! through `Host::as_any` (a [`fusion_steps::App`]). The flows: the built-in `transcription` (today's pipeline, shown
+//! and run only when asked), then each `<home>/flows/<id>.json`. flows.json can turn the runner off.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use fusion_flow::{FileState, Host, Pause, Runner, RunnerConfig};
+use fusion_reads::api::Api;
+use fusion_resources::DerivedStore;
+use fusion_resources::engine::{self, CatalogueOutputs, CatalogueResources};
+use pycompat::Py;
+use serde_json::{Value, json};
+
+/// The app, for the engine.
+pub struct AppHost {
+    api: Arc<Api>,
+    app: fusion_steps::App,
+    /// The watched folders as last read (for their kinds and flows, ADR-060), and when.
+    folders: Mutex<Option<(Instant, Arc<Vec<pycompat::Dict>>)>>,
+}
+
+/// How long the watched folders' rules are kept before they're read again.
+const FOLDERS_FOR: Duration = Duration::from_secs(5);
+
+/// The watcher, when it runs: `$w` bound to it in `$then`.
+macro_rules! with_watcher {
+    (|$w:ident| $then:expr) => {{
+        let rt = fusion_server::runtime::get();
+        let found = rt
+            .as_ref()
+            .and_then(|rt| rt.watcher.lock().unwrap_or_else(|e| e.into_inner()).clone());
+        found.map(|$w| $then)
+    }};
+}
+
+/// The watcher's word on a recording now: queued, running, or None.
+fn progress_of(path: &str) -> Option<String> {
+    with_watcher!(|w| w
+        .in_progress()
+        .into_iter()
+        .find(|(p, _)| p == path)
+        .map(|(_, s)| s.to_string()))
+    .flatten()
+}
+
+/// The watcher's numbers the built-in flow shows (`GET /api/watch`'s, those the canvas needs).
+fn watching() -> Option<Value> {
+    let status = with_watcher!(|w| w.status())?;
+    let status = pycompat::to_json(&Py::Dict(status));
+    let pick = |k: &str| status.get(k).cloned().unwrap_or(Value::Null);
+    let recent: Vec<Value> = status
+        .get("recent")
+        .and_then(Value::as_array)
+        .map(|r| r.iter().take(10).cloned().collect())
+        .unwrap_or_default();
+    Some(json!({
+        "paused": pick("paused"), "queued": pick("queued"), "running": pick("running"), "runs": pick("runs"),
+        "settling": pick("settling"), "waiting": pick("waiting"), "folders": pick("folders"),
+        "last_scan": pick("last_scan"), "recent": recent,
+    }))
+}
+
+/// triage's look at a file, as its reasons go (`inspect::classify` for a file here).
+pub fn file_state(path: &Path) -> FileState {
+    let found = fusion_server::triage::inspect::look(path);
+    let cant = if found.denied {
+        FileState::Permission
+    } else {
+        FileState::Unreadable
+    };
+    match found.exists {
+        Some(false) if found.placeholder.is_some() => FileState::ICloud,
+        Some(false) => FileState::Gone,
+        None => cant,
+        Some(true) if found.dataless => FileState::ICloud,
+        Some(true) if found.readable == Some(false) => cant,
+        Some(true) if found.size == Some(0) => FileState::Empty,
+        Some(true) => FileState::Ok,
+    }
+}
+
+impl AppHost {
+    pub fn new(api: Arc<Api>) -> AppHost {
+        let app = fusion_steps::App {
+            api: api.clone(),
+            progress: Arc::new(progress_of),
+            watching: Arc::new(watching),
+            poke: Arc::new(|name: &str| match name {
+                "copier" => {
+                    if let Some(rt) = fusion_server::runtime::get() {
+                        rt.poke_copier();
+                    }
+                }
+                "graph" => fusion_server::runtime::poke_graph(),
+                _ => {}
+            }),
+        };
+        AppHost {
+            api,
+            app,
+            folders: Mutex::new(None),
+        }
+    }
+
+    /// The watched folders (read again every few seconds).
+    fn folders(&self) -> Arc<Vec<pycompat::Dict>> {
+        let mut slot = self.folders.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, f)) = slot.as_ref()
+            && at.elapsed() < FOLDERS_FOR
+        {
+            return f.clone();
+        }
+        let f = Arc::new(
+            self.api
+                .store()
+                .and_then(|st| fusion_reads::catalog::watches(&st))
+                .unwrap_or_default(),
+        );
+        *slot = Some((Instant::now(), f.clone()));
+        f
+    }
+
+    /// The rules of the source a resource came from (ADR-060): the watched folder its file is in (by its path, or a
+    /// recording's place on a remote). None: no source with rules (everything runs as before). A new kind of source
+    /// (a watched mailbox) adds its own lookup here.
+    pub fn source_rules(
+        &self,
+        r: &fusion_flow::ResourceView,
+    ) -> Option<fusion_reads::sources::SourceRules> {
+        if let Some(found) = self.mail_rules(r) {
+            return Some(found);
+        }
+        let folders = self.folders();
+        if folders.is_empty() {
+            return None;
+        }
+        let rules = |path: &str| {
+            fusion_reads::sources::folder_of(&folders, path)
+                .map(fusion_reads::sources::rules_of)
+                .filter(|r| !r.is_default())
+        };
+        if let Some(found) = r.path.as_deref().and_then(rules) {
+            return Some(found);
+        }
+        let media = r.media_id?;
+        let remote = self.api.store().ok().and_then(|st| {
+            fusion_reads::db::one(
+                &st,
+                "SELECT remote FROM media WHERE id = ?",
+                &[Py::Int(media.into())],
+            )
+            .ok()
+            .flatten()
+            .map(|row| fusion_reads::db::at(&row, "remote").to_str())
+        })?;
+        rules(&remote)
+    }
+
+    /// An email from a watched email account, or a file attached to one: that account's flows (its kinds are
+    /// applied by `email.parse`, which leaves out the attachments it doesn't take).
+    fn mail_rules(
+        &self,
+        r: &fusion_flow::ResourceView,
+    ) -> Option<fusion_reads::sources::SourceRules> {
+        if r.kind != "email" && r.parent_id.is_none() {
+            return None;
+        }
+        let st = self.api.store().ok()?;
+        let row = fusion_reads::db::one(
+            &st,
+            "SELECT r.watch_path AS own, p.watch_path AS parent FROM resources r \
+             LEFT JOIN resources p ON p.id = r.parent_id WHERE r.id = ?",
+            &[Py::Int(r.id.into())],
+        )
+        .ok()
+        .flatten()?;
+        let wp = ["own", "parent"]
+            .into_iter()
+            .map(|k| fusion_reads::db::at(&row, k).to_str())
+            .find(|w| w.starts_with("imap:"))?;
+        let home = fusion_reads::api::home(&self.api);
+        let account = fusion_mail::settings::account_of(&home, &wp)?;
+        Some(fusion_reads::sources::SourceRules::from_json(
+            &serde_json::json!({ "flows": account.flows }),
+        ))
+        .filter(|r| !r.is_default())
+    }
+}
+
+impl Host for AppHost {
+    fn paused(&self) -> Pause {
+        match fusion_server::runtime::pause_state(&self.api)
+            .and_then(|d| d.get_str("mode").map(Py::to_str))
+            .as_deref()
+        {
+            Some("now") => Pause::Now,
+            Some("finish") => Pause::Finish,
+            _ => Pause::None,
+        }
+    }
+
+    fn transcribing(&self) -> bool {
+        with_watcher!(|w| w.run_going()).unwrap_or(false)
+    }
+
+    /// The node's processing lanes now (the settings, the schedule, the app's limit; at most the CPU count).
+    fn cpu_limit(&self) -> Option<usize> {
+        let cfg = self.api.cfg().ok()?;
+        let now = fusion_reads::limit::effective(&cfg, &self.api.env, None, None).ok()?;
+        fusion_reads::db::i(fusion_reads::db::at(&now, "lanes"))
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|n| *n > 0)
+    }
+
+    fn publish(&self, event: &Value) {
+        self.api
+            .publish(&fusion_resources::model::py_of_json(event));
+    }
+
+    /// A watched folder's `flows: {"<id>": false}` keeps that flow off its files (ADR-060); the face flows run by
+    /// themselves only while face recognition is on (the Faces page's switch).
+    fn admits(&self, flow: &str, resource: &fusion_flow::ResourceView) -> bool {
+        if !fusion_steps::builtin::runs_by_itself(&fusion_reads::api::home(&self.api), flow) {
+            return false;
+        }
+        self.source_rules(resource)
+            .and_then(|r| r.runs(flow))
+            .unwrap_or(true)
+    }
+
+    /// As `POST /api/watch/add` with this one file: the watcher started when it isn't, the file first in its queue.
+    fn transcribe(&self, path: &str) -> Result<(), String> {
+        let rt = fusion_server::runtime::get().ok_or("the API's services aren't running")?;
+        rt.start_watch()
+            .map_err(|e| format!("{}: {}", e.kind, e.message))?;
+        let n = with_watcher!(|w| w.retry(&[path.to_string()])).ok_or("not watching")?;
+        fusion_reads::logs::info(&format!(
+            "added {n} recording(s) to the queue (from a flow)"
+        ));
+        self.api.publish(&fusion_reads::py::dict([
+            ("type", Py::Str("watch.queue".into())),
+            ("added", Py::Int(n.into())),
+        ]));
+        Ok(())
+    }
+
+    fn unqueue(&self, path: &str) -> bool {
+        with_watcher!(|w| w.skip(&[path.to_string()]) > 0).unwrap_or(false)
+    }
+
+    fn file_state(&self, path: &Path) -> FileState {
+        file_state(path)
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        &self.app
+    }
+}
+
+/// Whether an event published on the bus is one the runner looks at (the watcher's, a node sending recordings,
+/// resources catalogued, a tag added): the rest (its own `flow.*` among them) aren't handed over.
+fn wakes(ev: &Py) -> bool {
+    let Py::Dict(d) = ev else { return false };
+    matches!(d.get_str("type"), Some(Py::Str(t))
+        if t.starts_with("watch.") || t.starts_with("media.") || t == "resource.added" || t == "node.received"
+            || t == "tag.added")
+}
+
+/// The runner started for this API (alone: the watcher and the catalogue are this process's), its flows taken; a
+/// reason in the log when it can't start, and the API goes on without it.
+pub fn start(api: &Arc<Api>) {
+    let home = fusion_reads::api::home(api);
+    let settings = fusion_steps::settings::load(&home);
+    if !settings.enabled {
+        eprintln!("fusion: the flow runner is off (flows.json \"enabled\": false)");
+        return;
+    }
+    match runner(api, &home, &settings) {
+        Ok(r) => {
+            fusion_flow::set_runner(Some(r.clone()));
+            let mut flows = match fusion_steps::builtin::flows() {
+                Ok(f) => f,
+                Err(p) => {
+                    eprintln!("fusion: the built-in flow doesn't read: {p:?}");
+                    Vec::new()
+                }
+            };
+            // refining datasets (ADR-056): its default flow, beside the built-in ones
+            flows.extend(fusion_refine::flows::flows());
+            // email (P14): each new email read, its attachments on to their flows
+            flows.extend(fusion_mail::flows::flows());
+            // documents (P13): each new document read (details, text, OCR of scanned pages, parts); a PDF by hand
+            flows.extend(fusion_documents::flows::flows());
+            for listed in fusion_steps::files::FlowFiles::for_home(&home).list() {
+                match listed.flow {
+                    Ok(f) => flows.push(f),
+                    Err(p) => fusion_reads::logs::warning(&format!(
+                        "flows: {} doesn't read: {}",
+                        listed.path.display(),
+                        p.iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                            .join("; ")
+                    )),
+                }
+            }
+            // the plugins' hooks, as flows (off until their plugin's hooks are turned on)
+            if let Some(ps) = crate::plugin::loaded() {
+                flows.extend(ps.flows());
+            }
+            for f in flows {
+                let id = f.id.clone();
+                if let Err(p) = r.put_flow(f) {
+                    fusion_reads::logs::warning(&format!(
+                        "flows: '{id}' isn't taken: {}",
+                        p.iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                            .join("; ")
+                    ));
+                }
+            }
+            // the bus's events wake the live feeds sooner (they're lossy: the cursors are the truth)
+            fusion_reads::api::add_observer(Box::new(|ev: &Py| {
+                if wakes(ev)
+                    && let Some(r) = fusion_flow::runner()
+                {
+                    r.observe(&pycompat::to_json(ev));
+                }
+            }));
+        }
+        Err(e) => eprintln!("fusion: the flow runner isn't running: {e}"),
+    }
+    backfill_meaning(api.clone());
+}
+
+/// Search by meaning over files' text (ADR-075), caught up in the background a minute after the app starts: the
+/// files with text (documents, emails, OCR) that have no passages for the model Settings › Ask chooses, or whose text
+/// changed since, one at a time. Only when that model costs nothing (the built-in local model, Ollama, LM Studio):
+/// an AI provider's embeddings are made when the owner builds the index in Settings › Ask. New files are kept up by
+/// the `text.embed` node in their flows; this covers the files taken in before it, and a change of model.
+fn backfill_meaning(api: Arc<Api>) {
+    let spawned = std::thread::Builder::new()
+        .name("meaning-backfill".into())
+        .spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(60));
+            let run = || -> Result<(usize, usize), String> {
+                let cfg = api.cfg().map_err(|e| e.message)?;
+                let home = fusion_reads::api::home(&api);
+                let emb = fusion_reads::rag::Embedder::new(&cfg, &home).map_err(|e| e.message)?;
+                if !fusion_reads::rag_texts::free(&emb.id) {
+                    return Ok((0, 0));
+                }
+                let st = api.store().map_err(|e| e.to_string())?;
+                let stale = fusion_reads::rag_texts::stale(&st, &emb).map_err(|e| e.message)?;
+                let (mut files, mut passages) = (0, 0);
+                for id in stale {
+                    match fusion_reads::rag_texts::build_one(&st, &emb, id, false) {
+                        Ok(o) => {
+                            files += usize::from(o.made);
+                            passages += o.passages;
+                        }
+                        // one file's failure (a model that won't load stops them all)
+                        Err(e) if files == 0 && passages == 0 => return Err(format!("x{id}: {}", e.message)),
+                        Err(e) => fusion_reads::logs::warning(&format!("search by meaning: x{id}: {}", e.message)),
+                    }
+                }
+                Ok((files, passages))
+            };
+            match run() {
+                Ok((0, _)) => {}
+                Ok((files, passages)) => fusion_reads::logs::info(&format!(
+                    "search by meaning: {files} file(s) with text indexed ({passages} passages)"
+                )),
+                Err(e) => fusion_reads::logs::warning(&format!(
+                    "search by meaning: files' text isn't indexed yet: {e}. Build it in Settings › Ask."
+                )),
+            }
+        });
+    if let Err(e) = spawned {
+        fusion_reads::logs::warning(&format!(
+            "search by meaning: the backfill didn't start: {e}"
+        ));
+    }
+}
+
+fn runner(
+    api: &Arc<Api>,
+    home: &Path,
+    settings: &fusion_steps::settings::FlowSettings,
+) -> Result<Arc<Runner>, String> {
+    let st = engine::open(&api.db_path())
+        .map_err(|e| format!("the catalogue: {}: {}", e.kind, e.message))?;
+    let (room_api, room_home) = (api.clone(), home.to_path_buf());
+    let room: fusion_resources::engine::RoomFn = Arc::new(move |need: u64| {
+        let cfg = room_api.cfg()?;
+        fusion_reads::budget::check(
+            &fusion_reads::storage::Ctx {
+                cfg: &cfg,
+                env: &room_api.env,
+                home: &room_home,
+            },
+            need,
+        )
+    });
+    let store = Arc::new(
+        CatalogueOutputs::new(
+            st.clone(),
+            DerivedStore::for_home(home, &api.env),
+            fusion_steps::settings::made_store(home, &api.env),
+        )
+        .with_room(room)
+        .with_events({
+            // tags a node or a plugin added: `tag.added` on the bus (ADR-066)
+            let bus = api.clone();
+            Arc::new(move |ev: &serde_json::Value| {
+                bus.publish(&fusion_resources::model::py_of_json(ev))
+            })
+        }),
+    );
+    let resources = Arc::new(CatalogueResources::new(st));
+    let mut cfg = RunnerConfig::new(
+        home.join("flows.db"),
+        api.cache_dir().join("flows"),
+        store,
+        resources,
+    );
+    cfg.lanes = settings.classes.clone();
+    cfg.gpu_with_whisper = settings.gpu_with_whisper;
+    cfg.keep_done_days = settings.keep_done_days;
+    // the engine's limits (runs at once, tries again, steps a file): `PUT /api/flows/settings` changes them live
+    cfg.limits = settings.limits();
+    // the memory limit (ADR-053): an item whose step says what it needs waits for room
+    cfg.memory = Some(Arc::new(crate::memory::Gate));
+    let mut catalog = fusion_steps::catalog().map_err(|p| format!("the built-in steps: {p:?}"))?;
+    // the Python node (P6b): `code.python`, run in the binary's WebAssembly sandbox once its code is approved
+    if let Err(p) = catalog.register(Arc::new(fusion_plugins::python::PythonStep::new(home))) {
+        fusion_reads::logs::warning(&format!(
+            "python: the Python node isn't taken: {}",
+            fusion_plugins::home::problems_text(&p)
+        ));
+    }
+    // refining datasets (ADR-056): `data.python` (the Python node's sandbox) and `data.openrefine`
+    for step in fusion_refine::steps::steps(home) {
+        let kind = step.spec().kind.clone();
+        if let Err(p) = catalog.register(step) {
+            fusion_reads::logs::warning(&format!(
+                "refine: {kind} isn't taken: {}",
+                fusion_plugins::home::problems_text(&p)
+            ));
+        }
+    }
+    // email (P14): `email.parse`, `email.text`, `email.people`
+    for step in fusion_mail::steps::steps() {
+        let kind = step.spec().kind.clone();
+        if let Err(p) = catalog.register(step) {
+            fusion_reads::logs::warning(&format!(
+                "mail: {kind} isn't taken: {}",
+                fusion_plugins::home::problems_text(&p)
+            ));
+        }
+    }
+    // documents (P13): `doc.meta`, `doc.text`, `doc.render`, `doc.ocr`, `doc.split`, `doc.to_pdf`
+    for step in fusion_documents::steps::steps() {
+        let kind = step.spec().kind.clone();
+        if let Err(p) = catalog.register(step) {
+            fusion_reads::logs::warning(&format!(
+                "documents: {kind} isn't taken: {}",
+                fusion_plugins::home::problems_text(&p)
+            ));
+        }
+    }
+    // the plugins' nodes (P6): `plugin.<id>.<node>`, beside the built-in steps
+    for step in crate::plugin::load(home).steps() {
+        let kind = step.spec().kind.clone();
+        if let Err(p) = catalog.register(step) {
+            fusion_reads::logs::warning(&format!(
+                "plugins: {kind} isn't taken: {}",
+                fusion_plugins::home::problems_text(&p)
+            ));
+        }
+    }
+    Runner::start(cfg, catalog, Arc::new(AppHost::new(api.clone())))
+}
+
+/// The runner stopped (running items get a while to finish, then go back to ready for the next start).
+pub async fn stop() {
+    if let Some(r) = fusion_flow::runner() {
+        fusion_flow::set_runner(None);
+        r.stop(Duration::from_secs(10)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// triage's look as the engine's file states: a file, an empty one, one that's gone, a folder, an iCloud
+    /// placeholder beside a missing file.
+    #[test]
+    fn files_as_triage_finds_them() -> Result<(), String> {
+        let d = std::env::temp_dir().join(format!("fusion-app-flows-{}", std::process::id()));
+        std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+        std::fs::write(d.join("a.wav"), b"RIFF").map_err(|e| e.to_string())?;
+        std::fs::write(d.join("empty.wav"), b"").map_err(|e| e.to_string())?;
+        std::fs::write(d.join(".far.m4a.icloud"), b"plist").map_err(|e| e.to_string())?;
+        assert_eq!(file_state(&d.join("a.wav")), FileState::Ok);
+        assert_eq!(file_state(&d.join("empty.wav")), FileState::Empty);
+        assert_eq!(file_state(&d.join("gone.wav")), FileState::Gone);
+        assert_eq!(file_state(&d), FileState::Unreadable);
+        assert_eq!(file_state(&d.join("far.m4a")), FileState::ICloud);
+        let _ = std::fs::remove_dir_all(&d);
+        Ok(())
+    }
+
+    #[test]
+    fn what_wakes_the_runner() {
+        let ev = |t: &str| fusion_reads::py::dict([("type", Py::Str(t.into()))]);
+        for t in [
+            "watch.file",
+            "watch.done",
+            "media.added",
+            "resource.added",
+            "node.received",
+            "tag.added",
+        ] {
+            assert!(wakes(&ev(t)), "{t}");
+        }
+        for t in ["flow.progress", "flow.run", "log", "graph"] {
+            assert!(!wakes(&ev(t)), "{t}");
+        }
+        assert!(!wakes(&Py::None));
+    }
+}

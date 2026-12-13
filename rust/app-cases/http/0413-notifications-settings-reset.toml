@@ -1,0 +1,16 @@
+[request]
+method = "PUT"
+path = "/api/notifications/settings"
+body = '{"kinds": {"failed": "both"}, "collections": {"3": null}, "folders": {"/rec": "default"}, "quiet": {"on": false, "from": "22:00", "to": "07:00"}, "group_minutes": 10, "voices": [], "low_disk_gb": 0}'
+
+[request.headers]
+Authorization = "Bearer tok"
+Content-Type = "application/json"
+X-Pytts = "1"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

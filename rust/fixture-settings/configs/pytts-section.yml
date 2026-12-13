@@ -1,0 +1,4 @@
+pytts:
+  api_port: 9999
+  db: off
+  report: ~/runs.jsonl

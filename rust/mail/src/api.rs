@@ -1,0 +1,285 @@
+//! `/api/mail…`, behind the API's guard as every route is: listed in rust/app's rust-anything.json and answered by
+//! [`route`], which the app adds with `fusion_reads::api::add_handler`.
+//!
+//! - `GET /api/mail`: the accounts (never their passwords: `has_secret` says whether one is kept), what each is doing,
+//!   and the kinds an account can take.
+//! - `POST /api/mail/accounts`: a new account (`{host, user, secret, ...}`, the rest defaulted); it's tried at once
+//!   (`test` in the answer) and watched as soon as it's saved with its password.
+//! - `PUT /api/mail/accounts/{id}`: changes (`secret` keeps a new password; `null` forgets it).
+//! - `DELETE /api/mail/accounts/{id}`: no longer watched; its password forgotten; the mail taken stays.
+//! - `POST /api/mail/accounts/{id}/test`: log in and open the folder (with the body's changes, unsaved), take nothing.
+//! - `POST /api/mail/accounts/{id}/look`: look for new mail now.
+//! - `GET /api/mail/people?q=&person=&limit=`: the addresses seen and who they are.
+//! - `PUT /api/mail/people`: `{address, person}` links an address to a person by name (made when new); `person: null`
+//!   says it isn't who it was linked to.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use fusion_config::Result;
+use fusion_reads::api::{Api, Reply, Request};
+use serde_json::{Map, Value, json};
+
+use crate::settings::{self, Account, MailSettings};
+use crate::{people, watch};
+
+pub const ROUTES: [&str; 8] = [
+    "GET /api/mail",
+    "POST /api/mail/accounts",
+    "PUT /api/mail/accounts/{id}",
+    "DELETE /api/mail/accounts/{id}",
+    "POST /api/mail/accounts/{id}/test",
+    "POST /api/mail/accounts/{id}/look",
+    "GET /api/mail/people",
+    "PUT /api/mail/people",
+];
+
+/// A failure, with its HTTP status.
+pub struct Failure {
+    pub status: u16,
+    pub message: String,
+}
+
+impl Failure {
+    fn bad(m: impl Into<String>) -> Failure {
+        Failure {
+            status: 400,
+            message: m.into(),
+        }
+    }
+
+    fn missing(m: impl Into<String>) -> Failure {
+        Failure {
+            status: 404,
+            message: m.into(),
+        }
+    }
+
+    fn server(m: impl Into<String>) -> Failure {
+        Failure {
+            status: 500,
+            message: m.into(),
+        }
+    }
+}
+
+type Done<T> = std::result::Result<T, Failure>;
+
+/// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
+pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>> {
+    if !ROUTES.contains(&route) {
+        return None;
+    }
+    Some(Ok(match answer(api, route, req) {
+        Ok(v) => Reply::ok(fusion_resources::model::py_of_json(&v)),
+        Err(f) => fusion_reads::api::fail(&f.message, f.status),
+    }))
+}
+
+fn body(req: &Request) -> Done<Map<String, Value>> {
+    if req.body.iter().all(u8::is_ascii_whitespace) {
+        return Ok(Map::new());
+    }
+    match serde_json::from_slice(&req.body) {
+        Ok(Value::Object(m)) => Ok(m),
+        Ok(_) => Err(Failure::bad("the body is a JSON object")),
+        Err(e) => Err(Failure::bad(format!("the body isn't JSON: {e}"))),
+    }
+}
+
+/// An account as the app shows it: its settings, whether a password is kept, and what it's doing.
+fn shown(home: &Path, a: &Account, statuses: &std::collections::HashMap<String, Value>) -> Value {
+    let mut v = serde_json::to_value(a).unwrap_or(Value::Null);
+    if let Some(o) = v.as_object_mut() {
+        o.insert("label".into(), json!(a.label()));
+        o.insert("port".into(), json!(a.port()));
+        o.insert("watch_path".into(), json!(a.watch_path()));
+        o.insert(
+            "has_secret".into(),
+            json!(settings::has_secret(home, &a.id)),
+        );
+        o.insert("problems".into(), json!(a.problems()));
+        o.insert(
+            "status".into(),
+            statuses
+                .get(&a.id)
+                .cloned()
+                .unwrap_or_else(|| json!({"state": "starting"})),
+        );
+    }
+    v
+}
+
+/// `changes` over the account (the id stays); what's wrong with them.
+fn apply(a: &Account, changes: &Map<String, Value>) -> Done<Account> {
+    let mut v = serde_json::to_value(a).map_err(|e| Failure::server(e.to_string()))?;
+    if let Some(o) = v.as_object_mut() {
+        for (k, x) in changes {
+            if k == "secret" || k == "id" {
+                continue;
+            }
+            if !o.contains_key(k) {
+                return Err(Failure::bad(format!("an account has no setting {k:?}")));
+            }
+            o.insert(k.clone(), x.clone());
+        }
+    }
+    serde_json::from_value(v).map_err(|e| Failure::bad(format!("the account's settings: {e}")))
+}
+
+fn secret_in(b: &Map<String, Value>) -> Done<Option<Option<String>>> {
+    match b.get("secret") {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(Value::String(s)) if s.is_empty() => Ok(None),
+        Some(Value::String(s)) => Ok(Some(Some(s.clone()))),
+        Some(_) => Err(Failure::bad("secret: the password or token, as text")),
+    }
+}
+
+fn save(home: &Path, s: &MailSettings) -> Done<()> {
+    settings::save(home, s)
+        .map_err(|e| Failure::server(format!("can't save {}: {e}", settings::FILE)))?;
+    watch::poke();
+    Ok(())
+}
+
+fn keep_secret(home: &Path, id: &str, secret: Option<&str>) -> Done<()> {
+    settings::set_secret(home, id, secret)
+        .map_err(|e| Failure::server(format!("can't keep the password: {e}")))
+}
+
+fn the_account(s: &MailSettings, id: &str) -> Done<Account> {
+    settings::find(s, id)
+        .cloned()
+        .ok_or_else(|| Failure::missing(format!("no email account {id:?}")))
+}
+
+fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
+    let home = fusion_reads::api::home(api);
+    let id = req.param("id").to_string();
+    match route {
+        "GET /api/mail" => {
+            let s = settings::load(&home);
+            let statuses = watch::statuses();
+            Ok(json!({
+                "accounts": s.accounts.iter().map(|a| shown(&home, a, &statuses)).collect::<Vec<_>>(),
+                "kinds": settings::KINDS,
+                "secret_store": fusion_config::vault::active(&home),
+            }))
+        }
+        "POST /api/mail/accounts" => {
+            let b = body(req)?;
+            let mut s = settings::load(&home);
+            let taken: Vec<String> = s.accounts.iter().map(|a| a.id.clone()).collect();
+            let mut a = apply(&Account::default(), &b)?;
+            a.id = match b.get("id").and_then(Value::as_str).map(str::trim) {
+                Some(i) if !i.is_empty() => {
+                    if taken.iter().any(|t| t == i) {
+                        return Err(Failure::bad(format!("there's an account {i:?} already")));
+                    }
+                    i.to_string()
+                }
+                _ => settings::new_id(&a.user, &a.host, &taken),
+            };
+            if a.user.trim().is_empty() && !a.host.trim().is_empty() {
+                return Err(Failure::bad(
+                    "give the account's user name (usually the email address)",
+                ));
+            }
+            let problems = a.problems();
+            if !problems.is_empty() {
+                return Err(Failure::bad(problems.join("; ")));
+            }
+            let secret = secret_in(&b)?.flatten();
+            let test = secret.as_deref().map(|p| match watch::test(&a, p) {
+                Ok(v) => v,
+                Err(e) => json!({"ok": false, "error": e}),
+            });
+            if let Some(p) = &secret {
+                keep_secret(&home, &a.id, Some(p))?;
+            }
+            s.accounts.push(a.clone());
+            save(&home, &s)?;
+            Ok(json!({"account": shown(&home, &a, &watch::statuses()), "test": test}))
+        }
+        "PUT /api/mail/accounts/{id}" => {
+            let b = body(req)?;
+            let mut s = settings::load(&home);
+            let a = apply(&the_account(&s, &id)?, &b)?;
+            let problems = a.problems();
+            if !problems.is_empty() {
+                return Err(Failure::bad(problems.join("; ")));
+            }
+            if let Some(secret) = secret_in(&b)? {
+                keep_secret(&home, &id, secret.as_deref())?;
+            }
+            for x in s.accounts.iter_mut().filter(|x| x.id == id) {
+                *x = a.clone();
+            }
+            save(&home, &s)?;
+            Ok(json!({"account": shown(&home, &a, &watch::statuses())}))
+        }
+        "DELETE /api/mail/accounts/{id}" => {
+            let mut s = settings::load(&home);
+            the_account(&s, &id)?;
+            s.accounts.retain(|a| a.id != id);
+            keep_secret(&home, &id, None)?;
+            save(&home, &s)?;
+            Ok(json!({"removed": id}))
+        }
+        "POST /api/mail/accounts/{id}/test" => {
+            let b = body(req)?;
+            let s = settings::load(&home);
+            let a = apply(&the_account(&s, &id)?, &b)?;
+            let secret = match secret_in(&b)? {
+                Some(Some(p)) => p,
+                _ => settings::secret(&home, &id)
+                    .ok_or_else(|| Failure::bad("give the account's password (or token) first"))?,
+            };
+            Ok(watch::test(&a, &secret).unwrap_or_else(|e| json!({"ok": false, "error": e})))
+        }
+        "POST /api/mail/accounts/{id}/look" => {
+            let s = settings::load(&home);
+            let a = the_account(&s, &id)?;
+            let secret = settings::secret(&home, &id)
+                .ok_or_else(|| Failure::bad("give the account's password (or token) first"))?;
+            watch::look_now(api, &a, &secret).map_err(|e| Failure {
+                status: 502,
+                message: e,
+            })
+        }
+        "GET /api/mail/people" => {
+            let st = api.store().map_err(|e| Failure::server(e.message))?;
+            let person = req.q("person").and_then(|p| p.parse::<i64>().ok());
+            let limit = req
+                .q("limit")
+                .and_then(|l| l.parse::<i64>().ok())
+                .unwrap_or(200);
+            let rows = people::list(&st, req.q("q"), person, limit)
+                .map_err(|e| Failure::server(e.message))?;
+            Ok(json!({"addresses": rows}))
+        }
+        "PUT /api/mail/people" => {
+            let b = body(req)?;
+            let address = b
+                .get("address")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| s.contains('@'))
+                .ok_or_else(|| Failure::bad("address: the email address"))?;
+            let person = match b.get("person") {
+                Some(Value::String(n)) => Some(n.as_str()),
+                Some(Value::Null) | None => None,
+                Some(_) => return Err(Failure::bad("person: the person's name, or null")),
+            };
+            let st = api.store().map_err(|e| Failure::server(e.message))?;
+            people::link(&st, address, person).map_err(|e| match e.kind {
+                "KeyError" => Failure::missing(e.message),
+                "ValueError" => Failure::bad(e.message),
+                _ => Failure::server(e.message),
+            })
+        }
+        _ => Err(Failure::missing(format!("no route {route}"))),
+    }
+}

@@ -1,0 +1,1 @@
+{"db": "[..]/rust/fixture/home/[..], "place": null, "file": "ok", "indexes": {"segments_fts": "ok", "extra_fts": "ok"}, "checked": [..], "ok": true, "only_indexes": false, "side": [{"what": "The DBpedia cache", "path": "[..]/rust/fixture/home/[..].dbpedia.db", "ok": true, "problem": null}], "last_heal": null}

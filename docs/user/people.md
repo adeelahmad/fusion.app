@@ -1,0 +1,73 @@
+# A person's voices and faces
+
+Open someone from **People**. Their page is laid out like a topic's ([Topic and person pages](topic-and-person-pages.md)):
+what's said about them, their connections, where they come up and their quotes on the left, a reader on the right,
+their page of notes in the middle, and under it a tab for each side of them. Two of those tabs help you find more of
+them: **Voices** and **Faces**. People are the hub: a voice or face you confirm here joins the same person record
+as their name in the graph, their other voices and their tagged pictures.
+
+## Voices
+
+- **Sounds like them**: speakers in other recordings whose voices are close to this person's, most alike first
+  (at least 45% alike). Each shows the recording, who it is now (nobody yet, an unnamed voice, or someone else), and
+  how alike it is.
+  - **Play** plays a short clip: the start of that speaker's longest turn.
+  - **It's them** adds that speaker to this person.
+  - **Not them** is remembered: that speaker is never suggested for this person again.
+  - Both can be taken back with **Undo** on the message that appears.
+- **People merged into them**: each person merged into this one; **Take out** makes it its own person again, with
+  the recordings, faces, tagged pictures, email addresses, names and mentions it brought.
+- **Recordings with their voice**: every recording they speak in, each with a **Play** button for a clip of them.
+  Pick the ones that aren't them, then **Move to someone else** or **Not them** (also remembered, so they aren't
+  suggested back).
+
+## Merge people
+
+The same person can end up as two: you named a voice "Sam" in one recording and "Sameen" in another, or a face and
+a voice got different names. On **People**, tick them, choose **Merge** and pick the name to keep. The others become
+part of that person, with everything that was theirs:
+
+- their recordings (the speakers named as them);
+- their faces, in pictures and videos, and the pictures they were tagged in;
+- their email addresses;
+- their name and mentions in the graph (the name is kept as another name for them);
+- the "not them" answers you gave.
+
+Choose **Undo** on the message, or **Take out** under *People merged into them* on the person's page, to make each
+their own person again, with all of it. Renaming someone to a name another person has also merges them, the same
+way.
+
+In a recording, two speakers named as the same person (the transcriber sometimes splits one voice in two) share one
+row and one colour under the player. The Speakers panel still lists each, so you can rename one that isn't them.
+
+## Faces
+
+- **Their faces**: the faces named or recognised as them, in pictures and in videos' keyframes. Pick faces (or
+  **Select all** / **Select none**) and press **Not <name>** to take them away: they are never matched to them again,
+  and the toast has **Undo**.
+- **Add faces**: faces close to theirs that aren't theirs yet (faces nobody is named for, and faces Fusion took for
+  someone else), at least as alike as the **How alike** bar, which updates the list as you move it. A face you named
+  for someone else yourself is never suggested. Or type a name in **Or faces of** to pick from another person's faces.
+  **Add to <name>** names the picked faces for them. **Match everything at this** keeps the bar for matching and
+  matches every face again (see [Faces](faces.md#how-faces-are-matched)). Needs face recognition on.
+
+Nothing else is read off a voice or a face: no age, gender or mood.
+
+## For agents
+
+The same through the API:
+
+| What | Call |
+|---|---|
+| Voices that sound like a person | `GET /api/voices/{name}/suggestions?min=0.45&limit=24` |
+| A clip of each of their own speakers | `GET /api/voices/{name}/clips` (`{clips: {speaker id: {t0, t1}}}`; play `/media/{media_id}` from `t0`) |
+| It's them | `POST /api/speakers/name` `{ids, name}` |
+| Not them, and taking it back | `POST /api/voices/{name}/reject` `{ids}`, `POST /api/voices/{name}/unreject` `{ids}` |
+| Faces that look like a person or a group | `GET /api/faces/suggestions?person=<name>` or `?group=<n>`, with `&min=<0..1>&limit=24` (`min` defaults to the Faces page's "group" setting; a person's score is the mean of their three closest faces) |
+| Put faces in a group, or each in a group of its own | `POST /api/faces/group` `{prints, group?}` |
+| Match every face again by the rules in use | `POST /api/faces/rematch` |
+| It's them | `POST /api/faces/name` `{prints, name}` |
+| Not them, and taking it back | `POST /api/faces/reject` `{prints, name}`, `POST /api/faces/unreject` `{prints, name}` |
+| Merge people | `POST /api/people/merge` `{into, names}` (`{into, merges: [{id, name, graph}], count}`) |
+| What was merged into someone | `GET /api/voices/{name}/merges` (`links`, `links_still`: what else each brought, and how much can go back) |
+| Unmerge | `POST /api/merges/{id}/undo` `{}` (or `{name}` to bring them back under another name) |

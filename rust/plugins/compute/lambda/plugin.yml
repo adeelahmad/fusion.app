@@ -1,0 +1,34 @@
+# Fusion's Lambda compute plugin (ADR-041): trains a job folder (a speech fine-tune) on a Lambda GPU instance.
+# Build: make plugins (or cargo build --release --target wasm32-wasip1, then copy the .wasm here as train.wasm).
+id: lambda
+name: Lambda
+version: 0.1.0
+fusion: ">=2.17"
+description: >-
+  Trains on a Lambda GPU instance. Fusion makes a filesystem for the run, uploads the job to it through Lambda's
+  Filesystem S3 Adapter, launches an instance that trains and writes the result back, downloads the result, then
+  ends the instance and deletes the filesystem.
+permissions:
+  network: ["*.lambda.com"]
+settings:
+  api_key: {type: secret, label: "Lambda Cloud API key (Settings › API keys)"}
+  s3_access_key: {type: secret, label: "Filesystem S3 Adapter key: access key (for the region below)"}
+  s3_secret_key: {type: secret, label: "Filesystem S3 Adapter key: secret"}
+  region: {type: choice, default: us-east-3, choices: [us-east-2, us-east-3, us-midwest-2], label: "Region (one with the Filesystem S3 Adapter)"}
+  instance_type: {type: string, default: gpu_1x_a10, label: "Instance type (gpu_1x_a10, gpu_1x_a100_sxm4, gpu_1x_h100_pcie, ...)"}
+  ssh_key: {type: string, default: "", label: "SSH key name (Lambda needs one on every instance; Fusion doesn't use it)"}
+  image_family: {type: string, default: "", label: "Image family (left empty: the latest Lambda Stack)"}
+  max_hours: {type: number, default: 4, label: "Stop after this many hours"}
+  end_itself: {type: boolean, default: false, label: "Let the instance end itself when it's done (puts the API key on it)"}
+  api: {type: string, default: "https://cloud.lambda.com/api/v1", label: API address}
+  s3: {type: string, default: "", label: "S3 Adapter address (left empty: the region's)"}
+nodes:
+  - id: train
+    role: make
+    group: compute/train
+    title: Train on Lambda
+    doc: Trains a job folder on a Lambda GPU instance and brings the result back.
+    wasm: train.wasm
+    outputs: {result: Text}
+    timeout_s: 21600
+    max_wait_s: 259200

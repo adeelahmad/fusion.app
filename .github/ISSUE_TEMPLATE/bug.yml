@@ -1,0 +1,32 @@
+name: Something doesn't work
+description: Fusion did something wrong, showed an error, or crashed
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Don't attach real recordings or personal files.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open Search\n2. Type ...\n3. ..."
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: From System, or `fusion --version`
+  - type: dropdown
+    id: os
+    attributes:
+      label: Computer
+      options: [macOS (Apple silicon), macOS (Intel), Linux, Windows]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: From System › Logs, with names and anything private taken out
+      render: text

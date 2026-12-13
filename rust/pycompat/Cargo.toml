@@ -1,0 +1,24 @@
+[package]
+name = "pycompat"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Python's own rules where pytts's answers depend on them: repr and str, int() and float(), and YAML as PyYAML reads and writes it"
+
+[dependencies]
+indexmap = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+num-bigint = "0.4"
+num-traits = "0.2"
+saphyr-parser = "0.4"
+regex = "1"
+fancy-regex = "0.20"
+unicode-normalization = "0.1"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

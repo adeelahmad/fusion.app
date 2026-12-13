@@ -1,0 +1,47 @@
+[package]
+name = "fusion-ask"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+publish = false
+description = "Ask, rebuilt (ADR-014, ADR-016): questions over the recordings, the web and allowlisted folders"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+# collections made from a question (collect.create)
+fusion-reads = { path = "../reads" }
+# the AI spend ledger and budgets (ADR-065): the chat's calls are guarded and written down
+fusion-spend = { path = "../spend" }
+# the catalogue's own rusqlite (one libsqlite3 in the program)
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json", "stream", "gzip", "brotli"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "process"] }
+tokio-util = "0.7"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+scraper = "0.29"
+grep-searcher = "0.1"
+grep-regex = "0.1"
+grep-matcher = "0.1"
+ignore = "0.4"
+url = "2"
+fastrand = "2"
+bytes = "1"
+base64 = "0.22"
+regex = "1"
+# the chat's shell: a microVM per conversation (ADR-031; Apache-2.0), only with --features sandbox
+# Fusion's memory limit (ADR-053): the shell's VM takes its memory from it
+fusion-memory = { path = "../memory", optional = true }
+microsandbox = { version = "0.8.4", optional = true, default-features = false, features = ["local", "net", "download-binaries"] }
+
+[features]
+sandbox = ["dep:microsandbox", "dep:fusion-memory"]
+
+[dev-dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net"] }
+
+[workspace]

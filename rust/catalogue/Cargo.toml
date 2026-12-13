@@ -1,0 +1,29 @@
+[package]
+name = "fusion-catalogue"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "pytts's catalogue (pytts/store.py, dbcare.py, upkeep.py, sqlconsole.py), in Rust: the SQLite file, its care and its upkeep"
+
+[features]
+# SQLite built into the binary (the app); without it, the system's libsqlite3 (the one Python's
+# sqlite3 module uses, which the recording was made with)
+bundled = ["rusqlite/bundled"]
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+rusqlite = { version = "=0.43.0", default-features = false, features = ["functions", "hooks"] }
+fancy-regex = "0.20"
+num-bigint = "0.4"
+num-traits = "0.2"
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", features = ["fs", "hostname"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

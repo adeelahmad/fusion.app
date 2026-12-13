@@ -1,0 +1,406 @@
+//! One RFC 5322 message read with mail-parser (encoded words, charsets, nested multiparts, HTML bodies turned into
+//! text): its headers as Fusion keeps them, the body as text, and its attachments with names that are safe to use as
+//! file names. Ported from anytopdf-builtin's `email.rs` (sniffing, safe attachment names), with the people kept as
+//! addresses and names apart, so they can be linked to Fusion's people.
+
+use mail_parser::{Address, HeaderValue, Message, MessageParser, MimeHeaders};
+use serde::Serialize;
+
+/// Attachments beyond this many in one message are left out (counted in [`Email::dropped`]).
+pub const MAX_ATTACHMENTS: usize = 256;
+/// The longest attachment file name kept, in characters.
+const MAX_NAME: usize = 120;
+
+/// Someone in a message's headers: the address (lower case) and the display name, when it has one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Who {
+    pub address: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl Who {
+    /// `Name <address>`, or the address.
+    pub fn display(&self) -> String {
+        match &self.name {
+            Some(n) => format!("{n} <{}>", self.address),
+            None => self.address.clone(),
+        }
+    }
+}
+
+/// A message, as Fusion keeps it.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
+pub struct Email {
+    pub subject: Option<String>,
+    pub from: Vec<Who>,
+    pub to: Vec<Who>,
+    pub cc: Vec<Who>,
+    pub bcc: Vec<Who>,
+    pub reply_to: Vec<Who>,
+    /// The `Date` header, in seconds since 1970 (UTC).
+    pub date: Option<i64>,
+    /// The same, as RFC 3339.
+    pub date_text: Option<String>,
+    pub message_id: Option<String>,
+    pub in_reply_to: Vec<String>,
+    pub references: Vec<String>,
+    pub list_id: Option<String>,
+    /// The plain body; an HTML-only body turned into text.
+    #[serde(skip)]
+    pub body: String,
+    #[serde(skip)]
+    pub attachments: Vec<Attachment>,
+    /// Attachments over [`MAX_ATTACHMENTS`], left out.
+    pub dropped: usize,
+}
+
+/// An attachment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    /// A safe file name: no folders, no control characters, not hidden, at most 120 characters.
+    pub name: String,
+    /// The name the message gave it, as it gave it (untrusted).
+    pub declared: Option<String>,
+    /// `type/subtype`, lower case.
+    pub mime: String,
+    pub data: Vec<u8>,
+}
+
+/// Why a message isn't one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotEmail;
+
+impl std::fmt::Display for NotEmail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("this isn't an email message (no From, To, Subject, Date or Message-ID header)")
+    }
+}
+
+impl std::error::Error for NotEmail {}
+
+/// One message read.
+pub fn parse(raw: &[u8]) -> Result<Email, NotEmail> {
+    let m = MessageParser::default()
+        .parse(raw)
+        .filter(|m| {
+            m.from().is_some()
+                || m.to().is_some()
+                || m.subject().is_some()
+                || m.date().is_some()
+                || m.message_id().is_some()
+        })
+        .ok_or(NotEmail)?;
+    let body = body_of(&m);
+    let (attachments, dropped) = attachments_of(&m);
+    Ok(Email {
+        subject: m
+            .subject()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+        from: people(m.from()),
+        to: people(m.to()),
+        cc: people(m.cc()),
+        bcc: people(m.bcc()),
+        reply_to: people(m.reply_to()),
+        date: m.date().map(mail_parser::DateTime::to_timestamp),
+        date_text: m.date().map(mail_parser::DateTime::to_rfc3339),
+        message_id: m.message_id().map(str::to_string),
+        in_reply_to: texts(m.in_reply_to()),
+        references: texts(m.references()),
+        list_id: m
+            .header_raw("List-Id")
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+        body,
+        attachments,
+        dropped,
+    })
+}
+
+fn body_of(m: &Message<'_>) -> String {
+    let text = m
+        .body_text(0)
+        .map(|t| t.trim().to_string())
+        .unwrap_or_default();
+    if !text.is_empty() {
+        return text;
+    }
+    m.body_html(0)
+        .map(|h| mail_parser::decoders::html::html_to_text(&h))
+        .map(|t| t.trim().to_string())
+        .unwrap_or_default()
+}
+
+fn attachments_of(m: &Message<'_>) -> (Vec<Attachment>, usize) {
+    let mut out = Vec::new();
+    let mut dropped = 0;
+    for part in m.attachments() {
+        // inline parts with a Content-ID are what the HTML body shows (logos, signatures), not documents
+        let inline = part.content_id().is_some()
+            && part
+                .content_disposition()
+                .is_none_or(|d| !d.is_attachment());
+        if inline || part.contents().is_empty() {
+            continue;
+        }
+        if out.len() == MAX_ATTACHMENTS {
+            dropped += 1;
+            continue;
+        }
+        let mime = part
+            .content_type()
+            .map(|ct| match ct.subtype() {
+                Some(sub) => format!("{}/{}", ct.ctype(), sub),
+                None => ct.ctype().to_string(),
+            })
+            .unwrap_or_else(|| {
+                if part.is_message() {
+                    "message/rfc822".into()
+                } else {
+                    "application/octet-stream".into()
+                }
+            })
+            .to_ascii_lowercase();
+        let declared = part
+            .attachment_name()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_string);
+        let n = out.len() + 1;
+        let name = declared.as_deref().and_then(safe_name).unwrap_or_else(|| {
+            match extension_for(&mime, part.is_message()) {
+                Some(ext) => format!("attachment-{n}.{ext}"),
+                None => format!("attachment-{n}"),
+            }
+        });
+        out.push(Attachment {
+            name,
+            declared,
+            mime,
+            data: part.contents().to_vec(),
+        });
+    }
+    (out, dropped)
+}
+
+/// A declared file name made safe to write: its last path part, without control characters or a leading dot, at
+/// most [`MAX_NAME`] characters (the extension kept); None when nothing is left.
+pub fn safe_name(declared: &str) -> Option<String> {
+    let last = declared
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .collect::<String>();
+    let name = last.trim().trim_start_matches('.').trim();
+    if name.is_empty() {
+        return None;
+    }
+    if name.chars().count() <= MAX_NAME {
+        return Some(name.to_string());
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() && e.chars().count() <= 10 => (s, Some(e)),
+        _ => (name, None),
+    };
+    let room = MAX_NAME - ext.map_or(0, |e| e.chars().count() + 1);
+    let stem: String = stem.chars().take(room).collect();
+    Some(match ext {
+        Some(e) => format!("{stem}.{e}"),
+        None => stem,
+    })
+}
+
+fn people(a: Option<&Address<'_>>) -> Vec<Who> {
+    let mut out: Vec<Who> = Vec::new();
+    for x in a.into_iter().flat_map(|a| a.iter()) {
+        let Some(address) = x
+            .address()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| s.contains('@'))
+        else {
+            continue;
+        };
+        let name = x
+            .name()
+            .map(|n| n.trim().trim_matches(['"', '\'']).trim().to_string())
+            .filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case(&address));
+        if !out.iter().any(|w| w.address == address) {
+            out.push(Who { address, name });
+        }
+    }
+    out
+}
+
+fn texts(v: &HeaderValue<'_>) -> Vec<String> {
+    match v {
+        HeaderValue::Text(t) => vec![t.trim().to_string()],
+        HeaderValue::TextList(l) => l.iter().map(|t| t.trim().to_string()).collect(),
+        _ => Vec::new(),
+    }
+    .into_iter()
+    .filter(|t| !t.is_empty())
+    .collect()
+}
+
+fn extension_for(mime: &str, is_message: bool) -> Option<&'static str> {
+    if is_message {
+        return Some("eml");
+    }
+    Some(match mime {
+        "application/pdf" => "pdf",
+        "image/png" => "png",
+        "image/jpeg" | "image/jpg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/tiff" => "tiff",
+        "image/heic" => "heic",
+        "audio/mpeg" => "mp3",
+        "audio/mp4" | "audio/x-m4a" => "m4a",
+        "audio/wav" | "audio/x-wav" => "wav",
+        "audio/ogg" => "ogg",
+        "video/mp4" => "mp4",
+        "video/quicktime" => "mov",
+        "text/plain" => "txt",
+        "text/html" => "html",
+        "text/markdown" => "md",
+        "text/calendar" => "ics",
+        "text/csv" => "csv",
+        "message/rfc822" => "eml",
+        "application/zip" => "zip",
+        _ => return None,
+    })
+}
+
+impl Email {
+    /// Everyone in it, each once, with the header they're in (`from`, `to`, `cc`, `bcc`, `reply_to`).
+    pub fn everyone(&self) -> Vec<(&'static str, &Who)> {
+        let mut out: Vec<(&'static str, &Who)> = Vec::new();
+        for (role, list) in [
+            ("from", &self.from),
+            ("to", &self.to),
+            ("cc", &self.cc),
+            ("bcc", &self.bcc),
+            ("reply_to", &self.reply_to),
+        ] {
+            for w in list {
+                out.push((role, w));
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MULTIPART: &[u8] = b"From: \"Ada Lovelace\" <Ada@Example.com>\r\n\
+To: bob@example.com, Carol <carol@example.com>\r\n\
+Cc: Undisclosed:;\r\n\
+Subject: =?UTF-8?Q?Caf=C3=A9_invoice?=\r\n\
+Date: Mon, 5 Oct 2026 09:30:00 +0000\r\n\
+Message-ID: <abc@example.com>\r\n\
+In-Reply-To: <prev@example.com>\r\n\
+References: <first@example.com> <prev@example.com>\r\n\
+List-Id: Invoices <invoices.example.com>\r\n\
+MIME-Version: 1.0\r\n\
+Content-Type: multipart/mixed; boundary=\"b1\"\r\n\
+\r\n\
+--b1\r\n\
+Content-Type: text/plain; charset=utf-8\r\n\
+\r\n\
+Total due: 42 EUR\r\n\
+--b1\r\n\
+Content-Type: text/plain; name=\"notes.txt\"\r\n\
+Content-Disposition: attachment; filename=\"../../.notes.txt\"\r\n\
+\r\n\
+attached notes\r\n\
+--b1\r\n\
+Content-Type: image/png\r\n\
+Content-ID: <logo>\r\n\
+Content-Disposition: inline\r\n\
+Content-Transfer-Encoding: base64\r\n\
+\r\n\
+iVBORw0KGgo=\r\n\
+--b1--\r\n";
+
+    #[test]
+    fn headers_people_body_and_real_attachments() {
+        let e = parse(MULTIPART).unwrap();
+        assert_eq!(e.subject.as_deref(), Some("Café invoice"));
+        assert_eq!(
+            e.from,
+            [Who {
+                address: "ada@example.com".into(),
+                name: Some("Ada Lovelace".into())
+            }]
+        );
+        assert_eq!(e.to.len(), 2);
+        assert_eq!(e.to[1].display(), "Carol <carol@example.com>");
+        assert!(e.cc.is_empty());
+        assert_eq!(e.date, Some(1_791_192_600));
+        assert_eq!(e.date_text.as_deref(), Some("2026-10-05T09:30:00Z"));
+        assert_eq!(e.message_id.as_deref(), Some("abc@example.com"));
+        assert_eq!(e.in_reply_to, ["prev@example.com"]);
+        assert_eq!(e.references, ["first@example.com", "prev@example.com"]);
+        assert_eq!(
+            e.list_id.as_deref(),
+            Some("Invoices <invoices.example.com>")
+        );
+        assert_eq!(e.body, "Total due: 42 EUR");
+        assert_eq!(e.attachments.len(), 1, "{:?}", e.attachments);
+        assert_eq!(e.attachments[0].name, "notes.txt");
+        assert_eq!(
+            e.attachments[0].declared.as_deref(),
+            Some("../../.notes.txt")
+        );
+        assert_eq!(e.attachments[0].data, b"attached notes");
+        assert_eq!(e.everyone().len(), 3);
+    }
+
+    #[test]
+    fn html_only_body_is_text() {
+        let raw = b"From: a@example.com\r\nSubject: hi\r\nContent-Type: text/html\r\n\r\n\
+<html><style>p{}</style><body><p>Hello <b>there</b></p></body></html>\r\n";
+        let e = parse(raw).unwrap();
+        assert!(e.body.contains("Hello there"), "{:?}", e.body);
+        assert!(!e.body.contains('<'));
+    }
+
+    #[test]
+    fn unnamed_attachments_get_typed_names() {
+        let raw = b"From: a@example.com\r\nSubject: fwd\r\n\
+Content-Type: multipart/mixed; boundary=x\r\n\r\n\
+--x\r\nContent-Type: text/plain\r\n\r\nsee attached\r\n\
+--x\r\nContent-Type: audio/mpeg\r\nContent-Disposition: attachment\r\n\r\nID3\r\n\
+--x\r\nContent-Type: message/rfc822\r\n\r\nFrom: b@example.com\r\nSubject: inner\r\n\r\ninner body\r\n\
+--x--\r\n";
+        let e = parse(raw).unwrap();
+        let names: Vec<&str> = e.attachments.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["attachment-1.mp3", "attachment-2.eml"]);
+        let inner = parse(&e.attachments[1].data).unwrap();
+        assert_eq!(inner.subject.as_deref(), Some("inner"));
+    }
+
+    #[test]
+    fn not_email() {
+        assert!(parse(b"").is_err());
+        assert!(parse(b"\x00\x01\x02 binary").is_err());
+    }
+
+    #[test]
+    fn safe_names() {
+        assert_eq!(safe_name("..\\..\\x.pdf").as_deref(), Some("x.pdf"));
+        assert_eq!(safe_name("/etc/passwd").as_deref(), Some("passwd"));
+        assert_eq!(safe_name("a\u{0}b?.txt").as_deref(), Some("ab.txt"));
+        assert_eq!(safe_name("...").as_deref(), None);
+        assert_eq!(safe_name("dir/").as_deref(), None);
+        let long = format!("{}.pdf", "x".repeat(300));
+        let s = safe_name(&long).unwrap();
+        assert_eq!(s.chars().count(), MAX_NAME);
+        assert!(s.ends_with(".pdf"));
+    }
+}

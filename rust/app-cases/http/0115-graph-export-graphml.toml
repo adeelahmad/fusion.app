@@ -1,0 +1,14 @@
+[request]
+method = "GET"
+path = "/api/graph/export?format=graphml"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-disposition = 'attachment; filename="[..]-graph-all.graphml"'
+content-type = "application/xml; charset=utf-8"

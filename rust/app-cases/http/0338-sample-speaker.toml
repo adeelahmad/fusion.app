@@ -1,0 +1,22 @@
+[request]
+method = "GET"
+path = "/api/sample?speaker=1"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 200
+binary = true
+optional_headers = []
+
+[response.headers]
+accept-ranges = "bytes"
+content-type = "audio/wav"
+etag = "[..]"
+last-modified = "[..]"
+x-sample-file = "2024-03-02 Launch planning.wav"
+x-sample-label = "S1"
+x-sample-media = "1"
+x-sample-of = "6"
+x-sample-start = "17.85"

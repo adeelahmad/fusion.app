@@ -1,0 +1,56 @@
+# Every pull request: its commits and its title are Conventional Commits, the version is the same in every file,
+# every Rust workspace is cargo fmt clean, and a reminder when a feat or fix has no release note in changes.d/. Seconds; runs on the owner's Mac (the
+# self-hosted runner: GitHub-hosted runners are refused for billing since 2026-12-04). The same checks run on
+# your computer: the commit-msg and pre-commit hooks (`make hooks`), and `make commits`. docs/releases.md.
+name: Commits
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  commits:
+    name: conventional commits
+    runs-on: [self-hosted, macOS]
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Commits are Conventional Commits
+        run: scripts/commits.sh range "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+
+      - name: The title is a Conventional Commit
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: scripts/commits.sh title "$TITLE"
+
+      - name: One version everywhere
+        run: scripts/version.sh check
+
+      # every Rust workspace (each rust/<crate> and desktop), not only the ones the Rust app build compiles
+      - name: Rust is formatted
+        run: |
+          export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+          scripts/fmt.sh --check
+
+      - name: A release note for a feat or fix
+        env:
+          RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+        run: |
+          if git log --no-merges --format=%s "$RANGE" | grep -qE '^(feat|fix|perf)(\(.*\))?!?: ' &&
+             [ -z "$(git diff --name-only --diff-filter=A "$RANGE" -- 'changes.d/*.md' ':!changes.d/README.md')" ]; then
+            echo "::warning title=No release note::This pull request has a feat, fix or perf commit but adds no file in changes.d/. If a person would notice the change, add one (changes.d/README.md)."
+          fi

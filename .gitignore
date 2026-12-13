@@ -1,0 +1,25 @@
+# Build outputs (cargo, npm, Tauri)
+target/
+node_modules/
+# The web app is built by `make` and by CI when missing; the binary embeds it
+web/dist/
+
+# Python reference app caches
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Tool state
+.rust-anything/
+rust/store/.aladdin/
+
+# OS
+.DS_Store
+# compute plugins' modules, built by `make plugins`
+rust/plugins/compute/*/train.wasm
+rust/plugins/compute/*/finetune.wasm
+
+# Agent tool logs
+.aladdin/

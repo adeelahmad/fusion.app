@@ -1,0 +1,1 @@
+{"self": {"id": "KGFTHRY-4Z26VEB-OI64WCI-ZZHTY4A-7HJIVLR-KPYCC4H-IWRDMR2", "pubkey": "327edc1e68ebeb35850e051438ccba3272614b152c0cdd94614764d4425a227f", "port": 8790, "listening": false, "listen_error": null, "info": {"version": "2.19.1", "name": "vm", "device": "cpu", "gpu": "", "weight": 1.0}, "enabled": true, "noise": "", "noise_missing": []}, "nodes": []}

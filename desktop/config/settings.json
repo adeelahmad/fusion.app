@@ -1,0 +1,62 @@
+{
+  "app": {
+    "name": "Fusion",
+    "supportUrl": "https://github.com/owner/fusion-desktop/issues"
+  },
+  "search": {
+    "defaultTopK": 10
+  },
+  "requiredInProduction": [],
+  "ui": {
+    "showEnvBadge": false,
+    "shortcutModifier": "Ctrl"
+  },
+  "wrapper": {
+    "url": "http://127.0.0.1:8765/",
+    "insecureTls": false,
+    "pinnedSha256": "",
+    "captureKeys": false,
+    "startCaptured": false,
+    "releaseShortcut": "Ctrl+Alt+Shift+K",
+    "zoom": 1.0,
+    "microphone": false,
+    "camera": false,
+    "screen": false,
+    "muted": false,
+    "userAgent": "",
+    "features": {
+      "webrtc": true,
+      "serviceWorkers": true,
+      "wasm": true
+    },
+    "headers": [
+      {
+        "pattern": "*",
+        "name": "Authorization",
+        "value": "Bearer ${FUSION_WEB_TOKEN}"
+      }
+    ],
+    "autofill": [],
+    "fillOnLoad": false,
+    "proxy": "auto",
+    "openInBrowserApp": "",
+    "userEditable": [
+      "releaseShortcut",
+      "zoom",
+      "muted",
+      "startCaptured",
+      "dockIcon",
+      "menuBarIcon",
+      "runAtStartup",
+      "rememberWindow",
+      "minimizeToMenuBar",
+      "quickShortcut"
+    ],
+    "dockIcon": true,
+    "menuBarIcon": true,
+    "runAtStartup": false,
+    "rememberWindow": true,
+    "minimizeToMenuBar": true,
+    "quickShortcut": "Alt+Space"
+  }
+}

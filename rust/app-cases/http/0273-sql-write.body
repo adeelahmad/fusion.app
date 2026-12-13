@@ -1,0 +1,1 @@
+{"error": "read-only: only SELECT (and WITH ... SELECT) runs here"}

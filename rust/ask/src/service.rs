@@ -1,0 +1,1703 @@
+//! The Ask service the front door serves: questions run in the background; their events are streamed
+//! and kept (a page that reloads, or a second one, sees them all); a run can be stopped and continued or
+//! tried again from its checkpoint; the settings and what's available to choose from.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use fusion_config::Env;
+use fusion_config::settings::Paths;
+use serde_json::{Value, json};
+use tokio::sync::broadcast;
+use tokio_util::sync::CancellationToken;
+
+use crate::chats;
+use crate::conversations::Conversations;
+use crate::finding::Scope;
+use crate::folders::Folders;
+use crate::gate::Gate;
+use crate::llm::{Client, Endpoint};
+use crate::meaning::{Building, Meaning};
+use crate::recordings::{Recordings, now};
+use crate::research::{self, End, Options, Run, State};
+use crate::retry::{Breakers, short};
+use crate::settings::{self, Ai, AskSettings, Files, SearchKinds, Secrets};
+use crate::store::{Db, RunRow};
+use crate::tools::{Sources, WebSources};
+use crate::web::{Searcher, label};
+
+type Events = broadcast::Sender<(u64, Value)>;
+/// The events so far, and a receiver for those to come while the run goes on.
+pub type Feed = (Vec<(u64, Value)>, Option<broadcast::Receiver<(u64, Value)>>);
+
+struct Live {
+    cancel: CancellationToken,
+    tx: Events,
+    seq: AtomicU64,
+    steps: Mutex<Vec<Value>>,
+}
+
+#[derive(Clone, PartialEq)]
+struct ClientKey(usize, usize, u32, bool, u64, u64);
+
+/// The model endpoints: Settings › AI's (`main`), then Settings › Ask › Models' with their keys.
+pub(crate) fn endpoints(env: &Env, ai: &Ai, s: &AskSettings, secrets: &Secrets) -> Vec<Endpoint> {
+    let mut out = vec![ai.main.clone()];
+    for e in &s.models.endpoints {
+        let key = settings::api_key(
+            &e.provider,
+            secrets.endpoint_keys.get(&e.id).map_or("", String::as_str),
+            env,
+        );
+        let m = &ai.main;
+        out.push(
+            Endpoint::new(&e.id, &e.label, &e.provider, &e.base_url, &e.model, &key).with_options(
+                &m.api_version,
+                &m.reasoning,
+                m.context_tokens,
+                m.max_tokens,
+                m.temperature,
+                m.idle,
+            ),
+        );
+    }
+    out
+}
+
+/// An endpoint by its id (empty: Settings › Ask's default, else `main`) and the model (empty: its own), or what
+/// stands in its way.
+pub(crate) fn choose(
+    eps: &[Endpoint],
+    s: &AskSettings,
+    endpoint: &str,
+    model: &str,
+) -> Result<(Endpoint, String), String> {
+    let default = s.models.default.clone().unwrap_or_default();
+    let id = if endpoint.trim().is_empty() {
+        if default.endpoint.is_empty() {
+            "main".to_string()
+        } else {
+            default.endpoint.clone()
+        }
+    } else {
+        endpoint.trim().to_string()
+    };
+    let ep = eps
+        .iter()
+        .find(|e| e.id == id)
+        .cloned()
+        .ok_or_else(|| format!("no model endpoint {id:?}"))?;
+    let model = match model.trim() {
+        "" if default.endpoint == ep.id && !default.model.is_empty() => default.model.clone(),
+        "" => ep.model.clone(),
+        m => m.to_string(),
+    };
+    let mut check = ep.clone();
+    check.model = model.clone();
+    let problem = check.problem();
+    if !problem.is_empty() {
+        return Err(format!(
+            "{}: {problem} ({})",
+            ep.label,
+            if ep.id == "main" {
+                "Settings › AI"
+            } else {
+                "Settings › Ask"
+            }
+        ));
+    }
+    Ok((ep, model))
+}
+
+pub struct Ask {
+    env: Env,
+    files: Files,
+    db: Arc<Db>,
+    live: Mutex<HashMap<String, Arc<Live>>>,
+    breakers: Arc<Breakers>,
+    client: Mutex<Option<(ClientKey, Arc<Client>)>>,
+    catalogue: Mutex<Option<(String, Arc<Recordings>)>>,
+    models: Mutex<HashMap<String, (Instant, Vec<String>)>>,
+    http: reqwest::Client,
+    /// The whole archive's index of meanings being built (or how the last build went), and its stop.
+    building: Arc<Mutex<Building>>,
+    stop_building: Arc<AtomicBool>,
+    /// Where a conversation's `bash` runs: the microVM when this build has it.
+    sandbox: Mutex<Option<Arc<dyn crate::sandbox::Exec>>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// An error the web app shows as it is (a 400).
+#[derive(Debug)]
+pub struct Refused(pub String);
+
+impl From<String> for Refused {
+    fn from(s: String) -> Refused {
+        Refused(s)
+    }
+}
+
+impl From<&str> for Refused {
+    fn from(s: &str) -> Refused {
+        Refused(s.to_string())
+    }
+}
+
+/// What stands in the way of an endpoint, whatever model a question picks.
+/// A question's steps when it doesn't say: Settings › Ask's for that depth, else the AI settings'
+/// (ai_tool_calls, ai_deep_tool_calls; a collection gets at least four times the deep steps).
+fn default_steps(d: &settings::Defaults, ai: &Ai, depth: &str) -> u32 {
+    let set = match depth {
+        "deep" => d.steps_deep,
+        "collect" => d.steps_collect,
+        _ => d.steps_quick,
+    };
+    if set > 0 {
+        return set;
+    }
+    match depth {
+        "deep" => ai.deep_tool_calls,
+        "collect" => (ai.deep_tool_calls * 4).clamp(60, settings::MAX_STEPS),
+        _ => ai.tool_calls,
+    }
+}
+
+/// A depth's steps and minutes when a question doesn't say (Settings › Ask's, else the AI settings').
+fn budgets(d: &settings::Defaults, ai: &Ai, depth: &str) -> (u32, u32) {
+    (
+        default_steps(d, ai, depth),
+        match depth {
+            "deep" => d.minutes_deep,
+            "collect" => d.minutes_collect,
+            _ => d.minutes_quick,
+        },
+    )
+}
+
+/// The recordings a conversation may see: a collection's, or one recording (None: all of them).
+fn scope_for(
+    cat: &Recordings,
+    collection_id: Option<i64>,
+    file_id: Option<i64>,
+) -> Result<Option<Scope>, String> {
+    match (collection_id, file_id) {
+        (Some(c), _) => cat.collection_scope(c).map(Some),
+        (None, Some(m)) => cat.recording_scope(m).map(Some),
+        _ => Ok(None),
+    }
+}
+
+fn reachable(e: &Endpoint) -> String {
+    let mut c = e.clone();
+    if c.model.is_empty() {
+        c.model = "any".into();
+    }
+    c.problem()
+}
+
+fn status_view(s: &str) -> &'static str {
+    match s {
+        "running" => "running",
+        "done" => "done",
+        "cancelled" => "cancelled",
+        _ => "failed",
+    }
+}
+
+fn size_text(b: u64) -> String {
+    if b < 1024 {
+        format!("{b} bytes")
+    } else if b < 1024 * 1024 {
+        format!("{} KB", b / 1024)
+    } else {
+        format!("{:.1} MB", b as f64 / 1024.0 / 1024.0)
+    }
+}
+
+/// The most a question may attach: files, and bytes each.
+pub const MAX_ATTACHMENTS: usize = 20;
+pub const MAX_ATTACHMENT_BYTES: usize = 25 * 1024 * 1024;
+/// How much of the attachments' text goes into the question itself (the rest is read with the tools).
+const INLINE_CHARS: usize = 40_000;
+
+/// A file name kept as it was given, but only its last part and without anything a path could use.
+pub fn safe_name(given: &str) -> String {
+    let base = given.rsplit(['/', '\\']).next().unwrap_or_default();
+    let clean: String = base
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let clean = clean.trim().trim_start_matches('.').trim().to_string();
+    if clean.is_empty() {
+        "file".into()
+    } else {
+        clean.chars().take(120).collect()
+    }
+}
+
+/// Folders added to a conversation, checked: each must be a folder that's there, not the whole disk and not
+/// inside pytts's home; kept as their real paths (links resolved), without repeats.
+pub fn check_dirs(given: &Value, home: &std::path::Path) -> Result<Vec<String>, String> {
+    let Some(list) = given.as_array() else {
+        return Err("dirs: a list of folder paths".into());
+    };
+    let home = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
+    let mut out: Vec<String> = Vec::new();
+    for d in list {
+        let raw = d.as_str().unwrap_or_default().trim();
+        if raw.is_empty() {
+            continue;
+        }
+        let expanded = match raw.strip_prefix("~/").or((raw == "~").then_some("")) {
+            Some(rest) => std::env::var_os("HOME")
+                .map(|h| std::path::PathBuf::from(h).join(rest))
+                .ok_or("~ can't be read here: give the whole path")?,
+            None => std::path::PathBuf::from(raw),
+        };
+        if !expanded.is_absolute() {
+            return Err(format!(
+                "{raw}: give the whole path (like /Users/me/Documents)"
+            ));
+        }
+        let real =
+            std::fs::canonicalize(&expanded).map_err(|_| format!("{raw}: no such folder"))?;
+        if !real.is_dir() {
+            return Err(format!("{raw}: not a folder"));
+        }
+        if real.parent().is_none() {
+            return Err(format!(
+                "{raw}: the whole disk can't be added; pick a folder"
+            ));
+        }
+        if real.starts_with(&home) {
+            return Err(format!("{raw}: Fusion's own files can't be added"));
+        }
+        let r = real.to_string_lossy().to_string();
+        if !out.contains(&r) {
+            out.push(r);
+        }
+    }
+    if out.len() > 20 {
+        return Err("at most 20 folders in a conversation".into());
+    }
+    Ok(out)
+}
+
+impl Ask {
+    pub fn new(env: Env) -> Result<Arc<Ask>, String> {
+        let paths = Paths::from_env(&env);
+        let files = Files {
+            home: std::path::PathBuf::from(paths.home.to_string()),
+        };
+        let db = Db::open(&files.db())?;
+        db.interrupted(now())?;
+        Ok(Arc::new(Ask {
+            env,
+            files,
+            db: Arc::new(db),
+            live: Mutex::new(HashMap::new()),
+            breakers: Arc::new(Breakers::default()),
+            client: Mutex::new(None),
+            catalogue: Mutex::new(None),
+            models: Mutex::new(HashMap::new()),
+            http: crate::llm::http_client()?,
+            building: Arc::new(Mutex::new(Building::default())),
+            stop_building: Arc::new(AtomicBool::new(false)),
+            sandbox: Mutex::new(crate::sandbox::default_exec()),
+        }))
+    }
+
+    fn ai(&self) -> Result<Ai, String> {
+        settings::ai(&self.env)
+    }
+
+    fn client(&self, ai: &Ai) -> Result<Arc<Client>, String> {
+        let key = ClientKey(
+            ai.concurrent,
+            ai.per_minute,
+            ai.policy.retries,
+            ai.policy.forever,
+            ai.policy.cap.as_millis() as u64,
+            ai.call_timeout.map_or(0, |d| d.as_millis() as u64),
+        );
+        let mut c = lock(&self.client);
+        if let Some((k, client)) = c.as_ref()
+            && *k == key
+        {
+            return Ok(client.clone());
+        }
+        let gate = Arc::new(Gate::new(ai.concurrent, ai.per_minute));
+        let client = Arc::new(Client::new(gate, ai.policy.clone(), ai.call_timeout)?);
+        *c = Some((key, client.clone()));
+        Ok(client)
+    }
+
+    /// Run conversations' `bash` here instead (None: no shell). Tests give it this computer's shell.
+    pub fn set_sandbox(&self, exec: Option<Arc<dyn crate::sandbox::Exec>>) {
+        *lock(&self.sandbox) = exec;
+    }
+
+    /// Whether conversations get a shell.
+    pub fn has_sandbox(&self) -> bool {
+        lock(&self.sandbox).is_some()
+    }
+
+    /// Where a conversation's attachments are kept.
+    pub fn attachments_dir(&self, chat_id: i64) -> std::path::PathBuf {
+        self.files
+            .home
+            .join("ask-chats")
+            .join(chat_id.to_string())
+            .join("files")
+    }
+
+    /// A conversation's attachments: `attachments/<name> (<size>)`.
+    fn attachment_list(&self, chat_id: i64) -> Vec<String> {
+        let mut out: Vec<(String, u64)> = std::fs::read_dir(self.attachments_dir(chat_id))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| {
+                (
+                    e.file_name().to_string_lossy().to_string(),
+                    e.metadata().map(|m| m.len()).unwrap_or(0),
+                )
+            })
+            .collect();
+        out.sort();
+        out.into_iter()
+            .map(|(n, b)| format!("attachments/{n} ({})", size_text(b)))
+            .collect()
+    }
+
+    /// Save a question's attachments (`[{name, data: base64}]` or `[{name, text}]`) with its conversation;
+    /// what they add to the question for the model, and what the chat shows of them.
+    fn save_attachments(
+        &self,
+        chat_id: i64,
+        given: &Value,
+    ) -> Result<(String, Vec<Value>), String> {
+        use base64::Engine as _;
+        let Some(list) = given.as_array().filter(|l| !l.is_empty()) else {
+            return Ok((String::new(), Vec::new()));
+        };
+        if list.len() > MAX_ATTACHMENTS {
+            return Err(format!("at most {MAX_ATTACHMENTS} files at a time"));
+        }
+        let dir = self.attachments_dir(chat_id);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("can't keep the attachments: {e}"))?;
+        let (mut note, mut shown, mut inline) = (String::new(), Vec::new(), 0usize);
+        for a in list {
+            let name = safe_name(a.get("name").and_then(Value::as_str).unwrap_or("file"));
+            let bytes = match (
+                a.get("data").and_then(Value::as_str),
+                a.get("text").and_then(Value::as_str),
+            ) {
+                (Some(d), _) => {
+                    let d = d.split_once(";base64,").map(|x| x.1).unwrap_or(d);
+                    base64::engine::general_purpose::STANDARD
+                        .decode(d.trim())
+                        .map_err(|_| format!("{name}: not readable (base64 expected)"))?
+                }
+                (None, Some(t)) => t.as_bytes().to_vec(),
+                _ => return Err(format!("{name}: no content")),
+            };
+            if bytes.len() > MAX_ATTACHMENT_BYTES {
+                return Err(format!(
+                    "{name}: larger than {} MB",
+                    MAX_ATTACHMENT_BYTES / 1024 / 1024
+                ));
+            }
+            // a name already there gets a number
+            let (stem, ext) = match name.rsplit_once('.') {
+                Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
+                _ => (name.clone(), String::new()),
+            };
+            let mut file = name.clone();
+            let mut k = 2;
+            while dir.join(&file).exists() {
+                file = format!("{stem}-{k}{ext}");
+                k += 1;
+            }
+            std::fs::write(dir.join(&file), &bytes)
+                .map_err(|e| format!("can't keep {name}: {e}"))?;
+            let text =
+                !bytes.iter().take(8192).any(|b| *b == 0) && std::str::from_utf8(&bytes).is_ok();
+            note.push_str(&format!(
+                "\n- attachments/{file} ({}{})",
+                size_text(bytes.len() as u64),
+                if text { "" } else { ", not text" }
+            ));
+            if text && inline < INLINE_CHARS {
+                let body = String::from_utf8_lossy(&bytes);
+                let room = INLINE_CHARS - inline;
+                let part: String = body.chars().take(room).collect();
+                inline += part.len();
+                let more = if body.chars().count() > room {
+                    format!("\n… (the rest: read_file path=\"attachments/{file}\")")
+                } else {
+                    String::new()
+                };
+                note.push_str(&format!(
+                    "\n<file name=\"attachments/{file}\">\n{part}{more}\n</file>"
+                ));
+            }
+            shown.push(json!({"name": file, "size": bytes.len(), "text": text}));
+        }
+        Ok((
+            format!("\n\nAttached files (kept with this conversation):{note}"),
+            shown,
+        ))
+    }
+
+    /// The conversation so far for a new question in it: the last run's own messages (tools and all,
+    /// flattened), or the chat's questions and answers when that run kept none.
+    fn history_for(&self, ai: &Ai, chat_id: i64, except: Option<&str>) -> Vec<Value> {
+        if chat_id <= 0 {
+            return Vec::new();
+        }
+        let prev = self
+            .db
+            .list(Some(chat_id), 5)
+            .unwrap_or_default()
+            .into_iter()
+            .find(|r| Some(r.id.as_str()) != except);
+        if let Some(row) = prev
+            && let Some(st) = self
+                .db
+                .checkpoint(&row.id)
+                .ok()
+                .flatten()
+                .and_then(|v| serde_json::from_value::<State>(v).ok())
+            && st.messages.len() > 1
+        {
+            return research::carry(&st.messages, &st.answer);
+        }
+        let pairs = self
+            .catalogue(ai)
+            .ok()
+            .and_then(|c| c.chat_history(chat_id).ok())
+            .unwrap_or_default();
+        let msgs: Vec<Value> = pairs
+            .into_iter()
+            .filter(|(r, c)| (r == "user" || r == "assistant") && !c.is_empty())
+            .map(|(r, c)| json!({"role": r, "content": c}))
+            .collect();
+        research::carry(&msgs, "")
+    }
+
+    fn db_path(&self, ai: &Ai) -> String {
+        if ai.db.is_empty() {
+            Paths::from_env(&self.env).default_db().to_string()
+        } else {
+            ai.db.clone()
+        }
+    }
+
+    fn catalogue(&self, ai: &Ai) -> Result<Arc<Recordings>, String> {
+        let path = self.db_path(ai);
+        let mut c = lock(&self.catalogue);
+        if let Some((p, r)) = c.as_ref()
+            && *p == path
+        {
+            return Ok(r.clone());
+        }
+        let r = Arc::new(Recordings::open(&path)?);
+        *c = Some((path, r.clone()));
+        Ok(r)
+    }
+
+    fn endpoints(&self, ai: &Ai, s: &AskSettings, secrets: &Secrets) -> Vec<Endpoint> {
+        endpoints(&self.env, ai, s, secrets)
+    }
+
+    fn choose(
+        &self,
+        eps: &[Endpoint],
+        s: &AskSettings,
+        endpoint: &str,
+        model: &str,
+    ) -> Result<(Endpoint, String), String> {
+        choose(eps, s, endpoint, model)
+    }
+
+    /// What a question can be asked with: models, sources, defaults.
+    pub async fn options(&self) -> Result<Value, String> {
+        let ai = self.ai()?;
+        let (s, problem) = self.files.load();
+        let secrets = self.files.secrets_now();
+        let eps = self.endpoints(&ai, &s, &secrets);
+        let cat = self.catalogue(&ai);
+        let recordings = match &cat {
+            Ok(r) => json!({"available": true, "count": r.count().unwrap_or(0)}),
+            Err(e) => json!({"available": false, "problem": e}),
+        };
+        let building = lock(&self.building).running;
+        let meaning = match cat
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|c| Ok((c.clone(), Meaning::from_env(&self.env)?)))
+            .and_then(|(c, m)| m.coverage(c.store(), None))
+        {
+            Ok(cov) => {
+                json!({"available": cov.any(), "indexed": cov.indexed, "recordings": cov.recordings, "files": cov.files,
+                       "files_indexed": cov.files_indexed, "model": cov.model,
+                       "costs": !fusion_reads::rag_texts::free(&cov.model), "building": building})
+            }
+            Err(e) => {
+                json!({"available": false, "indexed": 0, "recordings": 0, "problem": e, "building": building})
+            }
+        };
+        let (graph, conversations) = match &cat {
+            Ok(c) => {
+                let n = c.graph_size(None).unwrap_or(0);
+                let talks = Conversations {
+                    rec: c.clone(),
+                    exclude: None,
+                    collection: None,
+                    media: None,
+                }
+                .count()
+                .unwrap_or(0);
+                (
+                    json!({"available": n > 0, "entities": n}),
+                    json!({"count": talks}),
+                )
+            }
+            Err(_) => (
+                json!({"available": false, "entities": 0}),
+                json!({"count": 0}),
+            ),
+        };
+        let searcher = Searcher {
+            http: &self.http,
+            settings: &s.web,
+            secrets: &secrets,
+            breakers: &self.breakers,
+            model: None,
+        };
+        let backends: Vec<Value> = s
+            .web
+            .order
+            .iter()
+            .map(|b| {
+                let why = searcher.unusable(b);
+                let why = if b == "model" && why == "no model" {
+                    String::new()
+                } else {
+                    why
+                };
+                json!({"name": b, "label": label(b), "usable": why.is_empty(), "why": why,
+                       "resting": self.breakers.resting(b).map(|d| d.as_secs())})
+            })
+            .collect();
+        let folders = Folders::new(&s.folders, &s.files, &ai.home);
+        let folder_list: Vec<Value> = s
+            .folders
+            .iter()
+            .map(|f| json!({"id": f.id, "label": f.label, "path": f.path, "ok": folders.list.iter().any(|(x, _)| x.id == f.id)}))
+            .collect();
+        let d = &s.defaults;
+        let default = s.models.default.clone().unwrap_or(settings::ModelChoice {
+            endpoint: "main".into(),
+            model: ai.main.model.clone(),
+        });
+        Ok(json!({
+            "ai": {"ready": ai.problem.is_empty(), "problem": ai.problem, "provider": ai.main.provider, "model": ai.main.model},
+            "endpoints": eps.iter().map(|e| json!({"id": e.id, "label": e.label, "provider": e.provider, "base_url": e.base_url,
+                "model": e.model, "problem": reachable(e)})).collect::<Vec<_>>(),
+            "default": default,
+            "fallback": s.models.fallback,
+            "sources": {"recordings": recordings, "web": {"backends": backends}, "folders": folder_list,
+                        "meaning": meaning, "graph": graph, "conversations": conversations},
+            "defaults": {
+                "depth": d.depth, "recordings": d.recordings, "web": d.web, "folders": d.folders,
+                "conversations": d.conversations, "search": d.search,
+                "steps_quick": default_steps(d, &ai, "quick"),
+                "steps_deep": default_steps(d, &ai, "deep"),
+                "steps_collect": default_steps(d, &ai, "collect"),
+                "minutes_quick": d.minutes_quick, "minutes_deep": d.minutes_deep, "minutes_collect": d.minutes_collect,
+                "pages": d.pages, "report": d.report,
+            },
+            "limits": {"steps": [1, settings::MAX_STEPS], "minutes": [1, 240], "pages": [0, 100]},
+            "sandbox": self.has_sandbox(),
+            "settings_problem": problem,
+        }))
+    }
+
+    /// The models an endpoint offers (kept ten minutes).
+    pub async fn models(&self, endpoint: &str, refresh: bool) -> Result<Value, String> {
+        let ai = self.ai()?;
+        let (s, _) = self.files.load();
+        let eps = self.endpoints(&ai, &s, &self.files.secrets_now());
+        let id = if endpoint.is_empty() {
+            "main"
+        } else {
+            endpoint
+        };
+        let ep = eps
+            .iter()
+            .find(|e| e.id == id)
+            .ok_or_else(|| format!("no model endpoint {id:?}"))?;
+        if !refresh
+            && let Some((at, list)) = lock(&self.models).get(id)
+            && at.elapsed() < Duration::from_secs(600)
+        {
+            return Ok(json!({"endpoint": id, "models": list, "current": ep.model}));
+        }
+        let client = self.client(&ai)?;
+        match client.models(ep).await {
+            Ok(list) => {
+                lock(&self.models).insert(id.to_string(), (Instant::now(), list.clone()));
+                Ok(json!({"endpoint": id, "models": list, "current": ep.model}))
+            }
+            Err(e) => {
+                Ok(json!({"endpoint": id, "models": [], "current": ep.model, "problem": e.message}))
+            }
+        }
+    }
+
+    /// A new conversation's settings: the defaults (Settings › Ask) with their model.
+    fn defaults_choice(&self, s: &AskSettings, ai: &Ai) -> Value {
+        let d = &s.defaults;
+        let m = s.models.default.clone().unwrap_or(settings::ModelChoice {
+            endpoint: "main".into(),
+            model: ai.main.model.clone(),
+        });
+        let (steps, minutes) = budgets(d, ai, &d.depth);
+        let endpoint = if m.endpoint.is_empty() {
+            "main"
+        } else {
+            m.endpoint.as_str()
+        };
+        json!({"endpoint": endpoint, "model": m.model,
+               "recordings": d.recordings, "conversations": d.conversations, "web": d.web, "folders": d.folders,
+               "search": d.search, "depth": d.depth, "steps": steps, "minutes": minutes, "pages": d.pages, "report": d.report,
+               "dirs": [], "sandbox_write": false, "fixes": false})
+    }
+
+    /// A conversation's settings: the defaults with its own over them (chat 0: a new conversation's), and
+    /// whom it belongs to (a recording, a collection).
+    pub fn chat_settings(&self, chat_id: i64) -> Result<Value, Refused> {
+        let ai = self.ai()?;
+        let (s, _) = self.files.load();
+        let eps = self.endpoints(&ai, &s, &self.files.secrets_now());
+        let defaults = self.defaults_choice(&s, &ai);
+        let saved = if chat_id > 0 {
+            self.db.chat_settings(chat_id)?
+        } else {
+            None
+        };
+        let empty = json!({});
+        let mut v = chats::resolve(
+            &defaults,
+            &[saved.as_ref().unwrap_or(&empty)],
+            &|d: &str| budgets(&s.defaults, &ai, d),
+        );
+        // what's no longer there: the defaults' model; the folders that are left
+        if !eps
+            .iter()
+            .any(|e| Some(e.id.as_str()) == v["endpoint"].as_str())
+        {
+            v["endpoint"] = defaults["endpoint"].clone();
+            v["model"] = defaults["model"].clone();
+        }
+        if v["model"].as_str().is_none_or(str::is_empty)
+            && let Some(e) = eps
+                .iter()
+                .find(|e| Some(e.id.as_str()) == v["endpoint"].as_str())
+        {
+            v["model"] = json!(e.model);
+        }
+        if let Some(Value::Array(d)) = v.get_mut("dirs") {
+            d.retain(|x| x.as_str().is_some_and(|x| std::path::Path::new(x).is_dir()));
+        }
+        if let Some(Value::Array(f)) = v.get_mut("folders") {
+            f.retain(|x| {
+                x.as_str()
+                    .is_some_and(|x| s.folders.iter().any(|y| y.id == x))
+            });
+        }
+        let scope = if chat_id > 0 {
+            self.catalogue(&ai)
+                .ok()
+                .and_then(|c| c.chat_scope(chat_id).ok().flatten())
+        } else {
+            None
+        };
+        Ok(
+            json!({"chat_id": chat_id, "settings": v, "saved": saved.is_some(), "defaults": defaults,
+                  "scope": scope.map(|(m, c)| json!({"file_id": m, "collection_id": c}))}),
+        )
+    }
+
+    /// Keep a conversation's own settings (what's given over what it had); the defaults stay as they are.
+    pub fn put_chat_settings(&self, chat_id: i64, body: &Value) -> Result<Value, Refused> {
+        if chat_id <= 0 {
+            return Err(
+                "which conversation? (a new one keeps its settings with its first question)".into(),
+            );
+        }
+        let given = body.get("settings").unwrap_or(body);
+        if !given.is_object() {
+            return Err("settings: a JSON object".into());
+        }
+        // each as a question would give it
+        let _: Options =
+            serde_json::from_value(given.clone()).map_err(|e| format!("settings: {e}"))?;
+        let ai = self.ai()?;
+        let (s, _) = self.files.load();
+        let eps = self.endpoints(&ai, &s, &self.files.secrets_now());
+        for f in given
+            .get("folders")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let id = f.as_str().unwrap_or_default();
+            if !s.folders.iter().any(|y| y.id == id) {
+                return Err(format!("no folder {id:?} in Settings › Ask").into());
+            }
+        }
+        if let Some(e) = given.get("endpoint").and_then(Value::as_str)
+            && !eps.iter().any(|x| x.id == e)
+        {
+            return Err(format!("no model endpoint {e:?}").into());
+        }
+        if let Some(d) = given.get("depth").and_then(Value::as_str)
+            && !matches!(d, "quick" | "deep" | "collect")
+        {
+            return Err(format!("depth: quick, deep or collect, not {d:?}").into());
+        }
+        let current = self.chat_settings(chat_id)?["settings"].clone();
+        let mut given = given.clone();
+        if let Some(d) = given.get("dirs").filter(|d| !d.is_null()) {
+            // the folders it has keep without a second look; a new one is checked
+            let had: Vec<&str> = current["dirs"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            let (kept, new): (Vec<&Value>, Vec<&Value>) = d
+                .as_array()
+                .ok_or("dirs: a list of folder paths")?
+                .iter()
+                .partition(|x| x.as_str().is_some_and(|x| had.contains(&x)));
+            let mut dirs: Vec<String> = kept
+                .iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect();
+            for n in check_dirs(&json!(new), &ai.home)? {
+                if !dirs.contains(&n) {
+                    dirs.push(n);
+                }
+            }
+            given["dirs"] = json!(dirs);
+        }
+        let given = &given;
+        let mut v = chats::resolve(&current, &[given], &|d: &str| budgets(&s.defaults, &ai, d));
+        let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0) as u32;
+        v["steps"] = json!(num(&v, "steps").clamp(1, settings::MAX_STEPS));
+        v["minutes"] = json!(num(&v, "minutes").clamp(1, 240));
+        v["pages"] = json!(num(&v, "pages").min(100));
+        self.db
+            .save_chat_settings(chat_id, &chats::pick(&v), now())?;
+        self.chat_settings(chat_id)
+    }
+
+    /// The whole archive's index of meanings: how much is indexed, with which model, and its build.
+    pub fn meaning_status(&self) -> Value {
+        let building = lock(&self.building).clone();
+        let cov = self
+            .ai()
+            .and_then(|ai| self.catalogue(&ai))
+            .and_then(|cat| Meaning::from_env(&self.env)?.coverage(cat.store(), None));
+        match cov {
+            Ok(c) => {
+                json!({"model": c.model, "recordings": c.recordings, "indexed": c.indexed, "files": c.files,
+                            "files_indexed": c.files_indexed, "costs": !fusion_reads::rag_texts::free(&c.model),
+                            "problem": "", "building": building})
+            }
+            Err(e) => {
+                json!({"model": "", "recordings": 0, "indexed": 0, "files": 0, "files_indexed": 0, "costs": false,
+                       "problem": e, "building": building})
+            }
+        }
+    }
+
+    /// Build the whole archive's index of meanings in the background: the recordings not indexed yet, or
+    /// changed since (with force, all of them again), one at a time until done or stopped.
+    pub fn build_meaning(self: &Arc<Self>, body: &Value) -> Result<Value, Refused> {
+        let force = body.get("force").and_then(Value::as_bool).unwrap_or(false);
+        let ai = self.ai()?;
+        let cat = self.catalogue(&ai)?;
+        let m = Meaning::from_env(&self.env)?;
+        let model = m.model()?;
+        {
+            let mut b = lock(&self.building);
+            if b.running {
+                drop(b);
+                return Ok(self.meaning_status());
+            }
+            *b = Building {
+                running: true,
+                model,
+                started: now(),
+                ..Building::default()
+            };
+        }
+        self.stop_building.store(false, Ordering::SeqCst);
+        let (building, stop) = (self.building.clone(), self.stop_building.clone());
+        std::thread::spawn(move || {
+            let outcome = (|| -> Result<(), String> {
+                let emb = m.embedder()?;
+                let ids = Meaning::candidates(cat.store(), None)?;
+                // the files with text found in them (documents, emails, OCR) after the recordings (ADR-075)
+                let files =
+                    fusion_reads::rag_texts::candidates(cat.store()).map_err(|e| e.message)?;
+                lock(&building).total = ids.len() + files.len();
+                for id in ids {
+                    if stop.load(Ordering::SeqCst) {
+                        lock(&building).stopped = true;
+                        return Ok(());
+                    }
+                    let (made, passages) = m
+                        .build_one(cat.store(), &emb, id, force)
+                        .map_err(|e| format!("#{id}: {e}"))?;
+                    let mut b = lock(&building);
+                    b.done += 1;
+                    b.indexed += usize::from(made);
+                    b.passages += passages;
+                }
+                for id in files {
+                    if stop.load(Ordering::SeqCst) {
+                        lock(&building).stopped = true;
+                        return Ok(());
+                    }
+                    let (made, passages) = m
+                        .build_file(cat.store(), &emb, id, force)
+                        .map_err(|e| format!("x{id}: {e}"))?;
+                    let mut b = lock(&building);
+                    b.done += 1;
+                    b.files_done += 1;
+                    b.indexed += usize::from(made);
+                    b.files_indexed += usize::from(made);
+                    b.passages += passages;
+                }
+                Ok(())
+            })();
+            let mut b = lock(&building);
+            b.running = false;
+            b.finished = Some(now());
+            if let Err(e) = outcome {
+                b.error = e;
+            }
+        });
+        Ok(self.meaning_status())
+    }
+
+    /// Stop a build of the index of meanings after the recording it's on.
+    pub fn stop_meaning(&self) -> Value {
+        self.stop_building.store(true, Ordering::SeqCst);
+        self.meaning_status()
+    }
+
+    pub fn settings_view(&self) -> Value {
+        let (s, problem) = self.files.load();
+        let secrets = self.files.secrets_now();
+        json!({
+            "settings": s,
+            "secrets": {"brave_key": !secrets.brave_key.is_empty(),
+                        "endpoint_keys": s.models.endpoints.iter().map(|e| (e.id.clone(), json!(secrets.endpoint_keys.get(&e.id).is_some_and(|k| !k.is_empty())))).collect::<serde_json::Map<_, _>>()},
+            "problem": problem,
+            "files": {"settings": self.files.settings(), "secrets": self.files.secrets()},
+        })
+    }
+
+    /// New settings (checked); keys given are set ("" clears one), keys not given are kept.
+    pub fn put_settings(&self, body: &Value) -> Result<Value, Refused> {
+        let raw = body
+            .get("settings")
+            .cloned()
+            .unwrap_or_else(|| body.clone());
+        let s: AskSettings = serde_json::from_value(raw).map_err(|e| format!("settings: {e}"))?;
+        let home = Paths::from_env(&self.env).home.to_string();
+        let s = s.checked(std::path::Path::new(&home))?;
+        let mut secrets = self.files.secrets_now();
+        if let Some(k) = body.pointer("/secrets/brave_key").and_then(Value::as_str) {
+            secrets.brave_key = k.trim().to_string();
+        }
+        if let Some(keys) = body
+            .pointer("/secrets/endpoint_keys")
+            .and_then(Value::as_object)
+        {
+            for (id, k) in keys {
+                if let Some(k) = k.as_str() {
+                    secrets
+                        .endpoint_keys
+                        .insert(id.clone(), k.trim().to_string());
+                }
+            }
+        }
+        secrets
+            .endpoint_keys
+            .retain(|id, k| !k.is_empty() && s.models.endpoints.iter().any(|e| e.id == *id));
+        self.files.save(&s)?;
+        self.files.save_secrets(&secrets)?;
+        lock(&self.models).clear();
+        Ok(self.settings_view())
+    }
+
+    fn live(&self, id: &str) -> Option<Arc<Live>> {
+        lock(&self.live).get(id).cloned()
+    }
+
+    /// Ask a question: the run starts at once; its id and the chat it's in come back. It's asked with the
+    /// defaults, then its conversation's own settings, then what it gives itself; what it's asked with is kept
+    /// as the conversation's settings. A collection's or a recording's conversation sees only those recordings.
+    pub async fn start(self: &Arc<Self>, body: &Value) -> Result<Value, Refused> {
+        let given: Options =
+            serde_json::from_value(body.clone()).map_err(|e| format!("the question: {e}"))?;
+        let question: String = given.question.trim().chars().take(8000).collect();
+        if question.is_empty() {
+            return Err("empty question".into());
+        }
+        let ai = self.ai()?;
+        let (s, _) = self.files.load();
+        for f in &given.folders {
+            if !s.folders.iter().any(|x| x.id == *f) {
+                return Err(format!("no folder {f:?} in Settings › Ask").into());
+            }
+        }
+        let secrets = self.files.secrets_now();
+        let eps = self.endpoints(&ai, &s, &secrets);
+        let catalogue = self.catalogue(&ai);
+        let mut chat_id = given.chat_id.filter(|c| *c > 0).unwrap_or(0);
+        // "continue" after a run that stopped or failed: that run goes on from its last step
+        let continuing = chat_id > 0 && research::is_continue(&question);
+        if continuing
+            && body
+                .get("attachments")
+                .is_none_or(|a| a.as_array().is_none_or(Vec::is_empty))
+            && let Some(prev) = self.db.list(Some(chat_id), 1)?.into_iter().next()
+            && prev.status != "running"
+            && prev.status != "done"
+        {
+            return self.retry(&prev.id, &json!({})).await;
+        }
+        let dirs = match body.get("dirs") {
+            Some(d) if !d.is_null() => Some(check_dirs(d, &ai.home)?),
+            _ => None,
+        };
+        // whom the conversation belongs to: an existing chat's own, else what the question asks for
+        let (mut file_id, mut collection_id) = (given.file_id, given.collection_id);
+        if chat_id > 0
+            && let Ok(cat) = &catalogue
+            && let Some((m, c)) = cat.chat_scope(chat_id)?
+        {
+            (file_id, collection_id) = (m, c);
+        }
+        let scope = match &catalogue {
+            Ok(cat) => scope_for(cat, collection_id, file_id)?,
+            Err(e) if collection_id.is_some() || file_id.is_some() => return Err(e.clone().into()),
+            Err(_) => None,
+        };
+        let saved = if chat_id > 0 {
+            self.db.chat_settings(chat_id)?
+        } else {
+            None
+        };
+        let defaults = self.defaults_choice(&s, &ai);
+        let empty = json!({});
+        let resolved = chats::resolve(
+            &defaults,
+            &[saved.as_ref().unwrap_or(&empty), body],
+            &|d: &str| budgets(&s.defaults, &ai, d),
+        );
+        let mut o: Options =
+            serde_json::from_value(resolved).map_err(|e| format!("the question: {e}"))?;
+        o.question = question;
+        o.continuing = continuing;
+        if let Some(d) = dirs {
+            o.dirs = d;
+        }
+        // (folders added to the conversation that are gone since)
+        o.dirs.retain(|d| std::path::Path::new(d).is_dir());
+        (o.collection_id, o.file_id) = (collection_id, file_id);
+        // a model kept with the conversation that's gone since: the defaults' (one asked for must be there)
+        if body.get("endpoint").is_none() && !eps.iter().any(|e| e.id == o.endpoint) {
+            o.endpoint = defaults["endpoint"].as_str().unwrap_or("main").to_string();
+            o.model = defaults["model"].as_str().unwrap_or_default().to_string();
+        }
+        let (ep, model) = self.choose(&eps, &s, &o.endpoint, &o.model)?;
+        o.endpoint = ep.id.clone();
+        o.model = model;
+        if !matches!(o.depth.as_str(), "deep" | "quick" | "collect") {
+            o.depth = s.defaults.depth.clone();
+        }
+        if o.collect() && !o.recordings {
+            return Err("building a collection needs the recordings as a source".into());
+        }
+        let d = &s.defaults;
+        if o.steps == 0 {
+            o.steps = default_steps(d, &ai, &o.depth);
+        }
+        o.steps = o.steps.clamp(1, settings::MAX_STEPS);
+        if o.minutes == 0 {
+            o.minutes = budgets(d, &ai, &o.depth).1;
+        }
+        o.minutes = o.minutes.clamp(1, 240);
+        o.pages = o.pages.min(100);
+        // (folders kept with the conversation that are gone from the settings since)
+        o.folders.retain(|f| s.folders.iter().any(|x| x.id == *f));
+        if (o.recordings || o.conversations)
+            && let Err(e) = &catalogue
+        {
+            return Err(e.clone().into());
+        }
+        let mut history = Vec::new();
+        let mut shown_files = Vec::new();
+        if let Ok(cat) = &catalogue {
+            if chat_id == 0 {
+                chat_id = cat
+                    .new_chat_for(
+                        &o.question,
+                        scope.as_ref().and_then(|x| x.media_id),
+                        scope.as_ref().and_then(|x| x.collection_id),
+                    )
+                    .unwrap_or(0);
+            } else {
+                history = self.history_for(&ai, chat_id, None);
+            }
+            if chat_id > 0 {
+                let (attached, shown) = self
+                    .save_attachments(chat_id, body.get("attachments").unwrap_or(&Value::Null))?;
+                o.attached = attached;
+                shown_files = shown;
+                let meta = json!({"deep": o.deep(), "collect": o.collect(), "model": o.model, "endpoint": o.endpoint,
+                                  "attachments": shown_files,
+                                  "sources": {"recordings": o.recordings, "web": o.web, "folders": o.folders, "dirs": o.dirs,
+                                              "conversations": o.conversations, "search": o.search}});
+                let _ = cat.put_message(chat_id, None, "user", &o.question, &meta);
+            }
+        }
+        if chat_id == 0
+            && body
+                .get("attachments")
+                .is_some_and(|a| a.as_array().is_some_and(|l| !l.is_empty()))
+        {
+            return Err(
+                "attachments need a conversation: the recordings' catalogue isn't open".into(),
+            );
+        }
+        o.chat_id = (chat_id > 0).then_some(chat_id);
+        if chat_id > 0 {
+            let _ = self.db.save_chat_settings(
+                chat_id,
+                &chats::pick(&serde_json::to_value(&o).unwrap_or(Value::Null)),
+                now(),
+            );
+        }
+        let id = format!("a{:x}{:04x}", (now() * 1000.0) as u64, fastrand::u16(..));
+        let row = RunRow {
+            id: id.clone(),
+            chat_id,
+            question: o.question.clone(),
+            options: serde_json::to_value(&o).unwrap_or(Value::Null),
+            status: "running".into(),
+            created: now(),
+            updated: now(),
+            attempt: 1,
+            ..RunRow::default()
+        };
+        self.db.insert(&row)?;
+        self.spawn(id.clone(), o, State::default(), history);
+        Ok(json!({"run": id, "job": id, "chat_id": chat_id, "attachments": shown_files}))
+    }
+
+    fn spawn(self: &Arc<Self>, id: String, o: Options, st: State, history: Vec<Value>) {
+        let (tx, _) = broadcast::channel(2048);
+        let live = Arc::new(Live {
+            cancel: CancellationToken::new(),
+            tx,
+            seq: AtomicU64::new(self.db.last_seq(&id).unwrap_or(0)),
+            steps: Mutex::new(Vec::new()),
+        });
+        lock(&self.live).insert(id.clone(), live.clone());
+        let me = self.clone();
+        tokio::spawn(async move {
+            me.execute(&id, o, st, history, live).await;
+            lock(&me.live).remove(&id);
+        });
+    }
+
+    fn emit(&self, id: &str, live: &Live, ev: Value) {
+        let seq = live.seq.fetch_add(1, Ordering::SeqCst) + 1;
+        let kind = ev
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        if kind != "text" {
+            let _ = self.db.add_event(id, seq, now(), &ev);
+        }
+        if matches!(
+            kind.as_str(),
+            "tool" | "result" | "thinking" | "note" | "plan" | "phase"
+        ) {
+            let trimmed: serde_json::Map<String, Value> = ev
+                .as_object()
+                .map(|o| {
+                    o.iter()
+                        .map(|(k, v)| {
+                            (
+                                k.clone(),
+                                if let Value::String(s) = v {
+                                    json!(short(s, 1500))
+                                } else {
+                                    v.clone()
+                                },
+                            )
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut steps = lock(&live.steps);
+            steps.push(Value::Object(trimmed));
+            if steps.len() > 120 {
+                let cut = steps.len() - 120;
+                steps.drain(..cut);
+            }
+        }
+        let _ = live.tx.send((seq, ev));
+    }
+
+    async fn execute(
+        self: &Arc<Self>,
+        id: &str,
+        o: Options,
+        mut st: State,
+        history: Vec<Value>,
+        live: Arc<Live>,
+    ) {
+        let emit = |ev: Value| self.emit(id, &live, ev);
+        let outcome = self.research(id, &o, &mut st, history, &live, &emit).await;
+        let (status, error) = match outcome {
+            Ok(End::Done) => ("done", String::new()),
+            Ok(End::Stopped) => ("cancelled", "stopped".to_string()),
+            Ok(End::Failed(e) | End::OverBudget { message: e, .. }) | Err(e) => ("failed", e),
+        };
+        let ai = self.ai().ok();
+        let catalogue = ai.as_ref().and_then(|a| self.catalogue(a).ok());
+        let within: Option<Vec<i64>> = catalogue
+            .as_ref()
+            .and_then(|c| scope_for(c, o.collection_id, o.file_id).ok().flatten())
+            .map(|x| x.ids);
+        // every recording the answer cites, by name (a scoped conversation's own only)
+        if let Some(cat) = &catalogue {
+            let cite = regex::Regex::new(r"\[#(\d+)").ok();
+            for c in cite
+                .iter()
+                .flat_map(|re| re.captures_iter(&st.answer).collect::<Vec<_>>())
+            {
+                if let Some(n) = c.get(1).and_then(|m| m.as_str().parse::<i64>().ok())
+                    && within.as_ref().is_none_or(|ids| ids.contains(&n))
+                    && !st.cited.recordings.iter().any(|(i, _)| *i == n)
+                    && let Some(name) = cat.name_of(n)
+                {
+                    st.cited.recording(n, &name);
+                }
+            }
+        }
+        let used = |tag: char, n: u32| {
+            st.answer.contains(&format!("[{tag}{n}]"))
+                || st.answer.contains(&format!("{tag}{n},"))
+                || st.answer.contains(&format!("{tag}{n} "))
+        };
+        let mut sources: Vec<Value> = st
+            .cited
+            .recordings
+            .iter()
+            .map(|(i, n)| json!({"kind": "recording", "id": i, "name": n}))
+            .collect();
+        sources.extend(st.cited.web.iter().filter(|w| w.read || used('W', w.n)).map(|w| json!({"kind": "web", "n": w.n, "url": w.url, "title": w.title, "read": w.read})));
+        sources.extend(st.cited.files.iter().filter(|f| f.read || used('F', f.n)).map(|f| json!({"kind": "file", "n": f.n, "path": f.path, "lines": f.lines, "read": f.read})));
+        sources.extend(st.cited.chats.iter().filter(|c| c.read || used('C', c.n)).map(|c| json!({"kind": "conversation", "n": c.n, "id": c.id, "title": c.title, "about": c.about, "media_id": c.media_id, "collection_id": c.collection_id, "read": c.read})));
+        let mut report_id = Value::Null;
+        if status == "done"
+            && !st.report.is_empty()
+            && let Some(cat) = &catalogue
+        {
+            let title = st
+                .report
+                .lines()
+                .find_map(|l| l.strip_prefix("# "))
+                .map(str::trim)
+                .unwrap_or(&o.question)
+                .chars()
+                .take(120)
+                .collect::<String>();
+            if let Ok(rid) = cat.save_report(&title, &st.report, &o.question, &st.model, &json!({"question": o.question, "tool_calls": st.calls, "sources": sources, "deep": o.deep()})) {
+                report_id = json!(rid);
+            }
+        }
+        let mut collection = Value::Null;
+        if status == "done"
+            && o.collect()
+            && let Some(cat) = &catalogue
+        {
+            if st.picked.is_empty() {
+                st.answer.push_str(
+                    "\n\nNothing was put in a collection: no recording was found that fits.",
+                );
+            } else {
+                let name = if st.collection_name.is_empty() {
+                    o.question.clone()
+                } else {
+                    st.collection_name.clone()
+                };
+                let description = if st.collection_description.is_empty() {
+                    format!("Found by Ask: {}", o.question)
+                } else {
+                    st.collection_description.clone()
+                };
+                let ids: Vec<i64> = st.picked.iter().map(|p| p.id).collect();
+                match cat.make_collection(&name, &description, &ids) {
+                    Ok((cid, made)) => {
+                        let n = ids.len();
+                        st.answer.push_str(&format!(
+                            "\n\nMade the collection [{}](/collections/{cid}) with {n} recording{}.",
+                            made.replace(['[', ']'], ""),
+                            if n == 1 { "" } else { "s" }
+                        ));
+                        collection = json!({"id": cid, "name": made, "count": n});
+                    }
+                    Err(e) => {
+                        st.answer.push_str(&format!(
+                            "\n\n(The collection couldn't be made: {}. Retry makes it from what was found.)",
+                            short(&e, 300)
+                        ));
+                    }
+                }
+            }
+        }
+        let kind = match status {
+            "done" if st.cut.is_empty() => "complete",
+            "done" => "budget",
+            "cancelled" => "stopped",
+            _ => "failed",
+        };
+        let result = json!({
+            "answer": st.answer, "sources": sources, "chat_id": o.chat_id, "tool_calls": st.calls, "pages": st.pages,
+            "status": kind, "cut": st.cut, "model": st.model, "endpoint": st.endpoint, "fell_back": st.fell_back,
+            "plan": st.plan, "report_id": report_id, "report": if report_id.is_null() { Value::Null } else { json!(st.report) },
+            "tokens": st.tokens, "error": error, "found": st.notes.len(), "json_mode": st.json_mode,
+            "collection": collection, "picked": st.picked.len(),
+            "scope": {"collection_id": o.collection_id, "file_id": o.file_id},
+        });
+        let mut row = self.db.get(id).ok().flatten().unwrap_or_default();
+        if let (Some(cat), Some(chat)) = (&catalogue, o.chat_id) {
+            let content = if !st.answer.is_empty() {
+                st.answer.clone()
+            } else if status == "cancelled" {
+                format!(
+                    "(Stopped before an answer, after {} steps. Continue goes on from there.)",
+                    st.calls
+                )
+            } else {
+                format!(
+                    "(This question couldn't be finished: {}. What was found is kept: Retry goes on from the last step.)",
+                    short(&error, 300)
+                )
+            };
+            let steps = lock(&live.steps).clone();
+            let meta = json!({"run_id": id, "status": kind, "sources": result["sources"], "steps": steps, "tool_calls": st.calls,
+                              "deep": o.deep(), "model": st.model, "report_id": report_id, "plan": st.plan, "error": error,
+                              "collection": collection});
+            if let Ok(mid) = cat.put_message(chat, row.message_id, "assistant", &content, &meta) {
+                row.message_id = Some(mid);
+            }
+        }
+        row.status = status.into();
+        row.updated = now();
+        row.finished = Some(now());
+        row.result = result.clone();
+        row.error = error.clone();
+        let _ = self.db.update(&row);
+        if !st.answer.is_empty() {
+            emit(json!({"type": "answer", "text": st.answer}));
+        }
+        emit(json!({"type": "end", "status": status_view(status), "result": result}));
+    }
+
+    async fn research(
+        self: &Arc<Self>,
+        id: &str,
+        o: &Options,
+        st: &mut State,
+        history: Vec<Value>,
+        live: &Live,
+        emit: &(dyn Fn(Value) + Send + Sync),
+    ) -> Result<End, String> {
+        let ai = self.ai()?;
+        let (s, _) = self.files.load();
+        let secrets = self.files.secrets_now();
+        let eps = self.endpoints(&ai, &s, &secrets);
+        let (mut ep, mut model) = self.choose(&eps, &s, &o.endpoint, &o.model)?;
+        if !st.endpoint.is_empty()
+            && let Some(e) = eps.iter().find(|e| e.id == st.endpoint)
+        {
+            ep = e.clone();
+            model = st.model.clone();
+        }
+        let fallback = s
+            .models
+            .fallback
+            .as_ref()
+            .filter(|_| !st.fell_back)
+            .and_then(|f| self.choose(&eps, &s, &f.endpoint, &f.model).ok())
+            .filter(|(e, m)| !(e.id == ep.id && *m == model));
+        // the recordings in reach (a collection's or a recording's conversation: those alone), and how they
+        // may be searched: by words, by meaning (when something in reach is indexed), the graph (when it has
+        // something in reach)
+        let cat = if o.recordings
+            || o.conversations
+            || o.collection_id.is_some()
+            || o.file_id.is_some()
+        {
+            Some(self.catalogue(&ai)?)
+        } else {
+            None
+        };
+        let scope = match &cat {
+            Some(c) => scope_for(c, o.collection_id, o.file_id)?.map(Arc::new),
+            None => None,
+        };
+        let ids = scope.as_ref().map(|x| x.ids.clone());
+        let recordings = if o.recordings { cat.clone() } else { None };
+        let kinds = if o.recordings {
+            o.search.clone()
+        } else {
+            SearchKinds {
+                words: false,
+                meaning: false,
+                graph: false,
+            }
+        };
+        let meaning = match &recordings {
+            Some(c) if kinds.meaning => Meaning::from_env(&self.env)
+                .ok()
+                .filter(|m| m.coverage(c.store(), ids.as_deref()).is_ok_and(|v| v.any()))
+                .map(Arc::new),
+            _ => None,
+        };
+        let graph = kinds.graph
+            && recordings
+                .as_ref()
+                .is_some_and(|c| c.graph_size(ids.as_deref()).unwrap_or(0) > 0);
+        let conversations = match &cat {
+            Some(c) if o.conversations => Some(Conversations {
+                rec: c.clone(),
+                exclude: o.chat_id,
+                collection: o.collection_id,
+                media: o.file_id,
+            }),
+            _ => None,
+        };
+        let attachments = o
+            .chat_id
+            .map(|c| self.attachments_dir(c))
+            .filter(|d| d.is_dir());
+        let folders = Folders::new(&s.folders, &s.files, &ai.home)
+            .only(&o.folders)
+            .with_chat(&o.dirs, attachments.as_deref());
+        let sources = Sources {
+            recordings,
+            kinds,
+            meaning,
+            graph,
+            conversations,
+            scope: scope.clone(),
+            fixes: o.fixes,
+            web: o.web.then(|| WebSources {
+                settings: s.web.clone(),
+                secrets: secrets.clone(),
+                breakers: self.breakers.clone(),
+                http: self.http.clone(),
+            }),
+            folders: (!folders.list.is_empty()).then(|| folders.clone()),
+            sandbox: match (o.chat_id, lock(&self.sandbox).clone()) {
+                (Some(chat), Some(exec)) => {
+                    // the folders the person added to this conversation, not Settings › Ask's
+                    let mine: Vec<(String, std::path::PathBuf)> = folders
+                        .list
+                        .iter()
+                        .filter(|(f, _)| f.id.starts_with("chat"))
+                        .map(|(f, p)| (f.label.clone(), p.clone()))
+                        .collect();
+                    match crate::sandbox::Sandbox::new(
+                        exec,
+                        chat,
+                        &mine,
+                        attachments.as_deref(),
+                        o.sandbox_write,
+                        self.files
+                            .home
+                            .join("ask-chats")
+                            .join(chat.to_string())
+                            .join("sandbox"),
+                        &ai.home,
+                    ) {
+                        Ok(sb) => Some(sb),
+                        Err(e) => {
+                            emit(json!({"type": "note", "text": format!("no sandbox: {e}")}));
+                            None
+                        }
+                    }
+                }
+                _ => None,
+            },
+            only: None,
+        };
+        let client = self.client(&ai)?;
+        let db = self.db.clone();
+        let run_id = id.to_string();
+        let save = move |state: &State| {
+            if let Ok(v) = serde_json::to_value(state) {
+                let _ = db.save_checkpoint(&run_id, &v, now());
+            }
+        };
+        emit(
+            json!({"type": "start", "question": o.question, "model": model, "endpoint": ep.label, "depth": o.depth,
+                    "steps": o.steps, "minutes": o.minutes, "pages": o.pages,
+                    "sources": {"recordings": o.recordings, "web": o.web, "folders": o.folders, "dirs": o.dirs,
+                                "conversations": sources.conversations.is_some(),
+                                "search": {"words": sources.recordings.is_some() && sources.kinds.words,
+                                           "meaning": sources.meaning.is_some(), "graph": sources.graph},
+                                "scope": scope.as_ref().map(|x| x.name.clone())}}),
+        );
+        let mut run = Run {
+            client: &client,
+            endpoint: ep,
+            model,
+            fallback,
+            sources: &sources,
+            options: o,
+            history,
+            continuing: o.continuing,
+            attachments: o
+                .chat_id
+                .map(|c| self.attachment_list(c))
+                .unwrap_or_default(),
+            output_language: ai.output_language.clone(),
+            cancel: live.cancel.clone(),
+            emit,
+            save: &save,
+            limits: research::Limits::default(),
+            instructions: None,
+            finish: None,
+        };
+        Ok(run.go(st).await)
+    }
+
+    pub fn stop(&self, id: &str) -> Result<Value, Refused> {
+        match self.live(id) {
+            Some(l) => {
+                l.cancel.cancel();
+                Ok(json!({"ok": true}))
+            }
+            None => Err("that question isn't running".into()),
+        }
+    }
+
+    /// Go on from the checkpoint (Continue, Retry), with another model when one is given, and more
+    /// steps, minutes or pages when given.
+    pub async fn retry(self: &Arc<Self>, id: &str, body: &Value) -> Result<Value, Refused> {
+        if self.live(id).is_some() {
+            return Err("that question is still running".into());
+        }
+        let mut row = self.db.get(id)?.ok_or("no such question")?;
+        let mut o: Options =
+            serde_json::from_value(row.options.clone()).map_err(|e| e.to_string())?;
+        let mut st: State = self
+            .db
+            .checkpoint(id)?
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
+        if st.phase == "done" && row.status == "done" {
+            return Err("that question was answered: ask again to start afresh".into());
+        }
+        let ai = self.ai()?;
+        let (s, _) = self.files.load();
+        let eps = self.endpoints(&ai, &s, &self.files.secrets_now());
+        let endpoint = body
+            .get("endpoint")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let model = body
+            .get("model")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if !endpoint.is_empty() || !model.is_empty() {
+            let (ep, m) = self.choose(
+                &eps,
+                &s,
+                if endpoint.is_empty() {
+                    &o.endpoint
+                } else {
+                    endpoint
+                },
+                model,
+            )?;
+            o.endpoint = ep.id.clone();
+            o.model = m.clone();
+            st.endpoint = ep.id;
+            st.model = m;
+            st.fell_back = false;
+        }
+        let more = |k: &str| body.get(k).and_then(Value::as_u64).map(|x| x as u32);
+        if let Some(x) = more("steps") {
+            o.steps = (st.calls + x).clamp(1, settings::MAX_STEPS);
+        } else if st.calls >= o.steps && st.phase == "research" {
+            o.steps = (st.calls + o.steps.max(4) / 2).min(settings::MAX_STEPS);
+        }
+        if let Some(x) = more("minutes") {
+            o.minutes = x.clamp(1, 240);
+        }
+        if let Some(x) = more("pages") {
+            o.pages = (st.pages + x).min(100);
+        }
+        if st.phase == "final" && st.answer.is_empty() {
+            st.messages.retain(|m| {
+                !m.get("content")
+                    .and_then(Value::as_str)
+                    .is_some_and(|c| c.starts_with("You have used "))
+            });
+        }
+        let history = if st.phase.is_empty() {
+            self.history_for(&ai, row.chat_id, Some(id))
+        } else {
+            Vec::new()
+        };
+        row.attempt += 1;
+        row.status = "running".into();
+        row.error = String::new();
+        row.updated = now();
+        row.finished = None;
+        row.options = serde_json::to_value(&o).unwrap_or(Value::Null);
+        self.db.update(&row)?;
+        self.spawn(id.to_string(), o, st, history);
+        Ok(json!({"run": id, "job": id, "chat_id": row.chat_id, "attempt": row.attempt}))
+    }
+
+    pub fn view(&self, id: &str) -> Option<Value> {
+        let row = self.db.get(id).ok()??;
+        let st: Option<State> = self
+            .db
+            .checkpoint(id)
+            .ok()
+            .flatten()
+            .and_then(|v| serde_json::from_value(v).ok());
+        let resumable = row.status != "running" && row.status != "done"
+            || st
+                .as_ref()
+                .is_some_and(|s| s.phase != "done" && row.status != "running");
+        Some(json!({
+            "id": row.id, "kind": "ask", "title": short(&row.question, 80), "status": status_view(&row.status), "state": row.status,
+            "error": row.error, "created": row.created, "finished": row.finished, "result": row.result, "attempt": row.attempt,
+            "resumable": resumable, "options": row.options, "chat_id": row.chat_id,
+            "progress": st.map(|s| json!({"phase": s.phase, "calls": s.calls, "pages": s.pages, "found": s.notes.len()})),
+        }))
+    }
+
+    pub fn list(&self, chat_id: Option<i64>) -> Value {
+        Value::Array(
+            self.db
+                .list(chat_id, 50)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|r| self.view(&r.id))
+                .collect(),
+        )
+    }
+
+    /// The events so far (after `after`), and the live ones to come while it runs.
+    pub fn subscribe(&self, id: &str, after: u64) -> Option<Feed> {
+        self.db.get(id).ok()??;
+        let rx = self.live(id).map(|l| l.tx.subscribe());
+        let past = self.db.events_after(id, after).unwrap_or_default();
+        Some((past, rx))
+    }
+
+    /// Try one thing from the settings: a web backend, a model endpoint, a folder.
+    pub async fn test(&self, body: &Value) -> Value {
+        let (s, _) = self.files.load();
+        let secrets = self.files.secrets_now();
+        if let Some(b) = body.get("web").and_then(Value::as_str) {
+            let mut one = s.web.clone();
+            one.order = vec![b.to_string()];
+            let searcher = Searcher {
+                http: &self.http,
+                settings: &one,
+                secrets: &secrets,
+                breakers: &Breakers::default(),
+                model: None,
+            };
+            let why = searcher.unusable(b);
+            if !why.is_empty() {
+                return json!({"ok": false, "message": format!("{}: {why}", label(b))});
+            }
+            let cancel = CancellationToken::new();
+            return match searcher
+                .search("Fusion speech to text", &cancel, &|_| {})
+                .await
+            {
+                Ok(f) if !f.hits.is_empty() => {
+                    json!({"ok": true, "message": format!("{} answered: {} results", label(b), f.hits.len())})
+                }
+                Ok(f) => json!({"ok": false, "message": f.notes.join("; ")}),
+                Err(e) => json!({"ok": false, "message": e}),
+            };
+        }
+        if let Some(e) = body.get("endpoint").and_then(Value::as_str) {
+            return match self.models(e, true).await {
+                Ok(v) if v.get("problem").is_none() => {
+                    json!({"ok": true, "message": format!("{} models", v["models"].as_array().map_or(0, Vec::len)), "models": v["models"]})
+                }
+                Ok(v) => json!({"ok": false, "message": v["problem"]}),
+                Err(e) => json!({"ok": false, "message": e}),
+            };
+        }
+        if let Some(p) = body.get("folder").and_then(Value::as_str) {
+            let path = settings::expand_home(p);
+            return match std::fs::canonicalize(&path) {
+                Ok(real) if real.is_dir() => {
+                    let n = ignore::WalkBuilder::new(&real)
+                        .max_depth(Some(3))
+                        .build()
+                        .filter(|e| {
+                            e.as_ref()
+                                .is_ok_and(|e| e.file_type().is_some_and(|t| t.is_file()))
+                        })
+                        .take(10_000)
+                        .count();
+                    json!({"ok": true, "message": format!("{} ({}{} files near the top)", real.display(), n, if n >= 10_000 { "+" } else { "" })})
+                }
+                Ok(_) => json!({"ok": false, "message": "not a folder"}),
+                Err(e) => json!({"ok": false, "message": e.to_string()}),
+            };
+        }
+        json!({"ok": false, "message": "nothing to test"})
+    }
+}

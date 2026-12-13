@@ -1,0 +1,1 @@
+{"name": "vm", "limit": null, "since": null, "by": null, "configured": {"workers": 2, "cpu_workers": 2, "translate_workers": 2}, "schedule": [], "active": null, "now": {"workers": 2, "cpu_workers": 2, "translate_workers": 2, "lanes": 4, "why": "settings", "row": null, "cpus": 4, "capped": false}, "cpus": 4, "problem": ""}

@@ -1,0 +1,78 @@
+# Kitchen project file: the answers this app was generated with. The `kitchen` CLI reads it
+# to turn features on and off (`kitchen enable email`) and to upgrade from the template.
+# Edit it through `kitchen`, not by hand.
+
+[app]
+name = "fusion-desktop"
+
+[template]
+source = "https://github.com/adeelahmad/tauri-desktop-template"
+rev = "76388b4c3fd377c6413d5ebf0b515119293ddf1e"
+
+[answers]
+ai = false
+app_name = "pytts"
+app_shell = false
+background_jobs = false
+cache = false
+capture_keys = false
+claude_mcp = false
+deep_link_scheme = "pytts"
+description = "Your recordings transcribed and searchable on this computer"
+email = false
+embeddings = false
+evals = false
+frontend = "react"
+github_repo = "owner/fusion-desktop"
+http_api = false
+i18n = false
+identifier = "local.pytts.desktop"
+installers = false
+ipc_worker = false
+kv = false
+mcp_server = false
+mobile = false
+oauth = false
+pdf = false
+plugins = false
+postgres = false
+python_example = false
+rclone = false
+release_shortcut = "Ctrl+Alt+Shift+K"
+single_instance = true
+stt = false
+supply_chain = false
+tailscale = false
+tauri_autostart = true
+tauri_clipboard = false
+tauri_deep_link = true
+tauri_dialog = false
+tauri_fs = false
+tauri_global_shortcut = false
+tauri_http = false
+tauri_log = false
+tauri_notification = false
+tauri_opener = false
+tauri_os = false
+tauri_plugins = true
+tauri_positioner = false
+tauri_process = false
+tauri_shell = false
+tauri_store = false
+tauri_window_state = true
+telemetry = false
+tray_menu = true
+tts = false
+updater = false
+watch_folders = false
+web_camera = false
+web_cert_sha256 = ""
+web_engine = "system"
+web_insecure_tls = false
+web_microphone = false
+web_muted = false
+web_screen = false
+web_url = "http://127.0.0.1:8765/"
+web_wrapper = true
+webview = false
+wizard = false

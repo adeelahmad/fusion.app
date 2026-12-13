@@ -1,0 +1,1128 @@
+{
+ "@context": "http://iiif.io/api/presentation/3/context.json",
+ "id": "http://127.0.0.1:[..]/api/files/1/iiif",
+ "type": "Manifest",
+ "label": {
+  "none": [
+   "2024-03-02 Launch planning"
+  ]
+ },
+ "metadata": [
+  {
+   "label": {
+    "en": [
+     "Recorded"
+    ]
+   },
+   "value": {
+    "none": [
+     "2024-03-02T19:30:00Z"
+    ]
+   }
+  },
+  {
+   "label": {
+    "en": [
+     "Length"
+    ]
+   },
+   "value": {
+    "none": [
+     "00:02:16"
+    ]
+   }
+  },
+  {
+   "label": {
+    "en": [
+     "Language"
+    ]
+   },
+   "value": {
+    "none": [
+     "roman-urdu"
+    ]
+   }
+  },
+  {
+   "label": {
+    "en": [
+     "Speakers"
+    ]
+   },
+   "value": {
+    "none": [
+     "Ali",
+     "Hina",
+     "Sara"
+    ]
+   }
+  },
+  {
+   "label": {
+    "en": [
+     "File"
+    ]
+   },
+   "value": {
+    "none": [
+     "2024-03-02 Launch planning.wav"
+    ]
+   }
+  },
+  {
+   "label": {
+    "en": [
+     "Format"
+    ]
+   },
+   "value": {
+    "none": [
+     "wav"
+    ]
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1",
+   "type": "Canvas",
+   "label": {
+    "none": [
+     "2024-03-02 Launch planning"
+    ]
+   },
+   "duration": 136.354,
+   "items": [
+    {
+     "id": "http://127.0.0.1:[..]/api/files/1/iiif/page/painting",
+     "type": "AnnotationPage",
+     "items": [
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/painting",
+       "type": "Annotation",
+       "motivation": "painting",
+       "body": {
+        "id": "http://127.0.0.1:[..]/media/1",
+        "type": "Sound",
+        "format": "audio/wav",
+        "duration": 136.354
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1"
+      }
+     ]
+    }
+   ],
+   "annotations": [
+    {
+     "id": "http://127.0.0.1:[..]/api/files/1/iiif/page/transcript",
+     "type": "AnnotationPage",
+     "label": {
+      "en": [
+       "Transcript"
+      ]
+     },
+     "items": [
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/0",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/0/text",
+        "type": "TextualBody",
+        "value": "Tariq sahab aaj shaam ko khana jaldi khayenge, Rashid sahab aa rahe hain",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=0.00,2.00",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/1",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/1/text",
+        "type": "TextualBody",
+        "value": "theek hai hina, main dukaan se doodh aur anday le aaunga",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=2.58,5.58",
+       "label": {
+        "none": [
+         "Ali"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/2",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/2/text",
+        "type": "TextualBody",
+        "value": "aur Sara ko bhi bata dena ke launch party ka card aa gaya hai",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=6.19,10.19",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/3",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/3/text",
+        "type": "TextualBody",
+        "value": "mujhe pata hai, card bohat khoobsurat hai, Lahore wale ghar ka pata likha hai",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=10.66,12.66",
+       "label": {
+        "none": [
+         "Sara"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/4",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/4/text",
+        "type": "TextualBody",
+        "value": "party agle mahine pandrah tareekh ko hai na",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=13.82,16.82",
+       "label": {
+        "none": [
+         "Ali"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/5",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/5/text",
+        "type": "TextualBody",
+        "value": "haan, aur humein tickets bhi book karni hain Lahore ke liye",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=17.85,21.85",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/6",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/6/text",
+        "type": "TextualBody",
+        "value": "Tariq sahab aaj shaam ko khana jaldi khayenge, Rashid sahab aa rahe hain (2)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=22.56,24.56",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/7",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/7/text",
+        "type": "TextualBody",
+        "value": "theek hai hina, main dukaan se doodh aur anday le aaunga (2)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=25.10,28.10",
+       "label": {
+        "none": [
+         "Ali"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/8",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/8/text",
+        "type": "TextualBody",
+        "value": "aur Sara ko bhi bata dena ke launch party ka card aa gaya hai (2)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=29.27,33.27",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/9",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/9/text",
+        "type": "TextualBody",
+        "value": "mujhe pata hai, card bohat khoobsurat hai, Lahore wale ghar ka pata likha hai (2)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=33.93,35.93",
+       "label": {
+        "none": [
+         "Sara"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/10",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/10/text",
+        "type": "TextualBody",
+        "value": "party agle mahine pandrah tareekh ko hai na (2)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=36.42,39.42",
+       "label": {
+        "none": [
+         "Ali"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/11",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/11/text",
+        "type": "TextualBody",
+        "value": "haan, aur humein tickets bhi book karni hain Lahore ke liye (2)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=40.10,44.10",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/12",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/12/text",
+        "type": "TextualBody",
+        "value": "Tariq sahab aaj shaam ko khana jaldi khayenge, Rashid sahab aa rahe hain (3)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=45.05,47.05",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/13",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/13/text",
+        "type": "TextualBody",
+        "value": "theek hai hina, main dukaan se doodh aur anday le aaunga (3)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=48.04,51.04",
+       "label": {
+        "none": [
+         "Ali"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/14",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/14/text",
+        "type": "TextualBody",
+        "value": "aur Sara ko bhi bata dena ke launch party ka card aa gaya hai (3)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=51.44,55.44",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/15",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/15/text",
+        "type": "TextualBody",
+        "value": "mujhe pata hai, card bohat khoobsurat hai, Lahore wale ghar ka pata likha hai (3)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=56.59,58.59",
+       "label": {
+        "none": [
+         "Sara"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/16",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/16/text",
+        "type": "TextualBody",
+        "value": "party agle mahine pandrah tareekh ko hai na (3)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=59.50,62.50",
+       "label": {
+        "none": [
+         "Ali"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/17",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/17/text",
+        "type": "TextualBody",
+        "value": "haan, aur humein tickets bhi book karni hain Lahore ke liye (3)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=62.85,66.85",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/18",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/18/text",
+        "type": "TextualBody",
+        "value": "Tariq sahab aaj shaam ko khana jaldi khayenge, Rashid sahab aa rahe hain (4)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=67.91,69.91",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/19",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/19/text",
+        "type": "TextualBody",
+        "value": "theek hai hina, main dukaan se doodh aur anday le aaunga (4)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=71.08,74.08",
+       "label": {
+        "none": [
+         "Ali"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/20",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/20/text",
+        "type": "TextualBody",
+        "value": "aur Sara ko bhi bata dena ke launch party ka card aa gaya hai (4)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=75.14,79.14",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/21",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/21/text",
+        "type": "TextualBody",
+        "value": "mujhe pata hai, card bohat khoobsurat hai, Lahore wale ghar ka pata likha hai (4)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=79.44,81.44",
+       "label": {
+        "none": [
+         "Sara"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/22",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/22/text",
+        "type": "TextualBody",
+        "value": "party agle mahine pandrah tareekh ko hai na (4)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=82.17,85.17",
+       "label": {
+        "none": [
+         "Ali"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/23",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/23/text",
+        "type": "TextualBody",
+        "value": "haan, aur humein tickets bhi book karni hain Lahore ke liye (4)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=86.00,90.00",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/24",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/24/text",
+        "type": "TextualBody",
+        "value": "Tariq sahab aaj shaam ko khana jaldi khayenge, Rashid sahab aa rahe hain (5)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=91.10,93.10",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/25",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/25/text",
+        "type": "TextualBody",
+        "value": "theek hai hina, main dukaan se doodh aur anday le aaunga (5)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=93.85,96.85",
+       "label": {
+        "none": [
+         "Ali"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/26",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/26/text",
+        "type": "TextualBody",
+        "value": "aur Sara ko bhi bata dena ke launch party ka card aa gaya hai (5)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=97.22,101.22",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/27",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/27/text",
+        "type": "TextualBody",
+        "value": "mujhe pata hai, card bohat khoobsurat hai, Lahore wale ghar ka pata likha hai (5)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=102.36,104.36",
+       "label": {
+        "none": [
+         "Sara"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/28",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/28/text",
+        "type": "TextualBody",
+        "value": "party agle mahine pandrah tareekh ko hai na (5)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=105.52,108.52",
+       "label": {
+        "none": [
+         "Ali"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/29",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/29/text",
+        "type": "TextualBody",
+        "value": "haan, aur humein tickets bhi book karni hain Lahore ke liye (5)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=109.26,113.26",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/30",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/30/text",
+        "type": "TextualBody",
+        "value": "Tariq sahab aaj shaam ko khana jaldi khayenge, Rashid sahab aa rahe hain (6)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=113.60,115.60",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/31",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/31/text",
+        "type": "TextualBody",
+        "value": "theek hai hina, main dukaan se doodh aur anday le aaunga (6)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=116.66,119.66",
+       "label": {
+        "none": [
+         "Ali"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/32",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/32/text",
+        "type": "TextualBody",
+        "value": "aur Sara ko bhi bata dena ke launch party ka card aa gaya hai (6)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=120.63,124.63",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/33",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/33/text",
+        "type": "TextualBody",
+        "value": "mujhe pata hai, card bohat khoobsurat hai, Lahore wale ghar ka pata likha hai (6)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=125.80,127.80",
+       "label": {
+        "none": [
+         "Sara"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/34",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/34/text",
+        "type": "TextualBody",
+        "value": "party agle mahine pandrah tareekh ko hai na (6)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=128.11,131.11",
+       "label": {
+        "none": [
+         "Ali"
+        ]
+       }
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/35",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/line/35/text",
+        "type": "TextualBody",
+        "value": "haan, aur humein tickets bhi book karni hain Lahore ke liye (6)",
+        "format": "text/plain",
+        "language": "ur-Latn"
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=131.80,135.80",
+       "label": {
+        "none": [
+         "Hina"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "http://127.0.0.1:[..]/api/files/1/iiif/page/captions",
+     "type": "AnnotationPage",
+     "label": {
+      "en": [
+       "Captions"
+      ]
+     },
+     "items": [
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/annotation/captions",
+       "type": "Annotation",
+       "motivation": "supplementing",
+       "body": {
+        "id": "http://127.0.0.1:[..]/api/files/1/export?format=vtt",
+        "type": "Text",
+        "format": "text/vtt",
+        "language": "ur-Latn",
+        "label": {
+         "en": [
+          "Captions"
+         ]
+        }
+       },
+       "target": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "homepage": [
+  {
+   "id": "http://127.0.0.1:[..]/file/1",
+   "type": "Text",
+   "label": {
+    "en": [
+     "Open in [..]"
+    ]
+   },
+   "format": "text/html"
+  }
+ ],
+ "rendering": [
+  {
+   "id": "http://127.0.0.1:[..]/api/files/1/export?format=txt",
+   "type": "Text",
+   "label": {
+    "en": [
+     "Transcript (text)"
+    ]
+   },
+   "format": "text/plain"
+  },
+  {
+   "id": "http://127.0.0.1:[..]/api/files/1/export?format=dialog",
+   "type": "Text",
+   "label": {
+    "en": [
+     "Transcript with speakers"
+    ]
+   },
+   "format": "text/plain"
+  },
+  {
+   "id": "http://127.0.0.1:[..]/api/files/1/export?format=srt",
+   "type": "Text",
+   "label": {
+    "en": [
+     "Subtitles (SRT)"
+    ]
+   },
+   "format": "application/x-subrip"
+  },
+  {
+   "id": "http://127.0.0.1:[..]/api/files/1/export?format=vtt",
+   "type": "Text",
+   "label": {
+    "en": [
+     "Subtitles (WebVTT)"
+    ]
+   },
+   "format": "text/vtt"
+  },
+  {
+   "id": "http://127.0.0.1:[..]/api/files/1/export?format=pdf",
+   "type": "Text",
+   "label": {
+    "en": [
+     "Transcript (PDF)"
+    ]
+   },
+   "format": "application/pdf"
+  }
+ ],
+ "seeAlso": [
+  {
+   "id": "http://127.0.0.1:[..]/api/files/1/export?format=json",
+   "type": "Dataset",
+   "label": {
+    "en": [
+     "Transcript, speakers and timings ([..] JSON)"
+    ]
+   },
+   "format": "application/json"
+  }
+ ],
+ "provider": [
+  {
+   "id": "http://127.0.0.1:[..]/",
+   "type": "Agent",
+   "label": {
+    "none": [
+     "[..]"
+    ]
+   },
+   "homepage": [
+    {
+     "id": "http://127.0.0.1:[..]/",
+     "type": "Text",
+     "label": {
+      "en": [
+       "[..] archive"
+      ]
+     },
+     "format": "text/html"
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "none": [
+   "Summary - 2024-03-02 Launch planning.wav"
+  ]
+ },
+ "navDate": "2024-03-02T19:30:00Z",
+ "structures": [
+  {
+   "id": "http://127.0.0.1:[..]/api/files/1/iiif/range/chapters",
+   "type": "Range",
+   "label": {
+    "en": [
+     "Chapters"
+    ]
+   },
+   "items": [
+    {
+     "id": "http://127.0.0.1:[..]/api/files/1/iiif/range/chapter/1",
+     "type": "Range",
+     "label": {
+      "none": [
+       "Card, lahore, party"
+      ]
+     },
+     "items": [
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=0.00,136.35",
+       "type": "Canvas"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "http://127.0.0.1:[..]/api/files/1/iiif/range/speakers",
+   "type": "Range",
+   "label": {
+    "en": [
+     "Speakers"
+    ]
+   },
+   "items": [
+    {
+     "id": "http://127.0.0.1:[..]/api/files/1/iiif/range/speaker/S1",
+     "type": "Range",
+     "label": {
+      "none": [
+       "Hina"
+      ]
+     },
+     "items": [
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=0.00,2.00",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=6.19,10.19",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=17.85,21.85",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=22.56,24.56",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=29.27,33.27",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=40.10,44.10",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=45.05,47.05",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=51.44,55.44",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=62.85,66.85",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=67.91,69.91",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=75.14,79.14",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=86.00,90.00",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=91.10,93.10",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=97.22,101.22",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=109.26,113.26",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=113.60,115.60",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=120.63,124.63",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=131.80,135.80",
+       "type": "Canvas"
+      }
+     ]
+    },
+    {
+     "id": "http://127.0.0.1:[..]/api/files/1/iiif/range/speaker/S2",
+     "type": "Range",
+     "label": {
+      "none": [
+       "Ali"
+      ]
+     },
+     "items": [
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=2.58,5.58",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=13.82,16.82",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=25.10,28.10",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=36.42,39.42",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=48.04,51.04",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=59.50,62.50",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=71.08,74.08",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=82.17,85.17",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=93.85,96.85",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=105.52,108.52",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=116.66,119.66",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=128.11,131.11",
+       "type": "Canvas"
+      }
+     ]
+    },
+    {
+     "id": "http://127.0.0.1:[..]/api/files/1/iiif/range/speaker/S3",
+     "type": "Range",
+     "label": {
+      "none": [
+       "Sara"
+      ]
+     },
+     "items": [
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=10.66,12.66",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=33.93,35.93",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=56.59,58.59",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=79.44,81.44",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=102.36,104.36",
+       "type": "Canvas"
+      },
+      {
+       "id": "http://127.0.0.1:[..]/api/files/1/iiif/canvas/1#t=125.80,127.80",
+       "type": "Canvas"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

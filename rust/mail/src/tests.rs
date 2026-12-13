@@ -1,0 +1,579 @@
+//! End to end with invented mail only: a scripted IMAP server on 127.0.0.1, an account set up through `/api/mail`,
+//! its new messages taken once each into a copy of the fixture's catalogue, then the email nodes over one of them
+//! (facts, the attachments of the kinds the account takes, text, people linked to a person the catalogue knows).
+
+#[path = "../tests/support/fake_server.rs"]
+mod fake_server;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use fusion_flow::step::{Shard, Step, StepCtx, StepEnv, StepOutputs};
+use fusion_flow::{Checkpoint, ResourceView, Resources, RunId, StepError};
+use fusion_reads::api::{Api, Reply, Request};
+use fusion_resources::engine::{self, CatalogueResources};
+use fusion_steps::App;
+use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
+
+use fake_server::{PASSWORD, Shared, USER, serve};
+
+/// A folder of the test's own (under TMPDIR), gone when dropped.
+pub(crate) struct Dir(PathBuf);
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+pub(crate) fn dir(name: &str) -> Dir {
+    let d = std::env::temp_dir().join(format!(
+        "fusion-mail-{name}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&d).unwrap();
+    Dir(d)
+}
+
+/// A home with a copy of the fixture's catalogue and config, and an `Api` over it.
+pub(crate) fn fixture(d: &Dir) -> (PathBuf, Arc<Api>) {
+    let home = d.0.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let fx = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../fixture/home"));
+    std::fs::copy(fx.join("pytts.db"), home.join("pytts.db")).unwrap();
+    std::fs::copy(fx.join("config.yml"), home.join("config.yml")).unwrap();
+    let mut env = fusion_config::Env::default();
+    env.set("HOME", &d.0.to_string_lossy());
+    env.set("PYTTS_HOME", &home.to_string_lossy());
+    env.set("PYTTS_CACHE", &d.0.join("cache").to_string_lossy());
+    (home, Arc::new(Api::new(env, None, None)))
+}
+
+pub(crate) fn call(
+    api: &Arc<Api>,
+    route: &str,
+    params: &[(&str, &str)],
+    body: Value,
+) -> (u16, Value) {
+    let req = Request {
+        method: route.split(' ').next().unwrap_or("GET").to_string(),
+        params: params
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect::<HashMap<_, _>>(),
+        query: Vec::new(),
+        headers: Vec::new(),
+        body: if body.is_null() {
+            Vec::new()
+        } else {
+            body.to_string().into_bytes()
+        },
+        scheme: "http".into(),
+    };
+    match crate::api::route(api, route, &req).unwrap().unwrap() {
+        Reply::Json { status, body } => (status, pycompat::to_json(&body)),
+        _ => panic!("not JSON"),
+    }
+}
+
+struct AppHost(App);
+
+impl fusion_flow::Host for AppHost {
+    fn as_any(&self) -> &dyn std::any::Any {
+        &self.0
+    }
+}
+
+#[derive(Default)]
+struct Kept(Mutex<Option<Value>>);
+
+impl Checkpoint for Kept {
+    fn load(&self) -> Option<Value> {
+        self.0.lock().unwrap().clone()
+    }
+
+    fn save(&self, state: &Value) -> Result<(), StepError> {
+        *self.0.lock().unwrap() = Some(state.clone());
+        Ok(())
+    }
+}
+
+async fn run(step: &dyn Step, env: &StepEnv, r: &ResourceView) -> Result<StepOutputs, StepError> {
+    let params = json!({});
+    let shard = Shard::whole();
+    let run = RunId("test-run".into());
+    let progress = |_: f64| {};
+    let kept = Kept::default();
+    let ctx = StepCtx {
+        resource: r,
+        params: &params,
+        shard: &shard,
+        run: &run,
+        node: "n",
+        item: 1,
+        attempt: 1,
+        cancel: CancellationToken::new(),
+        work_dir: env.work_root.join(step.spec().kind.replace('.', "-")),
+        env,
+        progress: &progress,
+        checkpoint: &kept,
+    };
+    step.run(ctx, Default::default()).await
+}
+
+const WITH_ATTACHMENTS: &str = "From: \"Ada Lovelace\" <ada@example.com>\r\n\
+To: Charles Babbage <charles@example.com>, team@example.com\r\n\
+Subject: Notes on the engine\r\n\
+Date: Mon, 5 Oct 2026 09:30:00 +0000\r\n\
+Message-ID: <engine-1@example.com>\r\n\
+MIME-Version: 1.0\r\n\
+Content-Type: multipart/mixed; boundary=\"b1\"\r\n\
+\r\n\
+--b1\r\n\
+Content-Type: text/plain; charset=utf-8\r\n\
+\r\n\
+The analytical engine weaves algebraic patterns.\r\n\
+--b1\r\n\
+Content-Type: audio/mpeg\r\n\
+Content-Disposition: attachment; filename=\"voice note.mp3\"\r\n\
+Content-Transfer-Encoding: base64\r\n\
+\r\n\
+SUQzBAAAAAAAAA==\r\n\
+--b1\r\n\
+Content-Type: application/pdf\r\n\
+Content-Disposition: attachment; filename=\"../plans.pdf\"\r\n\
+\r\n\
+%PDF-1.4 invented\r\n\
+--b1--\r\n";
+
+const PLAIN: &str = "From: charles@example.com\r\nTo: ada@example.com\r\nSubject: Re: Notes\r\n\
+Date: Tue, 6 Oct 2026 10:00:00 +0000\r\nMessage-ID: <engine-2@example.com>\r\n\
+In-Reply-To: <engine-1@example.com>\r\n\r\nThank you.\r\n";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_takes_new_mail_once_and_the_email_nodes_read_it() {
+    let d = dir("e2e");
+    let (home, api) = fixture(&d);
+
+    // a person the catalogue knows, by the name the sender goes by
+    let st = api.store().unwrap();
+    fusion_reads::db::exec(
+        &st,
+        "INSERT INTO voices(name, created, updated) VALUES ('Ada Lovelace', 0, 0)",
+        &[],
+    )
+    .unwrap();
+    fusion_reads::db::commit(&st).unwrap();
+
+    let shared = Shared::default();
+    shared
+        .lock()
+        .unwrap()
+        .messages
+        .insert(3, WITH_ATTACHMENTS.as_bytes().to_vec());
+    let port = serve(shared.clone());
+
+    // a bad account is refused, saying why
+    let (status, bad) = call(
+        &api,
+        "POST /api/mail/accounts",
+        &[],
+        json!({"host": "imap.example.com", "user": "x@example.com", "tls": "none"}),
+    );
+    assert_eq!(status, 400, "{bad}");
+    assert!(
+        bad["error"].as_str().unwrap().contains("clear text"),
+        "{bad}"
+    );
+
+    // set up: tried at once, the password kept apart, only recordings taken from attachments
+    let (status, added) = call(
+        &api,
+        "POST /api/mail/accounts",
+        &[],
+        json!({"host": "127.0.0.1", "port": port, "tls": "none", "user": USER, "secret": PASSWORD,
+               "backfill": true, "kinds": ["audio"], "flows": {"transcription": false}}),
+    );
+    assert_eq!(status, 200, "{added}");
+    assert_eq!(added["test"]["ok"], json!(true), "{added}");
+    let id = added["account"]["id"].as_str().unwrap().to_string();
+    assert_eq!(id, "user");
+    assert_eq!(added["account"]["has_secret"], json!(true));
+    let saved = std::fs::read_to_string(home.join(crate::settings::FILE)).unwrap();
+    assert!(!saved.contains(PASSWORD), "{saved}");
+    let (_, listed) = call(&api, "GET /api/mail", &[], Value::Null);
+    assert!(!listed.to_string().contains(PASSWORD));
+    assert_eq!(listed["accounts"][0]["watch_path"], json!("imap:user"));
+
+    // a wrong password is a plain failure, and nothing is kept
+    let (_, wrong) = call(
+        &api,
+        "POST /api/mail/accounts/{id}/test",
+        &[("id", &id)],
+        json!({"secret": "nope"}),
+    );
+    assert_eq!(wrong["ok"], json!(false));
+    assert!(
+        wrong["error"].as_str().unwrap().contains("login"),
+        "{wrong}"
+    );
+
+    // look now: the message is taken and catalogued, left unread
+    let (status, looked) = call(
+        &api,
+        "POST /api/mail/accounts/{id}/look",
+        &[("id", &id)],
+        Value::Null,
+    );
+    assert_eq!(status, 200, "{looked}");
+    assert_eq!(looked["taken"], json!(1));
+    let commands = shared.lock().unwrap().commands.clone();
+    assert!(
+        commands.iter().any(|c| c == "UID FETCH 3 BODY.PEEK[]"),
+        "{commands:?}"
+    );
+    assert!(
+        !commands.iter().any(|c| c.starts_with("UID STORE")),
+        "{commands:?}"
+    );
+
+    // a new message arrives: only it is taken; looking again takes nothing
+    shared
+        .lock()
+        .unwrap()
+        .messages
+        .insert(4, PLAIN.as_bytes().to_vec());
+    let (_, looked) = call(
+        &api,
+        "POST /api/mail/accounts/{id}/look",
+        &[("id", &id)],
+        Value::Null,
+    );
+    assert_eq!(looked["taken"], json!(1));
+    let (_, looked) = call(
+        &api,
+        "POST /api/mail/accounts/{id}/look",
+        &[("id", &id)],
+        Value::Null,
+    );
+    assert_eq!(looked["taken"], json!(0));
+
+    let rows = fusion_reads::db::all(
+        &st,
+        "SELECT id, kind, origin, path, url, watch_path, mime FROM resources WHERE watch_path = 'imap:user' ORDER BY id",
+        &[],
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 2);
+    let first = &rows[0];
+    let rid = fusion_reads::db::i(fusion_reads::db::at(first, "id")).unwrap();
+    assert_eq!(fusion_reads::db::at(first, "kind").to_str(), "email");
+    assert_eq!(fusion_reads::db::at(first, "origin").to_str(), "imported");
+    assert_eq!(
+        fusion_reads::db::at(first, "url").to_str(),
+        "imap://user@127.0.0.1/INBOX;UIDVALIDITY=42/;UID=3"
+    );
+    let path = fusion_reads::db::at(first, "path").to_str();
+    assert!(
+        path.starts_with(&home.join("mail/user").to_string_lossy().into_owned()),
+        "{path}"
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), WITH_ATTACHMENTS.as_bytes());
+
+    // the email nodes over the first message
+    let resources = CatalogueResources::new(engine::open(&api.db_path()).unwrap());
+    let view = resources.views(&[rid]).unwrap().remove(0);
+    let env = StepEnv {
+        host: Arc::new(AppHost(App::bare(api.clone()))),
+        work_root: d.0.join("work"),
+    };
+
+    let parsed = run(&crate::steps::Parse::new(), &env, &view).await.unwrap();
+    let facts = &parsed.facts[0].data;
+    assert_eq!(facts["title"], json!("Notes on the engine"));
+    assert_eq!(facts["author"], json!("Ada Lovelace"));
+    assert_eq!(facts["dated"], json!(1_791_192_600.0));
+    assert_eq!(
+        facts["email"]["from"],
+        json!(["Ada Lovelace <ada@example.com>"])
+    );
+    assert_eq!(facts["email"]["message_id"], json!("engine-1@example.com"));
+    assert_eq!(facts["email"]["attachments"], json!(["voice note.mp3"]));
+    assert_eq!(facts["email"]["left_out"][0]["name"], json!("plans.pdf"));
+    assert_eq!(facts["email"]["left_out"][0]["kind"], json!("document"));
+    assert_eq!(parsed.children.len(), 1);
+    let child = &parsed.children[0];
+    assert_eq!(
+        (child.kind.as_str(), child.part.as_deref()),
+        ("audio", Some("att:1"))
+    );
+    assert_eq!(
+        std::fs::read(child.path.as_ref().unwrap()).unwrap(),
+        b"ID3\x04\0\0\0\0\0\0"
+    );
+    assert!(fusion_flow::Role::Derive.allows(&parsed).is_ok());
+
+    let text = run(&crate::steps::Text::new(), &env, &view).await.unwrap();
+    let kinds: Vec<&str> = text.texts.iter().map(|t| t.kind.as_str()).collect();
+    assert_eq!(kinds, ["subject", "body"]);
+    assert!(text.texts[1].text.contains("algebraic patterns"));
+    assert!(fusion_flow::Role::Extract.allows(&text).is_ok());
+
+    let people = run(&crate::steps::People::new(), &env, &view)
+        .await
+        .unwrap();
+    assert_eq!(people.facts[0].data, json!({"people": ["Ada Lovelace"]}));
+    assert!(fusion_flow::Role::Meta.allows(&people).is_ok());
+
+    // the addresses, and who they are: Ada's matched by name; Charles linked by hand (made a person); then not
+    let (_, found) = call(&api, "GET /api/mail/people", &[], Value::Null);
+    let ada = found["addresses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["address"] == "ada@example.com")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (ada["person"].clone(), ada["how"].clone()),
+        (json!("Ada Lovelace"), json!("matched"))
+    );
+    let (status, linked) = call(
+        &api,
+        "PUT /api/mail/people",
+        &[],
+        json!({"address": "Charles@Example.com", "person": "Charles Babbage"}),
+    );
+    assert_eq!(status, 200, "{linked}");
+    let vid = linked["voice_id"].as_i64().unwrap();
+    assert_eq!(crate::people::emails_of(&st, vid, 10).unwrap(), vec![rid]);
+    let (_, unlinked) = call(
+        &api,
+        "PUT /api/mail/people",
+        &[],
+        json!({"address": "charles@example.com", "person": null}),
+    );
+    assert_eq!(unlinked["person"], Value::Null);
+    let (status, _) = call(
+        &api,
+        "PUT /api/mail/people",
+        &[],
+        json!({"address": "nobody@example.com", "person": "X"}),
+    );
+    assert_eq!(status, 404);
+
+    // changes keep the id; removing forgets the password and keeps the mail
+    let (status, changed) = call(
+        &api,
+        "PUT /api/mail/accounts/{id}",
+        &[("id", &id)],
+        json!({"kinds": ["audio", "document"], "id": "other"}),
+    );
+    assert_eq!(status, 200, "{changed}");
+    assert_eq!(changed["account"]["id"], json!("user"));
+    let (status, _) = call(
+        &api,
+        "PUT /api/mail/accounts/{id}",
+        &[("id", &id)],
+        json!({"colour": "red"}),
+    );
+    assert_eq!(status, 400);
+    let (status, _) = call(
+        &api,
+        "DELETE /api/mail/accounts/{id}",
+        &[("id", &id)],
+        Value::Null,
+    );
+    assert_eq!(status, 200);
+    assert!(!crate::settings::has_secret(&home, &id));
+    let (_, listed) = call(&api, "GET /api/mail", &[], Value::Null);
+    assert_eq!(listed["accounts"], json!([]));
+    assert_eq!(
+        fusion_reads::db::i(
+            &fusion_reads::db::scalar(
+                &st,
+                "SELECT COUNT(*) FROM resources WHERE watch_path = 'imap:user'",
+                &[]
+            )
+            .unwrap()
+        ),
+        Some(2)
+    );
+}
+
+#[test]
+fn the_email_flow_reads() {
+    let flows = crate::flows::flows();
+    assert_eq!(flows.len(), 1);
+    assert_eq!(flows[0].id, crate::flows::EMAIL);
+    let kinds: Vec<String> = crate::steps::steps()
+        .iter()
+        .map(|s| s.spec().kind.clone())
+        .collect();
+    assert_eq!(kinds, ["email.parse", "email.text", "email.people"]);
+    for s in crate::steps::steps() {
+        assert!(s.spec().check().is_empty(), "{:?}", s.spec().check());
+    }
+}
+
+/// A stand-in for the built-in local embedding model (the real one is ONNX, downloaded): words hashed into 64 slots.
+fn fake_embed(
+    _model: &str,
+    _cache: &Path,
+    texts: &[String],
+) -> Option<Result<Vec<Vec<f32>>, String>> {
+    Some(Ok(texts
+        .iter()
+        .map(|t| {
+            let mut v = vec![0f32; 64];
+            for w in t.to_lowercase().split(|c: char| !c.is_alphanumeric()) {
+                if w.chars().count() < 3 {
+                    continue;
+                }
+                let h = w.bytes().fold(2166136261u32, |h, b| {
+                    (h ^ u32::from(b)).wrapping_mul(16777619)
+                });
+                v[(h % 64) as usize] += 1.0;
+            }
+            v[63] += 0.01;
+            v
+        })
+        .collect()))
+}
+
+/// The built-in `email` flow run by the engine over an .eml file: its text, then Index text by meaning after it, so
+/// search by meaning finds the email (ADR-075); a second run embeds nothing again.
+#[test]
+fn the_email_flow_indexes_its_text_by_meaning() {
+    use fusion_flow::{ItemFilter, RunOptions, Runner, RunnerConfig, Scope};
+    use fusion_resources::DerivedStore;
+    use fusion_resources::engine::CatalogueOutputs;
+    use std::time::{Duration, Instant};
+
+    fusion_reads::rag::set_local_embed(fake_embed);
+    let d = dir("meaning");
+    let (home, api) = fixture(&d);
+    let mails = d.0.join("mail");
+    std::fs::create_dir_all(&mails).unwrap();
+    let eml = mails.join("rent.eml");
+    std::fs::write(
+        &eml,
+        "From: landlord@example.com\r\nTo: ada@example.com\r\nSubject: Rent for March\r\n\
+         Date: Tue, 6 Oct 2026 10:00:00 +0000\r\nMessage-ID: <rent-1@example.com>\r\n\r\n\
+         The rent is late again; please pay it before Friday or a penalty applies.\r\n",
+    )
+    .unwrap();
+    let st = engine::open(&api.db_path()).unwrap();
+    let got = pycompat::to_json(
+        &fusion_resources::model::find_path(&st, &eml.to_string_lossy(), true).unwrap(),
+    );
+    let rid: i64 = got["ref"].as_str().unwrap()[1..].parse().unwrap();
+
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let store = Arc::new(CatalogueOutputs::new(
+        st.clone(),
+        DerivedStore::for_home(&home, &api.env),
+        fusion_steps::settings::made_store(&home, &api.env),
+    ));
+    let mut cfg = RunnerConfig::new(
+        home.join("flows.db"),
+        d.0.join("cache/flows"),
+        store,
+        Arc::new(CatalogueResources::new(st.clone())),
+    );
+    cfg.handle = Some(rt.handle().clone());
+    cfg.lanes = fusion_steps::settings::load(&home).classes;
+    cfg.commit_ms = 20;
+    let mut cat = fusion_steps::catalog().unwrap();
+    for s in crate::steps::steps() {
+        cat.register(s).unwrap();
+    }
+    let runner = Runner::start(cfg, cat, Arc::new(AppHost(App::bare(api.clone())))).unwrap();
+    for f in crate::flows::flows() {
+        runner.put_flow(f).unwrap();
+    }
+    let run_once = || {
+        let run = runner
+            .start_run(
+                crate::flows::EMAIL,
+                Scope::Ids { ids: vec![rid] },
+                RunOptions::default(),
+            )
+            .unwrap();
+        let end = Instant::now() + Duration::from_secs(60);
+        loop {
+            let state = runner.run_info(&run).map(|i| i.state).unwrap_or_default();
+            if state == "done" || state == "failed" {
+                break;
+            }
+            assert!(Instant::now() < end, "the run didn't finish");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        runner
+            .items(&run, &ItemFilter::default(), None, 200)
+            .unwrap()
+    };
+    // the fixture's settings embed with an AI provider (which may charge): the node runs and skips, saying why
+    let items = run_once();
+    let meaning = items.iter().find(|i| i.node == "meaning").unwrap();
+    assert_eq!(meaning.state, "done", "{items:?}");
+    let st = api.store().unwrap();
+    let paid = fusion_reads::rag::Embedder::new(&api.cfg().unwrap(), &home).unwrap();
+    assert!(!fusion_reads::rag_texts::free(&paid.id), "{}", paid.id);
+    assert_eq!(
+        fusion_reads::rag_texts::coverage(&st, &home, &paid.id).unwrap(),
+        (1, 0)
+    );
+
+    // the built-in local model: embedded as the flow runs
+    let yml = home.join("config.yml");
+    let mut conf = std::fs::read_to_string(&yml).unwrap();
+    conf.push_str("\nembed_provider: fastembed\n");
+    std::fs::write(&yml, conf).unwrap();
+    let items = run_once();
+    let meaning = items.iter().find(|i| i.node == "meaning").unwrap();
+    assert_eq!(meaning.state, "done", "{items:?}");
+    let cfg = api.cfg().unwrap();
+    let home = fusion_reads::api::home(&api);
+    let emb = fusion_reads::rag::Embedder::new(&cfg, &home).unwrap();
+    assert!(fusion_reads::rag_texts::free(&emb.id), "{}", emb.id);
+    assert_eq!(
+        fusion_reads::rag_texts::coverage(&st, &home, &emb.id).unwrap(),
+        (1, 1)
+    );
+    let hits = fusion_reads::rag_texts::search(&st, &emb, "late rent penalty before friday", 3, 2)
+        .unwrap();
+    assert_eq!(hits.first().map(|h| h.resource_id), Some(rid), "{hits:?}");
+    assert_eq!(hits[0].kind, "email");
+    assert!(hits[0].text.contains("penalty applies"), "{hits:?}");
+    assert!(hits[0].kinds.contains("subject") && hits[0].kinds.contains("body"));
+    assert!(
+        fusion_reads::rag_texts::stale(&st, &emb)
+            .unwrap()
+            .is_empty()
+    );
+
+    // again: up to date, nothing embedded twice
+    let items = run_once();
+    assert!(
+        items
+            .iter()
+            .any(|i| i.node == "meaning" && (i.state == "done" || i.state == "cached")),
+        "{items:?}"
+    );
+    assert_eq!(
+        fusion_reads::rag_texts::coverage(&st, &home, &emb.id).unwrap(),
+        (1, 1)
+    );
+    drop(runner);
+}

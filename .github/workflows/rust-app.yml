@@ -1,0 +1,280 @@
+# The Rust app (rust/app, the `fusion` binary; `pytts` before, ADR-026) built and tested on the three
+# platforms it ships for (ADR-019): Apple Silicon macOS, Linux and Windows. Each crate under rust/ is its own
+# cargo workspace; the app pulls in the others by path. The binaries are kept as artifacts of the run.
+name: Rust app
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["rust/**", "web/**", ".github/workflows/rust-app.yml"]
+  pull_request:
+    paths: ["rust/**", "web/**", ".github/workflows/rust-app.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The owner's own Apple Silicon Mac (a self-hosted runner): the job that decides a merge while
+          # GitHub-hosted runners can't start (2026-12-04: Actions billing refused them). It waits for the Mac.
+          - name: macos-self-hosted
+            runner: '["self-hosted", "macOS"]'
+            binary: fusion
+            optional: false
+          # GitHub-hosted: kept, but a red one (or one that never starts) doesn't fail the run. Windows builds
+          # once the Unix-only calls have their Windows paths (task #142).
+          - name: macos-14          # Apple Silicon
+            runner: '"macos-14"'
+            binary: fusion
+            optional: true
+          - name: ubuntu-latest
+            runner: '"ubuntu-latest"'
+            binary: fusion
+            optional: true
+          - name: windows-latest
+            runner: '"windows-latest"'
+            binary: fusion.exe
+            optional: true
+    name: build (${{ matrix.name }})
+    runs-on: ${{ fromJSON(matrix.runner) }}
+    continue-on-error: ${{ matrix.optional }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+
+      # Tests write under TMPDIR. On the self-hosted Mac the shared /var/folders/... temp dir refused new files
+      # ("Permission denied") in the web app unpack and plugin starter tests, so each run gets its own, owned
+      # by the runner and emptied first.
+      - name: Own temp dir
+        run: |
+          t="$RUNNER_TEMP/fusion-tmp"
+          rm -rf "$t" && mkdir -p "$t" && chmod 700 "$t"
+          echo "TMPDIR=$t" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/app -> target
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # whisper.cpp and soxr build with cmake; their bindings with libclang (bindgen)
+      - name: Build tools (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y cmake clang libclang-dev
+      - name: Build tools (macOS)
+        if: runner.os == 'macOS'
+        run: command -v cmake >/dev/null || brew install cmake
+      - name: Build tools (Windows)
+        if: runner.os == 'Windows'
+        # sherpa-onnx's static libraries use the static C runtime (/MT); whisper.cpp must too, or the link
+        # finds the C++ library twice (LNK2038, LNK2005). crt-static makes cc and cmake builds use /MT.
+        run: |
+          echo "LIBCLANG_PATH=C:\\Program Files\\LLVM\\bin" >> "$GITHUB_ENV"
+          echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
+
+      # sherpa-onnx-sys downloads its libraries into target/sherpa-onnx-prebuilt. rust-cache restores that
+      # folder without the shared libraries in it, and keeps the build script's "already ran" marks, so the
+      # link can't find -lsherpa-onnx-c-api (or the script finds the folder and no libraries in it). Forget
+      # both every time (the marks in either cargo layout, build/sherpa-onnx-sys-<hash> or
+      # build/sherpa-onnx-sys/<hash>), so the script runs and fetches the libraries (about 10 MB) again.
+      - name: sherpa-onnx's libraries after a cache restore
+        run: >-
+          rm -rf rust/app/target/sherpa-onnx-prebuilt rust/app/target/release/sherpa-onnx-prebuilt
+          rust/app/target/release/build/sherpa-onnx-sys* rust/app/target/release/.fingerprint/sherpa-onnx-sys*
+
+      # The brand assets (brand/build.mjs): the committed SVGs and the copies the apps serve are current. Node only,
+      # no rendering, so it runs everywhere.
+      - name: Brand assets are current
+        run: node brand/build.mjs --check
+
+      # The binary carries the web app (rust-embed): build it when the checkout doesn't have it
+      - name: The web app
+        run: |
+          if [ ! -f web/dist/index.html ]; then
+            npm --prefix web ci --include=dev
+            npm --prefix web run build
+          fi
+
+      - name: Lint (the app crate)
+        run: cargo clippy --release --locked --manifest-path rust/app/Cargo.toml --all-targets -- -D warnings
+
+      - name: Build
+        run: cargo build --release --locked --manifest-path rust/app/Cargo.toml
+
+      - name: Tests (the app crate)
+        run: cargo test --release --locked --manifest-path rust/app/Cargo.toml
+
+      # Settings in the plist (macOS) or the registry (Windows) (ADR-043): written, read back and cleared in a test
+      # domain on the runner itself
+      - name: Tests (native preferences)
+        run: cargo test --release --locked --manifest-path rust/native-prefs/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: rust/app/target
+          FUSION_TEST_NATIVE_PREFS: "1"
+      # Fusion's memory limit (ADR-053): the budget, and the OS's own limit on a program (Linux, Windows)
+      - name: Tests (memory limit)
+        run: cargo test --release --locked --manifest-path rust/memory/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: rust/app/target
+
+      # AI spend and budgets (ADR-065): prices, the ledger, budgets and the guard
+      - name: Tests (AI spend)
+        run: |
+          cargo clippy --release --locked --manifest-path rust/spend/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path rust/spend/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: rust/app/target
+
+      # Pictures (P10, ADR-045): fusion-images on every platform (RAW previews, frames, colours, codes, EXIF, places)
+      - name: Tests (pictures)
+        run: |
+          cargo clippy --release --locked --manifest-path rust/images/Cargo.toml --all-targets --features fixtures -- -D warnings
+          cargo test --release --locked --manifest-path rust/images/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: rust/app/target
+
+      # Documents (P13, ADR-072): every reader over invented files, PDF/A made and read back, the doc.* nodes
+      - name: Tests (documents)
+        run: |
+          cargo clippy --release --locked --manifest-path rust/documents/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path rust/documents/Cargo.toml
+        env:
+          # absolute: the tests link sherpa-onnx, whose library path is taken from this folder
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
+
+      # The mesh (ADR-080): Nebula certificates byte for byte as nebula-cert makes them, devices, revoking, the API, the tunnel
+      - name: Tests (mesh)
+        run: |
+          cargo clippy --release --locked --manifest-path rust/mesh/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path rust/mesh/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
+
+      # Fine-tuning's own tests (rust/tune is its own workspace; ADR-034): the adapter learning on invented vectors
+      # and the whole loop on a fixture copy. Linux only, reusing the app's build folder.
+      - name: Tests (fusion-tune)
+        if: runner.os == 'Linux'
+        run: cargo test --release --locked --manifest-path rust/tune/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: rust/app/target
+
+      # Refining datasets (ADR-056): tables and re-masking, a stand-in OpenRefine end to end, a Python fix in the sandbox.
+      # Linux only, reusing the app's build folder.
+      - name: Tests (fusion-refine)
+        if: runner.os == 'Linux'
+        run: |
+          cargo clippy --release --locked --manifest-path rust/refine/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path rust/refine/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: rust/app/target
+
+      # The engine and the plugins (P6): their own workspaces, sharing the app's target folder
+      - name: Tests (the engine and the plugins)
+        if: runner.os == 'Linux'
+        env:
+          CARGO_TARGET_DIR: rust/app/target
+        run: |
+          cargo test --release --locked --manifest-path rust/flow/Cargo.toml
+          rustup target add wasm32-wasip1
+          cargo test --release --locked --manifest-path rust/plugins/Cargo.toml
+          # the compute plugins (ADR-041): their own workspaces, tested here and as WebAssembly above
+          for p in kit runpod aws; do
+            cargo clippy --release --locked --manifest-path rust/plugins/compute/$p/Cargo.toml --all-targets -- -D warnings
+            cargo test --release --locked --manifest-path rust/plugins/compute/$p/Cargo.toml
+          done
+
+      # The program's name before: a link to it on Linux and macOS, a one-line pytts.cmd on Windows (the
+      # binary isn't copied twice)
+      - name: The old name
+        run: |
+          cd rust/app/target/release
+          if [ "$RUNNER_OS" = Windows ]; then
+            printf '@"%%~dp0fusion.exe" %%*\r\n' > pytts.cmd
+          else
+            ln -sfn fusion pytts
+          fi
+
+      - name: Smoke test
+        run: |
+          bin=rust/app/target/release/${{ matrix.binary }}
+          "$bin" --help >/dev/null
+          "$bin" config --help >/dev/null
+          "$bin" run --help >/dev/null
+          # run by its old name it names itself so, as the parity tools expect
+          if [ "$RUNNER_OS" != Windows ]; then
+            rust/app/target/release/pytts --version | grep -q '^pytts '
+            "$bin" --version | grep -q '^fusion '
+          fi
+
+      # SB: the binary starts no Python. A python and python3 that record being started come first on PATH; doctor
+      # and the API (started, asked, stopped) must leave no record.
+      - name: No Python started
+        if: runner.os != 'Windows'
+        run: |
+          trap_dir="$RUNNER_TEMP/nopy"
+          mkdir -p "$trap_dir/bin" "$trap_dir/home"
+          for p in python python3; do
+            printf '#!/bin/sh\necho "$0 $*" >> "%s/started"\nexit 1\n' "$trap_dir" > "$trap_dir/bin/$p"
+            chmod +x "$trap_dir/bin/$p"
+          done
+          bin="$PWD/rust/app/target/release/${{ matrix.binary }}"
+          export PATH="$trap_dir/bin:$PATH" FUSION_HOME="$trap_dir/home" FUSION_FFMPEG_DOWNLOAD=0
+          "$bin" doctor > /dev/null || true
+          "$bin" api --port 18767 > "$trap_dir/api.log" 2>&1 &
+          api=$!
+          for _ in $(seq 1 30); do
+            curl -s -o /dev/null http://127.0.0.1:18767/api/health && break
+            sleep 1
+          done
+          curl -s -o /dev/null http://127.0.0.1:18767/api/system || true
+          kill "$api" || true
+          if [ -e "$trap_dir/started" ]; then
+            echo "The binary started Python:"; cat "$trap_dir/started"; exit 1
+          fi
+
+      # On Linux and macOS the binary loads sherpa-onnx's shared libraries (and their ONNX Runtime) from its own
+      # folder (rpath $ORIGIN / @loader_path): they travel with it, in a tarball, which keeps the pytts link and
+      # the executable bit (an artifact's zip keeps neither)
+      - name: Pack (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: |
+          cd rust/app/target/release
+          tar czf "$GITHUB_WORKSPACE/fusion-$RUNNER_OS-$RUNNER_ARCH.tar.gz" fusion pytts \
+            $(ls -d libsherpa-onnx-c-api.* libonnxruntime* 2>/dev/null)
+
+      # Keeping the binary is a convenience, not a gate: when the account's artifact storage is full ("Artifact
+      # storage quota has been hit", 2026-12-10) the build and tests above still decide the run.
+      - uses: actions/upload-artifact@v4
+        if: runner.os != 'Windows'
+        continue-on-error: true
+        with:
+          name: fusion-${{ runner.os }}-${{ runner.arch }}
+          path: fusion-${{ runner.os }}-${{ runner.arch }}.tar.gz
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        with:
+          name: fusion-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            rust/app/target/release/fusion.exe
+            rust/app/target/release/pytts.cmd
+          if-no-files-found: error

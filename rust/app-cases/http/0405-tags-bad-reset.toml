@@ -1,0 +1,16 @@
+[request]
+method = "PATCH"
+path = "/api/files/6/tags"
+body = '{"reset": 3}'
+
+[request.headers]
+Authorization = "Bearer tok"
+Content-Type = "application/json"
+X-Pytts = "1"
+
+[response]
+status = 400
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

@@ -1,0 +1,14 @@
+[request]
+method = "GET"
+path = "/api/page-blobs/k1"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+cache-control = "private, max-age=31536000, immutable"
+content-type = "application/json"

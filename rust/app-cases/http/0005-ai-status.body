@@ -1,0 +1,1 @@
+{"ready": false, "problem": "ai_model isn't set ([..] ai models lists what the provider offers)", "describe": "(no model) via openai at https://api.openai.com/v1", "provider": "openai", "model": "", "thinking": "model default"}

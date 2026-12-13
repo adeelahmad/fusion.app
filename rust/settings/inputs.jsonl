@@ -1,0 +1,492 @@
+{"fn": "coerce", "args": ["prepare", true]}
+{"fn": "coerce", "args": ["prepare", false]}
+{"fn": "coerce", "args": ["prepare", "yes"]}
+{"fn": "coerce", "args": ["prepare", "No "]}
+{"fn": "coerce", "args": ["prepare", "1"]}
+{"fn": "coerce", "args": ["prepare", "0"]}
+{"fn": "coerce", "args": ["prepare", "y"]}
+{"fn": "coerce", "args": ["prepare", "on"]}
+{"fn": "coerce", "args": ["prepare", "off"]}
+{"fn": "coerce", "args": ["prepare", ""]}
+{"fn": "coerce", "args": ["prepare", 1]}
+{"fn": "coerce", "args": ["prepare", 0]}
+{"fn": "coerce", "args": ["prepare", 1.0]}
+{"fn": "coerce", "args": ["prepare", null]}
+{"fn": "coerce", "args": ["prepare", " TRUE "]}
+{"fn": "coerce", "args": ["prepare", []]}
+{"fn": "coerce", "args": ["prepare", "ＴＲＵＥ"]}
+{"fn": "coerce", "args": ["workers", "4"]}
+{"fn": "coerce", "args": ["workers", " 4 "]}
+{"fn": "coerce", "args": ["workers", "+4"]}
+{"fn": "coerce", "args": ["workers", "-4"]}
+{"fn": "coerce", "args": ["workers", "4_0"]}
+{"fn": "coerce", "args": ["workers", "٤٢"]}
+{"fn": "coerce", "args": ["workers", "4.0"]}
+{"fn": "coerce", "args": ["workers", 4.9]}
+{"fn": "coerce", "args": ["workers", true]}
+{"fn": "coerce", "args": ["workers", null]}
+{"fn": "coerce", "args": ["workers", ""]}
+{"fn": "coerce", "args": ["workers", "abc"]}
+{"fn": "coerce", "args": ["workers", [1]]}
+{"fn": "coerce", "args": ["workers", "0x10"]}
+{"fn": "coerce", "args": ["workers", "1e3"]}
+{"fn": "coerce", "args": ["workers", "_4"]}
+{"fn": "coerce", "args": ["workers", "4__0"]}
+{"fn": "coerce", "args": ["workers", -0.5]}
+{"fn": "coerce", "args": ["workers", " 4　"]}
+{"fn": "coerce", "args": ["group_sim", "0.7"]}
+{"fn": "coerce", "args": ["group_sim", "7e-1"]}
+{"fn": "coerce", "args": ["group_sim", " .5 "]}
+{"fn": "coerce", "args": ["group_sim", "1_000.5"]}
+{"fn": "coerce", "args": ["group_sim", "inf"]}
+{"fn": "coerce", "args": ["group_sim", "-Infinity"]}
+{"fn": "coerce", "args": ["group_sim", "nan"]}
+{"fn": "coerce", "args": ["group_sim", "abc"]}
+{"fn": "coerce", "args": ["group_sim", 1]}
+{"fn": "coerce", "args": ["group_sim", true]}
+{"fn": "coerce", "args": ["group_sim", null]}
+{"fn": "coerce", "args": ["group_sim", ""]}
+{"fn": "coerce", "args": ["group_sim", "١.٥"]}
+{"fn": "coerce", "args": ["group_sim", [0.5]]}
+{"fn": "coerce", "args": ["group_sim", "1e400"]}
+{"fn": "coerce", "args": ["group_sim", "-0"]}
+{"fn": "coerce", "args": ["group_sim", "0x1p3"]}
+{"fn": "coerce", "args": ["group_sim", "1.5e-7"]}
+{"fn": "coerce", "args": ["group_sim", 2]}
+{"fn": "coerce", "args": ["outputs", ["txt", " srt ", "", 5, null, 1.5]]}
+{"fn": "coerce", "args": ["outputs", "txt, srt,,"]}
+{"fn": "coerce", "args": ["outputs", ""]}
+{"fn": "coerce", "args": ["outputs", "a,b"]}
+{"fn": "coerce", "args": ["outputs", []]}
+{"fn": "coerce", "args": ["outputs", [[1, 2]]]}
+{"fn": "coerce", "args": ["outputs", {"a": 1}]}
+{"fn": "coerce", "args": ["outputs", null]}
+{"fn": "coerce", "args": ["outputs", 7]}
+{"fn": "coerce", "args": ["outputs", "　x　,y"]}
+{"fn": "coerce", "args": ["repair_tools", "[{name: q, step: restore, command: x}]"]}
+{"fn": "coerce", "args": ["repair_tools", ""]}
+{"fn": "coerce", "args": ["repair_tools", "not: [valid"]}
+{"fn": "coerce", "args": ["repair_tools", "a string"]}
+{"fn": "coerce", "args": ["repair_tools", null]}
+{"fn": "coerce", "args": ["repair_tools", []]}
+{"fn": "coerce", "args": ["repair_tools", [{"name": "x"}]]}
+{"fn": "coerce", "args": ["repair_tools", "{a: 1}"]}
+{"fn": "coerce", "args": ["repair_tools", 5]}
+{"fn": "coerce", "args": ["repair_tools", "- a\n- b"]}
+{"fn": "coerce", "args": ["repair_tools", "   "]}
+{"fn": "coerce", "args": ["enhance", true]}
+{"fn": "coerce", "args": ["enhance", false]}
+{"fn": "coerce", "args": ["enhance", null]}
+{"fn": "coerce", "args": ["enhance", 5]}
+{"fn": "coerce", "args": ["enhance", 1.5]}
+{"fn": "coerce", "args": ["enhance", 1e+16]}
+{"fn": "coerce", "args": ["enhance", 1e-05]}
+{"fn": "coerce", "args": ["enhance", 0.30000000000000004]}
+{"fn": "coerce", "args": ["enhance", [1, "a", null, true, 2.0]]}
+{"fn": "coerce", "args": ["enhance", {"k": "v", "n": [1]}]}
+{"fn": "coerce", "args": ["enhance", "héllo"]}
+{"fn": "coerce", "args": ["enhance", ""]}
+{"fn": "coerce", "args": ["enhance", ["it's", "say \"hi\"", "tab\there", "nl\nx", "\u0007", "é", "​"]]}
+{"fn": "coerce", "args": ["enhance", -0.0]}
+{"fn": "coerce", "args": ["enhance", 12345678901234567890]}
+{"fn": "coerce", "args": ["diarize", true]}
+{"fn": "coerce", "args": ["diarize", false]}
+{"fn": "coerce", "args": ["diarize", null]}
+{"fn": "coerce", "args": ["diarize", 5]}
+{"fn": "coerce", "args": ["diarize", 1.5]}
+{"fn": "coerce", "args": ["diarize", 1e+16]}
+{"fn": "coerce", "args": ["diarize", 1e-05]}
+{"fn": "coerce", "args": ["diarize", 0.30000000000000004]}
+{"fn": "coerce", "args": ["diarize", [1, "a", null, true, 2.0]]}
+{"fn": "coerce", "args": ["diarize", {"k": "v", "n": [1]}]}
+{"fn": "coerce", "args": ["diarize", "héllo"]}
+{"fn": "coerce", "args": ["diarize", ""]}
+{"fn": "coerce", "args": ["diarize", ["it's", "say \"hi\"", "tab\there", "nl\nx", "\u0007", "é", "​"]]}
+{"fn": "coerce", "args": ["diarize", -0.0]}
+{"fn": "coerce", "args": ["diarize", 12345678901234567890]}
+{"fn": "coerce", "args": ["language", true]}
+{"fn": "coerce", "args": ["language", false]}
+{"fn": "coerce", "args": ["language", null]}
+{"fn": "coerce", "args": ["language", 5]}
+{"fn": "coerce", "args": ["language", 1.5]}
+{"fn": "coerce", "args": ["language", 1e+16]}
+{"fn": "coerce", "args": ["language", 1e-05]}
+{"fn": "coerce", "args": ["language", 0.30000000000000004]}
+{"fn": "coerce", "args": ["language", [1, "a", null, true, 2.0]]}
+{"fn": "coerce", "args": ["language", {"k": "v", "n": [1]}]}
+{"fn": "coerce", "args": ["language", "héllo"]}
+{"fn": "coerce", "args": ["language", ""]}
+{"fn": "coerce", "args": ["language", ["it's", "say \"hi\"", "tab\there", "nl\nx", "\u0007", "é", "​"]]}
+{"fn": "coerce", "args": ["language", -0.0]}
+{"fn": "coerce", "args": ["language", 12345678901234567890]}
+{"fn": "coerce", "args": ["nope", 1]}
+{"fn": "default_of", "args": ["inputs"]}
+{"fn": "default_of", "args": ["extensions"]}
+{"fn": "default_of", "args": ["include_hidden"]}
+{"fn": "default_of", "args": ["ignore"]}
+{"fn": "default_of", "args": ["within"]}
+{"fn": "default_of", "args": ["after"]}
+{"fn": "default_of", "args": ["before"]}
+{"fn": "default_of", "args": ["date_field"]}
+{"fn": "default_of", "args": ["min_size"]}
+{"fn": "default_of", "args": ["max_size"]}
+{"fn": "default_of", "args": ["min_duration"]}
+{"fn": "default_of", "args": ["max_duration"]}
+{"fn": "default_of", "args": ["workers"]}
+{"fn": "default_of", "args": ["cpu_workers"]}
+{"fn": "default_of", "args": ["translate_workers"]}
+{"fn": "default_of", "args": ["threads"]}
+{"fn": "default_of", "args": ["worker_memory_gb"]}
+{"fn": "default_of", "args": ["device"]}
+{"fn": "default_of", "args": ["model"]}
+{"fn": "default_of", "args": ["language"]}
+{"fn": "default_of", "args": ["beam_size"]}
+{"fn": "default_of", "args": ["with_context"]}
+{"fn": "default_of", "args": ["whisper_bin"]}
+{"fn": "default_of", "args": ["whisper_args"]}
+{"fn": "default_of", "args": ["ffmpeg_path"]}
+{"fn": "default_of", "args": ["prepare"]}
+{"fn": "default_of", "args": ["denoise"]}
+{"fn": "default_of", "args": ["level"]}
+{"fn": "default_of", "args": ["silence"]}
+{"fn": "default_of", "args": ["enhance"]}
+{"fn": "default_of", "args": ["save_restored"]}
+{"fn": "default_of", "args": ["denoiser"]}
+{"fn": "default_of", "args": ["classify"]}
+{"fn": "default_of", "args": ["classify_device"]}
+{"fn": "default_of", "args": ["classify_batch_size"]}
+{"fn": "default_of", "args": ["classify_sample_minutes"]}
+{"fn": "default_of", "args": ["vad"]}
+{"fn": "default_of", "args": ["vad_min_silence_ms"]}
+{"fn": "default_of", "args": ["vad_speech_pad_ms"]}
+{"fn": "default_of", "args": ["vad_threshold"]}
+{"fn": "default_of", "args": ["checkpoint_minutes"]}
+{"fn": "default_of", "args": ["language_probe_seconds"]}
+{"fn": "default_of", "args": ["only_urdu"]}
+{"fn": "default_of", "args": ["only_known_voices"]}
+{"fn": "default_of", "args": ["known_voices"]}
+{"fn": "default_of", "args": ["cleanup"]}
+{"fn": "default_of", "args": ["diarize"]}
+{"fn": "default_of", "args": ["pyannote_model"]}
+{"fn": "default_of", "args": ["voice_model"]}
+{"fn": "default_of", "args": ["group_voices"]}
+{"fn": "default_of", "args": ["group_sim"]}
+{"fn": "default_of", "args": ["translate"]}
+{"fn": "default_of", "args": ["translate_device"]}
+{"fn": "default_of", "args": ["translator_dir"]}
+{"fn": "default_of", "args": ["audiosep_dir"]}
+{"fn": "default_of", "args": ["outputs"]}
+{"fn": "default_of", "args": ["existing"]}
+{"fn": "default_of", "args": ["overwrite"]}
+{"fn": "default_of", "args": ["skip_min_bytes"]}
+{"fn": "default_of", "args": ["same_recording"]}
+{"fn": "default_of", "args": ["reuse_parts"]}
+{"fn": "default_of", "args": ["backfill_voices"]}
+{"fn": "default_of", "args": ["db"]}
+{"fn": "default_of", "args": ["report"]}
+{"fn": "default_of", "args": ["root"]}
+{"fn": "default_of", "args": ["auto_install"]}
+{"fn": "default_of", "args": ["ai_provider"]}
+{"fn": "default_of", "args": ["ai_base_url"]}
+{"fn": "default_of", "args": ["ai_model"]}
+{"fn": "default_of", "args": ["ai_api_key"]}
+{"fn": "default_of", "args": ["ai_api_version"]}
+{"fn": "default_of", "args": ["ai_context_tokens"]}
+{"fn": "default_of", "args": ["ai_max_tokens"]}
+{"fn": "default_of", "args": ["ai_temperature"]}
+{"fn": "default_of", "args": ["ai_timeout"]}
+{"fn": "default_of", "args": ["ai_reasoning"]}
+{"fn": "default_of", "args": ["ai_tool_calls"]}
+{"fn": "default_of", "args": ["ai_deep_tool_calls"]}
+{"fn": "default_of", "args": ["ai_output_language"]}
+{"fn": "default_of", "args": ["ai_concurrent"]}
+{"fn": "default_of", "args": ["ai_per_minute"]}
+{"fn": "default_of", "args": ["ai_retries"]}
+{"fn": "default_of", "args": ["ai_retry_forever"]}
+{"fn": "default_of", "args": ["ai_backoff_max"]}
+{"fn": "default_of", "args": ["ai_call_timeout"]}
+{"fn": "default_of", "args": ["web_host"]}
+{"fn": "default_of", "args": ["web_port"]}
+{"fn": "default_of", "args": ["api_host"]}
+{"fn": "default_of", "args": ["api_port"]}
+{"fn": "default_of", "args": ["api_socket"]}
+{"fn": "default_of", "args": ["downloads_dir"]}
+{"fn": "default_of", "args": ["watch_dirs"]}
+{"fn": "default_of", "args": ["watch_interval"]}
+{"fn": "default_of", "args": ["watch_settle"]}
+{"fn": "default_of", "args": ["watch_args"]}
+{"fn": "default_of", "args": ["watch_only_known_voices"]}
+{"fn": "default_of", "args": ["watch_on_start"]}
+{"fn": "default_of", "args": ["watch_batch_files"]}
+{"fn": "default_of", "args": ["watch_skip"]}
+{"fn": "default_of", "args": ["watch_ignore_presets"]}
+{"fn": "default_of", "args": ["remote_poll_minutes"]}
+{"fn": "default_of", "args": ["search_engine"]}
+{"fn": "default_of", "args": ["sonic_bin"]}
+{"fn": "default_of", "args": ["sonic_port"]}
+{"fn": "default_of", "args": ["stopwords_add"]}
+{"fn": "default_of", "args": ["stopwords_keep"]}
+{"fn": "default_of", "args": ["stopwords_use"]}
+{"fn": "default_of", "args": ["graph_auto"]}
+{"fn": "default_of", "args": ["graph_dbpedia"]}
+{"fn": "default_of", "args": ["dbpedia_lookup_url"]}
+{"fn": "default_of", "args": ["dbpedia_spotlight_url"]}
+{"fn": "default_of", "args": ["dbpedia_sparql_url"]}
+{"fn": "default_of", "args": ["dbpedia_confidence"]}
+{"fn": "default_of", "args": ["graph_refine_chars"]}
+{"fn": "default_of", "args": ["graph_owner_names"]}
+{"fn": "default_of", "args": ["graph_frequent_share"]}
+{"fn": "default_of", "args": ["activity"]}
+{"fn": "default_of", "args": ["retry_failed"]}
+{"fn": "default_of", "args": ["sql_console"]}
+{"fn": "default_of", "args": ["iiif_base"]}
+{"fn": "default_of", "args": ["dedup_same"]}
+{"fn": "default_of", "args": ["dedup_review"]}
+{"fn": "default_of", "args": ["embed_provider"]}
+{"fn": "default_of", "args": ["embed_model"]}
+{"fn": "default_of", "args": ["rag_chunk_seconds"]}
+{"fn": "default_of", "args": ["rag_passages"]}
+{"fn": "default_of", "args": ["rclone_path"]}
+{"fn": "default_of", "args": ["rclone_config"]}
+{"fn": "default_of", "args": ["remote_cache_dir"]}
+{"fn": "default_of", "args": ["remote_cache_gb"]}
+{"fn": "default_of", "args": ["remote_cache_days"]}
+{"fn": "default_of", "args": ["vfs_cache_gb"]}
+{"fn": "default_of", "args": ["vfs_cache_hours"]}
+{"fn": "default_of", "args": ["archive_store"]}
+{"fn": "default_of", "args": ["archive_layout"]}
+{"fn": "default_of", "args": ["archive_outputs"]}
+{"fn": "default_of", "args": ["snapshot_minutes"]}
+{"fn": "default_of", "args": ["snapshot_keep"]}
+{"fn": "default_of", "args": ["snapshot_store"]}
+{"fn": "default_of", "args": ["repair_garbled"]}
+{"fn": "default_of", "args": ["repair_steps"]}
+{"fn": "default_of", "args": ["repair_slow"]}
+{"fn": "default_of", "args": ["mains_hz"]}
+{"fn": "default_of", "args": ["cathar_path"]}
+{"fn": "default_of", "args": ["repair_tools"]}
+{"fn": "default_of", "args": ["peer_remotes"]}
+{"fn": "default_of", "args": ["node_enabled"]}
+{"fn": "default_of", "args": ["node_name"]}
+{"fn": "default_of", "args": ["node_host"]}
+{"fn": "default_of", "args": ["node_port"]}
+{"fn": "default_of", "args": ["node_sync_seconds"]}
+{"fn": "default_of", "args": ["node_defer_minutes"]}
+{"fn": "default_of", "args": ["node_weight"]}
+{"fn": "default_of", "args": ["node_inbox"]}
+{"fn": "default_of", "args": ["wordcloud_stopwords"]}
+{"fn": "default_of", "args": ["names_in_outputs"]}
+{"fn": "default_of", "args": ["pdf_font"]}
+{"fn": "default_of", "args": ["log_level"]}
+{"fn": "default_of", "args": ["log_dir"]}
+{"fn": "default_of", "args": ["nope"]}
+{"fn": "editable", "args": []}
+{"fn": "describe", "args": [null]}
+{"fn": "describe", "args": [["openai", "azure"]]}
+{"fn": "describe", "args": [[]]}
+{"fn": "detect_device", "args": []}
+{"fn": "read_secrets", "args": []}
+{"fn": "resolve_path", "args": ["", "/r"]}
+{"fn": "resolve_path", "args": ["a/b", "/r"]}
+{"fn": "resolve_path", "args": ["/abs", "/r"]}
+{"fn": "resolve_path", "args": ["~/x", "/r"]}
+{"fn": "resolve_path", "args": ["~", "/r"]}
+{"fn": "resolve_path", "args": ["~nouser/x", "/r"]}
+{"fn": "resolve_path", "args": ["./a", "/r"]}
+{"fn": "resolve_path", "args": ["a", "rel/root"]}
+{"fn": "resolve_path", "args": ["a/../b", "/r"]}
+{"fn": "resolve_path", "args": ["a", "/"]}
+{"fn": "resolve_path", "args": ["~root/x", "/r"]}
+{"fn": "built_whisper", "args": ["/tmp/pytts-rust-settings/checkout"]}
+{"fn": "built_whisper", "args": ["/tmp/pytts-rust-settings/checkout2"]}
+{"fn": "built_whisper", "args": ["/tmp/pytts-rust-settings/none"]}
+{"fn": "built_whisper", "args": [""]}
+{"fn": "find_whisper", "args": ["whisper.cpp/build/bin/whisper-cli", "/tmp/pytts-rust-settings/root"]}
+{"fn": "find_whisper", "args": ["checkout/build/bin/whisper-cli", "/tmp/pytts-rust-settings"]}
+{"fn": "find_whisper", "args": ["checkout2/build/bin/Release/whisper-cli", "/tmp/pytts-rust-settings"]}
+{"fn": "find_whisper", "args": ["", "/tmp/pytts-rust-settings"]}
+{"fn": "find_whisper", "args": ["/usr/bin/env", "/tmp/pytts-rust-settings"]}
+{"fn": "find_whisper", "args": ["/tmp/pytts-rust-settings/checkout", "/tmp/pytts-rust-settings"]}
+{"fn": "read_config", "args": ["/tmp/pytts-rust-settings/configs/yaml11.yml"]}
+{"fn": "read_config", "args": ["/tmp/pytts-rust-settings/configs/batch.yml"]}
+{"fn": "read_config", "args": ["/tmp/pytts-rust-settings/configs/lists.yml"]}
+{"fn": "read_config", "args": ["/tmp/pytts-rust-settings/configs/bad-int.yml"]}
+{"fn": "read_config", "args": ["/tmp/pytts-rust-settings/configs/bad-choice.yml"]}
+{"fn": "read_config", "args": ["/tmp/pytts-rust-settings/configs/not-a-mapping.yml"]}
+{"fn": "read_config", "args": ["/tmp/pytts-rust-settings/configs/broken.yml"]}
+{"fn": "read_config", "args": ["/tmp/pytts-rust-settings/configs/empty.yml"]}
+{"fn": "read_config", "args": ["/tmp/pytts-rust-settings/configs/pytts-section.yml"]}
+{"fn": "read_config", "args": ["/tmp/pytts-rust-settings/configs/missing.yml"]}
+{"fn": "load", "args": [{}, null]}
+{"fn": "load", "args": [{"workers": "4"}, null]}
+{"fn": "load", "args": [{"workers": null, "language": "ur"}, null]}
+{"fn": "load", "args": [{"unknown": 1}, null]}
+{"fn": "load", "args": [{"workers": "x"}, null]}
+{"fn": "load", "args": [{"existing": "nope"}, null]}
+{"fn": "load", "args": [{"existing": "Backup"}, null]}
+{"fn": "load", "args": [{"outputs": "txt,json,json,dialog"}, null]}
+{"fn": "load", "args": [{"outputs": "pdf"}, null]}
+{"fn": "load", "args": [{"model": "turbo"}, null]}
+{"fn": "load", "args": [{"model": "hf:repo/file.bin"}, null]}
+{"fn": "load", "args": [{"model": "~/m.bin"}, null]}
+{"fn": "load", "args": [{"db": "off"}, null]}
+{"fn": "load", "args": [{"db": "~/x.db"}, null]}
+{"fn": "load", "args": [{"report": "~/r.jsonl"}, null]}
+{"fn": "load", "args": [{"overwrite": true}, null]}
+{"fn": "load", "args": [{"extensions": ".MP3, wav"}, null]}
+{"fn": "load", "args": [{"device": "CUDA"}, null]}
+{"fn": "load", "args": [{"device": "tpu"}, null]}
+{"fn": "load", "args": [{"diarize": "PYANNOTE"}, null]}
+{"fn": "load", "args": [{"diarize": "maybe"}, null]}
+{"fn": "load", "args": [{"search_engine": "Sonic"}, null]}
+{"fn": "load", "args": [{"search_engine": "grep"}, null]}
+{"fn": "load", "args": [{"same_recording": "Skip"}, null]}
+{"fn": "load", "args": [{"same_recording": "x"}, null]}
+{"fn": "load", "args": [{"denoiser": "inworld"}, null]}
+{"fn": "load", "args": [{"denoiser": "x"}, null]}
+{"fn": "load", "args": [{"date_field": "recorded"}, null]}
+{"fn": "load", "args": [{"date_field": "x"}, null]}
+{"fn": "load", "args": [{"within": "7d"}, null]}
+{"fn": "load", "args": [{"within": "soon"}, null]}
+{"fn": "load", "args": [{"min_size": "1.5G"}, null]}
+{"fn": "load", "args": [{"min_size": "lots"}, null]}
+{"fn": "load", "args": [{"max_duration": "1:30:00"}, null]}
+{"fn": "load", "args": [{"max_duration": "forever"}, null]}
+{"fn": "load", "args": [{"after": "2024-01-31"}, null]}
+{"fn": "load", "args": [{"before": "x"}, null]}
+{"fn": "load", "args": [{"watch_ignore_presets": "system, NAS"}, null]}
+{"fn": "load", "args": [{"watch_ignore_presets": ["bogus"]}, null]}
+{"fn": "load", "args": [{"threads": 0, "workers": 1}, null]}
+{"fn": "load", "args": [{"workers": 0}, null]}
+{"fn": "load", "args": [{"cpu_workers": 3}, null]}
+{"fn": "load", "args": [{"translate_workers": 0}, null]}
+{"fn": "load", "args": [{"root": "/opt/x"}, null]}
+{"fn": "load", "args": [{"whisper_bin": "/usr/bin/env"}, null]}
+{"fn": "load", "args": [{"translator_dir": "../tr"}, null]}
+{"fn": "load", "args": [{"voice_model": "models/cam.onnx"}, null]}
+{"fn": "load", "args": [{"whisper_args": "  -sns  "}, null]}
+{"fn": "load", "args": [{"enhance": "  auto  "}, null]}
+{"fn": "load", "args": [{"enhance": null}, null]}
+{"fn": "load", "args": [{"repair_tools": "[{name: q, step: s, command: c}]"}, null]}
+{"fn": "load", "args": [{"repair_tools": "{a: 1}"}, null]}
+{"fn": "load", "args": [{"group_sim": "high"}, null]}
+{"fn": "load", "args": [{"prepare": "nah"}, null]}
+{"fn": "load", "args": [{"graph_owner_names": "Sam, Ali"}, null]}
+{"fn": "load", "args": [{}, "/tmp/pytts-rust-settings/configs/yaml11.yml"]}
+{"fn": "load", "args": [{}, "/tmp/pytts-rust-settings/configs/batch.yml"]}
+{"fn": "load", "args": [{}, "/tmp/pytts-rust-settings/configs/lists.yml"]}
+{"fn": "load", "args": [{}, "/tmp/pytts-rust-settings/configs/bad-int.yml"]}
+{"fn": "load", "args": [{}, "/tmp/pytts-rust-settings/configs/bad-choice.yml"]}
+{"fn": "load", "args": [{}, "/tmp/pytts-rust-settings/configs/not-a-mapping.yml"]}
+{"fn": "load", "args": [{}, "/tmp/pytts-rust-settings/configs/broken.yml"]}
+{"fn": "load", "args": [{}, "/tmp/pytts-rust-settings/configs/empty.yml"]}
+{"fn": "load", "args": [{}, "/tmp/pytts-rust-settings/configs/pytts-section.yml"]}
+{"fn": "load", "args": [{}, "/nonexistent/config.yml"]}
+{"fn": "load", "args": [{"workers": 7}, "/tmp/pytts-rust-settings/configs/batch.yml"]}
+{"fn": "load_with_env", "args": [{"PYTTS_WORKERS": "6"}, {}, null]}
+{"fn": "load_with_env", "args": [{"PYTTS_WORKERS": "6"}, {"workers": 2}, null]}
+{"fn": "load_with_env", "args": [{"WFT__BATCH__MODEL": "turbo"}, {}, null]}
+{"fn": "load_with_env", "args": [{"PYTTS_CONFIG": "/tmp/pytts-rust-settings/configs/batch.yml"}, {}, null]}
+{"fn": "load_with_env", "args": [{"WFT_CONFIG": "/tmp/pytts-rust-settings/configs/lists.yml"}, {}, null]}
+{"fn": "load_with_env", "args": [{"PYTTS_AI_API_KEY": "sk-env"}, {}, null]}
+{"fn": "load_with_env", "args": [{"PYTTS_UNKNOWN_THING": "1"}, {}, null]}
+{"fn": "load_with_env", "args": [{"PYTTS_GROUP_SIM": "high"}, {}, null]}
+{"fn": "load_with_env", "args": [{"PYTTS_WORKERS": "6", "WFT__BATCH__WORKERS": "9"}, {}, null]}
+{"fn": "load_with_env", "args": [{"PYTTS_CONFIG": "/nonexistent.yml"}, {}, null]}
+{"fn": "finalize", "args": [{}]}
+{"fn": "finalize", "args": [{"workers": 0}]}
+{"fn": "finalize", "args": [{"existing": "Backup"}]}
+{"fn": "finalize", "args": [{"outputs": ["json", "TXT", "srt", "json"]}]}
+{"fn": "finalize", "args": [{"outputs": ["pdf"]}]}
+{"fn": "finalize", "args": [{"model": "large-v3"}]}
+{"fn": "finalize", "args": [{"model": "/abs/model.bin"}]}
+{"fn": "finalize", "args": [{"model": "relative.bin", "root": "/opt/r"}]}
+{"fn": "finalize", "args": [{"extensions": [" .MP3", "", "Wav"]}]}
+{"fn": "finalize", "args": [{"db": "  OFF "}]}
+{"fn": "finalize", "args": [{"db": "none"}]}
+{"fn": "finalize", "args": [{"watch_ignore_presets": ["System", " "]}]}
+{"fn": "finalize", "args": [{"date_field": " Modified "}]}
+{"fn": "finalize", "args": [{"denoiser": "voice-isolator"}]}
+{"fn": "finalize", "args": [{"enhance": null}]}
+{"fn": "finalize", "args": [{"threads": 3}]}
+{"fn": "finalize", "args": [{"translate_workers": 5}]}
+{"fn": "finalize", "args": [{"nope": 1}]}
+{"fn": "finalize", "args": [{"workers": 3, "cpu_workers": 0}]}
+{"fn": "finalize", "args": [{"overwrite": true, "existing": "skip"}]}
+{"fn": "finalize", "args": [{"existing": ""}]}
+{"fn": "finalize", "args": [{"same_recording": ""}]}
+{"fn": "finalize", "args": [{"search_engine": ""}]}
+{"fn": "finalize", "args": [{"diarize": ""}]}
+{"fn": "finalize", "args": [{"device": ""}]}
+{"fn": "as_dict", "args": [{}]}
+{"fn": "as_dict", "args": [{"ai_api_key": "sk-1"}]}
+{"fn": "as_dict", "args": [{"ai_api_key": ""}]}
+{"fn": "raw_values", "args": [null]}
+{"fn": "raw_values", "args": ["/tmp/pytts-rust-settings/configs/yaml11.yml"]}
+{"fn": "raw_values", "args": ["/tmp/pytts-rust-settings/configs/broken.yml"]}
+{"fn": "raw_values", "args": ["/tmp/pytts-rust-settings/configs/not-a-mapping.yml"]}
+{"fn": "raw_values", "args": ["/nonexistent.yml"]}
+{"fn": "raw_values", "args": ["/tmp/pytts-rust-settings/configs/batch.yml"]}
+{"fn": "raw_values_with_env", "args": [{"PYTTS_WORKERS": "6"}, null]}
+{"fn": "raw_values_with_env", "args": [{"PYTTS_CONFIG": "/tmp/pytts-rust-settings/configs/batch.yml"}, null]}
+{"fn": "raw_values_with_env", "args": [{"PYTTS_GROUP_SIM": "high"}, null]}
+{"fn": "check", "args": [{"workers": 4}, null]}
+{"fn": "check", "args": [{"workers": "x"}, null]}
+{"fn": "check", "args": [{"nope": 1}, null]}
+{"fn": "check", "args": [{"existing": "maybe"}, null]}
+{"fn": "check", "args": [{"outputs": "pdf"}, null]}
+{"fn": "check", "args": [{"within": "soon"}, null]}
+{"fn": "check", "args": [{"workers": 4}, "/tmp/pytts-rust-settings/configs/bad-int.yml"]}
+{"fn": "check", "args": [{}, "/tmp/pytts-rust-settings/configs/broken.yml"]}
+{"fn": "check", "args": [{"group_sim": "0.9"}, null]}
+{"fn": "write_secret", "args": ["ai_api_key", "sk-test-123"]}
+{"fn": "write_secret", "args": ["ai_api_key", "has: colon # hash"]}
+{"fn": "write_secret", "args": ["ai_api_key", "ключ"]}
+{"fn": "write_secret", "args": ["ai_api_key", "'quoted"]}
+{"fn": "write_secret", "args": ["ai_api_key", ""]}
+{"fn": "write_secret", "args": ["other", "x"]}
+{"fn": "write_secret", "args": ["ai_api_key", "sk-again"]}
+{"fn": "read_secrets", "args": []}
+{"fn": "set_config_values", "args": [{"workers": 4}]}
+{"fn": "set_config_values", "args": [{"language": "off"}]}
+{"fn": "set_config_values", "args": [{"outputs": ["txt", "json"]}]}
+{"fn": "set_config_values", "args": [{"watch_dirs": ["~/A", "/b c"]}]}
+{"fn": "set_config_values", "args": [{"new_key": 1}]}
+{"fn": "set_config_values", "args": [{"ai_api_key": "x"}]}
+{"fn": "set_config_values", "args": [{"workers": "x"}]}
+{"fn": "set_config_values", "args": [{"model": "turbo", "max_duration": "1:30:00"}]}
+{"fn": "set_config_values", "args": [{"repair_tools": [{"name": "q", "step": "restore", "command": "python i.py {in} {out}"}]}]}
+{"fn": "set_config_values", "args": [{"iiif_base": "http://x/#frag"}]}
+{"fn": "set_config_values", "args": [{"group_sim": 0.75}]}
+{"fn": "set_config_values", "args": [{"ai_temperature": 1e-05}]}
+{"fn": "set_config_values", "args": [{"enhance": ""}]}
+{"fn": "set_config_values", "args": [{"node_name": "Adeel's Mac"}]}
+{"fn": "set_config_values", "args": [{"node_name": "'quoted"}]}
+{"fn": "set_config_values", "args": [{"web_host": "0.0.0.0"}]}
+{"fn": "set_config_values", "args": [{"stopwords_add": "acha, theek"}]}
+{"fn": "set_config_values", "args": [{"node_name": "naam: kuch"}]}
+{"fn": "set_config_values", "args": [{"node_name": "#hash"}]}
+{"fn": "set_config_values", "args": [{"node_name": "ok #not"}]}
+{"fn": "set_config_values", "args": [{"node_name": "- dash"}]}
+{"fn": "set_config_values", "args": [{"node_name": "yes"}]}
+{"fn": "set_config_values", "args": [{"node_name": "2024-01-31"}]}
+{"fn": "set_config_values", "args": [{"node_name": "1:30"}]}
+{"fn": "set_config_values", "args": [{"node_name": "ﷺ نام"}]}
+{"fn": "set_config_values", "args": [{"node_name": "tab\tin"}]}
+{"fn": "set_config_values", "args": [{"node_name": "line\nbreak"}]}
+{"fn": "set_config_values", "args": [{"node_name": " lead"}]}
+{"fn": "set_config_values", "args": [{"node_name": "trail "}]}
+{"fn": "set_config_values", "args": [{"node_name": "null"}]}
+{"fn": "set_config_values", "args": [{"node_name": "~"}]}
+{"fn": "set_config_values", "args": [{"node_name": "@at"}]}
+{"fn": "set_config_values", "args": [{"node_name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]}
+{"fn": "set_config_values", "args": [{"watch_dirs": []}]}
+{"fn": "set_config_values", "args": [{"node_weight": 1e+16}]}
+{"fn": "set_config_values", "args": [{"node_weight": 2.0}]}
+{"fn": "set_config_values", "args": [{"prepare": false}]}
+{"fn": "set_config_values", "args": [{"peer_remotes": [{"node": "abc", "remote": "r1"}]}]}
+{"fn": "set_config_values", "args": [{"graph_owner_names": ["Sam", "O'Neil", "a, b"]}]}
+{"fn": "set_config_values", "args": [{"workers": 5}]}
+{"fn": "raw_values", "args": [null]}
+{"fn": "load", "args": [{}, null]}
+{"fn": "describe", "args": [null]}

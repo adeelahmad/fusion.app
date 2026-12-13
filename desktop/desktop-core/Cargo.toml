@@ -1,0 +1,56 @@
+[package]
+name = "desktop-core"
+description = "Local documents, embeddings and search for Fusion"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+# An app, not a library: never published to crates.io (cargo-deny treats it as private).
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# TypeScript types for the Tauri commands (desktop_core::bindings, "Typed IPC" in docs/GUIDE.md).
+# The app turns it on for its tests only, so release builds never contain it.
+ts = ["dep:ts-rs", "dep:syn", "dep:proc-macro2", "dep:quote"]
+# Policy for embedded web views: allowlist, isolation, bridge (no new crates; sha2 is in the tree).
+webview = []
+# One remote site as a desktop app (desktop_core::wrapper, keymap): URL guard, certificate
+# pinning, header and auto-fill rules, the loopback proxy. rustls, webpki-roots and regex are
+# already in the tree through ureq and Tauri; keyring keeps auto-fill secrets in the OS keychain.
+# tray-menu: the Quick Search shortcut is checked with its accelerator parser.
+web-wrapper = ["webview", "tray-menu", "dep:rustls", "dep:webpki-roots", "dep:regex", "dep:keyring"]
+# The action registry for the tray, global shortcuts and the app menu (no extra crates).
+tray-menu = []
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror = "2"
+# Already in the tree through ureq and Tauri; the facade our JSON-lines logger plugs into.
+log = "0.4"
+# File hashes for provenance and download checks (pure Rust).
+sha2 = "0.10"
+# Already in every build through rustls; seals encrypted backups (ChaCha20-Poly1305).
+ring = "0.17"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+# Feature `ts` (tests only): TypeScript types from the Rust types (a derive, no runtime), and
+# syn (already in the tree through serde and Tauri) to read the app's command list.
+ts-rs = { version = "12", optional = true, features = ["serde-json-impl", "no-serde-warnings"] }
+syn = { version = "2", optional = true, features = ["full", "visit", "parsing", "printing"] }
+proc-macro2 = { version = "1", optional = true }
+quote = { version = "1", optional = true }
+# The same rustls and Mozilla roots ureq already uses (no new crates in the build).
+rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = { version = "1", optional = true }
+# The OS keychain: macOS/iOS Keychain, Windows Credential Manager, Secret Service on Linux
+# (pure-Rust D-Bus and RustCrypto: no libdbus, no OpenSSL). HTTP, PKCE and JWT checks use
+# the ureq, sha2 and ring already in the tree.
+keyring = { version = "3.6", optional = true, default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
+regex = { version = "1", optional = true, default-features = false, features = ["std", "perf", "unicode-perl"] }
+
+[dev-dependencies]
+tempfile = "3"

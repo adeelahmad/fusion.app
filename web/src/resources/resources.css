@@ -1,0 +1,48 @@
+/* Resource pages, results and the analysis view (P16). */
+.fu-analysis { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.fu-an-slider { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.fu-an-slider input { width: 180px; }
+.fu-lanes { display: flex; flex-direction: column; gap: 6px; }
+.fu-lane { display: grid; grid-template-columns: 160px 1fr; align-items: center; gap: 8px; }
+.fu-lane-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.fu-lane-name i, .fu-an-node summary i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.fu-lane-track { position: relative; height: 18px; background: var(--fu-surface-2, rgba(128,128,128,.12)); border-radius: 4px; }
+.fu-lane-mark { position: absolute; top: 2px; bottom: 2px; min-width: 3px; border: 0; padding: 0; border-radius: 2px; cursor: pointer; opacity: .9; }
+.fu-lane-mark[data-below], .fu-box[data-below], .fu-an-node li[data-below], .fu-hit[data-below] { opacity: .35; }
+.fu-lane-axis { display: flex; justify-content: space-between; margin-left: 168px; font-size: 11px; opacity: .7; }
+.fu-frames { display: flex; flex-direction: column; gap: 8px; }
+.fu-frame-strip { display: flex; gap: 4px; flex-wrap: wrap; }
+.fu-frame-strip button { font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 1px solid rgba(128,128,128,.4); background: none; cursor: pointer; color: inherit; }
+.fu-frame-strip button[aria-selected="true"] { background: rgba(128,128,128,.25); }
+.fu-frame { position: relative; display: inline-block; max-width: 100%; align-self: flex-start; min-height: 60px; min-width: 200px; background: rgba(128,128,128,.12); }
+.fu-frame img { display: block; max-width: 100%; max-height: 480px; }
+.fu-box { position: absolute; border: 2px solid; box-sizing: border-box; }
+.fu-box span { position: absolute; left: -2px; top: -18px; font-size: 11px; color: white; padding: 0 4px; white-space: nowrap; border-radius: 2px; }
+.fu-an-nodes { display: flex; flex-direction: column; gap: 4px; }
+.fu-an-node summary { cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.fu-an-node ul { margin: 4px 0 8px 16px; padding: 0; list-style: none; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+.fu-an-node li { display: flex; gap: 8px; }
+.fu-an-node li button { background: none; border: 0; padding: 0; color: var(--fu-link, #2680eb); cursor: pointer; font: inherit; }
+.fu-an-node pre { font-size: 11px; max-height: 240px; overflow: auto; margin: 4px 0 8px 16px; }
+.fu-hits { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.fu-hit { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr) 56px; gap: 12px; padding: 6px 4px; border-bottom: 1px solid rgba(128,128,128,.15); font-size: 13px; align-items: baseline; }
+.fu-hit a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fu-hit .fu-n { text-align: right; }
+.fu-meta-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px 24px; font-size: 13px; }
+.fu-meta-grid dt { opacity: .7; font-size: 12px; }
+.fu-meta-grid dd { margin: 0; overflow-wrap: anywhere; }
+.fu-muted { opacity: .7; font-size: 12px; }
+/* A recording's steps on screen (SC.6) */
+.fu-steps { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.fu-steps-task { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
+.fu-steps-task input { flex: 1 1 260px; }
+.fu-steps-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.fu-step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; padding: 8px; border: 1px solid rgba(128,128,128,.25); border-radius: 6px; }
+.fu-step[data-reviewed] { border-color: rgba(60,160,90,.6); }
+.fu-step-shots { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.fu-step-shots img { width: calc(50% - 10px); height: auto; border-radius: 3px; }
+.fu-step-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; }
+.fu-step-body textarea { font: 12px ui-monospace, monospace; resize: vertical; }
+.fu-step-do { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.fu-linkish { background: none; border: 0; padding: 0; color: var(--fu-link, #2680eb); cursor: pointer; font: inherit; }
+@media (max-width: 720px) { .fu-step { grid-template-columns: 1fr; } }

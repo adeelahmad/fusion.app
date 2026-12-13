@@ -1,0 +1,16 @@
+title: Chapters
+description: Timestamped chapters with a one-line description each, like a podcast's show notes.
+steps:
+  - id: marks
+    skip_single: true    # short enough for one call: the next step reads the transcript
+    map: |
+      Part {part} of {parts} of "{title}". Where does the conversation change topic? For each topic in this part
+      give: [hh:mm:ss] Short title - one sentence on what is covered.
+
+      {chunk}
+  - id: chapters
+    reduce: |
+      From these topic marks, make 4-15 chapters for the whole recording (merge small adjacent topics), in time
+      order, as a Markdown list: - **[hh:mm:ss] Title** - one sentence.
+
+      {marks}

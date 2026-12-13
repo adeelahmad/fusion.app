@@ -1,0 +1,1 @@
+{"state": "off", "ready": false, "error": "", "version": "", "path": "[REPO]/tests/bin/sonic", "port": null, "folder": "[..]/rust/fixture/home/[..].sonic", "pid": null, "indexed": 0, "progress": null, "last": null, "restarts": 0, "log": "sonic.log", "engine": "sqlite"}

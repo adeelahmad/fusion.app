@@ -1,0 +1,54 @@
+[package]
+name = "fusion-documents"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's documents (plan P13): PDF, Word, Excel, PowerPoint, OpenDocument, Markdown, HTML, EPUB and plain text read in the binary (pages, sections, metadata), PDF pages drawn and read by OCR when they have no text, splitting into pages, sections or chunks, and any document made into a searchable PDF/A (anytopdf-pdf); the nodes doc.meta, doc.text, doc.render, doc.ocr, doc.split and doc.to_pdf, and the built-in flows `document` and `document-pdf`"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-reads = { path = "../reads" }
+fusion-resources = { path = "../resources" }
+# the engine (the nodes) and the app's handle on the API (fusion-steps' App, file_of, the OCR helpers)
+fusion-flow = { path = "../flow" }
+fusion-steps = { path = "../steps" }
+# OCR (ocrs, pure Rust; ADR-046): pages with no text layer
+fusion-vision = { path = "../vision" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+anyhow = "1"
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt", "sync", "macros"] }
+tokio-util = "0.7"
+log = "0.4"
+# PDF text and metadata (MIT), as anytopdf reads them
+lopdf = { version = "0.44", default-features = false }
+# PDF pages drawn to pictures, pure Rust (Apache-2.0 OR MIT): OCR and page images
+hayro = "0.9"
+# Office Open XML, OpenDocument and EPUB are zip files of XML (both already in the binary)
+zip = { version = "9", default-features = false, features = ["deflate"] }
+quick-xml = "0.42"
+# spreadsheets: xlsx, xlsm, xls, ods (MIT)
+calamine = { version = "0.39", default-features = false }
+# Markdown (MIT)
+pulldown-cmark = { version = "0.13", default-features = false }
+# HTML (ISC; already in the binary)
+scraper = "0.29"
+# plain text in any encoding (Apache-2.0 OR MIT; encoding_rs already in the binary)
+encoding_rs = "0.8"
+chardetng = "0.1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+# any document as a searchable PDF/A-3a (the owner's anytopdf; MIT OR Apache-2.0)
+anytopdf-pdf = { git = "https://github.com/adeelahmad/anytopdf-rs", rev = "cdce7540aee3c7b820223954746a0bdda10ac54c" }
+anytopdf-core = { git = "https://github.com/adeelahmad/anytopdf-rs", rev = "cdce7540aee3c7b820223954746a0bdda10ac54c" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

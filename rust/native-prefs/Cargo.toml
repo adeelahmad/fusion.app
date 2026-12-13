@@ -1,0 +1,23 @@
+[package]
+name = "fusion-native-prefs"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Preferences in the system's own place: CFPreferences (a plist in ~/Library/Preferences) on macOS, HKEY_CURRENT_USER in the registry on Windows"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-foundation-sys = "0.8"
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

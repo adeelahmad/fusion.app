@@ -1,0 +1,13 @@
+[request]
+method = "GET"
+path = "/api/search?f.collection=Client%20talks&f.collection=nope&since=0&new_first=1"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

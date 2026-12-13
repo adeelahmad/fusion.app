@@ -1,0 +1,50 @@
+[package]
+name = "fusion-cli"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Unit 12: the command line (cli.py, commands.py, manage.py): its parsers as argparse words them, and the commands whose work is in Rust"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+fusion-nodes = { path = "../nodes" }
+fusion-watch = { path = "../watch" }
+fusion-stores = { path = "../stores" }
+fusion-pipeline = { path = "../pipeline" }
+# voice and extract: ffmpeg and the WAVs (audio.py), CAM++'s centroids (voice.py)
+fusion-audio = { path = "../audio" }
+fusion-ml = { path = "../ml" }
+# the repair of garbled lines (`pytts repair`), the web app's own
+fusion-server = { path = "../server" }
+# doctor: what runs the original's PyTorch models here (candle, and on which device)
+fusion-candle = { path = "../candle-models" }
+# voices: the terminal UI (Textual in the original) and its text field
+ratatui = "0.30"
+tui-input = "0.15"
+# listen: Ctrl-C while a sample plays; PYTTS_PLAYER split as a shell splits it (shlex.split)
+signal-hook = "0.3"
+shlex = "1.3"
+# setup whisper where git isn't installed: the branch's tarball
+tar = "0.4"
+flate2 = "1"
+# (DBpedia's dumps: .bz2, every stream; pure Rust, libbz2-rs-sys)
+bzip2 = "0.6"
+# extract's FLACs (soundfile's in the original): pure Rust, already in the app through cathar
+flacenc = { version = "0.5.1", default-features = false, features = ["par"] }
+tokio ={ version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
+terminal_size = "0.4"
+ureq = "3"
+
+[target.'cfg(unix)'.dependencies]
+# listen's player stopped as Popen.terminate does (SIGTERM); install's os.access(dir, W_OK)
+nix = { version = "0.29", default-features = false, features = ["fs", "process", "signal"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

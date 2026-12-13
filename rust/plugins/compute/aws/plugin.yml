@@ -1,0 +1,36 @@
+# Fusion's AWS compute plugin (ADR-041): trains a job folder (a speech fine-tune) as an Amazon SageMaker training job.
+# Build: make (or cargo build --release --target wasm32-wasip1, then copy the .wasm here as train.wasm).
+id: aws
+name: AWS SageMaker
+version: 0.2.0
+fusion: ">=2.17"
+description: >-
+  Trains on an AWS GPU as a SageMaker training job: Fusion uploads the job to your S3 bucket, SageMaker runs it on
+  one instance and stops it when it ends (or after the hours you set), Fusion downloads the result and deletes
+  both from the bucket.
+permissions:
+  network: ["*.amazonaws.com"]
+settings:
+  access_key_id: {type: secret, label: "AWS access key id"}
+  secret_access_key: {type: secret, label: "AWS secret access key"}
+  session_token: {type: secret, label: "Session token (only for temporary keys)"}
+  region: {type: string, default: us-east-1, label: Region}
+  bucket: {type: string, default: "", label: "S3 bucket (in that region) for the job and its result"}
+  role_arn: {type: string, default: "", label: "SageMaker execution role ARN (may read and write that bucket)"}
+  instance_type: {type: string, default: ml.g5.xlarge, label: Instance type}
+  spot: {type: boolean, default: false, label: "Use spot capacity (cheaper; may wait or restart)"}
+  image: {type: string, default: "763104351884.dkr.ecr.{region}.amazonaws.com/pytorch-training:2.10.0-gpu-py313-cu130-ubuntu22.04-sagemaker", label: "Training image (Linux, Python 3.12 or later, CUDA)"}
+  usd_per_hour: {type: number, default: 0, label: "Price per hour in USD (0: the us-east-1 list price, an estimate)"}
+  max_hours: {type: number, default: 4, label: "Stop after this many hours"}
+  s3_endpoint: {type: string, default: "", label: "S3 address (left empty: AWS's)"}
+  sagemaker_endpoint: {type: string, default: "", label: "SageMaker address (left empty: AWS's)"}
+nodes:
+  - id: train
+    role: make
+    group: compute/train
+    title: Train on AWS SageMaker
+    doc: Trains a job folder as a SageMaker training job and brings the result back.
+    wasm: train.wasm
+    outputs: {result: Text}
+    timeout_s: 21600
+    max_wait_s: 259200

@@ -1,0 +1,303 @@
+//! One person, whatever points at them (ADR-093). A person is a `voices` row; their faces, the voices flows found,
+//! the people tagged in pictures, their email addresses, their place in the graph and the "not them" answers all
+//! point at it by `voice_id`. Merging two people used to move only the speakers and then delete the other row, so
+//! everything else lost its person (`ON DELETE SET NULL`) or was deleted with it (`ON DELETE CASCADE`).
+//!
+//! A merge now moves every such row to the person kept and writes down which rows it moved, in the catalogue
+//! extension `fusion_people`; Unmerge moves the ones still there back to the person it brings back. A row the kept
+//! person already had (the same picture tagged for both, say) can't be moved: it is set aside as it was, in JSON,
+//! and put back on Unmerge. The reads layer adds the graph: the entity of the person merged in joins the kept
+//! person's entity (with its names and mentions) through the graph's own merge, whose id is written down here too.
+
+use fusion_config::{PyError, Result};
+use pycompat::Py;
+
+use crate::clock;
+use crate::extend::{Extension, Schema, Step};
+use crate::store::{Db, Store, as_i64, at, int, j, loads, text};
+
+/// The meta key a catalogue with the extension has.
+pub const KEY: &str = "fusion_people";
+
+const V1: &str = r#"
+CREATE TABLE IF NOT EXISTS person_merge_links (
+  id INTEGER PRIMARY KEY,
+  merge_id INTEGER NOT NULL,          -- voice_merges.id: the merge that moved it
+  tbl TEXT NOT NULL,                  -- the table it is in (see LINKS), or kg_merges for the graph's merge
+  row_id INTEGER,                     -- the row moved (its rowid), or the kg_merges row
+  data TEXT,                          -- else: a row the kept person already had, set aside as it was (JSON)
+  created REAL);
+CREATE INDEX IF NOT EXISTS person_merge_links_merge ON person_merge_links(merge_id);
+"#;
+
+pub const SCHEMA: Schema = Schema {
+    key: KEY,
+    steps: &[Step {
+        version: 1,
+        sql: V1,
+        tolerate: false,
+    }],
+    columns: &[],
+};
+
+/// Every table whose rows point at a person, with the column that does. A table a catalogue doesn't have yet is
+/// skipped.
+pub const LINKS: [(&str, &str); 7] = [
+    ("face_prints", "voice_id"),
+    ("face_rejects", "voice_id"),
+    ("tagged_people", "voice_id"),
+    ("voice_prints", "voice_id"),
+    ("speaker_rejects", "voice_id"),
+    ("mail_addresses", "voice_id"),
+    ("kg_entities", "voice_id"),
+];
+
+/// The graph's merge, as `tbl` writes it.
+pub const GRAPH: &str = "kg_merges";
+
+pub const EXTENSION: Extension = Extension {
+    name: "fusion_people",
+    marker: KEY,
+    ensure: ensure_for_salvage,
+};
+
+/// What the program does as it starts: salvage learns the extension. Touches no file.
+pub fn register() {
+    crate::extend::register(EXTENSION);
+}
+
+fn ensure_for_salvage(st: &Store) -> Result<()> {
+    SCHEMA.ensure(st).map(|_| ())
+}
+
+/// The table made: before a merge, outside any open transaction.
+pub fn ensure(st: &Store) -> Result<()> {
+    SCHEMA.ensure(st).map(|_| ())
+}
+
+/// Before renaming `old` onto `new`: when that merges two people and the one merged in has anything beyond speakers,
+/// the table that writes it down is made. Nothing is made otherwise, so a catalogue without faces, prints or a graph
+/// keeps the tables it had.
+pub fn prepare(st: &Store, old: &str, new: &str) -> Result<()> {
+    let new = pycompat::strip(new);
+    if old == new {
+        return Ok(());
+    }
+    let wanted = st.with(|db| {
+        let (Some(src), Some(_)) = (
+            db.one("SELECT id FROM voices WHERE name = ?", &[text(old)])?,
+            db.one("SELECT id FROM voices WHERE name = ?", &[text(new)])?,
+        ) else {
+            return Ok(false);
+        };
+        for (tbl, col) in LINKS {
+            if has_table(db, tbl)?
+                && db
+                    .one(
+                        &format!("SELECT 1 AS x FROM {tbl} WHERE {col} = ? LIMIT 1"),
+                        &[at(&src, "id").clone()],
+                    )?
+                    .is_some()
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    })?;
+    if wanted { ensure(st) } else { Ok(()) }
+}
+
+fn column_of(tbl: &str) -> Option<&'static str> {
+    LINKS.iter().find(|(t, _)| *t == tbl).map(|(_, c)| *c)
+}
+
+pub(crate) fn has_table(db: &Db, name: &str) -> Result<bool> {
+    Ok(db
+        .one(
+            "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?",
+            &[text(name)],
+        )?
+        .is_some())
+}
+
+fn note(db: &mut Db, merge_id: i64, tbl: &str, row_id: Py, data: Py) -> Result<()> {
+    db.execute(
+        "INSERT INTO person_merge_links(merge_id, tbl, row_id, data, created) VALUES (?, ?, ?, ?, ?)",
+        &[int(merge_id), text(tbl), row_id, data, Py::Float(clock::time())],
+    )?;
+    Ok(())
+}
+
+/// Inside the merge's transaction, before the person merged in (`gone`) is deleted: every row pointing at them now
+/// points at `into`, each written down under `merge_id`. How many moved or were set aside. Nothing is written when
+/// the extension's table isn't there (a catalogue [`ensure`] wasn't run on: the bridges, the parity builds).
+pub(crate) fn move_links(db: &mut Db, merge_id: i64, gone: &Py, into: &Py) -> Result<i64> {
+    if !has_table(db, "person_merge_links")? {
+        return Ok(0);
+    }
+    let mut n = 0;
+    for (tbl, col) in LINKS {
+        if !has_table(db, tbl)? {
+            continue;
+        }
+        let rows = db.dicts(
+            &format!("SELECT rowid AS _rowid_, * FROM {tbl} WHERE {col} = ?"),
+            std::slice::from_ref(gone),
+        )?;
+        for mut r in rows {
+            let rid = r.remove_str("_rowid_").unwrap_or(Py::None);
+            let done = db.execute(
+                &format!("UPDATE OR IGNORE {tbl} SET {col} = ? WHERE rowid = ?"),
+                &[into.clone(), rid.clone()],
+            )?;
+            if done.rowcount > 0 {
+                note(db, merge_id, tbl, rid, Py::None)?;
+            } else {
+                // the kept person already has this one: it goes with the person merged in, kept here to come back
+                note(db, merge_id, tbl, Py::None, j(&Py::Dict(r))?)?;
+            }
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+/// What a merge moved that can still go back: rows still with the person it went into (or with nobody since), and
+/// the rows set aside.
+pub(crate) fn restorable(db: &Db, merge_id: &Py, into: &Py) -> Result<i64> {
+    if !has_table(db, "person_merge_links")? {
+        return Ok(0);
+    }
+    let mut n = 0;
+    for r in db.dicts(
+        "SELECT tbl, row_id, data FROM person_merge_links WHERE merge_id = ? AND tbl != ?",
+        &[merge_id.clone(), text(GRAPH)],
+    )? {
+        let tbl = at(&r, "tbl").to_str();
+        let Some(col) = column_of(&tbl) else { continue };
+        if !has_table(db, &tbl)? {
+            continue;
+        }
+        let set_aside = at(&r, "data").truthy();
+        if set_aside
+            || db
+                .one(
+                    &format!(
+                        "SELECT 1 AS x FROM {tbl} WHERE rowid = ? AND ({col} = ? OR {col} IS NULL)"
+                    ),
+                    &[at(&r, "row_id").clone(), into.clone()],
+                )?
+                .is_some()
+        {
+            n += 1;
+        }
+    }
+    // a graph entity joined into the kept person's comes back when its graph merge is undone
+    if has_table(db, GRAPH)? {
+        n += db
+            .one(
+                "SELECT COUNT(*) AS n FROM person_merge_links l JOIN kg_merges k ON k.id = l.row_id \
+                 WHERE l.merge_id = ? AND l.tbl = ? AND k.undone IS NULL",
+                &[merge_id.clone(), text(GRAPH)],
+            )?
+            .and_then(|r| as_i64(at(&r, "n")))
+            .unwrap_or(0);
+    }
+    Ok(n)
+}
+
+fn identifier(c: &str) -> bool {
+    !c.is_empty() && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+}
+
+/// Inside Unmerge's transaction, once the person is back as `back`: what the merge moved goes to them (rows still
+/// with `into`, or with nobody), and the rows set aside are put back. How many.
+pub(crate) fn move_back(db: &mut Db, merge_id: &Py, into: &Py, back: &Py) -> Result<i64> {
+    if !has_table(db, "person_merge_links")? {
+        return Ok(0);
+    }
+    let mut n = 0;
+    for r in db.dicts(
+        "SELECT tbl, row_id, data FROM person_merge_links WHERE merge_id = ? AND tbl != ? ORDER BY id",
+        &[merge_id.clone(), text(GRAPH)],
+    )? {
+        let tbl = at(&r, "tbl").to_str();
+        let Some(col) = column_of(&tbl) else { continue };
+        if !has_table(db, &tbl)? {
+            continue;
+        }
+        if at(&r, "data").truthy() {
+            let Py::Dict(row) = loads(at(&r, "data"))? else {
+                continue;
+            };
+            let mut cols: Vec<String> = Vec::new();
+            let mut vals: Vec<Py> = Vec::new();
+            for (k, v) in row.iter() {
+                let k = k.to_str();
+                if !identifier(&k) {
+                    return Err(PyError::new("ValueError", format!("a set-aside row of {tbl} has a column {k:?}")));
+                }
+                vals.push(if k == col { back.clone() } else { v.clone() });
+                cols.push(k);
+            }
+            if cols.is_empty() {
+                continue;
+            }
+            let done = db.execute(
+                &format!(
+                    "INSERT OR IGNORE INTO {tbl}({}) VALUES ({})",
+                    cols.join(", "),
+                    vec!["?"; cols.len()].join(", ")
+                ),
+                &vals,
+            )?;
+            n += done.rowcount.max(0);
+        } else {
+            let done = db.execute(
+                &format!("UPDATE OR IGNORE {tbl} SET {col} = ? WHERE rowid = ? AND ({col} = ? OR {col} IS NULL)"),
+                &[back.clone(), at(&r, "row_id").clone(), into.clone()],
+            )?;
+            n += done.rowcount.max(0);
+        }
+    }
+    Ok(n)
+}
+
+/// The rows of `tbl` a merge moved (their rowids), in order: the graph's merges (`kg_merges`) or its entities.
+pub fn moved(st: &Store, merge_id: i64, tbl: &str) -> Result<Vec<i64>> {
+    st.with(|db| {
+        if !has_table(db, "person_merge_links")? {
+            return Ok(Vec::new());
+        }
+        Ok(db
+            .dicts(
+                "SELECT row_id FROM person_merge_links WHERE merge_id = ? AND tbl = ? AND row_id IS NOT NULL ORDER BY id",
+                &[int(merge_id), text(tbl)],
+            )?
+            .iter()
+            .filter_map(|r| as_i64(at(r, "row_id")))
+            .collect())
+    })
+}
+
+/// The graph's merge `kg_merge_id` was part of merge `merge_id` (undone first on Unmerge).
+pub fn note_graph(st: &Store, merge_id: i64, kg_merge_id: i64) -> Result<()> {
+    st.with(|db| {
+        note(db, merge_id, GRAPH, int(kg_merge_id), Py::None)?;
+        db.commit()
+    })
+}
+
+/// How many rows each merge brought beyond its speakers, for the merges list.
+pub(crate) fn counts(db: &Db, merge_id: &Py) -> Result<i64> {
+    if !has_table(db, "person_merge_links")? {
+        return Ok(0);
+    }
+    Ok(db
+        .one(
+            "SELECT COUNT(*) AS n FROM person_merge_links WHERE merge_id = ? AND tbl != ?",
+            &[merge_id.clone(), text(GRAPH)],
+        )?
+        .and_then(|r| as_i64(at(&r, "n")))
+        .unwrap_or(0))
+}

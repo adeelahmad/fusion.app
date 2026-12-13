@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Fake rclone for the tests: the commands pytts uses, over the local disk. Remotes of type local map
+name:path to /path; crypt and chunker pass through to their `remote` (no real encryption or chunking:
+the tests check what pytts asks rclone for, not rclone). drive asks the OAuth question, like the real one.
+The config is JSON in the --config file."""
+
+import json
+import os
+import shutil
+import sys
+import time
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
+
+PROVIDERS = [
+    {"Name": "local", "Description": "Local Disk", "Prefix": "local", "Options": []},
+    {"Name": "drive", "Description": "Google Drive", "Prefix": "drive", "Options": [
+        {"Name": "client_id", "Help": "OAuth Client Id.", "Default": "", "Required": False, "IsPassword": False,
+         "Advanced": False, "Type": "string"},
+        {"Name": "client_secret", "Help": "OAuth Client Secret.", "Default": "", "IsPassword": False, "Sensitive": True,
+         "Advanced": False, "Type": "string"},
+        {"Name": "scope", "Help": "Scope.", "Default": "", "Advanced": False, "Type": "string",
+         "Examples": [{"Value": "drive", "Help": "Full access"}, {"Value": "drive.file", "Help": "Files it made"}]},
+        {"Name": "token", "Help": "OAuth Access Token as a JSON blob.", "Default": "", "Sensitive": True,
+         "Advanced": True, "Type": "string"}]},
+    {"Name": "crypt", "Description": "Encrypt/Decrypt a remote", "Prefix": "crypt", "Options": [
+        {"Name": "remote", "Help": "Remote to encrypt/decrypt.", "Required": True, "Type": "string"},
+        {"Name": "password", "Help": "Password or pass phrase for encryption.", "IsPassword": True, "Required": True,
+         "Type": "string"},
+        {"Name": "password2", "Help": "Password or pass phrase for salt.", "IsPassword": True, "Type": "string"}]},
+    {"Name": "chunker", "Description": "Transparently chunk/split large files", "Prefix": "chunker", "Options": [
+        {"Name": "remote", "Help": "Remote to chunk/unchunk.", "Required": True, "Type": "string"},
+        {"Name": "chunk_size", "Help": "Files larger than chunk size will be split in chunks.", "Default": "2Gi",
+         "Type": "SizeSuffix"}]},
+    {"Name": "s3", "Description": "Amazon S3 Compliant Storage Providers including AWS, Cloudflare R2, MinIO",
+     "Prefix": "s3", "Options": [
+        {"Name": "provider", "Help": "Choose your S3 provider.", "Type": "string", "Exclusive": False, "Examples": [
+            {"Value": "AWS", "Help": "Amazon Web Services (AWS) S3"}, {"Value": "Cloudflare", "Help": "Cloudflare R2"},
+            {"Value": "Minio", "Help": "Minio Object Storage"}]},
+        {"Name": "access_key_id", "Help": "AWS Access Key ID.", "Type": "string", "Sensitive": True},
+        {"Name": "secret_access_key", "Help": "AWS Secret Access Key (password).", "Type": "string", "Sensitive": True},
+        {"Name": "region", "Help": "Region to connect to.", "Provider": "AWS", "Type": "string", "Examples": [
+            {"Value": "us-east-1", "Help": "The default endpoint", "Provider": ""},
+            {"Value": "eu-west-1", "Help": "EU (Ireland) Region", "Provider": ""}]},
+        {"Name": "endpoint", "Help": "Endpoint for S3 API.", "Provider": "!AWS", "Type": "string"},
+        {"Name": "acl", "Help": "Canned ACL used when creating buckets.", "Provider": "!Cloudflare", "Advanced": True,
+         "Type": "string"}]},
+]
+
+
+def die(msg, code=1):
+    print(f"ERROR : {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+args = sys.argv[1:]
+conf = None
+if args[:1] == ["--config"]:
+    conf, args = args[1], args[2:]
+if not args:
+    die("no command")
+cfg = json.load(open(conf)) if conf and os.path.isfile(conf) else {}
+
+
+def save():
+    os.makedirs(os.path.dirname(conf) or ".", exist_ok=True)
+    json.dump(cfg, open(conf, "w"), indent=1)
+
+
+def resolve(target):
+    """name:path -> a local path."""
+    if ":" not in target or target.startswith("/"):
+        return target
+    name, path = target.split(":", 1)
+    r = cfg.get(name)
+    if r is None:
+        die(f"didn't find section in config file ({name!r})")
+    if r["type"] == "local":
+        return "/" + path.lstrip("/") if path else "/"
+    if r["type"] in ("crypt", "chunker"):
+        inner = r["remote"]
+        joined = inner + (path if inner.endswith((":", "/")) else ("/" + path if path else ""))
+        return resolve(joined)
+    die(f"fake rclone can't reach {r['type']} remotes")
+
+
+def flags(rest):
+    out, pos, i = {"--exclude": []}, [], 0
+    while i < len(rest):
+        a = rest[i]
+        if a == "--exclude" and i + 1 < len(rest):
+            out["--exclude"].append(rest[i + 1])
+            i += 2
+            continue
+        if a.startswith("--"):
+            if i + 1 < len(rest) and not rest[i + 1].startswith("--") and a in (
+                    "--max-depth", "--state", "--result", "--addr", "--vfs-cache-mode", "--vfs-cache-max-size",
+                    "--vfs-cache-max-age", "--cache-dir", "--dir-cache-time", "--vfs-read-chunk-size",
+                    "--transfers", "--checkers", "--files-from"):
+                out[a], i = rest[i + 1], i + 2
+                continue
+            out[a] = True
+        elif a == "-R":
+            out["-R"] = True
+        else:
+            pos.append(a)
+        i += 1
+    return out, pos
+
+
+cmd = args[0]
+if cmd == "version":
+    print("rclone v1.71.2-fake\n- os/version: test")
+elif cmd == "config":
+    sub = args[1]
+    f, pos = flags(args[2:])
+    if sub == "file":  # rclone's own default config (FAKE_RCLONE_USER_CONFIG in the tests)
+        print("Configuration file is stored at:")
+        print(os.environ.get("FAKE_RCLONE_USER_CONFIG") or os.path.expanduser("~/.config/rclone/rclone.conf"))
+        sys.exit(0)
+    if sub == "providers":
+        print(json.dumps(PROVIDERS))
+    elif sub == "dump":
+        print(json.dumps(cfg))
+    elif sub == "delete":
+        cfg.pop(pos[0], None)
+        save()
+    elif sub == "create":
+        name, kind, kv = pos[0], pos[1], pos[2:]
+        if kind not in [p["Name"] for p in PROVIDERS]:
+            die(f"didn't find backend called {kind!r}")
+        r = {"type": kind}
+        for item in kv:
+            k, v = item.split("=", 1)
+            r[k] = ("obscured:" + v) if f.get("--obscure") and k in ("password", "password2") else v
+        cfg[name] = r
+        save()
+        if kind == "drive" and "token" not in r:
+            print(json.dumps({"State": "*oauth-islocal,teamdrive,,", "Option": {
+                "Name": "config_is_local", "Help": "Use web browser to automatically authenticate rclone with remote?",
+                "Default": True, "Type": "bool", "Examples": [{"Value": "true", "Help": "Yes"}, {"Value": "false",
+                                                                                                   "Help": "No"}]},
+                "Error": "", "Result": ""}))
+        else:
+            print(json.dumps({"State": "", "Option": None, "Error": "", "Result": ""}))
+    elif sub == "update":
+        name = pos[0]
+        if name not in cfg:
+            die(f"{name} not found")
+        if f.get("--continue"):
+            if f.get("--state", "").startswith("*oauth") and f.get("--result") == "true":
+                cfg[name]["token"] = json.dumps({"access_token": "ya29.fake", "expiry": "2099-01-01T00:00:00Z"})
+            save()
+            print(json.dumps({"State": "", "Option": None, "Error": "", "Result": ""}))
+        else:
+            for item in pos[1:]:
+                k, v = item.split("=", 1)
+                cfg[name][k] = v
+            save()
+            print(json.dumps({"State": "", "Option": None, "Error": "", "Result": ""}))
+    else:
+        die(f"unknown config command {sub}")
+elif cmd == "listremotes":
+    for name in cfg:
+        print(f"{name}:")
+elif cmd == "lsjson" and "--stat" in args:
+    f, pos = flags(args[1:])
+    p = resolve(pos[0])
+    if not os.path.exists(p):
+        die(f"object not found: {pos[0]}", 3)
+    st = os.stat(p)
+    print(json.dumps({"Path": os.path.basename(p), "Name": os.path.basename(p), "IsDir": os.path.isdir(p),
+                      "Size": -1 if os.path.isdir(p) else st.st_size,
+                      "ModTime": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat().replace("+00:00", "Z")}))
+elif cmd == "cat":
+    f, pos = flags(args[1:])
+    p = resolve(pos[0])
+    if not os.path.isfile(p):
+        die(f"object not found: {pos[0]}", 3)
+    with open(p, "rb") as fh:
+        shutil.copyfileobj(fh, sys.stdout.buffer)
+elif cmd == "rcat":
+    f, pos = flags(args[1:])
+    dst = resolve(pos[0])
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    with open(dst, "wb") as fh:
+        shutil.copyfileobj(sys.stdin.buffer, fh)
+elif cmd == "mkdir":
+    f, pos = flags(args[1:])
+    os.makedirs(resolve(pos[0]), exist_ok=True)
+elif cmd == "copy":
+    f, pos = flags(args[1:])
+    src, dst = resolve(pos[0]), resolve(pos[1])
+    if not os.path.isdir(src):
+        die(f"directory not found: {pos[0]}")
+    if f.get("--files-from"):  # only these (paths relative to the source)
+        for rel in open(f["--files-from"]).read().split("\n"):
+            rel = rel.strip()
+            if not rel or rel.startswith("#"):
+                continue
+            if not os.path.isfile(os.path.join(src, rel)):
+                print(f"ERROR : {rel}: object not found", file=sys.stderr)
+                continue
+            os.makedirs(os.path.dirname(os.path.join(dst, rel)), exist_ok=True)
+            shutil.copy2(os.path.join(src, rel), os.path.join(dst, rel))
+    else:
+        shutil.copytree(src, dst, dirs_exist_ok=True)
+    with open(os.environ.get("FAKE_RCLONE_LOG") or os.devnull, "a") as log:
+        log.write(json.dumps({"cmd": "copy", "src": pos[0], "dst": pos[1], "files_from": bool(f.get("--files-from"))}) + "\n")
+elif cmd == "deletefile":
+    f, pos = flags(args[1:])
+    p = resolve(pos[0])
+    if not os.path.isfile(p):
+        die(f"object not found: {pos[0]}", 3)
+    os.unlink(p)
+elif cmd == "delete":
+    f, pos = flags(args[1:])
+    root = resolve(pos[0])
+    for rel in (open(f["--files-from"]).read().split("\n") if f.get("--files-from") else []):
+        if rel.strip() and os.path.isfile(os.path.join(root, rel.strip())):
+            os.unlink(os.path.join(root, rel.strip()))
+elif cmd == "about":
+    f, pos = flags(args[1:])
+    root = resolve(pos[0])
+    du = shutil.disk_usage(root if os.path.isdir(root) else "/")
+    print(json.dumps({"total": du.total, "used": du.used, "free": du.free}))
+elif cmd == "lsjson":
+    f, pos = flags(args[1:])
+    root = resolve(pos[0])
+    if not os.path.isdir(root):
+        die(f"directory not found: {pos[0]}")
+    depth = int(f.get("--max-depth", 0) or 0) if not f.get("-R") else 0
+    import fnmatch
+    dir_rules = [x[:-3] for x in f["--exclude"] if x.endswith("/**")]  # (only "name/**": folders left out at any depth)
+    with open(os.environ.get("FAKE_RCLONE_LOG") or os.devnull, "a") as log:
+        log.write(json.dumps({"cmd": "lsjson", "root": pos[0], "exclude": f["--exclude"],
+                              "fast_list": bool(f.get("--fast-list")), "ignore_case": bool(f.get("--ignore-case"))}) + "\n")
+    out = []
+    for dirpath, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if not any(fnmatch.fnmatch(d.lower() if f.get("--ignore-case") else d,
+                                                              r.lower() if f.get("--ignore-case") else r) for r in dir_rules)]
+        rel = os.path.relpath(dirpath, root)
+        level = 0 if rel == "." else rel.count(os.sep) + 1
+        if depth and level >= depth:
+            dirs[:] = []
+            continue
+        entries = [] if f.get("--files-only") else [(d, True) for d in dirs]
+        entries += [] if f.get("--dirs-only") else [(x, False) for x in files]
+        for name, is_dir in entries:
+            p = os.path.join(dirpath, name)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            out.append({"Path": name if rel == "." else os.path.join(rel, name), "Name": name,
+                        "Size": -1 if is_dir else st.st_size, "IsDir": is_dir,
+                        "ModTime": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat().replace("+00:00", "Z")})
+        if not f.get("-R") and not depth:
+            break
+    print(json.dumps(out))
+elif cmd == "copyto":
+    f, pos = flags(args[1:])
+    src, dst = resolve(pos[0]), resolve(pos[1])
+    if not os.path.isfile(src):
+        die(f"source not found: {pos[0]}")
+    time.sleep(float(os.environ.get("FAKE_RCLONE_SLEEP") or 0))  # a slow copy (pausing tests)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copy2(src, dst)
+elif cmd == "serve" and args[1] == "http":
+    f, pos = flags(args[2:])
+    root = resolve(pos[0])
+    host, port = f["--addr"].rsplit(":", 1)
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            p = os.path.join(root, unquote(self.path.lstrip("/")))
+            if not os.path.isfile(p):
+                self.send_error(404)
+                return
+            data = open(p, "rb").read()
+            rng = self.headers.get("Range")
+            if rng and rng.startswith("bytes="):
+                a, _, b = rng[6:].partition("-")
+                a, b = int(a or 0), int(b) if b else len(data) - 1
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {a}-{b}/{len(data)}")
+                data = data[a:b + 1]
+            else:
+                self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Accept-Ranges", "bytes")
+            self.end_headers()
+            self.wfile.write(data)
+    ThreadingHTTPServer((host, int(port)), H).serve_forever()
+else:
+    die(f"fake rclone doesn't know {cmd}")

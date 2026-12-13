@@ -1,0 +1,1999 @@
+{
+ "fields": [
+  {
+   "name": "inputs",
+   "kind": "list",
+   "default": [
+    "."
+   ],
+   "label": "Folders a plain run processes",
+   "group": "What to process",
+   "help": "what a plain `pytts` processes (default: this folder)",
+   "type": "list"
+  },
+  {
+   "name": "extensions",
+   "kind": "list",
+   "default": [
+    "mp3",
+    "m4a",
+    "m4b",
+    "wav",
+    "flac",
+    "ogg",
+    "oga",
+    "opus",
+    "aac",
+    "wma",
+    "amr",
+    "aif",
+    "aiff",
+    "caf",
+    "mp4",
+    "m4v",
+    "mov",
+    "mkv",
+    "webm",
+    "avi",
+    "3gp",
+    "ts",
+    "whisper"
+   ],
+   "label": "File types",
+   "group": "What to process",
+   "help": "file types a run picks up (without the dot)",
+   "type": "list"
+  },
+  {
+   "name": "include_hidden",
+   "kind": "bool",
+   "default": false,
+   "label": "Include hidden files",
+   "group": "What to process",
+   "help": "also look in hidden files and folders (names starting with a dot)",
+   "type": "bool"
+  },
+  {
+   "name": "ignore",
+   "kind": "list",
+   "default": [],
+   "label": "Leave out (globs)",
+   "group": "What to process",
+   "help": "globs: *.tmp, Backups.backupdb, 2019/**, cache/ (+ .pyttsignore)",
+   "type": "list"
+  },
+  {
+   "name": "within",
+   "kind": "text",
+   "default": "",
+   "label": "Only files from the last",
+   "group": "What to process",
+   "help": "only files dated within the last 7d / 2w / 6mo / 1y",
+   "type": "text"
+  },
+  {
+   "name": "after",
+   "kind": "text",
+   "default": "",
+   "label": "Only files on or after",
+   "group": "What to process",
+   "help": "only files dated on or after this day (2024-01-31), or this recent (30d)",
+   "type": "text"
+  },
+  {
+   "name": "before",
+   "kind": "text",
+   "default": "",
+   "label": "Only files before",
+   "group": "What to process",
+   "help": "only files dated before this day (2025-01-01)",
+   "type": "text"
+  },
+  {
+   "name": "date_field",
+   "kind": "text",
+   "default": "created",
+   "label": "Date to go by",
+   "group": "What to process",
+   "help": "the date those go by: created (birth time, else modified), modified, or recorded (the file's own date tag)",
+   "type": "text",
+   "choices": [
+    "created",
+    "modified",
+    "recorded"
+   ]
+  },
+  {
+   "name": "min_size",
+   "kind": "text",
+   "default": "",
+   "label": "Smallest file",
+   "group": "What to process",
+   "help": "leave out files smaller than this (500k, 20MB, 1.5G)",
+   "type": "text"
+  },
+  {
+   "name": "max_size",
+   "kind": "text",
+   "default": "",
+   "label": "Largest file",
+   "group": "What to process",
+   "help": "leave out files bigger than this (500k, 20MB, 1.5G)",
+   "type": "text"
+  },
+  {
+   "name": "min_duration",
+   "kind": "text",
+   "default": "",
+   "label": "Shortest recording",
+   "group": "What to process",
+   "help": "leave out recordings shorter than this (30s, 5m, 1:30:00)",
+   "type": "text"
+  },
+  {
+   "name": "max_duration",
+   "kind": "text",
+   "default": "",
+   "label": "Longest recording",
+   "group": "What to process",
+   "help": "leave out recordings longer than this (30s, 5m, 1:30:00)",
+   "type": "text"
+  },
+  {
+   "name": "workers",
+   "kind": "int",
+   "default": 2,
+   "label": "Whisper jobs at once",
+   "group": "Hardware and speed",
+   "help": "whisper jobs at once on this node; never more than its CPUs (Nodes > This node: a schedule can change it by day and hour, like 10 at weekends)",
+   "type": "int",
+   "min": 1,
+   "max": 32,
+   "step": 1
+  },
+  {
+   "name": "cpu_workers",
+   "kind": "int",
+   "default": 0,
+   "label": "Helper processes",
+   "group": "Hardware and speed",
+   "help": "helper processes (voice activity, voices, the next files' preparation; 0 = as many as workers); workers + these are never more than this node's CPUs",
+   "type": "int",
+   "min": 0,
+   "max": 128,
+   "step": 1
+  },
+  {
+   "name": "translate_workers",
+   "kind": "int",
+   "default": 0,
+   "label": "Translation processes",
+   "group": "Hardware and speed",
+   "help": "translation processes (0 = cpu_workers)",
+   "type": "int",
+   "min": 0,
+   "max": 128,
+   "step": 1
+  },
+  {
+   "name": "threads",
+   "kind": "int",
+   "default": 0,
+   "label": "CPU threads per job",
+   "group": "Hardware and speed",
+   "help": "CPU threads per job (0 = auto)",
+   "type": "int",
+   "min": 0,
+   "max": 512,
+   "step": 1
+  },
+  {
+   "name": "worker_memory_gb",
+   "kind": "float",
+   "default": 0.0,
+   "label": "Restart workers past (GB)",
+   "group": "Hardware and speed",
+   "help": "restart a worker pool past this footprint (0 = max(8 GB, 15% of RAM))",
+   "type": "float",
+   "min": 0,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "device",
+   "kind": "text",
+   "default": "auto",
+   "label": "Device for models",
+   "group": "Hardware and speed",
+   "help": "where torch and ONNX models run: auto (CUDA, else Apple's GPU, else the CPU), cuda, mps or cpu",
+   "type": "text",
+   "choices": [
+    "auto",
+    "cuda",
+    "mps",
+    "cpu"
+   ]
+  },
+  {
+   "name": "model",
+   "kind": "text",
+   "default": "large-v3",
+   "label": "Whisper model",
+   "group": "Speech to text (whisper.cpp)",
+   "help": "large-v3 | turbo | path to a ggml .bin | hf:<repo>/<file>",
+   "type": "text",
+   "suggest": [
+    "large-v3",
+    "turbo"
+   ]
+  },
+  {
+   "name": "language",
+   "kind": "text",
+   "default": "en",
+   "label": "Language",
+   "group": "Speech to text (whisper.cpp)",
+   "help": "the language code whisper.cpp is given (-l): en, ur, auto...",
+   "type": "text",
+   "suggest": [
+    "en",
+    "ur",
+    "auto"
+   ]
+  },
+  {
+   "name": "beam_size",
+   "kind": "int",
+   "default": 2,
+   "label": "Beam size",
+   "group": "Speech to text (whisper.cpp)",
+   "help": "whisper.cpp's beam search width (-bs): wider is a little more accurate, and slower",
+   "type": "int",
+   "min": 1,
+   "max": 16,
+   "step": 1
+  },
+  {
+   "name": "with_context",
+   "kind": "bool",
+   "default": false,
+   "label": "Carry context between pieces",
+   "group": "Speech to text (whisper.cpp)",
+   "help": "let whisper read the text before each piece as context (it can also carry mistakes on)",
+   "type": "bool"
+  },
+  {
+   "name": "whisper_bin",
+   "kind": "text",
+   "default": "whisper.cpp/build/bin/whisper-cli",
+   "label": "whisper-cli",
+   "group": "Speech to text (whisper.cpp)",
+   "help": "the whisper-cli binary (built on the first run when it isn't found)",
+   "type": "text"
+  },
+  {
+   "name": "whisper_args",
+   "kind": "text",
+   "default": "",
+   "label": "Extra whisper.cpp flags",
+   "group": "Speech to text (whisper.cpp)",
+   "help": "extra whisper.cpp flags, e.g. \"-sns -fa\"",
+   "type": "text"
+  },
+  {
+   "name": "ffmpeg_path",
+   "kind": "text",
+   "default": "",
+   "label": "ffmpeg",
+   "group": "Audio clean-up",
+   "help": "ffmpeg to use (default: on PATH, Homebrew's, MacPorts', the login shell's PATH)",
+   "type": "text"
+  },
+  {
+   "name": "prepare",
+   "kind": "bool",
+   "default": true,
+   "label": "Prepare the audio",
+   "group": "Audio clean-up",
+   "help": "denoise + silence removal + level",
+   "type": "bool"
+  },
+  {
+   "name": "denoise",
+   "kind": "text",
+   "default": "light",
+   "label": "Light noise filter",
+   "group": "Audio clean-up",
+   "help": "the light noise filter before the cut and the lift: light | off",
+   "type": "text",
+   "choices": [
+    "light",
+    "off"
+   ]
+  },
+  {
+   "name": "level",
+   "kind": "text",
+   "default": "auto",
+   "label": "Lift quiet voices",
+   "group": "Audio clean-up",
+   "help": "quiet voices lifted before transcribing: auto (strong or whisper when the speech sits close to the room's noise) | normal | strong | whisper | off",
+   "type": "text",
+   "choices": [
+    "auto",
+    "normal",
+    "strong",
+    "whisper",
+    "off"
+   ]
+  },
+  {
+   "name": "silence",
+   "kind": "text",
+   "default": "auto",
+   "label": "Cut silences",
+   "group": "Audio clean-up",
+   "help": "pauses cut before transcribing: auto (gentle with a strong lift) | normal | gentle (keeps whispers: closer to the noise, longer pauses only) | off",
+   "type": "text",
+   "choices": [
+    "auto",
+    "normal",
+    "gentle",
+    "off"
+   ]
+  },
+  {
+   "name": "enhance",
+   "kind": "text",
+   "default": "off",
+   "label": "Repair the audio",
+   "group": "Audio clean-up",
+   "help": "off | auto | declick,declip,dehum,gtcrn,isolate,lavasr,vocals,audiosep:<what to keep>",
+   "type": "text",
+   "suggest": [
+    "off",
+    "auto",
+    "declick,dehum,gtcrn",
+    "isolate"
+   ]
+  },
+  {
+   "name": "save_restored",
+   "kind": "bool",
+   "default": false,
+   "label": "Keep the repaired audio",
+   "group": "Audio clean-up",
+   "help": "also write <file>.restored.flac (the enhance result, for listening)",
+   "type": "bool"
+  },
+  {
+   "name": "denoiser",
+   "kind": "text",
+   "default": "gtcrn",
+   "label": "Denoiser for auto",
+   "group": "Audio clean-up",
+   "help": "what enhance=auto uses on noisy audio: gtcrn (fast) | isolate (Inworld, 48 kHz)",
+   "type": "text",
+   "choices": [
+    "gtcrn",
+    "isolate"
+   ]
+  },
+  {
+   "name": "classify",
+   "kind": "bool",
+   "default": true,
+   "label": "Check for music",
+   "group": "Audio clean-up",
+   "help": "inaVAMOS speech/music (skipped when the package isn't installed)",
+   "type": "bool"
+  },
+  {
+   "name": "classify_device",
+   "kind": "text",
+   "default": "auto",
+   "label": "Music check: device",
+   "group": "Audio clean-up",
+   "help": "the music check's device (cpu avoids MPS memory growth)",
+   "type": "text",
+   "choices": [
+    "auto",
+    "cuda",
+    "mps",
+    "cpu"
+   ]
+  },
+  {
+   "name": "classify_batch_size",
+   "kind": "int",
+   "default": 8,
+   "label": "Music check: windows per pass",
+   "group": "Audio clean-up",
+   "help": "30 s windows per inaVAMOS pass: ~0.5 GB each at peak (32 -> ~15-19 GB)",
+   "type": "int",
+   "min": 1,
+   "max": 256,
+   "step": 1
+  },
+  {
+   "name": "classify_sample_minutes",
+   "kind": "float",
+   "default": 10.0,
+   "label": "Music check: listen to (minutes)",
+   "group": "Audio clean-up",
+   "help": "long files: the music/speech check hears this much, spread over the file (plus wherever Silero heard speech, before calling it music). 0 = all",
+   "type": "float",
+   "min": 0,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "vad",
+   "kind": "bool",
+   "default": true,
+   "label": "Find speech (Silero VAD)",
+   "group": "Audio clean-up",
+   "help": "find where people speak (Silero VAD) and transcribe just that",
+   "type": "bool"
+  },
+  {
+   "name": "vad_min_silence_ms",
+   "kind": "int",
+   "default": 500,
+   "label": "Shortest pause (ms)",
+   "group": "Audio clean-up",
+   "help": "a pause at least this long splits speech",
+   "type": "int",
+   "min": 0,
+   "max": 10000,
+   "step": 50
+  },
+  {
+   "name": "vad_speech_pad_ms",
+   "kind": "int",
+   "default": 200,
+   "label": "Padding around speech (ms)",
+   "group": "Audio clean-up",
+   "help": "how much is kept either side of each stretch of speech",
+   "type": "int",
+   "min": 0,
+   "max": 5000,
+   "step": 10
+  },
+  {
+   "name": "vad_threshold",
+   "kind": "float",
+   "default": 0.5,
+   "label": "Speech detection threshold",
+   "group": "Audio clean-up",
+   "help": "how sure Silero must be it's speech: lower hears quieter speech (0.3)",
+   "type": "float",
+   "min": 0.05,
+   "max": 0.95,
+   "step": 0.05
+  },
+  {
+   "name": "checkpoint_minutes",
+   "kind": "float",
+   "default": 15.0,
+   "label": "Save progress every (minutes)",
+   "group": "Language and long files",
+   "help": "long files go in pieces of ~this much audio, each saved as it finishes (<file>.transcription.partial; a stopped run resumes there). 0 = one go",
+   "type": "float",
+   "min": 0,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "language_probe_seconds",
+   "kind": "float",
+   "default": 150.0,
+   "label": "Language check: listen to (seconds)",
+   "group": "Language and long files",
+   "help": "how much of each recording the language check listens to",
+   "type": "float",
+   "min": 10,
+   "max": 3600,
+   "step": null
+  },
+  {
+   "name": "only_urdu",
+   "kind": "bool",
+   "default": false,
+   "label": "Roman Urdu only",
+   "group": "Language and long files",
+   "help": "English files: keep the probe, write nothing (a later run can finish them)",
+   "type": "bool"
+  },
+  {
+   "name": "only_known_voices",
+   "kind": "bool",
+   "default": false,
+   "label": "Only recordings with a known voice",
+   "group": "Language and long files",
+   "help": "transcribe a recording only when a known voice speaks in it (see Known voices); the others are catalogued with their voices indexed, and transcribed once a known voice is found in them",
+   "type": "bool"
+  },
+  {
+   "name": "known_voices",
+   "kind": "text",
+   "default": "named",
+   "label": "Known voices",
+   "group": "Language and long files",
+   "help": "who counts as known: named (every voice you've named, plus the voices of collections whose voice rule is Transcribe) or collections (only those collections' voices). A collection's Don't transcribe rule always applies",
+   "type": "text",
+   "choices": [
+    "named",
+    "collections"
+   ]
+  },
+  {
+   "name": "cleanup",
+   "kind": "bool",
+   "default": true,
+   "label": "Remove temporary files",
+   "group": "System",
+   "help": "delete the temporary files a run makes",
+   "type": "bool"
+  },
+  {
+   "name": "diarize",
+   "kind": "text",
+   "default": "auto",
+   "label": "Speakers",
+   "group": "Speakers and voices",
+   "help": "telling speakers apart: auto or windows (built in), pyannote (needs pyannote.audio and a Hugging Face token), off (no speakers, no voices)",
+   "type": "text",
+   "choices": [
+    "off",
+    "auto",
+    "windows",
+    "pyannote"
+   ]
+  },
+  {
+   "name": "pyannote_model",
+   "kind": "text",
+   "default": "pyannote/speaker-diarization-3.1",
+   "label": "pyannote model",
+   "group": "Speakers and voices",
+   "help": "the pyannote pipeline used when Speakers is pyannote (needs a Hugging Face token)",
+   "type": "text"
+  },
+  {
+   "name": "voice_model",
+   "kind": "text",
+   "default": "",
+   "label": "Voice model (CAM++ ONNX)",
+   "group": "Speakers and voices",
+   "help": "CAM++ ONNX (\"\" = download into the cache)",
+   "type": "text"
+  },
+  {
+   "name": "group_voices",
+   "kind": "bool",
+   "default": true,
+   "label": "Group the same voice across recordings",
+   "group": "Speakers and voices",
+   "help": "put each new speaker under the voice it matches, or a new \"Unknown N\"",
+   "type": "bool"
+  },
+  {
+   "name": "group_sim",
+   "kind": "float",
+   "default": 0.7,
+   "label": "Same voice from similarity",
+   "group": "Speakers and voices",
+   "help": "similarity needed to join a voice (same person ~0.95, others < 0.35)",
+   "type": "float",
+   "min": 0,
+   "max": 1,
+   "step": 0.01
+  },
+  {
+   "name": "translate",
+   "kind": "bool",
+   "default": true,
+   "label": "Translate Roman Urdu to English",
+   "group": "Translation",
+   "help": "write an English translation next to Roman Urdu transcripts",
+   "type": "bool"
+  },
+  {
+   "name": "translate_device",
+   "kind": "text",
+   "default": "auto",
+   "label": "Translation device",
+   "group": "Translation",
+   "help": "the translation model's device",
+   "type": "text",
+   "choices": [
+    "auto",
+    "cuda",
+    "mps",
+    "cpu"
+   ]
+  },
+  {
+   "name": "translator_dir",
+   "kind": "text",
+   "default": "../roman-urdu-translator",
+   "label": "Translator folder",
+   "group": "Translation",
+   "help": "the Roman Urdu translator's folder",
+   "type": "text"
+  },
+  {
+   "name": "audiosep_dir",
+   "kind": "text",
+   "default": "",
+   "label": "AudioSep folder",
+   "group": "Audio clean-up",
+   "help": "clone of github.com/Audio-AGI/AudioSep with checkpoint/",
+   "type": "text"
+  },
+  {
+   "name": "outputs",
+   "kind": "list",
+   "default": [
+    "txt",
+    "srt",
+    "dialog"
+   ],
+   "label": "Files written next to each recording",
+   "group": "Outputs and re-runs",
+   "help": "files written next to each recording (the text is always written)",
+   "type": "list"
+  },
+  {
+   "name": "existing",
+   "kind": "text",
+   "default": "skip",
+   "label": "When a recording was done before",
+   "group": "Outputs and re-runs",
+   "help": "skip it, transcribe it again keeping its old files aside (backup), or transcribe it again over them",
+   "type": "text",
+   "choices": [
+    "skip",
+    "backup",
+    "overwrite"
+   ]
+  },
+  {
+   "name": "overwrite",
+   "kind": "bool",
+   "default": false,
+   "label": "Overwrite (old setting)",
+   "group": "Outputs and re-runs",
+   "help": "same as existing: overwrite (older configs and flags)",
+   "type": "bool",
+   "hidden": true
+  },
+  {
+   "name": "skip_min_bytes",
+   "kind": "int",
+   "default": 1,
+   "label": "Done when its transcript has (bytes)",
+   "group": "Outputs and re-runs",
+   "help": "a transcript this big or bigger counts as done",
+   "type": "int",
+   "min": 0,
+   "max": null,
+   "step": 1,
+   "plain": true
+  },
+  {
+   "name": "same_recording",
+   "kind": "text",
+   "default": "reuse",
+   "label": "A copy of a recording done before",
+   "group": "Outputs and re-runs",
+   "help": "the same file somewhere else, or the same sound in another file (re-tagged, re-wrapped). reuse: it gets its own entry with the transcript, speakers, translation and AI notes of the one done before, and its files next to it - nothing is transcribed; skip: leave it out; transcribe: transcribe it again",
+   "type": "text",
+   "choices": [
+    "reuse",
+    "skip",
+    "transcribe"
+   ]
+  },
+  {
+   "name": "reuse_parts",
+   "kind": "bool",
+   "default": true,
+   "label": "Reuse parts heard in other recordings",
+   "group": "Outputs and re-runs",
+   "help": "a recording that contains part of one done before (a clip of it, or several joined): the lines of that part are taken from it and only the rest is transcribed",
+   "type": "bool"
+  },
+  {
+   "name": "backfill_voices",
+   "kind": "bool",
+   "default": true,
+   "label": "Index the voices of earlier transcripts",
+   "group": "Outputs and re-runs",
+   "help": "files transcribed before: index their voices too (no re-transcription)",
+   "type": "bool"
+  },
+  {
+   "name": "db",
+   "kind": "text",
+   "default": null,
+   "label": "Catalogue (database)",
+   "group": "System",
+   "help": "\"\" or \"off\" = no database",
+   "type": "text",
+   "restart": true
+  },
+  {
+   "name": "report",
+   "kind": "text",
+   "default": "",
+   "label": "Also log each file to (JSON lines)",
+   "group": "Outputs and re-runs",
+   "help": "also append one JSON line per file here",
+   "type": "text"
+  },
+  {
+   "name": "root",
+   "kind": "text",
+   "default": "",
+   "label": "Relative paths start from",
+   "group": "System",
+   "help": "where relative model/tool paths resolve (\"\" = pytts's checkout)",
+   "type": "text"
+  },
+  {
+   "name": "auto_install",
+   "kind": "bool",
+   "default": true,
+   "label": "Install missing packages when needed",
+   "group": "System",
+   "help": "pip-install missing optional packages a requested feature needs",
+   "type": "bool"
+  },
+  {
+   "name": "ai_provider",
+   "kind": "text",
+   "default": "openai",
+   "label": "Provider",
+   "group": "AI",
+   "help": "where AI requests go: OpenAI, Azure, Anthropic, OpenRouter, Ollama or LM Studio (on your own machines), or any OpenAI-compatible server (custom)",
+   "type": "text"
+  },
+  {
+   "name": "ai_base_url",
+   "kind": "text",
+   "default": "",
+   "label": "Server address",
+   "group": "AI",
+   "help": "empty: the provider's usual address. Azure: https://<resource>.openai.azure.com/openai/deployments/<name>; Ollama: http://host:11434",
+   "type": "text"
+  },
+  {
+   "name": "ai_model",
+   "kind": "text",
+   "default": "",
+   "label": "Model",
+   "group": "AI",
+   "help": "the model's name at the provider (List models shows them)",
+   "type": "text"
+  },
+  {
+   "name": "ai_api_key",
+   "kind": "text",
+   "default": "",
+   "label": "API key",
+   "group": "AI",
+   "help": "kept in the secrets file (readable by you only); PYTTS_AI_API_KEY or the provider's own variable (OPENAI_API_KEY...) works too",
+   "type": "text",
+   "secret": true
+  },
+  {
+   "name": "ai_api_version",
+   "kind": "text",
+   "default": "2024-10-21",
+   "label": "Azure API version",
+   "group": "AI",
+   "help": "azure only",
+   "type": "text"
+  },
+  {
+   "name": "ai_context_tokens",
+   "kind": "int",
+   "default": 32000,
+   "label": "Context (tokens)",
+   "group": "AI",
+   "help": "the model's context: long transcripts are split to fit",
+   "type": "int",
+   "min": 1000,
+   "max": null,
+   "step": 1000
+  },
+  {
+   "name": "ai_max_tokens",
+   "kind": "int",
+   "default": 2000,
+   "label": "Longest reply (tokens)",
+   "group": "AI",
+   "help": "longest answer",
+   "type": "int",
+   "min": 100,
+   "max": null,
+   "step": 100
+  },
+  {
+   "name": "ai_temperature",
+   "kind": "float",
+   "default": 0.2,
+   "label": "Temperature",
+   "group": "AI",
+   "help": "0 is steadiest; higher varies more",
+   "type": "float",
+   "min": 0,
+   "max": 2,
+   "step": 0.1
+  },
+  {
+   "name": "ai_timeout",
+   "kind": "float",
+   "default": 180.0,
+   "label": "Wait for a reply (seconds)",
+   "group": "AI",
+   "help": "seconds the server may go quiet (replies stream, so long ones are fine)",
+   "type": "float",
+   "min": 5,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "ai_reasoning",
+   "kind": "text",
+   "default": "auto",
+   "label": "Thinking",
+   "group": "AI",
+   "help": "thinking models: none | low | medium | high; auto = none for ollama / lmstudio (local models think slowly), the provider's default elsewhere",
+   "type": "text",
+   "choices": [
+    "auto",
+    "none",
+    "low",
+    "medium",
+    "high"
+   ]
+  },
+  {
+   "name": "ai_tool_calls",
+   "kind": "int",
+   "default": 8,
+   "label": "Steps per question",
+   "group": "AI",
+   "help": "archive questions: tool calls (search/read/count) before answering",
+   "type": "int",
+   "min": 1,
+   "max": 100,
+   "step": 1
+  },
+  {
+   "name": "ai_deep_tool_calls",
+   "kind": "int",
+   "default": 30,
+   "label": "Steps for a deep search",
+   "group": "AI",
+   "help": "... for a deep search",
+   "type": "int",
+   "min": 1,
+   "max": 500,
+   "step": 1
+  },
+  {
+   "name": "ai_output_language",
+   "kind": "text",
+   "default": "English",
+   "label": "Write notes in",
+   "group": "AI",
+   "help": "the language summaries, notes and answers are written in",
+   "type": "text"
+  },
+  {
+   "name": "ai_concurrent",
+   "kind": "int",
+   "default": 2,
+   "label": "AI calls at once",
+   "group": "AI",
+   "help": "How many calls to the AI go at once (0: no limit). The rest wait their turn: a chat first, then work started from a page (summaries, fixes), then work running on its own (indexing).",
+   "type": "int",
+   "min": 0,
+   "max": 64,
+   "step": 1
+  },
+  {
+   "name": "ai_per_minute",
+   "kind": "int",
+   "default": 0,
+   "label": "AI calls a minute",
+   "group": "AI",
+   "help": "How many calls may start in a minute (0: no limit), to stay inside a provider's rate limit.",
+   "type": "int",
+   "min": 0,
+   "max": 100000,
+   "step": 1
+  },
+  {
+   "name": "ai_retries",
+   "kind": "int",
+   "default": 5,
+   "label": "Tries again",
+   "group": "AI",
+   "help": "A call that fails in a way trying again can mend - the server busy or rate-limiting (429, 5xx), not reachable, cut off, too slow - is tried again this many times. One it refuses outright (a bad key, an unknown model) fails at once.",
+   "type": "int",
+   "min": 0,
+   "max": 1000,
+   "step": 1
+  },
+  {
+   "name": "ai_retry_forever",
+   "kind": "bool",
+   "default": false,
+   "label": "Keep trying until it goes through",
+   "group": "AI",
+   "help": "Try a failed call again without limit, waiting longer each time, until it goes through (cancelling its job stops it). Off: as many times as Tries again says.",
+   "type": "bool"
+  },
+  {
+   "name": "ai_backoff_max",
+   "kind": "float",
+   "default": 300.0,
+   "label": "Longest wait between tries (seconds)",
+   "group": "AI",
+   "help": "The longest wait between tries: waits grow 2 s, 4 s, 8 s ... up to this, or as long as the server asks (Retry-After).",
+   "type": "float",
+   "min": 1,
+   "max": 86400,
+   "step": null
+  },
+  {
+   "name": "ai_call_timeout",
+   "kind": "float",
+   "default": 900.0,
+   "label": "Give a call up after (seconds)",
+   "group": "AI",
+   "help": "A call without a complete answer after this many seconds is given up, then tried again (0: no limit).",
+   "type": "float",
+   "min": 0,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "web_host",
+   "kind": "text",
+   "default": "127.0.0.1",
+   "label": "Web app listens on",
+   "group": "Web app and API",
+   "help": "0.0.0.0 to reach it from other machines (the token is still required)",
+   "type": "text",
+   "restart": true
+  },
+  {
+   "name": "web_port",
+   "kind": "int",
+   "default": 8765,
+   "label": "Web app port",
+   "group": "Web app and API",
+   "help": "the web app's port (pytts ui / pytts serve)",
+   "type": "int",
+   "min": 1,
+   "max": 65535,
+   "step": 1,
+   "restart": true,
+   "plain": true
+  },
+  {
+   "name": "api_host",
+   "kind": "text",
+   "default": "127.0.0.1",
+   "label": "API listens on",
+   "group": "Web app and API",
+   "help": "where pytts api listens (the web app forwards /api and /media there)",
+   "type": "text",
+   "restart": true
+  },
+  {
+   "name": "api_port",
+   "kind": "int",
+   "default": 8767,
+   "label": "API port",
+   "group": "Web app and API",
+   "help": "the API's port (pytts api); the web app forwards /api and /media to it",
+   "type": "int",
+   "min": 1,
+   "max": 65535,
+   "step": 1,
+   "restart": true,
+   "plain": true
+  },
+  {
+   "name": "api_socket",
+   "kind": "text",
+   "default": "",
+   "label": "API file socket",
+   "group": "Web app and API",
+   "help": "also listen on a file socket (auto: api.sock beside the catalogue; Windows: a named pipe), which pytts serve's web app then forwards through",
+   "type": "text",
+   "restart": true
+  },
+  {
+   "name": "downloads_dir",
+   "kind": "text",
+   "default": "",
+   "label": "Desktop app downloads go to",
+   "group": "Web app and API",
+   "help": "where the desktop app's downloads and exports are saved (empty: Downloads)",
+   "type": "text"
+  },
+  {
+   "name": "watch_dirs",
+   "kind": "list",
+   "default": [],
+   "label": "Folders to watch",
+   "group": "Watched folders",
+   "help": "folders pytts watch and serve --watch take new recordings from (Watched folders adds more)",
+   "type": "list"
+  },
+  {
+   "name": "watch_interval",
+   "kind": "float",
+   "default": 60.0,
+   "label": "Look every (seconds)",
+   "group": "Watched folders",
+   "help": "seconds between scans",
+   "type": "float",
+   "min": 5,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "watch_settle",
+   "kind": "float",
+   "default": 120.0,
+   "label": "A file must be still for (seconds)",
+   "group": "Watched folders",
+   "help": "a new file must stay unchanged this long (still copying / recording?)",
+   "type": "float",
+   "min": 0,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "watch_args",
+   "kind": "text",
+   "default": "",
+   "label": "Extra options for watched runs",
+   "group": "Watched folders",
+   "help": "extra flags for the runs on watched files, e.g. \"--only-urdu\"",
+   "type": "text"
+  },
+  {
+   "name": "watch_only_known_voices",
+   "kind": "bool",
+   "default": false,
+   "label": "Only recordings with a known voice",
+   "group": "Watched folders",
+   "help": "watched folders: transcribe only recordings with a named voice in them, just index the voices of the rest (each folder can say otherwise)",
+   "type": "bool"
+  },
+  {
+   "name": "watch_on_start",
+   "kind": "bool",
+   "default": true,
+   "label": "Watch as the API starts",
+   "group": "Watched folders",
+   "help": "the API watches its folders as it starts (off: only with --watch / Start watching)",
+   "type": "bool"
+  },
+  {
+   "name": "watch_batch_files",
+   "kind": "int",
+   "default": 20,
+   "label": "Files per run",
+   "group": "Watched folders",
+   "help": "files one run takes (the rest wait in the queue, which can be reordered); 0: all",
+   "type": "int",
+   "min": 0,
+   "max": 10000,
+   "step": 1
+  },
+  {
+   "name": "watch_skip",
+   "kind": "list",
+   "default": [
+    "~/Library",
+    "~/.Trash",
+    "node_modules/"
+   ],
+   "label": "Never look in",
+   "group": "Watched folders",
+   "help": "never looked in (globs or paths, as ignore); pytts' own folders never are either",
+   "type": "list"
+  },
+  {
+   "name": "watch_ignore_presets",
+   "kind": "list",
+   "default": [
+    "system",
+    "nas",
+    "partial",
+    "sync"
+   ],
+   "label": "Always leave out",
+   "group": "Watched folders",
+   "help": "ready-made lists every watched folder leaves out: system (.DS_Store, Thumbs.db, ._*), nas (@eaDir, #recycle, snapshots), partial (*.part, *.crdownload: still arriving), sync (.git, .stfolder, Backups.backupdb)",
+   "type": "list"
+  },
+  {
+   "name": "remote_poll_minutes",
+   "kind": "float",
+   "default": 5.0,
+   "label": "List remote folders every (minutes)",
+   "group": "Watched folders",
+   "help": "a watched folder on a remote is listed this often (each folder can say otherwise)",
+   "type": "float",
+   "min": 1,
+   "max": 1440,
+   "step": null
+  },
+  {
+   "name": "search_engine",
+   "kind": "text",
+   "default": "auto",
+   "label": "Search engine",
+   "group": "Search",
+   "help": "auto (Sonic when it's installed here) | sonic | sqlite: Sonic also finds words spelled differently (thik: theek); sqlite is the catalogue's own index only",
+   "type": "text",
+   "choices": [
+    "auto",
+    "sonic",
+    "sqlite"
+   ]
+  },
+  {
+   "name": "sonic_bin",
+   "kind": "text",
+   "default": "",
+   "label": "Sonic program",
+   "group": "Search",
+   "help": "Sonic (github.com/valeriansaliou/sonic): default pytts's own, Homebrew's, on PATH",
+   "type": "text"
+  },
+  {
+   "name": "sonic_port",
+   "kind": "int",
+   "default": 0,
+   "label": "Sonic's port",
+   "group": "Search",
+   "help": "where pytts's Sonic listens, on 127.0.0.1 only (0: a free port each start)",
+   "type": "int",
+   "min": 0,
+   "max": 65535,
+   "step": 1,
+   "plain": true
+  },
+  {
+   "name": "stopwords_add",
+   "kind": "text",
+   "default": "",
+   "label": "Your stop words",
+   "group": "Search",
+   "help": "your stop words, comma separated: with the built-in English and Roman Urdu ones they're left out of the words a search must find, of word clouds and of the names the graph picks out (Settings > Stop words)",
+   "type": "text"
+  },
+  {
+   "name": "stopwords_keep",
+   "kind": "text",
+   "default": "",
+   "label": "Built-in stop words to count",
+   "group": "Search",
+   "help": "built-in stop words to count after all, comma separated",
+   "type": "text"
+  },
+  {
+   "name": "stopwords_use",
+   "kind": "text",
+   "default": "search, clouds, graph",
+   "label": "Stop words apply to",
+   "group": "Search",
+   "help": "where stop words apply",
+   "type": "text"
+  },
+  {
+   "name": "graph_auto",
+   "kind": "bool",
+   "default": true,
+   "label": "Build the graph as transcripts are done",
+   "group": "Knowledge graph",
+   "help": "build each transcript's graph when it's done: who talks with whom (named and unknown voices), the people, places, dates and occasions they mention, the recording's date, place and subjects (words and rules; no AI)",
+   "type": "bool"
+  },
+  {
+   "name": "graph_dbpedia",
+   "kind": "text",
+   "default": "names",
+   "label": "DBpedia",
+   "group": "Knowledge graph",
+   "help": "DBpedia: off | names (only a name goes out, to type and link it) | text (lines go to DBpedia Spotlight to find more names; best with your own Spotlight)",
+   "type": "text",
+   "choices": [
+    "off",
+    "names",
+    "text"
+   ]
+  },
+  {
+   "name": "dbpedia_lookup_url",
+   "kind": "text",
+   "default": "https://lookup.dbpedia.org/api/search",
+   "label": "DBpedia Lookup",
+   "group": "Knowledge graph",
+   "help": "DBpedia Lookup: asked what a name is (DBpedia: names); answers are cached",
+   "type": "text"
+  },
+  {
+   "name": "dbpedia_spotlight_url",
+   "kind": "text",
+   "default": "https://api.dbpedia-spotlight.org/en/annotate",
+   "label": "DBpedia Spotlight",
+   "group": "Knowledge graph",
+   "help": "DBpedia Spotlight: lines are sent to it to find names in (DBpedia: text); your own: http://host:2222/rest/annotate",
+   "type": "text"
+  },
+  {
+   "name": "dbpedia_sparql_url",
+   "kind": "text",
+   "default": "https://dbpedia.org/sparql",
+   "label": "DBpedia SPARQL",
+   "group": "Knowledge graph",
+   "help": "DBpedia's SPARQL endpoint: a resource's Wikidata id, abstract, picture and its names in other scripts",
+   "type": "text"
+  },
+  {
+   "name": "dbpedia_confidence",
+   "kind": "float",
+   "default": 0.5,
+   "label": "Spotlight confidence",
+   "group": "Knowledge graph",
+   "help": "how sure Spotlight must be of a link, 0-1",
+   "type": "float",
+   "min": 0,
+   "max": 1,
+   "step": 0.05
+  },
+  {
+   "name": "graph_refine_chars",
+   "kind": "int",
+   "default": 6000,
+   "label": "Transcript per AI call (characters)",
+   "group": "Knowledge graph",
+   "help": "transcript per AI call when you refine recordings' graphs with AI",
+   "type": "int",
+   "min": 1000,
+   "max": 200000,
+   "step": 500
+  },
+  {
+   "name": "graph_owner_names",
+   "kind": "list",
+   "default": [],
+   "label": "Your own names",
+   "group": "Knowledge graph",
+   "help": "your own names: the map's \"Hide owner names\" rule leaves them out (you're in every recording, so you'd link to everything)",
+   "type": "list"
+  },
+  {
+   "name": "graph_frequent_share",
+   "kind": "float",
+   "default": 0.25,
+   "label": "Frequent names: in more than (share of recordings)",
+   "group": "Knowledge graph",
+   "help": "\"Review frequent names\" lists the names in more than this share of recordings",
+   "type": "float",
+   "min": 0.05,
+   "max": 1,
+   "step": 0.05
+  },
+  {
+   "name": "activity",
+   "kind": "bool",
+   "default": true,
+   "label": "Keep an activity log",
+   "group": "Archive",
+   "help": "log what's viewed, played, exported, edited (local, for the dashboard)",
+   "type": "bool"
+  },
+  {
+   "name": "retry_failed",
+   "kind": "bool",
+   "default": true,
+   "label": "Try failed actions again",
+   "group": "Archive",
+   "help": "a failed background action (graph, indexes, AI notes, copies...) is tried again after 1, 5 and 30 minutes (not transcriptions: watched folders do those)",
+   "type": "bool"
+  },
+  {
+   "name": "sql_console",
+   "kind": "bool",
+   "default": false,
+   "label": "Read-only SQL on the System page",
+   "group": "Archive",
+   "help": "System > SQL: read-only queries over the catalogue (off: nothing to see)",
+   "type": "bool"
+  },
+  {
+   "name": "iiif_base",
+   "kind": "text",
+   "default": "",
+   "label": "IIIF base address",
+   "group": "Archive",
+   "help": "IIIF manifests' base URL (default: the address the app is opened at)",
+   "type": "text"
+  },
+  {
+   "name": "dedup_same",
+   "kind": "float",
+   "default": 0.97,
+   "label": "Duplicates from (alike)",
+   "group": "Archive",
+   "help": "transcripts this alike (or more) are duplicates: one stays, the rest can go",
+   "type": "float",
+   "min": 0.5,
+   "max": 1.0,
+   "step": 0.01
+  },
+  {
+   "name": "dedup_review",
+   "kind": "float",
+   "default": 0.8,
+   "label": "Ask me from (alike)",
+   "group": "Archive",
+   "help": "... this alike, up to dedup_same: shown side by side for you (or the AI) to say",
+   "type": "float",
+   "min": 0.3,
+   "max": 1.0,
+   "step": 0.01
+  },
+  {
+   "name": "embed_provider",
+   "kind": "text",
+   "default": "auto",
+   "label": "Embeddings",
+   "group": "Collection indexes",
+   "help": "auto (the AI provider's embeddings when it has them, else local) | ai | fastembed",
+   "type": "text",
+   "choices": [
+    "auto",
+    "ai",
+    "fastembed"
+   ]
+  },
+  {
+   "name": "embed_model",
+   "kind": "text",
+   "default": "",
+   "label": "Embedding model",
+   "group": "Collection indexes",
+   "help": "default: text-embedding-3-small (OpenAI), nomic-embed-text (Ollama), a multilingual MiniLM (fastembed, local)",
+   "type": "text"
+  },
+  {
+   "name": "rag_chunk_seconds",
+   "kind": "float",
+   "default": 45.0,
+   "label": "Passage length (seconds)",
+   "group": "Collection indexes",
+   "help": "each indexed passage covers about this much of a conversation",
+   "type": "float",
+   "min": 5,
+   "max": 600,
+   "step": null
+  },
+  {
+   "name": "rag_passages",
+   "kind": "int",
+   "default": 12,
+   "label": "Passages per answer",
+   "group": "Collection indexes",
+   "help": "passages an answer from a collection's index reads",
+   "type": "int",
+   "min": 1,
+   "max": 100,
+   "step": 1
+  },
+  {
+   "name": "rclone_path",
+   "kind": "text",
+   "default": "",
+   "label": "rclone",
+   "group": "Storage",
+   "help": "rclone to use (default: on PATH, else fetched into ~/.config/pytts/bin)",
+   "type": "text"
+  },
+  {
+   "name": "rclone_config",
+   "kind": "text",
+   "default": "",
+   "label": "rclone config file",
+   "group": "Storage",
+   "help": "its config (default ~/.config/pytts/rclone.conf: pytts' own remotes)",
+   "type": "text"
+  },
+  {
+   "name": "remote_cache_dir",
+   "kind": "text",
+   "default": "",
+   "label": "Mirror folder",
+   "group": "Storage",
+   "help": "where remote recordings are fetched to (default ~/.config/pytts/remote_cache)",
+   "type": "text"
+  },
+  {
+   "name": "remote_cache_gb",
+   "kind": "float",
+   "default": 20.0,
+   "label": "Mirror keeps up to (GB)",
+   "group": "Storage",
+   "help": "the mirror keeps the recently used recordings within this...",
+   "type": "float",
+   "min": 1,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "remote_cache_days",
+   "kind": "float",
+   "default": 30.0,
+   "label": "Mirror drops unused after (days)",
+   "group": "Storage",
+   "help": "...and drops those unused this long",
+   "type": "float",
+   "min": 1,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "vfs_cache_gb",
+   "kind": "float",
+   "default": 10.0,
+   "label": "Streaming cache (GB)",
+   "group": "Storage",
+   "help": "streaming from remotes: rclone's VFS cache size",
+   "type": "float",
+   "min": 1,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "vfs_cache_hours",
+   "kind": "float",
+   "default": 72.0,
+   "label": "Streaming cache keeps for (hours)",
+   "group": "Storage",
+   "help": "and how long it keeps what was read",
+   "type": "float",
+   "min": 1,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "archive_store",
+   "kind": "text",
+   "default": "",
+   "label": "Default store",
+   "group": "Storage",
+   "help": "a remote (or a folder in one, e.g. vault:pytts) every transcribed recording is copied to, with its transcripts: other machines and your nodes play it from there, through the caches. The recordings here stay where they are. Empty: off",
+   "type": "text"
+  },
+  {
+   "name": "archive_layout",
+   "kind": "text",
+   "default": "{year}/{month}/{name}",
+   "label": "Folders in the default store",
+   "group": "Storage",
+   "help": "the folders a copy goes in: {year} {month} {day} from the recording's date, {name} (the file name), {stem}, {ext}, {folder} (the folder it's in here), {key} (a short content key)",
+   "type": "text"
+  },
+  {
+   "name": "archive_outputs",
+   "kind": "bool",
+   "default": true,
+   "label": "Copy transcripts too",
+   "group": "Storage",
+   "help": "copy its transcripts too (again whenever they change)",
+   "type": "bool"
+  },
+  {
+   "name": "snapshot_minutes",
+   "kind": "float",
+   "default": 60.0,
+   "label": "Snapshot the catalogue every (minutes)",
+   "group": "Storage",
+   "help": "the catalogue (transcripts, voices, notes), the index of what recordings sound like, the search engine's index and the collections' passages, snapshotted to the store this often when they changed: only what changed is sent. A new machine starts from one with pytts store restore. 0: off",
+   "type": "float",
+   "min": 0,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "snapshot_keep",
+   "kind": "int",
+   "default": 14,
+   "label": "Snapshots kept",
+   "group": "Storage",
+   "help": "snapshots kept (the newest); older ones, and chunks only they used, go",
+   "type": "int",
+   "min": 1,
+   "max": 1000,
+   "step": 1
+  },
+  {
+   "name": "snapshot_store",
+   "kind": "text",
+   "default": "",
+   "label": "Snapshots go to",
+   "group": "Storage",
+   "help": "a remote folder for the snapshots (e.g. vault:pytts-state); empty: .pytts in the default store",
+   "type": "text"
+  },
+  {
+   "name": "repair_garbled",
+   "kind": "text",
+   "default": "ask",
+   "label": "Garbled lines",
+   "group": "Repairing garbled lines",
+   "help": "ask: the recording page offers to repair them; auto: repaired after each watched run; off",
+   "type": "text",
+   "choices": [
+    "ask",
+    "auto",
+    "off"
+   ]
+  },
+  {
+   "name": "repair_steps",
+   "kind": "text",
+   "default": "denoise,dehum,declip,isolate,level,slow",
+   "label": "Repair steps",
+   "group": "Repairing garbled lines",
+   "help": "what a repair does to their audio, in order",
+   "type": "text"
+  },
+  {
+   "name": "repair_slow",
+   "kind": "float",
+   "default": 0.85,
+   "label": "Slow clips down to",
+   "group": "Repairing garbled lines",
+   "help": "the \"slow\" step plays the clip at this speed for whisper",
+   "type": "float",
+   "min": 0.5,
+   "max": 1,
+   "step": 0.05
+  },
+  {
+   "name": "mains_hz",
+   "kind": "int",
+   "default": 50,
+   "label": "Mains hum (Hz)",
+   "group": "Repairing garbled lines",
+   "help": "mains hum to remove (50 in Australia, Pakistan, Europe; 60 in the Americas)",
+   "type": "int",
+   "choices": [
+    50,
+    60
+   ]
+  },
+  {
+   "name": "cathar_path",
+   "kind": "text",
+   "default": "",
+   "label": "cathar",
+   "group": "Repairing garbled lines",
+   "help": "cathar (cargo install cathar-cli); default: on PATH or ~/.cargo/bin",
+   "type": "text"
+  },
+  {
+   "name": "repair_tools",
+   "kind": "items",
+   "default": [],
+   "label": "Your own repair tools",
+   "group": "Repairing garbled lines",
+   "help": "other tools a repair can use, each a command with {in} and {out} (and {rate}) in it, e.g. QuarkAudio: python infer.py --task se --input {in} --output {out}",
+   "type": "items"
+  },
+  {
+   "name": "peer_remotes",
+   "kind": "items",
+   "default": [],
+   "label": "Other nodes' recordings play through",
+   "group": "Nodes",
+   "help": "another node's recordings play from here through an rclone remote rooted at its files: [{node: <its id>, remote: <name>}]",
+   "type": "items"
+  },
+  {
+   "name": "node_enabled",
+   "kind": "bool",
+   "default": true,
+   "label": "Sync with nodes",
+   "group": "Nodes",
+   "help": "sync with the nodes you add (Nodes); off: this machine keeps to itself",
+   "type": "bool",
+   "restart": true
+  },
+  {
+   "name": "node_name",
+   "kind": "text",
+   "default": "",
+   "label": "This node's name",
+   "group": "Nodes",
+   "help": "how other nodes show this one (default: the machine's name)",
+   "type": "text"
+  },
+  {
+   "name": "node_host",
+   "kind": "text",
+   "default": "0.0.0.0",
+   "label": "Nodes connect to",
+   "group": "Nodes",
+   "help": "nodes connect here (Noise-encrypted; only nodes whose keys it has get in)",
+   "type": "text",
+   "restart": true
+  },
+  {
+   "name": "node_port",
+   "kind": "int",
+   "default": 8790,
+   "label": "Node port",
+   "group": "Nodes",
+   "help": "where other nodes reach this one (open it between them)",
+   "type": "int",
+   "min": 1,
+   "max": 65535,
+   "step": 1,
+   "restart": true,
+   "plain": true
+  },
+  {
+   "name": "node_sync_seconds",
+   "kind": "float",
+   "default": 30.0,
+   "label": "Sync every (seconds)",
+   "group": "Nodes",
+   "help": "how often to sync with each node it can reach",
+   "type": "float",
+   "min": 5,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "node_defer_minutes",
+   "kind": "float",
+   "default": 0.0,
+   "label": "Leave new files to a faster node for (minutes)",
+   "group": "Nodes",
+   "help": "leave new files this long to a faster node seen recently (0: don't)",
+   "type": "float",
+   "min": 0,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "node_weight",
+   "kind": "float",
+   "default": 0.0,
+   "label": "This node's speed",
+   "group": "Nodes",
+   "help": "how fast this node is, for that (0: from its hardware)",
+   "type": "float",
+   "min": 0,
+   "max": null,
+   "step": null
+  },
+  {
+   "name": "node_inbox",
+   "kind": "text",
+   "default": "",
+   "label": "Recordings sent here go to",
+   "group": "Nodes",
+   "help": "recordings other nodes send here (Watched folders > Send to) land in this folder, one folder in it per watched folder (default ~/pytts-inbox)",
+   "type": "text"
+  },
+  {
+   "name": "wordcloud_stopwords",
+   "kind": "text",
+   "default": "",
+   "label": "Leave out of word clouds (older list)",
+   "group": "Exports",
+   "help": "more words to leave out of word clouds, comma separated",
+   "type": "text"
+  },
+  {
+   "name": "names_in_outputs",
+   "kind": "bool",
+   "default": true,
+   "label": "Write speakers' names into the files",
+   "group": "Exports",
+   "help": "after a run links speakers to named voices, rewrite its files with the names",
+   "type": "bool"
+  },
+  {
+   "name": "pdf_font",
+   "kind": "text",
+   "default": "",
+   "label": "Font for PDF exports (.ttf)",
+   "group": "Exports",
+   "help": "a .ttf for PDF exports (default: one found on the system)",
+   "type": "text"
+  },
+  {
+   "name": "log_level",
+   "kind": "text",
+   "default": "info",
+   "label": "Log level",
+   "group": "Logs and debugging",
+   "help": "what the log files keep: info | debug (also every request, command and slow statement) | warning | error. For one run: --debug or PYTTS_DEBUG=1",
+   "type": "text",
+   "choices": [
+    "info",
+    "debug",
+    "warning",
+    "error"
+   ]
+  },
+  {
+   "name": "log_dir",
+   "kind": "text",
+   "default": "",
+   "label": "Log folder",
+   "group": "Logs and debugging",
+   "help": "where they're kept (default ~/.config/pytts/logs); System reads them",
+   "type": "text"
+  }
+ ],
+ "group_order": [
+  "What to process",
+  "Hardware and speed",
+  "Speech to text (whisper.cpp)",
+  "Audio clean-up",
+  "Language and long files",
+  "Speakers and voices",
+  "Translation",
+  "Outputs and re-runs",
+  "AI",
+  "Web app and API",
+  "Watched folders",
+  "Search",
+  "Knowledge graph",
+  "Archive",
+  "Collection indexes",
+  "Storage",
+  "Repairing garbled lines",
+  "Nodes",
+  "Exports",
+  "Logs and debugging",
+  "System"
+ ],
+ "labels": {
+  "inputs": "Folders a plain run processes",
+  "extensions": "File types",
+  "include_hidden": "Include hidden files",
+  "ignore": "Leave out (globs)",
+  "within": "Only files from the last",
+  "after": "Only files on or after",
+  "before": "Only files before",
+  "date_field": "Date to go by",
+  "min_size": "Smallest file",
+  "max_size": "Largest file",
+  "min_duration": "Shortest recording",
+  "max_duration": "Longest recording",
+  "workers": "Whisper jobs at once",
+  "cpu_workers": "Helper processes",
+  "translate_workers": "Translation processes",
+  "threads": "CPU threads per job",
+  "worker_memory_gb": "Restart workers past (GB)",
+  "device": "Device for models",
+  "model": "Whisper model",
+  "language": "Language",
+  "beam_size": "Beam size",
+  "with_context": "Carry context between pieces",
+  "whisper_bin": "whisper-cli",
+  "whisper_args": "Extra whisper.cpp flags",
+  "ffmpeg_path": "ffmpeg",
+  "prepare": "Prepare the audio",
+  "enhance": "Repair the audio",
+  "denoise": "Light noise filter",
+  "level": "Lift quiet voices",
+  "silence": "Cut silences",
+  "vad_threshold": "Speech detection threshold",
+  "dedup_same": "Duplicates from (alike)",
+  "dedup_review": "Ask me from (alike)",
+  "save_restored": "Keep the repaired audio",
+  "denoiser": "Denoiser for auto",
+  "classify": "Check for music",
+  "classify_device": "Music check: device",
+  "classify_batch_size": "Music check: windows per pass",
+  "classify_sample_minutes": "Music check: listen to (minutes)",
+  "vad": "Find speech (Silero VAD)",
+  "vad_min_silence_ms": "Shortest pause (ms)",
+  "vad_speech_pad_ms": "Padding around speech (ms)",
+  "audiosep_dir": "AudioSep folder",
+  "checkpoint_minutes": "Save progress every (minutes)",
+  "language_probe_seconds": "Language check: listen to (seconds)",
+  "only_urdu": "Roman Urdu only",
+  "only_known_voices": "Only recordings with a known voice",
+  "known_voices": "Known voices",
+  "cleanup": "Remove temporary files",
+  "diarize": "Speakers",
+  "pyannote_model": "pyannote model",
+  "voice_model": "Voice model (CAM++ ONNX)",
+  "group_voices": "Group the same voice across recordings",
+  "group_sim": "Same voice from similarity",
+  "translate": "Translate Roman Urdu to English",
+  "translate_device": "Translation device",
+  "translator_dir": "Translator folder",
+  "outputs": "Files written next to each recording",
+  "existing": "When a recording was done before",
+  "overwrite": "Overwrite (old setting)",
+  "skip_min_bytes": "Done when its transcript has (bytes)",
+  "same_recording": "A copy of a recording done before",
+  "reuse_parts": "Reuse parts heard in other recordings",
+  "search_engine": "Search engine",
+  "sonic_bin": "Sonic program",
+  "sonic_port": "Sonic's port",
+  "backfill_voices": "Index the voices of earlier transcripts",
+  "db": "Catalogue (database)",
+  "report": "Also log each file to (JSON lines)",
+  "root": "Relative paths start from",
+  "auto_install": "Install missing packages when needed",
+  "log_level": "Log level",
+  "log_dir": "Log folder",
+  "node_inbox": "Recordings sent here go to",
+  "ai_provider": "Provider",
+  "ai_base_url": "Server address",
+  "ai_model": "Model",
+  "ai_api_key": "API key",
+  "ai_api_version": "Azure API version",
+  "ai_context_tokens": "Context (tokens)",
+  "ai_max_tokens": "Longest reply (tokens)",
+  "ai_temperature": "Temperature",
+  "ai_timeout": "Wait for a reply (seconds)",
+  "ai_reasoning": "Thinking",
+  "ai_tool_calls": "Steps per question",
+  "ai_deep_tool_calls": "Steps for a deep search",
+  "ai_concurrent": "AI calls at once",
+  "ai_per_minute": "AI calls a minute",
+  "ai_retries": "Tries again",
+  "ai_retry_forever": "Keep trying until it goes through",
+  "ai_backoff_max": "Longest wait between tries (seconds)",
+  "ai_call_timeout": "Give a call up after (seconds)",
+  "ai_output_language": "Write notes in",
+  "web_host": "Web app listens on",
+  "web_port": "Web app port",
+  "api_host": "API listens on",
+  "api_port": "API port",
+  "watch_dirs": "Folders to watch",
+  "watch_interval": "Look every (seconds)",
+  "watch_settle": "A file must be still for (seconds)",
+  "watch_args": "Extra options for watched runs",
+  "watch_only_known_voices": "Only recordings with a known voice",
+  "watch_on_start": "Watch as the API starts",
+  "watch_skip": "Never look in",
+  "watch_batch_files": "Files per run",
+  "watch_ignore_presets": "Always leave out",
+  "remote_poll_minutes": "List remote folders every (minutes)",
+  "downloads_dir": "Desktop app downloads go to",
+  "api_socket": "API file socket",
+  "retry_failed": "Try failed actions again",
+  "activity": "Keep an activity log",
+  "sql_console": "Read-only SQL on the System page",
+  "iiif_base": "IIIF base address",
+  "embed_provider": "Embeddings",
+  "embed_model": "Embedding model",
+  "rag_chunk_seconds": "Passage length (seconds)",
+  "rag_passages": "Passages per answer",
+  "rclone_path": "rclone",
+  "rclone_config": "rclone config file",
+  "remote_cache_dir": "Mirror folder",
+  "remote_cache_gb": "Mirror keeps up to (GB)",
+  "remote_cache_days": "Mirror drops unused after (days)",
+  "vfs_cache_gb": "Streaming cache (GB)",
+  "vfs_cache_hours": "Streaming cache keeps for (hours)",
+  "archive_store": "Default store",
+  "archive_layout": "Folders in the default store",
+  "archive_outputs": "Copy transcripts too",
+  "snapshot_minutes": "Snapshot the catalogue every (minutes)",
+  "snapshot_keep": "Snapshots kept",
+  "snapshot_store": "Snapshots go to",
+  "repair_garbled": "Garbled lines",
+  "repair_steps": "Repair steps",
+  "repair_slow": "Slow clips down to",
+  "mains_hz": "Mains hum (Hz)",
+  "cathar_path": "cathar",
+  "repair_tools": "Your own repair tools",
+  "node_enabled": "Sync with nodes",
+  "peer_remotes": "Other nodes' recordings play through",
+  "node_name": "This node's name",
+  "node_host": "Nodes connect to",
+  "node_port": "Node port",
+  "node_sync_seconds": "Sync every (seconds)",
+  "node_defer_minutes": "Leave new files to a faster node for (minutes)",
+  "node_weight": "This node's speed",
+  "wordcloud_stopwords": "Leave out of word clouds (older list)",
+  "stopwords_add": "Your stop words",
+  "stopwords_keep": "Built-in stop words to count",
+  "stopwords_use": "Stop words apply to",
+  "graph_auto": "Build the graph as transcripts are done",
+  "graph_dbpedia": "DBpedia",
+  "dbpedia_lookup_url": "DBpedia Lookup",
+  "dbpedia_spotlight_url": "DBpedia Spotlight",
+  "dbpedia_sparql_url": "DBpedia SPARQL",
+  "dbpedia_confidence": "Spotlight confidence",
+  "graph_refine_chars": "Transcript per AI call (characters)",
+  "graph_owner_names": "Your own names",
+  "graph_frequent_share": "Frequent names: in more than (share of recordings)",
+  "names_in_outputs": "Write speakers' names into the files",
+  "pdf_font": "Font for PDF exports (.ttf)"
+ },
+ "model_aliases": {
+  "large-v3": "runs/large-v3-clean/ggml/ggml-model-whisper-large-v3-roman-urdu-v2-q5_0.bin",
+  "turbo": "runs/turbo-clean/ggml/ggml-model-whisper-turbo-roman-urdu-v2-q8_0.bin"
+ },
+ "existing": [
+  "skip",
+  "backup",
+  "overwrite"
+ ],
+ "same_recording": [
+  "reuse",
+  "skip",
+  "transcribe"
+ ],
+ "diarize": [
+  "off",
+  "auto",
+  "windows",
+  "pyannote"
+ ],
+ "devices": [
+  "auto",
+  "cuda",
+  "mps",
+  "cpu"
+ ],
+ "denoisers": [
+  "gtcrn",
+  "isolate"
+ ],
+ "output_kinds": [
+  "txt",
+  "srt",
+  "json",
+  "dialog"
+ ],
+ "secret_fields": [
+  "ai_api_key"
+ ],
+ "whisper_built": [
+  "build/bin/whisper-cli",
+  "build/bin/whisper-cli.exe",
+  "build/bin/Release/whisper-cli.exe"
+ ],
+ "watch_presets": [
+  "system",
+  "nas",
+  "partial",
+  "sync"
+ ],
+ "date_fields": [
+  "created",
+  "modified",
+  "recorded"
+ ],
+ "config_template": "# pytts settings ({path}). Every key is optional; flags and PYTTS_<KEY> env vars override these.\n# workers: 2                 # whisper.cpp jobs sharing the GPU\n# cpu_workers: 0             # VAD / speaker / classify processes (0 = workers)\n# device: auto               # auto | cuda | mps | cpu (for torch / ONNX models)\n# classify_device: auto      # the music/speech check's device (cpu avoids MPS memory growth)\n# classify_batch_size: 8    # windows per pass; each 30 s window needs ~0.5 GB at peak\n# classify_sample_minutes: 10  # long files: the music/speech check samples this much of them (0 = all)\n# worker_memory_gb: 0        # restart workers past this much memory (0 = max(8 GB, 15% of RAM))\n# model: large-v3            # large-v3 | turbo | /path/to/ggml-model.bin | hf:<repo>/<file.bin>\n# whisper_bin: {root}/whisper.cpp/build/bin/whisper-cli\n# ffmpeg_path: \"\"            # ffmpeg (default: on PATH, Homebrew's, MacPorts', the login shell's PATH)\n# translator_dir: {root}/../roman-urdu-translator\n# only_urdu: false           # true = English files are probed and left for later\n# only_known_voices: false   # true = transcribe only files where a named voice speaks; index the voices of the rest\n# diarize: auto              # off | auto | windows | pyannote\n# group_voices: true         # same person across files -> one voice (\"Unknown N\" until you name it)\n# group_sim: 0.70            # how alike two speakers must be to count as the same person\n# enhance: off               # off | auto | declick,declip,dehum,gtcrn,isolate,lavasr,vocals,audiosep:speech\n# level: auto                # quiet voices lifted: auto | normal | strong | whisper | off\n# silence: auto              # pauses cut: auto | normal | gentle (keeps whispers) | off\n# vad_threshold: 0.5         # speech detection: lower hears quieter speech (0.3)\n# denoiser: gtcrn            # enhance=auto on noisy files: gtcrn (fast) | isolate (Inworld voice isolator; GPU)\n# ignore: [\"*.tmp\", \"Backups.backupdb\", \"2019/**\"]   # globs to leave out (also: .pyttsignore files)\n# within: 30d                # only files created in the last 30 days (7d, 2w, 6mo, 1y)\n# after: 2024-01-01          # ... on or after this date;  before: 2025-01-01 (strictly before)\n# date_field: created        # created | modified | recorded (the recording's own date tag)\n# min_size: 100k             # max_size: 2G\n# min_duration: 30s          # max_duration: 3h\n# checkpoint_minutes: 15      # long files: save progress every ~15 min of audio (resume after a stop)\n# outputs: [txt, srt, dialog]   # add json for a structured transcript next to each file\n# existing: skip             # skip | backup | overwrite\n# skip_min_bytes: 1          # transcripts at least this big count as done\n# same_recording: reuse      # reuse | skip | transcribe: a copy of a recording done before\n# reuse_parts: true          # lines heard in a recording done before are taken from it, not transcribed again\n# backfill_voices: true      # index the voices of files transcribed before (no re-transcription)\n# db: {db}\n# AI (summaries, workflows, chat, archive search). Off until set; transcripts are sent to the provider.\n# ai_provider: openai        # openai | azure | anthropic | openrouter | ollama | lmstudio | custom\n# ai_base_url: \"\"            # custom / azure: https://<resource>.openai.azure.com/openai/deployments/<name>\n# ai_model: \"\"               # pytts ai models lists them; key: PYTTS_AI_API_KEY or the web UI's settings\n# ai_context_tokens: 32000   # long transcripts are split to fit (an Ollama server's own num_ctx wins if smaller)\n# ai_reasoning: auto         # thinking models: none | low | medium | high (auto: none on ollama / lmstudio)\n# ai_output_language: English\n# ai_concurrent: 2           # AI calls at once (the rest wait their turn); ai_per_minute: 0 = no rate limit\n# ai_retries: 5              # tries again when the server is busy / rate-limiting / unreachable / too slow\n# ai_retry_forever: false    # ... or until it goes through; waits grow 2 s, 4 s, 8 s ... to ai_backoff_max\n# ai_call_timeout: 900       # seconds before a call with no complete answer is given up (and tried again)\n# web_port: 8765             # the web app (pytts ui / serve); web_host: 0.0.0.0 to reach it from other machines\n# api_port: 8767             # the API behind it (pytts api); keep api_host 127.0.0.1 - the web app forwards to it\n# api_socket: \"\"             # auto: the API also listens on api.sock beside the catalogue (Windows: a named pipe)\n# downloads_dir: \"\"          # the desktop app saves downloads and exports here (empty: your Downloads folder)\n# watch_dirs: [~/Recordings] # pytts watch / pytts serve --watch: new recordings are transcribed automatically\n# watch_settle: 120          # seconds a new file must stay unchanged before it's taken\n# watch_ignore_presets: [system, nas, partial, sync]   # ready-made lists watched folders leave out\n# remote_poll_minutes: 5     # a watched folder on a remote (remote:path) is listed this often\n# watch_only_known_voices: false  # watched folders: transcribe only recordings with a named voice; just index\n#                            # the voices of the others (they're transcribed once you name one of their voices)\n# activity: true             # log views, plays, exports and edits for the dashboard (stays on this machine)\n# dedup_same: 0.97          # transcripts this alike are duplicates (Duplicates); dedup_review: 0.80, shown side by side\n# retry_failed: true         # a failed background action is tried again after 1, 5 and 30 minutes\n# sql_console: false         # System > SQL: read-only queries over the catalogue (no writes, ATTACH or PRAGMA)\n# iiif_base: \"\"              # IIIF manifests' ids start here (default: the address the web app is opened at)\n# embed_provider: auto       # collection indexes (RAG): the AI provider's embeddings, else fastembed (local)\n# embed_model: \"\"            # e.g. nomic-embed-text on Ollama (ollama pull nomic-embed-text)\n# rag_passages: 12           # passages an answer from a collection's index reads\n# rclone_path: \"\"            # storage: rclone (default: on PATH, else fetched); rclone_config: its config file\n# repair_garbled: ask        # garbled lines: ask (the recording page offers to repair them) | auto | off\n# repair_steps: denoise,dehum,declip,isolate,level,slow   # also declick, dereverb, restore, upscale\n# mains_hz: 50               # the hum to remove; cathar_path: \"\" (cargo install cathar-cli)\n# repair_tools: []           # more tools: [{name: quark, step: restore, command: \"python infer.py -i {in} -o {out}\"}]\n# node_enabled: true         # nodes (other machines running pytts): sync with them, Noise-encrypted on node_port\n# node_port: 8790            # node_sync_seconds: 30; node_defer_minutes: 0 (leave new files to a faster node)\n# snapshot_minutes: 60       # the catalogue and its indexes snapshotted to the store (only what changed is sent);\n# snapshot_keep: 14          # pytts store snapshots / pytts store restore; snapshot_store: \"\" (.pytts in the store)\n# remote_cache_gb: 20        # remote recordings fetched to transcribe or play stay in a mirror within this,\n# remote_cache_days: 30      # least recently used out first; vfs_cache_gb / vfs_cache_hours: streaming cache\n# wordcloud_stopwords: \"\"    # more words to leave out of word clouds, e.g. \"acha, theek\"\n# stopwords_add: \"\"          # your stop words (search, word clouds, graph); stopwords_keep: built-in ones to count\n# graph_auto: true           # each transcript's graph built when it's done (people, voices, names, places, dates)\n# graph_dbpedia: names       # off | names | text (lines to DBpedia Spotlight); dbpedia_*_url: your own DBpedia\n# graph_owner_names: [Sam]   # your own names: the map's \"Hide owner names\" rule leaves them out\n"
+}

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title data-i18n="wrapper-prefs-title">Preferences</title>
+    <link rel="stylesheet" href="wrapper.css" />
+    <script src="wrapper.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <h1 data-i18n="wrapper-prefs-title">Preferences</h1>
+      <p id="problems" class="warn" role="alert" hidden></p>
+
+      <section id="permissions" hidden>
+        <h2 data-i18n="wrapper-prefs-permissions">Permissions</h2>
+        <p>
+          Key capture takes keys such as Cmd+Tab away from macOS, which needs two permissions. Open each pane, switch
+          this app on, then come back: this page notices by itself.
+        </p>
+        <ul id="perm-list"></ul>
+      </section>
+
+      <form id="form">
+        <section>
+          <h2 data-i18n="wrapper-prefs-site">Site</h2>
+          <p><code id="site"></code></p>
+          <p class="hint" id="baked">These settings were chosen by the app's developer.</p>
+          <label data-field="zoom" hidden>Zoom <input name="zoom" type="number" min="0.25" max="5" step="0.05" /></label>
+        </section>
+
+        <section id="certificate" hidden>
+          <h2 data-i18n="wrapper-prefs-certificate">Certificate</h2>
+          <p>
+            Pinned: <code id="pin">none</code>
+            <button type="button" id="forget" hidden>Forget</button>
+          </p>
+          <p class="warn" id="forget-hint" hidden>
+            The site's own certificate is pinned by its SHA-256 the first time; a different one is refused until you
+            forget the pin.
+          </p>
+        </section>
+
+        <section data-auto>
+          <h2 data-i18n="wrapper-prefs-keys">Keys</h2>
+          <label class="check" data-field="captureKeys" hidden
+            ><input name="captureKeys" type="checkbox" /> Capture all keys for the page</label
+          >
+          <label class="check" data-field="startCaptured" hidden
+            ><input name="startCaptured" type="checkbox" /> Start captured when the window is focused</label
+          >
+          <label data-field="releaseShortcut" hidden
+            >Release shortcut <input name="releaseShortcut" spellcheck="false" />
+            <button type="button" id="record">Record</button></label
+          >
+        </section>
+
+        <section data-auto>
+          <h2 data-i18n="wrapper-prefs-media">Media</h2>
+          <label class="check" data-field="microphone" hidden
+            ><input name="microphone" type="checkbox" /> Allow the microphone</label
+          >
+          <label class="check" data-field="camera" hidden><input name="camera" type="checkbox" /> Allow the camera</label>
+          <label class="check" data-field="screen" hidden
+            ><input name="screen" type="checkbox" /> Allow screen sharing</label
+          >
+          <label class="check" data-field="muted" hidden><input name="muted" type="checkbox" /> Mute the page</label>
+        </section>
+
+        <section data-auto>
+          <h2 data-i18n="wrapper-prefs-window">Window and startup</h2>
+          <label class="check" data-field="dockIcon" hidden
+            ><input name="dockIcon" type="checkbox" /> <span data-i18n="wrapper-prefs-dock-icon">Show in the Dock</span>
+            <small class="hint" data-applies="dockIcon"></small
+          ></label>
+          <label class="check" data-field="menuBarIcon" hidden
+            ><input name="menuBarIcon" type="checkbox" />
+            <span data-i18n="wrapper-prefs-menu-bar-icon" data-os="macos">Show in the menu bar</span
+            ><span data-i18n="wrapper-prefs-tray-icon" data-os="other">Show in the system tray</span>
+            <small class="hint" data-applies="menuBarIcon"></small
+          ></label>
+          <label class="check" data-field="minimizeToMenuBar" hidden
+            ><input name="minimizeToMenuBar" type="checkbox" />
+            <span>Minimizing or closing the window keeps Fusion in the menu bar</span>
+            <small class="hint" data-applies="minimizeToMenuBar"></small
+          ></label>
+          <label data-field="quickShortcut" hidden
+            >Quick Search shortcut <input name="quickShortcut" type="text" placeholder="Alt+Space" spellcheck="false" />
+            <small class="hint">Search the transcripts from anywhere. Empty: none.</small
+          ></label>
+          <p class="hint" id="reachable" hidden data-i18n="wrapper-prefs-keep-one">
+            Keep the Dock icon or the menu bar icon, or the app could not be reached.
+          </p>
+          <label class="check" data-field="runAtStartup" hidden
+            ><input name="runAtStartup" type="checkbox" />
+            <span data-i18n="wrapper-prefs-run-at-startup">Open at login</span>
+            <small class="hint" data-applies="runAtStartup"></small
+          ></label>
+          <label class="check" data-field="rememberWindow" hidden
+            ><input name="rememberWindow" type="checkbox" />
+            <span data-i18n="wrapper-prefs-remember-window">Remember the window's size and place</span>
+            <small class="hint" data-applies="rememberWindow"></small
+          ></label>
+        </section>
+
+        <section id="secrets" hidden>
+          <h2 data-i18n="wrapper-prefs-autofill">Form auto-fill</h2>
+          <p class="hint">The app reads these secrets from the keychain:</p>
+          <label>Keychain name <select id="secret-name"></select></label>
+          <label>Secret <input id="secret-value" type="password" autocomplete="off" /></label>
+          <button type="button" id="save-secret">Save in keychain</button>
+        </section>
+
+        <p id="actions">
+          <button type="submit">Save</button> <span id="status" role="status"></span>
+          <button type="button" id="restart" hidden>Restart now</button>
+        </p>
+      </form>
+    </main>
+  </body>
+</html>

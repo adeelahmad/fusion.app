@@ -1,0 +1,39 @@
+[package]
+name = "fusion-watch"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Unit 6's watcher (pytts/watch.py): watched folders, here and on remotes, their recordings to runs, claims and sends with other nodes"
+
+[dependencies]
+# Fusion's memory limit (ADR-053): a transcription run gets what's free as its own limit
+fusion-memory = { path = "../memory" }
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+# files no run transcribes are catalogued as resources of their own (ADR-060)
+fusion-resources = { path = "../resources" }
+fusion-nodes = { path = "../nodes" }
+indexmap = "2"
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+getrandom = "0.3"
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", default-features = false, features = ["signal", "process"] }
+
+[target.'cfg(windows)'.dependencies]
+# a run paused, resumed and stopped the Windows way (psutil's suspend/resume, Ctrl-Break): vitals' winproc
+fusion-vitals = { path = "../vitals" }
+
+[features]
+# The watch parity probe only (rust/tools/watch_parity.py): PYTTS_RUN_WITH=python runs the Python original's
+# `python3 -m pytts`. Never on in the fusion binary, which runs no Python (the single binary, unit SB).
+python-original = []
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

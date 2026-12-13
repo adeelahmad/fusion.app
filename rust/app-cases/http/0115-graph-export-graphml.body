@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+<key id="name" for="node" attr.name="name" attr.type="string"/>
+<key id="type" for="node" attr.name="type" attr.type="string"/>
+<key id="kind" for="node" attr.name="kind" attr.type="string"/>
+<key id="label" for="edge" attr.name="label" attr.type="string"/>
+<key id="weight" for="edge" attr.name="weight" attr.type="double"/>
+<graph id="[..]" edgedefault="directed">
+<node id="e1"><data key="name">Tariq</data><data key="type">Person</data><data key="kind">entity</data></node>
+<node id="e10"><data key="name">19 Apr 2024</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e11"><data key="name">Khan</data><data key="type">Person</data><data key="kind">entity</data></node>
+<node id="e12"><data key="name">16 Apr 2024</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e13"><data key="name">18 Apr 2024</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e14"><data key="name">15 Apr 2024</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e16"><data key="name">21 May 2024</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e17"><data key="name">2 Jun 2024</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e18"><data key="name">Jul 2024</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e19"><data key="name">15 Jun 2024</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e2"><data key="name">3 Mar 2024</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e20"><data key="name">17 Nov 2023</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e21"><data key="name">12 Nov 2023</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e22"><data key="name">16 Nov 2023</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e23"><data key="name">11 Nov 2023</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e3"><data key="name">Rashid</data><data key="type">Person</data><data key="kind">entity</data></node>
+<node id="e6"><data key="name">Party</data><data key="type">Event</data><data key="kind">entity</data></node>
+<node id="e7"><data key="name">Lahore</data><data key="type">Location</data><data key="kind">entity</data></node>
+<node id="e8"><data key="name">Apr 2024</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="e9"><data key="name">15 Mar 2024</data><data key="type">Date</data><data key="kind">entity</data></node>
+<node id="v1"><data key="name">Hina</data><data key="type">Person</data><data key="kind">voice</data></node>
+<node id="v2"><data key="name">Ali</data><data key="type">Person</data><data key="kind">voice</data></node>
+<node id="v3"><data key="name">Sara</data><data key="type">Person</data><data key="kind">voice</data></node>
+<node id="v4"><data key="name">Unknown 1</data><data key="type">Person</data><data key="kind">voice</data></node>
+<edge id="e0" source="v1" target="v2"><data key="label">talked with</data><data key="weight">2.0</data></edge>
+<edge id="e1" source="v1" target="v3"><data key="label">talked with</data><data key="weight">2.0</data></edge>
+<edge id="e2" source="v2" target="v3"><data key="label">talked with</data><data key="weight">3.0</data></edge>
+<edge id="e3" source="v2" target="v4"><data key="label">talked with</data><data key="weight">2.0</data></edge>
+<edge id="e4" source="v1" target="e1"><data key="label">mentioned</data><data key="weight">12.0</data></edge>
+<edge id="e5" source="v1" target="e2"><data key="label">on</data><data key="weight">1.0</data></edge>
+<edge id="e6" source="v2" target="e2"><data key="label">on</data><data key="weight">1.0</data></edge>
+<edge id="e7" source="v3" target="e2"><data key="label">on</data><data key="weight">1.0</data></edge>
+<edge id="e8" source="v1" target="e2"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e9" source="v1" target="e3"><data key="label">mentioned</data><data key="weight">12.0</data></edge>
+<edge id="e10" source="v2" target="v1"><data key="label">mentioned</data><data key="weight">12.0</data></edge>
+<edge id="e11" source="v1" target="v3"><data key="label">mentioned</data><data key="weight">12.0</data></edge>
+<edge id="e12" source="v1" target="e6"><data key="label">mentioned</data><data key="weight">12.0</data></edge>
+<edge id="e13" source="v2" target="e6"><data key="label">mentioned</data><data key="weight">12.0</data></edge>
+<edge id="e14" source="v3" target="e6"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e15" source="v1" target="e7"><data key="label">mentioned</data><data key="weight">12.0</data></edge>
+<edge id="e16" source="v3" target="e7"><data key="label">mentioned</data><data key="weight">18.0</data></edge>
+<edge id="e17" source="v2" target="e8"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e18" source="v2" target="e9"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e19" source="v2" target="e10"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e20" source="v4" target="e11"><data key="label">mentioned</data><data key="weight">12.0</data></edge>
+<edge id="e21" source="v3" target="e11"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e22" source="v4" target="e12"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e23" source="v2" target="e13"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e24" source="v2" target="e14"><data key="label">on</data><data key="weight">1.0</data></edge>
+<edge id="e25" source="v4" target="e14"><data key="label">on</data><data key="weight">1.0</data></edge>
+<edge id="e26" source="v3" target="v2"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e27" source="v3" target="e16"><data key="label">on</data><data key="weight">1.0</data></edge>
+<edge id="e28" source="v2" target="e16"><data key="label">on</data><data key="weight">1.0</data></edge>
+<edge id="e29" source="v1" target="e17"><data key="label">on</data><data key="weight">1.0</data></edge>
+<edge id="e30" source="v2" target="e17"><data key="label">on</data><data key="weight">1.0</data></edge>
+<edge id="e31" source="v3" target="e17"><data key="label">on</data><data key="weight">1.0</data></edge>
+<edge id="e32" source="v1" target="e17"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e33" source="v2" target="e18"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e34" source="v2" target="e19"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e35" source="v2" target="e20"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e36" source="v4" target="e21"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e37" source="v2" target="e22"><data key="label">mentioned</data><data key="weight">6.0</data></edge>
+<edge id="e38" source="v2" target="e23"><data key="label">on</data><data key="weight">1.0</data></edge>
+<edge id="e39" source="v4" target="e23"><data key="label">on</data><data key="weight">1.0</data></edge>
+<edge id="e40" source="e1" target="e2"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+<edge id="e41" source="e1" target="e3"><data key="label">mentioned with</data><data key="weight">12.0</data></edge>
+<edge id="e42" source="e2" target="e3"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+<edge id="e43" source="e6" target="v3"><data key="label">mentioned with</data><data key="weight">12.0</data></edge>
+<edge id="e44" source="e6" target="e8"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+<edge id="e45" source="e6" target="e9"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+<edge id="e46" source="e8" target="e9"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+<edge id="e47" source="e11" target="e12"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+<edge id="e48" source="e7" target="v2"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+<edge id="e49" source="e1" target="e17"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+<edge id="e50" source="e17" target="e3"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+<edge id="e51" source="e18" target="e6"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+<edge id="e52" source="e19" target="e6"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+<edge id="e53" source="e18" target="e19"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+<edge id="e54" source="e11" target="e21"><data key="label">mentioned with</data><data key="weight">6.0</data></edge>
+</graph>
+</graphml>

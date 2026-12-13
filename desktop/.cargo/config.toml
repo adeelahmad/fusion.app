@@ -1,0 +1,3 @@
+[env]
+APP_REPOSITORY = "owner/fusion-desktop"
+APP_IDENTIFIER = "local.pytts.desktop"

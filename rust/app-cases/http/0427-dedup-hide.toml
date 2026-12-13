@@ -1,0 +1,16 @@
+[request]
+method = "POST"
+path = "/api/dedup/hide"
+body = '{"pairs": [{"copy": 2, "keep": 1, "how": "alike", "score": 0.91}]}'
+
+[request.headers]
+Authorization = "Bearer tok"
+Content-Type = "application/json"
+X-Pytts = "1"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

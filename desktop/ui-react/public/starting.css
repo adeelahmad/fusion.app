@@ -1,0 +1,68 @@
+:root {
+  color-scheme: light dark;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  /* Fusion's accent (docs/STYLE_GUIDE.md); this window follows the system's light or dark mode (no
+     light-dark(): macOS 13's WebKit may predate it) */
+  --brand: #3b63fb;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --brand: #5b82ff; }
+}
+body {
+  margin: 0;
+  -webkit-user-select: none;
+  user-select: none;
+}
+main {
+  padding: 28px 32px;
+}
+h1 {
+  font-size: 17px;
+  margin: 14px 0 4px;
+}
+p {
+  margin: 6px 0;
+}
+pre {
+  margin: 4px 0 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font: 12.5px/1.4 ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+  -webkit-user-select: all;
+  user-select: all;
+}
+code {
+  font: 12.5px ui-monospace, Menlo, monospace;
+}
+.hint {
+  opacity: 0.7;
+  font-size: 12.5px;
+}
+#detail {
+  -webkit-user-select: text;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+/* the Fusion mark traces its loop while Fusion starts; still when motion is reduced */
+.mark {
+  display: block;
+  overflow: visible;
+}
+.mark path {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 0.75 0.25;
+  animation: loop 2.4s linear infinite;
+}
+@keyframes loop {
+  to { stroke-dashoffset: -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark path { animation: none; stroke-dasharray: none; }
+}

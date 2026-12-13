@@ -1,0 +1,1 @@
+{"collection": 1, "recordings": 2, "indexed": 0, "stale": 0, "missing": 2, "passages": 0, "model": "fastembed:sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2", "problem": "", "built": null, "ready": false}

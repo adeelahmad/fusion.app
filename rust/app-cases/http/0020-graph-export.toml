@@ -1,0 +1,14 @@
+[request]
+method = "GET"
+path = "/api/graph/export"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-disposition = 'attachment; filename="[..]-graph-all.json"'
+content-type = "application/json; charset=utf-8"

@@ -1,0 +1,33 @@
+[package]
+name = "fusion-audio"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "pytts's audio plumbing in Rust (unit 5 / L4): audio.py (the prepare chain's filters, timelines, media metadata, quality measurements, the restoration plan and its DSP steps), prep.py and restore.py (the model steps: GTCRN through fusion-ml, the rest through cathar)"
+license = "MIT"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-reads = { path = "../reads" }
+fusion-nodes = { path = "../nodes" }
+fusion-ml = { path = "../ml" }
+# restoration steps as plain functions over &[f32] (voice isolation, bandwidth extension, de-reverb, and
+# the optional cathar de-click/de-clip/de-hum); its `ml` feature (candle) stays off
+cathar = { version = "0.8.0", default-features = false }
+# WAV reading and writing (soundfile's PCM_16 and float WAVs)
+hound = "3.5"
+# numpy.fft.rfft in quality()
+realfft = "3.5"
+# soxr.resample(..., quality="HQ"): libsoxr 0.1.3, vendored and built with CMake (python-soxr's build too)
+media-soxr = "0.1.2"
+# subprocess.run(..., timeout=...) for ffprobe and untrunc
+process_control = "5"
+sha1 = "0.10"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

@@ -1,0 +1,13 @@
+[request]
+method = "GET"
+path = "/api/info"
+
+[request.headers]
+Cookie = "pytts_token=tok"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

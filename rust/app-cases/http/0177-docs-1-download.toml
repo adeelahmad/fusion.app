@@ -1,0 +1,14 @@
+[request]
+method = "GET"
+path = "/api/docs/1/download"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-disposition = 'attachment; filename="Summary - 2024-03-02 Launch planning.wav.md"'
+content-type = "text/markdown; charset=utf-8"

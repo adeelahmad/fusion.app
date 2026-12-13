@@ -1,0 +1,27 @@
+[package]
+name = "fusion-resources"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's resources (ADR-025): the fusion_resources catalogue extension, the read model, the derived store and /api/resources"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+# the flow engine (ADR-025): its memo key is the one recipe, and engine.rs is its output store and resources
+fusion-flow = { path = "../flow" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+getrandom = "0.3"
+fastrand = "2"
+num-traits = "0.2"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

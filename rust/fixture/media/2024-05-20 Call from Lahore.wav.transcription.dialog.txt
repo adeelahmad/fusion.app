@@ -1,0 +1,30 @@
+[00:00:00] S1: hello Ali, Lahore pohanch gayi hoon, flight theek thi
+[00:00:03] S2: shukar hai, ghar ka kya haal hai, renovation shuru hui
+[00:00:06] S1: haan kitchen ka kaam chal raha hai, Khan sahab ne kaha do hafte lagenge
+[00:00:11] S2: acha, budget ka khayal rakhna, twelve lakh se zyada nahi
+[00:00:13] S1: bilkul, aur party ki tayyari bhi ho rahi hai
+[00:00:17] S1: hello Ali, Lahore pohanch gayi hoon, flight theek thi (2)
+[00:00:20] S2: shukar hai, ghar ka kya haal hai, renovation shuru hui (2)
+[00:00:24] S1: haan kitchen ka kaam chal raha hai, Khan sahab ne kaha do hafte lagenge (2)
+[00:00:29] S2: acha, budget ka khayal rakhna, twelve lakh se zyada nahi (2)
+[00:00:32] S1: bilkul, aur party ki tayyari bhi ho rahi hai (2)
+[00:00:35] S1: hello Ali, Lahore pohanch gayi hoon, flight theek thi (3)
+[00:00:38] S2: shukar hai, ghar ka kya haal hai, renovation shuru hui (3)
+[00:00:41] S1: haan kitchen ka kaam chal raha hai, Khan sahab ne kaha do hafte lagenge (3)
+[00:00:46] S2: acha, budget ka khayal rakhna, twelve lakh se zyada nahi (3)
+[00:00:49] S1: bilkul, aur party ki tayyari bhi ho rahi hai (3)
+[00:00:53] S1: hello Ali, Lahore pohanch gayi hoon, flight theek thi (4)
+[00:00:55] S2: shukar hai, ghar ka kya haal hai, renovation shuru hui (4)
+[00:00:59] S1: haan kitchen ka kaam chal raha hai, Khan sahab ne kaha do hafte lagenge (4)
+[00:01:04] S2: acha, budget ka khayal rakhna, twelve lakh se zyada nahi (4)
+[00:01:07] S1: bilkul, aur party ki tayyari bhi ho rahi hai (4)
+[00:01:11] S1: hello Ali, Lahore pohanch gayi hoon, flight theek thi (5)
+[00:01:13] S2: shukar hai, ghar ka kya haal hai, renovation shuru hui (5)
+[00:01:17] S1: haan kitchen ka kaam chal raha hai, Khan sahab ne kaha do hafte lagenge (5)
+[00:01:21] S2: acha, budget ka khayal rakhna, twelve lakh se zyada nahi (5)
+[00:01:24] S1: bilkul, aur party ki tayyari bhi ho rahi hai (5)
+[00:01:27] S1: hello Ali, Lahore pohanch gayi hoon, flight theek thi (6)
+[00:01:30] S2: shukar hai, ghar ka kya haal hai, renovation shuru hui (6)
+[00:01:34] S1: haan kitchen ka kaam chal raha hai, Khan sahab ne kaha do hafte lagenge (6)
+[00:01:38] S2: acha, budget ka khayal rakhna, twelve lakh se zyada nahi (6)
+[00:01:41] S1: bilkul, aur party ki tayyari bhi ho rahi hai (6)

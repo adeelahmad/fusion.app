@@ -1,0 +1,14 @@
+[request]
+method = "GET"
+path = "/api/files/1/export?format=json"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-disposition = 'attachment; filename="2024-03-02 Launch planning.json"'
+content-type = "application/json"

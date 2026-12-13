@@ -1,0 +1,40 @@
+[package]
+name = "fusion-server"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "The API's own runtime (pytts/web/server.py's services and its own routes, pause_api.py, the rest of system_api.py): the front door without the original (ADR-019, the lift)"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+fusion-ml = { path = "../ml" }
+# Fusion's memory limit (ADR-053): SenseVoice's room, /api/memory
+fusion-memory = { path = "../memory" }
+fusion-audio = { path = "../audio" }
+fusion-nodes = { path = "../nodes" }
+fusion-watch = { path = "../watch" }
+fusion-stores = { path = "../stores" }
+# screen capture catalogues a silent recording as a video resource (ADR-045)
+fusion-resources = { path = "../resources" }
+rusqlite = { version = "=0.43.0", default-features = false }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+ureq = "3"
+# failed files (triage): the archive streamed to rclone rcat, its checksums, ffprobe/rclone with a time limit
+tar = "0.4"
+sha2 = "0.10"
+process_control = "5"
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.29", default-features = false, features = ["signal"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

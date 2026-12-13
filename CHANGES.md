@@ -1,0 +1,185 @@
+# 0.1.0 (2026-12-13)
+
+The first public release of Fusion: a local-first app for your own recordings, videos, pictures, documents
+and email, in one binary. What it does, area by area (the README lists every feature with its user journeys):
+
+## Platform and core
+
+- Renamed pytts to Fusion, first step: fusion command (pytts kept as a link), FUSION_ env vars win, Fusion.app, nothing recorded changes
+- Rename, second step: Fusion everywhere (pytts renamed in code, messages and docs), the Fusion mark in the menu bar, Cmd+, opens Settings; stored names kept so nothing breaks
+- One binary: no Python anywhere, remote nodes get the fusion binary, ffmpeg downloaded on first use and pinned, every model pinned with its licence
+- Resources and catalogue extensions: every file a resource, facts by source of trust, derivatives, resources API
+- Node roles: nine roles (source, meta, derive, extract, make, dataset, output, control, query), the core keeps each role's output, fusion plugin new
+- Exactly-once commits: commit ledger, nothing written twice after a crash, Idempotency-Key on outgoing requests
+- Resource pages: every file has a page (curated metadata on top, your notes below), one click from search, lists and runs; search over every node's results; analysis view; MCP search_results, resource_info
+- Secrets in the OS store (Keychain, Credential Manager, Secret Service): AI, MCP, Telegram, Hugging Face, tunnel, backup, dataset and plugin keys
+- Settings in the native place: plist on macOS, registry on Windows, XDG on Linux
+- rclone config encrypted, its password in the OS secret store
+- Memory limit: one budget for Fusion, its models, flows, plugins, VMs and child programs; runs pause when over
+- Local storage limit: least-recently-used offload to the default store through rclone, fetched back when read, plain 'storage full' message
+- Pins, streaming cache, datasets and fine-tuning files counted inside the storage limit; Biggest items list
+- Streaming through rclone's VFS cache: everything streams, cached on first play, LRU eviction, held to a tenth of the limit
+- Watched folders: half-written restored copies never picked up; a remote folder's first listing no longer holds up the queue; remotes listed 8 folders deep, soundless fragments skipped
+- Sandbox (microsandbox VMs) on by default in the Mac build; fusion sandbox check boots it
+- Sandboxes page: VMs by who started them, images, disk, Clean up, hourly clean-up of idle VMs; fusion sandbox ls, logs, stop, rm, prune, df
+- Mesh part 1: Fusion is a Nebula certificate authority; phones and laptops enrolled by QR, revoke, Settings › Mesh, CLI, MCP
+- Mesh part 2: the tunnel inside Fusion (Nebula responder, lighthouse, web and API at 10.73.0.1): no NAT trouble, no public IP
+- Namespaces (Work, Home and more): kept apart in every way, each its own home; a switcher you can reorder; search across them as a facet; MCP lists them and searches one or all
+- Homes, the PARA way: projects, areas and resources, nested; one home per topic, person, dataset or collection; recordings follow their topics; Needs a home with guesses; Review of projects; Undo; /api/homes, MCP list_homes and get_home
+- Kinds of things (the ontology): Person, Organisation, Place, Project, Event and your own kinds, nested; typed links between things (works on, member of, attended…) checked against their kinds; Needs a kind with DBpedia and name guesses; Undo; /api/kinds, MCP list_kinds and get_kind
+- AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed until you press), links offered from the graph (From the graph), and Library › Day: one day's recordings, files, people heard, things filed and notes, with Back and Next; /api/day, MCP get_day
+- Branding kit: Fusion's name, infinity mark, icons and colours in one place for the web app, the desktop shell, the README and link previews
+- A stopping server waits at most 10 s for open connections
+- Stable Mac signing (the Keychain asks once, not every build) and the web app built with a supported Node
+- Top bar groups pages into menus so nothing overlaps
+- Pages that showed errors for nothing fixed, after a sweep of every page
+- Add a Linux GPU machine from the Mac: Fusion copies the latest release build or builds itself there (CUDA when the GPU has it, CMake 3.18+ brought along, nvcc found, says why a build failed), then updates incrementally
+- Releases: Conventional Commits checked, one version for every part, release notes from small files, a release PR that tags a version; 2.18.0 released
+- Datasets page redesign: a builder and viewer (Examples, Make more, Finish and use), examples shown as words not JSON, simple by default, Advanced for tables, splits and prompts; Make them: a model writes new examples you keep or throw out
+- Topic passages show their real text and source (not the topic's name); Find the passages again for older Sources datasets
+- Long actions run in the background: the dialog closes, a Jobs list in the header shows progress and Stop, a toast says when it ends
+- Security updates: wasmtime, snow, x25519-dalek and web libraries
+- CI: Windows links the C runtime statically; builds and clippy 1.100 on the owner's self-hosted Mac runner (hosted runners blocked by billing); cargo fmt checked in every Rust workspace
+
+## Workflows and canvas
+
+- Flow engine in the app: typed ports, memo by content (done work never re-runs), lanes for CPU/GPU/disk/remote, retries with backoff, flows.db
+- Transcription shown as the built-in default flow; your daily transcription runs exactly as before
+- Canvas: wrong connections refused, versions kept, dry run, run page with pause, resume, cancel, retry, review steps
+- Model and web steps: prompt (AI prompt node fed by earlier steps' text, data and resource), map, reduce, ask with citations, HTTP request with an allow-list; waits for a model server that isn't up
+- Rivet-style run visualizer: one file's path through a run, replay from any step
+- Workflow engine status and limits on the System page: runs at once, retries and waits, most steps per file
+- Atomic audio nodes: decode, measure, restore, denoise, silence, VAD, level, cut, whisper, SenseVoice, voiceprints; flow transcription-steps
+- Control flow: if / else, switch, by kind, merge, pick, for each, sub-flows (flow.call)
+- Run a program (exec.cli): a command-line tool in the sandbox as a node, succeeded / failed branches
+- More small nodes (PR 88): pictures (boxes drawn, resize, regions, corners), sound features (loudness, pitch, tempo), speakers onto transcript lines, text (keywords, links, tidy, tone of documents and email, names via the AI model), export as JSON / XML and boxes as COCO / YOLO; built-in flow text-analysis
+- Body pose (ViTPose), where people look (MobileGaze), Segment Anything cut-outs (SlimSAM); built-in flows bodies-and-gaze and video-bodies-and-gaze, run by hand
+- Sound search (CLAP): every new recording and video listened to every ten seconds, tagged (speech, music, applause, dog barking…); Search page 'Moments that sound like…', 'Listen to my recordings' backfill, MCP search_sounds
+- Loop nodes: For each and Repeat (while / until, most rounds, cancel), each running a body flow
+- Workflows page: workflows, runs, webhooks tabs; per-workflow page; Steps table; item inspector with Retry and Replay from here
+- Webhooks: start or resume runs (hook.wait), called locally or through the Cloudflare tunnel, per-hook token in the keychain; tag.added triggers
+- Inngest-style flow control: concurrency, throttle, rate limit, debounce, priority, cancel on an event, retries; event triggers; sleep and wait-for-event steps
+- Traces, step logs, Dashboard, Events and a run timeline; bulk re-runs
+- Shadow runs, A/B variants, scores and the Compare tab
+- Heard events at GET /api/events/heard; the start-up crash from two /api/events routes fixed
+- Human approval node (flow.approve): Approvals page, notification, Telegram Approve / Reject buttons, timeout, audit kept
+- AI agent node (agent.run): objective, tools you pick, sandboxed shell, max turns, minutes, tokens, context size, compaction; local model or a frontier endpoint
+- Model as judge (llm.judge) and the 'Entities, judged, doubtful ones to an agent' flow
+- AI spend ledger and budgets: every model call priced, budgets per month, workflow, run and file; AI budget, Estimate AI cost, Within budget?, Maths nodes; remote training priced too
+
+## Plugins and sandbox
+
+- WebAssembly plugins in the binary (wasmtime), opt-in programs, plugin secrets, fusion plugin check/run/list/link/allow
+- Plugins call out through the host, hooks as flows, install from an index with approval, Settings › Plugins
+- Python node: CPython 3.12 for WASI in the sandbox, pinned, approved by code hash, fuel / memory / time caps
+- microsandbox VMs for tools (Label Studio, OpenRefine, Run a program, chat shell, agent shell)
+
+## Chat (Ask)
+
+- Whole answers, continue where it stopped, auto-compaction, attachments, per-chat folders
+- A shell per conversation in a microVM, Fusion's tools as commands; fix tools for transcripts and the graph, each fix a training label
+- Ask searches documents, emails and on-screen text by meaning too, citing pages
+
+## Audio (the original app, kept)
+
+- Transcription with whisper.cpp: big batches, progress saved on long files, skip / backup / overwrite, Urdu-only mode, language probe
+- Same-named speakers become one person, plus Merge and Unmerge people
+- No more '0 transcribed' notifications: the count is right, and a run with nothing new stays quiet
+- Sound repair before transcribing: declip, declick, dehum, GTCRN, LavaSR, dereverb, isolate; set per watched folder
+- Speakers: CAM++ voiceprints, diarisation, known voices, voice rules; SenseVoice line tags kept as they are
+- Music or talk, reuse parts heard before, garbled-line repair, translation, sentiment and mentions per line
+- Restore the sound of a whole file (audio.restore_file) to a 48 kHz FLAC
+- Waveform player with people at their timecodes (their face, else a letter), under the video too; offloaded files play from the store copy
+
+## Screen, meetings and video
+
+- Screen and meeting capture (source.screen): off by default, pause, excluded apps and titles, keep days; keyframes linked to who was speaking
+- Every video node runs by itself on keyframes (video-frames v5): OCR, meaning, CLIP, scenes, objects, captions, faces found, face restore, upscale for small videos; 'Look at my videos' backfill
+- OCR on keyframes and pictures (image.ocr), searchable at its time, MCP on_screen
+- Picture search finds moments in videos (CLIP on keyframes)
+- Faces in videos found and recognised by themselves (flow video-faces, while recognition is on); turning recognition on backfills
+- Lookalikes, nearby and Find duplicates (Duplicates page, System card, MCP); review only, nothing deleted
+- Duplicates only when truly the same: similar but different videos listed apart, under Similar, with a score; the Duplicates page loads again
+- Existing videos in watched folders get the same treatment as screen recordings
+- Actions on screen inferred by a vision model from keyframe pairs (clicks, typing, keys, scrolling)
+- Task label by the person, review and correction of each step ('Steps on screen'), action dataset for computer-use models
+- Video playback on its page, watching copy, poster, WebVTT captions
+- Small video nodes from the owner's scripts: frames every N seconds, shot cuts, drop repeated frames (Keyframes in 3 parts, Keyframes kept), motion events and still stretches, cut a clip, summary reel, frames to a video or a PDF, objects tracked across frames; built-in flow video-analysis
+- Video workflows by frames and by shots; Scene search page (/scenes): find shots by words, by a dropped or pasted still, or like a frame, with % match, timecodes and the clip; video-scenes runs by itself on new videos; MCP search_scenes
+- Video training set (video-dataset): shots scored for looks (LAION aesthetic), watermark and motion, poor ones dropped, clipped, captioned (Florence-2), exported for finetrainers and as a Hugging Face video folder
+
+## Pictures
+
+- Every new picture goes through the pictures flow by itself (facts, place, sidecars, colours, codes, CLIP, objects, captions, moderation, OCR); 'Look at my pictures' backfills older ones
+- Pictures with no model: decode, flatten, colours, QR and barcodes, EXIF, offline place names
+- HEIC / HEIF (iPhone photos) through macOS ImageIO
+- Faces found on this computer (YuNet)
+- Face recognition for people you name (SFace), off until turned on, local only
+- Faces page: name, not them, merge, forget, the recognition switch, lookalike groups, Find faces in my files
+- Right face matches: fix wrong matches; Select all and Select none; a similarity slider; remove faces from a person or add other faces to them
+- Find pictures by what they show: CLIP (image.embed), a picture search on the Search page, MCP search_pictures
+- Objects (YOLOX), find in picture by words (OWLv2), captions
+- Built-in captioners: BLIP and Florence-2 (captions, find, handwriting), downloaded on first use
+- XMP / IPTC metadata and sidecars, Google Takeout JSON (meta.sidecar); tagged names linked to people
+- image.moderate: flag sensitive pictures (nudity, violence, weapons), also a dataset filter
+- Restore faces (GFPGAN; CodeFormer opt-in, non-commercial) and upscale (Real-ESRGAN x2/x4, pictures and keyframes)
+- People in this picture: tag a person by their face; person page Faces tab
+- A person's page suggests 'Looks like them' faces and 'Sounds like them' voices, with clips; It's them, Not them, Undo
+- Text read off photos searchable by meaning; Show where draws a box around the words or thing you searched for in a picture (MCP search_pictures show_where)
+
+## Documents, email and web
+
+- Document nodes: doc.meta, doc.text, doc.render, doc.ocr, doc.split, doc.to_pdf (PDF/A via anytopdf-rs); PDF, DOCX, PPTX, XLSX/ODS, ODT/ODP, MD, HTML, EPUB, TXT
+- Search by meaning over documents, emails and OCR text (text.embed in the document, email and video flows), older files caught up in the background, Ask and MCP search_meaning
+- Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Settings › Email accounts
+- Kinds of file and flows per watched folder (and per mailbox)
+
+## Search, tags and graph
+
+- Search: words, meaning, file names, spelling variants (Sonic), stop words, sort, columns, paging
+- Knowledge graph: WebGL map, Same thing?, groups, claims, snapshots, DBpedia types, graph tools
+- Notes pages (BlockSuite), fields on everything, links with fields, highlights and comments, collections as channels, duplicates
+- Topic and person pages in three panes, like your knowledge-graph explorer: facts, People and Places cards, connections, sources and quotes on the left, notes in the middle, the source reader with mentions highlighted on the right; both sides and every card fold away; MCP get_dossier
+- Junk people and places cleaned up: Urdu and English word lists, then DBpedia, then the AI model in batches, then duplicates grouped under one; runs on a schedule; ⋯ fix menus and Clean up names on pages; Undo; fusion graph review
+- Faces and Datasets tabs on each recording's page: who is seen in it, and every dataset row made from it, its transcript or other derived files, linked
+- Tags and metadata as nodes: meta.get/put/update, tag.add/remove, Tags page, tag.added events, 'like' test in If / Switch; names confirmed by the owner
+- search.tags, search.graph, search.content; voice.index/search; face.index/search/tag
+
+## Datasets and evals
+
+- Datasets v1: Work and tech Q&A from your own voice, PII masked, review rows, frozen versions with a digest, no leakage between splits, JSONL export
+- Screen-text datasets for vision models (data.frames)
+- Action datasets for computer-use models (data.actions)
+- Speech dataset: tick lines in Search, check their words (fix the transcript if needed), they join Fine-tune › Speech
+- Eval sets and base-vs-tuned compare (eval.set, eval.compare, flow dataset-eval)
+- Benchmarks: trusted evaluation data for an agent, in a review-and-improve loop: run, review where the model fails, fix rows, train again, compare
+- Better answer? page (hot or not for answers): pick a topic, several models write questions grounded in your archive and answer them; pick best and worst blind; each pick is an SFT row (prefer-sft) and a DPO row (prefer-dpo) at once; inline edit; feedback sends the worst back to be rewritten; Leaderboard
+- Refine a dataset in OpenRefine (in a VM) or with Python, back as a new draft, re-masked
+- Make data from documents: split into chunks (by headings, paragraphs, size or code; fix cuts by hand on Make data › Chunks), domain label tree and tagging, questions in a style you pick, answers with reasoning and an improve pass, multi-turn conversations; flows dataset-doc-qa and dataset-doc-dialogue, run by hand
+- Picture questions and answers (pictures, or a PDF's pages as pictures) and distilling a topic with no documents (topic tree, questions per area, answers with reasoning); flows dataset-image-qa, dataset-pdf-qa, dataset-distill
+- Eval questions (true/false, single choice, multiple choice, short answer, open) from documents; a Leaderboard (Elo) from your blind picks on Better answer?; a Playground that asks up to three models side by side
+- Genre and audience pairs per document, and every dataset prompt editable for the home (Make data › Prompts); tokens and cost per model, day and source on the AI spend page
+- Topics word cloud and grid per namespace, a page per topic, and datasets generated from picked topics: review the grounded data first, OpenRefine round trip with automatic re-import, then models, sample count, grounded or general, and your own prompt; the Refine tab goes and each dataset opens in OpenRefine (new version) or Label Studio with a template
+
+## Fine-tuning and training
+
+- Fine-tune the embedding model: active-learning pairs, adapter trained in the binary, before / after evaluation, one-click switch
+- Same or not? page: judge face, voice and picture pairs; trains an adapter, judged on held-out answers; Use it switches faces, voices and pictures to it
+- Label Studio labelling (in a VM or your own), Fine-tune page, publish adapters to Hugging Face (private)
+- Whisper LoRA on your corrected and picked lines, WER before / after, switch and back
+- Train on a rented GPU: RunPod and AWS SageMaker compute plugins, priced and held to budgets, multipart uploads, a check and a cheap trial with your keys first
+- Lambda Labs and Azure ML GPU training plugins; OpenAI-compatible chat fine-tuning with a custom base URL (Azure OpenAI and others); Fine-tune › Chat model and Evals pages
+- Real-server proofs: a real IMAP server (Dovecot), the MCP SDK's OAuth client, nebula 1.10, the trainer on a CPU and each provider's API shape; four bugs fixed
+
+## Outputs and integrations
+
+- Telegram bot, notifications, MCP server through the Cloudflare tunnel, transcript exports (text, subtitles, Markdown, JSON, PDF), IIIF
+- Encrypted backups and restore; storage remotes; nodes over Noise with schedules; desktop app (Tauri)
+- MCP tools added: search_results, search_faces, resource_info, video_frames, on_screen, search_pictures, search_meaning, similar_pictures, nearby_pictures, find_duplicates, mesh
+- MCP sign-in with OAuth 2.1 so ChatGPT and other remote apps can connect; you allow each app in Settings › MCP
+- Real Telegram buttons for approvals (bot linked)
+
+## Vision and business
+
+- North star: a platform for human-to-bot knowledge transfer (any modality in, curated datasets, models you own out, all local)
+- Competitor scan: nobody does the full loop; watch Screenpipe

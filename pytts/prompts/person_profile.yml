@@ -1,0 +1,18 @@
+title: Person profile
+description: What one person talks about across the archive - topics, recurring themes, views, typical phrases.
+steps:
+  - id: notes
+    skip_single: true
+    map: |
+      Part {part} of {parts} of everything {person} said ({date}). Note the topics they talk about, what they
+      ask for or decide, how they feel about things, and phrases they use, citing [#id @ hh:mm:ss].
+      {chunk}
+  - id: profile
+    reduce: |
+      Write a profile of {person} from these notes, in Markdown:
+      ## Topics (most frequent first, each with 1-3 citations)
+      ## Recurring concerns and plans
+      ## How they talk (tone, typical phrases)
+      ## People and places they mention
+      Cite as [#id @ hh:mm:ss]. Stick to what the notes say.
+      {notes}

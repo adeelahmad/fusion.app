@@ -1,0 +1,32 @@
+[package]
+name = "fusion-candle"
+version = "0.1.0"
+edition = "2024"
+description = "pytts's PyTorch-only models on candle: the Roman Urdu translator and inaVAMOS's music/speech check"
+license = "MIT"
+
+[dependencies]
+candle-core = "0.11.1"
+candle-nn = "0.11.1"
+# BLIP, the built-in picture captioner (ADR-070): the model code, quantized
+candle-transformers = { version = "0.11.1", default-features = false }
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-normalization = "0.1"
+ureq = { version = "3", features = ["platform-verifier"] }
+sha2 = "0.10"
+# the version candle-core reads .pth archives with (model.pt's config is read from the same pickle)
+zip = { version = "9", default-features = false }
+
+[dev-dependencies]
+hound = "3.5"
+
+[features]
+# candle's Metal backend, for Macs (not buildable or testable on Linux)
+metal = ["candle-core/metal", "candle-nn/metal", "candle-transformers/metal"]
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

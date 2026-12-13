@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "quick",
+  "description": "Quick Search (Fusion): the app's own page, which calls the fusion_quick_* commands and hears quick-open.",
+  "windows": ["quick"],
+  "platforms": ["linux", "macOS", "windows"],
+  "permissions": ["core:default"]
+}

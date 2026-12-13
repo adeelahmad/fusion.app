@@ -1,0 +1,13 @@
+[request]
+method = "GET"
+path = "/api/field-values?target=h%C3%A9llo%20w%C3%B6rld"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 400
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

@@ -1,0 +1,24 @@
+title: Meeting minutes
+description: Formal minutes - attendees, agenda items discussed, decisions, action items with owners.
+steps:
+  - id: notes
+    skip_single: true    # short enough for one call: the next step reads the transcript
+    map: |
+      Part {part} of {parts} of a meeting recording ("{title}", {date}). Extract, with timestamps:
+      agenda items or topics discussed, positions people took, decisions, action items (owner, task, deadline),
+      and anything left unresolved.
+
+      {chunk}
+  - id: minutes
+    reduce: |
+      Write meeting minutes in Markdown from these notes (recording "{title}", {date}, {duration}).
+      # Minutes - {title}
+      **Date:** {date} · **Attendees:** {speakers}
+      ## Agenda and discussion
+      (one subsection per topic: summary of the discussion with [hh:mm:ss])
+      ## Decisions
+      ## Action items
+      | Owner | Action | Due | When said |
+      ## Unresolved
+
+      {notes}

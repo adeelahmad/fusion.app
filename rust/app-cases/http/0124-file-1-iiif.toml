@@ -1,0 +1,13 @@
+[request]
+method = "GET"
+path = "/api/files/1/iiif"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/ld+json; charset=utf-8"

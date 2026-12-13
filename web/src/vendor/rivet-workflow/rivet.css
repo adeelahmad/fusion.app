@@ -1,0 +1,46 @@
+/* Styles for the Rivet run visualizer (adapted from Rivet's Tailwind classes; Apache-2.0, see NOTICE.md). */
+.rv-node { position: relative; font-family: var(--fu-font); }
+.rv-card { position: relative; display: flex; align-items: center; width: 100%; height: 100%; border-radius: 10px;
+  border: 1px solid var(--fu-line); transition: border-color .15s, box-shadow .15s; box-sizing: border-box; cursor: pointer; }
+.rv-card[data-failed] { border-width: 2px; }
+.rv-card:hover { box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.rv-iconbox { margin-left: 10px; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  border-radius: 8px; flex-shrink: 0; }
+.rv-iconbox-s { margin-left: 0; width: 24px; height: 24px; border-radius: 6px; }
+.rv-glyph { line-height: 1; font-weight: 700; }
+.rv-text { margin-left: 8px; min-width: 0; flex: 1; }
+.rv-label { font-size: 12px; font-weight: 600; color: var(--fu-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-summary { font-size: 10px; color: var(--fu-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-muted { color: var(--fu-ink-3); }
+.rv-duration { position: absolute; bottom: 6px; font-size: 10px; color: #71717a; }
+.rv-badge { position: absolute; top: -8px; height: 16px; padding: 0 6px; border-radius: 4px; border: 1px solid; background: #18181b;
+  font-size: 9px; font-weight: 600; display: flex; align-items: center; text-transform: uppercase; }
+.rv-spin { margin-right: 10px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--fu-line);
+  border-top-color: #3b82f6; animation: rv-spin 0.8s linear infinite; flex-shrink: 0; }
+@keyframes rv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rv-spin { animation: none; } }
+.rv-failmark { margin-right: 10px; width: 20px; height: 20px; border-radius: 50%; background: #ef4444; color: #fff;
+  font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.rv-tip { border-radius: 8px; border: 1px solid var(--fu-line); padding: 8px 12px; font-size: 12px; max-width: 280px;
+  background: var(--fu-pop, var(--fu-surface)); color: var(--fu-ink); box-shadow: 0 4px 16px rgba(0,0,0,.18); display: grid; gap: 4px; }
+.rv-tip-title { font-weight: 600; }
+.rv-group { position: relative; width: 100%; height: 100%; border-radius: 12px; box-sizing: border-box; }
+.rv-grouphead { display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+.rv-term { display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--fu-surface);
+  border: 1px solid #ef444450; color: #ef4444; font-size: 13px; }
+/* the trace panel around it (Fusion's) */
+.rv-trace { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0; height: 460px; border: 1px solid var(--fu-line);
+  border-radius: 12px; overflow: hidden; }
+.rv-trace[data-nodetail] { grid-template-columns: minmax(0, 1fr); }
+.rv-trace .react-flow { background: var(--fu-well, transparent); }
+.rv-detail { border-left: 1px solid var(--fu-line); padding: 14px 16px; overflow: auto; display: grid; gap: 12px; align-content: start;
+  background: var(--fu-surface); }
+.rv-detail h3 { margin: 0; font-size: 15px; }
+.rv-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 12px; }
+.rv-kv dt { color: var(--fu-ink-3); }
+.rv-kv dd { margin: 0; overflow-wrap: anywhere; }
+.rv-json { max-height: 180px; overflow: auto; margin: 0; padding: 8px; border-radius: 8px; background: var(--fu-fill);
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-tracebar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 900px) { .rv-trace { grid-template-columns: 1fr; height: auto; } .rv-trace > .react-flow, .rv-trace > div:first-child { height: 420px; }
+  .rv-detail { border-left: 0; border-top: 1px solid var(--fu-line); } }

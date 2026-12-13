@@ -1,0 +1,40 @@
+[package]
+name = "fusion-mail"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's email (plan P14): watched IMAP accounts (IDLE or polling, progress kept per UIDVALIDITY, passwords in the system's own store), each new message catalogued as an email resource; the nodes email.parse (headers as facts, attachments as child resources), email.text (subject and body indexed) and email.people (senders and recipients linked to people); the built-in flow `email`; /api/mail"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+fusion-resources = { path = "../resources" }
+# the engine (the nodes) and the app's handle on the API (fusion-steps' App, file_of)
+fusion-flow = { path = "../flow" }
+fusion-steps = { path = "../steps" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+anyhow = "1"
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt"] }
+sha2 = "0.10"
+tempfile = "3"
+# MIME (Apache-2.0 OR MIT): headers, bodies (HTML to text), attachments, encoded words
+mail-parser = { version = "0.11", default-features = false }
+# IMAP (MIT/Apache-2.0) over rustls with ring (both already in the binary), as anytopdf-imap pins it
+imap = { version = "=3.0.0-alpha.15", default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
+tokio-util = "0.7"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

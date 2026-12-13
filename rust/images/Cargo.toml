@@ -1,0 +1,46 @@
+[package]
+name = "fusion-images"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+license = "MIT"
+description = "Fusion's pictures (plan P10, first pass): open any picture (camera RAW previews, every TIFF page and GIF frame, HEIC through FFmpeg), dominant colours, a perceptual hash, barcodes and QR codes, flattening photographed pages, EXIF facts, and a GPS fix named offline from GeoNames. No model, no outside program but the pinned FFmpeg."
+
+[lib]
+name = "fusion_images"
+
+[dependencies]
+# pictures: no AVIF or EXR (their codecs are heavy); HEIC and AVIF go through FFmpeg instead
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
+# every page of a TIFF (the image crate reads the first)
+tiff = { version = "0.11", default-features = false, features = ["deflate", "fax", "jpeg", "lzw"] }
+# EXIF from JPEG, TIFF, HEIF, PNG and WebP (BSD-2-Clause)
+kamadak-exif = "0.6"
+# XMP inside pictures and in sidecars (MIT)
+quick-xml = "0.42"
+# barcodes and QR codes, a port of ZXing (Apache-2.0); no image loading of its own, no encoders
+rxing = { version = "0.9", default-features = false, features = ["decoders", "full_barcode_format_support", "multi_barcode_readers", "encoding_rs"] }
+# the embedded GeoNames table
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+# HEIC and HEIF on macOS, read in-process by the system's ImageIO (no FFmpeg needed there)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFData", "CFDictionary", "CFNumber", "CFString", "CFURL"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGImage", "CGContext", "CGBitmapContext", "CGColorSpace"] }
+objc2-image-io = { version = "0.3.2", default-features = false, features = ["std", "CGImageSource", "CGImageProperties", "objc2-core-graphics"] }
+
+[features]
+# test pictures (EXIF, codes, a photo) for the crates that test these nodes
+fixtures = ["rxing/encoders"]
+
+[dev-dependencies]
+# tests draw QR codes and barcodes to read back
+rxing = { version = "0.9", default-features = false, features = ["decoders", "encoders", "full_barcode_format_support", "multi_barcode_readers", "encoding_rs"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

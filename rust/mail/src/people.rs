@@ -1,0 +1,262 @@
+//! People are the hub: an email's senders and recipients point to the same person record as voices and faces (a
+//! `voices` row, which the graph's person entities point to), never a second identity system.
+//!
+//! The catalogue extension `fusion_mail`:
+//! - `mail_addresses`: each address seen, the name it went by last, and the person it is: `named` by the user, or
+//!   `matched` by Fusion when its display name is exactly a person's name; `unlinked` when the user said it isn't
+//!   them (never matched again).
+//! - `mail_people`: who was in each email, and in which header.
+
+use fusion_catalogue::Store;
+use fusion_catalogue::extend::{Column, Extension, Schema, Step as SchemaStep};
+use fusion_config::{PyError, Result};
+use fusion_reads::db;
+use pycompat::Py;
+use serde_json::{Value, json};
+
+use crate::parse::Email;
+
+pub const KEY: &str = "fusion_mail";
+
+const V1: &str = r#"
+CREATE TABLE IF NOT EXISTS mail_addresses (
+  address TEXT PRIMARY KEY,           -- lower case
+  name TEXT,                          -- the display name it went by last
+  voice_id INTEGER REFERENCES voices(id) ON DELETE SET NULL,  -- the person
+  how TEXT,                           -- named (by the user) | matched (by name) | unlinked (the user said no)
+  messages INTEGER NOT NULL DEFAULT 0,
+  first_seen REAL, last_seen REAL);
+CREATE INDEX IF NOT EXISTS mail_addresses_voice ON mail_addresses(voice_id);
+CREATE TABLE IF NOT EXISTS mail_people (
+  resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+  address TEXT NOT NULL,
+  role TEXT NOT NULL,                 -- from | to | cc | bcc | reply_to
+  PRIMARY KEY (resource_id, address, role));
+CREATE INDEX IF NOT EXISTS mail_people_address ON mail_people(address);
+"#;
+
+const STEPS: &[SchemaStep] = &[SchemaStep {
+    version: 1,
+    sql: V1,
+    tolerate: false,
+}];
+
+const COLUMNS: &[Column] = &[];
+
+pub const SCHEMA: Schema = Schema {
+    key: KEY,
+    steps: STEPS,
+    columns: COLUMNS,
+};
+
+pub const TABLES: [&str; 2] = ["mail_addresses", "mail_people"];
+
+pub const EXTENSION: Extension = Extension {
+    name: "fusion_mail",
+    marker: KEY,
+    ensure: ensure_for_salvage,
+};
+
+/// What the program does as it starts: salvage learns the extension. Touches no file.
+pub fn register() {
+    fusion_catalogue::extend::register(EXTENSION);
+}
+
+fn ensure_for_salvage(st: &Store) -> Result<()> {
+    ensure(st).map(|_| ())
+}
+
+/// The tables made (after fusion-resources', whose `resources` they point at): the version.
+pub fn ensure(st: &Store) -> Result<i64> {
+    fusion_resources::schema::ensure(st)?;
+    Ok(SCHEMA.ensure(st)?.version)
+}
+
+fn text(s: &str) -> Py {
+    Py::Str(s.into())
+}
+
+fn int(i: i64) -> Py {
+    Py::Int(i.into())
+}
+
+fn now() -> f64 {
+    fusion_catalogue::clock::time()
+}
+
+/// Who was in this email, kept (replacing what was kept for it before); each address's name and count brought up to
+/// date, and an address not yet linked to anyone linked to the person whose name is exactly its display name. The
+/// people it names, as `[{address, name, person, role}]`.
+pub fn record(st: &Store, resource_id: i64, email: &Email) -> Result<Vec<Value>> {
+    ensure(st)?;
+    let t = email.date.map_or_else(now, |d| d as f64);
+    db::exec(
+        st,
+        "DELETE FROM mail_people WHERE resource_id = ?",
+        &[int(resource_id)],
+    )?;
+    let everyone = email.everyone();
+    for (role, who) in &everyone {
+        db::exec(
+            st,
+            "INSERT OR IGNORE INTO mail_people(resource_id, address, role) VALUES (?, ?, ?)",
+            &[int(resource_id), text(&who.address), text(role)],
+        )?;
+        db::exec(
+            st,
+            "INSERT INTO mail_addresses(address, name, first_seen, last_seen) VALUES (?, ?, ?, ?) \
+             ON CONFLICT(address) DO UPDATE SET name = COALESCE(excluded.name, name), \
+             first_seen = MIN(COALESCE(first_seen, excluded.first_seen), excluded.first_seen), \
+             last_seen = MAX(COALESCE(last_seen, excluded.last_seen), excluded.last_seen)",
+            &[
+                text(&who.address),
+                who.name.as_deref().map_or(Py::None, text),
+                Py::Float(t),
+                Py::Float(t),
+            ],
+        )?;
+        db::exec(
+            st,
+            "UPDATE mail_addresses SET messages = \
+             (SELECT COUNT(DISTINCT resource_id) FROM mail_people WHERE address = ?) WHERE address = ?",
+            &[text(&who.address), text(&who.address)],
+        )?;
+        if let Some(name) = &who.name {
+            db::exec(
+                st,
+                "UPDATE mail_addresses SET voice_id = (SELECT id FROM voices WHERE name = ? COLLATE NOCASE), \
+                 how = 'matched' WHERE address = ? AND how IS NULL AND voice_id IS NULL \
+                 AND (SELECT COUNT(*) FROM voices WHERE name = ? COLLATE NOCASE) = 1",
+                &[text(name), text(&who.address), text(name)],
+            )?;
+        }
+    }
+    db::commit(st)?;
+    let mut out = Vec::new();
+    for (role, who) in everyone {
+        let person = db::one(
+            st,
+            "SELECT v.name AS person FROM mail_addresses a JOIN voices v ON v.id = a.voice_id WHERE a.address = ?",
+            &[text(&who.address)],
+        )?
+        .map(|r| db::at(&r, "person").to_str())
+        .filter(|s| !s.is_empty());
+        out.push(json!({"address": who.address, "name": who.name, "person": person, "role": role}));
+    }
+    Ok(out)
+}
+
+/// The person `name` (made when there's none by that name yet), as faces name people.
+fn person(st: &Store, name: &str) -> Result<i64> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(PyError::new("ValueError", "a name is needed"));
+    }
+    if let Some(r) = db::one(
+        st,
+        "SELECT id FROM voices WHERE name = ? COLLATE NOCASE ORDER BY id LIMIT 1",
+        &[text(name)],
+    )? && let Some(id) = db::i(db::at(&r, "id"))
+    {
+        return Ok(id);
+    }
+    let t = now();
+    db::exec(
+        st,
+        "INSERT INTO voices(name, created, updated) VALUES (?, ?, ?)",
+        &[text(name), Py::Float(t), Py::Float(t)],
+    )?;
+    db::i(&db::scalar(
+        st,
+        "SELECT id FROM voices WHERE name = ?",
+        &[text(name)],
+    )?)
+    .ok_or_else(|| PyError::new("RuntimeError", "the person wasn't made"))
+}
+
+/// The address is this person (`Some(name)`), or isn't the person it was linked to (`None`: never matched again).
+pub fn link(st: &Store, address: &str, name: Option<&str>) -> Result<Value> {
+    ensure(st)?;
+    let address = address.trim().to_ascii_lowercase();
+    if db::one(
+        st,
+        "SELECT 1 FROM mail_addresses WHERE address = ?",
+        &[text(&address)],
+    )?
+    .is_none()
+    {
+        return Err(PyError::new(
+            "KeyError",
+            format!("no email from or to {address} has been taken in yet"),
+        ));
+    }
+    let out = match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => {
+            let vid = person(st, n)?;
+            db::exec(
+                st,
+                "UPDATE mail_addresses SET voice_id = ?, how = 'named' WHERE address = ?",
+                &[int(vid), text(&address)],
+            )?;
+            json!({"address": address, "person": n, "voice_id": vid})
+        }
+        None => {
+            db::exec(
+                st,
+                "UPDATE mail_addresses SET voice_id = NULL, how = 'unlinked' WHERE address = ?",
+                &[text(&address)],
+            )?;
+            json!({"address": address, "person": null})
+        }
+    };
+    db::commit(st)?;
+    Ok(out)
+}
+
+/// The addresses seen, most mail first: `[{address, name, person, voice_id, how, messages, first_seen, last_seen}]`.
+/// `q` matches the address, the name or the person's name; `person` only that person's.
+pub fn list(st: &Store, q: Option<&str>, person: Option<i64>, limit: i64) -> Result<Vec<Value>> {
+    ensure(st)?;
+    let like = format!("%{}%", q.unwrap_or_default().trim());
+    let rows = db::all(
+        st,
+        "SELECT a.address, a.name, a.voice_id, a.how, a.messages, a.first_seen, a.last_seen, v.name AS person \
+         FROM mail_addresses a LEFT JOIN voices v ON v.id = a.voice_id \
+         WHERE (a.address LIKE ?1 OR COALESCE(a.name, '') LIKE ?1 OR COALESCE(v.name, '') LIKE ?1) \
+         AND (?2 IS NULL OR a.voice_id = ?2) ORDER BY a.messages DESC, a.address LIMIT ?3",
+        &[
+            text(&like),
+            person.map_or(Py::None, int),
+            int(limit.clamp(1, 1000)),
+        ],
+    )?;
+    Ok(rows
+        .iter()
+        .map(|r| {
+            let s = |k: &str| match db::at(r, k) {
+                Py::Str(t) if !t.is_empty() => json!(t),
+                _ => Value::Null,
+            };
+            let f =
+                |k: &str| fusion_reads::py::number(db::at(r, k)).map_or(Value::Null, |x| json!(x));
+            json!({
+                "address": s("address"), "name": s("name"), "person": s("person"),
+                "voice_id": db::i(db::at(r, "voice_id")), "how": s("how"),
+                "messages": db::i(db::at(r, "messages")).unwrap_or(0),
+                "first_seen": f("first_seen"), "last_seen": f("last_seen"),
+            })
+        })
+        .collect())
+}
+
+/// The emails a person is in (newest first): resource ids.
+pub fn emails_of(st: &Store, voice_id: i64, limit: i64) -> Result<Vec<i64>> {
+    ensure(st)?;
+    let rows = db::all(
+        st,
+        "SELECT DISTINCT p.resource_id AS id FROM mail_people p JOIN mail_addresses a ON a.address = p.address \
+         WHERE a.voice_id = ? ORDER BY p.resource_id DESC LIMIT ?",
+        &[int(voice_id), int(limit.clamp(1, 10_000))],
+    )?;
+    Ok(rows.iter().filter_map(|r| db::i(db::at(r, "id"))).collect())
+}

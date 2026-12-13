@@ -1,0 +1,227 @@
+//! The `fusion_tune` catalogue extension (ADR-025's mechanism, ADR-034): the pairs asked about, the answers, and
+//! the adapters trained. Made by [`ensure`] the first time something writes (pairs picked, an answer given), never as
+//! the catalogue opens; readers use [`here`], which creates nothing.
+//!
+//! A pair keeps both sides' text and their base model's vectors as they were when it was picked: training needs no
+//! lookup, and an answer still means what the owner saw after a recording is indexed again.
+
+use fusion_catalogue::Store;
+use fusion_catalogue::extend::{Column, Extension, Schema, Step};
+use fusion_config::Result;
+use pycompat::Py;
+
+/// The meta key holding the extension's version.
+pub const KEY: &str = "fusion_tune_schema";
+
+const V1: &str = r#"
+CREATE TABLE IF NOT EXISTS tune_pairs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pair_key TEXT NOT NULL UNIQUE,   -- "<a>|<b>" (passage pairs in key order, so either way round is one pair)
+  a_ref TEXT NOT NULL,             -- m<recording>:<first>-<last>
+  a_text TEXT NOT NULL,
+  b_ref TEXT NOT NULL,             -- a passage as a_ref, or a topic: e<entity> | t<onto topic> | g<graph group>
+  b_text TEXT NOT NULL,
+  b_kind TEXT NOT NULL,            -- passage|topic
+  why TEXT NOT NULL,               -- uncertain|near|topic|random|graph|owner
+  model TEXT NOT NULL,             -- the base model the vectors are from (rag's embedder id)
+  a_vec BLOB, b_vec BLOB,          -- little-endian float32 unit vectors of that model
+  score REAL,                      -- the score when picked, through the adapter in use then
+  adapter TEXT,                    -- that adapter ('' the model as it was)
+  task_id INTEGER,                 -- Label Studio's task, once pushed there
+  created REAL);
+CREATE INDEX IF NOT EXISTS tune_pairs_task ON tune_pairs(task_id);
+CREATE TABLE IF NOT EXISTS tune_labels (
+  pair_id INTEGER PRIMARY KEY REFERENCES tune_pairs(id) ON DELETE CASCADE,
+  label INTEGER NOT NULL,          -- 1 similar, 0 not similar, -1 skipped
+  by TEXT NOT NULL,                -- owner|graph
+  via TEXT NOT NULL,               -- api|labelstudio|graph
+  at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS tune_adapters (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  base TEXT NOT NULL,              -- the base model (rag's embedder id)
+  dim INTEGER NOT NULL,
+  path TEXT NOT NULL,              -- its folder under <home>/tune/adapters
+  answers TEXT,                    -- JSON: how many answers trained it and were held out
+  report TEXT,                     -- JSON: the held-out evaluation, before and after
+  created REAL);
+CREATE TABLE IF NOT EXISTS tune_topic_vectors (   -- topics embedded once per model, again when their text changes
+  ref TEXT NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY (ref, model));
+"#;
+
+/// v2 (ADR-082): "Same or not?": pairs of faces, voices or pictures, the owner's answers, the adapters trained.
+/// Tables only added, so a catalogue at v1 comes up safely, as many times as it's run.
+const V2: &str = r#"
+CREATE TABLE IF NOT EXISTS same_pairs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,              -- face|voice|picture
+  pair_key TEXT NOT NULL UNIQUE,   -- "<kind>:<a>|<b>", the sides in key order (either way round is one pair)
+  a_ref TEXT NOT NULL,             -- f<face print> | s<speaker> | p<picture vector>
+  b_ref TEXT NOT NULL,
+  model TEXT NOT NULL,             -- the base model of the prints
+  a_vec BLOB, b_vec BLOB,          -- little-endian float32 unit vectors as they were when picked
+  score REAL,                      -- the score when picked, through the adapter in use then
+  adapter TEXT,                    -- that adapter ('' the model as it was)
+  why TEXT NOT NULL,               -- uncertain|hard|near|random
+  created REAL);
+CREATE INDEX IF NOT EXISTS same_pairs_kind ON same_pairs(kind);
+CREATE TABLE IF NOT EXISTS same_labels (
+  pair_id INTEGER PRIMARY KEY REFERENCES same_pairs(id) ON DELETE CASCADE,
+  label INTEGER NOT NULL,          -- 1 the same, 0 not the same, -1 skipped
+  by TEXT NOT NULL,                -- owner
+  via TEXT NOT NULL,               -- page|api
+  at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS same_adapters (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL,
+  base TEXT NOT NULL,
+  dim INTEGER NOT NULL,
+  path TEXT NOT NULL,              -- its folder under <home>/tune/adapters
+  answers TEXT,                    -- JSON
+  report TEXT,                     -- JSON: the held-out evaluation, before and after
+  created REAL);
+"#;
+
+/// v3 (ADR-084): "Better answer?": prompts written by models from a topic's passages, answers from several models, the
+/// owner's picks (best and worst, an answer edited, feedback that sends one back to be written again). Tables only
+/// added, so a catalogue at v1 or v2 comes up safely, as many times as it's run.
+const V3: &str = r#"
+CREATE TABLE IF NOT EXISTS prefer_prompts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  topic_ref TEXT NOT NULL,         -- e<entity> | t<onto topic> | g<graph group> | w:<words the owner typed>
+  topic TEXT NOT NULL,             -- the topic as it was shown
+  prompt TEXT NOT NULL,
+  passages TEXT NOT NULL,          -- JSON [{n, ref, resource, text}]: what the prompt and its answers are grounded in
+  cites TEXT,                      -- JSON [n]: the passages the writer said it asks about
+  model TEXT NOT NULL,             -- who wrote it: <endpoint>/<model>
+  state TEXT NOT NULL DEFAULT 'open',  -- open|skipped
+  created REAL);
+CREATE UNIQUE INDEX IF NOT EXISTS prefer_prompts_text ON prefer_prompts(topic_ref, prompt);
+CREATE TABLE IF NOT EXISTS prefer_answers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  prompt_id INTEGER NOT NULL REFERENCES prefer_prompts(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  model TEXT NOT NULL,             -- <endpoint>/<model>, or owner
+  endpoint TEXT NOT NULL,          -- main | a Settings › Ask › Models endpoint ('' the owner's own)
+  parent_id INTEGER,               -- the answer this one mends (feedback) or the owner edited
+  how TEXT NOT NULL,               -- written|rewritten|edited
+  feedback TEXT,                   -- the owner's feedback on this answer (it sent it back)
+  created REAL);
+CREATE INDEX IF NOT EXISTS prefer_answers_prompt ON prefer_answers(prompt_id);
+CREATE TABLE IF NOT EXISTS prefer_picks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  prompt_id INTEGER NOT NULL REFERENCES prefer_prompts(id) ON DELETE CASCADE,
+  chosen_id INTEGER NOT NULL,      -- the best (the owner's edit when they edited)
+  rejected_id INTEGER,             -- the worst (NULL: only the edit against its original)
+  edited_from INTEGER,             -- the answer the owner edited into the chosen one
+  shown TEXT NOT NULL,             -- JSON [answer id]: what was on the page
+  rows TEXT,                       -- JSON {sft: [digest], dpo: [digest]}: the rows it put in the datasets
+  via TEXT NOT NULL,               -- page|api
+  at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS prefer_picks_prompt ON prefer_picks(prompt_id);
+"#;
+
+/// v4 (ADR-092): datasets made about topics: a run is the topics picked, the passages they're grounded in (a dataset
+/// version of their own, which the owner looks over and may change in OpenRefine or Label Studio), and what was asked
+/// of the models; the dataset it made. Tables only added.
+const V4: &str = r#"
+CREATE TABLE IF NOT EXISTS topic_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  topics TEXT NOT NULL,            -- JSON [{ref, name, text}]: the topics picked, as they were shown
+  sources TEXT NOT NULL,           -- the dataset holding the passages (topic-sources-<id>)
+  state TEXT NOT NULL DEFAULT 'review',  -- review|making|made|failed
+  settings TEXT,                   -- JSON {models, samples, grounded, prompt}: the last Generate
+  dataset TEXT,                    -- the dataset the models' rows went in (topic-data-<id>)
+  made INTEGER NOT NULL DEFAULT 0, -- rows put in
+  error TEXT,
+  created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS topic_run_topics (
+  run_id INTEGER NOT NULL REFERENCES topic_runs(id) ON DELETE CASCADE,
+  topic_ref TEXT NOT NULL,         -- e<entity> | t<onto topic> | g<graph group> | w:<words>
+  PRIMARY KEY (run_id, topic_ref));
+CREATE INDEX IF NOT EXISTS topic_run_topics_ref ON topic_run_topics(topic_ref);
+"#;
+
+pub const STEPS: &[Step] = &[
+    Step {
+        version: 1,
+        sql: V1,
+        tolerate: false,
+    },
+    Step {
+        version: 2,
+        sql: V2,
+        tolerate: false,
+    },
+    Step {
+        version: 3,
+        sql: V3,
+        tolerate: false,
+    },
+    Step {
+        version: 4,
+        sql: V4,
+        tolerate: false,
+    },
+];
+
+/// Columns added later: none yet.
+pub const COLUMNS: &[Column] = &[];
+
+pub const SCHEMA: Schema = Schema {
+    key: KEY,
+    steps: STEPS,
+    columns: COLUMNS,
+};
+
+pub const TABLES: [&str; 12] = [
+    "tune_pairs",
+    "tune_labels",
+    "tune_adapters",
+    "tune_topic_vectors",
+    "same_pairs",
+    "same_labels",
+    "same_adapters",
+    "prefer_prompts",
+    "prefer_answers",
+    "prefer_picks",
+    "topic_runs",
+    "topic_run_topics",
+];
+
+/// The extension as salvage knows it (`fusion_catalogue::extend::register`).
+pub const EXTENSION: Extension = Extension {
+    name: "fusion_tune",
+    marker: KEY,
+    ensure: ensure_for_salvage,
+};
+
+fn ensure_for_salvage(st: &Store) -> Result<()> {
+    ensure(st).map(|_| ())
+}
+
+/// The catalogue brought up to the newest step (writers call this before they write): its version.
+pub fn ensure(st: &Store) -> Result<i64> {
+    Ok(SCHEMA.ensure(st)?.version)
+}
+
+/// The extension's version in this catalogue (0: not there); reads only.
+pub fn version(st: &Store) -> Result<i64> {
+    st.with(|db| {
+        let row = db.first(
+            "SELECT value FROM meta WHERE key = ?",
+            &[Py::Str(KEY.into())],
+        )?;
+        Ok(match row.and_then(|r| r.values.into_iter().next()) {
+            None | Some(Py::None) => 0,
+            Some(Py::Str(t)) => t.trim().parse::<i64>().unwrap_or(i64::MAX),
+            Some(v) => fusion_catalogue::store::as_i64(&v).unwrap_or(i64::MAX),
+        })
+    })
+}
+
+/// Whether the tables are there; creates nothing.
+pub fn here(st: &Store) -> Result<bool> {
+    Ok(version(st)? >= 1)
+}

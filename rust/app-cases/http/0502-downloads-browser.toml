@@ -1,0 +1,16 @@
+[request]
+method = "POST"
+path = "/api/downloads/save"
+body = '{"url": "/api/info"}'
+
+[request.headers]
+Content-Type = "application/json"
+Cookie = "pytts_token=tok"
+X-Pytts = "1"
+
+[response]
+status = 403
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

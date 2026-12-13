@@ -1,0 +1,61 @@
+{
+  "name": "fusion-ui",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Fusion's web app (React Spectrum 2). Built into web/dist, embedded in the fusion binary and served by `fusion ui`.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@blocksuite/affine-components": "^0.19.5",
+    "@blocksuite/affine-model": "^0.19.5",
+    "@blocksuite/affine-shared": "^0.19.5",
+    "@blocksuite/block-std": "^0.19.5",
+    "@blocksuite/blocks": "^0.19.5",
+    "@blocksuite/global": "^0.19.5",
+    "@blocksuite/icons": "2.1.75",
+    "@blocksuite/inline": "^0.19.5",
+    "@blocksuite/presets": "^0.19.5",
+    "@blocksuite/store": "^0.19.5",
+    "@internationalized/date": "^3.12.4",
+    "@react-spectrum/ai": "0.5.2",
+    "@react-spectrum/s2": "1.8.2",
+    "@toeverything/theme": "^1.1.23",
+    "@types/d3-force": "^3.0.10",
+    "@types/d3-hierarchy": "^3.1.7",
+    "@types/three": "^0.181.0",
+    "@xyflow/react": "^13.0.3",
+    "d3-force": "^3.0.1",
+    "d3-force-3d": "^3.0.6",
+    "d3-hierarchy": "^3.1.3",
+    "lit": "^3.3.3",
+    "react": "^19.2.0",
+    "react-aria": "3.53.1",
+    "react-dom": "^19.2.0",
+    "three": "^0.181.2",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "@react-aria/optimize-locales-plugin": "^2.1.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "lightningcss": "^1.30.0",
+    "typescript": "~5.9.3",
+    "unplugin-parcel-macros": "^0.2.0",
+    "vite": "^7.3.8"
+  },
+  "locales": [
+    "en-US"
+  ],
+  "overrides": {
+    "@blocksuite/icons": "2.1.75",
+    "minimatch": "^11.0.10",
+    "file-type": "^21.3.4",
+    "katex": "^0.18.2"
+  }
+}

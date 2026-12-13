@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Every commit's first line is a Conventional Commit (docs/releases.md). `make hooks` turns these hooks on.
+exec "$(git rev-parse --show-toplevel)/scripts/commits.sh" msg "$1"

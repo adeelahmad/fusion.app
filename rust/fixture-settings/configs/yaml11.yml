@@ -1,0 +1,17 @@
+# PyYAML reads YAML 1.1: these are not strings
+enhance: off
+diarize: on
+language: no
+classify: yes
+prepare: Off
+max_duration: 1:30:00
+min_size: 0755
+beam_size: 0x0a
+workers: 1_0
+group_sim: 7e-1
+after: 2024-01-31
+before: 2025-01-01 10:00:00
+within: ~
+model: .inf
+ai_temperature: .5
+iiif_base: 2024-01-31T10:00:00Z

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Quick checks on what is being committed (seconds, not minutes; CI runs the full gates):
+#  - cargo fmt --check for each Rust workspace with staged .rs files (rust/<crate>, desktop)
+#  - the version is the same in every file, when one of those files is staged
+# Skip once with `git commit --no-verify`. `make hooks` turns these hooks on.
+set -uo pipefail
+root=$(git rev-parse --show-toplevel); cd "$root"
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+bad=0
+
+# a merge brings in other branches' files: judge only your own commits
+if command -v cargo >/dev/null && ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+  for ws in $(printf '%s\n' "$staged" | grep '\.rs$' | sed -nE 's#^(rust/[^/]+|desktop)/.*#\1#p' | sort -u); do
+    [ -f "$ws/Cargo.toml" ] || continue
+    if ! cargo fmt --manifest-path "$ws/Cargo.toml" --all --check >/dev/null 2>&1; then
+      echo "pre-commit: $ws isn't formatted. Run: cargo fmt --manifest-path $ws/Cargo.toml --all (then git add)" >&2
+      bad=1
+    fi
+  done
+fi
+
+if printf '%s\n' "$staged" | grep -qE '^(rust/config/src/lib\.rs|pytts/__init__\.py|web/package(-lock)?\.json|desktop/(Cargo\.toml|src-tauri/tauri\.conf\.json|ui-react/package(-lock)?\.json))$'; then
+  scripts/version.sh check >/dev/null || bad=1
+fi
+
+exit $bad

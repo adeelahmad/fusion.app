@@ -1,0 +1,14 @@
+# At the root: cargo reads config from the folder it runs in and its parents (CI runs from here with
+# --manifest-path; the Makefile runs from rust/app), never from the manifest's folder.
+# Windows (MSVC): the C runtime linked statically (/MT), as sherpa-onnx's static libraries are built.
+# Without it whisper.cpp (built by cmake, which follows this flag) comes out /MD and the link fails
+# with LNK2038 / LNK2005 (task #142). It also means the binary needs no Visual C++ runtime installed.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# Linux: the cmake crate (whisper.cpp, libsoxr) runs rust/tools/cmake/cmake, which uses a cmake that actually
+# runs, or downloads Kitware's CMake (pinned by SHA-256) when there's none: a broken system cmake (a pip shim
+# whose module is gone) no longer stops the build. An existing CMAKE_<target> in the environment still wins.
+[env]
+CMAKE_x86_64_unknown_linux_gnu = { value = "rust/tools/cmake/cmake", relative = true }
+CMAKE_aarch64_unknown_linux_gnu = { value = "rust/tools/cmake/cmake", relative = true }

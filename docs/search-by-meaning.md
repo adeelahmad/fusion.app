@@ -1,0 +1,47 @@
+# Search by meaning
+
+Search by meaning finds passages close to what you describe, whatever words or language they use: "the email about
+the late rent", "a contract that mentions penalties", "the slide with last year's sales". It covers:
+
+- **Recordings**: their transcripts, in passages of about 45 seconds.
+- **Files with text** (built 7 Dec 2026): documents' pages (PDF, Word, PowerPoint, Excel, EPUB, Markdown, text),
+  emails (subject and body), and the text Fusion read from scanned pages, pictures and video frames (OCR) and
+  captions.
+
+Ask uses it when it searches (the `search_meaning` tool), and so do MCP clients through Fusion's MCP server. A file's
+passage is cited as `[x12 p.3]` (file x12, page 3) or `[x12 @ 00:01:15]` (a video frame's time); `resource_info`
+opens the file. A conversation narrowed to a collection or one recording searches only the recordings.
+
+## How files get indexed
+
+The node **Index text by meaning** (`text.embed`, under Search on the canvas) runs last in the built-in **Documents**,
+**Email** and **Video frames** flows, so every new document, email and video is indexed as it comes in. Files you
+already had are caught up in the background a minute after Fusion starts. Nothing to set up.
+
+It uses the embedding model chosen in **Settings › Ask** (the same one as for recordings):
+
+- **The built-in local model** (the default, multilingual, on this computer) and models served by **Ollama** or
+  **LM Studio** cost nothing: files are indexed at once. The built-in model downloads once on first use.
+- **An AI provider's embeddings** (OpenAI, OpenRouter, a custom server) may cost money, so files are not sent to it
+  by themselves. Build the index in **Settings › Ask › Search by meaning**, or turn on **Paid embeddings too** on the
+  node in your own copy of a flow.
+
+Settings › Ask › Search by meaning shows how many recordings and files are indexed, and **Bring it up to date** /
+**Build it all again** cover both. A file is embedded again only when its text changes; switching the model indexes
+everything again with the new one.
+
+To use it in your own flow, put **Index text by meaning** after the nodes that find the text (Document text, Read
+scanned pages, Email text, Read text (OCR), captions) and connect any of their outputs to its **After** input.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Paid embeddings too | off | Also embed when the model is an AI provider's, which may charge |
+| Embed again even when unchanged | off | Make the file's passages again |
+
+Its outputs: `passages` (kept for this file; 0 when it was already up to date) and `skipped` (why nothing was
+embedded, or empty).
+
+## Not yet
+
+- The Search page searches by words; search by meaning is in Ask and MCP.
+- Labels and spreadsheet cells are searched by words only.

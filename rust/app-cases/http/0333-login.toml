@@ -1,0 +1,16 @@
+[request]
+method = "POST"
+path = "/api/login"
+body = '{"token": "tok"}'
+
+[request.headers]
+Content-Type = "application/json"
+X-Pytts = "1"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"
+set-cookie = "pytts_token=tok; HttpOnly; Max-Age=34560000; Path=/; SameSite=Strict"

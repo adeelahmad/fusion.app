@@ -1,0 +1,3419 @@
+# pytts → Rust: decisions
+
+Numbered in order and never renumbered. A changed decision gets a new ADR that supersedes the old one.
+The plan these answer: [plan.md](plan.md) (`rust-anything analyze --whole-app`).
+
+## ADR-001: Port the whole backend to one Rust app
+Status: accepted (2026-11-29)
+Context: 85 Python files (34,305 lines) behind an aiohttp API, a SQLite catalogue, the watcher and
+pipeline, nodes over Noise, the graph, search and storage. The user chose the whole backend at once.
+Decision: Every part of the Python backend becomes Rust. The Python stays only as the reference every
+piece is recorded against, until `app lift`.
+Consequences: Nothing ships as Rust until the lift; the front door (ADR-002) keeps the app runnable.
+
+## ADR-002: A Rust front door owns the API first
+Status: accepted (2026-11-29)
+Context: The app is a server (entry points: `pytts api`, `pytts serve`, `pytts ui`, nodes).
+Decision: `rust/app` (axum) serves the API and proxies every route not ported yet to the Python
+original, which it starts on a loopback port of its own. It binds 127.0.0.1 unless `--host` says
+otherwise, streams both ways (event streams, media ranges), passes the client's Host on so the
+original's localhost check still works, and stops the original with SIGTERM before killing it.
+`pytts api` is served by it when the port comes from `--port` or `PYTTS_API_PORT`; every other command,
+and `pytts api` with the port only in config.yml, runs the Python CLI unchanged until the settings unit.
+Consequences: The fallback rate only goes down; each unit is wired with a kill switch.
+
+## ADR-003: One workspace, module by module
+Status: accepted (2026-11-29)
+Context: `pytts/`, `pytts/web/` and `pytts/webapp/` import each other (one tangled piece, D31).
+Decision: Crates `pytts-core` (one module per Python file), `fusion-server` (the routes) and the
+`pytts` binary. Each module is recorded, ported, diffed and gated before the next, in this order:
+settings → store → catalog, collect, search → limit, pipeline → watch → nodes → graph → AI and RAG →
+audio and voices.
+Consequences: Glue only at the front door; no glue between parts of the tangle.
+
+## ADR-004: The "blocked" units are not blocked
+Status: accepted (2026-11-29)
+Context: The plan marks `pytts/` and `pytts/web/` blocked for dynamic code.
+Decision: It is feature probes and shortcuts (`importlib.util.find_spec`, `__import__("os")`,
+`__import__(mod)` for versions, torch's `.eval()`). Rust: an explicit capability registry (cargo
+features plus a runtime check for model files and binaries).
+Consequences: None of it needs Python at run time.
+
+## ADR-005: Crates for the dependencies
+Status: accepted (2026-11-29)
+Context: D4–D30 of the plan.
+Decision: axum, tower-http, tokio (server, file socket, SSE); reqwest with rustls (outbound HTTP);
+rusqlite, bundled with FTS5, on a blocking pool (the same SQL and database file); sysinfo (psutil);
+macmon (actop); webpki-roots and rustls-platform-verifier (certifi, truststore); snow and x25519-dalek
+(Noise_XX_25519_ChaChaPoly_BLAKE2s, `node.key` unchanged); symphonia and hound (soundfile); soxr
+(libsoxr bindings); `resample_poly` ported by hand (the only scipy use); ndarray (numpy where it is
+matrix math); ffmpeg-sidecar (imageio-ffmpeg); serde_yaml_ng (pyyaml); owo-colors, anstream,
+indicatif, comfy-table, ratatui (rich, textual); printpdf with the same system fonts (fpdf);
+vader-parity (vaderSentiment); fastembed-rs, lancedb and arrow (fastembed, lancedb, pyarrow); ort 2
+(onnxruntime); the official sherpa-onnx crate (SenseVoice, diarization with pyannote segmentation);
+stem-splitter-core (demucs). torch goes: devices are ort execution providers.
+Consequences: Each one gets `rust/research/<name>.md` against primary sources before the unit using it.
+The user's GitHub stars could not be read yet (ADR-008).
+
+## ADR-006: External programs stay programs
+Status: accepted (2026-11-29)
+Context: whisper.cpp, rclone, Sonic and ffmpeg are already not Python.
+Decision: Keep running them as separate programs, with the same behaviour as now. Pulling them in
+(whisper-rs, tantivy instead of Sonic) can come after the lift.
+Consequences: Their clients are ported; the programs are not.
+
+## ADR-007: Python-only features become ONNX
+Status: accepted (2026-11-29)
+Context: LavaSR, AudioSep, the Roman Urdu translator (`serve` in `translator_dir`) and Inworld voice
+isolation have no Rust path today.
+Decision: Export their models to ONNX and run them through ort before the lift.
+Consequences: Each needs an export and a parity check against its Python output (float tolerance).
+Until its unit, the Python original keeps serving it through the front door.
+
+## ADR-008: The user's GitHub stars later
+Status: superseded by ADR-011 (2026-11-29)
+Context: The stars could not be read (the Chrome extension is not reachable from the phone; this
+session's GitHub access is limited to its own repositories).
+Decision: Go ahead with the awesome-rust picks; fold the stars in when they can be read.
+Consequences: A crate choice may change then: a new ADR supersedes ADR-005 for it.
+
+## ADR-009: What the recording compares
+Status: accepted (2026-11-29)
+Context: `app record --http` runs the original twice on a fresh copy of the fixture.
+Decision: Status, the headers that matter and the body, byte for byte after these normalizers
+(rust/app-cases/rust-anything.json): the per-run sandbox path; the time a graph snapshot or a SQL
+query took and the snapshot's size; timestamps of now (ISO from 2025 on, epoch seconds from
+1750000000), which never touch the recordings' own 2023-2024 dates or transcript times; and the API's
+memory. Parts that differed between the two runs are `[..]` wildcards.
+Consequences: Everything else must match exactly: JSON spacing, float formatting, key order, error
+text (rust/RULES.md).
+
+## ADR-010: The fixture
+Status: accepted (2026-11-29)
+Context: The API needs a catalogue to answer.
+Decision: rust/tools/make_fixture.py builds the tests' demo catalogue (5 recordings, voices, a graph
+built offline) with a fixed token and node key, and settings that keep the background quiet.
+rust/tools/http_inputs.py writes the requests (349, every route recorded or skipped with a reason);
+they run in name order against one server, so every name starts with its number, and requests added
+later go last so the recorded names never move. Background jobs (graph build, groups, AI, copies,
+exports, installs) are not started by the recording: their units record them.
+Consequences: The recordings live at /tmp/pytts-rust-fixture/media, copied there before every start.
+
+## ADR-011: The user's GitHub stars, folded in
+Status: accepted (2026-11-29); supersedes ADR-008 and, for the PDF export only, ADR-005
+Context: The user's starred Rust repositories (464), read against every unit: research/github-stars.md.
+Decision: The stars agree with ADR-005 and ADR-006 for the server, runtime, metrics, embeddings,
+vector store, TUI and Sonic. One choice changes: the PDF export (export.py) uses ironpress (pure Rust
+HTML/CSS/Markdown to PDF with custom fonts) in place of printpdf, checked on Urdu-script lines in
+research/pdf.md. Not taken, each for a reason in the research file: sqlx (the catalogue's `pytts_re` SQL
+function), turso (no FTS5), sensevoice-rs (sherpa-onnx matches the original), rig (it would change the
+requests to AI providers), graphrag-rs (pytts's own Leiden and ask modes are ported as they are).
+Consequences: rclone-sdk (unit 6) and a local model through llama-cpp-rs, mistral.rs or kalosm (unit 9,
+after the lift) are candidates their units decide.
+
+## ADR-012: A library crate per unit, the bridges over probes
+Status: accepted (2026-11-30). Supersedes ADR-003's crate names and ADR-002's config.yml clause.
+Context: The app links the ported code as plain Rust, while each unit's recording runs it through PyO3
+bridges. A bridge crate (`extension-module`) can't be linked into the binary, and its port.rs is held to
+the size of the module it was bridged from. Several originals can't be recorded as they are: settings
+raises SystemExit (which ends a recording), takes dataclass objects and Paths, and writes files; ports
+works on this machine's processes and sockets.
+Decision: Each unit's port is a pure Rust library crate the app depends on: unit 1 is `rust/config`
+(fusion-config: settings.py, ports.py, select.py's filter parsers), on the shared `rust/pycompat`
+(Python's values, repr/str, int()/float(), PyYAML's safe_load/safe_dump). A probe module in
+`rust/tools/<unit>_probe.py` calls the original and changes only what a recording can't carry
+(SystemExit as `<Probe>Exit`, objects as dicts, paths as strings, files read back, the probe's own
+ports and child processes); `rust-anything bridge` makes the PyO3 crate from it (`rust/settings`,
+`rust/ports`) and that crate's port.rs only adapts the probe's API to the library. `diff` and `gate`
+run on the bridge crates; fmt and clippy `-D warnings` on the libraries too. The front door serves
+`pytts api` with its address from the Rust settings (`--host`/`--port`, else `api_host`/`api_port` from
+every layer) and claims the port as the original does. Without PYTTS_ROOT, the root is the checkout
+above the binary (pyproject.toml and pytts/ in it) or the nearest folder up to three above it with
+runs/ or whisper.cpp/, else pytts's home (the original uses its package's folder).
+Consequences: The library crates are what the lift keeps; the bridge crates and probes are deleted
+then (end state `scaffold`). A unit can need several bridges.
+
+## ADR-013: The fixture's times move to now
+Status: accepted (2026-11-30). Extends ADR-009 and ADR-010.
+Context: The recording counted days back from the day it was made: on the next day the analytics and
+performance answers moved (5 cases), and log sizes changed with the length of pids.
+Decision: original.sh runs rust/tools/shift_fixture_dates.py on rust-anything's fresh copy (never on
+rust/fixture): every catalogue time from the week before the fixture's newest media.first_seen moves
+by whole seconds so the newest is a minute before now, still today; the recordings' own dates stay.
+New normalizers: dates from 2025 on (`today`), log files' sizes, the graph snapshot list's sizes, and
+an AI note's `_YYYY-MM-DD HH:MM` stamp. The HTTP baseline was recorded again with them (649 cases):
+apart from what the normalizers hide it is the same as the first recording.
+Consequences: Replays pass on any day, in any time zone. A response that shows how long ago the
+fixture's work was would show a minute; none does today.
+
+## ADR-014: Ask is rebuilt in Rust, not ported
+Status: accepted (2026-11-30, the user's choice). Changes unit 9's plan and ADR-001's "web app unchanged".
+Context: The user asked for the Ask page to be redone: more reliable, more controls, retrying that
+fails safe with backoff, a model chosen per question, multi-step deep research, and sources beyond the
+recordings: the web, and folders on the computer pytts runs on (ripgrep as the tool).
+Decision: A new unit right after unit 2, "Ask, rebuilt": a fresh Rust design in its own crate, not a
+1:1 port of ai.py's Agent (so it has tests of its own, not recorded cases). The front door serves
+the Ask endpoints itself; until unit 3 is ported, the recordings tools reach the catalogue through the
+original's own API. Web search backends, each a setting, tried in order with fallback: SearXNG
+(self-hosted), the Brave Search API, the chosen model's own web search (OpenAI, Anthropic, Gemini), and
+DuckDuckGo's HTML page. Local folders: an allowlist in Settings, read only, searched with rg (and read
+with caps on size and count); each question picks among them, and nothing outside them is reachable.
+The React Ask page gets the new controls (model, sources, depth, budgets, stop and retry); the rest of
+the web app stays unchanged.
+Consequences: unit 9 (AI and RAG) keeps the other AI features (workflows, reports, line fixes, RAG);
+the old /api/ai/ask stays answerable for clients that use it until the new one replaces it.
+
+
+## ADR-015: SQLite: the system library for the recording, bundled in the app
+Status: accepted (2026-11-30). Extends ADR-005 and ADR-012.
+Context: The original runs on the SQLite its Python was built with: 3.45.1 here (Ubuntu 24.04), other
+versions on macOS and Windows. The catalogue's recording (11658 cases) was made on it. rusqlite's
+`bundled` feature compiles SQLite 3.54.1 into the binary, with FTS5 on every platform. Built that way the
+port differs in 11 cases, from one cause: since 3.46 FTS5's integrity-check names a damaged index "fts5:
+checksum mismatch for table …" where 3.45 said "database disk image is malformed", so dbcare's damage
+pattern passes the index, nothing rebuilds it, and search finds nothing (the original does the same on
+a newer SQLite).
+Decision: The bridge crates link the system SQLite (no `bundled`): `diff` and `gate` compare the port
+with the original on the same library. fusion-catalogue's `bundled` feature is on wherever the app links
+it (rust/app from unit 2b, and the lift): one SQLite version everywhere. dbcare's damage pattern also
+takes "checksum mismatch": with it the bundled build differs in 2 cases, both SQLite's own message text
+in check and heal results.
+Consequences: The app's damage messages are 3.54.1's. When libsqlite3-sys moves, build the bridge with
+`features = ["bundled"]` on fusion-catalogue and run `diff`: the expected result is 11656/11658, the two
+message texts.
+
+## ADR-016: The new Ask, as built
+Status: accepted (2026-11-30). Details ADR-014 and replaces its "through the original's API" clause.
+Context: ADR-014 rebuilds Ask in Rust with more control, safe retries, a model per question, deep
+research and more sources. Unit 2 put the catalogue in Rust first, so Ask can read it directly.
+Decision:
+- `rust/ask` (fusion-ask) is linked into the front door, which serves `/api/ask/...` itself behind the
+  original's guard (local Host, X-Pytts on changes, the token in web.token, Bearer or cookie). Every other
+  route still goes to the original; its `/api/ai/ask` stays for the recording and collection pages.
+- Models: the AI settings' provider is the main endpoint; Ask's settings may add more (Ollama here, a
+  second provider) and a fallback model. Each question picks one. OpenAI-compatible APIs (OpenAI, Azure,
+  OpenRouter, Ollama, LM Studio, custom) and Anthropic's Messages API, streamed, with tool calls, and the
+  original's JSON fallback for models without them.
+- Reliability: every model call goes through a gate (ai_concurrent, ai_per_minute) and is tried again when
+  trying again can mend it (429, 5xx, timeouts, a dropped stream): exponential backoff with jitter from
+  2 s to ai_backoff_max, Retry-After honoured, ai_retries times or without end (ai_retry_forever);
+  ai_call_timeout ends a call that never finishes, ai_timeout one that goes quiet. A run saves a checkpoint
+  after every step: Stop keeps what was found, Continue or Retry (with another model if chosen) goes on
+  from the last finished step, also after a restart. After its retries a failing model hands over to the
+  fallback model when one is set; when no model can answer, the run ends with its sources and notes kept,
+  marked unfinished.
+- Budgets per question: steps (tool calls), minutes, web pages. When one runs out the model answers from
+  what it has.
+- Depth: quick (a tool loop) or deep research (a plan, research against it, a check of the draft against
+  the plan, then the answer); either can also write a report (saved with the AI notes, as before).
+- Sources, chosen per question: recordings (fusion-catalogue, read beside the original: WAL readers);
+  the web (SearXNG, Brave, the model's own search, DuckDuckGo, tried in the order set, a backend that keeps
+  failing skipped for a while); web pages (public addresses only, checked after DNS and on each redirect;
+  size and time caps); allowlisted folders (ripgrep's own crates: its matching and its .gitignore and
+  hidden-file rules; read only; size and count caps; paths resolved before the allowlist check, so a link
+  can't lead out; secret-looking files and pytts's own home skipped).
+- Citations: [#12 @ 00:03:21] for recordings, [W3] for web results and pages, [F2] for files.
+- Storage: ask.db in pytts's home (runs, their events, checkpoints); each question and answer also goes
+  into the catalogue's chats, so the history lists them as before. Ask's settings are ask.json, its keys
+  ask-secrets.json (owner-only).
+Consequences: unit 3's catalog search (filters, facets, the graph) replaces the recordings tools' FTS
+search when it is ported. The model's own web search, Brave and DuckDuckGo follow their documentation
+(research/ask.md); the sandbox has no route to them, so their tests run against local stand-ins.
+
+## ADR-017: Nodes in Rust speak the original's protocol
+Status: accepted (2026-11-30). Unit 7.
+Context: A pytts node keeps in step with others over Noise; while the port is under way, and on machines
+updated at different times, a Rust node and a Python node must sync with each other. Replication hashes
+canonical JSON, so a document's revision depends on every byte of its body.
+Decision: rust/nodes keeps the wire and the documents byte for byte: snow's Noise_XX_25519_ChaChaPoly_BLAKE2s
+with the same prologue and framing, pycompat's json.dumps for messages and canonical bodies, round() and
+float repr as Python's, the same SQL in the same order. The uid of a replicated row is the SHA-1 of its
+`name|created|id` text, which SQLite writes: SQLite 3.46 and later write a REAL with up to 17 digits, 3.45
+(the reference platform's, ADR-015) with 15, so the port builds that text itself as 3.45 does
+(`fusion_catalogue::sql::real_text`); a Python on a newer SQLite already makes other uids, which the
+same-name merge in apply settles. Noise is built in: `noise_ready()` is "" and `/api/nodes/install` has
+nothing to add. node.env's overrides go to the programs a node runs (Rust can't change its own environment
+once threads run). A set-up command that runs past its time is stopped (the original left it running).
+Consequences: rust/tools/nodes_parity.py is the unit's proof; run it after any change to replicate.py or the
+catalogue's schema. The 9 node routes go live with the lift, with the service in the server.
+
+
+## ADR-018: Snapshots and copies interchange with the original's
+Status: accepted (2026-11-30). Unit 6.
+Context: A machine's snapshots (offsite.py) are restored on another machine, maybe by the other implementation,
+and a place can hold both implementations' snapshots while machines are updated at different times. Chunks are
+named by the SHA-256 of their bytes, so the same files give the same chunks only if they're the same bytes. The
+catalogue and the prints' index are copied with SQLite's backup API, which writes the copying library's
+version number into the copy's header (bytes 96-99): the Rust app bundles a newer SQLite (ADR-015).
+Decision: rust/stores keeps offsite.py's layout byte for byte: 1 MiB chunks, SHA-256 names, zlib level 6 in one
+deflate through the system's libz (the same bytes as Python's zlib), the manifest as json.dumps writes it, the
+same state database (offsite.db) and lock (offsite.lock), prints' write and merge locks taken as prints.py takes
+them (flock). The databases' first chunks differ only in those four bytes, and so each implementation's
+snapshot sends its own first chunk once; everything else is shared. copies.py's layouts go through pyfmt's
+str.format (KeyError, IndexError and ValueError as Python words them).
+Consequences: rust/tools/stores_parity.py is the unit's proof (each side's snapshots restored by the other);
+the copier, the snapshotter and the 8 storage routes that need them go live with the lift.
+
+## ADR-019: One binary for every platform (the lift)
+Status: accepted (2026-12-01, the user: "a single binary that we can deliver, cross-platform desktop
+application"; "let's go with ONNX ... CoreML for Mac or ONNX on other platforms")
+Context: The front door still hands 42 recorded routes, 282 trap requests (its own 404/405/401) and every
+background service (runs, jobs, watcher, nodes, schedulers) to the Python original; ADR-006 kept whisper.cpp,
+Sonic and ffmpeg as programs; ADR-007 left the PyTorch-only models for later.
+Decision: One Rust executable per platform, `pytts`: the command line by default, the desktop window (Tauri)
+when opened as an app or with `pytts desktop`, and the API, the web app (its files embedded) and every worker
+in the same process. No Python and no required sidecars. Supersedes ADR-006 for whisper.cpp and Sonic:
+- Models run on ONNX through ort 2 (ONNX Runtime 1.28), linked statically from the prebuilt binaries: Core ML
+  on macOS (every macOS build carries the Core ML provider), DirectML on Windows, CPU (CUDA optional) on Linux;
+  `load-dynamic` stays for development. Models are fetched on first use, as now.
+- Transcription: whisper.cpp linked through whisper-rs (Metal and the Core ML encoder on macOS; Vulkan or CUDA
+  optional); the whisper.cpp program stays as a choice (`whisper_engine: program`) for runs that must match
+  earlier ones.
+- Speakers: speakrs (pyannote's community-1 pipeline in Rust: segmentation, powerset decode, aggregation, PLDA,
+  VBx; ONNX or Core ML) replaces pyannote.audio; CAM++ stays the voiceprint.
+- Sound in: symphonia in-process (WAV, MP3, FLAC, Ogg/Vorbis, AAC/M4A, ALAC); ffmpeg stays optional for video
+  and other formats, found or fetched on first use.
+- Words spelled otherwise: an in-process fst index with Levenshtein automata (what Sonic itself is built on)
+  replaces the Sonic program behind the same routes.
+- Collection indexes: fastembed-rs on ort; the vector store is chosen at slice L6 by binary size (lancedb, or
+  vectors in SQLite searched exactly: the index is derived data and is rebuilt).
+- rclone stays an optional program (the remotes are the user's rclone configuration).
+- The PyTorch-only models (LavaSR, AudioSep, Demucs, Inworld isolation, the translator, inaVAMOS) get ONNX
+  exports, each with a parity check; until its export lands, that step is switched off in the binary with
+  preflight's one-line reason.
+- Later, not part of the lift: docling.rs (a Rust port of docling) for documents, llama.cpp bindings for a
+  model built in.
+Consequences: The lift goes in slices L1-L8 (MAP.md), each with the replay at N/N and zipped. Metal, Core ML
+and DirectML builds can't run in the Linux workspace: they're built and checked on a Mac and a Windows runner
+(a CI workflow), with CPU builds and parity checked here.
+
+## ADR-020: Local embeddings without the fastembed crate (amends ADR-019's collection indexes)
+Status: accepted (2026-12-02)
+Context: ADR-019 named fastembed-rs for the collection indexes. The user's indexes were made by Python
+fastembed (0.9: the model's tokenizer_config limits truncation to 128 tokens, special tokens from
+special_tokens_map, mean pooling summed in float64), and the vectors must stay comparable with them.
+fastembed-rs 7.8 truncates at its own 512 by default and pins ort's `api-24`, which would make every ONNX model
+here need ONNX Runtime 1.24 or newer while `load-dynamic` (development, and machines that use the Python
+environment's onnxruntime) asks for 1.22.
+Decision: `fusion_ml::textembed` reproduces Python fastembed's TextEmbedding for the models it runs (for now its
+default, Qdrant's quantized paraphrase-multilingual-MiniLM-L12-v2) on the existing `ort` and Hugging Face's
+`tokenizers`, reading and filling the same Hugging Face cache (`<home>/models/fastembed`). Any other model still
+goes to Python fastembed until it is added (one table entry plus its parity check).
+Consequences: vectors within 4.4e-8 of Python fastembed's on the checked texts; no new ONNX Runtime floor; one
+small module to keep in step with fastembed's tokenizer and pooling rules.
+
+
+## ADR-021: The chat's upgrade (#140): the model's choice of search, conversations' own settings, scopes
+Status: accepted (2026-12-02, the user's list: "the agent's own choice of search: words, meaning, the graph and its
+layers to the source lines, past chats with leave; settings per chat over the global defaults; sources picked per
+chat, a collection's chat scoped to it"). Rust only; extends ADR-016.
+Context: Ask searched the recordings one way (FTS lines). The catalogue already has the Search page's full-text
+search (reads catalog.rs), a collection index of passages (rag.rs, vectors in `lancedb/vectors.db`), and a knowledge
+graph (kg_*). Ask's choices were one set in the browser (localStorage), not the conversation's. The collection chat
+(reads ai.rs Agent with a scope, as the original) limited its searches, but its graph tools, read_transcript,
+file_info and list_speakers saw every recording.
+Decision:
+- Ask's tools for the recordings, offered by the ways a conversation allows (`search: {words, meaning, graph}`,
+  all on by default), the model picks: `search_words` (catalog.rs search: transcripts, titles, notes, fields, AI
+  notes, rules like speaker:/year:, spelling variants; `search_recordings` stays as its alias), `search_meaning`
+  (offered when something in reach is indexed), `graph_find` (name, other name, type; the graph's groups by title)
+  and `graph_walk` (from a node through its relations, 1-3 hops, each relation with the lines that say so, ending at
+  the source recordings and moments [#id @ hh:mm:ss]; a group down to its members and lines; `to`: the chain that
+  joins two). The graph code is reads `graph_walk.rs`, shared with the collection chat.
+- The index of meanings over the whole archive is a collection's index made for every recording: rag.rs
+  `build_ids` / `search_ids` (`build` and `search` are those over a collection's members), the same rows per
+  recording and model, so what's indexed for a collection is indexed for Ask and back. Built only when asked
+  (Settings › Ask › Search by meaning, `POST /api/ask/meaning/build`; an AI provider's embeddings cost money),
+  one recording at a time, stoppable; the tool says how much of what's in reach is indexed.
+- Earlier conversations (the catalogue's chats: Ask's, the recordings', the collections') are a source only when a
+  conversation allows it (`conversations`, off by default): `search_conversations` / `read_conversation`, cited [C<n>];
+  the conversation being had is left out.
+- Each Ask conversation keeps its own settings (model, sources, ways of searching, depth, budgets) in ask.db
+  (`chat_settings`): a question is asked with the defaults, then its conversation's settings, then what it gives;
+  what it's asked with is kept for the conversation. `GET/PUT /api/ask/chats/{id}/settings`; the defaults stay in
+  Settings › Ask (ask.json `defaults`, now with `conversations` and `search`).
+- Scope: an Ask conversation may belong to a collection (`collection_id`) or a recording (`file_id`), taken from the
+  chat when it has one; then every tool (searches, reading, listing, people, the graph, collections built, earlier
+  conversations) sees only those recordings, and only those are listed as sources. The collection chat (reads
+  Agent with a scope) now keeps its graph tools, read_transcript, file_info and list_speakers to its recordings too
+  (the original doesn't; ai_parity's scenarios don't call those tools with a scope).
+Consequences: the collection and recording pages kept their own chats (ChatPanel, /api/ai/ask and /api/ai/chat) at
+first, which hid all of this from the chats the user uses most; since 2026-12-02 both are Ask's panel kept to them
+(AskPanel `scope`: the collection's Ask tab, the recording's Chat tab; their conversations listed with them, each with
+its own settings). The collection's "Answer from the index" switch keeps the one-call answer from its passages. The meaning index's coverage is counted from vectors.db (what has
+passages), its staleness only when it's built again (each recording's digest, as a collection's index).
+
+## ADR-022: The MCP server and its Cloudflare tunnels (#139)
+Status: accepted (2026-12-02, the user's list: "an MCP server exposed alone through a Cloudflare tunnel (quick tunnel
+by hand; a named one with the user's API token and domain, always on)"). Rust only.
+Context: AI clients should reach the archive from elsewhere, and nothing else of pytts should be reachable that way.
+Ask (ADR-016, ADR-021) already has tools over the recordings; ADR-019 wants no required sidecars.
+Decision:
+- rust/mcp: rmcp's streamable HTTP server, stateless with JSON answers, on 127.0.0.1 and its own port, answering only
+  `/mcp` (any other path 404, a Host that isn't this machine or a tunnel's 404, no MCP token 401). Its tools are Ask's
+  for the recordings, run in the app (never the web, folders or earlier conversations), plus a few the app's API
+  answers (collections, a person, the graph's own answer, a job). Read-only.
+- The tunnels' only origin is that port: a quick tunnel (started by hand, never by itself) or the user's named tunnel
+  (set up through the Cloudflare API: tunnel `pytts-mcp`, ingress the hostname to the MCP port and 404 for the rest, a
+  proxied CNAME; kept connected while pytts runs). The API's guard refuses a tunnel's Host anyway (403).
+- Connected by pytts itself by default (cloudflare-quick-tunnel, in this process, so it can't outlive it), or by
+  cloudflared when chosen, under a shell watchdog in its own process group that ends it when pytts ends, however.
+- Settings in `<home>/mcp.json`, as ask.json and notify.json; the MCP token, the Cloudflare API token and the named
+  tunnel's token in secrets.yml beside the AI key. `write_secret` keeps the keys that aren't settings (Python's
+  rewrote the file with ai_api_key alone; no recorded case has other keys).
+Consequences: the built-in edge connection follows a third-party re-implementation of cloudflared's protocol
+(cloudflare-quick-tunnel 0.3.1): if Cloudflare changes it, cloudflared is the fallback. Neither tunnel can be tried
+against Cloudflare here: the tests use a stand-in cloudflared (rust/mcp/examples) and a stand-in v4 API.
+
+## ADR-023: No Python at run time (ADR-019's last step for the command line)
+Status: accepted (2026-12-02; the user's "100% Rust").
+Context: after units 1 to 13 and L1 to L7, the binary still handed three things to `python -m pytts`: `graph
+dbpedia-import`, `logs --zip`, and any command line it didn't understand; `pytts api` on its own relied on the
+original's server for its access token and its file socket.
+Decision:
+- Every command runs in the binary (the last two ported with their parity tool, rust/tools/dbpedia_parity.py).
+  `Outcome::Python`, `Fail::PassThrough` and `original::pass_through` are gone: a command line nothing reads is a
+  usage error (status 2), `pytts --debug` alone is the run with nothing given, as in the original.
+- `pytts api` and `pytts ui` are served from what argparse read, written out again (`fusion_cli::spelled`), so
+  abbreviations and `--debug` anywhere work without the original.
+- The API makes its token (web.token, a new one with `--new-token`) and opens its file socket (api_socket: a socket
+  file on Unix, a named pipe of the user on Windows) as the original's server did.
+- `pytts update` (and a node's update) builds the new version (`make app` in the checkout) where the original
+  installed its Python packages, or says how when make or cargo isn't there.
+- What still names a Python is optional and says so: AudiomAIster's install (pip: it is a Python tool), Python
+  fastembed for an embedding model the binary doesn't run (it runs the default, the multilingual MiniLM), the System
+  page's Python version, and the original itself when asked for (`PYTTS_STANDALONE=0`, to check the port against it).
+Consequences: a machine needs no Python to run pytts. The original stays in the tree as the reference the parity tools
+run against.
+
+## ADR-024: The Telegram bot: long polling, one owner by a deep-link code, alerts from the notifier's hook, questions through the app's own API
+Status: accepted (2026-12-02; the user asked for alerts and failed-file warnings sent to their own Telegram bot, and for
+asking pytts questions from Telegram). Rust only.
+Context: pytts usually runs on a computer at home with no public address, and nothing of it should be exposed for this.
+A Telegram bot can be found and messaged by anyone who learns its username. The alerts already exist as notifications
+(reads `notify.rs`), and Ask, the search and the jobs already have routes.
+Decision:
+- The user's own bot, made with @BotFather. Its token is kept in secrets.yml (`telegram_bot_token`) through the
+  `SecretStore` the MCP server uses, checked with Telegram (getMe) before it's saved; the web app only learns whether
+  one is set and the bot's @username. Settings in `<home>/telegram.json` (owner-only): enabled, send, the owner, a
+  pairing code while there is one, the Ask conversation follow-ups continue.
+- Long polling (getUpdates, a 50-second timeout and an offset), not a webhook: no port, no public address, no tunnel.
+  One poller per token in the process; a 409 is said on the page (another program, or a webhook, takes the messages)
+  and tried again every minute; 401/404 stop the polling until a new token is saved; 429 waits `retry_after`; other
+  errors back off from 1 s to 60 s. The Bot API's address is PYTTS_TELEGRAM_API's when set (the tests' stand-ins).
+- One owner, linked by a deep link: a code of 8 random URL-safe characters, valid 10 minutes, made on the settings page
+  (`https://t.me/<bot>?start=<code>`). The first private chat to send `/start <code>` while it's valid owns the bot, and
+  the code is used up. Anyone else gets one short reply an hour at most, and nothing they send is acted on. Unlinking
+  forgets the owner; so does another bot's token.
+- Alerts come from the notifier itself: a process-wide hook in fusion_reads::notify (`set_forward`, set once, as
+  `rag::set_local_embed`), called from `Notifier::add` with the note, whether it's new, whether it pops up and whether
+  it's listed. The hook only queues (bounded, never blocking); the bot sends by its `send` setting (pop-ups by
+  default, everything in the bell, or nothing), edits the message of a note that grew, and keeps a second between
+  messages to a chat.
+- Questions, /search and /status go through the app's own API (POST /api/ai/ask and the job, GET /api/search,
+  /api/watch, /api/jobs) with web.token, as the MCP server's tools do: no second way into the catalogue or the AI.
+Consequences: alerts and answers pass through Telegram's servers (a bot's chats aren't end-to-end encrypted), and the
+settings page says so. The bot works while pytts runs; messages sent meanwhile wait at Telegram (up to 24 hours) and
+are read when it starts. Real Telegram is untested from here (no route to it): the tests' stand-ins follow the Bot
+API's documented answers.
+
+## ADR-025: Resources and flows: catalogue extensions made on first use, one engine in the API's process
+Status: accepted (2026-12-02; the user: continue with the plan as proposed). Plan: research/fusion-plan-2026-12-02.md
+§0, §3, §5, §7 and §8; units P1-P4 and P10-P11 (§13). P1 to P4 are built (the memo key and the flow format below as
+P3 and P4 left them).
+Context: Fusion takes in more than recordings (pictures, video frames, documents, mail, web pages: about 82 TB of the
+user's own), makes things with models and curates datasets, on one engine. The catalogue's table list is recorded:
+the SQL console lists every table and view, and the HTTP replay and the store's 11658 cases hold it, so a table made
+at start-up changes recorded answers. `schema.rs` is generated from store.py ("do not edit"). The batch, replication
+and the Python original must see no new triggers on their tables.
+Decision:
+- User data goes into the catalogue file as **extensions** (`fusion_catalogue::extend`): numbered, forward-only steps
+  (`Step {version, sql, tolerate}`), the version in `meta(<key>)`, bumped after each step. A step only creates tables,
+  indexes and triggers IF NOT EXISTS (triggers on its own tables), adds columns through its `columns` list, and drops
+  and creates its own views; no data backfills (those are resumable jobs), no triggers on existing tables, no app SQL
+  functions (`pytts_re`) in triggers or views. Writers call `ensure()` (once per connection); readers ask `present()`
+  and `version()`, which never create anything, so opening the catalogue and every GET leave its table list as it
+  was. A version above the binary's own is left alone (a newer build wrote it). Salvage (`dbcare::copy_rows`) makes a
+  registered extension's tables in the copy when the damaged file carries its marker (the binary registers its
+  extensions as it starts, every command included).
+- `fusion_resources` (`meta('fusion_resources_schema')`, v1-v5, §3's SQL column for column): `resources`,
+  `resource_facts`, `derivatives`, `flow_memo` and the view `resources_all` (v1); `resource_text` (v2); `resource_fts`
+  and its triggers (v3: without FTS5, `meta('fusion_resources_fts')='off'` and text search falls back to LIKE);
+  `collection_resources` and `generations` (v4); `kg_resource_evidence` (v5).
+- A recording is a resource through a **1:1 link made when something needs it** (`resources.media_id UNIQUE REFERENCES
+  media(id) ON DELETE CASCADE`, `for_media`); `resources_all` lists the recordings without one. No existing table
+  changes; forgetting a recording cascades through everything that hangs from it.
+- Facts are one row per (resource, source, producer); the canonical columns are recomputed from them, best source
+  first: user, embedded, sidecar, fs, derived, model (a model's guess only where no source has the key).
+- Files live in the **derived store**, `<home>/derived` (flows.json's `derived_dir` when set), laid out by memo key as
+  `<memo[0:2]>/<memo>/<name>`, each written under a temporary name and renamed into place; the catalogue holds their
+  rows. A janitor removes memo folders no derivative names. The store is rebuilt, not backed up (as ask.db).
+- The **memo key** (a one-way door: changing it re-runs every cached step), one recipe, the engine's
+  (`fusion_flow::memo::key`; fusion-resources calls it and keeps no copy; one golden test, in fusion-flow's memo.rs,
+  its value worked out apart with Python's hashlib): the lower-case hex SHA-256 of the UTF-8 text
+  `<step>|<version>|<params>|<inputs>|<shard>`, where
+  - step is the step's kind and version its version in decimal;
+  - params are the node's own parameters **without those equal to their schema default** (a default written out or left
+    out is the same work, and a parameter added later with a default leaves old keys alone), as canonical JSON;
+  - inputs is a canonical JSON object that **always** has `"@resource"`: `sha256:<hex>` of the resource's bytes, else
+    `ck:<content_key>` for media too large to hash (a resource with neither isn't memoized), and for each input port
+    edges fed, `json:<hex>`, the SHA-256 of that value's canonical JSON (ports bound to the resource are what
+    `@resource` stands for; upstream values name content by digest, not by row ids, so keys match across copies),
+    and, only for a step whose `Step::memo_extra` says something (P7, 2026-12-02; no step before says anything, so
+    their keys are unchanged), `"@extra"`: `json:<hex>` of what its outputs depend on beside its params and edges,
+    worked out as the item starts (the LLM steps: the provider, model and settings in force when the node leaves them
+    to the app, and the digest of the text they read off the resource);
+  - shard is the shard's key, last (`""` for the whole resource; `frames=000000-000255`, `i=000000-000255`).
+
+  Canonical JSON: object keys sorted by their UTF-8 bytes, no spaces, strings escaped as serde_json escapes them,
+  numbers as serde_json writes them (with `float_roundtrip`, as the app builds it). A sharded node keeps its whole key
+  too, its merged values under it with the shards' keys as `parts`. A step's outputs and its `flow_memo` row are written
+  in one catalogue transaction (`flow_memo.outputs`: the values, the resource they were made on and what was made there
+  under the key, so a hit on another copy clones it; engine.rs's header has the shape).
+- **Flow format 1** (P3's, as built; one-way doors like the memo key, since saved flows and plugins depend on them):
+  triggers are strings, `resource.added`, `media.added`, `media.transcribed`, `step.done:<kind>`, `manual`,
+  `schedule:every <n><s|m|h|d>` (schedules take that form only: no cron); an edge end is written `"node.port"` (an
+  object `{"node", "port"}` is read too); unknown fields are ignored, so a flow a newer build wrote within format 1
+  still reads; predicates are `{"op": ...}`. flows.db adds to §7's tables `items.inputs` and `items.outputs` (what an
+  item was given and gave, so a retry or a restart runs on the same values without reading the memo back), the state
+  `sharded`, `items_parent`, and `items_ready` with `run_id` as its third column; every query over ready, retry and
+  blocked items starts with the partial index's own condition (SQLite uses a partial index only then).
+- In the API a resource is `x<id>` (or the bare id) and a recording `m<media id>`, whether or not it has its link yet
+  (`r` is taken by links: §13's ninth door).
+- The **engine** is our own, in the API's process (fusion-flow): per-item state in `<home>/flows.db` (not backed up),
+  flows as JSON files in `<home>/flows/` (backed up with the settings), concurrency classes (gpu, cpu, io, remote)
+  under the worker limits, the schedule and the pause; jittered backoff (60, 300, 1800 s) by failure class, Blocked
+  items re-checked, crashes counted. The watcher and the batch run exactly as now and appear as the built-in flow
+  `transcription` (read-only, cloneable; its only trigger is `manual`, so the engine never runs it by itself, and a
+  run by hand hands each recording to the watcher's queue: the batch isn't split up); each stage is also to be a node
+  kind reusing the same Rust functions (P4 has `meta.probe`, `meta.fs`, `files.inspect`; the batch's own stages need
+  sound between nodes as derived files, and wait). fusion-flow depends on no `pytts-*` or `fusion-*` crate: what it
+  needs is traits (`OutputStore`, `Resources`, `Host`), which fusion-resources (engine.rs) and the app (flows.rs)
+  implement; built-in steps reach the app through `Host::as_any` (a `fusion_steps::App`). flows.json can turn the
+  runner off (`"enabled": false`).
+Consequences: binaries without these crates (the Python original, the bridges, an older build) never touch the new
+tables, and an older Fusion build sees a version above its own and skips; backups and snapshots carry the tables with
+the catalogue file. New crates are `fusion-*` (rust/resources is `fusion-resources`); `pytts_*` stay the ported core's
+names. The scanner, and `POST /api/resources/scan` with it, come with P10.
+
+## ADR-026: The name is Fusion, and pytts's names keep working (R1)
+Status: accepted (2026-12-02; the user: "Fusion is what we are building; pytts no longer exists"). Plan:
+research/fusion-plan-2026-12-02.md §1 and §13. This is its R1, which changes nothing recorded; R2 waits for the
+user's OK, since it re-records baselines.
+Context: the name pytts is in the program and its home (`~/.config/pytts`, where recordings' real paths are catalogue
+keys), in about 160 environment variables (every setting can be set as PYTTS_<KEY>), in the API's change header and
+sign-in cookie, in what the web app keeps in the browser, in the desktop app (macOS ties Full Disk Access to its
+bundle identifier), in the MCP server and its Cloudflare tunnel, and in most recorded parity cases (the command
+line's help and errors, the HTTP replay's texts). Renaming everything at once would break the recordings, and the
+home on the user's machine.
+Decision:
+- rust/config/src/brand.rs holds every name with its old one: the product, the program (`fusion`; `pytts`), the
+  variables' prefix (`FUSION_`; `PYTTS_`), the home's folder, the header (`X-Fusion`; `X-Pytts`), the cookie
+  (`fusion_token`; `pytts_token`), the ignore file (`.fusionignore`; `.pyttsignore`) and the backups' description
+  (`fusion-backup.json`; `pytts-backup.json`). A later rename is a change there plus a legacy entry. The crates that
+  don't depend on fusion-config spell out the few names they use: mcp (its name `fusion`, the tunnel `fusion-mcp`,
+  else `pytts-mcp`), telegram and ml (variables), and the desktop app (`desktop-core` `pytts.rs`, a test holding it to
+  brand.rs).
+- One home, never moved: `brand::home` is FUSION_HOME, else PYTTS_HOME; else `~/.config/fusion` when it's there; else
+  `~/.config/pytts` when it's there, used where it is; else `~/.config/fusion`, made then so the next look finds
+  the same. The settings' paths, the CLI's socket path, workers.json, the desktop app and (in shell, `home_sh`) a
+  node's SSH set-up all use it. Moving a home would change every real path under it, and they'd be catalogued and
+  transcribed again.
+- The environment: `Env::process()` holds each FUSION_X as PYTTS_X too, last, so everything that reads PYTTS_X sees
+  it and the settings' "the later variable wins" makes FUSION_X win. Setting or removing PYTTS_X in an `Env` takes
+  FUSION_X with it, so a value the program sets (a test's home, `--debug` for a child) can't be undone by a FUSION_X
+  it was started with. The few reads straight from the process go through `brand::var`. Child processes inherit both;
+  the Python original, which reads only the old names, is given each FUSION_X as PYTTS_X (`brand::legacy_twins`).
+- The program is `fusion`; `pytts` is a link to it (`make app` beside it, `make install` in `~/.local/bin`, the CI's
+  artifact; a one-line pytts.cmd on Windows). The command line's program name is argv\[0\]'s stem
+  (`brand::invoked_as`), kept by serve's services and a restart, so run as `pytts` its help and errors read byte for
+  byte as before, which is how the parity tools run it. `ports::role` knows both names.
+- The guard takes X-Fusion and fusion_token beside X-Pytts and pytts_token, and still answers with the recorded
+  words and sets pytts_token; the clients (the web app, Telegram, MCP, the CLI, the desktop app) send both headers.
+- The web app says Fusion; what it keeps in the browser is read as `fusion.*`, else `pytts.*`, and written as
+  `fusion.*` (web/src/kept.ts); its own DOM events are `fusion:*`.
+- The desktop app is Fusion (productName: Fusion.app, its windows and menu bar) with the deep-link schemes `fusion`
+  and `pytts`. Its bundle identifier stays `local.pytts.desktop` and its icons stay as they are.
+- MCP: the server's name is `fusion`. The named tunnel is looked up as `fusion-mcp`, else `pytts-mcp`, and made as
+  `fusion-mcp` only for a new set-up: renaming one would orphan its DNS route.
+- Kept, as recorded, for R2: the command line's help and error texts that name pytts (when run as `fusion`, only
+  the program's name in usage and `--version` changes), the server's messages, the cookie and header it emits, the
+  service and launchd names, the Windows pipe, temp prefixes, the bundle identifier, and an optional `fusion home
+  move`. Kept for good: the Noise prologue `pytts-node/1` (ADR-017), the default catalogue name `pytts.db`, the crates'
+  `pytts_*` names (new crates are `fusion-*`), the recorded cases, tests/ and the Python original.
+Consequences: a FUSION_ variable in a shell now overrides a PYTTS_ one, so the parity tools and settings_env.sh clear
+both. A new install's home is `~/.config/fusion`; an existing `~/.config/pytts` stays the home. Until R2 the
+program's own messages, and the server's texts the web app shows (errors, notifications), still say pytts beside the
+web app's Fusion. An old checkout's `make update` knows only pytts.zip, with a pytts/ folder or none: the update that
+brings this one has to come that way.
+
+## ADR-027: Plugins: one folder, a YAML manifest, programs that read JSON and write JSON
+Status: accepted (2026-12-02; the user asked for a very simple Stash-style plugin system: one folder and one YAML
+manifest, nodes in any language with JSON on stdin and stdout, UI, settings and hooks; then: continue with the plan as
+proposed). Plan: research/fusion-plan-2026-12-02.md §9; unit P6 (P5 for its UI).
+Context: Stash's model (a folder with a YAML file; tasks and hooks run as programs; settings; UI JavaScript and CSS;
+source indexes to install from) is the shape asked for. Fusion's API reaches the user's whole archive, and a plugin's
+UI would otherwise run in the app's own origin.
+Decision:
+- A plugin is `<home>/plugins/<id>/plugin.yml` and its files: id, name, version, url, requires and a `fusion` version
+  range; `nodes` (each a step kind `plugin.<id>.<node>` with typed inputs and outputs, a class and a timeout), `hooks`
+  (`on:` resource.added, media.transcribed, step.done:<kind>, run.done, made.created, dataset.frozen; a `when`
+  predicate), `tasks` (buttons that run a node or flow over a selection), `settings` (boolean, number, string, choice,
+  secret: kept in secrets.yml), `sources` (on a schedule or as `serve` processes, emitting resources), `outputs`,
+  read-only `flows` ("Duplicate to edit"), and `ui`.
+- The node contract: `exec` (argv; `{dir}` is the plugin's folder) gets the job as JSON on stdin (node, resource,
+  inputs, params, settings, dir, work, server) and answers on stdout `{"outputs", "facts", "files", "resources"}` or
+  `{"error", "retry"}`; stderr lines are its log and `progress <0..1>` moves the bar. A non-zero exit is permanent
+  unless it says retry, a timeout is transient, a missing program blocks the node. `interface: raw` (a process per
+  call, the default) or `serve` (long-lived: one JSON request per stdin line, one reply per line, `{"stop": true}`).
+  Files go in `work` and the engine moves them into the derived or made store: plugins never write the catalogue.
+- UI: pages and panels render in `<iframe sandbox="allow-scripts allow-forms">` (never allow-same-origin) from
+  `/api/plugins/{id}/ui/…` with a strict Content-Security-Policy; a host bridge answers the frame's `postMessage` calls
+  only for the routes its `permissions.api` names; themes are `ui.css`, cleaned (no `@import`, no `url()` but data:);
+  `ui.js` runs in the main window only once the owner turns on "Trust this plugin (full access)".
+- API access goes through a token per plugin (`<home>/plugin-tokens.json`, owner-only) that the guard tries only after
+  the main token fails, and only for that plugin's routes: no answer of today's changes.
+- Installing: sources listed in `<home>/plugins.json` (none by default), an index in Stash's format (YAML or JSON);
+  download, the sha256 checked against the index, unpacked into `plugins/.staging/<id>-<ver>/`, the manifest checked
+  (types, ids, exec there, no path leaving the folder), its commands and permissions shown to the owner, renamed into
+  place, its flows disabled. An update keeps the old one in `plugins/.prev/<id>/` and asks again when its permissions
+  grew; uninstalling moves it to `.trash` and its outputs stay, tagged `plugin:<id>/<node>@<ver>`. For development:
+  `fusion plugin new|check|run|link`.
+Consequences: a plugin's programs run as the owner (it is code the owner chose to run); there is no JavaScript engine
+in the binary (Stash's `interface: js` becomes node or deno through exec). The manifest and the node contract become
+one-way doors once others write plugins.
+
+## ADR-028: Make and datasets on the same engine; datasets start from the ontology
+Status: accepted (2026-12-02; the user: Fusion's three jobs are taking in, making and curating datasets, and datasets
+matter most; then: continue with the plan as proposed). Plan: research/fusion-plan-2026-12-02.md §2, §4 and §12;
+units P7-P9 and P12.
+Context: the user's method for a dataset is to build and validate an ontology and topics first (he decides, an LLM
+proposes), pick topics, gather the conversations and pages, mask PII, then have an LLM write prompt and response pairs;
+one dataset per area (PARA) for per-area LoRAs; exports to Hugging Face. Make generates speech, text, pictures, video
+and sound from briefs, passages and answers.
+Decision:
+- Make is `make.*` steps on the engine (speech built in through the linked sherpa-onnx crate; ComfyUI, LLM endpoints
+  and plugins as executors). Each thing made is a resource with `origin='made'` and a `generations` row
+  (`fusion_resources` v4): step, executor, model, prompt, parameters, inputs as references, seed, cost, and the consent
+  it relied on for a real person's voice or face. Its facts are `derived`, never a model's guesses.
+- Datasets are a second catalogue extension, `fusion_datasets` (`meta('fusion_datasets_schema')`, ADR-025's
+  mechanism): v1 the ontology (`onto_classes`, `onto_relations`, `onto_topics` with a PARA `area`, `onto_assign`; each
+  term proposed, accepted or rejected); v2 `datasets`, `dataset_versions` (draft, building, review, frozen, failed;
+  the recipe as JSON), `dataset_rows` (content-addressed by the SHA-256 of the canonical row after masking, shared
+  between versions; provenance down to recordings' lines and moments, resources and claims; masked spans, never the
+  originals), `dataset_members`, `dataset_exports` and `pii_rules`.
+- A recipe's selection names ontology terms and walks the graph from them (1-3 hops, down to the source lines;
+  resources through `kg_resource_evidence`), never files; it can be kept to an area or a collection.
+- Masking: names the graph knows (people, places, organisations, their other names, voices), patterns (e-mail,
+  phone, cards by Luhn, IBAN by mod-97, IPs, URLs carrying tokens, configured IDs), an optional NER model through
+  fusion-ml, speaker labels as roles; `redact`, `pseudonym` (the same per dataset: an HMAC with a salt kept in
+  secrets.yml) or `generalize`; `data.pii_audit` scans what a model wrote again.
+- Versions: a draft can be edited (an edited row is a new row); `freeze` computes the version's digest (SHA-256 over
+  the ordered row digests and splits) and makes it immutable; splits go by recording or person, so no source lands in
+  two.
+- Exports take frozen versions only: JSONL (a file per split), Parquet (Hugging Face's Audio and Image structs) and the
+  Hub (a README card and Parquet shards through its preupload, LFS batch and ndjson commit APIs), private by default
+  and refused while rows await PII review; `hf_token` in secrets.yml. Voices go into ASR or TTS clips only with their
+  consent flag set.
+Consequences: the row digest and freeze semantics are one-way (Hub commits reference them). Exports, made files and
+flows.db can be rebuilt and stay out of backups. Paid calls run under budgets, after a dry run's preview of counts and
+cost.
+
+## ADR-029: A server that isn't answering is `<server>:down`, waited for and re-checked one item at a time
+Status: accepted (2026-12-02; the user, for P7.1: "can't connect at all" becomes Blocked and recovers by itself).
+Plugins and ComfyUI (P12) reuse it. Plan: research/fusion-plan-2026-12-02.md §7, §11, §12.
+Context: a refused connection (Ollama not started, a GPU box asleep) was Transient: items tried again after 60, 300
+and 1800 s and then failed, so a run started before its model server failed for nothing. The engine already had the
+blocked state (no try counted, re-checked every 600 s each, released at once by `HookEvent::Capability`), but a
+re-check per item has thousands of items each hitting a server that isn't there.
+Decision:
+- A step that can't make a connection at all (refused, no route, the name not found, the connect unanswered) fails
+  as `StepError::blocked("<server>:down", ...)` with kind `down` and a message in plain words ("<server> isn't
+  answering. These items wait and go on by themselves once it answers."), the low-level error in `detail`.
+  `<server>` is the name its lane uses (`remote:<server>`): `llm:main`, `llm:<endpoint>`, `llm:<provider>@<host>`,
+  then `comfyui:<name>` (P12), and a plugin's own lane. A connection made and then dropped, cut off or stalled, a
+  timeout after connecting and 5xx stay Transient. fusion-reads' client tells which by ureq's error kinds (`LlmError.unreachable`,
+  `llm::never_connected`), not by its words; a name that doesn't resolve is the only case read off the system's
+  resolver by looking the host up again.
+- The engine refines the blocked re-check for such needs (`runner::is_down`): their items get no re-check of their
+  own (`RetryPolicy::next` gives none); the re-check is the server's: after 15 s, then 30, 60, 120, 240 and 300 s
+  while it stays down (`RunnerConfig::down_first_s`, `down_max_s`, `retry::down_wait`), the oldest item blocked on
+  it in a running run goes back to ready, the only one tried (other items of the server's lane are held blocked
+  without trying it). When that item gets past the step without the same need (done, or failed or blocked for
+  another reason), every item blocked on it in a running run goes back to ready at once, in one statement; when it's
+  blocked on it again, the wait doubles. Waiting and re-checking count no try. Paused and cancelled runs are left
+  alone: their items are neither re-checked nor let go (a run going on again re-checks at once when nothing else
+  waits on that server). The wait is kept in flows.db's meta as `down:<need>` and rebuilt from the blocked items when
+  missing. `HookEvent::Capability` naming the need still lets them all go at once. Every other need keeps the 600 s
+  re-check per item.
+- The run page shows such items as waiting for that server (not as a failure), with what to do: start it or check its
+  address; no retry is needed.
+Consequences: the `:down` suffix and `remote:<server>` lane naming are a convention steps and plugins must keep for
+the hold and the release to find each other (a step outside a `remote:` lane still waits and is re-checked, only
+its lane-mates aren't held). A proxy that answers for a server that's down (HTTPS_PROXY without the host in
+NO_PROXY) looks like an HTTP error, so those items stay Transient. A memo hit or a skip of the re-checked item counts
+as getting through (the server may still be down; the released items then each find out once and wait again).
+
+## ADR-030: Datasets' one-way doors: the row and its digest, a version's digest, the pseudonyms
+Status: accepted (2026-12-02; the user, through the coordinator: the first dataset is work and tech questions and
+answers from his own voice, PII masked, JSON Lines first, Parquet next). Plan: research/fusion-plan-2026-12-02.md §4,
+§12 and P8 in §13; ADR-028.
+Context: frozen versions, their exports and (P9) Hub commits name rows and versions by digest, and a dataset's
+pseudonyms must stay the same from one version to the next; all of them change if their recipes do.
+Decision:
+- **A row** is `{kind, input, output, data, pii}`: its kind (`pair`, ...), its input and output text (masked), `data` an
+  object (the schema's other fields: `context`, the masked passage it was made from; `topics`; `judge`, `{grounded,
+  useful, on_topic, score}`, integers, the score a percentage) and `pii`, every mask in it as `{field, start, end,
+  type, rule, how, mask}` (positions in characters, Unicode scalar values, in the masked field; never the original).
+  All five keys are always there (`data` `{}`, `pii` `[]`). **Its digest** is the lower-case hex SHA-256 of its
+  canonical JSON (fusion-flow's `memo::canonical`, as the memo key's: keys sorted by their UTF-8 bytes, no spaces,
+  serde_json's escapes; the same text as Python's `json.dumps(row, sort_keys=True, separators=(",", ":"),
+  ensure_ascii=False)`, no floats in it). Where a row came from is kept beside it (`dataset_provenance`: resource,
+  recording, lines and times, steps, models, run, flow), not in it: the same content is one row, stored once,
+  shared by versions and datasets, in one split per version.
+- **A version's digest** (when frozen): the SHA-256 of `fusion-dataset-version/1\n`, then one line `<row
+  digest>\t<split>\n` per kept row, the lines sorted (no rows: the first line alone). The order rows came in doesn't
+  count: a version frozen again, or another version with the same rows in the same splits, has the same digest.
+  Freezing is refused while rows wait for review, unless the owner drops them (`drop_waiting`, recorded as decisions
+  by `freeze`); a frozen version never changes (decisions on it are refused) and its digest is checked against its
+  rows when it is frozen again and when it is shown.
+- **Pseudonyms**: an install key, 32 random bytes kept as 64 hex characters in `<home>/datasets.key` (owner-only;
+  made the first time a dataset is masked, written under another name and hard-linked into place; never in a flow, a
+  row, an export, an event or a log). A dataset's key is HMAC-SHA256(install key, `fusion-datasets/v1/dataset|<slug>`);
+  a slug never changes (PATCH refuses it). A pseudonym is `[<TYPE>_<6 hex>]`, the hex the first six of
+  HMAC-SHA256(dataset key, `<type>|<normalized>`), the type in lower case (`person`, `place`, `org`, `email`, `phone`,
+  or a rule's own word); normalized: a graph entity's `kg:<key>` (its other names and its linked voice share it), else
+  `voice:<words>` or `owner:<words>`; an e-mail address in lower case (a spoken one as the written address); a phone
+  number's digits with its country code (Australian `04...` as `614...`). Redacted: `[CARD]`, `[IBAN]`, `[TFN]`,
+  `[ABN]`, `[SECRET]`, `[ADDRESS]`.
+- **Splits** go by group: the first 8 bytes of SHA-256(`<seed>\n<group>`), big-endian, mod 10000, against the train
+  and validation percentages (the rest is test); the group is the resource's content (`sha256:...`, else `ck:...`, so
+  copies of a recording land together), the seed `fusion-1` unless the node says otherwise.
+- **Exports** are `<home>/datasets/<slug>/v<N>/<split>.<ext>` and `manifest.json`; a JSON Lines row is `{id, split, kind,
+  input, output, data, pii, source}` (`id` the row's digest; `source` the recording by id and times, the steps and
+  models: never a name or a path), in digest order, so a version always gives the same bytes. Each file is written
+  under another name and renamed, then read back and checked (each id from its content, the rows' version digest)
+  before the export is recorded. Formats are a registry (`export::exporters`): Parquet (P8b) is an entry there.
+Consequences: changing any of these makes other rows, digests or pseudonyms; a new recipe needs a new first line
+(`/2`) or key label (`v2`). The install key isn't in the backups yet (the user's call: losing it changes the
+pseudonyms of new versions; frozen ones keep theirs). Six hex characters can give two names of one dataset the same
+pseudonym (about n²/33.5 million for n names: 3% at a thousand names).
+
+## ADR-032: ffmpeg downloaded on first use, pinned by checksum (SB part 3)
+Status: accepted (2026-12-04; the plan's SB row: "ffmpeg ... downloaded on first use pinned by checksum unless linked
+in"; the owner asked threads to pick sensible defaults through 2026-12-06)
+Context: Fusion still calls the outside ffmpeg program to read and convert audio and video, and a computer without it
+got "install ffmpeg" advice, which breaks "nothing for the user to install". Linking FFmpeg in would make the binary
+LGPL- or GPL-bound and much bigger; decoding audio in Rust (symphonia) is the next part and leaves video and the rarer
+audio formats to ffmpeg anyway.
+Decision: When no ffmpeg is set, on PATH, in the usual folders or on the login shell's PATH, `need_ffmpeg` downloads
+one static ffmpeg for this computer into `<home>/tools/ffmpeg-6.1.1/` (fusion-reads `fetch_ffmpeg`) and uses it from
+then on; `locate` reports it as "downloaded". The pins are the ffmpeg-static project's GitHub release `b6.1.1`
+(FFmpeg 6.1.1) for macOS arm64 and x86_64, Linux arm64 and x86_64 and Windows x86_64, each with its size and SHA-256
+(taken from the release files on 2026-12-04). The download is checked before it is unpacked, written under another
+name and renamed into place; one download at a time; on macOS it is signed ad hoc. `FUSION_FFMPEG_DOWNLOAD=0` (or
+`PYTTS_`) turns downloading off and brings back the old advice. ffprobe isn't downloaded: without it Fusion already
+reads what `ffmpeg -i` prints. The builds are GPL FFmpeg, run as a separate program and never linked or shipped with
+Fusion, so Fusion's licence is unchanged.
+Consequences: A new FFmpeg is a new pin and a new folder (the old one can be deleted). The download runs the first
+time something needs ffmpeg (a transcription run's preflight, Repair, export, the player's conversion) and blocks
+that call for the download's length. Later: run it under the P6 OS sandbox, show progress on the System page, and an
+ffprobe pin if a step needs it.
+## ADR-031: The chat's shell runs in a microsandbox microVM; Fusion's tools are commands in it
+Status: accepted (2026-12-04; the owner: "Use microsandboxes they have rust sdk", and the tools as CLIs whose
+arguments become the call's parameters). Built behind the `sandbox` feature, off by default until it has run on the
+owner's Mac.
+Context: the Ask chat wanted a real shell bound to a conversation's folders. `run_command` (read-only built-ins, no
+process) stays; a real shell needs isolation from the computer. NVIDIA OpenShell was looked at and left as a design
+reference (it needs Docker, Podman or a VM).
+Decision:
+- **Runtime:** the `microsandbox` crate (0.8.4, Apache-2.0; `default-features = false`, `local`, `net`,
+  `download-binaries`), linked in. On first use it installs its runtime (`msb` and libkrunfw) with
+  `setup::ensure_runtime` (release download, verified) and pulls the image `alpine:3.22`: runtime assets fetched on
+  first use, as non-negotiable 1 allows, kept in microsandbox's own folder (`~/.microsandbox`). It needs KVM
+  (Linux), Apple Silicon (macOS) or WHP (Windows, preview); without them `bash` says why and the other tools work.
+- **Shape:** one VM per conversation and mount set, named `fusion-chat-<chat id>-<8 hex of the mounts>`; 1 CPU,
+  512 MiB, no network; mounts as HANDOFF 2026-12-04 says (the conversation's own folders, read-only by default; the
+  attachments read-only; `/fusion` the bridge). Fusion's home is never mounted beyond the conversation's own
+  `ask-chats/<id>/sandbox`.
+- **Commands:** `fusion <tool> [words] [--option value]` and a wrapper per tool; the bridge is files on `/fusion`
+  (`rpc/<id>.req` NUL-separated argv, `<id>.res` exit code then text). These names and that layout are what scripts
+  in a conversation's sandbox would rely on: changing them is a new ADR.
+Consequences: the build with the feature pulls a large tree (sea-orm and sqlx with SQLite for microsandbox's own
+state, the libkrun VMM crates); the binary grows, so it stays a feature until it's measured. The VM's state is
+microsandbox's, outside Fusion's catalogue (it holds nothing of the owner's beyond what the person put in the VM's
+disk). Secret-looking files inside a mounted folder are visible in the VM (unlike `read_file`): the person chooses
+the folders, and nothing leaves the VM except through the model's own reply.
+
+## ADR-033: Node roles: nine names, and what the core keeps from each
+Status: accepted (2026-12-04, unit RL; the names and the rule "the core handles each role's output" are the owner's
+decision of 2026-12-03, MEMORY.md and the plan's §0). Numbered 033 because open pull requests already use 031 and 032.
+Context: `Role` was source, step, sink and control: only a colour on the canvas. Plugins (P6) and resource pages
+(P16) need the core to know what a node's results are, so a plugin's results show up in search and the analysis view
+without UI code, and a new node needs no core change.
+Decision:
+- `Role` is source, meta, derive, extract, make, dataset, output, control or query (`fusion_flow::Role`), spelled so
+  in the API, in plugin manifests (`nodes[].role`, required) and in `fusion plugin new --role`. `step` and `sink`
+  are still read, as derive and output. Saved flows name a step's kind, never its role, so none changes.
+- What the core keeps besides values (`Role::writes`): source: facts, derived files, text, found resources; meta:
+  facts; derive: facts, derived files, found resources; extract: facts, derived files, text; make: facts, derived
+  files, made things; dataset: facts; output, control, query: nothing. A step that writes more fails its item for
+  good (kind `role`) with a message naming what it wrote. Checked in the engine, after the ports check.
+- A make node's made things without an executor are marked `step:<kind>@<version>`; a make plugin's reply files
+  become made things (`plugin:<id>/<node>`, with the node's params), not derived files.
+- An output node can't be memoized (a spec problem), and gets an idempotency key that is the same on every attempt
+  of its item (`StepCtx::idempotency_key`: SHA-256 over run, node, item and shard; 32 hex), handed to plugins as the
+  job's `idempotency_key`. Using it for `http.request` is P7.2's.
+- A plugin node's memo default follows its role: off for source, output, control and query.
+Consequences: the nine names and the `writes` table become one-way doors once others write plugins (§0's list).
+Built-in steps' roles are pinned by `steps::tests::roles`; a new step adds its line there.
+
+
+## ADR-034: Fine-tuning the embedding model: a linear adapter on its own vectors, trained in the binary
+Status: accepted (2026-12-04; the owner: "letting a user fine-tune the embedding model for similarity ... hot or not
+... adapter, like existing model, and then even publish to Hugging Face"; the first end-to-end use case, MEMORY.md
+Ideas 1). Numbered 034 because SB's and RL's open pull requests hold 032 and 033.
+Context: search by meaning embeds passages with one model (local fastembed MiniLM by default, an AI provider's when
+set) and keeps the vectors in `<home>/lancedb/vectors.db`. Fine-tuning the transformer itself needs PyTorch-style
+training of a quantized ONNX model (not possible in the binary) or an outside runtime. The owner's answers ("are
+these two similar?") are few: hundreds, not millions.
+Decision:
+- **What's trained:** an adapter on the model's unit vectors, `y = W x` then unit length again, `W = I + D`, `D`
+  starting at zero (an untrained adapter is the model as it was). Trained in the binary with candle (already in it for
+  the PyTorch models), CPU, full batch, AdamW; the loss CoSENT over the answers, in-batch negatives (InfoNCE) for the
+  similar ones with the owner's "not similar" answers as hard negatives, and `μ ‖D‖²` pulling to the model as it
+  was. Works for any embedding model (local or an AI provider's), never re-embeds the archive, and trains in seconds.
+- **Answers:** the `fusion_tune` catalogue extension (`tune_pairs`, `tune_labels`, `tune_adapters`,
+  `tune_topic_vectors`), made by writers only. A pair keeps both sides' text and the base model's vectors as they
+  were when picked. Answers: similar (1), not similar (0), skipped (-1); by the owner or the graph (a free label: the
+  graph found the thing in the passage's lines, counted at 0.3 and never held out). Pairs are picked by active
+  learning: uncertain (near the threshold the answers give), near (closest passages of other recordings: hard
+  negatives), topic (the graph's things with DBpedia's descriptions, the ontology's topics, the graph's groups),
+  random.
+- **Judged on answers it never saw:** the owner's answers split by anchor, SHA-256 of `fusion-tune/1\n<anchor>` mod
+  100: under 20 test (held out), under 30 val (picks the training step), else train. The report: pairs' AUC and best
+  accuracy, and retrieval (each held-out similar pair's match among the held-out matches and 500 index passages no
+  answer names): recall at 1, 5, 10 and MRR, before and after. Training needs 8 similar and 8 not similar answers
+  in train and 2 similar held out, and says how many more otherwise.
+- **The user decides:** training switches nothing. `POST /api/tune/adapters/{name}/use` copies the index's vectors of
+  the base model through the adapter under the model id `<base>+<name>` (with `rag_index`'s rows), then writes
+  `<home>/tune/active.json` (`{base, adapter}`); search by meaning, the Ask chat and collections' indexes use that id
+  and put queries through the adapter (`rag::set_adapter`, registered by fusion-tune). `none` switches back and
+  removes the copies; the base model's vectors are never touched.
+- **Files:** `<home>/tune/adapters/<name>/adapter.safetensors` (one float32 tensor `weight`, `[dim, dim]`, the layout
+  of a bias-free linear layer, so a sentence-transformers `Dense` module reads it as it is) and `adapter.json`
+  (`format: "fusion-embed-adapter/1"`, name, base, dim, answers, report, training). Names: 1-40 of a-z, 0-9 and
+  dashes; `none` is reserved.
+Consequences: one-way doors are the adapted model id shape (`<base>+<name>`), the adapter file format and the split
+recipe (a new recipe needs `/2`). A linear adapter can't learn what the model never encoded (words it doesn't know);
+fine-tuning the transformer itself (LoRA) is the next step, run in the sandbox or on remote compute (plugins). While
+an adapter is in use, recordings indexed are kept only under the adapted id; switching back indexes them again
+under the base model when the index is next built.
+
+Amended 2026-12-04 (pieces two and three). **Labelling:** Label Studio 1.23.2, the official image pinned by digest
+(`heartexlabs/label-studio@sha256:afcc516a…`), either one the owner runs (address and legacy token) or, with the
+`sandbox` feature, one Fusion starts in a microsandbox VM: 2 CPUs, 2 GiB, no egress, the guest's 8080 on a free local
+port, `<home>/tune/label-studio` as its data, a generated admin login and token kept in
+`<home>/tune/label-studio.json` (0600). Fusion makes one project, "Fusion: similar?", with two Text tags and Choices
+"Similar" (1) and "Not similar" (2); a task is a pair (`pair_id` in its data), the newest annotation wins, a
+cancelled one is a skip, and an answer given through Fusion's API is never overwritten by Label Studio. **Hub:**
+`POST /api/tune/adapters/{name}/publish` uses the Hub's own HTTP API (whoami, repos/create, preupload, the LFS batch
+API, one NDJSON commit), private unless `private: false`, to `<user>/fusion-<name>` unless `repo` is given; it sends
+`adapter.safetensors`, `adapter.json` and a model card (`base_model` and the before-and-after table) and never the
+answers. The token comes from `<home>/tune/hub.json` (0600) or `HF_TOKEN`, and is never returned or logged. One-way
+doors added: the Label Studio project title and labelling config (projects already made keep them), and the
+published repository layout.
+
+## ADR-035: Exactly-once commits: a commit ledger in the catalogue, and the idempotency key on HTTP requests
+Status: accepted (2026-12-04, unit P7.2). Numbered 035 because open pull requests use 032 and 034.
+Context: an item's outputs go to the catalogue in one transaction, then flows.db marks the item done in another
+(two SQLite files can't commit together). An app that stopped between the two ran the item again at the next start
+and wrote its derivatives, facts, text and found resources a second time (a re-run of a model could also disagree
+with what was kept). And an output node's side effects outside Fusion (`http.request`) were at-least-once.
+Decision:
+- **Ledger:** fusion_resources schema v6 adds `flow_commits(run, item, node, resource_id, vals, memo, children, at)`,
+  primary key (run, item), written by `CatalogueOutputs::commit` in the same transaction as each commit's outputs
+  (`vals`: the values when the step ran, NULL for a memo hit; `children`: the child resource ids). A commit for a
+  (run, item) the ledger has writes nothing (its files aren't moved; the engine clears its work folder) and returns
+  the recorded children. Rows go after 30 days.
+- **Engine:** `OutputStore::landed(&[(RunId, item)])` (default: none) is asked at start for the items left running;
+  one whose commit landed with values is marked done with them (no crash counted, not run again), its children enter
+  the run and the nodes after it are made, through the same path as a commit the engine heard back from. A memo hit,
+  or a store that can't say, runs again and the ledger keeps the catalogue from writing twice.
+- **HTTP:** `http.request` sends the item's `StepCtx::idempotency_key` (ADR-033: the same on every try of an item,
+  another for another run) on POST, PUT, PATCH and DELETE, in the header the new param `idempotency_header` names
+  (default `Idempotency-Key`, as the IETF httpapi draft and payment APIs spell it; empty: none). A header of that name
+  in the node's own headers wins.
+Consequences: the table is internal (nothing outside the engine reads it, and every row is disposable after the
+next start), so it isn't a one-way door: a later build may drop or reshape it in a new step. The key's recipe is
+ADR-033's. Values-only items (no memo, nothing for the catalogue) have no ledger row and run again after a crash,
+which writes nothing; their side effects outside Fusion rely on the key.
+
+## ADR-036: Plugins run: WebAssembly nodes in the binary's sandbox; outside programs only once allowed
+Status: accepted (2026-12-04, unit P6 part 1; the owner's rules: one binary, plugins WebAssembly by default, outside
+programs an opt-in, cloud services only as plugins). Builds on ADR-027 (the plugin shape) and ADR-033 (roles).
+Context: the engine had the node contract (`fusion_flow::contract`) and the manifest's node shape, but nothing ran a
+plugin. A plugin must run the same on macOS, Linux and Windows with nothing installed, and must not reach the user's
+archive, keys or network unless it says so and the owner agrees.
+Decision:
+- **A node runs a WebAssembly module or a program.** `nodes[].wasm: <file in the plugin's folder>` (the default, and
+  what `fusion plugin new` writes) or `nodes[].exec: [argv]`, exactly one. A module is a WASI preview 1 command:
+  the job on stdin, the reply on stdout, stderr its log; any language that builds one works.
+- **The WebAssembly sandbox is wasmtime inside the binary** (crate fusion-plugins). A module sees `/work` (its work
+  folder, read-write), `/plugin` (its folder, read-only) and `/input` (the item's file, hard-linked or copied in for
+  the call, read-only); the job's `work`, `dir` and `resource.path` name those. No network, no environment, one
+  argument. A time cap (`timeout_s`, 60 s) and a memory cap (`memory_mb`, 1024) per call; cancelling an item stops it
+  at once (epoch interruption). Replies up to 16 MiB.
+- **Outside programs are opt-in per plugin**: `fusion plugin allow <id>` or `POST /api/plugins/{id}/allow`; until
+  then their items wait, blocked on `plugin:<id>:programs`. They run as the owner with an emptied environment
+  (PATH, HOME, LANG, TMPDIR); no OS sandbox yet.
+- **Long remote jobs**: a reply `{"pending": true, "checkpoint": {...}, "retry_after_s": N}` makes the item wait N s
+  (at least 1) and call again with the checkpoint, without counting a failed try (`FailureClass::Pending`); past
+  the node's `max_wait_s` (a day) it fails. The engine keeps `{since, polls, state}` as the item's checkpoint and
+  hands the program only `state`.
+- **Where plugins live**: `<home>/plugins/<id>/` (dot folders skipped) and folders linked in `<home>/plugins.json`
+  (`links`, `allow_programs`, `settings`). A second plugin with a taken id is refused. Plugins are read when the flow
+  runner starts; their nodes are `plugin.<id>.<node>` steps beside the built-in ones.
+- **Secrets** (settings of type `secret`) live in `<home>/plugin-secrets.json`, owner-only (0600), not secrets.yml as
+  §9 first said: secrets.yml is the app's own settings file, read with the original's rules, and plugin keys would
+  sit among them. They go to the plugin only in its job's `settings`; any secret value a plugin says back (its error,
+  its log) is blanked out (`•••`).
+- **manifest keys added** (one-way once others write plugins): `wasm`, `memory_mb`, `max_wait_s`; ports may be
+  written as a map (`{image: Image}`) as §9's examples do.
+Consequences: wasmtime (Apache-2.0 WITH LLVM-exception) adds Cranelift to the binary (several MB). Not yet: host
+functions for network calls to `permissions.network` hosts (so a WebAssembly cloud plugin can't call out yet; an
+allowed program can), hooks, tasks, UI frames and themes, installing from an index (sha256, staging, `.prev`), scoped
+API tokens, the OS sandbox for programs, live progress from a module (read when it ends). Settings changes and new
+plugins take effect at the runner's next start; an allow takes effect at once.
+
+## ADR-037: Plugins part 2: calls out through the host, hooks as flows, installing with the owner's approval
+Status: accepted (2026-12-04, unit P6 part 2). Builds on ADR-027 and ADR-036.
+Decision:
+- **Calls out.** A WebAssembly module imports `fusion.http(req_ptr, req_len) -> len` and `fusion.http_read(dst,
+  cap) -> n`: the request and the reply are JSON (`{method, url, headers, body | body_base64}`; `{status, headers,
+  body | body_base64}` or `{status: 0, error, refused}`). The host calls only the hosts the plugin's
+  `permissions.network` lists (exact, or `*.domain` for its subdomains), HTTPS only (plain HTTP only to a declared
+  `localhost` or `127.0.0.1`), no redirects followed (each next call is checked again), 30 s and 16 MiB a call, 1000
+  calls a job. The import names and JSON shapes are a one-way door once others write plugins.
+- **Hooks are flows.** Each `hooks[]` entry (`on`: flow triggers; `when`: a predicate; `run`: a node; `params`)
+  becomes the flow `plugin-<id>-<n>` of one node, put in the runner at its start, **off** until the owner turns the
+  plugin's hooks on (`plugins.json` `hooks_on`; `fusion plugin hooks <id>`, `POST /api/plugins/{id}/hooks`, or the
+  page). No new event system: the flow triggers that exist are the events (§9's `run.done`, `made.created`,
+  `dataset.frozen` wait for triggers of their own). A bare `on:` key reads as YAML 1.1's `true` with PyYAML's rules;
+  both spellings are taken.
+- **Installing.** `plugins.json` `sources` (none by default): https URLs or folders on this computer, each an index in
+  Stash's format. A zip is checked against the index's sha256, unpacked into `plugins/.staging/` (no path leaving
+  it, no links, 512 MiB at most), checked, and goes into `plugins/<id>/` only once the owner approves what it asks
+  for (hosts, programs, hooks): always for a new plugin, again for an update only when it asks for more. The old
+  version is kept in `plugins/.prev/<id>/`. `POST /api/plugins/install` answers 409 with what it asks for until
+  `approve: true`. Uninstalling moves it to `.trash` and turns its hooks and programs off.
+- **Settings › Plugins** lists them, their nodes and asks, the programs and hooks switches, settings (secrets as
+  password fields, never shown back), remove, and install from the sources.
+Consequences: a new or updated plugin, a setting and a removal take effect at the runner's next start (its catalogue
+is fixed at start); the switches take effect at once. Still to come: plugin UI frames and themes with the bridge,
+scoped API tokens, the OS sandbox for programs, triggers for run.done/made.created/dataset.frozen.
+
+## ADR-038: Fine-tuning the speech model: LoRA on the owner's whisper.cpp model, trained in a VM, merged in the binary
+Status: accepted (2026-12-04, unit FT-S; the owner: "then comes the fine-tuning of the whisper model as well ... by
+integrating APIs from AWS ... RunPod", and "whatever of these tools have containers or open source, we will
+integrate them instead of building everything ourselves").
+Context: Fusion transcribes with whisper.cpp linked in (whisper-rs) from a ggml model file the owner picks (his are
+his own fine-tunes, quantized: q5_0, q8_0), not a Hugging Face checkpoint. Training whisper needs PyTorch-style
+autograd over a 40 M to 1.5 B parameter transformer: not something to write again in Rust, and Python can't ship in
+the binary. The labels already exist: every line the owner (or the chat's fixing tools, ADR-031) corrected is in
+`edits`, its first `old` being what whisper wrote.
+Decision:
+- **Data:** a line is corrected when its words now differ from the first `old` of its text edits (so an undone
+  correction doesn't count). Clips are cut with ffmpeg (Fusion's own on first use, ADR-032) from `t0 - 0.15 s` to
+  `t1 + 0.15 s`, 16 kHz mono WAV; lines over 30 s or under 0.3 s are left out. Half as many lines left as heard, from
+  the same recordings, go in too (replay, so the model keeps what it got right). Split by recording, never by line:
+  SHA-256 of `fusion-speech-split:<content key>` mod 100, under 15 test, under 25 validation, else train; when the
+  test split has under 10 corrected lines, recordings nearest it move in (said in the manifest). Training needs 30
+  corrected lines to learn from and 10 to judge by. Layout: Hugging Face `audiofolder` (`<split>/metadata.jsonl`).
+- **The base handed over:** the owner's ggml file read in the binary (`speech::ggml`), its weights dequantized with
+  candle and written as `safetensors` with Hugging Face's names (whisper.cpp's `convert-h5-to-ggml.py` map, reversed),
+  2-d and up as f16, with `fusion-base.json` (the sizes, and the `openai/whisper-*` repository whose tokenizer
+  matches: by mels, layers and vocabulary). Made once per model file under `<home>/tune/speech/base/<key>`.
+- **Training:** `train.py` (shipped in the binary as text) with transformers 5.26.0 and PEFT 0.22.0, every package
+  pinned (`requirements.txt`), torch 2.15.0 CPU wheels. LoRA (rank 16, alpha 32) on the decoder's attention,
+  cross-attention and MLP by default, the encoder frozen and run once per clip (so a CPU in a VM can do it); `all`
+  adds the encoder (for a GPU). AdamW, warm-up then linear decay, the epoch with the lowest validation loss kept.
+  Where: (a) a microsandbox VM (`sandbox` feature): `python:3.12-slim-bookworm` pinned by index digest, the run's
+  folder at `/job`, the base read-only at `/base`, `/venv` and `/cache` kept between runs, egress only to PyPI,
+  PyTorch's wheels and Hugging Face on 443 (packages and the tokenizer: no clip or word leaves); (b) a bundle: the
+  same folder, `python train.py --job .` on any computer with a GPU, `out/` copied back and imported. Remote compute
+  plugins (RunPod, AWS) will run (b) for the owner later.
+- **Back into whisper.cpp, in the binary:** PEFT's `adapter_model.safetensors` read, each pair's `scale · B · A`
+  added to its weight, re-quantized to the type that weight had (candle's ggml quantizers); every other tensor, the
+  header, the mel filters and the vocabulary copied byte for byte. So the model stays the owner's (his roman-Urdu
+  tuning, his quantization) and loads wherever his did.
+- **Judged:** the test clips transcribed by the binary's own whisper.cpp with the owner's settings (language,
+  threads, beam, whisper_args), the base and the new model: word error rate and character error rate on corrected
+  lines, and the rate of change on lines left as heard (drift). `report.json` keeps up to 8 changed lines as
+  examples (local only).
+- **The user decides:** nothing switches after training. `POST /api/tune/speech/models/{name}/use` sets the `model`
+  setting to `<home>/tune/speech/models/<name>/model.bin` and keeps the setting it replaced in
+  `<home>/tune/speech/active.json`; `none` puts it back. A new run always trains on the owner's model, never on a
+  fine-tuned one. Takes effect for recordings transcribed next.
+- **Hub:** `POST …/publish` sends the PEFT adapter (`adapter_model.safetensors`, `adapter_config.json`) and a card
+  with the numbers, private by default; the merged ggml only with `with_model: true`. Never the clips or the words.
+Consequences: one-way doors are the split recipe (`fusion-speech-split:`; a new one needs a new prefix), the job
+folder's `job.json` format (`fusion-speech-job/1`) and the folders under `<home>/tune/speech`. A VM has no GPU: the
+owner's large-v3 on a CPU trains the decoder in tens of minutes to hours for a few hundred lines; the bundle or a
+remote plugin is the fast path. The VM downloads about 1 GB of Python packages the first time.
+
+Amended 2026-12-07 (passages picked from Search): the owner asked to tick transcript lines in Search results and
+add them to the speech dataset, checking (and changing) their words first, and optionally the transcript too.
+- **Kept** in `<home>/tune/speech/picked.json` (`fusion-speech-picked/1`), one entry a line, id `<media_id>-<idx>`:
+  the clip's times, the words to learn and what whisper heard, as they were when picked (so a recording transcribed
+  again still gives the same clip). A file, not a catalogue table: it is the dataset's own list, like `active.json`.
+- **In the dataset** as kind `picked` beside `corrected` and `as_heard`; both `corrected` and `picked` count toward
+  the minimums and are judged in the WER (the lines the owner vouched for). A line both corrected and picked is in
+  once, as picked. `counts` gain `picked`. The split recipe is unchanged.
+- **Clip edges** are the line's own times (whisper.cpp keeps no word timings in the catalogue); the API takes `t0`
+  and `t1` to trim one. A passage is one line; joining neighbours is left for later.
+- **The transcript** changes only with `fix_transcript: true` (an ordinary `hand` edit in its history, logged as
+  the recording page's edits are). Removing a passage never touches the transcript.
+- Routes: `GET|POST /api/tune/speech/picked`, `PATCH|DELETE /api/tune/speech/picked/{id}`. One-way doors: the file
+  name and format, and the kind name `picked` in exported `metadata.jsonl` (chosen by the thread; owner to confirm).
+## ADR-039: The local storage limit: what counts, how room is made, and offloading to the default store (unit ST)
+Status: accepted (2026-12-04, unit ST, asked for by the owner).
+Context: the owner wants a maximum for local storage, the databases aside: at the limit Fusion stops transcribing
+with an error, or better, with remote storage through rclone the local copy acts as a cache that never grows past
+the limit. Fusion already had an rclone mirror for remote recordings (remote_cache_gb, least recently used out), a
+streaming cache (vfs_cache_gb) and a default store (archive_store) every transcribed recording is copied to.
+Decision:
+- **Setting:** `<home>/storage.json` (`local_gb`, 0 or missing: no limit; `offload`, default true; `pinned`, memo keys
+  never offloaded), set from Storage › Local storage or `PUT /api/storage/local`. Its own file, like flows.json, so
+  the settings table (recorded from the original app) and its parity don't move. No file: nothing changes.
+- **What counts:** the mirror, the derived and made stores (flows.json's `derived_dir`, `made_dir`), the streaming
+  cache, datasets, tune and the node inbox. Not counted: the catalogue and every other database, the search indexes
+  (lancedb), the models and downloaded programs, settings and logs. The user's own recording folders aren't Fusion's
+  storage: they're never counted or touched.
+- **Making room** (`fusion_reads::budget::make_room`), in this order, least recently used first (access or change
+  time, whichever is later): the mirror's files are dropped (their remote has them); then, with a default store set
+  and offloading on, derived and made files are copied to `<store>/.fusion/offload/<part>/<path below the part>` with
+  `rclone copyto` (rclone checks the copy) and dropped here, leaving `.<name>.remote` beside them (JSON: remote,
+  size, mtime). Never: files used in the last ten minutes, files the caller keeps, pinned memo folders, the parts
+  that are only counted. The streaming cache is held by rclone itself, to a tenth of the limit when one is set.
+- **Fetching back:** a derivative's file that's gone but has `.<name>.remote` is fetched back when it's read
+  (`GET /api/resources/{id}/derivatives/{did}/file`), room made for it first; a file brought back and unchanged is
+  dropped again later without a second upload.
+- **Where work stops** when room can't be made (error kind StorageFull, HTTP 507, a message that says what's full
+  and what to do): a transcription run's preflight and each file a run takes (the run halts, the files left stay for
+  the next run); the watcher's fetch of a remote recording (left for later, said once per pass); a flow's commit of
+  files (the step fails with the message).
+Consequences: `storage.json`'s keys, the `.fusion/offload/...` layout and the `.remote` sidecars are formats later
+builds must keep reading; they're new and only written once a limit is set, so they can still change with an upgrade
+step before they're relied on. A memo folder the janitor removes takes its sidecar with it and leaves the store's
+copy behind (refine later: sweep the store's offload folder). rclone remote secrets stay in rclone.conf until the
+OS keychain work lands; this unit reads no secrets.
+Amended (2026-12-04, ST part 2): the streaming cache is dropped too, but only while no `rclone serve` runs (rclone
+holds it within its own size meanwhile). Datasets' exports and fine-tuning's models, adapters and runs are offloaded
+like derived files, files of 1 MB and up only (their lists and settings stay), never the whisper model the settings
+name or the adapter and speech model in use (`tune/active.json`, `tune/speech/active.json`); they come back when a
+dataset's export is exported or downloaded, a model, adapter or run is used, published or imported, or a run's
+preflight opens the model (`budget::ensure`). `pinned` also takes folders below the home in datasets/ or tune/;
+Storage › Local storage lists the biggest items (`GET /api/storage/local/items`) with a Pin button
+(`PUT /api/storage/local/pin`), and pinning brings an item back at once. Only the node inbox is never moved.
+Amended again (2026-12-04, ST part 3, the owner's ask: stream everything, always through a bounded cache): opening
+or playing anything streams it with byte ranges; nothing is copied back whole first. `GET /api/resources/{id}/file`
+serves a resource's own file (a recording: 307 to `/api/files/{mid}/audio`; a file here as it is; `remote:path`
+through `rclone serve http --vfs-cache-mode full`), and a derivative moved to the default store streams from there
+the same way. rclone's VFS cache is the cache: what's read is kept, in 16 MB chunks, and with a local limit set it
+gets what the limit leaves after everything else (at least a tenth of the limit) and no age limit (a year), so a thing
+played once stays until the limit is reached and then the least recently used goes. rclone, not Fusion, does the
+caching and its eviction; Fusion sets its size when it starts it. A union remote over local folders isn't needed:
+files here are already served directly with ranges.
+
+Amended 2026-12-04 (rclone's secrets, with ADR-042): rclone keeps its remotes' passwords and tokens in rclone.conf,
+only obscured (reversible). When the home keeps its secrets in the OS store, Fusion's own rclone.conf is encrypted
+with rclone's config encryption (`rclone config encryption set`, the new password on stdin), and that password is
+kept as `rclone-pass` in the store (one of `vault::FILES`). Every rclone Fusion starts gets it in
+`RCLONE_CONFIG_PASS` (with `RCLONE_ASK_PASSWORD=false`), never on a command line. rclone writes refreshed tokens
+back into the encrypted file itself. A config the user pointed `rclone_config` at is theirs and is never encrypted.
+Reversible: `fusion secrets file` writes `rclone-pass` back to the disk, where it still opens the config, and
+`rclone config encryption remove` makes the file plain again. A config left encrypted without its password (the
+store wiped) can't be read: Storage says so, and the remotes are added again.
+
+
+## ADR-040: The Python node: CPython for WASI, downloaded once and pinned, run in the plugins' sandbox once approved
+Status: accepted (2026-12-04, unit P6b; plan §13 and §0 2026-12-03: "CPython built for WASI runs in the binary's
+WebAssembly runtime, downloaded once like a model. Pure Python only. The sandbox is the same on every OS."). Numbered
+040 after ADR-038 (speech fine-tuning) and ADR-039 (storage limit). Builds on ADR-036.
+Decision:
+- **The runtime:** CPython 3.12.0 for WASI (wasm32-wasi preview 1) as built by VMware Labs' WebAssembly Language
+  Runtimes (CPython under the PSF licence; the build Apache-2.0), with the standard library inside the module
+  (wasi-vfs). It is fetched once, on the first run of a Python node (or `fusion python fetch`, or the Download button),
+  from the npm registry's immutable archive `@antonz/python-wasi@3.12.0` (GitHub release files don't reach every
+  network), and kept only if the archive's size and SHA-256 and the module's size and SHA-256 both match the pins in
+  `rust/plugins/src/python.rs`. It lives in `<home>/runtimes/python-3.12.0/python.wasm`; a new pin is a new folder.
+  `python.json` `"download": false` turns the download off (the node then waits, blocked on `python-3.12.0`).
+- **Compiled once:** the module is compiled with Cranelift on first use (seconds) and its compiled form written beside
+  it (`python-<engine hash>.cwasm`), loaded with `Module::deserialize_file` on later starts when the engine's
+  compatibility hash matches. That file is trusted as Fusion's own (it is in the owner's home; anyone who can write
+  there can replace the binary too).
+- **The sandbox** is ADR-036's: wasmtime, WASI preview 1, its own engine with fuel on. The code sees `/code` (its
+  `main.py` and the runner, read-only), `/work` (its work folder), `/input` (the item's file, read-only) and
+  `/packages` (`<home>/python/packages`, read-only, when there): no other folder, no sockets (preview 1 has none), no
+  environment, no settings or secrets in its job. Caps per node: `timeout_s` (60), `memory_mb` (512) and `cpu`
+  (billions of WebAssembly instructions, 200; fuel). The escape tests run the real runtime.
+- **The contract** is the plugins' (JSON in, JSON out, a work folder): the code defines `run(job)` or sets `result`;
+  a dict made only of reply keys is the reply, anything else is the `out` value; `print` goes to the log. The step is
+  `code.python` (role extract; inputs `input` Any and `resource`; output `out` Any), with `code` or `file`.
+- **Approval:** code runs only once the owner approved its SHA-256 (`<home>/python.json` `approved`). Code saved
+  from the canvas (`PUT /api/flows/{id}`) and code the owner runs directly (`fusion python run`, `POST
+  /api/python/run`) are approved as they go; any other arrival (a flow file put in the flows folder, a plugin's hook,
+  a `file` param whose file changed) waits, blocked on `python:<first 12 of the hash>`, listed with its first lines
+  under Settings › Plugins › Python and `fusion python` until approved (its items go on at once) or refused.
+- **Memo key:** the node's params (so inline code) plus `memo_extra`: the runtime's version and checksum, the code's
+  hash (so a `file`'s text) and a digest of the packages folder (paths, sizes, times).
+Consequences: pure Python only: no numpy or other compiled extensions, no pip; packages are copied into
+`<home>/python/packages` by hand for now. No network from Python: a flow sends with `http.request` after it (calls
+through the host's `fusion.http` need a CPython built with that import: later). Typed ports per node (the code
+declaring its outputs) and a code editor on the canvas come later. The same results on macOS and Windows follow from
+the sandbox being the same; only Linux has run the tests so far.
+## ADR-041: Training on a rented GPU through compute plugins (RunPod, AWS SageMaker)
+Status: accepted (2026-12-04, unit FT-R; the owner's ask: "using APIs from AWS, RunPod and new labs"). Builds on
+ADR-036, ADR-037 and ADR-038.
+Decision:
+- **Cloud compute is a plugin, never core.** A compute plugin is an ordinary P6 plugin whose node is in the group
+  `compute/train` (no new manifest key). Fusion finds them with `Plugins::in_group` and calls the node itself, outside
+  a flow (`Plugins::call_node`: its settings and secrets as a flow's job gets them, secrets blanked out of replies).
+  Two ship in the repo, as WebAssembly in Fusion's sandbox: `rust/plugins/compute/runpod` and
+  `rust/plugins/compute/aws`, sharing `rust/plugins/compute/kit` (the job and reply, calls out, AWS Signature V4).
+  `make plugins` builds and links them; nothing is linked or turned on by default.
+- **The contract** (a one-way door once others write compute plugins): `params.action` is `start`, `poll` (with the
+  last checkpoint) or `stop`; `params.bundle` is a tar in the node's work folder holding `job/` (the run's folder),
+  `base/` (the owner's model as safetensors) and `remote.sh`; `params.command` (`sh remote.sh`) runs in the unpacked
+  bundle on a Linux computer with an NVIDIA GPU and Python 3.12, with `FUSION_RESULT` (where to write the result
+  tar) and `FUSION_MAX_SECONDS` set. The node answers P6's `pending` (`checkpoint.message` is shown) until it has
+  saved the result in its work folder: `outputs.result`, a tar of `out/` or a tar(.gz) holding `out.tar`;
+  `facts.warning` says what it couldn't clean up. A plugin removes what it made (pod, volume, uploaded files).
+- **Large files don't pass through a module.** `fusion.http` takes `body_file` (a work-folder file streamed as the
+  body, with its length) and `save_to` (a 2xx answer streamed into a work-folder file through `.part`); such a call
+  may take 6 hours and 64 GiB; paths outside the work folder are refused. Additive to ADR-037's shapes.
+- **RunPod (REST API v2; v1 retired in November 2026):** a network volume made for the run in a data center with the
+  S3 API, the job uploaded there (`s3api-<dc>.runpod.io`, SigV4, unsigned body), a GPU pod mounting it at
+  `/runpod-volume` that runs the command, writes `out.tar` to the volume and then deletes itself with its pod key
+  (when RunPod lets it); Fusion polls for `out.tar`, downloads it, deletes the pod, the files and the volume. A pod
+  that ends without a result, or runs past `max_hours` + 30 min, is removed and the run fails. Keys: an API key and
+  an S3 API key (two secrets RunPod issues separately).
+- **AWS:** the job uploaded to the owner's bucket, then a SageMaker training job (`ContainerEntrypoint` bash, the
+  input channel `job`, `/opt/ml/model/out.tar` as its model, `MaxRuntimeInSeconds` from `max_hours`, spot optional)
+  in the owner's role; SageMaker stops the instance itself. Fusion downloads `model.tar.gz`, then deletes the input
+  and the output from the bucket. The default image is AWS's PyTorch training image (py312, CUDA), a setting.
+- **One limit:** a single upload, so a job over 5 GB is refused with what to do (no multipart yet).
+- **In Fusion:** `where: plugin:<id>` on `POST /api/tune/speech/train` (the installed ones are `places` in `GET
+  /api/tune/speech`; the page shows a "Train on <name>" button each). The run is packed into `remote/job.tar`, the
+  checkpoint kept in `remote/checkpoint.json` (so Stop reaches the remote job after a restart, and `GET
+  /api/tune/speech` resumes following it), the result unpacked into the run's folder and imported as after the VM.
+Consequences: the clips and corrected words leave the computer for the provider the owner picked, only when he
+presses that button; the README of each plugin and the button's toast say so. Secrets stay in `plugin-secrets.json`
+until the OS keychain thread moves them. Not tried against the real services here (no accounts in the cloud
+container); tested against stand-ins, and the RunPod plugin end to end as WebAssembly through the host.
+Amended 2026-12-05 (the owner: "get the remote training done"), all additive to the contract:
+- **Costs:** a new action `quote` answers `outputs: {usd_per_hour, max_hours, estimated, what}` without making
+  anything; `pending` checkpoints carry `started` and `usd_per_hour`; a reply (done or failed) may give `facts.usd`,
+  what the provider billed. Fusion starts a run only when `usd_per_hour × max_hours` fits the AI budgets (ADR-065,
+  source `training`; with no price and a budget set, it doesn't start), and writes what the run cost (`facts.usd`, else
+  the rate for the time since `started`) to the ledger once, however the run ends. A plugin that doesn't answer
+  `quote` still trains, uncounted, while no budget is set. RunPod: the GPU's price from `GET /v2/catalog/gpus/{id}`
+  (`price.secure|community`), then the pod's own `cost`, plus the network volume's storage ($0.07/GB/month).
+  AWS: the owner's "Price per hour", else a table of us-east-1 list prices (estimated); `BillableTimeInSeconds` at
+  that rate as `facts.usd` (spot savings included).
+- **Multipart uploads replace "one limit":** `fusion.http` takes `body_range: [offset, length]` with `body_file`
+  (sent with its length, not chunked); the kit's `upload::put` does one PUT up to 5 GiB, else S3's multipart upload
+  in 512 MiB parts (aborted on failure), for AWS and RunPod's S3 API alike. RunPod's limit is its 4,096 GB volume.
+- **AWS's default image** is now `pytorch-training:2.10.0-gpu-py313-cu130-ubuntu22.04-sagemaker` (AWS's list on
+  2026-12-05 has no py312 training image); the trainer's pins have Python 3.13 wheels.
+Amended 2026-12-07 (the owner: "what about aws, lambda, azure"), two more plugins on the same contract, nothing in
+Fusion changed:
+- **Lambda (`rust/plugins/compute/lambda`):** a filesystem made for the run in a region with the Filesystem S3 Adapter
+  (us-east-2, us-east-3, us-midwest-2), the job uploaded through the adapter (`files.<region>.lambda.com`, SigV4, the
+  filesystem's id as the bucket), then an instance launched with it mounted and a cloud-init `user_data` shell script
+  that unpacks, trains under `timeout` and writes `out.tar` (through `.part`). Fusion polls for `out.tar`, then ends
+  the instance and deletes the filesystem, which Lambda refuses while an instance holds it: the reply stays `pending`
+  with `phase: clean` for up to 20 minutes, then says what's left. Lambda gives an instance no key of its own, so it
+  can end itself only when the owner turns on "Let the instance end itself" (the API key goes into its user_data; off
+  by default); otherwise it bills until Fusion polls again. Quote: `price_cents_per_hour` from `GET /instance-types`,
+  with whether the region has one free. Lambda needs an SSH key name on every launch.
+- **Azure Machine Learning (`rust/plugins/compute/azure`):** client-credentials tokens (a service principal) for
+  management and storage; the workspace's datastore looked up for its account and container; the job put as a block
+  blob (one Put Blob up to 5000 MiB, else 512 MiB blocks and a block list); an environment made once per Docker image
+  (`fusion-train`, version = the image's hash; RunPod's PyTorch image by default); a `Command` job with the tar as a
+  `uri_file` input, `${{outputs.result}}/out.tar` as `FUSION_RESULT`, serverless (`resources.instanceType`) or a
+  compute cluster (`computeId`), and `limits.timeout` from `max_hours`, so Azure ML stops it. Poll on
+  `properties.status`; Completed downloads `out/out.tar` and deletes both blobs. Quote: the owner's price, else the
+  Retail Prices API's cheapest Linux pay-as-you-go price for the VM size in the region (estimated). API version
+  2025-09-01 (Microsoft's REST how-to; the reference also lists 2026-09-01), a setting.
+- Neither has been run against a real account; both are tested against stand-ins (8 tests each) and load and check as
+  WebAssembly beside RunPod and AWS (`every_compute_plugin_builds_checks_and_loads`).
+Amended 2026-12-07 again (the owner: "openai (finetuning api) (including custom base url)"), a second plugin group:
+- **`compute/finetune`:** a node `finetune` with the same `quote`/`start`/`poll`/`stop` actions and `pending`
+  checkpoints as `compute/train`, but the work folder holds `train.jsonl` (and `validation.jsonl`) chat examples, and
+  the result is `model.json` (`{model, base, job, trained_tokens, result_files}`). A quote may give `usd` (the whole
+  price: tokens are what's billed) instead of only `usd_per_hour`; the budget check takes it. `fusion_tune::chat`
+  runs it (`/api/tune/chat…`, runs in `<home>/tune/chat/<name>/run.json`), from frozen versions only, test rows never
+  sent; cost written once to the spend ledger.
+- **`rust/plugins/compute/openai`:** OpenAI's Files and Fine-tuning API (supervised, `n_epochs`, `suffix`, `seed`,
+  `extra` JSON merged into the job), Bearer or `api-key` auth, the base URL a setting (Azure OpenAI's v1 URL works).
+  Uploaded files are deleted when the job ends. Prices: a built-in table for OpenAI's models, else the owner's.
+- **`setting:<key>` in `permissions.network`:** the plugin may reach the host of the URL in its string setting `<key>`
+  (lower-cased; checked at load that the setting exists and is a string). Without it a custom base URL needs a
+  manifest edit; with it, the owner's own choice in Settings › Plugins is the grant.
+
+Amended 2026-12-07 (the owner: "what is status for runpod.io?": never run against a real account), additive:
+- **`check` action:** answers `outputs: {ok, checks: [{what, ok, detail}], ...}`, spending (almost) nothing. RunPod:
+  the catalog with stock (`GET /v2/catalog/gpus?include=AVAILABILITY&product=POD&cloud=…&minCudaVersion=13.0`), the
+  GPU's stock in the data center, a 10 GB volume made, a file written, read and deleted through the S3 keys, the
+  volume removed. AWS: STS `GetCallerIdentity`, a file written, read and deleted in the bucket, SageMaker
+  `ListTrainingJobs`, IAM `GetRole` (its trust policy names sagemaker.amazonaws.com; not readable: not failed), and
+  the price. API: `POST /api/tune/speech/train {"where": "plugin:<id>", "check": true}`.
+- **A call may ask for less:** `params.max_hours` lowers "Stop after" (never raises it; at least 5 minutes);
+  `params.gpu`/`params.cloud` (RunPod) and `params.instance_type` (AWS) replace the settings for that call.
+  RunPod's `gpu: cheapest` is the lowest-priced catalog GPU with stock in the data center and at least 8 GB.
+- **CUDA 13:** the trainer's torch 2.15 (PyPI) is built for CUDA 13.2, so RunPod pods ask for
+  `gpu.minCudaVersion: "13.0"`, and `remote.sh` stops (exit 3) when torch can't see the GPU, instead of training
+  on the CPU for hours; it trains with `--device cuda`. With no `python3-venv` in an image, pip may write to the
+  system Python (`PIP_BREAK_SYSTEM_PACKAGES=1`, Ubuntu 24.04's PEP 668).
+- **AWS quota:** `ResourceLimitExceeded` at `CreateTrainingJob` says how to ask for the instance's training quota.
+- **Trial:** `fusion train-remote trial <plugin>` (`fusion_tune::speech::trial`) packs a job of invented clips (tones
+  with invented words, 8/2/2) and whisper tiny (`ggml-tiny.bin`, SHA-256 `be07e048…1b21`, fetched once), trains 4
+  steps, brings `out/` back and reads it (exit code, adapter written, nothing left there); nothing is imported. 20
+  minutes at most; the budget is checked and the cost written to the ledger (source `training`).
+
+## ADR-042: Secrets in the system's own store (Keychain, Credential Manager, Secret Service)
+Status: accepted (2026-12-04, asked for by the owner: "integrate with the operating system's built-in secret
+store"). 
+Context: Fusion's secrets were files in its home, readable by the owner only: secrets.yml (the AI key, the MCP
+server's and Telegram bot's tokens, hf_token, the tunnel's token), ask-secrets.json, tune/hub.json, tune/label-studio.json,
+datasets.key, backup-key.json, storage-keys.json and node.key. Any program running as the owner, a backup tool or a
+synced folder could read them.
+Decision:
+- **Where:** `fusion_config::vault` keeps each of those files whole as one item in the system's store, service
+  `Fusion`, account `<home>/<file>` (pieces `#1`, `#2`... past 2,048 bytes, under Credential Manager's 2,560-byte
+  limit). Crates: `keyring-core` with `apple-native-keyring-store` (the login Keychain), `windows-native-keyring-store`
+  and `zbus-secret-service-keyring-store` (pure Rust D-Bus, no libdbus), all MIT or Apache-2.0, nothing to install.
+- **Which homes:** `<home>/secret-store.json` (no secrets in it) marks a home whose secrets are in the store and
+  lists the files and a generation each. A home without it never touches the store: tests, fixtures and parity
+  recordings stay on files. `serve` moves the usual home (no FUSION_HOME or PYTTS_HOME) in as it starts when the store
+  answers a write-read-delete probe; `FUSION_SECRET_STORE=os|file`, `fusion secrets os|file`, Settings › Secrets and
+  `PUT /api/settings/secret-store` choose either way for any home.
+- **Safety:** a file leaves the disk only after the store gave the same bytes back. A secrets file on disk is read
+  in place of the store's copy (a restore, a hand edit, an older Fusion still running wrote it after) and moved in at
+  the next start. Keys made once (datasets.key, node.key) are made under a lock so two processes agree. Backups take
+  the store's copies of secrets.yml and ask-secrets.json as they took the files (encrypted, as before).
+- **Back out:** `fusion secrets file` writes every file back (0600) and deletes the items and the marker.
+Consequences: not a one-way door: the files' formats are unchanged and moving back restores them byte for byte. On
+macOS a binary built again with another signature is asked about once ("Always Allow"); reads are cached in the
+process by generation, so it's once per start at most. web.token stays a file (a local session token other local
+programs read; rotate it with `--new-token`). Native preferences (plist, registry) are a separate step.
+Amended 2026-12-05: `plugin-secrets.json` (the plugins' secret settings: RunPod's and AWS's keys, ADR-041) is one
+of the vault's files too. fusion-plugins reads and writes it through `vault::read` / `vault::write`, so a home that
+keeps its secrets in the store moves it there at the next `serve` start (`seal`), and `fusion secrets file` brings it
+back. The file's format is unchanged.
+
+## ADR-043: The settings in the system's own preferences (a plist on macOS, the registry on Windows)
+Status: accepted (2026-12-04; the owner asked for preferences "in plist or registry or wherever", and picked one
+native value a setting).
+Context: config.yml in the home held the settings page's values. macOS and Windows have their own place for an
+app's preferences, which their tools (`defaults`, regedit, MDM profiles) read and write; Linux's is
+`$XDG_CONFIG_HOME`, where config.yml already is.
+Decision:
+- **Where:** macOS: CFPreferences, application id `local.fusion` (`~/Library/Preferences/local.fusion.plist`), plist
+  types (string, integer, real, boolean, array, dictionary). Windows: `HKEY_CURRENT_USER\Software\Fusion\Settings`,
+  REG_SZ for text, REG_QWORD for whole numbers, REG_DWORD 1/0 for true/false, REG_SZ JSON for the rest; read back by
+  each setting's type. One value a setting, named as in config.yml. New crate `rust/native-prefs` (its own
+  workspace; the only `unsafe` is the four CFPreferences calls, each with a SAFETY note).
+- **Which homes:** `<home>/settings-store.json` marks a home whose settings are native; `serve` moves the usual home in
+  as it starts (FUSION_SETTINGS_STORE=native|file, `fusion prefs native|file`, Settings › Where settings are kept and
+  `PUT /api/settings/store` choose either way). Homes given by FUSION_HOME or PYTTS_HOME, and Linux, keep config.yml.
+- **Safety:** values are written, read back and compared before config.yml is renamed to `config.yml.moved` (kept,
+  comments and all, never read). A config.yml on disk wins and is moved in at the next start (a restore, a hand edit,
+  `config --init`). A backup holds the native values as a config.yml, so restores work everywhere.
+- Unchanged: `--config FILE`, secrets.yml (ADR-042), PYTTS_ variables and flags stay the later layers.
+Consequences: reversible (`fusion prefs file` writes config.yml back, without its comments; config.yml.moved has
+them). A running server notices its own writes; a `defaults write` from outside is read at the next start. ask.json,
+mcp.json, telegram.json and the other JSON settings files stay files for now (refine later, same pattern).
+
+## ADR-044: What a node found: results the core reads from any node, and search and the analysis view over them
+Status: accepted (2026-12-04, unit P16). Builds on ADR-025 (resources), ADR-033 (roles: "the core handles each role's
+output, so plugin results show up in search and the analysis view without UI code").
+Context: P16 asks for search over every node's results with `node:`, `label:` and `confidence:` filters, results below
+the display threshold included, and a per-file analysis view (a lane per node, a confidence slider, boxes over frames).
+Nodes already keep derivatives (with times, pages and boxes), text and facts (with a confidence); what a derivative's
+`data` holds was free-form, so nothing could read a label or a confidence out of it.
+Decision:
+- **A result** is an item of a derivative's `data`: the object itself, each object of a list, or each of
+  `{"items": [...]}`. The core reads `label` (else `name`, `text`), `confidence` (else `score`, `conf`; 0..1), and
+  `t0`, `t1`, `page`, `box` (`[x, y, w, h]` in 0..1) over the derivative's own; plain text data is `{text}`. A line of
+  `resource_text` and a set of facts are results too. A box drawn on a frame names the frame by `parent_id`. Nothing is
+  copied: it's read with SQLite's JSON functions, so existing derivatives are results as they are (no upgrade step).
+- **Search** (`GET /api/resources/results?q=&of=&threshold=&limit=`): words and `node:` (the producer's step kind, or
+  its start), `label:`, `confidence:` (`>`, `>=`, `<`, `<=`, `=`; `80%` is 0.8), `kind:` (`facts` for facts), `role:`
+  (the running runner's roles) and `is:` (the resource's kind). Every hit says whether it is `below` the threshold
+  (default 0.5); none is dropped. The MCP server's `search_results`, `search_faces` (`kind:faces label:<name>`) and
+  `resource_info` call it.
+- **The analysis view** (`GET /api/resources/{id}/analysis`): lanes by producer, each with its role, the frames boxes
+  sit on, facts by producer; a recording's sound events (its line tags) as a lane of their own.
+- **Runs:** `POST /api/flows/{id}/runs` takes `off: [node ids]`: those nodes are switched off for that run only (their
+  `when` is never, in the run's stored definition); `fusion flow run <flow> <file>...` finds or adds the files
+  (`POST /api/resources/find`) and runs the flow through the running app.
+Consequences: the result fields (`label`, `confidence`, `box`, `items`) become a one-way door once plugins write them
+(same as ADR-033's names). Reading JSON per row scans a resource's derivatives; at tens of terabytes a results index
+(a `resource_results` table filled on commit) is the refine-later step, with this API unchanged.
+## ADR-045: Screen and meeting capture, and video keyframes linked to who was speaking (unit SC)
+Status: accepted (2026-12-04; the owner's next roadmap item: "recording your meeting or recording yourself doing work
+on the computer", with "integrate open source rather than reinvent"; threads pick sensible defaults through
+2026-12-06).
+Context: Fusion takes in meeting recordings as video but kept only their sound. Screen recordings of work are the
+other visual input the owner wants, toward datasets for vision and computer-use models. Open-source recorders exist:
+Screenpipe records screen and audio with OCR into its own SQLite, but moved from MIT to a source-available licence
+(commercial use paid), so it can't be shipped inside Fusion; OpenAdapt (MIT, Python) records input events for
+computer-use training, but needs a Python runtime and host-level input hooks (not a microsandbox VM). Both stay
+outside: Screenpipe's own folder can be imported later as a source (its data is the owner's), OpenAdapt's recordings
+likewise when the dataset side comes.
+Decision:
+- **Capture with ffmpeg's grabbers,** the ffmpeg Fusion already runs (ADR-032): avfoundation on macOS (screen and the
+  default microphone in one input), gdigrab on Windows (screen only for now), x11grab (and pulse) on Linux; arguments
+  ported from anytopdf's capture (MIT). Files are Matroska (readable when cut short), H.264 when this ffmpeg has
+  libx264 else MJPEG, 1 frame a second and 5-minute files by default, under `<home>/capture/screen/<UTC day>/
+  screen-<UTC time>.mkv`. Each finished file goes to the watcher's queue (`Watcher::retry`), as a dropped file
+  would: its sound transcribed, its media row and `media.added` event as any recording's.
+- **The owner decides:** `<home>/capture.json`, off by default (`on`), with `audio` (off), `fps`, `segment_min`,
+  `display`, `exclude_apps` (password managers by default), `exclude_titles` (private-browsing words by default),
+  `keep_days` (30; 0 keeps), `folder`, `source` (an ffmpeg input of one's own, used by the tests). A thread polls
+  every half second: off, paused (for N minutes or until resumed) or an excluded app or title in front stops the
+  file at once (`q` to ffmpeg, killed after 10 s) and records nothing until it clears. The front app comes from the
+  OS's own tools (`lsappinfo` on macOS, no permission needed, app only; `xprop` on X11, app and title); Windows and
+  Wayland can't tell yet and the page says so. The sweep deletes only `screen-*.mkv` files it made, older than
+  `keep_days`, at most hourly. Routes: `GET|PUT /api/capture`, `POST /api/capture/start|stop|pause|resume`;
+  Settings › Screen capture.
+- **Keyframes:** the step `video.keyframes` (role derive, cpu lane; interval 10 s, scene change over 0.3, difference
+  hash within 6 bits and mean brightness within 24 of one of the last 12 kept is a repeat, at most 2000 frames,
+  1280 px) keeps `keyframe` derivatives (JPEG, `key` `t=000123.456`, `t0`). One ffmpeg pass writes the JPEGs and each
+  frame's 9x8 grey picture to stdout for the hash, so no image decoder joins the binary. The built-in flow
+  `video-frames` (read-only, triggers `media.added` and manual, takes only `video`) runs it on each new video.
+- **Linked to people at read time:** `GET /api/resources/{id}/frames` gives keyframes with the transcript line spoken
+  at each one's time, its speaker label and the voice (person) it's linked to; `GET /api/resources/frames?person=`
+  gives a person's frames across videos. Nothing about people is stored on a frame, so naming or merging a voice
+  shows everywhere at once. The MCP tool `video_frames` answers the same.
+Consequences: not a one-way door (capture.json is new; keyframes are derivatives, rebuildable). The macOS Screen
+Recording permission belongs to the app that runs Fusion (Fusion.app, or the Terminal for `fusion serve`); without it
+ffmpeg fails at once and the page says what to allow. System audio (the other side of a call) needs a loopback device
+(BlackHole and the like) chosen as the microphone; not done. Next: OCR on keyframes (ocrs or PaddleOCR through the
+ONNX runtime; Apple Vision on macOS), faces linked to the same person records (opt-in, P10), a Screenpipe import
+source, and screen datasets for vision and computer-use models.
+
+## ADR-046: Reading text on keyframes and pictures with ocrs (P10, P11)
+Status: accepted (2026-12-04; the owner's "carry on with OCR on keyframes", after ADR-045).
+Context: screen recordings and meeting videos now have keyframes (ADR-045), but what was on screen (slides, documents,
+apps) wasn't searchable. Options: Apple Vision (macOS only), PaddleOCR or Tesseract (C++ libraries, or Python), and
+ocrs (MIT/Apache-2.0, pure Rust on the rten runtime, two small ONNX models; English/Latin script).
+Decision:
+- **ocrs in a new crate, `rust/vision` (fusion-vision),** so nothing is installed and every platform reads text the
+  same way. Its two models (`text-detection.onnx` 2.5 MB, `text-recognition.onnx` 9.7 MB, the ones the ocrs project
+  publishes at `ocrs-models.s3-accelerate.amazonaws.com`, last changed 13 Sep 2026) are downloaded on first use into
+  `<home>/models/ocrs/`, each pinned by size and SHA-256 (a mismatch is refused, nothing kept). `FUSION_MODEL_DOWNLOAD=0`
+  stops the download; the step then waits as blocked ("ocr models") until the files are put there. The older `.rten`
+  files on Hugging Face (`robertknight/ocrs`, Jan 2024) were tried and read garbage with ocrs 0.14, so they're not used.
+- **The node `image.ocr`** (role extract, cpu lane: it keeps text to index): its optional `frames` input takes `video.keyframes`' frames (each
+  keyframe's file is read from the derived store); without it, an image resource's own file. Lines with fewer than
+  `min_chars` (2) letters or digits are dropped. Each picture with text becomes an `ocr` derivative in ADR-044's results
+  shape (`{"items": [{"text", "label", "box": [x, y, w, h] in 0..1}]}`, no confidence: ocrs gives none) whose parent is
+  its keyframe, and `ocr` text at the frame's time in `resource_text`, so `GET /api/resources/search` finds it and
+  `node:image.ocr` results show its boxes. The built-in flow `video-frames` is version 2: keyframes, then OCR.
+- **A parent from another step:** a derivative's `parent` `<kind>:<key>` that the same outputs don't hold is looked up
+  among the resource's earlier derivatives (newest of that kind and key); a memo hit on another copy points the clone at
+  the copy's own row of that kind and key.
+- **Read with the frames:** `GET /api/resources/{id}/frames` and `?person=` give each keyframe's `text` (null when
+  none); the MCP tool `video_frames` gives it as `on_screen`.
+Consequences: not a one-way door beyond ADR-044's: the `ocr` kind and items shape are ADR-044's; `image.ocr` and its
+`frames` port are new names saved flows will carry. Reading costs about 0.3 s a 1280 px frame on one CPU core; a video
+with the default 2000-frame cap may take minutes, shown as progress and cancellable. The S3 URL isn't promised stable by
+the ocrs project: if it moves, the pins refuse anything else and a new host plus the same pins is a one-line change.
+Next: Apple Vision on macOS for other scripts, the image.decode frames of P10 as input, faces on keyframes (opt-in).
+
+## ADR-047: Pictures, first pass (P10): the picture nodes, how a node names a picture, and their facts
+Status: accepted (2026-12-04, unit P10 first pass); the owner can veto any name below until a saved flow carries it.
+Builds on ADR-025 (resources, derivatives), ADR-033 (roles), ADR-044 (results).
+Context: P10 brings pictures in (plan §12 rows image.decode, image.flatten, image.colors, image.codes, meta.place,
+image.phash, image.meta). The first pass is the part with no model: anytopdf's code ported (colours, page flattening,
+the GeoNames gazetteer, RAW previews, TIFF/GIF frames, the dHash), EXIF with kamadak-exif (BSD-2-Clause) in place of
+ExifTool (Perl), barcodes with rxing (Apache-2.0). Faces, embeddings, captions, find and moderation are the second
+pass (models through ort).
+Decision:
+- **A new crate, `rust/images` (fusion-images)**, plain functions over pictures and facts; fusion-steps' `image.rs`
+  wraps each in a node, registered with one line. The GeoNames table (cities1000, 2.5 MB gzipped) is embedded, with
+  its CC BY 4.0 credit in every `meta.place` fact (`place_source`).
+- **Naming a picture between nodes:** an `image` input bound to the resource reads the resource's file; a node that
+  makes frames gives `{"derivative": {"kind", "key"}}` and the next node reads that derivative's file (the newest of
+  that kind and key for the resource). `image.decode` makes `image` derivatives keyed `frame=NNNN` (JPEG, or PNG when
+  transparent), `page` set when there are several; a picture a browser shows as it is (single-frame JPEG, PNG, WebP,
+  GIF, BMP) gets no copy and its own file goes on. `image.flatten` makes `flattened` / `page`.
+- **Every picture node opens any picture itself:** RAW from its embedded preview (in-process; developing sensor data
+  without a preview: later), HEIC/HEIF/AVIF through FFmpeg (the pinned one, fetched on first use; HEIC needs FFmpeg
+  7.1+, the pin is 6.1.1 today, so HEIC waits on a pin bump or an in-process macOS ImageIO reader).
+- **Facts:** `image.meta` (source embedded): `camera_make`, `camera_model`, `lens`, `software`, `taken` (ISO 8601 with
+  the camera's offset), `orientation`, `width`, `height`, `iso`, `exposure`, `exposure_s`, `f_number`,
+  `focal_length_mm`, `focal_length_35mm`, `flash`, `artist`, `copyright`, `description`, `latitude`, `longitude`,
+  `altitude`. `image.decode` (derived): `width`, `height`, `format`, `frames`. `image.phash` (derived): `phash` (16
+  hex). `meta.place` (derived): `place`, `city`, `region`, `country`, `country_code`, `place_km`, the fix, and
+  `place_source`; it reads `latitude`/`longitude` (or a `gps` object, or a QuickTime ISO 6709 `location` tag) from its
+  input facts over the resource's own.
+- **Results (ADR-044):** `image.colors` keeps `colors` with `{"items": [...]}`, each `label` the colour's family
+  ("blue" for navy), `name`, `hex`, `share` as its confidence, and the names as a `label` text line, so "red" finds red
+  pictures; `image.codes` keeps `codes` items (`label` the format such as `qr_code`, `text`, `box`) and the codes'
+  text as `code` lines.
+- **A built-in flow, `picture-facts`** (run by hand over pictures; nothing runs by itself, no default changes): EXIF →
+  place, frames → colours, codes and hash.
+Consequences: the step ids, fact names, derivative kinds and the `{"derivative": ...}` value become one-way doors
+once saved flows or plugins use them. HEIC on the owner's Mac needs one of the two follow-ups above. OCR is not here: the SC thread's `image.ocr` (fusion-vision, ADR-046) reads pictures; it can later take image.decode's frames.
+
+**2026-12-04, amended:** on macOS, `image.decode` reads HEIC, HEIF and AVIF in-process through ImageIO (objc2-image-io and objc2-core-graphics, macOS-only dependencies; `fusion_images::imageio`, the only `unsafe` in the crate, each call with a `// SAFETY:` note), upright and up to 16384 px a side; `how` is `imageio`. FFmpeg stays the path elsewhere and the fallback on a Mac when ImageIO fails and FFmpeg is given.
+
+## ADR-048: Faces, first part (P10 pass 2): a model runner for the picture nodes, and `image.faces`
+
+**Status:** accepted, 2026-12-04 (owner's standing autonomy, 2026-12-04). Builds on ADR-047 (pictures), ADR-044
+(results), ADR-033 (roles).
+
+- **The model runner.** fusion-images holds no model and links no ONNX Runtime. It has a hook,
+  `fusion_images::infer::{set_runner, run}`: a node asks for a model by id with tensors in and gets tensors out. The
+  app registers one runner at start-up (`picture_model` in `app/src/main.rs`) over `fusion_ml::vision::run`: one ort
+  session per model, kept. Tests register a stand-in. With no runner the node is blocked ("models"), not failed. A
+  new picture model is a `vision.rs` match arm and a `models.rs` entry, no new plumbing.
+- **YuNet** (OpenCV model zoo, MIT, 230 KB, the export with a free height and width, SHA-256 ebafce4e…22f0f0) is
+  built into fusion-ml (`models/face_detection_yunet_2026may.onnx`, licence beside it; `models.rs` id `yunet`).
+  Its decoding, NMS and the five-point alignment are ported from anytopdf-rs.
+- **`image.faces`** (extract): one `faces` derivative with `{"items": [...]}` (ADR-044), one item a face: label `face`,
+  confidence, box and landmarks in 0..1, `pose` (yaw, pitch, roll in degrees, estimated from the landmarks) and
+  `quality` (`sharpness` = variance of the aligned crop's Laplacian, `sharp` at 40 or more, `frontal` within 25°,
+  `size` in pixels). And one `face` derivative per face, key `face=NNN`, its aligned 112 × 112 JPEG crop (what a
+  recognition model takes and what the Faces page shows), with the same item as data. Fact `faces`: how many.
+- **No traits.** Nothing else is read off a face: no age, gender, emotion, glasses or beard. Eyes open isn't measured
+  yet (YuNet doesn't give it; a landmark model would). Recognition (SFace) is the next part and stays off until the
+  owner turns it on.
+- **Not in the built-in flow.** `image.faces` is in the palette; picture-facts is unchanged, so nothing new runs over
+  the owner's pictures until a flow uses it. The SC thread's keyframes reuse it.
+
+One-way doors this fixes: the step kind `image.faces`, the derivative kinds `faces` and `face` with the key
+`face=NNN`, the item's fields above, and the model id `yunet`.
+
+## ADR-049: Face recognition (P10 pass 2): people the user names, off until turned on
+
+**Status:** accepted, 2026-12-04 (owner's standing autonomy). Builds on ADR-048 (faces found), ADR-025
+(extensions), plan §0 ("people are the hub"; face recognition opt-in and local; "celebrities" only as enrolled).
+
+- **Off by default.** `<home>/faces.json` (`recognize: false`, `name_at` 0.40, `learn_at` 0.60, `group_at` 0.45),
+  read and written by `GET/PUT /api/faces/settings`. Off, `faces.match` prints nothing and stores nothing; SFace is
+  not even downloaded.
+- **SFace** (OpenCV model zoo, Apache-2.0, 128 numbers per aligned 112 px crop) downloads on first use into
+  `<home>/models`, pinned: Hugging Face `opencv/face_recognition_sface` at 3d70824…, 38 696 353 bytes, SHA-256
+  0ba9fbfa…4e79 (`fusion_ml::models`, id `sface`). Fed RGB 0..255 as OpenCV does.
+- **People are `voices` rows.** A face is named with the voice side's person (by name, any case; made when there's
+  none, exactly as naming a speaker makes one), so the graph's person entity (`kg_entities.voice_id`) gets the face
+  with no second identity system.
+- **The extension `fusion_faces`** (v1): `face_prints` (resource, the `face=NNN` derivative and its id, box, quality,
+  model, the print as little-endian f32, `voice_id`, `how` named|matched, `score`, `example`, `grp`) and `face_rejects`
+  (print, person: "this isn't them").
+- **Matching** (`faces.match`, extract, not memoised): each print is compared with the people's examples (prints the
+  user named, and matches at `learn_at` or above); the best at `name_at` or above names it, never a person already
+  taken in that picture, never one the user rejected for it; a face the user named keeps its name. Else it joins the
+  closest group of unnamed lookalikes at `group_at`, or starts one. Facts `people`; output `entities`.
+- **Grouping is not a node.** Groups span pictures, and a node runs per picture: faces.match groups as it goes, and
+  `POST /api/faces/regroup` groups every unnamed print again (after a threshold changes). The plan's `faces.cluster`
+  is that.
+- **`search.face`** (query): the pictures a person is in. **API:** `GET /api/faces` (settings, people, groups with a
+  cover face), `GET /api/faces/prints?person=|group=|resource=`, `GET /api/faces/prints/{id}/similar`,
+  `POST /api/faces/name {prints|group, name}`, `unname`, `merge {from, into}` (faces only: a voice merge stays the voice
+  side's), `forget {prints|group|person|all}` (prints go; pictures and crops stay), `regroup`. A face's picture is its
+  crop's derivative file URL.
+
+One-way doors: the table and column names above, `faces.json`'s keys, step kinds `faces.match` and `search.face`, the
+model name `sface-2021dec` on prints, the routes.
+
+## ADR-050: Rivet's run visualizer in the run page, and replay from a step
+Status: accepted (2026-12-04). The owner asked to adopt Rivet's canvas and workflow engine "without reinventing the
+wheel", as long as it doesn't derail the plan.
+Context: Rivet (github.com/rivet-dev/rivet, Apache-2.0) has two parts that looked like Fusion's flows. (1) Its
+"canvas" is the workflow visualizer of its dashboard: a read-only graph of one workflow's history (steps, joins, races,
+loops, try groups, retries, failures) with "replay from this step", drawn with @xyflow/react, the library Fusion's
+canvas already uses. The dashboard left the open repository on 26 Oct 2026; the last open copy is at commit
+fc23024b3ff7ee303ae757fe1c9b9760f87a0069. (2) Its workflow engine is TypeScript (`@rivetkit/workflow-engine`, runs in
+Node) over Rivet actors, and the Rust engine (gasoline) is tied to Rivet's own cluster services. Neither fits the one
+binary rule, and Fusion's engine (rust/flow) already has durable items, leases, retries, crash recovery and
+exactly-once commits.
+Decision:
+- **Vendor the visualizer, not the engine.** `web/src/vendor/rivet-workflow/`: Rivet's types and layout
+  (`workflow-to-xyflow.ts`) as they were, its node components restyled from Tailwind to plain CSS, with NOTICE.md.
+  `web/src/flows/trace.ts` maps one resource's items in a run to Rivet's `WorkflowHistory` (the flow's nodes by depth;
+  nodes at one depth as a join with a branch each). The run page gets "One resource's path" (`RunTrace.tsx`): the
+  failed resource by default, any other from its item's Trace button.
+- **Port replay from a step into rust/flow.** `Runner::replay(run, item)`: the item and the items after it (the nodes
+  it reaches) for the same resource are deleted, and the item is made again (new id, same inputs, `replay = 1`), so
+  the commit ledger, keyed by (run, item), writes its new result. A replayed item skips the memo lookup (its result
+  is memoized again); items propagate makes after a replayed item are replayed too. Only when every item of that
+  resource is finished and none waits to be committed; a finished run comes back to life (as retry does).
+- **flows.db schema 2:** `items.replay INTEGER NOT NULL DEFAULT 0` (added only when missing, so safe to run twice).
+  Additive; older builds ignore the column.
+- **Routes:** `GET /api/flows/runs/{run}/items?resource=x<id>`, `GET /api/flows/runs/{run}/items/{item}` (inputs,
+  outputs, replay), `POST /api/flows/runs/{run}/items/{item}/replay` (409 while the resource is still going through).
+Not adopted: Rivet's sleep, message wait, race and try/rollback primitives as node kinds; the `control` role covers
+gates, and a race or sleep node can come later as an ordinary node if a flow needs one.
+
+
+
+## ADR-051: What a picture shows (P10 pass 2): CLIP vectors, zero-shot tags and search by words
+
+**Date:** 2026-12-04. **Status:** accepted (owner's standing go-ahead for P10; owner can still veto before release).
+
+**Decision.**
+- `image.embed` reads a picture with OpenAI's CLIP ViT-B/32 (MIT; Xenova's quantized ONNX export, vision 89 MB and
+  text 65 MB plus its word list, pinned by Hugging Face commit, size and SHA-256 in `rust/ml/src/models.rs`), run on
+  this computer through the picture model runner (ADR-048). The text side runs through a second hook,
+  `fusion_images::infer::set_text_runner`, so fusion-images still never sees ort or the tokenizer.
+- The vector (normalised, 512 floats as little-endian f32) goes in the catalogue extension `fusion_pictures` (v1),
+  table `picture_vectors(resource_id, key, model, emb)`, unique per resource, picture key and model name
+  (`clip-vit-b32-q`). Vectors of another model are never compared with these; a new model is a new name.
+- Zero-shot tags from a fixed list of 68 everyday subjects (`fusion_images::clip::TAGS`: scenes, things, documents,
+  screenshots...), softmax over the list at CLIP's scale (×100), kept at 0.10 and at most five. They go out as a
+  `tags` derivative with items and as words of kind `tag`. No tag says anything about a person (no age, gender,
+  emotion or other trait).
+- `search.images` (a Query node) and `GET /api/pictures/search?q=` rank the kept vectors against the words;
+  `GET /api/pictures/similar?resource=` ranks them against a picture's own. Brute force over the table: fine for
+  tens of thousands of pictures; an index comes when someone has more.
+- Not in any built-in flow (154 MB download): a user adds "What it shows" to a flow.
+
+**One-way doors.** The extension's table and the stored model name; the node ids `image.embed`, `search.images`;
+the derivative kind `tags` and text kind `tag`.
+
+**Alternatives.** SigLIP (better, but larger and its text side needs a different tokenizer); an ANN index (not
+needed at this size); captions (`image.caption`, still to come, a different job).
+
+## ADR-052: Screen datasets for vision models: keyframes and their text as examples, pictures in the export (SC part 3)
+Status: accepted (2026-12-04; the coordinator's "screen datasets for training", the owner's "human-to-bot knowledge
+transfer" with screen recordings of work).
+Context: screen recordings and meetings now have keyframes (ADR-045) and the text read on them (ADR-046). The dataset
+pipeline (ADR-028, ADR-030) holds text rows only. Vision-language models train on a picture, a prompt and an answer.
+Decision:
+- **`data.frames`** (role dataset, cpu, memo off): a video's keyframes with a stored picture, each with its OCR text
+  as an example: kind `screen.read`, `input` the prompt (default "Read the text on this screen."), `output` the text
+  masked as `data.mask` masks (the dataset's pseudonyms), `data` `{"image": "images/<sha256>.<ext>", "t0"}`, `pii` the
+  masks. Frames with fewer than `min_chars` (20) letters or digits are left out, and so is a frame whose text had
+  anything masked unless `with_masked` is on: a picture can't be masked the way text is, so it would still show the
+  name, address or number. At most `max` (500) a video.
+- **Pictures in the export:** a row's `data.image` must be `images/<64 hex>.<jpg|png|webp>` (nothing else is read).
+  The export copies each one from the derived store (found among the derivatives by its SHA-256), checks it again, and
+  lists it under the manifest's `images` (name, bytes, SHA-256). The row's digest covers the picture's name, so its
+  bytes are part of the version. A picture that is gone fails the export with a plain message.
+- **Built-in flow `dataset-screen-text`** (manual, videos; dataset `screen-text`): frames, split by recording, your
+  review, freeze, JSON Lines with the pictures. A reserved flow id.
+Consequences: one-way doors (named here for the owner): the row kind `screen.read`, `data.image`'s form, the manifest's
+`images` key and the flow id `dataset-screen-text`. Not done: actions between frames (clicks, keys) for computer-use
+models need input events (OpenAdapt-style, host hooks) and wait for the owner's go; blurring faces or masked text on the
+picture itself; Hugging Face's `imagefolder` layout (`metadata.jsonl` with `file_name`) as its own export format.
+## ADR-053: Fusion's memory limit: one budget for its models, flows, plugins, VMs and the programs it starts
+Status: accepted (2026-12-04). Asked for by the owner ("allow limiting the memory usage by Fusion itself"), with the
+main target Fusion's own inference (transcription, embeddings, local models) and local fine-tuning, the sandboxes too,
+and work that can't fit sent elsewhere rather than over the limit.
+Context: Fusion loads whisper.cpp, SenseVoice and the text embedder in its own process and keeps them for good, runs
+flow steps, WebAssembly plugins and the Python node in it, starts microsandbox VMs (the chat's shell 512 MiB, Label
+Studio 2 GiB, speech training 8 GiB by default), plugin programs and transcription runs as child processes. Nothing
+counted any of it; a big model or a training VM could take the computer's memory.
+Decision:
+- **One budget per process** (`rust/memory`, crate `fusion-memory`, std + sysinfo): a limit (none by default) and what's
+  held against it. Work asks first: `admit(what, bytes, wait)` gives a `Lease` returned on drop; a model keeps its
+  lease as a `Resident` with an unload callback. What's in use is the larger of what's registered and the process
+  tree's resident memory (children included), so unregistered memory counts too.
+- **Models stay while there's room.** whisper.cpp contexts, the text embedder and SenseVoice are unloaded, least
+  recently used first, when something else needs the room (never while in use), and after `idle_minutes` unused (10 by
+  default, only while there is a limit). A model waits up to 15 minutes for room, then says why.
+- **Flows are size-aware.** `StepSpec::memory_mb` (and `Step::memory_mb(params)`) says what an item holds while it
+  runs: a WebAssembly node its `memory_mb` cap (1024 by default), a program node what it declares, the Python node its
+  cap plus 64. The scheduler starts such an item only when the budget has room (the item stays ready and claiming waits
+  a second); one bigger than the whole limit fails with kind `memory` and what to do. The engine stays free of fusion-*
+  crates: the app plugs the budget in through `RunnerConfig::memory` (`MemoryGate`).
+- **VMs and training** take their memory from the same budget: the chat's shell (waits up to a minute), Label Studio,
+  the speech-training VM (refused at once with the way out: a smaller VM, a higher limit, or Train on RunPod/AWS,
+  ADR-041), the embedding adapter's training (its full-batch size).
+- **Refusals say what to do:** free memory (Settings › Memory, Unload unused models), raise the limit, or run it
+  elsewhere: a remote model provider (Settings › AI) or a compute plugin (RunPod, AWS) for training.
+- **OS limits where they work:** a program node gets RLIMIT_DATA on Linux (prlimit after spawn; RLIMIT_AS would break
+  runtimes that reserve address space) and a Job Object with a per-process memory limit on Windows, at what it
+  declares or what's free. macOS enforces neither RLIMIT_AS nor RLIMIT_DATA, so there programs are counted, not
+  capped. A transcription run the watcher starts gets what's free as its own limit (`FUSION_MEMORY_LIMIT_MB`) and keeps
+  its models to it; Fusion's own process is never given an OS limit (that would crash it, not make it wait).
+- **The setting** (`limit_mb`, `idle_minutes`; at least 512 MB or 0) is kept where the settings are (ADR-043): the
+  plist `local.fusion.memory` or `HKCU\Software\Fusion\Memory` once the home keeps its settings natively, else
+  `<home>/memory.json`. Settings › Memory, `GET|PUT /api/memory`, `POST /api/memory/unload`, `fusion memory`.
+Consequences: reversible (no limit restores the old behaviour exactly; nothing stored changes shape). Estimates are
+estimates: a model's file size plus a fifth and its buffers; RSS undercounts GPU memory on Macs (unified memory shows
+in it only partly). Refine later: per-step estimates for the built-in model steps, campplus/VAD pools (small) in the
+budget, the Python trainer inside the speech VM told its own limit, a watchdog that pauses runs when the tree goes over.
+## ADR-054: Actions on screen inferred by a vision model between keyframes (SC part 5)
+Status: accepted (2026-12-04; the owner's "use a vision language model to actually create the data ... tell us what
+changed, if there are any keyboard keys, mouse actions", with no input recorder yet).
+Context: screen recordings, captured or already on disk, have keyframes (ADR-045) and their text (ADR-046). Computer-use
+models train on (screen, task, action) steps. Without recorded input, the actions can be inferred from what changed
+between frames (inverse dynamics, as VPT labels video with a model trained on a little recorded input).
+Decision:
+- **`video.actions`** (role extract, remote lane `remote:<server>` as every LLM node, memo on with the model and the
+  task in its key): for each pair of consecutive keyframes (at most `max_pairs`, 200), one call to Settings › AI's
+  model (or one the node names, `llm::choose`) with both pictures as OpenAI-style `image_url` data URLs, the text OCR
+  read on each, the session's task when known (param `task`, else the resource's `task` fact), and a JSON Schema for
+  the answer: `{changed, app, confidence, actions: [{type, target, text, keys, direction, box}]}`. A reply that isn't
+  that JSON gets one turn to mend it; twice wrong, the pair is skipped and logged. Types fold to click, double_click,
+  right_click, type, key, scroll, drag, select, open, switch, wait, other.
+- **Stored** as an `actions` derivative per pair under the later keyframe (key its key, `t0`/`t1` the two frames'
+  times, data `{"items": [{text, label, box, target, typed, keys, direction}], changed, app, confidence, from, to,
+  model}`: ADR-044's results shape, `label` the action's type) and as `actions` text at the later frame's time, so a
+  search finds "cmd+s" or "typed 4721" beside what was said and what was on screen. The step's `actions` value holds
+  every pair.
+- **Pictures to Anthropic:** fusion-reads' client turns `image_url` parts into Anthropic image blocks (base64 data URLs,
+  or a URL), so a remote Claude works too when the owner picks it.
+- **Built-in flow `video-actions`** (manual, videos): keyframes, OCR, then actions (OCR's text wired in so frames are
+  read first). By hand only: each pair is a model call.
+Consequences: one-way doors (named for the owner): the derivative and text kind `actions`, its data's fields, the step
+kind `video.actions` and the flow id `video-actions`. Inferred actions are guesses: the session's task labelled by the
+person, review and correction, and an action dataset for computer-use models come next (SC.6). Not done: pictures are
+sent at their stored size (no downscaling), and the model must take pictures (a text-only model answers without them).
+## ADR-055: The person's task label and review of steps on screen, and an action dataset (SC part 6)
+Status: accepted (2026-12-04; the owner's "we need the ability for a human to come in and label that session to start
+with ... what is it that the human is doing there", after ADR-054).
+Context: `video.actions` (ADR-054) guesses each step between keyframes. Rows for computer-use models need the task and
+steps a person has checked.
+Decision:
+- **The task** is the person's own fact `task` on the resource (source and producer `user`, kept beside their other
+  facts): `PUT /api/resources/{id}/task {"task"}` (empty takes it off). `video.actions` reads it when its param is empty.
+- **A review** is an `actions` derivative with producer `user` under the same keyframe and key as the model's guess
+  (the derivatives' `UNIQUE (resource, kind, key, producer)` keeps both; a re-run of the model never touches it), data as
+  the guess's plus `reviewed: true`, and its own `actions` text. `PUT /api/resources/{id}/actions/{key}` takes the
+  model's answer shape (`{changed, app, actions: [{type, target, text, keys, direction, box}]}`); there must be a guess
+  at that key (404 otherwise). `GET /api/resources/{id}/actions` lists each pair with both frames' URLs, `inferred`,
+  `reviewed` and `final` (the review, else the guess), the task and how many are checked.
+- **The page:** "Steps on screen" (a recording's panel, a video resource's section): the task field (focused while
+  empty, Enter saves), each pair's two frames, what changed, the actions one per line (`click "Save"`, `type "4721" in
+  "Invoice"`, `key cmd+s`), "Looks right" to accept the guess as it is, Cmd+Enter to save an edit.
+- **`data.actions`** (role dataset, cpu, memo off): one row per checked step (`with_guesses` adds unchecked ones),
+  kind `computer.action`, `input` the prompt with `{task}` ("Task: {task}" then "This is the screen now. What does the
+  person do next?"), `output` the actions as JSON in the answer shape, masked (a step with anything masked is left out
+  unless `with_masked`), `data` `{"image": the frame before, "t0", "changed", "reviewed"}` so the export copies the
+  picture (ADR-052). No task labelled: it fails saying to label it. Built-in flow `dataset-screen-actions` (manual,
+  dataset `screen-actions`): steps, split, your review, freeze, JSON Lines with pictures.
+Consequences: one-way doors (named for the owner): the fact key `task`, the producer `user` on `actions`, the three
+routes, the row kind `computer.action` and its fields, the flow id `dataset-screen-actions`. Not done: the picture
+after a step is not in the row (only the one before); boxes are kept but not drawn on the review page; a review can't
+be taken back (save the guess again instead).
+
+## ADR-056: Refining datasets in OpenRefine and with Python, brought back as versions with their history
+Status: accepted (2026-12-04). Asked for by the owner ("take the data set and then refine it, or maybe run some Python
+against it to fix it... OpenRefine would be a good integration").
+Context: a dataset version could only be reviewed row by row (keep or drop). Bulk fixes (a misspelt name everywhere,
+trimming, a topic renamed, near-duplicates merged) had no place. The build principle is to integrate an open-source
+tool rather than build one: OpenRefine (BSD-3-Clause) does exactly this (facets, clustering, GREL and Jython
+transforms, undo with a replayable history), but it is Java, and the binary carries no runtime.
+Decision:
+- **OpenRefine runs in a microsandbox VM** (crate `fusion-refine`, `host.rs`), as Label Studio does (ADR-034): the
+  official Linux release 3.10.1, downloaded on first start into `<home>/refine/openrefine-3.10.1` (149 MB, pinned by
+  SHA-256) and mounted read-only; Java is the VM's image, Eclipse Temurin 21 JRE pinned by its index digest (never on
+  the computer itself). 2 CPUs, 2 GiB by default (`memory_mb`), taken from the memory limit (ADR-053); port 3333
+  published on 127.0.0.1 only, OpenRefine's own host check set to 127.0.0.1; no network out; its workspace in
+  `<home>/refine/workspace`. Builds without the `sandbox` feature (and owners who prefer their own) give an address.
+- **A version goes out as a table and comes back as rows** (`table.rs`): columns `row` (the row's digest), `kind`,
+  `split`, `state`, `input`, `output`, `data.<key>` for each scalar key of `data`, and `data` (the rest, JSON). Back,
+  a line naming a row starts from it; a line without one is a new row; columns the owner added go into `data`; numbers
+  and booleans keep their type. **Every changed field is masked again** with the dataset's masker (masks already there
+  are kept and listed), so an edit can't put a name or number back into a dataset; unchanged fields keep their spans.
+- **Where it lands** (`fusion_datasets::store::refined_version`): the draft itself when the draft was opened (rows a
+  flow added meanwhile are kept), else a new draft from the frozen version opened (refused while another draft exists).
+  Changed rows keep their source row's provenance (recordings, lines, times); rows left out are drop decisions by the
+  owner ("left out in OpenRefine"). Frozen versions never change.
+- **History for replay:** the version's recipe gets `refine: [{tool, from, how, at, counts, ...}]`: OpenRefine's
+  operations (from `get-operations`; entries that can't be replayed are left out) or the Python script and its hash.
+  `POST /api/refine/replay` applies operations (pasted, or those that made a version) to another version.
+- **Python fixes** run the script over a version's rows in the Python node's sandbox (P6b, ADR-040; an owner's run
+  counts as approved): `run(job)` gets `job['inputs']['input']['rows']` and returns the rows.
+- **Nodes, optional:** `data.python` (approval by code hash, as `code.python`) and `data.openrefine` (replays the
+  node's operations or the dataset's own; items wait with need `openrefine` until it runs) over the Examples port.
+  Default flow `dataset-refine` (manual): `dataset-work-tech` with `data.openrefine` after the filter. No existing flow
+  or default changes.
+- **API:** `GET|PUT /api/refine`, `POST …/start|stop|open|replay|python`, `GET …/projects`, `POST
+  …/projects/{project}/back`, `DELETE …/projects/{project}`, `GET …/history`; web Datasets › Refine.
+Consequences: one-way doors picked here (owner to confirm): the node names `data.openrefine` and `data.python`, the
+flow id `dataset-refine`, and the recipe's `refine` entry shape (frozen versions keep it). Reversible otherwise: nothing
+runs until the owner starts OpenRefine or a script; no schema change (the recipe is JSON already). OpenRefine has no
+login: anything on this computer can reach its port while it runs (as with Label Studio's), which is why it is bound
+to 127.0.0.1, checks the host, and holds only masked rows. OpenRefine through 3.10.1 has a reported CSRF issue in
+`get-rows` (a read): the host check and 127.0.0.1 binding narrow it; update the pin when a fix ships. Temurin is
+GPLv2 with the Classpath Exception: it stays inside the VM image, never linked or shipped. Refine later: a Refine
+button on each version on the dataset page; OpenRefine's reconciliation against the graph's people (a local
+reconciliation service); record mode for conversations; the Python node's typed ports.
+
+
+## ADR-057: What is in a picture (P10 pass 2): objects, finding what a person names, and captions
+
+**Date:** 2026-12-04. **Status:** accepted (owner's standing go-ahead for P10; owner can still veto before release).
+
+**Decision.** Three atomic nodes, each one job, none in a built-in flow (a user adds them):
+- `image.detect`: COCO's 80 everyday kinds with YOLOX-S (Megvii, Apache-2.0; OpenCV model zoo's ONNX export, 36 MB,
+  pinned by Hugging Face commit, size and SHA-256), letterboxed to 640, kept at 0.35, boxes of one label merged at
+  IoU 0.5. Out: an `objects` derivative of items (ADR-044 shape), the fact `objects` ({label: count}), `objects`
+  words.
+- `image.find`: open vocabulary with OWLv2 base/16 ensemble (Google, Apache-2.0; Xenova's quantized ONNX, 155 MB,
+  pinned), the picture padded square and scaled to 960, each box its best query, kept at 0.15, merged at IoU 0.3.
+  What to find comes from the optional `q` input or the `find` param (lines or commas, at most 16). Out: a `found`
+  derivative, `found` words. Words reach the model through a third runner hook,
+  `fusion_images::infer::set_prompted_runner` (fusion-ml `vision::run_prompted` tokenizes with the model's own word
+  list), so fusion-images still never sees ort or a tokenizer.
+- `image.caption`: a remote-class node on the vision model Settings › AI names (local by default, or the node's own
+  endpoint, as every LLM node, `llm::choose`): the picture as a JPEG data URL (at most 1024 px), a JSON answer
+  `{caption, activities}` checked with one turn to mend it. Out: a `caption` derivative, `caption` words. A built-in
+  captioning model (Moondream 2 on candle) is left for later: a 1.9 GB download and a new model family for one node,
+  when the user's local vision model already does it.
+- No node says anything about a person but that one is there; the caption's system prompt forbids age, gender,
+  race, emotion, health and names.
+
+**One-way doors.** Node ids `image.detect`, `image.find`, `image.caption`; derivative and text kinds `objects`,
+`found`, `caption`; the fact `objects`; the model names stored with results (`yolox-s-2022nov`,
+`owlv2-base16-ensemble-q`).
+
+**Alternatives.** YOLOv8/11 (AGPL: not in the binary); OWL-ViT B/32 (weaker); Florence-2 for all three (one model,
+but generative decoding on ort is much more code); captions from CLIP tags (no sentences).
+
+## ADR-061: Atomic nodes for transcription, and control flow on the canvas (if/else, switch, for each, merge, sub-flows)
+Status: accepted (2026-12-04; the owner's "we just bundled everything into one ... We want atomic steps ... Sense voice
+could be a node of itself ... [Rivet] had a great way to put if else or conditioning or loops", and "compose pipelines
+... if this is into this, run this sub-pipeline").
+Context: the canvas showed transcription as one node, `pipeline.transcribe` (the watcher's whole batch), so composing
+a flow from its stages wasn't possible, and flows had only edge and node `when` tests for branching, which the canvas
+doesn't show. Rivet (ADR-050) draws branches, splits (run a node per element) and joins as nodes.
+Decision:
+- **Audio stages as nodes** (fusion-steps `audio.rs`, group `take-in/audio`), each running the batch's own code once:
+  `audio.decode` (16 kHz mono, the rescue for files ffmpeg won't open), `audio.measure` (quality, noise floor, speech
+  level; fact `audio_quality`), `audio.restore` (`enhance` steps, auto from the measures), `audio.denoise` (the light
+  filter), `audio.silence` (pauses, threshold from the noise floor), `audio.vad` (Silero), `audio.level` (lift),
+  `audio.cut` (spans kept back to back), `audio.speech_check` (inaVAMOS; fact `speech_check`; without its models it
+  says so and lets the audio through), `audio.print`, `asr.whisper` (lines on the recording's clock, kept as `speech`
+  text), `asr.sensevoice` (language, sound events and words per line; **its emotion is not put out**: no new node
+  infers emotion, the existing line tags stay), `voice.prints` (CAM++ speakers), `asr.compare` (whisper's lines against
+  SenseVoice's, word agreement, doubtful lines).
+- **Audio between nodes** is port type `Pcm`, a value `{"pcm": key, "seconds", "sr", "map"}`: the WAV is a `pcm`
+  derivative of the resource under `key` (`<stage>-<16 hex of what it was made from>`), and `map` lists the
+  recording's spans it holds back to back (absent: all of it from 0), so every later time is on the recording's clock.
+  Spans are `{"spans": [[start, end], ...]}` in seconds on the audio's clock.
+- **The engine:** a node's `each: "<input>"` runs it once per element of that list input (Rivet's split), one shard per
+  element, its outputs then lists (one value per element, in order; an empty list skips it); and every node has an
+  input `go` (port type Signal, never given to the step): with edges into it, the node runs only when one carried a
+  value. A branch not taken puts out nothing (null), so what hangs off it is skipped; a node after several branches
+  waits for all of them and gets what came.
+- **Control nodes** (fusion-steps `control.rs`, role control): `control.if` (`test`, a predicate as `when` is
+  written; outputs `then`, `else`, `result`), `control.switch` (up to 4 `cases`; `case1`..`case4`, `other`,
+  `matched`), `control.by_kind` (a resource out on `audio`, `video`, `image`, `document`, `email`, `webpage` or
+  `other`), `control.merge` (inputs `a`..`d`; `value` the first that came, `all`), `control.pick` (a JSON pointer),
+  `flow.call` (another flow run on the resource as a sub-flow and waited for; `values` per node; a flow calling itself,
+  directly or through others, fails saying so).
+- **The built-in flow `transcription-steps`** ("Transcription, step by step", manual): decode, measure, print, speech
+  or music with an if/else that stops at music, denoise, pauses found and cut, lift, VAD, whisper over the speech,
+  SenseVoice on its lines, the check, the speakers. **The default `transcription` flow is unchanged**: the watcher's
+  batch stays the daily pipeline (its lanes, deferral, checkpoints and the exact outputs `flow_default_parity` and
+  `cli_parity` record), so the parity gates hold. Running it as engine nodes would change those outputs; that's a
+  later, measured step.
+- **Canvas:** every node shows a `go` input; the side panel has "For each" (an input, or once); a node run for each
+  shows its outputs as lists.
+- **Programs as nodes (`exec.cli`, "Run a program"):** a command-line program, its command a template filled from the
+  node's inputs (`{a}`..`{d}`, a part as `{a/field}`), the resource's file (`{file}`, read-only), a writable folder
+  (`{out}`) and `{resource}`, every value shell-quoted. It runs in ADR-031's microVM (no network; only those two
+  folders mounted), so a build without `--features sandbox` shows it blocked; never on the host. Outputs `stdout`,
+  `stderr`, `code`, `ok`, `json` (asked for), `files` (what it wrote in `{out}`), and `succeeded` or `failed`, so a flow
+  branches on how it ended; a non-zero exit fails the node only when `fail_on_error` is on. The image is a param
+  (default Alpine, the chat shell's); the sandbox's `Plan` gained an optional `image`. The AI-model node is the existing
+  `llm.prompt` ("Prompt a model", Settings › AI's endpoint), whose prompt now also fills `{data_<field>}` from a JSON
+  `data` input.
+Consequences: one-way doors (named for the owner): `exec.cli`, its params and ports, the step kinds above, their port names, the node field `each`, the
+input name `go`, the derivative kind `pcm` and its value shape, the fact keys `audio_quality` and `speech_check`, the
+text kind `speech`, the flow id `transcription-steps` and its node ids. Not done: loops that go round until something
+holds (the engine runs no cycles), matching speakers to named voices (the batch's `voices`), writing the catalogue's
+segments and turns from the nodes, upscaling and meeting splitting for video, pcm derivatives pruned when a run ends
+(they stay in the derived store under its storage cap), `flow.call` waits in an IO lane (eight at once).
+
+## ADR-058: Watched email accounts over IMAP, and the email nodes (P14 part 1)
+Status: accepted (2026-12-04). Asked for by the owner ("just like watched folders, now we can have watched IMAP
+accounts as well... any email that comes into that box using IMAP, we will be parsing it and putting it into the
+workflow").
+Context: email was planned for P14 (`source.imap`, `email.parse`), with anytopdf's `anytopdf-imap` crate named as the
+code to depend on or port. Fusion had no MIME parsing, and a resource of kind `email` had no node.
+Decision:
+- **New crate `fusion-mail`** (`rust/mail`), pure Rust in the binary: IMAP from `anytopdf-imap` **ported, not
+  depended on** (its `imap =3.0.0-alpha.15` pin, rustls with ring; both already in the lockfile's world), so its
+  state, logs and errors speak Fusion's words; MIME with `mail-parser` 0.11 (Apache-2.0 OR MIT), whose HTML-to-text
+  replaces anytopdf's html.rs.
+- **An account is a source like a watched folder** (`<home>/mail.json`, Settings › Email accounts, `/api/mail…`): host,
+  TLS (implicit by default; STARTTLS; none only to this computer), user, password or XOAUTH2 token, folder, backfill
+  (off: only mail that arrives from now on), mark read (off: Fusion fetches with `BODY.PEEK[]`), move to, a sender
+  allow-list and DMARC check, message size limit, poll minutes. IDLE when the server has it, else polling; a dropped
+  connection is retried with backoff up to 5 minutes. Progress per UIDVALIDITY in `<home>/mail/<id>/state.json`
+  (schema `fusion.imap-state/1`), so a restart, a crash or a reconnect never takes a message twice or skips one.
+- **Passwords never in `mail.json`:** `mail-secrets.json` joins the secrets files (`fusion_config::vault::FILES`), so it
+  lives in the Keychain, Credential Manager or Secret Service when the home keeps its secrets there (ADR-042), else
+  on disk owner-only. The API never returns it (`has_secret`).
+- **Each message is a resource:** kind `email`, origin `imported`, its file the spooled `.eml`
+  (`<home>/mail/<id>/spool/<folder>-<uidvalidity>-<uid>.eml`, kept: it is the resource's file), `url`
+  `imap://user@host/<folder>;UIDVALIDITY=v/;UID=u` (RFC 5092), `watch_path` **`imap:<id>`**; `resource.added` on the
+  bus.
+- **Per-source rules as watched folders get them:** each account carries `kinds` (resource kinds its attachments may
+  become; empty: all) and `flows` (`{"<flow id>": bool}`), the shape the per-source filters thread settled. `kinds`
+  is applied here, in `email.parse`; `flows` is read by that thread's `rules_for` through `watch_path` (the email's,
+  or its parent's for an attachment).
+- **Nodes:** `email.parse` (derive: the headers as the message's own facts, canonical `title`, `author`, `dated`, the
+  rest under `email`; attachments as child resources `att:<n>` with safe file names, of the kinds the account takes,
+  the others listed under `email.left_out`), `email.text` (extract: `subject` and `body` texts, an HTML body as text),
+  `email.people` (meta: senders and recipients linked to people). Built-in flow **`email`** (on `resource.added` and
+  by hand; takes kind `email`, so `.eml` files from watched folders and attached emails go through it too).
+  Attachments enter the catalogue as parts, so every `resource.added` flow that takes their kind sees them.
+- **People are the hub:** catalogue extension `fusion_mail` (`mail_addresses`, `mail_people`). An address points to a
+  `voices` row (the person record faces and the graph use): `named` by the owner (`PUT /api/mail/people`, the person
+  made when new, as faces do), `matched` when its display name is exactly one person's name, `unlinked` when the
+  owner said no (never matched again).
+Consequences: one-way doors picked by the thread (owner to confirm): the node kinds `email.parse`, `email.text`,
+`email.people`, the flow id `email`, `watch_path` `imap:<id>`, the extension `fusion_mail` and its two tables, the
+`mail.json` fields. Nothing runs until the owner adds an account; no existing flow or default changes; the fixture's
+parity is untouched. New surface: Fusion logs in to the owner's mail servers with credentials it keeps (in the OS
+store when on); clear text is refused except to this computer; message content is untrusted input that only becomes
+facts, text and files (nothing in it is run or followed). Refine later: OAuth2 sign-in in the app (tokens are pasted
+today), Gmail labels, several folders per account, `email.thread` (threads from `References`), mbox import
+(`email.split`), forget-on-delete of spooled mail, the `rules_for` hook-up once the per-source filters PR lands.
+
+## ADR-060: Each source chooses the kinds of file it takes and the flows that run on them
+Status: accepted (2026-12-04; the owner's "from a source, what sort of files are we picking up? ... allow user to
+specify only pick audio files or only pick video ... but just run these 2 or 3 pipelines, like maybe not video
+pipeline ... but I still might want to run the transcription").
+Context: a watched folder took every file whose type was in the global `extensions` list (recordings only) and every
+automatic flow ran on what it brought. A folder of screen recordings couldn't skip transcription, a folder of calls
+couldn't skip keyframes, a folder of photos couldn't be watched at all, and with no speech model set up the watcher's
+run stopped before any file, so nothing was catalogued (SC.4's gap).
+Decision:
+- **Two options per source**, beside its filters in the folder's `options` (no schema change): `kinds`, a list from
+  `audio, video, image, document, email, webpage, archive, other` (absent or empty: recordings, as before; `audio` or
+  `video` alone narrows the recordings; other kinds add their file types), and `flows`, `{"<flow id>": false}` to keep
+  a flow off the source's files (`true` or absent: the flow's own default). `transcription` is the flow id for the
+  watcher's own run. Shared code: `fusion_reads::sources` (`SourceRules`, `kind_of_ext`, `clean`, `folder_of`), so the
+  IMAP mailboxes being built (watched accounts) carry the same two options.
+- **The watcher** lists the folder's kinds' types, leaves out other kinds, and sends to a run only recordings it would
+  transcribe. The rest (another kind, a folder with transcription off, or no speech model set up yet) is catalogued at
+  once as a resource of its own (origin `found`, `watch_path` = the folder) and `resource.added` is published, as
+  silent screen captures were (ADR-045). On by `Watcher::set_catalogue_rest`, which the app turns on; the CLI's
+  `watch` and the parity probe keep the original's behaviour. A file catalogued first and transcribed later is the
+  same resource: `for_media` links the recording to it instead of making a second.
+- **The flow engine** asks `Host::admits(flow, resource)` before an automatic run (an event, a schedule, step.done)
+  takes a resource in; the app answers from the source the file came from (its folder by path, or a recording's
+  remote). Runs started by hand take everything.
+- **Where it's set:** the folder dialog's "Kinds of file and flows" (web), `PATCH /api/watch/{id}` and `POST
+  /api/watch` (`options.kinds`, `options.flows`, checked: an unknown kind or a value that isn't on or off is refused),
+  and `fusion sources [<folder> --kinds a,b|all --flow <id>=on|off|default]`. "Try a path" says `kind` when a folder's
+  kinds leave a file out.
+Consequences: one-way doors (named for the owner): the option names `kinds` and `flows`, the kind names (the
+resources' own), and `transcription` as the watcher's flow id in `flows`. Defaults unchanged: a folder without the
+options takes and runs what it did before, except that with no speech model its recordings are now catalogued
+instead of the run failing. Not done: other kinds on a storage remote (only recordings are fetched; a remote folder
+with transcription off leaves its files alone for now); `true` doesn't start a manual-only flow automatically; a file
+catalogued without a transcript isn't sent to a run by itself once a model is set up until the app restarts (Retry
+does it at once).
+
+## ADR-059: Restoring and upscaling: sound repaired as a file, faces restored, pictures and keyframes upscaled
+Status: accepted (2026-12-04). Asked for by the owner ("audio restore as a node as well, then face restore like
+CodeFormer as a step, and face upscale or the frame upscale as well").
+Context: the transcription pipeline already repairs a recording's sound (the restoration chain of restore.py: ffmpeg's
+declip, declick and dehum, GTCRN, cathar's isolation, bandwidth extension and de-reverb) and keeps a listening copy when
+`save_restored` is on, but only inside `pipeline.transcribe`. Pictures had no restoring or upscaling at all. Rules: one
+binary, local models through ONNX Runtime, downloaded on first use and pinned by checksum, licence-clean defaults
+(MEMORY 2026-12-03), every capability an optional node with a default flow, within the memory limit (ADR-053).
+Decision:
+- **`audio.restore_file`** (derive, `take-in/audio`): the pipeline's chain on any audio or video resource, at 48 kHz
+  mono: measure (`quality`), plan (`auto` or named steps, `denoiser`), ffmpeg's DSP steps, the model steps
+  (`restore::run_steps`), a FLAC with loudness evened to -18 LUFS (`loudness`), kept as derivative `restored:flac`
+  with the steps, the report and the measurements. Named for its job because the atomic-nodes work owns
+  `audio.restore` (16 kHz samples inside a transcription flow). `memory_mb` 1200.
+- **`image.upscale`** (derive, `take-in/image`): Real-ESRGAN x2plus or x4plus (BSD-3-Clause; FaceFusion's ONNX exports
+  at a pinned revision, 70 MB each), `scale` 2 or 4, in tiles (`tile` 192 with 16 pixels of overlap, dropped again;
+  x2plus's sides padded to even), the result capped at `max_side` (8192). On a picture (or a frame another node made)
+  it gives `upscaled:picture`; given a video's keyframes (`frames`, from `video.keyframes`) it upscales each, kept as
+  `upscaled:<keyframe key>` at the frame's time under its keyframe. Whole-video upscaling is not built (heavy; later).
+- **`image.restore_faces`** (derive): YuNet finds the faces (as `image.faces`), the largest `max_faces` first; each is
+  warped onto FFHQ's 512 × 512 template from its five landmarks (facexlib's numbers), restored, and pasted back
+  through the inverse warp with edges that fade over the outer tenth, `strength` of it. The picture is kept as
+  `restored:picture`; each restored face as `restored_face:face=NNN` (512 × 512: the "face upscale"). **GFPGAN v1.4
+  (Apache-2.0) is the default. CodeFormer (S-Lab License 1.0, non-commercial use only) runs only when the node's
+  `model` is set to `codeformer`**, and the parameter's text says so; its `fidelity` (0..1) is the model's f64
+  `weight`, which the runner now widens from f32 for any input the model takes as f64. GPEN and RestoreFormer were left
+  out (non-commercial or unclear licences). Nothing is read off a face: it changes only how a face looks.
+- **Models** (fusion-ml `models.rs`, pinned URL, size, SHA-256, licence): `real-esrgan-x2`, `real-esrgan-x4`,
+  `gfpgan-1.4`, `codeformer`. They are large, so each loads under the memory limit (admitted with its file size, a
+  fifth more and 600–800 MB for its buffers) and is unloaded when room is needed or after the idle time, never while
+  it runs; the other picture models stay as they were. `FUSION_MODEL_DOWNLOAD=0` stops the download and the nodes
+  wait on `models`.
+- **Default flows, run by hand:** `audio-restore` (the one node), `picture-restore` (upscale ×2, then faces), and
+  `video-frames-upscale` (keyframes, then each upscaled ×2). No existing flow or default changes.
+Consequences: one-way doors picked here (owner to confirm): the step names `audio.restore_file`, `image.upscale`,
+`image.restore_faces`, the flow ids above and the derivative kinds `restored`, `restored_face`, `upscaled`. Reversible
+otherwise: nothing runs until a flow or node is run, and the models download only then (70 to 377 MB each). Restored
+faces are a model's guess at detail that wasn't there: they look sharper, not truer, so they are never used for face
+recognition (faces.match reads `image.faces`' own crops). GFPGAN's weights are Apache-2.0 but were trained on FFHQ
+(Creative Commons BY-NC-SA images): the licence of the weights is what applies, noted here for the owner. Refine later:
+whole-video upscaling (frames through ffmpeg and back), a before/after view on the resource page, progress per tile.
+
+## ADR-062: Workflows get their own page; webhooks start or resume runs; tags trigger flows
+Status: accepted (2026-12-04; the owner's "the workflow graph itself deserves its own page and its own menu ... workflow
+details ... executions and their details ... debugging ... running manually ... triggered by some sort of hook ... we
+need to document the hooks", "if the Cloudflare tunnel is connected, we should have webhooks ... to trigger any step
+during any step of the workflow, or to trigger the workflow itself", and "we can use tag as a trigger").
+Context: flows were an advanced item (Flows) with a list, a runs tab, the canvas and a run page; nothing outside
+Fusion could start one, a run couldn't wait for something outside, and a step's time wasn't kept.
+Decision:
+- **Workflows in the main menu** (`/workflows`: Workflows, Runs, Webhooks tabs; `/workflows/<id>` a workflow's page:
+  how it starts, its webhooks, its steps, runs and versions; `/workflows/<id>/edit` the canvas; `/workflows/runs/<run>`
+  a run). The old `/flows…` addresses still open them. "Flow" stays the word in the API and files.
+- **Debugging a run:** flows.db schema 3 adds `items.started` (when the last try started); `Runner::step_stats` and
+  `GET /api/flows/runs/{run}/steps` give each node's counts, tries, retried items, crashes, mean and longest time,
+  latest error. The run page has a Steps table and an item inspector (inputs, outputs, times, tries, error; Retry,
+  Replay from here, which is ADR-050's replay).
+- **Webhooks** (fusion-steps `hooks.rs`): a hook names one flow and an action, `start` (a run over the scope the call
+  names, else the hook's; trigger `hook:<id>`, a run by hand for the sources' rules) or `resume` (items waiting at
+  this hook's `hook.wait` steps go on). Hooks in `<home>/hooks.json` with their last 20 calls; tokens (`fh_` + 256
+  random bits) in `<home>/hook-secrets.json`, a vault file (ADR-042: the system's secret store). Called at
+  `POST /hooks/<id>`: the app's guard lets that one path through without sign-in, Host or X-Fusion, and the token is
+  the check (Bearer, `X-Fusion-Hook-Token`, or GitHub's `X-Hub-Signature-256` HMAC over the body); an unknown hook and
+  a wrong token answer the same 401. Through the Cloudflare tunnel: the MCP server's gate hands `POST /hooks/<id>` on
+  its tunnel hostnames to the app's handler (`fusion_mcp::server::set_hook_handler`), marked `X-Fusion-Via: tunnel`.
+  Management at `/api/hooks…` (signed in).
+- **`hook.wait`** (control): answers `pending` (looked at again hourly) until its hook's call leaves the body in
+  `<home>/hooks/payloads/<item>.json`; `Runner::wake_item(item)` (new, shared with the approval node's thread) runs it
+  at once; it puts out `value` and `payload`.
+- **Tag triggers:** `tag.added:<tag>` and `tag.added` (any), live like `step.done`, fed by the app bus's
+  `tag.added` events (published by the tags work) through `observe`.
+Consequences: one-way doors (named for the owner): the path `/hooks/<id>`, the header names, the token form, the file
+names `hooks.json` and `hook-secrets.json`, the step `hook.wait` and its ports, the trigger strings `tag.added[:<tag>]`
+and `hook:<id>`, `items.started`, the reserved flow id `hooks`. A webhook from the internet needs the tunnel; it can
+start whole runs and resume `hook.wait`, not yet run one chosen step of a run. Refine later: a time limit on
+`hook.wait`, `fusion hooks` on the command line, MCP tools for hooks (MCP's tools only read today), rate limits on
+calls, payloads pruned when their run ends unwoken.
+
+## ADR-063: A person's approval as a flow node (Approvals page, Telegram buttons, timeout, audit)
+Status: accepted (2026-12-04; the owner's "human approval needs to be a node ... consent from a human, either through
+Telegram, like a message, and we can put the buttons for consent or not within that message, as well as through
+application itself ... through notification, go to the approvals page").
+Context: the engine already had review gates (`data.review`: an item `waiting` until `Runner::approve`), but a gate
+can't branch (a rejected item is cancelled, so what follows is skipped), doesn't tell anyone, has no timeout and keeps
+no record of who answered. The Workflows thread is adding webhook waits with the same need: a step that waits for
+something outside and goes on the moment it comes.
+Decision:
+- **The node** `flow.approve` (fusion-steps `approve.rs`, role control, group `control`, not memoized): input `value`
+  (optional), outputs `approved`, `rejected` (the value on the one answered, nothing on the other, so the other branch
+  is skipped as after `control.if`) and `answer` (`{approved, state, by, via, at, note, approval}`). Params `title`,
+  `message` (`{file}`, `{flow}`, `{value}` filled in), `timeout_minutes` (0: wait for a person), `on_timeout`
+  (`reject` | `approve`, default reject), `telegram` (default on).
+- **Waiting is the long-job reply** (ADR-036's `pending`): the first run records the request and answers pending with
+  the request's id kept in the item's checkpoint; the item waits in `retry` without a worker and without counting
+  tries, and looks again every 5 minutes (or at its deadline) by itself. **`Runner::wake_item(item)`** (shared with
+  the Workflows thread's webhook waits, same name and shape) moves a `retry`/`blocked` item to ready at once; an
+  answer calls it.
+- **Requests and their answers** are kept in `<home>/approvals.json` (`{next, approvals: [...]}`, written atomically,
+  one writer: the app): id, state (`pending` → `approved` | `rejected` | `withdrawn`), title, message, flow, run,
+  node, item, resource and its name, the value (cut at 4000 characters), created, deadline, on_timeout, telegram,
+  answered_at, answered_by, answered_via (`app`, `telegram`, `api`, `timeout`, `run ended`), note. The first answer
+  counts; a later one is refused with who answered. A request whose run ended first is withdrawn as the list is read
+  or as it's answered.
+- **Telling people:** a notification (kind `approval`, level both, link `/approvals?id=N`; not added to the settable
+  kinds so the recorded parity cases stay as they are) and, when the bot is on and linked and the node asks, a Telegram
+  message with ✅ Approve / ❌ Reject buttons (callback data `ap:<id>:y|n`; getUpdates now asks for `callback_query`).
+  Only the linked owner's presses count; the bot records them through the app's own API
+  (`POST /api/approvals/{id}/answer`, via telegram) and the message is edited to say how it was decided, buttons gone.
+  The `approval` notification isn't forwarded to Telegram as an alert (it has its own message). Approval messages go
+  whatever the alerts setting is.
+- **API** (`/api/approvals`, `/api/approvals/{id}`, `/api/approvals/{id}/answer`) and the **Approvals page** (side
+  bar; waiting, approved, rejected, all; a note with each answer).
+Consequences: one-way doors for the owner to confirm: the node id and its ports and params, approvals.json's shape,
+the callback data. Not done: several approvers or quorums, approving from the desktop app's own notification, an MCP
+tool (Fusion's MCP server only reads), webhooks (the Workflows thread).
+
+## ADR-064: An AI agent node and a model judge, on the chat's own loop, for falling back to a stronger model
+
+**Date:** 2026-12-04. **Status:** accepted (the owner asked for it: "a step within the workflow by giving a prompt to
+the objective to an AI ... in a micro sandbox with all the tools or select one or many or all tools", with if/else so
+frontier models are used only where local models fail; and the controls: "maximum turns, context size, auto
+compaction"; and the example: entities, an LLM as judge, below a confidence to a frontier model).
+
+**Decision.**
+- **No second agent runtime.** `agent.run` (fusion-steps `agent.rs`) runs the Ask chat's loop: fusion-ask's new
+  `agent` module builds the chat's `Sources` (the recordings, meaning, graph, fixes, conversations, web, the file's
+  folder, the microVM shell of ADR-031 with the file's folder read-only at `/work/in`) and runs `research::Run` with an
+  objective instead of a question. Endpoints, keys, the fallback model, JSON mode for models without tool calling,
+  replies carried on past the output limit and the conversation compacting are the chat's.
+- **Tools picked per node:** groups (`recordings`, `meaning`, `graph`, `fixes`, `conversations`, `web`, `files`,
+  `shell`), single tool names, or `all`; `Sources::only` filters the specs the model sees and `tools::call` refuses
+  any other (in the shell's bridged commands too). Default: recordings, meaning, graph, files, shell; web,
+  conversations and fixes only when picked.
+- **Limits in the shared loop:** `research::Limits` (tokens over the run, compact at a percent of the context, how much
+  the recent part keeps, carry-on rounds) beside the run's steps and minutes; the chat runs with the defaults (85 %,
+  35 %, 8: what it did before, so the chat is unchanged). `Run::instructions` and `Run::finish` replace the chat's
+  opening and its out-of-budget prompt; `Run::follow_up` gives the node one turn to mend an answer not in shape.
+  The node's params: max_turns 12, minutes 10, max_tokens 200000, context_tokens and answer_tokens (0: Settings ›
+  AI's), compact_at 85, compact_keep 35, continuations 8, pages 5.
+- **Answer:** JSON checked against the node's schema (default: summary, tags, items with confidences, metadata,
+  confidence); items kept as an `agent` derivative (results in search, ADR-044) and their labels as text; `metadata`
+  as model facts only when `facts` is on. Role extract. Tokens are the run's cost. The state is the item's checkpoint,
+  so a retried agent goes on from its last step. Lane `remote:llm:<endpoint>`.
+- **`llm.judge`** (`judge.rs`): each item scored 0 to 1 with a reason against the text (40 a call, through steps'
+  `Model`, so the gate, lanes and budgets apply); `low` carries nothing when none is under the threshold.
+- **Built-in flow `entities-check`** (manual): `llm.prompt` (entities as JSON) → `llm.judge` → `control.if`
+  (`/low_count > 0`, its `then` into the agent's `go` and `data`) → `agent.run` → `control.merge`.
+
+**Names** (one-way doors picked by the thread, owner to confirm): `agent.run`, `llm.judge`, `entities-check`, the
+derivative kind `agent`, the params above.
+
+**Refine later:** the shell's microVM never ran in the cloud box (no `--features sandbox` there); per-call budget
+checks once the spend ledger lands (it hooks `fusion_ask::llm::Client::chat`); a canvas editor for the tool picker
+(today a list of words); an agent writing tags and metadata through the search/metadata thread's nodes as tools.
+
+## ADR-065: AI spend and budgets: every model call priced and written down, budgets as a guard, and budget nodes
+Status: accepted (2026-12-04; the owner's "define ... a default budget ... workflow for workflow per item ... or a
+monthly budget ... take default pricing or ask user if it is paid or not ... user can also use if else conditions or
+calculations or date ... to calculate if the budget allows user to actually selectively send this").
+Context: model calls counted only tokens, per run (`budget.max_cost`, P6), and only in flows; the chat, the app's own
+AI work and remote training weren't counted at all, nothing knew a free local model from a paid one, and a flow had no
+way to look at what was left before it sent a call.
+Decision:
+- **Crate `rust/spend` (fusion-spend)**, no fusion-* or pytts-* dependencies: the ledger `<home>/spend.db` (table
+  `calls`: when, the month and day in local time, source `flow|chat|agent|training|app`, flow, run, node, item,
+  resource, endpoint, provider, model, tokens in and out, USD, paid, estimated); prices `<home>/prices.json`; budgets
+  `<home>/budgets.json`. One process-wide ledger (`fusion_spend::install`, done by the app at start).
+- **Prices** (USD per million tokens), first found: the user's entry for the endpoint (by id, provider or server;
+  `paid: false` makes it free); the user's entry for the model (a `*` pattern); free when the server is on this
+  computer or the local network; Fusion's default table (dated, labelled an estimate); else a fallback ($5/$25,
+  estimated) so an unknown paid model still counts.
+- **Budgets**, none by default: a calendar month (all calls), a workflow's month, a run and an item (one resource in a
+  run), the last two as defaults with per-workflow overrides. `on_over`: `queue` (default; the call is refused before
+  it is sent and a flow item is blocked on `budget`, released when budgets are saved, a new month, or the engine's
+  usual look) or `stop` (it fails).
+- **The guard is in the clients**, so nothing can go round it: fusion-reads' `llm::Client::chat` (every LLM node, the
+  judge, the app's AI work) and fusion-ask's `llm::Client::chat` (the chat, the agent node). Before a call: the prompt's
+  tokens (3.5 characters a token) and the answer's most (`max_tokens`) priced, added to what's spent plus what calls
+  still running hold (a ticket), checked against each budget. After: the tokens the provider reported (else
+  estimated) priced and written, the hold let go. The flow context reaches the chat's client as a tokio task-local
+  (`fusion_spend::scoped`); steps' `with_model` sets it on the client.
+- **Nodes, not a subsystem:** `budget.state` (query: spent and left per budget, the tightest `remaining`, today's date
+  parts), `budget.estimate` (query: the cost of a call with this text on the model the params pick, `fits`),
+  `budget.check` (control: the value on `ok` or `over`, with `keep`), and `math.expr` (control: an expression over
+  inputs `a`..`d` and today's date, objects' fields by name, an unset budget infinite; `then`/`else` on a boolean).
+  `math.expr` uses evalexpr 11.3.1, the last MIT release (12 and later are AGPL).
+- **Routes** `/api/spend` (a month's report), `/api/spend/calls`, `/api/spend/runs/{run}`, `/api/spend/budgets`,
+  `/api/spend/prices`, `/api/spend/estimate`; Settings › AI spend; each workflow's card and each run's page show spend.
+Consequences: the run's own `budget.max_cost` (tokens) stays as it was. Every LLM error gains `over_budget`. Calls a
+plugin makes through `fusion.http` aren't priced yet (a compute plugin's reported `cost` should go to
+`Spend::record_usd`). New one-way doors the owner should confirm: the file names `spend.db`, `budgets.json`,
+`prices.json`, their keys, and the node ids `budget.state`, `budget.estimate`, `budget.check`, `math.expr`.
+
+## ADR-066: Search, metadata and tags as nodes; voices and faces indexed, searched and tagged by flows
+Status: accepted for building (2026-12-04; the owner's "dedicated nodes for searching ... first class citizen ...
+metadata conditions, get metadata, put metadata, update metadata ... index voices, search from the indexed voices, as
+well as index faces ... tagging people with faces as well", and "be able to tag any resource ... a metadata field
+called tags ... added by a plugin or by a workflow ... use tag as a trigger"). The names below are one-way doors (saved
+flows, plugins and searches carry them): **confirmed by the owner on 2026-12-05**.
+Context: a resource's facts (`resource_facts`, ADR-047) had no row of the person's own that nodes could change, so
+nothing but the file's own sources set metadata; the graph, transcripts, results and faces could be searched only from
+the API and the web app; voiceprints were kept only for recordings (speakers), and faces were named only by group.
+Decision:
+- **Tags** are the key `tags` in the person's own facts row (`source = 'user'`, `producer = 'user'`): a list of texts,
+  each trimmed, inner spaces one, lower case, at most 100 characters, once (`fusion_flow::tag_norm`); at most 200 a
+  resource. Everything the person, a node or a plugin sets goes in that one row, changed in place, so the person's
+  value wins over the file's own (FactSource::User is the best source).
+- **A change** is `fusion_flow::MetaChange {set, remove, tag, untag}` (dot paths in `set`/`remove`); `StepOutputs.meta`
+  carries it from a node, the plugin contract's reply `metadata` from a plugin. Only roles that may write facts (all but
+  Output, Control and Query) may give one. The core makes it in the commit's transaction (fusion-resources `metadata::change_in`).
+- **The event:** each tag new to a resource is published after the commit, on the app's bus, as
+  `{"type": "tag.added", "resource": <id>, "tag": "<tag>", "by": "user" | "step:<node kind>"}`. The `tag.added`
+  trigger itself is the workflows thread's (HookEvent, `wakes`).
+- **Conditions:** the fact test gains `cmp: "like"` (case and end spaces ignored; contains; any item of a list) and
+  dot paths in `key` (`exif.make`). A run's facts are read again at each item, so a node's change is seen by an if
+  after it.
+- **Nodes** (fusion-steps): `meta.get`, `meta.put`, `meta.update`, `tag.add`, `tag.remove`, `search.tags`,
+  `search.graph` (exact, contains or fuzzy by Jaro-Winkler over names and other names), `search.content`
+  (transcripts, results, files; typo-tolerant through the search index), `voice.index`, `voice.search`, `face.index`,
+  `face.search`, `face.tag`.
+- **Voices indexed from flows** go in a new extension table `voice_prints` (extension `fusion_voices`: resource,
+  speaker, model, unit float16 vector, seconds, the `voices` row it was named after, how alike), named after the
+  closest person at least `group_sim` (0.70) alike, one person per resource. Faces stay in `face_prints` (ADR-049);
+  `face.tag` and the web app's per-face naming use `POST /api/faces/name {prints, name}`. A face's person is the same
+  `voices` row as their voice (people are the hub). Face recognition stays opt-in and local: with it off, Index faces keeps nothing,
+  and Face search and Tag a person's face fail saying to turn it on.
+- **Routes** for agents: `GET`/`PATCH /api/resources/{id}/metadata`, `POST /api/resources/{id}/tags`, `GET /api/tags`,
+  `GET /api/tags/resources`.
+Consequences: a forward-only, additive change (a new extension table, a row kind that already existed); nothing changes
+for a resource until something tags it or sets its metadata. Renaming `tags`, the event's shape or a node kind later
+would need a migration of saved flows.
+Amended 2026-12-07 (owner: "on person profile/voices page, show suggestions for near or close voices and face page
+shows faces", "allow listening to each voice labelled person on the page as well"): a person's page suggests voices
+and faces that are close to theirs and aren't theirs, to confirm or turn down. Additive and forward-only:
+`fusion_voices` v2 adds `speaker_rejects(speaker_id, voice_id)` (a speaker said not to be this person, never
+suggested for them again; the faces' `face_rejects` plays the same part). Voices are compared by the person's
+`voices.centroid` against every recording's speaker centroid (cosine, at least 0.45 by default, the unnamed speakers'
+own suggestion bar); faces by the mean of the person's prints, at least the Faces page's group threshold, leaving out
+faces the user named for someone else. Routes: `GET /api/voices/{name}/suggestions|clips`,
+`POST /api/voices/{name}/reject|unreject`, `GET /api/faces/suggestions`, `POST /api/faces/reject|unreject`.
+Confirming uses the existing `POST /api/speakers/name` and `POST /api/faces/name`. A clip is a speaker's longest turn
+from its start, at most 8 s (`turns`, else their first voiceprint window). Nothing about a person is inferred beyond
+whose voice or face it is.
+
+## ADR-067: Sensitive content in pictures (P10): `image.moderate`
+
+**Date:** 2026-12-04. **Status:** accepted (owner's standing go-ahead for P10; owner can still veto before release).
+
+**Decision.** One atomic node, `image.moderate`, not in a built-in flow. Nudity from AdamCodd's ViT NSFW detector
+(Apache-2.0, quantized ONNX, 88 MB, pinned, first use; 384 px, two logits); violence and weapons from CLIP (the
+models `image.embed` uses), a softmax at ×100 over three prompts each and eight ordinary ones (a kitchen knife on a
+board among them), each category's prompts summed. Each is a likelihood 0-1; flagged at 0.5 (the node's `flag_at`).
+Out: the fact `moderation` `{nudity, violence, weapons, flagged}`, a `moderation` derivative with flagged items, the
+`tags` port. No words go into search: a flagged picture isn't found by "nudity", only filtered by the fact. These
+are guesses about the picture, never a person's trait.
+
+**One-way doors.** Node id `image.moderate`; fact `moderation` and its keys; derivative kind `moderation`; the model
+name `vit-nsfw-q+clip-vit-b32-q`.
+
+**Alternatives.** CLIP alone for nudity too (weaker on it); a vision LLM (slow, may refuse); NudeNet (boxes, but
+AGPL-licensed weights in some releases).
+
+## ADR-068: What people and their apps wrote about a picture (P10): `meta.sidecar`; `source.scan` is ADR-060
+
+**Date:** 2026-12-04. **Status:** accepted (owner's standing go-ahead for P10; owner can still veto before release).
+
+**Decision.**
+- One atomic node, `meta.sidecar` (extract, io lane, memo off because sidecars change beside a file that doesn't),
+  for pictures and videos. It reads XMP inside the file (the first 4 MB), an XMP sidecar beside it (`<stem>.xmp`,
+  `<name>.xmp`) and Google Takeout's JSON (`<name>.json`, `<name>.supplemental-metadata.json` and the shortened
+  names Takeout cuts long ones to). A sidecar wins over the XMP inside; Takeout fills what both leave out.
+- Read: `dc:title`, `dc:description`, `dc:subject` (keywords), `xmp:Rating`, `photoshop:DateCreated` /
+  `exif:DateTimeOriginal` / `xmp:CreateDate`, `exif:GPSLatitude`/`GPSLongitude` (every XMP form), IPTC Core location
+  and `photoshop:City/State/Country`, people from MWG face regions (`mwg-rs:Name`), Microsoft Photo regions and
+  `Iptc4xmpExt:PersonInImage`; Takeout's title (not when it is only the file name), description,
+  `photoTakenTime`, `geoData` then `geoDataExif` (0,0 is none), `people`, `favorited` (rating 5).
+- Out: sidecar facts `{title, description, keywords, rating, taken, latitude, longitude, place, people, from}`,
+  only the keys written, so `meta.place` names a Takeout fix when wired after it; and `sidecar` words (title,
+  description, keywords, place, people). quick-xml (MIT) reads the XMP.
+- IPTC-IIM (the binary APP13 block) isn't read: the apps that write it also write XMP.
+- **`source.scan` is not built.** Its job, other kinds of file in watched folders, is ADR-060's: a folder's `kinds`
+  take pictures, documents and the rest and catalogue them as resources. A second scanner would be a second
+  subsystem for one job.
+
+**One-way doors.** Node id `meta.sidecar`; the fact keys above; text kind `sidecar`; `from` values `xmp`,
+`xmp-sidecar`, `takeout`.
+
+**Not done.** Tagged people's names are facts and words, not yet linked to the people the Faces page names (the face
+regions' boxes could name faces directly); writing XMP back.
+
+## ADR-069: Tagged names in written metadata point to person records
+
+**Date:** 2026-12-04. **Status:** accepted (owner's go-ahead via the coordinator: "people stay the hub").
+
+**Decision.**
+- `meta.sidecar` links each name it reads (MWG and Microsoft face regions, `PersonInImage`, Takeout `people`) to
+  the one person record of that name, the same `voices` row faces and voices use (`faces::person`, made when there's
+  none, matched case-insensitively).
+- The link lives in a new table, `tagged_people(resource_id, voice_id, source, name, created)`, keyed by
+  (resource, person, source). Each run replaces that resource's `sidecar` rows, so names taken out of a sidecar
+  drop their tag. Deleting a resource or a person removes their rows; merging two people moves them.
+- Finding a person's pictures (`face.search` by name, `/api/faces/prints?person=`) adds the pictures they're tagged
+  in after the ones their faces are in, marked `how: "tagged"` with the `source`. The person page's Faces tab lists
+  them.
+- No face is named from a region's box yet: a tag says who is in the picture, not which face.
+
+**One-way doors.** Table `tagged_people` (forward-only, created with `IF NOT EXISTS` in the faces extension's step 2);
+`how` value `tagged`; `source` value `sidecar`.
+
+**Not done.** Naming faces from region boxes; tags from other sources (mail, documents) use the same table with their
+own `source`.
+
+## ADR-070: A built-in picture captioner (BLIP-large on candle)
+
+**Date:** 2026-12-04. **Status:** accepted (coordinator's go-ahead: "a built-in local captioning model (permissive
+licence, ONNX or candle) so image.caption works without a remote model").
+
+**Decision.**
+- Model: Salesforce's BLIP-large captioner (BSD-3-Clause), quantized to q4k by candle's maintainers
+  (`lmz/candle-blip` at `73d3c462`, 271 MB, plus its 0.7 MB tokenizer). Both are pinned by revision, size and SHA-256
+  and download on first use into `<cache>/blip`. It runs on candle-transformers' `quantized_blip` (MIT/Apache-2.0),
+  which joins fusion-candle. Greedy decoding writes at most 40 tokens, on the CPU (Metal on Macs). A picture takes
+  about 1 s on a laptop CPU.
+- Why not the others: Florence-2 (MIT) captions better, but needs four ONNX graphs and a hand-written
+  encoder-decoder loop with no Rust implementation to reuse. Moondream 2 is 1.9 GB. ViT-GPT2 writes weaker captions.
+  BLIP comes with tested Rust model code.
+- New atomic node `image.describe` ("Describe picture (built-in)", extract, CPU class). `image.caption` stays the
+  vision-language-model node, unchanged, so no existing default moves. Both write the same `caption` derivative
+  (`{caption, activities, model}`, with model `blip-large-q4k` here and activities empty) and `caption` words, so
+  either can stand in for the other.
+- fusion-images gets `describe` (384 × 384 squeeze, CLIP normalisation; BLIP's made-up "arafed"/"araffe" and an
+  opening "there is" dropped) and `infer::set_caption_runner`. The app registers BLIP behind that runner, as it does
+  the ONNX models.
+
+**One-way doors.** Node id `image.describe`; model name `blip-large-q4k` in kept captions; runner id `blip`.
+
+**Not done.** Florence-2 (detailed captions, OCR, regions) as a later, better built-in. Captions for video keyframes
+come through `video.frames` into this node, as they do for the others.
+
+## ADR-071: Florence-2 as a second built-in captioner, finder and reader
+
+**Date:** 2026-12-04. **Status:** accepted (coordinator's go-ahead: "Florence-2 (MIT) as a richer built-in option
+for image.describe, plus OCR and grounding if it comes cheaply. Keep BLIP as the light default").
+
+**Decision.**
+- **Model:** Microsoft's Florence-2 base, fine-tuned (MIT), in onnx-community's int8 export at `e88a44ea`. Four
+  graphs (vision encoder 94 MB, word vectors 39 MB, encoder 44 MB, decoder without past 98 MB) and the tokenizer,
+  275 MB in all. Each is pinned in fusion-ml's model list and downloaded on first use. They load as "heavy" models
+  under the memory limit (ADR-053) and are let go when idle.
+- **Generation** is `fusion_ml::florence::generate`:
+  - the picture's 577 vectors, then the task prompt's, go through the encoder;
+  - the decoder starts at token 2, with BOS forced, and runs greedy, with no 3-gram repeated (as the model's
+    generation settings ask), up to 256 tokens;
+  - with no past cache, each step re-runs the short decoder sequence.
+  - On a laptop CPU, a short caption takes about 3 s and grounding about 2 s. Beam search (the model's default of 3)
+    isn't done.
+- **Runner:** it is behind fusion-images' caption runner. The runner now takes a prompt (BLIP ignores it), with ids
+  `blip` and `florence-2`. fusion-images `florence` builds the 768 × 768 ImageNet-normalised pixels and the task
+  prompts, and turns `<loc_N>` tokens (thousandths) into boxes: 4 per box, 8 per OCR quadrilateral.
+- **No new nodes; a param on three existing ones.** Their defaults are unchanged:
+  - `image.describe`: `model` (`blip` by default, or `florence-2`) and `detail` (`short`, `detailed`,
+    `paragraph`);
+  - `image.find`: `model` (`owlv2` by default, or `florence-2`, phrase grounding per query, certainty 1.0);
+  - `image.ocr`: `engine` (`ocrs` by default, or `florence-2`, which reads text with regions, lines top to bottom).
+  - Results keep their shapes: `caption`, `found` and `ocr`, with model name `florence-2-base-ft-q8`.
+
+**One-way doors.** Param names and values above; model name `florence-2-base-ft-q8`; runner id `florence-2`.
+
+**Not done.** Beam search; a past-key-value decoder (faster long answers); Florence-2's other tasks (dense region
+captions, segmentation polygons); Florence-2 large.
+
+## ADR-072: Documents read in the binary; scanned pages read by OCR; any document made a searchable PDF/A with anytopdf
+
+**Date:** 2026-12-04. **Status:** accepted (the owner said "sure" to the coordinator's next unit: atomic document nodes,
+PDF text with an OCR fallback reusing image.ocr, DOCX, XLSX, PPTX, Markdown, HTML and EPUB to text, page and section
+splitting, metadata, conversion to PDF; integrate anytopdf-rs rather than reinvent; pure Rust in the single binary).
+
+**Decision.**
+- **A crate `rust/documents` (fusion-documents)**, its own workspace like fusion-mail, depending on fusion-steps and
+  fusion-vision. Every reader gives one shape: a `Doc` (format, metadata, parts: pages, slides, sheets, chapters or
+  sections by heading).
+- **Libraries (all pure Rust, permissive):** PDF text with lopdf 0.44 (anytopdf's own extractor and its 64 MB
+  inflate cap per page, not pdf_oxide as the plan said: one PDF parser fewer, as anytopdf-pdf brings lopdf anyway);
+  PDF metadata and page drawing with hayro 0.9 (Apache-2.0/MIT; standard fonts and CMaps embedded; JBIG2, CCITT and
+  JPEG 2000 scans decoded in Rust); Word, PowerPoint, OpenDocument and EPUB as zip (already in the binary) plus
+  quick-xml (already in the binary); spreadsheets with calamine 0.39 (MIT); Markdown with pulldown-cmark (MIT); HTML
+  with scraper (already in the binary); plain text with chardetng and encoding_rs. No pdfium, Poppler or LibreOffice:
+  Office files are text only (§0, 2026-12-03).
+- **anytopdf integrated, not copied:** `anytopdf-pdf` and `anytopdf-core` are git dependencies pinned to
+  `cdce7540` (MIT OR Apache-2.0), as §0 allows (anytopdf-pdf with -core only). `doc.to_pdf` builds anytopdf's
+  `DocumentGraph` (text units, or visual units with positioned OCR annotations) and renders it with `PdfARenderer`
+  (PDF/A-3a, tagged, DejaVu Sans bundled). anytopdf-pdf needs printpdf 0.12.8 (0.12.14 moved to lopdf 0.47), so the
+  lock files pin printpdf at 0.12.8 (`cargo update -p printpdf --precise 0.12.8`).
+- **OCR** reuses image.ocr's reader (fusion-vision `Ocr::shared`, ADR-046) and its helpers (`kept`, `items`) over
+  pages hayro draws; only pages with fewer than 16 letters or digits of their own are read unless asked.
+- **Nodes** (names are one-way doors picked by the thread, owner to confirm): `doc.meta` (meta), `doc.text` (extract;
+  texts `page` with the page number, or `body`; derivative `pages`), `doc.render` (derive; `page_image` per page,
+  key `page=NNNNN`), `doc.ocr` (extract; `ocr` derivatives and texts per page), `doc.split` (derive; derivative
+  `chunks`, key `by=<how>`), `doc.to_pdf` (derive; derivative `pdf`, key `pdfa`). Built-in flows `document`
+  (resource.added + manual: meta, text, ocr, split) and `document-pdf` (manual: text, ocr, to_pdf), brought by the
+  crate like fusion-mail's `email`. Per-source kinds and flows (ADR-060) apply: `kinds` must include `document`, and
+  `flows: {"document": false}` keeps it off a source.
+- **Limits:** zip entries 256 MB, a zip 1 GB (zip bombs refused), 64 M characters of text, 200,000 rows a sheet,
+  100,000 PDF pages, drawn pages at most 10,000 px a side.
+
+**Consequences:** additive (no stored data changes shape; new derivative kinds and texts only). The binary grows by
+hayro's fonts and CMaps and krilla. `.doc`, `.ppt`, `.rtf`, Outlook `.msg`, XPS and Visio are refused with a plain
+message (refine later). anytopdf's PDF metadata title is its own ("anytopdf") until anytopdf-pdf takes a title from
+the graph (an upstream change).
+
+## ADR-074: Pictures looked at by themselves: the built-in `pictures` workflow
+
+**Date:** 2026-12-07. **Status:** accepted (the owner asked why the picture nodes never ran; the audit of 7 Dec found
+CLIP, objects, captions, moderation, sidecars and OCR on photos in no workflow, and kind `image` with no automatic
+one). The flow id `pictures` is a name folder options carry (`flows: {"pictures": false}`): picked by the thread,
+owner to confirm.
+
+**Decision.**
+- A built-in flow `pictures` (resource.added + manual, takes kind `image`): `image.meta` → `meta.place`,
+  `meta.sidecar`, `image.decode` → (`image.colors`, `image.codes`, `image.phash`, `image.embed`, `image.detect`,
+  `image.describe` with BLIP, `image.moderate`), and `image.ocr` on the picture. The model steps read the decoded frame,
+  so RAW, HEIC, TIFF and GIF go the same way as JPEG. `image.caption` (a vision model server) and `image.find` (needs
+  words) stay out; faces are their own flow (ADR-073).
+- `picture-facts` stays as it was (manual), for those who want the steps with no model only.
+- On by default, like `document` and `video-frames`: models download once on first use, pinned by checksum;
+  `FUSION_MODEL_DOWNLOAD=0` stops that. A source keeps it off with `flows: {"pictures": false}` (ADR-060).
+- Older pictures: a new flow's live run starts at the catalogue's head, so nothing old is touched by itself. "Look
+  at my pictures" (Files page; Search page beside picture results) starts a background run over scope all; memo keys
+  skip what was done.
+- Agents: MCP tool `search_pictures` over `GET /api/pictures/search`.
+
+**Consequences:** additive (new results only, no stored data changes shape). Each new picture costs a few seconds of
+CPU and about 600 MB of models on first use.
+
+**Amended 2026-12-07 (video keyframes).** `image.embed` takes an optional `frames` (a video's keyframes) and accepts
+video: a vector per keyframe in `picture_vectors` (key = the keyframe's key, `t=000012.500`), `tags` derivatives and
+words at the keyframe's time. `video-frames` goes to v4 (after v3, ADR-075) with `embed` after Keyframes. `nearest` (picture search) now
+gives each hit's `name`, `kind`, and for a keyframe `t` and `image` (the keyframe derivative's file URL). Additive.
+
+**Amended 2026-12-08 (photo text by meaning; find by words with no flow).** The audit of 8 Dec found text read off
+photos missing from search by meaning and `image.find` in no default flow. (1) `pictures` goes to v2: `text.embed`
+(ADR-075) after `image.ocr` (`ocr.text` → `meaning.after`), as in `video-frames`. Older pictures need nothing: the
+app's meaning backfill already takes every resource with `ocr`/`caption` text. (2) `image.find` needs words, so it
+can't sit in an automatic flow; instead `GET /api/pictures/search` takes `boxes=1` (and `boxes_top`, default 12):
+OWLv2, the same model and certainty as `image.find`, looks for the search words in the closest hits and adds
+`found: [{label, confidence, box}]` to each (box as fractions). Read only: nothing is kept, so a search is never a
+write. A model that won't load gives `boxes_error` and the hits as they were. Search page: a **Show where** switch
+(off by default: 155 MB and about a second a picture; kept in the browser). MCP `search_pictures` takes
+`show_where`. Additive: no stored data changes shape; the flow id and node ids are unchanged.
+## ADR-073: Faces found and recognised by themselves, in videos' keyframes and in pictures
+
+**Status:** accepted, 2026-12-07 (owner's standing autonomy; the owner asked for faces to be recognised from video
+files by themselves). Builds on ADR-048 (faces found), ADR-049 (recognition, off until turned on), ADR-060
+(automatic runs and `Host::admits`), ADR-066 (face nodes).
+
+- **The gap.** Detection, prints (SFace), the face index, matching to person records and the Faces page were built,
+  but no built-in flow ran them: turning "Recognise faces" on did nothing until the owner composed a flow, and
+  `image.faces` read only a picture, never a video's keyframes.
+- **`image.faces` takes keyframes.** A new optional `frames` input (Keyframes' `FrameSet`) and videos in `accepts`:
+  the faces on each keyframe, a `faces` derivative per keyframe (key the keyframe's `t=…`, at its time, parent the
+  keyframe) and a `face` crop per face, key `t=000012.500/face=000`. Each detection item also carries `key`,
+  `frame` and `t`. Pictures are unchanged (`face=NNN`). A video with no keyframes fed has no faces.
+- **Matching per frame.** `faces.match` and `face.index` take each item's `key` (else `face=NNN`) and match frame by
+  frame (`faces::index_frames`): two faces on one frame are never the same person, one person is found on frame
+  after frame and their unnamed faces join the earlier frames' group. `faces.match`'s `people` fact names each
+  person once.
+- **Two built-in flows.** `video-faces` ("Faces in videos": Keyframes → Faces → Who is in it; triggers
+  `media.added`, `resource.added`, manual) and `picture-faces` ("Faces in pictures": Faces → Who is in it;
+  `resource.added`, manual). Keyframes has `video-frames`' settings, so its frames are made once (same memo key).
+- **Off means off.** Automatic runs of the two flows are admitted only while `faces.json` says `recognize: true`
+  (`builtin::runs_by_itself`, called from the app's `Host::admits`): with recognition off nothing new is detected or
+  printed. Runs started by hand always go.
+- **Files already here.** Turning recognition on in the Faces page also starts both flows over everything, in the
+  background; the page's "Find faces in my files" does it again. Agents do the same with `POST
+  /api/flows/{video-faces|picture-faces}/runs {"scope": {"by": "all"}, "backfill": true}` or `fusion flow run`.
+- **Engine.** A node's optional resource input that can't hold the resource (a picture input, given a video) no
+  longer makes the node skip it: the step works from its other inputs. This also fixes `video-frames-upscale`,
+  whose upscaler was skipped over videos.
+
+One-way doors this fixes: the flow ids `video-faces` and `picture-faces`, the keyframe face key
+`<keyframe key>/face=NNN`, and the items' `key`, `frame` and `t`. Additive: no stored data changes shape.
+
+## ADR-075: Files' text searched by meaning beside the recordings (`text.embed`)
+
+**Status:** accepted, 2026-12-07.
+
+**Context:** documents' pages, emails and the text read from scans, pictures and video keyframes were kept in
+`resource_text` and searchable by words only, though the nodes' help said "by meaning". Search by meaning (Ask's
+`search_meaning`, in the app and over MCP) covered the recordings' passages alone.
+
+**Decision:**
+
+- **One index, one model.** The files' passages go in the same `lancedb/vectors.db` as the recordings', in tables of
+  their own (`text_chunks`, `text_index`), embedded with the model Settings › Ask chooses (rag.rs `Embedder`, its
+  adapter included). Code: `fusion_reads::rag_texts`. Kinds searched: `page`, `body`, `subject`, `ocr`, `caption`
+  (labels and cells stay words only). A file's rows, in order, the same text twice in a row once (keyframes repeat),
+  are packed into passages of about 1,400 characters with its title or name at the head; a digest of what they're
+  made from keeps a file from being embedded again until its text changes.
+- **A node in the default flows.** `text.embed` ("Index text by meaning", role extract, input `after: Any`, outputs
+  `passages`, `skipped`; params `paid`, `force`), last in `document` (v2), `email` (v2) and `video-frames` (v3). A
+  new name in saved flows: picked by the thread under the owner's standing autonomy; rename before others build on
+  it if the owner prefers another.
+- **Costs decide when.** Embeddings that cost nothing (fastembed in the binary, Ollama, LM Studio) are made at once,
+  and the app catches up older files in the background a minute after it starts. An AI provider's embeddings are
+  made only when the node's *Paid embeddings too* is on or the owner builds the index in Settings › Ask (which now
+  covers files too). The node then puts out why it skipped instead of failing.
+- **Search.** `search_meaning` searches both and merges them by closeness; a file's passage is cited `[x12 p.3]` or
+  `[x12 @ hh:mm:ss]` (resource_info opens it). A conversation scoped to a collection or a recording searches only the
+  recordings, as before.
+
+**Consequences:** additive: two new tables in vectors.db, made on first use; nothing in the catalogue changes shape.
+The first file indexed with the built-in model downloads it once (Qdrant's quantised ONNX copy), as for recordings. Exact search
+over every passage, like the recordings'; an approximate index is for later, at hundreds of thousands of passages.
+
+## ADR-076: Namespaces (Work, Home, ...): one home folder each
+
+**Status:** accepted, 2026-12-08 (the owner said to merge all open PRs, this design among them; proposed 2026-12-07).
+
+**Context:** the owner wants separate spaces inside one install, such as *Work* and *Home*, each kept apart in every
+way (sources, catalogue, people, flows, settings, chats, datasets), a menu to switch between them quickly (drag to
+reorder), search in the app with the namespace as a facet (this one, some, or all), and MCP able to list namespaces
+and search one or all of them. Today everything an install keeps is under one home folder (`brand::home`:
+`pytts.db`, `config.yml`, `flows.db`, `ask.db`, `lancedb/`, `derived/`, `datasets/`, `telegram.json`, `web.token`,
+...), and the server holds its home in process-wide `OnceLock`s (`place.rs`, `settings.rs` `Paths`).
+
+**Decision:**
+
+- **A namespace is a home folder.** Everything that is the user's data or settings stays per home, so each namespace
+  is apart in every way with no new filtering code and no catalogue column. Nothing is shared but downloaded models.
+- **The existing home is the namespace `default`, unchanged.** No file moves, no catalogue change: upgrading does
+  nothing to the owner's data. Its display name can be changed (to "Home", say); its id stays `default`.
+- **Other namespaces live in `<home>/spaces/<id>/`**, each a full home made on first use (its own `pytts.db`,
+  `config.yml`, `flows.db`, token, ...). Backups, offsite copies and anything that walks the home skip `spaces/`
+  (each namespace has its own backup settings).
+- **The list is `<home>/namespaces.json`**: `{"version":1,"active":"default","order":["default","work"],
+  "spaces":{"default":{"name":"Home"},"work":{"name":"Work","color":"#..."}}}`. Ids are lowercase slugs
+  (`[a-z0-9-]{1,32}`), chosen from the name at creation and never changed; names, colours and order are free to
+  edit. Deleting a namespace moves its folder to `<home>/spaces/.trash/` (undo), never removes it.
+- **Shared, not copied: models.** `models/`, `whisper.cpp/`, model downloads in `cache/`, the Python runtime and the
+  web app come from the top home through one helper (`brand::shared_home`), so a new namespace downloads nothing
+  again. Everything else (including tune adapters and voice/face prints) is per namespace.
+- **Switching restarts the server on the other home** (the front door re-runs itself with `FUSION_HOME` set; the
+  desktop shell and `fusion serve` do the same), and the page reloads. A namespace that isn't open does no
+  background work; its watched folders catch up when it is opened. Keeping several running at once (one `fusion
+  serve` per namespace on its own ports) is a later, two-way change: it changes processes, not files.
+- **Searching others reads their files.** In-app search gets a *Namespace* facet (this one by default; tick others or
+  all) with a count per namespace. Other namespaces' catalogues and vector stores are opened read-only from disk, so
+  no other server needs to run. Each hit carries its namespace id.
+- **MCP:** a new tool `list_namespaces` (id, name, active, counts). Read tools (`search_words`, `search_meaning`,
+  `search_pictures`, `search_faces`, `graph_find`, `recording_info`, `read_recording`, ...) take an optional
+  `namespace`: omitted means the active one, an id means that one, `all` means every namespace. Ids inside a
+  namespace are unchanged; across namespaces a recording is cited `[#work/42 @ hh:mm:ss]` and the tools accept that
+  form. No MCP tool writes to a namespace other than the active one.
+- **Switcher:** the namespace menu at the top of the sidebar: the current name and colour, the list in your order
+  (drag to reorder), `Ctrl/Cmd+1..9` to switch, *New namespace* (name only, Enter creates and switches), rename and
+  delete with undo. The same is reachable over the API (`/api/namespaces`), the CLI (`fusion ns list|new|use`) and
+  MCP (list only; switching stays the user's).
+
+**Consequences:** additive and reversible for existing installs: nothing moves; `namespaces.json` and `spaces/` appear
+only when a second namespace is made. Disk: each namespace has its own catalogue and indexes; models are shared.
+RAM: unchanged (one server at a time). Switching takes a server restart (a few seconds). One-way: the folder layout
+(`spaces/<id>/`), the file `namespaces.json`, the id `default`, and the `#<ns>/<id>` citation form, which MCP clients
+and saved flows may carry.
+
+**Amended 2026-12-08 (as built):**
+
+- **Shared things are links.** A namespace's home links `models/`, `whisper.cpp/` and `python/` (once the top home
+  has them) and the files `web.token` and `node.key` to the top home's, made when it's created and checked each
+  time it opens (`fusion_config::namespaces::link_shared`). So every code path that reads `<home>/models` works
+  unchanged and signing in works in every namespace. Where links can't be made (Windows without the right), files
+  are copied and folders left out (models download again).
+- **The home rule.** `brand::home` is now the open namespace's home; `brand::root_home` is the top home. A process
+  pins its namespace the first time it asks (`namespaces::current`), so a switch written meanwhile waits for the
+  restart. `FUSION_NAMESPACE=<id>` picks one for a process. A space home keeps config.yml (the native settings place
+  is one per install), and starts with the main namespace's addresses and ports (`INSTALL_SETTINGS`).
+- **Switching** uses the existing restart (`fusion_server::ask_restart`, status 75, `fusion serve` starts the API
+  again). Open pages' `/api/events` streams now end when the server stops: before, an open page kept the old API
+  alive for as long as it stayed open, which blocked every restart (settings ones too).
+- **The switcher** is in the header beside "Fusion", not the sidebar (always visible). Its keys are Alt+1..9 (Option
+  on a Mac): Ctrl/Cmd+1..9 switch browser tabs, and Cmd+Shift+3..5 take screenshots on a Mac.
+- **Search** across namespaces runs each one's catalogue search (`fusion_reads::catalog::search`) and puts the results
+  one after another in the switcher's order, totals and facet counts added up. Relevance isn't comparable between
+  catalogues, so results aren't interleaved. A row from another namespace has `namespace` and opens with `?ns=<id>`,
+  which switches first; it can't be picked for batch actions.
+- **MCP:** `namespace` is on Ask's recordings tools. The other API tools (pictures, faces, search_results, ...)
+  work on the open namespace for now (refine later).
+
+## ADR-077: OAuth 2.1 for the MCP server, with Fusion as its own authorization server
+
+**Status:** accepted, 2026-12-07.
+
+**Context:** the owner asked for the auth OpenAI's apps need (developers.openai.com/plugins/build/auth) so ChatGPT
+can use Fusion's MCP server. ChatGPT takes no API keys or bearer tokens typed in: it signs in with OAuth (authorization
+code with PKCE S256), finds the server's metadata from the 401, registers by Client ID Metadata Document or dynamic
+registration, sends `resource` (RFC 8707) and wants `iss` in the authorization response (RFC 9207). The MCP
+authorization spec asks the same of other remote clients. Fusion is one binary for one person: no identity provider,
+no other service.
+
+**Decision:**
+
+- **Fusion is its own authorization server**, in pytts-mcp (`rust/mcp/src/oauth.rs`), on the MCP server's port, so it
+  is reachable through the tunnel and nothing else of the app is. The issuer is the address a request came to
+  (`https://<tunnel hostname>`, or `http://<host:port>` on this computer); the resource is `<issuer>/mcp`.
+- **The owner allows each app**, on a page Fusion serves at `/oauth/authorize`: press Allow in Settings › MCP and
+  remote access (the page polls and goes on), or paste the MCP token there (ten wrong tokens in ten minutes stop the
+  form for a while). Deny sends `access_denied` back. Requests last ten minutes, in memory.
+- **Clients:** an `https://` client id is a metadata document, fetched over https only (no redirects, 5 s, 64 KiB,
+  never a private address, the resolved address pinned), kept an hour; other clients register at `/oauth/register`
+  (at most 100; the oldest unconnected go first). Public clients only: `token_endpoint_auth_method` `none`.
+  Redirect URIs: https, http on this computer (any port, RFC 8252), or an app's own scheme.
+- **One scope, `fusion.read`** (the tools only read). OpenID scopes a client adds are ignored; others are refused.
+- **Token formats (one-way door):** access tokens `fmcp_at_` + 32 random bytes in URL-safe base64, one hour;
+  refresh tokens `fmcp_rt_` + 32 bytes, 30 days, replaced at each use, the previous one remembered so its reuse
+  disconnects the app; codes `fmcp_code_` + 32 bytes, two minutes, once. Opaque, not JWTs: the server that checks
+  them is the one that made them. Only their SHA-256 (hex) is kept.
+- **Storage (one-way door):** `<home>/mcp-oauth.json` (owner-only, written whole): `{"version": 1, "clients":
+  [{id, name, redirect_uris, how, created}], "grants": [{id, client_id, client_name, scope, resource, created,
+  used, access, access_expires, refresh, refresh_expires, previous}]}`. Registered ids are `fmcp_client_<16 bytes>`,
+  connections `fmcp_grant_<12 bytes>`.
+- **The gate** takes the MCP token as before or an access token for the address the request came to; its 401 names
+  the resource metadata. Tools carry `_meta.securitySchemes` `[{"type": "oauth2", "scopes": ["fusion.read"]}]`.
+- **The app's API:** `GET /api/mcp` adds `oauth` (requests, apps); `POST /api/mcp/oauth/answer`,
+  `POST /api/mcp/oauth/disconnect`.
+
+**Consequences:** additive: the MCP token and every client using it work as before; a new file appears once an app
+registers or connects. A quick tunnel's address changes each start, so apps connected through it connect again.
+Refine later: check ChatGPT's mTLS client certificate (needs TLS at the tunnel's edge, which Cloudflare ends),
+`private_key_jwt` against the client's JWKS, a notification when an app asks, the profile tool for several accounts.
+
+## ADR-086: Loops as nodes that run a body flow (`flow.for_each`, `flow.repeat`, `flow.input`, `flow.output`)
+
+**Status:** accepted, 2026-12-08 (the owner asked for every open PR to be merged, taken as the OK for these names).
+
+**Context:** the owner couldn't find a loop node, and asked for "while true" too. ADR-061 gave every node an `each`
+(run once per element of a list input), set in the inspector's *For each* picker, which nobody finds, and left loops
+that go round until something holds for later, since the engine runs no cycles (a flow is a DAG; memo keys, item
+rows and the trace view all assume one item per node and resource).
+
+**Decision:**
+
+- **Loops run a body flow, as Rivet's *Loop Until* runs a subgraph,** instead of cycles in the engine. The body is an
+  ordinary flow (build it, run it by itself, debug its runs); each element or round is one nested run of it on the
+  same resource, exactly as `flow.call` runs a sub-flow (`control::run_sub`, shared). No change to the DAG, the memo
+  keys or the item table.
+- **Steps (fusion-steps `loops.rs`, group control, role Control):**
+  - `flow.for_each` (*For each (loop)*): input `list` (Json); params `flow`, `max_items` (1,000; 1 to 10,000; a longer
+    list fails), `on_error` (`stop` | `skip`); outputs `results`, `count`, `done`. Elements one after the other.
+  - `flow.repeat` (*Repeat (while / until loop)*): input `value` (the first round's); params `flow`, `until` (an
+    `OutputTest`, the if's test shape, on the round's result), `max_rounds` (100; 1 to 10,000), `wait_seconds`,
+    `on_limit` (`stop` | `fail`); outputs `value`, `rounds`, `results`, `hit_limit`, `done`. No `until` and no stop is
+    "while true", ended by the cap.
+  - `flow.input` (*Loop input*): outputs `value`, `index`; params `value`, `index` are its test values.
+  - `flow.output` (*Loop result*): inputs `value`, `stop` (anything arriving is a break); outputs `value`, `stop`.
+    A round's result is the first Loop result's non-null value (no Loop result: every node's outputs, as
+    `flow.call`'s `values`).
+- **Handing the body its element: `RunOptions.input`** (fusion-flow): an object whose fields are laid over the params
+  of the flow's `flow.input` nodes (`fusion_flow::INPUT_STEP`) for that run only, in the run's stored definition, so
+  the run page shows what it was handed. `POST /api/flows/{id}/runs` takes `input` too (a bare value is `{"value":
+  ...}`), so agents can run a body as a loop does.
+- **Safety:** both caps are clamped to 10,000; the run's cancel token stops a loop between rounds, in a wait and
+  inside a round (the child run is cancelled); a loop can't run its own flow, directly or through others
+  (`control::CALLERS` widens `flow.call`'s check to the loop steps).
+- **Flow pickers:** a param schema's `"x-pick": "flow"` makes the canvas show a picker of the workflows (the loops'
+  body and `flow.call`'s flow).
+- **Examples:** built-in `loop-body-example` (add 1, stop at 5) and `loop-example` (Repeat from 0 → 5 in five rounds;
+  For each over [1, 2, 3] → [2, 3, 4]), by hand only.
+
+**Consequences:** additive: older flows and older builds are unaffected (a flow using the new steps doesn't compile
+on an older build, as with any new step). Each round costs a run row and the scheduler's turn (rounds wait 20 ms at
+first, then up to 250 ms, to see their child finish), so loops suit tens to thousands of rounds, not millions.
+Refine later: rounds folded under their loop in the Runs list (today each is a run of its own), opening the body from
+the loop node on the canvas, elements side by side (`parallel`), and pruning old round runs.
+
+## ADR-080: The mesh: Fusion is a Nebula certificate authority (part 1 of the mesh unit)
+
+**Status:** accepted, 2026-12-07. The certificate design is a one-way door; the owner approved it on 2026-12-07.
+
+**Context:** plan §0 (2026-12-03) agreed a mesh: Fusion machines and the owner's phones and laptops reach each other
+privately through NAT, Nebula-compatible, managed by Fusion with nothing for the user to run, phones joining with
+Mobile Nebula, Fusion the certificate authority (QR enrolment, one-click revoke). No Rust implementation of Nebula
+exists that Fusion can use: the one Rust PKI crate (trifid-pki) is AGPL-3.0. Mobile Nebula's own enrolment
+(Defined Networking's API) is fixed to api.defined.net, so it can't point at Fusion.
+
+**Decision:**
+
+- **Certificates exactly as Nebula makes them.** A new crate, `rust/mesh` (fusion-mesh), writes and reads Nebula's
+  certificates both ways, ported from slackhq/nebula v1.12.0 (MIT): v2 (ASN.1 DER, the default since 1.10) and v1
+  (protobuf). Every certificate is signed in both, like `nebula-cert`, and sent together, so old and new Nebula (and
+  Mobile Nebula, on nebula 1.12) take them. Only Curve25519: Ed25519 signatures, X25519 host keys. Tests check
+  certificates made by `nebula-cert` byte for byte (read, checked, fingerprinted, written back the same), and, with
+  `FUSION_NEBULA_BIN`, that the real `nebula-cert verify` and `nebula -test` accept what Fusion signed and the
+  configs it writes (`rust/tools/mesh_interop.sh` builds nebula from source to run it).
+- **The CA.** One Ed25519 key, named "Fusion mesh <6 hex>", ten years, limited to the mesh's network. The key is a
+  secret (`mesh-ca.key`, in `fusion_config::vault::FILES`): in the OS store when the home keeps its secrets there,
+  else an owner-only file, in nebula-cert's PEM. Made only when the mesh is first used.
+- **The network** is 10.73.0.0/16 (Lens's) by default; it can change only before anything is signed. This machine is
+  the network's first address (10.73.0.1), groups `fusion-node` and `fusion-lighthouse`; its own X25519 key is
+  `mesh-host.key`.
+- **Lives.** Fusion machines' certificates last 30 days and are renewed when a third of their life is left (a thread
+  checks every six hours); phones' and laptops' last a year, since they can't renew themselves ("Renew" signs a new
+  one to scan).
+- **Joining.** "Add a device" takes the device's own public key (Mobile Nebula: Share public key) and never sees its
+  private key; with no key, Fusion makes the pair and shows the private key once, keeping nothing. The answer has QR
+  codes for Mobile Nebula (certificate, CA, the private key when made here), a Nebula config for a laptop
+  (lighthouse, relay, punching, a firewall letting `fusion-node` in, the blocklist) and the steps. Devices are
+  grouped `fusion-device` plus their kind.
+- **Revoking** puts every certificate a device was ever given on the blocklist that configs carry
+  (`pki.blocklist`, `disconnect_invalid`); restoring is the undo. A revoked device can be removed only once its
+  certificate has expired, so the blocklist keeps it out until then.
+- **Surfaces.** `/api/mesh…` (GET, PUT; devices POST, GET, PUT, DELETE; reset), `fusion mesh …`, Settings › Mesh, and
+  a read-only MCP tool `mesh_status` (no keys or certificates).
+
+**Consequences:** additive: `mesh.json` and two secrets, made on first use; nothing changes for a home that never
+turns the mesh on.
+
+**Part 2, the tunnel (2026-12-07).** `fusion-mesh::tunnel` runs this machine as a Nebula host inside the binary while
+the mesh is on (a thread started with the API; it rereads `mesh.json` every five seconds, so turning off, revoking
+and renewing take effect at once). Ported from nebula v1.12 (MIT) as a responder and lighthouse: Noise IX over
+Curve25519/AES-GCM/SHA-256 via snow's raw split, data sealed with the header as associated data and the counter as
+the nonce behind the 8192-counter replay window, the handshake certificate rebuilt from the Noise static key and
+checked against the CA of its version, life and blocklist, the answer in the device's certificate version, tests
+answered, `RecvError` for unknown indexes, `HostUpdateNotification` (ack), `HostQuery` (reply plus a punch notice
+to the queried device). Fusion's own address is a userspace IPv4/TCP stack (smoltcp, 0BSD): pings answered, TCP to
+the web app's and the API's ports carried to loopback; a packet whose source isn't its device's certificate address
+is dropped. A device on the mesh is therefore trusted like a local browser, which is why only the owner's CA signs
+it. Device configs now listen on `0.0.0.0` (as Fusion does), not `[::]`, which fails where IPv6 is off. Checked
+against nebula built from source: `rust/tools/mesh_interop.sh` runs `tests/tunnel.rs`, where the real nebula in a
+TUN device of its own carries 26 KB of TCP through Fusion's tunnel and back. Not yet: relaying (`Control`
+messages are ignored, so devices fall back to direct paths), this machine starting handshakes, IPv6.
+
+## ADR-078: Every video looked at by itself; lookalikes, nearby and Find duplicates over pictures and frames
+
+**Date:** 2026-12-07. **Status:** accepted (the owner asked for upscaling faces and frames, keyframes, objects, face
+detection, scene detection and "the others" to run on videos, then pHash similarity, sorting, nearby, and find
+duplicates on the System page). The table names below and the new node id `video.scenes` were picked by the thread.
+
+**Decision.**
+- `image.detect`, `image.describe`, `image.phash` and `image.restore_faces` take an optional `frames` (a video's
+  keyframes) and accept video, as `image.ocr`, `image.embed`, `image.faces` and `image.upscale` already did. Results
+  sit at each keyframe's time and under it (derivative `parent`). Step versions are unchanged (saved flows name them).
+- New node `video.scenes` (derive, no model): keyframes in time order, a new scene where one's difference hash is more
+  than 20 bits from the one before, or its brightness jumps by more than 40; scenes under 2 s join the one before.
+  `scene` derivatives `scene=001` with t0/t1 and their keyframes; fact `scenes`.
+- `video-frames` v5 (title "Videos: keyframes, scenes, text, objects, captions and faces"): after Keyframes, OCR (then
+  meaning), CLIP, phash, scenes, objects, BLIP caption per keyframe (a repeat kept once), `image.faces` (finding
+  only), `image.restore_faces` on keyframes that have a face (only the 512 × 512 faces kept, the keyframes left as
+  they are), and `image.upscale` x2 with a new param `only_below: 720` (only keyframes whose longer side is under
+  720 px: small videos, so HD videos don't double on disk). Finding faces is not recognition: `faces.match` stays in
+  `video-faces`, opt-in (ADR-073). No node reads age, gender, mood or any trait.
+- `fusion_pictures` v2: `picture_hashes(resource_id, key, hash)` (key '' for a picture, a keyframe's key for a frame),
+  written by `image.phash`; pictures hashed before v2 are copied in from their `phash` fact when read
+  (`lookalike::catch_up`). `lookalike_distinct(a, b)`: pairs the person said are not duplicates.
+- Routes: `GET /api/pictures/similar` gains `key` (a keyframe), `by=copies` (perceptual hash, ≤ 10 bits) and
+  `sort=date|name` (search too); `GET /api/pictures/nearby` (within `hours`/`km`, and a keyframe's neighbours within
+  `around` s); `GET /api/library/duplicates` (same sha256 or content key; pictures within 8 bits, union-find; videos
+  sharing ≥ 60% of the shorter one's keyframes within 3 bits, candidates from 16-bit hash chunks);
+  `POST /api/library/duplicates/distinct`. MCP: `similar_pictures`, `nearby_pictures`, `find_duplicates`.
+- Web: "Like this" on picture and video pages, sort on picture search, "Look at my videos" (backfill: a `video-frames`
+  run over everything; memo keys skip what was done), Find duplicates on the System page and the Duplicates page.
+  Review only: nothing is hidden or deleted.
+
+**Consequences:** additive (new tables, new results; no stored data changes shape). A new video now costs more CPU:
+a caption per keyframe (about a second each with BLIP) and GFPGAN on keyframes with faces; models download once
+(BLIP 271 MB, YOLOX 36 MB, GFPGAN 340 MB, Real-ESRGAN 70 MB). Lookalike grouping of pictures is pair by pair
+(capped at 60,000 pictures a pass). Refine later: a scene view on the video page, merge or hide duplicates with undo,
+audio-print duplicates for recordings in the same list (they stay on the Duplicates page's recordings section).
+
+**Amended 2026-12-08 (same video is strict):** the owner found a similar video listed as the same video. Sharing
+≥ 60% of the shorter one's keyframes, in any order, at any length, only says the two share shots (a cut, a trim, an
+edit, a re-shoot). `same video` now needs both lengths known and within 1 s (or 1% of the longer), ≥ 90% of the
+longer one's keyframes lining up in the same order (longest common run, frames within 3 bits, at most 2,000 frames
+each), and those frames at the same times (median offset within the same tolerance, ≥ 90% of them on it). Pairs that
+share ≥ 50% but fail that are `similar video`, listed apart as pairs with `score` (2 × lined-up / both frame counts,
+times shorter / longer length) and `why` in plain words. `looks alike` (pictures) gains `score` (1 − bits / 64). No
+stored data changes; the response gains a `how` value, which the web app and MCP pass through. Same day: Find
+duplicates runs as a job (`POST /api/library/duplicates/look`), each look is kept (`fusion_pictures` v3,
+`lookalike_found`) and answered at once with `?cached=1`, and file sha256s are kept by path, size and modified time
+(`lookalike_file_keys`), so the page never waits on re-reading unchanged files.
+
+## ADR-082: "Same or not?": faces, voices and pictures judged in pairs, an adapter per kind
+
+**Status:** accepted, 2026-12-07.
+
+**Context:** the owner asked for a quick "hot or not" style page where they judge whether two things are the same,
+and for the answers to drive dataset creation and fine-tuning. Search by meaning's fine-tuning (ADR-034) already
+judged passage pairs, in Label Studio only. Faces (ADR-049, ADR-073), voices (ADR-066) and pictures (ADR-051) are
+compared by fixed models' prints, with no way for the owner's judgement to move them. Project rule: no node infers
+traits from faces or voices, so the page judges identity and similarity only.
+
+**Decision:**
+
+- **One page, four kinds** (`/same`, web `pages/SamePage.tsx`): faces (face prints' crops), voices (the recordings'
+  speakers, each a clip of its longest turn, 8 s at most), pictures (pictures and keyframes), passages (the existing
+  `/api/tune/pairs`, with undo added). One key each; blind (no names shown).
+- **Pairs** (fusion-tune `same`, `rust/tune/src/same/`): picked from the prints Fusion has (`face_prints`,
+  `speakers.centroid`, `picture_vectors`, the most common model of each), scored through the adapter in use: per ten,
+  four nearest the line (answers' midpoint once there are three of each, else 0.40 faces, 0.60 voices, 0.80
+  pictures), three hard negatives (near but put with two different people), two nearest, one random; never twice,
+  never two faces of one picture. Tables `same_pairs`, `same_labels`, `same_adapters`: fusion_tune v2, added only
+  (safe twice).
+- **Dataset:** answers are kept rows of `same-faces` / `same-voices` / `same-pictures` (fusion-datasets `stage`,
+  row kind `same_pair`, input `a | b`, output `same` / `not_same`, split by anchor as training splits it); the draft
+  follows changed and taken-back answers.
+- **Training:** the linear adapter of ADR-034 (`train`, `eval`) on the prints, with the owner's names as free labels
+  (weight 0.3: two prints they named one person are the same, two people not; two faces of one picture not), saved
+  with `adapter::save` under `<home>/tune/adapters/<kind>s-<n>`.
+- **Using it:** `<home>/tune/same.json` `{kind: {base, adapter}}`, loaded at start (`same::view::load`), told to
+  `fusion_reads::rag::set_view(base)`. faces.rs (`seen`: every stored print compared, and a new print before it is
+  matched), voices.rs (`alike_as`: search by voice, person suggestions), pictures.rs (`nearest` for a picture's own
+  vector; words via CLIP's text side stay as they are) compare through `rag::viewed`. Stored prints never change.
+  Switching faces regroups them (`POST /api/faces/regroup`).
+- **API, agent-first:** `/api/same…` (8 routes). No MCP tool: the MCP server's tools are read-only.
+
+**Consequences:** additive (three tables, one file). The default changes nothing until the owner presses Use it.
+Naming speakers during transcription (the pipeline and its parity cases) still uses raw centroids. Refine later: an
+MCP read tool for pairs; an end-to-end small model on crops and clips (Unsloth or similar in the sandbox) from the
+same dataset; voice_prints from flows as a pair source; per-kind threshold in Settings.
+
+## ADR-079: Inngest-style flow control, events, waits, traces and experiments in Fusion's own engine
+
+**Status:** proposed, 2026-12-07 (the owner asked for "everything relevant" from Inngest; the field names below wait
+for the owner's OK on the decision card, since saved flows carry them). All three parts are built.
+
+**Context:** the owner looked at Inngest for running workflows. Adopting it would add a server (Go plus a queue and a
+database) beside the binary, against "one binary, no extra services". Fusion's engine (rust/flow) already had durable
+steps, retries with backoff, leases, exactly-once commits, per-run priority and limits, pending waits, webhooks and
+replay from a step. What it lacked: flow control per key, events as a first-class input, sleep and wait-for-event
+steps, cancel on an event, per-attempt traces and logs, a dashboard, bulk re-runs, shadow runs and A/B scoring. This
+copies the patterns and names (not code or branding) into the engine. Shipped in three PRs.
+
+**Decision (part 1, flow control and events):**
+
+- **The unit.** One resource going through a flow is Inngest's "function run". Throttle, rate limit and debounce look
+  at resources starting the flow (an entry node's whole item, not a replay); concurrency at items running; priority
+  at which ready item is claimed first; `cancel_on` at a resource's unfinished items.
+- **Flow format (format 1, additive; older builds ignore the fields).** Top-level, Inngest's names in snake case:
+  `concurrency: [{limit, key?, scope?: "flow" | "all"}]` (at most two), `throttle: {limit, period, burst?, key?}`,
+  `rate_limit: {limit, period, key?}`, `debounce: {period, key?, timeout?}`, `priority: {run: [{when: <predicate>,
+  add: -600..600}]}` (rules in place of Inngest's expression, since flows have predicates and no expression language),
+  `cancel_on: [{event, match?: "resource" | "any", if?: <output test on the event's data>}]`, `retries: n` (tries
+  again for nodes with no `retry` of their own). Times are `30s`/`5m`/`1h`/`2d`/`1w` or seconds. A key is `resource`,
+  `kind`, `ext`, `mime`, `origin`, `folder`, `collection`, `parent` or `fact:<name>` (none: the whole flow). A new
+  trigger `event:<name>`.
+- **Engine.** Concurrency: the scheduler counts running items per counter (`<flow>|<i>|<key>`, or `*|<key>` with scope
+  all) and leaves out items whose key is full; with a key, candidates are taken round-robin by key so a busy key
+  can't hold every place (fair share); 512 extra ready items are looked at per claim for such flows. Priority: those
+  candidates are sorted by the first rule's seconds, then by id. Throttle, rate limit, debounce: decided once per
+  (run, resource) when its first entry item would start, remembered in a new flows.db table `control` (schema 4);
+  a held item goes to `retry` with a `pending` failure (no try counted, no lane taken) and the reason; a dropped one
+  is `skipped` with the reason (`rate_limited`, `debounced`). Throttle is a sliding window (`limit + burst` starts per
+  `period`); debounce keeps the latest resource per key and marks the one it replaced `debounced`.
+- **Events.** `fusion_flow::Event {name, resources, data}`; sources: the app's bus events (`Runner::observe`, so
+  `tag.added`, `resource.added`, `media.*`), `Runner::send_event` (`POST /api/events`, agents), and webhooks with the
+  new `event` action. Listeners: live `event:<name>` runs (the named resources enter), `flow.wait_event` items, and
+  `cancel_on`. Heard events are kept in flows.db `bus` (last 10,000; the app's own only when something took them),
+  listed by `GET /api/events/heard` (`GET /api/events` is the app's live stream).
+- **Waits.** `flow.sleep` (`for` or `until`) and `flow.wait_event` (`event`, `match`, `if`, `timeout`, default 7d)
+  live in fusion-flow (`waits.rs`) and answer `pending` with their deadline in the item's checkpoint; the engine wakes
+  a waiting `flow.wait_event` item by writing the event into its checkpoint and making it ready. Only events after the
+  wait starts count (as in Inngest).
+
+**Parts 2 and 3 (next PRs, same ADR):** per-attempt spans and structured step logs in flows.db, per-minute metrics
+(runs, failures, throughput, latency, queue depth) behind a dashboard and a run timeline, bulk re-run and cancel over a
+time range; shadow flows (`shadow_of: <flow id>`: same triggers and data, nothing written to the catalogue, nothing
+sent out) and A/B variants (`variant: {group, weight}`), scores on nodes (`score: {name, from}`) and from steps, a
+compare view, and scored rows exported for the eval set builder.
+
+**Consequences:** a flow file with these fields read by an older build runs without them (unknown fields are
+ignored). flows.db schema 4 adds two tables; nothing else changes shape. In-flight items keep their state. Limits:
+debounce keyed by `resource` can't replace a resource still going through a live run (a re-fed resource waits for its
+items to finish); events that come while a `flow.wait_event` step is still starting can be missed (it isn't waiting
+yet).
+
+**Decision (part 2, traces, logs, dashboard, bulk actions; built 2026-12-07):** flows.db schema 5 adds `spans` (one row
+per try: flow, run, item, resource, node, step, attempt, `queued` when it became ready, `started`, `ended`, how it
+ended, kind, error; written as a try ends, a memo hit is `cached`, a held start `retry` with no start time), `logs`
+(steps' own lines through `StepCtx::log` / `Checkpoint::log`, a no-op by default so other checkpoints are unchanged,
+and the engine's line on each failed try; fields cut at 4 KB) and `gauges` (ready, running, waiting, blocked items and
+runs going, sampled each minute), plus `items.queued` (kept from `updated` as a try starts). Tries and samples are kept
+30 days, the last 200,000 log lines. Metrics are counted from `spans` when asked (no second table). Reads:
+`Runner::trace`, `Runner::metrics`, `Runner::bulk` (`retry` = the run's retry over those states, `cancel`, `rerun` =
+one new run per flow over the files that failed, so done steps come from the memo), behind `GET
+/api/flows/runs/{run}/trace`, `GET /api/flows/metrics`, `POST /api/flows/bulk`. The queue's depth is sampled for all
+flows together, not per flow.
+
+**Decision (part 3, shadows, variants, scores; built 2026-12-07):** flow format, additive: `shadow_of: <flow id>`,
+`variant: {group, weight (1..1000, default 1)}`, a node's `score: {name, from: <output port>}`; a new run trigger
+`shadow:<flow>` that only the engine writes (a flow saying it is a problem). A shadow has one live run (`arm_live`
+wants `shadow:<main>` instead of its own triggers); whenever any run of the main flow takes a resource (`enter`), the
+shadow's live run takes it too. In a shadow's run, Output, Dataset and Source steps are skipped and nothing is
+committed to the catalogue or the memo (values stay in flows.db, `step.done` flows don't hear of it). Variants: a live
+run takes a resource only when an FNV-1a hash of `group:resource` modulo the group's total weight lands on it (enabled
+flows of the group, sorted by id); manual and webhook runs take all they are given. Scores: flows.db schema 6
+`scores` (flow, run, resource, node, name, value, source `node`|`api`, note, the flow's shadow_of and variant group),
+kept when a scored node is done (or a memo hit) and through `Runner::add_score`; `Runner::compare` (per name and flow,
+and paired over each resource's latest score) and `Runner::scores` (the eval rows). Routes `POST|GET /api/flows/scores`
+(`format=jsonl`), `GET /api/flows/compare`. A shadow can't be a variant. Limits: a file a shadow's step writes is not
+kept (only values); changing a group's members or weights moves some resources to another variant.
+
+## ADR-081: Eval sets carved from frozen versions; base and fine-tuned models compared as nodes
+Status: accepted (2026-12-07, the owner asked for "evals, eval set builder").
+Context: fine-tuning (speech and now chat) gave no way to say whether the model got better. Splits already keep a
+recording's rows together, and frozen versions are digested, so a held-out set can be fixed without anything new.
+Decision:
+- `fusion_datasets::evalset`: a set is a frozen version's `test` (or `validation`) rows, minus rows whose normalised
+  input is also a train input, up to `size` (100) picked by a seeded hash, sorted by row id. Written once to
+  `<home>/evals/sets/<slug>-v<N>-<split>-<sha10>/` as `set.jsonl` and `manifest.json` (`format:
+  fusion-eval-set/1`, the version's digest, seed, size, `left_out`, the set's own digest). Built again: the same set.
+- Nodes (group `datasets/evals`, role dataset): `eval.set` (blocked while the version is a draft, as the export is)
+  and `eval.compare` (Remote, lane of the base's server): the base model from the node's model params, the
+  fine-tuned one from `tuned_*` params, else the `model` input, else the newest done `tune/chat` run of the set's
+  dataset. Scores: exact match and SQuAD-style word F1 against the reference, means to three decimals; optional
+  pairwise judge (the base's endpoint or `judge_model`), the answers' order fixed per row by a hash. `better` is the
+  judge's majority, else F1 beyond 0.01.
+- Flows run per item, so a comparison is made once per (set digest, both models, prompt, rows, judge) under a mutex
+  and kept as `<home>/evals/runs/<key>.json` (`fusion-eval-report/1`); other items read it, and so does a later run.
+- A built-in flow `dataset-eval` ("Evaluate: fine-tuned vs base model", manual, takes audio/video) wires
+  `eval.set` (work-tech-qa, test, 100) to `eval.compare` (50 rows).
+Consequences: new ids saved flows can carry (`eval.set`, `eval.compare`, `dataset-eval`) and two file formats;
+additive only. Model calls go through `with_model`, so the AI budgets apply. Word F1 is a weak measure for long
+answers; the judge is the better one and costs a call per row.
+
+## ADR-083: Benchmarks: trusted evaluation data for an agent, made in a review-and-improve loop
+Status: proposed (2026-12-08; the owner sent the loop as a diagram, Prepare -> Enrich -> Use -> Improve around
+"Trusted evaluation data", with a write-up of how it was done: real and simulated conversations, risky cases, simple
+expert labels, a judge calibrated against them, replies regenerated from feedback, pools split by purpose).
+Context: ADR-081's eval sets compare two models on a dataset's held-out answers, with word overlap or a pairwise judge.
+Nothing judged an agent (instructions plus tools, over several turns) the way the owner's experts would, nor said
+whether a model judge can be trusted, nor turned expert feedback into better reference answers.
+Decision:
+- A benchmark is files under `<home>/evals/bench/<slug>/`: `bench.json` (`fusion-bench/1`: the agent's system prompt,
+  tools and mock data; the agent, simulator and judge model params; the annotation guide; the questions; the risky
+  categories; seed; the kappa from which the judge is trusted), `items.json` (`fusion-bench-items/1`), `coverage.json`,
+  `runs/<key>.json` (`fusion-bench-run/1`), `exports/*.jsonl` (`fusion-bench-row/1`). No new database, no service.
+- Items are conversations (`user`, `assistant`, `tool_call`, `tool` turns) from `real` (imported or Ask chats, masked
+  with the datasets' masker and the people graph's names), `simulated` (goals derived from the agent's design, a model
+  playing the customer) or `targeted` (goals probing one risky category). The agent calls tools in plain text
+  (`CALL <tool> <JSON>`) so any chat model can play it; a model answers every tool call from the mock data, so nothing
+  real is ever called.
+- Questions have two or three options and a passing option; a reply is good when every gate passes. An expert's good
+  label on the newest reply makes it the reference; otherwise the item is to improve, and `improve` writes a candidate
+  from the prefix, the earlier reply, the failed questions and the feedback, with the same tools. Candidates go back to
+  review. An expert may also write the reply themselves.
+- Experts' agreement: pairwise Cohen's kappa per question. The judge's calibration: kappa and agreement with the
+  experts' majority label on original replies, per question, only for labels made with the current guide (a digest of
+  guide and questions); trusted when every question reaches `trust_kappa` (0.6).
+- Coverage: customer messages embedded with search by meaning's embedder (free models only unless asked), per source:
+  centre cosine to the real messages, nearest-real cosine (mean, median, p10), the share farther than 0.8, and a 2D
+  PCA (power iteration, fixed start) for the picture.
+- The split: an item with expert labels on its original reply can calibrate (failures kept), one with a reference can
+  benchmark; one that can do both goes by a seeded hash (`calibration_share`, 0.5); portions dev/heldout by another
+  (`heldout_share`, 0.3). Benchmark portions are also written as ADR-081 eval sets (`bench-<slug>-<portion>-<sha10>`).
+- A run: the agent (any model params) answers each benchmark prefix with its tools; the judge labels the reply by the
+  guide and against the reference (yes / partly / no); the tool calls are matched to the reference's (longest common
+  run in order). Made once per (agent, judge, guide, items).
+- Nodes (group `datasets/evals`, role dataset, class remote): `bench.simulate`, `bench.judge`, `bench.improve`,
+  `bench.run` (output `good` for ADR-079 scores); each works once per flow run (a marker under `flows/`). Built-in
+  flow `bench-loop`. API `/api/bench…` (11 routes); page `/benchmarks`.
+Consequences: new ids saved flows can carry (the four nodes, `bench-loop`) and five file formats; additive only, no
+migration. Every model call goes through steps' `Model`, so the gate and the AI budgets apply (source `benchmark`, or
+the flow's scope). Mock tools are a model's guess at the tool: good for coverage, not for checking real tool output.
+Kappa is unweighted for three-option questions.
+
+## ADR-084: "Better answer?": grounded prompts and answers from several models, picks as SFT and DPO rows at once
+
+**Status:** accepted, 2026-12-08.
+
+**Context:** the owner asked: show topics, have several models write grounded prompts, several models answer each
+prompt, the owner picks hot-or-not style, and SFT and DPO data come out at the same time; then, the owner can edit an
+answer inline when picking, and give optional feedback on the rejected answer that goes back into generation. Same or
+not? (ADR-082) set the page pattern; datasets (ADR-028) and the chat fine-tune (ADR-041 amended) take rows with input
+and output; AI spend (ADR-065) guards every model call. The eval loop (ADR-083, `/benchmarks`) judges one agent model
+per run with rubric and expert review; this is pairwise preference data, so nothing is shared beyond the datasets.
+
+**Decision:**
+
+- **Module** `fusion_tune::prefer` (`rust/tune/src/prefer/`), tables `prefer_prompts`, `prefer_answers`,
+  `prefer_picks`: fusion_tune schema v3, added only (safe twice).
+- **Topics** are `sources::topics` (graph things but people and dates, ontology topics, graph groups) or `w:<words>`.
+- **Grounding** (`passages`): the lines a thing's (or a group's things') `kg_evidence` points at, a line either
+  side, then FTS5 over `segments_fts` and `resource_fts` on the topic's name; up to 5 passages of 1,500 characters,
+  each `{n, ref, resource, text}`. A prompt keeps its passages; every answer is written from them only, citing `[n]`.
+- **Models** are endpoints: `main` (Settings › AI) and Settings › Ask › Models' endpoints (keys from
+  `ask-secrets.json` through the vault), each through `fusion_reads::llm::Client::chat`, so priced and budgeted, spend
+  source `prefer`. Prompts: each writer writes `n` (3) as JSON `[{prompt, cites}]`, kept once per topic and text.
+  Answers: each answerer answers each prompt `each` times (1; 2 with one answerer, the second at temperature 0.9).
+  Long work runs as an in-process job (a thread, progress in memory, results in the catalogue), or synchronously
+  with `wait`.
+- **Picking:** before a prompt's first pick all its answers show; after, its best against answers it was never
+  judged with (rewrites). Answers shuffled stably per prompt, writers hidden until after the pick. A pick is the best
+  and the worst (two answers: the other is the worst). **Edit:** the owner's text becomes an answer (`how =
+  edited`, `model = owner`) and the chosen one; the original is rejected too. **Feedback** on the worst is kept on it
+  and (unless `rewrite: false`) sends it back to its model with the feedback (`how = rewritten`, `parent_id`).
+- **Rows, at once:** `prefer-sft` row kind `chat_sft` (input the prompt, output the chosen; `chat_line` reads it as
+  is) and `prefer-dpo` rows kind `chat_dpo` (output the chosen, `data.rejected` the rejected) for the worst and for an
+  edit's original; kept rows of the drafts, provenance the first passage's resource, flow `better-answer`, step
+  `prefer.pick@1`, split by topic. A later pick's SFT row drops the prompt's earlier ones; undo drops a pick's rows
+  and keeps the previous pick's SFT row again. A pick whose passages belong to no resource writes no rows
+  (`left_out`). `POST /api/prefer/dpo-files` writes a frozen DPO version as TRL and OpenAI preference JSON Lines.
+- **API, agent-first:** `/api/prefer…` (10 routes); page `/prefer` (web `pages/PreferPage.tsx`). No MCP tool: the
+  MCP server's tools are read-only.
+
+**Consequences:** additive (three tables). Nothing runs until the owner presses a button; defaults unchanged. Names
+(`prefer-sft`, `prefer-dpo`, `chat_sft`, `chat_dpo`, `/api/prefer`) are one-way doors picked by the thread: owner to
+confirm. Refine later: a flow node (`prefer.generate`) to fill the queue on a schedule; search by meaning as a
+grounding source; more DPO pairs per pick (best against every other answer); a model judge that pre-sorts the queue;
+a DPO trainer in the compute plugins.
+
+## ADR-087: Atomic nodes from the owner's analysis scripts; Keyframes split into Frames, Shot cuts and Drop repeats
+
+**Status:** accepted, 2026-12-08.
+
+**Context:** the owner attached five old Python and shell tools (a Moondream video analyser, a visual-search service,
+a SAM/YOLO/OpenPose training pipeline, a video analyser CLI) and asked for every node Fusion doesn't have, down to
+atomic operations, without duplicating existing nodes, breaking bigger nodes into smaller ones. The scripts were read
+as reference only (never run). Most of their operations already exist: OCR with boxes (`image.ocr`), objects
+(`image.detect`), open-vocabulary find (`image.find`), captions and questions (`image.caption`, `image.describe`),
+faces and matching, colours, scenes from keyframes, video metadata (`meta.probe`), diarization (`voice.prints`), ASR
+(`asr.whisper`), image and text embeddings, keyword, vector and face/voice search, dataset split and JSONL export.
+
+**Decision:**
+
+- **22 new step kinds**, each one operation, in fusion-steps (`clips.rs`, `picture_ops.rs`, `sound.rs`, `words.rs`,
+  `export.rs`), version 1, roles as listed: video `video.frames` (derive), `video.cuts` (derive), `frames.dedupe`
+  (derive), `video.motion` (extract), `video.clip` (derive), `video.summary` (make), `frames.video` (make),
+  `frames.pdf` (make), `objects.track` (extract); pictures `image.boxes` (derive), `image.resize` (derive),
+  `image.segments` (extract), `image.corners` (extract); sound `audio.features` (meta), `transcript.speakers`
+  (extract); text `text.keywords`, `text.links`, `text.sentiment`, `text.entities` (extract), `text.clean` (derive);
+  exports `export.file` (output, not memoized), `export.boxes` (dataset). New palette groups `take-in/text` and
+  `output/files`. New derivative kinds: `shot`, `motion`, `clip`, `summary`, `timelapse`, `frames-pdf`, `tracks`,
+  `boxed`, `resized`, `segments`. New text kinds: `keyword`, `link`, `entity`.
+- **No model** except `text.entities` (Settings › AI's model through the existing LLM client, so priced, budgeted and
+  in the spend ledger). ffmpeg (found or fetched, ADR-032) for video; arithmetic for the rest: SLIC superpixels, Harris
+  corners, realfft spectra (the same realfft as fusion-audio), RAKE key phrases, VADER sentiment with its MIT lexicon
+  built in (`rust/steps/assets/vader_lexicon.tsv`, licence beside it, about 100 kB). The frames PDF is written by hand
+  (JPEGs as DCTDecode, Helvetica), no PDF crate.
+- **Splitting a bundled node:** `video.keyframes` (interval + scene change + near repeats) stays as it is, with the same
+  name, params and outputs, and the built-in flows keep using it. Its parts are now `video.frames` (interval only,
+  same `keyframe` derivatives and `t=…` keys, so every frame node reads them), `video.cuts` (scene changes from every
+  frame, as shots) and `frames.dedupe` (the same rule, now one function `video::keep_mask` that both use). Saved flows
+  are untouched; nothing renamed.
+- **Persons:** no emotion, age, gender or gaze node. `objects.track` follows boxes and never identifies anyone.
+  `text.sentiment` accepts only documents, emails and web pages and reads words, never a face or a voice.
+  `audio.features` measures the sound, not the speaker.
+- **Files written outside the derived store** go only under `<home>/exports/<resource id>/` (`export.file`,
+  `export.boxes`); names are sanitised (`export::safe_name`).
+- **Not built (refine later):** pose keypoints, gaze and SAM masks (need large models with a pinned local build); a
+  general sound embedding (CLAP); zero-shot video classification over keyframes; SQL over the catalogue from a flow
+  (too wide a reach); the scripts' Celery/Redis/OpenSearch/LanceDB/PostgreSQL plumbing (Fusion is one binary and one
+  catalogue).
+
+- **Default flows:** two built-in flows, run by hand (no live trigger, so nothing changes for existing files):
+  `video-analysis` ("Video analysis, step by step": cuts → summary; motion; keyframes → dedupe → PDF; keyframes →
+  objects → track) and `text-analysis` ("Text: key phrases, links, tone, names": clean → keywords, links, sentiment,
+  entities). Both ids are reserved.
+
+**Consequences:** 22 new kind names are now carried by any flow that uses them (one-way door: picked by the thread
+under the owner's standing autonomy; owner to confirm). The canvas lists them from the catalogue with no web change.
+Docs: `docs/nodes/analysis-atoms.md`.
+
+## ADR-088: Body pose, gaze, Segment Anything cut-outs and CLAP sound search, on pinned open models
+
+**Status:** accepted, 2026-12-08.
+
+**Context:** ADR-087 left out pose keypoints, gaze, SAM masks and a general sound embedding because no local model
+was pinned. The owner asked to fill those gaps.
+
+**Decision:**
+
+- **Models**, pinned by URL, size and sha256 in `rust/ml/src/models.rs`, downloaded on first use, run by ONNX
+  Runtime through `fusion_ml::vision`:
+  - `vitpose`: ViTPose base simple, int8 (onnx-community, Apache-2.0), 87 MB. Top-down on YOLOX people.
+  - `gaze`: MobileGaze MobileOne-S0 (yakhyo/gaze-estimation release `weights`, code MIT), 5 MB. The weights are
+    trained on Gaze360 (research and personal non-commercial use); fine for a personal local app, noted in the docs.
+  - `slimsam-encoder` / `slimsam-decoder`: SlimSAM-77 uniform, int8 (Xenova, Apache-2.0), 9 + 5 MB.
+  - `clap-audio` / `clap-text` / `clap-tokenizer`: CLAP HTSAT unfused, int8 (Xenova port of laion, Apache-2.0),
+    34 + 127 + 2 MB. The feature extractor (48 kHz, 64 Slaney mels, 10 s repeat-padded windows) is ported in
+    `rust/ml/src/clap.rs` with realfft; checked against the Python extractor.
+  - `vision::run` now widens f32 inputs to int64 when a model asks for int64 (SAM's point labels).
+- **Nodes (version 1):** `image.pose` "Body pose", `image.gaze` "Where they look", `image.masks` "Cut out (Segment
+  Anything)" (all extract, take-in/image, pictures or frames), `sound.embed` "What it sounds like" (extract, audio),
+  `search.sounds` "Find sounds by words" (query). New derivative kinds `pose`, `gaze`, `masks`, `sounds`; new text
+  kind `sound`. Masks are stored as COCO RLE.
+- **Sound search:** a catalogue extension `fusion_sounds` with one table `sound_vectors` (resource, t0, t1, model,
+  embedding); `GET /api/sounds/search?q=` and `GET /api/sounds/similar?resource=&t=`; MCP `search_sounds`; a
+  "Moments that sound like…" block on the Search page. Kept apart from text meaning search: CLAP's text side is a
+  different space from the text embedder, and mixing scores would rank badly.
+- **Tags** from `sound.embed`: a fixed list of everyday sounds, scored by softmax share among the tags (scale 30,
+  share ≥ 0.25, cosine ≥ 0.10); speech is the average of "a man / a woman / a person speaking" and only ever labelled
+  "speech"; near silence (RMS < 0.003) is "quiet". No laughter or crying tags.
+- **Persons (rule 6):** pose gives joint positions only; gaze gives a direction and what lies along it. No identity,
+  emotion, age or gender from either.
+- **Default flows:** `sounds` (live on media.added and resource.added for audio and video, plus manual);
+  `bodies-and-gaze` and `video-bodies-and-gaze` (manual only: SAM's encoder is about 3 s a picture). Ids reserved.
+
+**Consequences:** five new kind names, four derivative kinds, one table and three flow ids are carried from now on
+(one-way door, picked under the owner's standing autonomy; owner to confirm). Every new audio or video file now also
+gets a CLAP pass (about 0.25 s per 10 s of audio). Docs: `docs/nodes/bodies-and-sounds.md`.
+
+## ADR-089: Video workflows by frames and by shots, a scene index, and video training sets
+
+**Status:** accepted, 2026-12-08.
+
+**Context:** the owner pasted the description of a three-workflow video tool (frame-based; shot-based with video
+understanding and video embeddings; video embedding search with text and image queries), asked for the pipeline shape
+ingest → segment → keyframe → embed → search, sent a reference scene-search screen (text and image tabs, a grid of
+keyframe cards with % match, title, shot number, timecodes and Open clip), and Hugging Face's video-dataset-scripts
+(scene split, key frames, Florence-2 captions, LAION aesthetic and watermark scores, NSFW, optical-flow motion, shot
+categories, reference similarity, parquet packaging), asking for every missing node, the workflows and the views.
+
+**Decision:**
+
+- **13 new step kinds**, version 1, in fusion-steps `shots.rs` and `scenes.rs`: `video.segments` (derive),
+  `shots.frames` (derive), `shots.clips` (derive), `shots.embed` (extract), `shots.describe` (extract),
+  `shots.classify` (extract), `shots.motion` (derive), `image.aesthetic` (extract), `image.watermark` (extract),
+  `frames.like` (derive), `shots.filter` (derive), `export.video_dataset` (dataset), `search.scenes` (query). Every shot
+  node takes and gives `scenes` (the `Scenes` port type Shot cuts already gives), adding its own field (`keys`, `clip`,
+  `caption`, `labels`, `motion`, `aesthetic`, `watermark`, `like`), so they chain in any order. New derivative kinds:
+  `shot-caption`, `shot-labels`; `clip` derivatives keyed `shot=NNN`.
+- **The scene index** is a catalogue extension of its own, `fusion_scenes` v1 (`shot_vectors`: resource, shot, t0,
+  t1, key of the frame that stands for it, model, unit-length f32 blob), additive, made on first use. A video's shots
+  replace its earlier ones (one cut at a time). Frame vectors are shared with `picture_vectors` (read if
+  `image.embed` made them, written if not), so picture search finds those frames too.
+- **Video embedding = the mean of a shot's frames' CLIP vectors** (the existing `clip-vit-b32-q`, so text and picture
+  queries land in the same space). No new video model is pinned in this unit: X-CLIP / Cosmos-Embed1-class models need
+  a pinned ONNX build and licence review (refine later). Bedrock Nova Multimodal Embeddings and TwelveLabs Marengo are
+  cloud services: by rule 2 they may only come as plugins, behind the spend guard (ADR-065); not built.
+- **Aesthetic score:** LAION's aesthetic predictor for ViT-B/32 (`sa_0_4_vit_b_32_linear`, MIT), the 513-float linear
+  head built into the binary (`rust/steps/assets/aesthetic-vit-b32.bin`, 2 kB, sha256 recorded beside its licence),
+  applied to the CLIP vector. **Watermark** is CLIP zero-shot (labelled a guess, not LAION's detector, which is a
+  separate model). **NSFW** stays `image.moderate`. **Motion** is frame differencing on 64 px greys, not optical flow.
+  **Shot categories** are CLIP zero-shot lists (shot size, light, colour, place), never a person's traits.
+- **Shot captions:** Florence-2 or BLIP on the middle frame (built in), or the shot's frames together to a vision model
+  through the existing LLM client (Settings › AI or a named endpoint; spend source and budgets as every LLM node). The
+  prompt asks it not to name anyone or guess age, mood or traits.
+- **Four built-in flows** (ids reserved): `video-by-frames`, `video-by-shots`, `video-dataset` by hand; `video-scenes`
+  automatic on `media.added` / `resource.added` for videos (new runs start at the head, so old videos only run through
+  Scene search's *Index my videos* backfill). Per-folder choice is the existing ADR-060 `flows` switch.
+- **API and agents:** `GET /api/scenes/search` (`q`, or `resource` + `key`; `limit`, `min`), `POST /api/scenes/search
+  {image}` (a data URL; the page shrinks pictures to 448 px first), MCP `search_scenes` (words or like a picture).
+  **Web:** the Scene search page `/scenes` in the main sidebar.
+- **Training set export** goes only under `<home>/exports/<resource>/<name>/`: `videos/`, `videos.txt`,
+  `prompts.txt`, `metadata.jsonl`, `metadata.csv`, `shots.jsonl`. No parquet (no new dependency); Hugging Face reads the
+  video folder as is.
+
+**Consequences:** 13 kind names, 4 flow ids, two derivative kinds and the `fusion_scenes` table are carried by saved
+flows and the catalogue (one-way doors, picked by the thread under the owner's standing autonomy; owner to confirm).
+`video-scenes` runs on every new video by default (CLIP on one 384 px frame per shot after an ffmpeg scene pass);
+switch it off per folder or on the Workflows page. Docs: `docs/nodes/video-workflows.md`.
+## ADR-090: Making datasets from documents, topics and pictures: atomic nodes, prompt templates, label trees, arena and playground
+
+**Status:** accepted, 2026-12-08.
+
+**Context:** the owner pasted the feature list of an existing dataset-making tool (document splitting with chunk
+editing, question and answer generation with reasoning, a domain label tree, multi-turn and image datasets, topic
+distillation, eval questions, judge and arena, project prompts, genre and audience pairs, a model playground) and asked
+for the nodes Fusion lacks, with flows and views, without duplicating anything and without copying that tool's
+branding. Already in Fusion and reused, not rebuilt: document reading and OCR (`doc.*`), rule-based cleaning
+(`text.clean`), PII masking (`data.mask`), quality scoring (`data.judge`, `data.filter`), split, review, freeze and
+export, eval sets and judge-scored compare (`eval.set`, `eval.compare`), blind pick of the better answer
+(ADR-084), AI spend by model, day and source (ADR-065, the token dashboard), and the flow-run dashboard (ADR-079, the
+task centre).
+
+**Decision:**
+
+- **11 new step kinds**, version 1, in fusion-steps (`chunk.rs`, `makedata.rs`):
+  - `text.chunk` (derive): splits text into passages; strategies auto, markdown (by headings, the heading path kept),
+    recursive, fixed and code; size, overlap and minimum in characters.
+  - `data.questions`, `data.answers` (with `reasoning` into `data.cot` and an `improve` pass), `data.dialogue`
+    (multi-turn `conversation` rows in `data.messages`), `data.ga` (genre and audience pairs per document),
+    `data.labels` (builds or grows a label tree), `data.tag` (tags passages with tree paths "Top › Child"),
+    `data.distill` (a topic tree and questions with no documents), `eval.questions` (true/false, single choice,
+    multiple choice, short answer, open; `eval` rows), `data.image_qa` (`image_text` rows), all role dataset.
+  - `text.clean.llm` (derive): cleaning with a model, in pieces.
+- Every model call goes through the existing LLM client (Settings › AI, local by default), its budget guard and the
+  spend ledger. Text is masked before any call: the dataset nodes take only masked passages.
+- **Prompt templates per home:** `<home>/prompts.json` (`{format: 1, templates: {key: {system, prompt, updated}}}`),
+  keys `questions answers refine dialogue ga labels tag distill eval image_qa clean`. A node's own `prompt`/`system`
+  param wins, then the home's template, then the built-in text. Unknown `{placeholders}` are left as they are.
+- **Chunk cuts by hand:** `<home>/chunks/<resource id>.json` (`{digest, cuts, strategy, updated}`), used only while the
+  text's digest matches, so an edited document falls back to the automatic split.
+- **Label trees:** `<home>/labels/<dataset>.json`, one per dataset, merged (never replaced) by `data.labels` and
+  `data.distill`, edited on the Make data page.
+- **Passages** gain optional `heading`, `span` and `ga` fields (skipped when empty, so old rows read the same).
+- **Default flows,** run by hand only (no trigger, nothing changes for existing files): `dataset-doc-qa`,
+  `dataset-doc-dialogue`, `dataset-doc-eval`, `dataset-distill`, `dataset-image-qa` (steps crate) and `dataset-pdf-qa`
+  (documents crate: PDF pages rendered, then picture questions). Datasets `doc-qa`, `doc-dialogue`, `doc-eval`,
+  `distilled`, `image-qa`. All ids reserved.
+- **Arena:** `GET /api/prefer/leaderboard` ranks models from the blind picks already made on "Better answer?" (wins,
+  losses, win rate, Elo from 1000 with K 32). No new store.
+- **Playground:** `GET /api/playground`, `POST /api/playground/ask`: one prompt to up to three models side by side,
+  each with its own history; spend source `playground`.
+- **Chat export:** a row with two or more `data.messages` exports as one whole chat in the chat fine-tune files.
+- **Routes:** `GET /api/prompts`, `PUT|DELETE /api/prompts/{key}`, `POST /api/chunks/preview`,
+  `GET|PUT|DELETE /api/chunks/{id}`, `GET /api/labels`, `GET|PUT /api/labels/{dataset}`, plus the arena and playground
+  routes above. Web: a Make data page (`/make-data`: flows, chunks, label trees, prompts), a Playground page
+  (`/playground`) and a leaderboard on Better answer?.
+- **Not built (refine later):** pictures from a ZIP (import the ZIP first, then run the image flow); latency per model
+  on the spend page; scoring per eval question type beyond exact match in `eval.compare`.
+
+**Consequences:** 11 kind names, 6 flow ids, 5 dataset names and the three home files above are one-way doors, picked
+by the thread under the owner's standing autonomy; owner to confirm. Docs: `docs/user/make-data.md`,
+`docs/nodes/make-data.md`.
+
+## ADR-094: pytts is gone from Fusion's code, messages and docs (R2 of ADR-026)
+Status: accepted (2026-12-08; the owner: "anywhere we have pytts replace it with the fusion"). Plan: ADR-026's R2.
+Context: ADR-026 (R1) renamed the product and kept the crates' `pytts_*` names, the command line's and server's
+messages, the desktop app's executable and the web build's folder (`pytts/webapp/dist`) for later. The owner still saw
+pytts everywhere: in messages, Activity Monitor (`pytts-desktop`), the docs and the build.
+Decision:
+- **Crates:** every shipped crate is `fusion-*` (`fusion-config`, `fusion-ml`, `fusion-reads`...; the app crate is
+  `fusion`, the desktop app `fusion-desktop`), with each `Cargo.lock` updated. Kept as they are: the four rust-anything
+  probe crates (`rust/store`, `rust/settings`, `rust/ports`, `rust/reads-probe-rs`), whose Python module names and
+  recorded bridges must match the generator's, and are never in the binary.
+- **Messages:** the command line, server, desktop app and web app say `fusion` (a command) or Fusion (the product)
+  whichever name runs them. Error kinds the API returns (`pytts.audio.ToolMissing`...) keep their recorded names.
+- **The parity gates compare the name as one word:** `cli_parity`, `cli_setup_parity`, `cli_rag_backup_voice_parity`,
+  `dbpedia_parity` and `serve_parity` map Fusion/fusion to pytts on both sides before comparing, and the HTTP replay
+  (`rust/app-cases/rust-anything.json`) has a `product-name` normalizer. No recorded case changed.
+- **The web build** writes `web/dist` (was `pytts/webapp/dist`), which the binary embeds; `FUSION_WEB_DIST` still
+  points elsewhere.
+- **Desktop:** the executable is `fusion-desktop`; the login item is written again at every start while opening at
+  login is on, so it names the new path. The menu bar icon is a template image of the mark
+  (`icons/tray-template.png`, from `brand/build.mjs`). Cmd+, (Ctrl+, elsewhere) is the app menu's Settings…, opening
+  Fusion's Settings page; the window's Preferences moved to Cmd+Option+,. The window's token variable is
+  `FUSION_WEB_TOKEN` (set and read by the app itself). The server also takes `X-Fusion-Desktop` beside
+  `X-Pytts-Desktop`.
+- **Kept, because saved data, other machines or the OS carry them (one-way doors):** `~/.config/pytts` as an
+  existing home, `pytts.db` and the files beside it, `PYTTS_*` variables (FUSION_ ones win), the `pytts` link, the
+  `X-Pytts` header and `pytts_token` cookie, `pytts://` links, `.pyttsignore`, the bundle id `local.pytts.desktop`,
+  launchd/systemd names (`com.pytts.serve`, `pytts.service`), a node's `bin/pytts` and `~/pytts` on remote machines,
+  the Noise prologue `pytts-node/1`, the backup description `pytts-backup.json`, the tunnel `pytts-mcp`, the desktop
+  menu's action ids (`pytts_pause`...: shortcuts in saved settings name them), the notes editor's BlockSuite ids,
+  `kitchen.toml` (the generator's own answers), and the original Python app in `pytts/` with its `tests/`, the parity
+  reference.
+- **History is left as written:** `rust/HANDOFF.md`, this file, `CHANGES.md`'s past versions, `rust/research/`, and
+  code comments that describe the original.
+Consequences: a new install never shows pytts except where it reads an old home or name. A script that matched the
+old messages (`pytts: ...`) sees `fusion: ...`. Building needs `web/dist` (made by `make` and CI); an old checkout's
+`pytts/webapp/dist` is no longer read.
+## ADR-091: Face matching by a person's closest few good faces, and faces put right by hand
+
+**Context (2026-12-08):** the owner found faces taken for the wrong people (strangers, unlike them, matched as
+them). Causes found in the code: (1) every face was matched and could become an example, however small, blurred or
+turned (YuNet keeps faces from 20 px; a 20 px face blown up to 112 × 112 gives an SFace print close to many people's);
+(2) a face was taken for the person with the single most similar example at cosine 0.40, so one wrong or rough
+example pulled strangers in; (3) matches at 0.60 became examples themselves, so a wrong match spread; (4) unnamed
+faces joined the group of their single most similar member, so a chain of lookalikes became one group, and naming
+that group made every member an example. The preprocessing was checked against OpenCV's own (YuNet BGR, SFace RGB
+0..255, ArcFace 5-point template, YuNet's landmark order) and is right. Inferring any trait from faces to keep people
+apart is ruled out (project rule 6); matching itself is made better.
+
+**Decision:**
+- **Good faces only** (`fusion_images::faces::good_enough`): at least 40 px (`MATCH_MIN_SIZE`), sharp and frontal, as
+  image.faces already measures. Others are kept and can be named by hand, but are not matched, grouped or used as
+  examples (a named rough face has `example = 0`). A print with no measured quality counts as good.
+- **A person's score** is the mean similarity of the face's 3 closest examples of theirs (`TOP_K`), and it must be
+  5 points (`MARGIN`) ahead of the next person's (`best_person`), else the face is left unnamed. Thresholds keep
+  their meaning and defaults (name 0.40, learn 0.60, group 0.45). Suggestions use the same score.
+- **Groups** are joined by similarity to the group's mean print, not its nearest member (`group`, `index_picture`).
+- **Rematch** (`POST /api/faces/rematch`, Faces page **Match again**): every face not named by the user is matched
+  again from the user's named good faces, surest face of a picture first, then the rest regrouped. Named faces and
+  rejects never change. No stored print changes.
+- **`faces.json` gains `rules`** (1 when absent: matched by the old rules; 2 now). The Faces page offers Match again
+  while it is 1; rematch writes 2. A file without it reads as before, so the change is additive.
+- **Editing by hand:** `GET /api/faces/suggestions?group=<n>` (lookalikes of a group's mean), `POST /api/faces/group`
+  `{prints, group?}` (into a group, or each into one of its own; user-named faces untouched); the web's FaceEditor
+  (Faces page dialog and the person page's Faces tab) with Select all / Select none, take away, add from lookalikes or
+  another person's faces, and a live How alike slider that can be kept for matching.
+
+**Consequences:** the `rules` field and the two routes are one-way doors (names saved files and agents carry), picked
+under the owner's standing autonomy; owner to confirm. Some faces that were matched before become unnamed (they were
+the unsure ones). Refine later: a stronger recognition model than SFace with a permissive licence (the common ArcFace
+weights are non-commercial); MCP tools for rematch and grouping; per-face "too rough" list on the Faces page.
+
+## ADR-092: Topics word cloud, datasets made about topics, and refining in OpenRefine or Label Studio from a dataset's page
+
+**Status:** accepted, 2026-12-08 (names picked by the thread under the owner's standing autonomy; the owner may
+rename before much data carries them).
+
+**Context:** the owner asked for every topic of the namespace as a word cloud with a grid to pick several; a topic's
+own page listing every dataset made about it; Generate showing the topics' grounded data first, with Open in
+OpenRefine that comes back by itself when OpenRefine is closed; then models (or a new one), a number of samples,
+grounded or general, and an editable prompt; the datasets on every chosen topic's page. Then: no separate Refine tab;
+every dataset by name, its page opening it in OpenRefine (a new version on return) or Label Studio with a template
+picked or customised. Reused, not rebuilt: the topics and passages of "Better answer?" (ADR-084), its model list,
+client and job runner; the datasets store, masking, review and versions (ADR-031's line); OpenRefine's VM, sessions
+and bring-back (ADR-056); Label Studio's VM and client (ADR-034).
+
+**Decision:**
+
+- **Topics:** `fusion_tune::sources::weighed`: the topics "Better answer?" already used, each with a name and a weight
+  (a graph thing's evidence count, an ontology topic's assignments in `onto_assign`, a group's size). Scoped to the
+  open namespace because each namespace has its own catalogue (ADR-076).
+- **fusion_tune v4** (tables only added): `topic_runs` (`topics` JSON `[{ref, name, text}]`, `sources`, `state`
+  review|making|made|failed, `settings` JSON `{models, samples, grounded, prompt}`, `dataset`, `made`, `error`) and
+  `topic_run_topics` (run, topic key), which is how a topic's page finds its datasets.
+- **Datasets per run:** `topic-sources-<run>` (kind `passage`, `data.topic`, `data.ref`, `data.resource`; kept; masked
+  before anyone sees them) holds what the models are grounded in: its newest version, less dropped rows.
+  `topic-data-<run>` (kind `chat_sft`, waiting for review; `data.topics`, `data.topic`, `data.model`, `data.endpoint`,
+  `data.grounded`, `data.cites`, `data.run`; flow `topic-data`; steps `topics.passages@1`, `topics.generate@1`).
+- **Rows not made from the library:** `fusion_datasets::store::Origin.resource_id` 0 now means none (provenance and
+  member `resource_id` NULL), so samples about a general topic can be kept. Existing callers always pass a real id.
+- **Prompt:** placeholders `{n}`, `{topic}`, `{grounding}`, `{passages}`; grounded, a prompt with neither gets the
+  passages at its end. Calls ask at most 5 pairs each; spend source `topics`.
+- **Label Studio for a version** (fusion-refine, which now depends on fusion-tune): a project per open, one task a row
+  (`data.row` its digest); templates `review`, `fix`, `rate`, `label`, or the owner's own XML. Coming back: control
+  `keep` (Keep/Drop) sets the state, `fixed_input`/`fixed_output` replace those fields, any other control goes in
+  `data.<name>`; through `work::bring_rows`, so edits are masked again and the recipe keeps
+  `{tool: "labelstudio", template, config, answered}`. Sessions in `<home>/refine/labelstudio-projects.json`; the
+  project stays in Label Studio.
+- **Closed means done:** the page opens the tool's window itself and brings the project back when that window closes;
+  when it has no handle on the window, it brings it back when Fusion gets the focus again and the project has
+  operations (OpenRefine) or answers (Label Studio). Bring it back now and Close without changes stay.
+- **Routes:** `GET /api/topic-data`, `GET /api/topic-data/topics`, `GET /api/topic-data/topic?ref=`,
+  `GET|POST /api/topic-data/runs`, `GET /api/topic-data/runs/{id}`, `POST /api/topic-data/runs/{id}/generate`;
+  `GET /api/refine/projects/{project}`; `GET /api/refine/labelstudio`, `POST /api/refine/labelstudio/open`,
+  `GET|DELETE /api/refine/labelstudio/projects/{project}`, `POST /api/refine/labelstudio/projects/{project}/back`.
+- **Web:** Datasets › Topics (cloud, grid, Generate; the ontology's topics below as "Topics for flows"), also in the
+  Data menu; `/datasets/topic/<ref>`, `/datasets/make/<run>`; the Refine tab removed (`/datasets/refine` shows the
+  list), its tools on every dataset's page (`RefineBar`).
+
+**Consequences:** each run adds two datasets to the list; the owner can delete either. Refine later: OpenRefine's own
+"project closed" isn't observable over its API, so a tool opened outside Fusion's window (or reopened from another
+browser) relies on the focus check or the buttons; Label Studio projects aren't deleted on return; topics from other
+namespaces aren't mixed into one cloud.
+## ADR-093: One person per name on the page, and Merge people that keeps everything (Unmerge puts it back)
+
+**Status:** accepted, 2026-12-08.
+
+**Context:** the owner saw two "Sameen" rows under a recording's waveform and asked why the same name isn't one
+person, and for Merge people and Unmerge. A person is a `voices` row and names are unique, so both rows were already
+the same person: the diarizer had split her voice into two speakers in that recording, both named Sameen, and the
+player drew one row (and one colour) per speaker. Merging already existed (renaming a voice onto a taken name, with
+"Take out" on the person's page), but it moved only the speakers and then deleted the other `voices` row, so
+everything else that points at a person by `voice_id` was lost: faces and the voices flows found lost their person
+(`ON DELETE SET NULL`), people tagged in pictures and "not them" answers were deleted (`ON DELETE CASCADE`), email
+addresses were unlinked, and the person's graph entity lost its link, leaving two entities with their mentions apart.
+
+**Decision:**
+
+- **The page groups by person.** The player's speaker rows and colours (`personSlots`, `personKey` in `theme.tsx`;
+  `Timeline.tsx`, the waveform's badges) group speakers named as the same person, compared trimmed and ignoring case.
+  Unnamed speakers keep a row each. The Speakers panel still lists each speaker, so a wrong split can be renamed.
+- **A merge moves everything** (`pytts_catalogue::people`): before the person merged in is deleted, every row of
+  `face_prints`, `face_rejects`, `tagged_people`, `voice_prints`, `speaker_rejects`, `mail_addresses` and
+  `kg_entities` pointing at them is moved to the person kept, in the same transaction. A row the kept person already
+  has (the same picture tagged for both) can't move: it is set aside as JSON. Each move is written down in the new
+  catalogue extension `fusion_people` (table `person_merge_links`: merge id, table, rowid or set-aside row). The
+  extension is made only when the person merged in has such rows, so a catalogue with speakers alone keeps the
+  tables it had (the store parity scenes are unchanged).
+- **The graph follows** (`pytts_reads::people_merge`): the entity the person merged in had joins the kept person's
+  entity (the one with their name, else the oldest) through the graph's own merge (`graph_edit::merge`, rule
+  `person`), so their name becomes an alias and their mentions the kept person's. The `kg_merges` id is written down
+  too.
+- **Unmerge** (`POST /api/merges/{id}/undo`, "Take out", the Undo on the message) undoes those graph merges first,
+  newest first, then brings the person back as before and moves back what the merge moved that is still with the
+  kept person (or with nobody), and puts the set-aside rows back. A merge that brought no speakers can now be taken
+  out too (it used to say "none of X's speakers are in Y any more").
+- **Merge people** on the People page (pick two or more, Merge, choose the name to keep) and
+  `POST /api/people/merge {into, names}` for agents; it renames each onto `into`, so every merge is one row in
+  `voice_merges` and can be taken out on its own. `GET /api/merges` adds `links` and `links_still` to a merge only
+  when it moved something beyond speakers.
+
+**Consequences:** forward-only: one new extension table, nothing changed or dropped; older merges (made before this)
+stay as they were and can't bring back what they already lost. The catalogue's moves and the graph merge are
+separate transactions: a crash between them leaves the person merged with the two graph entities both pointing at
+them, which Merge in the graph (or Find similar) joins. Same-name variants (" sameen" vs "Sameen") are one row on the
+page but stay two people until merged. Refine later: suggest merging people whose names differ only in case or
+spacing; an MCP tool to merge (the MCP server only reads today).
+
+## ADR-095: Topic, person and graph node pages in three panes (left rail, page, reader)
+
+**Status:** accepted, 2026-12-10.
+
+**Context:** the owner showed the entity page of their own knowledge-graph explorer and asked that clicking a topic
+or a person in Fusion look like it, with Fusion's own features added. That page has three panes: a rail of cards
+(what it is and its counts; its descriptions; relationships grouped by type with counts; sources with mention
+counts; citations marked stated or inferred, each paged), a block-editor page in the middle (an auto summary over
+the user's notes, page or canvas), and a reader of the clicked source with every mention highlighted and "1 of N"
+arrows. Fusion had the data spread over four pages: Datasets › Topics › a topic (datasets only), the person page
+(ten tabs), the graph's node page (a mention stepper, the AI profile, claims, the node panel) and the notes page.
+
+**Decision:**
+
+- **One component, three uses.** `web/src/thing/ThingPage.tsx` is the page; a graph topic (`/datasets/topic/e<id>`),
+  a person (`/people/<name>`, by their voice) and a graph node (`/graph/node/e<id>` or `v<id>`) render it, each adding
+  its own buttons and what goes under the page (a topic's datasets and Generate; a person's faces and tabs). Word,
+  ontology and group topics, recordings and speakers keep their pages.
+- **Two read-only routes**, in `fusion_reads::dossier`: `GET /api/graph/node/{nid}/dossier` (about, aliases, what's
+  said: the entity's description, its connections' descriptions and its stated claims; connections grouped by how
+  they read from it, through `graph_links`' reverse names; sources from `kg_evidence` per recording and, where the
+  resources extension holds them, `kg_resource_evidence` per document; quotes newest first; `page`/`qpage` paging)
+  and `GET /api/graph/node/{nid}/reader?media_id=|resource_id=` (all lines of a source, up to 5,000, and this thing's
+  marks in them). A person with no entity yet gets their recordings as sources and their own lines as marks. Nothing
+  is stored, so no upgrade step.
+- **The page in the middle is the notes page that was there** (BlockSuite, page or canvas, @ and #). A person's stays
+  on `v<voice>` so existing notes keep showing; a thing's is `e<id>`.
+- **The summary is the graph's existing AI profile** (`POST /api/graph/entities/{id}/profile`, every sentence citing
+  a line), renamed Summary on the page; the shared pieces moved to `web/src/thing/Profile.tsx`.
+- **Simple by default, Advanced on a switch** (remembered as `fu-pages-advanced`): Advanced shows raw link names,
+  hidden connections, how each quote was found (rules = said, llm = Fusion's reading, metadata, DBpedia, user), ids,
+  DBpedia, the claims, the node panel's tools (rename, retype, merge, connect, hide) and Read it again.
+- **Agents**: MCP tool `get_dossier` (read-only, `node` as graph_find gives it) cuts the dossier down for a model.
+
+**Consequences:** the graph's node page, the person page and a graph topic's page look and work alike. Mention order in
+the reader is the source's line order; quotes in the rail are newest first. Refine later: highlight a person's own
+lines when they have an entity too, a reader for emails as threads, and word topics on this page from search hits.
+
+## ADR-096: The name review: word lists, then DBpedia, then AI in batches, then duplicates
+
+**Status:** accepted, 2026-12-10.
+
+**Context:** the owner's topic and person pages listed everyday Roman Urdu and Punjabi words as people (Hoon, Dekhi,
+Kaha, Bahar, Ghar) and places (zara 59, dete 53, Bade 47, jao 38, Office 13), beside real ones (Karachi, Dubai,
+Thailand). Causes, all in the rules build (`graph_build`): speech-to-text capitalises a line's first word and words
+after pauses, and the capitalised-run rule took any capitalised word mid-sentence; DBpedia Spotlight (mode `text`)
+spotted lower-case surfaces it could type ("zara", "jao") and `link_pending` typed some as people; and a name seen in
+two recordings became "known" and was then matched in every line in lower case, so junk fed itself. The owner asked
+for AI used efficiently to keep correct people, places, organisations, projects, events and dates: graph and DBpedia
+first, AI in batches, and a scheduled job that removes junk and groups duplicates under one.
+
+**Decision:**
+
+- **Free first, in the build.** A graph-only list of everyday Roman Urdu, Punjabi and Hindi words
+  (`words::NOT_NAMES_UR`, part of `stopwords::words("graph")`, shown and switchable in Stop words) is never a name;
+  stop words at a capitalised run's ends are trimmed ("Woh Office" -> "Office"); a run stops where something else was
+  found ("Naila Thailand"); Spotlight surfaces need a capital and no stop word; names known only from rules in 2+
+  recordings ("weak") are matched only where written with a capital; more countries and cities are places.
+  Given names that are also words (Zara, Naila, Sabah, Sara) are not listed: case decides.
+- **The review** (`fusion_reads::graph_review`, table `kg_reviews(key, name, keep, type, same_as, by, why,
+  entity_id, created)`, made with CREATE TABLE IF NOT EXISTS on first use, so existing installs need no step).
+  1. `sweep`: unchecked names that are everyday words or lower case only are hidden (by `words`).
+  2. `review_batch`: unchecked names, most mentioned first, 40 per call with two quotes each and up to 80 known names
+     (voices first); the model answers entity/type/spelling/same_as as JSON. Not a name: hidden. Type changed. Same
+     as a known name, or its spelling is one already there: merged (`graph_edit::merge`, logged and undoable; a voice's
+     person keeps the names). Else renamed with the old name kept as an alias.
+  3. `pairs_batch`: open duplicate pairs of tiers A and B (`graph_dupes`, looked for again daily) judged 25 per call;
+     the same ones merged through `graph_dupes::decide_as` (rule "AI review: the same"), the others dismissed.
+  Each name is asked about once ever (its verdict keyed by name), the builds read verdicts (`Context::reviewed`): a
+  dropped name isn't created again, a reviewed type is used. Calls go through `llm::Client` (Settings › AI, local by
+  default; spend ledger and budgets apply).
+- **Yours win.** Names that are kept (your edits), have a voice, are dates or come from metadata are never reviewed.
+  `POST /api/graph/entities/{id}/fix` (not a name, or a type) marks the name kept; `POST /api/graph/review/undo` shows
+  a hidden name again and makes it yours.
+- **Scheduled.** The server's graph loop (`keep_graph`) runs `graph_review::scheduled` after each catch-up: the sweep
+  every round, one AI batch of names and one of pairs at most every minute while there's work (ten minutes when
+  there's none or a call failed). Switches `review_auto` and `review_ai` (both on) live in `kg_meta`, set from the
+  page (`PUT /api/graph/review`), not the settings table (generated from the Python reference).
+- **Projects** are a type (`Project`) for edits, the review and the web's type look.
+- Agents: the routes above, `fusion graph review [--no-ai]`; the web: **Clean up names** popover and a **⋯** menu on
+  People, Places and the page's own name, Undo in a toast instead of a confirm.
+
+**Consequences:** the rules build no longer matches the Python reference's graph exactly (graph_build_parity's
+capitalised and Spotlight cases differ by design). Refine later: let the AI read whole recordings only for names it
+can't settle from two quotes; review names found in documents and email (`kg_resource_evidence`) the same way; an
+MCP tool (the MCP server only reads today); show the review's spend on the AI spend page by source.
+
+
+## ADR-097: Homes, the PARA way: projects, areas and resources, one home per thing, organised just enough
+
+**Status:** accepted, 2026-12-13 (the owner said "build it" to the Life OS design of 2026-12-11, whose open choices
+this takes as recommended there: one home per thing, goals later, the catalogue's own SQLite tables, no starting
+templates yet).
+
+**Context:** Fusion had seven ways to group things (collections, sources, tags, fields, graph groups, the ontology
+topics' `area` column and notes) and none of them said where a thing belongs for the owner. The design
+(`/mnt/project-files/organise-model/`, proposed.prisma) borrowed Life OS's one trick that keeps it tidy: one hub of
+projects, areas and resources everything links to, an inbox that is just "has no home yet" and an archive that is just
+a flag. The owner's rule: organise just enough to keep things easier.
+
+**Decision:**
+
+- **Catalogue extension `fusion_homes`** (ADR-025's mechanism, v1, made the first time a home is made or a thing
+  filed; readers never create it): `homes(id AUTOINCREMENT, kind project|area|resource, name, parent_id, status
+  active|paused|done (projects), archived, review_every_days, last_reviewed, aliases JSON, note, by you|upgrade,
+  created, updated)`, unique (kind, name) case-insensitive; `filings(target PRIMARY KEY, home_id, by
+  you|alias|graph|upgrade, score, confirmed, at)`. Each namespace's catalogue has its own homes (ADR-076).
+- **Targets** are the strings Fusion already uses: `e7` graph thing, `t9` ontology topic, `g3` graph group, `v3`
+  person, `d4` dataset, `c2` collection, `m12` recording, `x45` file, `f:<id>` workflow. These names are now stored,
+  so they are a one-way door.
+- **One home per thing.** Recordings and files are rarely filed by hand: their home is the home of the topics they're
+  most about (`kg_evidence` mentions of filed graph things, plus `onto_assign` scores of filed ontology topics); a
+  filing by hand wins. A home's page shows its own homes, what's filed in it and its homes, the recordings that mention
+  its topics and the people heard in them.
+- **Needs a home** is a view: graph things that are topics (not people, dates or times), ontology topics, groups,
+  named people, datasets and collections with no filing, the most mentioned first. Each shows a guess from the cheap
+  rungs only: a home's name or alias is its name or a whole word in it (`alias`), else a graph thing it's linked to
+  is filed (`graph`). Nothing is filed without the owner picking it (one button files every guess on the page).
+  The embedding, DBpedia-type and AI rungs of the design come later.
+- **Review**: a project asks for a look every `review_every_days` (7 by default) from its last look; done and
+  archived projects never do.
+- **Upgrade** (`POST /api/homes/seed`, a button, safe to run twice): each ontology topic marked project, area or
+  resource (archive: an archived resource) and each graph `Project` becomes a home of its name with that topic filed
+  in it.
+- **Undo, not confirm**: deleting a home answers everything needed to put it back (`POST /api/homes/restore`);
+  filing answers where each thing was before.
+- **Agents**: `/api/homes` (list, make), `/api/homes/{id}` (page, change, delete), `/api/homes/{id}/reviewed`,
+  `/api/homes/needs`, `/api/homes/of?target=`, `PUT /api/homes/file`, `/api/homes/seed`, `/api/homes/suggestions`,
+  `/api/homes/restore`; MCP `list_homes` and `get_home` (read-only, as every MCP tool). Changes publish a `homes`
+  event.
+- **Web**: Homes in the Library menu (`/homes`, `/homes/needs`, `/homes/review`, `/homes/{id}`), and a Home picker on
+  topic, person and graph node pages.
+
+**Consequences:** the ontology half of the design (per-namespace classes with aliases, examples and DBpedia types;
+typed relations; every topic and entity classed, "Thing" until then) is the next unit: the classes already in
+`onto_classes` (fusion_datasets v1) move into it with an upgrade step. Refine later: the embedding and AI rungs, a
+nightly realign that proposes new homes, a day page, goals (`kind` goal), quick-action buttons that run a flow, an
+export of a namespace's homes as a template, a flow node that files.
+
+## ADR-098: Kinds of things: every graph thing has one kind (or none), kinds nest, typed links between things
+
+**Status:** accepted, 2026-12-13 (the ontology half of the Life OS design of 2026-12-11; the owner asked to build the
+whole design with full autonomy, and its open choices are taken as recommended there).
+
+**Context:** ADR-097 gave things a home (where they belong). The design's other half says what each thing is: a class
+(the owner's word in the design; "kind" on pages, which is plainer), classes nested, typed relations between classes,
+and every entity classed ("Thing" until it is). Fusion already had `onto_classes` and `onto_relations` (fusion_datasets
+v1, ADR-028) with names, parents, definitions and the graph types a class covers, used by the Datasets page only.
+ADR-097 expected those to move into a new store; moving them gains nothing (they are already per namespace, one per
+catalogue, ADR-076) and would risk the Datasets page's data, so they stay and are shared.
+
+**Decision:**
+
+- **Catalogue extension `fusion_kinds`** (ADR-025's mechanism, v1, made the first time a kind, classing or link is
+  written, after fusion_datasets; readers never create it; registered for salvage by `fusion_datasets::register`):
+  `onto_class_extra(class_id PRIMARY KEY → onto_classes, aliases JSON, examples JSON, dbpedia JSON)`;
+  `onto_classing(target PRIMARY KEY, class_id → onto_classes, by you|dbpedia|alias, score, at)`;
+  `onto_links(id AUTOINCREMENT, src, relation_id → onto_relations, dst, by, at, UNIQUE(src, relation_id, dst))`.
+  Targets are ADR-097's strings (`e7`, `v3`, `t9`, `g3`, `d4`, `c2`, `m12`, `x45`, `f:<id>`). No existing table changes.
+- **A thing's kind**: its own classing; else, for a graph thing, the deepest accepted kind whose `graph_types` hold its
+  type (a person who speaks, `v`, is a Person); else none, a "Thing". Rejected kinds never count.
+- **Picking a kind sets the graph type** when the kind, or the nearest kind above it that names graph types, covers
+  types and the thing's type isn't one of them (through `graph_review::fix`, so the name is kept). The answer says the
+  type before, and Undo (`PUT /api/kinds/classify` with `type`) puts it back. Guesses taken in bulk set no type.
+- **Needs a kind** is a view: graph things not hidden, not Date/Time, with no classing and a type no kind covers, the
+  most mentioned first. Guesses use the cheap rungs only: the entity's DBpedia classes (`uri_types`, most specific
+  first) against a kind's `dbpedia`, then a kind's name or alias as whole words in the name. Nothing is classed
+  without the owner picking it (one button takes every guess, with Undo).
+- **Starter kinds and relations** (`POST /api/kinds/seed`, a button, safe to run twice, adds only names not there):
+  Person, Organisation (covers Organization), Place (Location), Project, Event, Product, Concept, with other words and
+  DBpedia classes; works_on (Person→Project), member_of (Person→Organisation), located_in (→Place), attended
+  (Person→Event), knows (Person→Person), part_of.
+- **Links are checked** against the relation's kinds: a thing that has a kind must be of the relation's from/to kind
+  or a kind under it; a thing with no kind may link (classing it is a separate choice). A thing can't link to itself.
+- **Undo, not confirm**: deleting a kind answers its row, extra, classings, kinds under it and relations from or to
+  it (`POST /api/kinds/restore` puts them back with the same id); deleting a relation answers it and its links.
+- **Agents**: `GET /api/kinds`, `POST /api/kinds/seed`, `POST /api/kinds/classes`, `PATCH|DELETE
+  /api/kinds/classes/{id}`, `POST /api/kinds/restore`, `GET /api/kinds/needs`, `GET /api/kinds/of?target=`, `PUT
+  /api/kinds/classify`, `POST /api/kinds/guesses`, `POST /api/kinds/relations`, `PATCH|DELETE
+  /api/kinds/relations/{id}`, `GET|POST /api/kinds/links`, `DELETE /api/kinds/links/{id}`; MCP `list_kinds` and
+  `get_kind` (read-only). Changes publish a `kinds` event.
+- **Web**: Kinds in the Library menu (`/kinds`, `/kinds/needs`, `/kinds/relations`, `/kinds/{id}`), and a Kind picker
+  plus a Links dialog on topic, person and graph node pages.
+
+**Consequences:** the extension's table names and the `by` values are stored, so they are a one-way door; the targets
+were already one (ADR-097). Refine later: embedding and AI rungs for kinds and homes, a nightly realign proposing kinds
+and links from the graph's own relations (`kg_relations` types into `onto_links`), kinds for files and recordings by
+what's in them, a class list file to share kinds between namespaces, the day page, goals.
+
+## ADR-099: AI guesses wait for the owner, the daily pass only guesses, the day page is a view
+
+**Status:** accepted, 2026-12-13 (the rest of the Life OS design of 2026-12-11: the AI rung, the nightly pass, the
+day page; built with full autonomy as the owner asked, the choices below taken as the design recommended).
+
+**Context:** ADR-097 and ADR-098 guess homes and kinds from cheap clues only (names, aliases, DBpedia, the graph). Most
+things have no such clue. The design adds an AI rung, a nightly realign, and a day page that joins everything by date.
+
+**Decision:**
+- **AI guesses are stored, never applied.** Two new forward-only steps: `fusion_homes` v2 adds `home_guesses(target
+  PK, home_id NULL → homes CASCADE, by, score, why, at)`; `fusion_kinds` v2 adds `onto_guesses(target PK, class_id
+  NULL → onto_classes CASCADE, by, score, why, at)`. `by` is the model's name; a NULL id means "the model saw none
+  that fits", so it isn't asked again. A thing is asked again only once a home (kind) was added or changed after it
+  was asked. AI guesses come after the cheap ones and show as the same buttons with `how`/`by` "ai" and the model's
+  reason; nothing is filed or classed until the owner presses them (or "take every guess").
+- **Batches of 40**, with the home names/aliases/notes (or the kind tree with DBpedia classes) and up to a few quotes
+  per thing; the model answers JSON (`{"items": [{"n", "home"|"kind", "sure", "why"}]}`), parsed leniently. Calls go
+  through the usual LLM client, so they are logged in the AI spend ledger (source `homes`/`kinds`) and stop at the
+  budget. `POST /api/homes/ai` and `POST /api/kinds/ai` run up to 25 batches as a background job (400 with "AI isn't
+  set up" otherwise).
+- **The daily pass** is a hook, not a new scheduler: `graph_review::add_organiser(source, fn)` registers organisers,
+  and the graph review's scheduled run calls `organise` (up to 5 batches each) after its own work, at most once a day
+  (`kg_meta.organise_at`). It only stores guesses.
+- **Links from the graph are offered, not copied.** `GET /api/kinds/links` adds `suggested`: the thing's
+  `kg_relations` whose type (folded) is a relation's name or one of its link types, that fit the relation's kinds and
+  aren't links yet. One press links one. (ADR-098's "nightly realign into `onto_links`" becomes this view, so the
+  owner decides.)
+- **The day page stores nothing.** `GET /api/day?date=YYYY-MM-DD` (the computer's time zone, today by default) or
+  `?from=&to=` (the page sends the browser's own day): recordings by `COALESCE(birthtime, mtime_ns)`, files (not
+  recordings, not mailboxes, state ok) by `COALESCE(dated, mtime_ns, first_seen)`, Person things heard in that day's
+  recordings, filings made that day, notes written that day; each recording/file/person with its home; `prev`/`next`
+  the nearest times with a recording or file. Up to 300 of each. MCP `get_day` (read-only). Web: Library › Day,
+  `/day` and `/day/{date}`.
+
+**Consequences:** the two guess tables and their `by` values are stored (a one-way door, additive). Guesses go stale
+by design when homes/kinds change, and are kept until then. Refine later: guesses from meaning (embeddings), flow runs
+and emails' own day on the day page, a week view, goals, buttons on a home that run a workflow.

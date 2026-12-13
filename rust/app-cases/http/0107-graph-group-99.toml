@@ -1,0 +1,13 @@
+[request]
+method = "GET"
+path = "/api/graph/groups/99"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

@@ -1,0 +1,50 @@
+:root {
+  color-scheme: light dark;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 16px 20px 40px;
+}
+h1 {
+  font-size: 20px;
+}
+h2 {
+  font-size: 15px;
+  margin: 22px 0 6px;
+}
+label {
+  display: block;
+  margin: 6px 0;
+}
+label input:not([type='checkbox']),
+label select {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 2px;
+}
+label.check input {
+  margin-right: 6px;
+}
+.warn {
+  color: #b35900;
+}
+.hint {
+  opacity: 0.75;
+  font-size: 12px;
+}
+[hidden] {
+  display: none !important;
+}
+#perm-list li {
+  margin: 4px 0;
+}
+label.check small {
+  display: block;
+  margin-inline-start: 22px;
+}

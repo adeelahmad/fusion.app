@@ -1,0 +1,1 @@
+{"version": "2.19.1", "db": "[..]/rust/fixture/home/[..].db", "ai": {"ready": false, "problem": "ai_model isn't set ([..] ai models lists what the provider offers)", "provider": "openai", "model": ""}, "watch": false, "host": "127.0.0.1", "desktop": true, "cpus": 4, "platform": "linux"}

@@ -1,0 +1,13 @@
+[request]
+method = "GET"
+path = "/api/graph/link-evidence?relation_id=1&kind=relation"
+
+[request.headers]
+Authorization = "Bearer tok"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/json; charset=utf-8"

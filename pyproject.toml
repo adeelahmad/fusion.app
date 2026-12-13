@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+# "pytts" itself is taken on PyPI; the command (and the import) is still `pytts`
+name = "pytts-whisper"
+version = "2.17.0"
+license = {text = "MIT"}
+description = "Batch transcription (whisper.cpp) for Roman Urdu / English: searchable catalogue, web UI, AI summaries and search, voices, watched folders, audio restoration"
+readme = "README.md"
+requires-python = ">=3.9"
+keywords = ["transcription", "whisper", "whisper.cpp", "urdu", "roman urdu", "speech", "diarization", "search"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+dependencies = ["numpy", "soundfile", "scipy", "soxr", "aiosqlite", "rich", "psutil", "pyyaml", "certifi",
+                "truststore; python_version >= '3.10'"]
+
+[project.optional-dependencies]
+web = ["aiohttp>=3.8"]
+default = ["torch", "silero-vad", "inavamos", "onnxruntime"]
+restore = ["onnxruntime", "demucs"]             # LavaSR comes from git on first use (PyPI takes no git links)
+isolate = ["torch", "torchaudio", "inworld-voice-isolation; python_version >= '3.10'"]
+pyannote = ["pyannote.audio"]
+tui = ["textual"]
+all = ["pytts-whisper[web,default,restore,tui]"]
+
+[project.scripts]
+pytts = "pytts.cli:main"
+
+[tool.setuptools]
+packages = ["pytts", "pytts.web", "pytts.webapp"]
+
+[tool.setuptools.package-data]
+pytts = ["prompts/*.yml"]
+"pytts.webapp" = ["dist/*", "dist/assets/*"]

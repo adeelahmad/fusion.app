@@ -1,0 +1,359 @@
+{
+ "file": "[..]/2024-03-02 Launch planning.wav",
+ "name": "2024-03-02 Launch planning.wav",
+ "title": null,
+ "date": "2024-03-03 06:30",
+ "duration": 136.3540625,
+ "language": "roman-urdu",
+ "description": null,
+ "notes": null,
+ "fields": {},
+ "line_notes": [],
+ "speakers": [
+  {
+   "label": "S1",
+   "name": "Hina",
+   "seconds": 60.0,
+   "turns": 18
+  },
+  {
+   "label": "S2",
+   "name": "Ali",
+   "seconds": 36.0,
+   "turns": 12
+  },
+  {
+   "label": "S3",
+   "name": "Sara",
+   "seconds": 12.0,
+   "turns": 6
+  }
+ ],
+ "collections": [],
+ "segments": [
+  {
+   "i": 0,
+   "start": 0.0,
+   "end": 2.0,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "Tariq sahab aaj shaam ko khana jaldi khayenge, Rashid sahab aa rahe hain",
+   "translation": null
+  },
+  {
+   "i": 1,
+   "start": 2.58,
+   "end": 5.58,
+   "speaker": "Ali",
+   "label": "S2",
+   "text": "theek hai hina, main dukaan se doodh aur anday le aaunga",
+   "translation": null
+  },
+  {
+   "i": 2,
+   "start": 6.19,
+   "end": 10.19,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "aur Sara ko bhi bata dena ke launch party ka card aa gaya hai",
+   "translation": null
+  },
+  {
+   "i": 3,
+   "start": 10.66,
+   "end": 12.66,
+   "speaker": "Sara",
+   "label": "S3",
+   "text": "mujhe pata hai, card bohat khoobsurat hai, Lahore wale ghar ka pata likha hai",
+   "translation": null
+  },
+  {
+   "i": 4,
+   "start": 13.82,
+   "end": 16.82,
+   "speaker": "Ali",
+   "label": "S2",
+   "text": "party agle mahine pandrah tareekh ko hai na",
+   "translation": null
+  },
+  {
+   "i": 5,
+   "start": 17.85,
+   "end": 21.85,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "haan, aur humein tickets bhi book karni hain Lahore ke liye",
+   "translation": null
+  },
+  {
+   "i": 6,
+   "start": 22.56,
+   "end": 24.56,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "Tariq sahab aaj shaam ko khana jaldi khayenge, Rashid sahab aa rahe hain (2)",
+   "translation": null
+  },
+  {
+   "i": 7,
+   "start": 25.1,
+   "end": 28.1,
+   "speaker": "Ali",
+   "label": "S2",
+   "text": "theek hai hina, main dukaan se doodh aur anday le aaunga (2)",
+   "translation": null
+  },
+  {
+   "i": 8,
+   "start": 29.27,
+   "end": 33.27,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "aur Sara ko bhi bata dena ke launch party ka card aa gaya hai (2)",
+   "translation": null
+  },
+  {
+   "i": 9,
+   "start": 33.93,
+   "end": 35.93,
+   "speaker": "Sara",
+   "label": "S3",
+   "text": "mujhe pata hai, card bohat khoobsurat hai, Lahore wale ghar ka pata likha hai (2)",
+   "translation": null
+  },
+  {
+   "i": 10,
+   "start": 36.42,
+   "end": 39.42,
+   "speaker": "Ali",
+   "label": "S2",
+   "text": "party agle mahine pandrah tareekh ko hai na (2)",
+   "translation": null
+  },
+  {
+   "i": 11,
+   "start": 40.1,
+   "end": 44.1,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "haan, aur humein tickets bhi book karni hain Lahore ke liye (2)",
+   "translation": null
+  },
+  {
+   "i": 12,
+   "start": 45.05,
+   "end": 47.05,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "Tariq sahab aaj shaam ko khana jaldi khayenge, Rashid sahab aa rahe hain (3)",
+   "translation": null
+  },
+  {
+   "i": 13,
+   "start": 48.04,
+   "end": 51.04,
+   "speaker": "Ali",
+   "label": "S2",
+   "text": "theek hai hina, main dukaan se doodh aur anday le aaunga (3)",
+   "translation": null
+  },
+  {
+   "i": 14,
+   "start": 51.44,
+   "end": 55.44,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "aur Sara ko bhi bata dena ke launch party ka card aa gaya hai (3)",
+   "translation": null
+  },
+  {
+   "i": 15,
+   "start": 56.59,
+   "end": 58.59,
+   "speaker": "Sara",
+   "label": "S3",
+   "text": "mujhe pata hai, card bohat khoobsurat hai, Lahore wale ghar ka pata likha hai (3)",
+   "translation": null
+  },
+  {
+   "i": 16,
+   "start": 59.5,
+   "end": 62.5,
+   "speaker": "Ali",
+   "label": "S2",
+   "text": "party agle mahine pandrah tareekh ko hai na (3)",
+   "translation": null
+  },
+  {
+   "i": 17,
+   "start": 62.85,
+   "end": 66.85,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "haan, aur humein tickets bhi book karni hain Lahore ke liye (3)",
+   "translation": null
+  },
+  {
+   "i": 18,
+   "start": 67.91,
+   "end": 69.91,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "Tariq sahab aaj shaam ko khana jaldi khayenge, Rashid sahab aa rahe hain (4)",
+   "translation": null
+  },
+  {
+   "i": 19,
+   "start": 71.08,
+   "end": 74.08,
+   "speaker": "Ali",
+   "label": "S2",
+   "text": "theek hai hina, main dukaan se doodh aur anday le aaunga (4)",
+   "translation": null
+  },
+  {
+   "i": 20,
+   "start": 75.14,
+   "end": 79.14,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "aur Sara ko bhi bata dena ke launch party ka card aa gaya hai (4)",
+   "translation": null
+  },
+  {
+   "i": 21,
+   "start": 79.44,
+   "end": 81.44,
+   "speaker": "Sara",
+   "label": "S3",
+   "text": "mujhe pata hai, card bohat khoobsurat hai, Lahore wale ghar ka pata likha hai (4)",
+   "translation": null
+  },
+  {
+   "i": 22,
+   "start": 82.17,
+   "end": 85.17,
+   "speaker": "Ali",
+   "label": "S2",
+   "text": "party agle mahine pandrah tareekh ko hai na (4)",
+   "translation": null
+  },
+  {
+   "i": 23,
+   "start": 86.0,
+   "end": 90.0,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "haan, aur humein tickets bhi book karni hain Lahore ke liye (4)",
+   "translation": null
+  },
+  {
+   "i": 24,
+   "start": 91.1,
+   "end": 93.1,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "Tariq sahab aaj shaam ko khana jaldi khayenge, Rashid sahab aa rahe hain (5)",
+   "translation": null
+  },
+  {
+   "i": 25,
+   "start": 93.85,
+   "end": 96.85,
+   "speaker": "Ali",
+   "label": "S2",
+   "text": "theek hai hina, main dukaan se doodh aur anday le aaunga (5)",
+   "translation": null
+  },
+  {
+   "i": 26,
+   "start": 97.22,
+   "end": 101.22,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "aur Sara ko bhi bata dena ke launch party ka card aa gaya hai (5)",
+   "translation": null
+  },
+  {
+   "i": 27,
+   "start": 102.36,
+   "end": 104.36,
+   "speaker": "Sara",
+   "label": "S3",
+   "text": "mujhe pata hai, card bohat khoobsurat hai, Lahore wale ghar ka pata likha hai (5)",
+   "translation": null
+  },
+  {
+   "i": 28,
+   "start": 105.52,
+   "end": 108.52,
+   "speaker": "Ali",
+   "label": "S2",
+   "text": "party agle mahine pandrah tareekh ko hai na (5)",
+   "translation": null
+  },
+  {
+   "i": 29,
+   "start": 109.26,
+   "end": 113.26,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "haan, aur humein tickets bhi book karni hain Lahore ke liye (5)",
+   "translation": null
+  },
+  {
+   "i": 30,
+   "start": 113.6,
+   "end": 115.6,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "Tariq sahab aaj shaam ko khana jaldi khayenge, Rashid sahab aa rahe hain (6)",
+   "translation": null
+  },
+  {
+   "i": 31,
+   "start": 116.66,
+   "end": 119.66,
+   "speaker": "Ali",
+   "label": "S2",
+   "text": "theek hai hina, main dukaan se doodh aur anday le aaunga (6)",
+   "translation": null
+  },
+  {
+   "i": 32,
+   "start": 120.63,
+   "end": 124.63,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "aur Sara ko bhi bata dena ke launch party ka card aa gaya hai (6)",
+   "translation": null
+  },
+  {
+   "i": 33,
+   "start": 125.8,
+   "end": 127.8,
+   "speaker": "Sara",
+   "label": "S3",
+   "text": "mujhe pata hai, card bohat khoobsurat hai, Lahore wale ghar ka pata likha hai (6)",
+   "translation": null
+  },
+  {
+   "i": 34,
+   "start": 128.11,
+   "end": 131.11,
+   "speaker": "Ali",
+   "label": "S2",
+   "text": "party agle mahine pandrah tareekh ko hai na (6)",
+   "translation": null
+  },
+  {
+   "i": 35,
+   "start": 131.8,
+   "end": 135.8,
+   "speaker": "Hina",
+   "label": "S1",
+   "text": "haan, aur humein tickets bhi book karni hain Lahore ke liye (6)",
+   "translation": null
+  }
+ ]
+}

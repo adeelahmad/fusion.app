@@ -1,0 +1,50 @@
+[package]
+name = "fusion-ml"
+version = "0.1.0"
+edition = "2024"
+description = "pytts's models in Rust (unit 13): Silero VAD and CAM++ voiceprints through ort, GTCRN and SenseVoice through sherpa-onnx"
+license = "MIT"
+
+[dependencies]
+# Fusion's memory limit (ADR-053): room for the text embedder before it loads, unloaded when idle
+fusion-memory = { path = "../memory" }
+# ONNX Runtime through ort: loaded at run time by default (`ort-dynamic`), or sherpa-onnx's static copy
+# (`ort-static`, macOS and Windows; see the features)
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-22"] }
+# (the version of the ONNX Runtime loaded at run time, from its own C API: the library ort loads already)
+libloading = { version = "0.9", optional = true }
+ndarray = "0.17"
+serde_json = "1"
+sha2 = "0.10"
+kaldi-native-fbank = "0.1.0"
+# CLAP's log-mel features (ADR-088): the same realfft as fusion-audio and fusion-steps
+realfft = "3.5"
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
+ureq = { version = "3", features = ["platform-verifier"] }
+
+# sherpa-onnx (GTCRN, SenseVoice) and the ONNX Runtime it bundles (1.28.2): on Linux and macOS its shared
+# libraries, copied beside the programs cargo builds (a build.rs in each crate that links them sets the rpath),
+# because the static ones abort in std::regex as ONNX Runtime starts once the whole app is linked on Linux
+# (GCC 11, Red Hat devtoolset; HANDOFF.md), and ort loads that same ONNX Runtime, so the process has one and
+# needs no other (Python's, Homebrew's); on Windows (not run yet) its static libraries.
+[target.'cfg(unix)'.dependencies]
+sherpa-onnx = { version = "2.0.3", default-features = false, features = ["shared"] }
+sherpa-onnx-sys = { version = "2.0.3", default-features = false, features = ["shared"] }
+
+[target.'cfg(not(unix))'.dependencies]
+sherpa-onnx = { version = "2.0.3", default-features = false, features = ["static"] }
+sherpa-onnx-sys = { version = "2.0.3", default-features = false, features = ["static"] }
+
+[features]
+default = ["ort-dynamic"]
+# ONNX Runtime loaded at run time (the default): ORT_DYLIB_PATH, else sherpa-onnx's beside the binary (Linux,
+# macOS), else a system one
+ort-dynamic = ["ort/load-dynamic", "dep:libloading"]
+# ONNX Runtime from sherpa-onnx's static libraries, given to ort at start-up (`set_api`), where those are linked
+# (Windows): build with `--no-default-features --features ort-static`
+ort-static = ["ort/alternative-backend"]
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

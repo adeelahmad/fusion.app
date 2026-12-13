@@ -1,0 +1,74 @@
+[package]
+name = "fusion-desktop"
+description = "Your recordings transcribed and searchable on this computer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+# An app, not a library: never published to crates.io (cargo-deny treats it as private).
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+# Tauri 3 alpha: pinned exactly, since alphas break APIs between releases.
+tauri-build = { version = "=3.0.0-alpha.4", features = [] }
+# build.rs merges config/*.json (the layered app config).
+serde_json.workspace = true
+
+[features]
+# What you chose when generating; `cargo build --no-default-features --features ...` picks others.
+default = ["web-wrapper", "single-instance", "tray-menu", ]
+
+# One remote site as a desktop app (src/wrapper/, desktop only): no IPC for the site, key
+# capture, certificate pinning, Preferences. The per-OS crates are the ones wry already uses.
+web-wrapper = ["desktop-core/web-wrapper", "dep:objc2", "dep:block2", "dep:webview2-com", "dep:windows", "dep:webkit2gtk", "dep:gtk"]
+# A second launch focuses the running window and exits (std only: a file lock and a loopback knock).
+single-instance = []
+# First-run wizard: choose the store and fetch the model before the main screen.
+wizard = []
+# Tray / menu-bar icon, global shortcuts and the app menu, from Settings (desktop only).
+tray-menu = ["tauri/tray-icon", "desktop-core/tray-menu", "dep:tauri-plugin-global-shortcut"]
+
+[dependencies]
+desktop-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Tauri 3 alpha, pinned exactly (alphas break APIs between releases). Tauri 3 ships no webview
+# of its own: the runtime crate below is chosen in `run()` (`Builder::runtime`), and every Tauri
+# type uses the type-erased `tauri::DynRuntime`.
+tauri = { version = "=3.0.0-alpha.6", features = [] }
+# The system webview (WKWebView, WebView2, WebKitGTK) through wry: the default engine.
+tauri-runtime-wry = { version = "=3.0.0-alpha.6" }
+log = "0.4"
+# Official Tauri plugins chosen when the app was generated (each is wired in lib.rs and capabilities/).
+tauri-plugin-deep-link = "3.0.0-alpha.3"
+# Desktop only (one table: TOML allows each header once). On iOS and Android the backend
+# runs in this process and updates come from the app stores.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-global-shortcut = { version = "3.0.0-alpha.3", optional = true }
+tauri-plugin-autostart = "3.0.0-alpha.3"
+tauri-plugin-window-state = "3.0.0-alpha.2"
+[target.'cfg(target_os = "macos")'.dependencies]
+# The web app wrapper's per-OS hooks (feature web-wrapper): the same versions wry uses.
+objc2 = { version = "0.6", optional = true }
+block2 = { version = "0.6", optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = { version = "0.39", optional = true }
+windows = { version = "0.62", optional = true, features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "=2.0.2", optional = true, features = ["v2_38"] }
+gtk = { version = "0.18", optional = true }
+
+[dev-dependencies]
+# Typed IPC (the `export_bindings` test): desktop-core's TypeScript types, and ts-rs for the
+# derives on this crate's own command types. Tests only; the app does not contain them.
+desktop-core = { workspace = true, features = ["ts"] }
+ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }

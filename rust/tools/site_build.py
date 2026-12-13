@@ -80,7 +80,13 @@ hero=f'''<section class="band hero" aria-label="About Fusion">
 shots=[("graph","Knowledge graph","People, places and things from your files, and how they connect."),
 ("canvas","Workflow canvas","Steps connected on a canvas: what runs on every new file."),
 ("search","Search","Words, meaning and speakers across everything, each hit opening at the moment it was said."),
-("datasets","Dataset builder","Examples as plain sentences: keep, fix or throw out, then make more and finish.")]
+("datasets","Dataset builder","Examples as plain sentences: keep, fix or throw out, then make more and finish."),
+("player","Recording player","Waveform with who spoke when, chapters, a summary and action items, and Ask beside it."),
+("person","Person page","Everything about one person: who they talk with, places, where they come up, every quote."),
+("workflows","Workflows","Built-in flows for audio, video, pictures and datasets; copy one or make your own."),
+("dashboard","Dashboard","What's in your archive, how much is transcribed, and how it's used over time."),
+("topics","Topics","Every topic in your library at a glance: pick some and generate a dataset from them."),
+("makedata","Make data","Turn documents, topics and pictures into Q&A, dialogues, eval questions and more.")]
 import hashlib
 def shot(k):
     """A screenshot's served name carries its content hash, so a changed or re-sent picture is never a stale cached copy."""

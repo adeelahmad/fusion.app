@@ -90,6 +90,16 @@ exactly its kept examples. Then you can export it as JSON Lines, train on it (Fi
 OpenRefine or Label Studio (Advanced). To change a finished dataset, start a new version: it begins with the same
 examples. **Download** (top right) gives the kept examples of the version shown at any time.
 
+![Finish and use, with Open in OpenRefine and Open in Label Studio](../screenshots/brochure/refine.jpg)
+
+**Open in Label Studio** asks for the labelling screen first: pick a template (for example *Keep or drop, fix the
+answer*) and change its XML as you like. Fusion starts Label Studio in a sandbox (the first time it downloads, a few
+minutes), or uses one you run, and brings your answers back as a new draft. **Open in OpenRefine** does the same
+with OpenRefine's facets, clustering and transforms. OpenRefine and Label Studio are separate open-source projects
+(Label Studio is a trademark of HumanSignal, Inc.); Fusion works with them and is not endorsed by either.
+
+![Open in Label Studio: the labelling screen made for this dataset](../screenshots/brochure/labelstudio.jpg)
+
 **History** (Advanced) shows who kept, threw out, fixed or moved each example, and when.
 
 ## For agents and scripts

@@ -5,6 +5,8 @@ shell (`agent.run`), Label Studio for labelling and OpenRefine for cleaning data
 small Linux virtual machine (a microVM, through [microsandbox](https://github.com/microsandbox/microsandbox)) so they
 see only the folders you gave them and, for the chat's shell and commands, have no network.
 
+![The Sandboxes page](../screenshots/brochure/sandboxes.jpg)
+
 ## Is it on?
 
 - On an Apple silicon Mac, `make` (and `make desktop`, `make install`) builds Fusion with the sandbox.
@@ -87,8 +89,45 @@ Add `--json` for the same answers as the API. The API (signed in, as every route
 | `POST /api/sandboxes/images/pull` `{image}` | pulled in the background; `pulls` on the list says how it went |
 | `POST /api/sandboxes/images/remove` `{image, force?}` | 409 while a VM uses it |
 | `POST /api/sandboxes/prune` `{sandboxes?, images?}` | `{removed, images_removed, freed_bytes}` |
-| `GET`/`PUT /api/sandboxes/settings` `{keep_days}` | the automatic clean-up (0: never, up to 365) and its last check |
+| `GET`/`PUT /api/sandboxes/settings` `{keep_days?, place?, serve_nodes?}` | the automatic clean-up (0: never, up to 365) and its last check; where sandboxes run (`here` or `node:<id>`), the `machines` they can run on, and whether this machine runs them for other Fusions |
+| `POST /api/sandboxes/check` `{place?}` | boots a VM where `place` says and runs `uname`: `{ok, about, seconds, stdout, stderr}` |
+
+Add `?node=<id>` to any route above but `settings` and `check` to ask a node's Fusion instead (its own VMs, images
+and disk).
 
 Each VM Fusion starts carries labels saying what started it: `fusion.by` (`chat`, `flow` or `tool`),
 `fusion.what`, and where it applies `fusion.chat`, `fusion.run`, `fusion.node` and `fusion.resource`. VMs from
 before this version are told apart by their names (`fusion-chat-…`, `fusion-cli-…`, `fusion-agent-…`).
+
+## Running a sandbox on a node
+
+Every tool that starts a sandbox can run it on this computer or on one of your compute nodes (Settings › Nodes):
+
+- **The chat's shell:** *Run the shell on* in the chat's folders menu (shown once you have a node).
+- **Workflows:** *Run a command* (`exec.cli`) and the agent (`agent.run`) have a *Run on* setting (`run_on`).
+- **OpenRefine and Label Studio:** *Run on* on their setup cards (Datasets). They move the next time they start, and
+  open here at the same `127.0.0.1` address as before.
+- **Speech training:** *Train in a VM on* (Datasets › Speech). `where: node:<id>` in the API says the same.
+- **Default:** Sandboxes › *Where they run* › *Run sandboxes on*. Each tool's *Default* follows it.
+
+What happens when one runs on a node:
+
+- Only the files it needs go there: the folder (or, for a workflow command, the one file) it reads, cached on the node
+  by fingerprint so an unchanged folder isn't sent twice. What it changes in writable folders comes back; nothing
+  else does.
+- Data a tool keeps between runs (OpenRefine's projects, Label Studio's database, the training cache) stays on the
+  node, under `<node home>/sandbox-remote/keep/`.
+- A port the tool serves (OpenRefine, Label Studio) is carried back over the same encrypted link to `127.0.0.1` on
+  this computer. Nothing is opened on the node's network.
+- The chat's tools (search, read, the graph) still answer from this computer.
+
+**Only private routes are used.** The link is the same Noise-encrypted one the nodes already use, and Fusion connects
+only to a node's mesh address (Settings › Mesh) or a private address (10.x, 172.16–31.x, 192.168.x, 100.64–127.x,
+`fc00::/7`, link-local). A node known only by a public address can't run sandboxes: the picker says why. Add it to
+the mesh or reach it over your LAN or VPN.
+
+A node runs sandboxes for other Fusions when its build has the sandbox and *Run sandboxes for other Fusions that use
+this machine as a node* is on (Sandboxes › *Where they run*, on by default). Its own Sandboxes page shows those VMs
+as started by a tool, labelled `fusion.from`.
+
+**Check** on the same tab boots a VM on the machine picked and tells you whether it works and how it was reached.

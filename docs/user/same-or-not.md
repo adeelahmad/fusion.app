@@ -3,6 +3,8 @@
 Two faces, two voices, two pictures or two passages side by side, and one key: are they the same? Your answers
 make a dataset of yours and teach Fusion what "the same" means to you, on this computer.
 
+![Same or not? with two voices](../screenshots/brochure/samevoice.jpg)
+
 Open **Same or not?** in the menu (it's under Faces), pick **Faces**, **Voices**, **Pictures** or **Passages**,
 and answer.
 

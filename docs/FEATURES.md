@@ -5,9 +5,9 @@
 Fusion is a public alpha. This is the whole catalogue: what is built, what is planned, and how honest each
 claim is. Back to the [README](../README.md).
 
-🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵🔵
+🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵
 
-🟢 Verified **79** · 🟡 Built, not yet verified **67** · 🔵 Planned **35** · 🟣 Idea **2**
+🟢 Verified **79** · 🟡 Built, not yet verified **73** · 🔵 Planned **35** · 🟣 Idea **2**
 
 - **🟢 Verified**: built, and used for real by a person on a real device (the maintainer's Mac in daily use),
   with real accounts where it needs one.
@@ -25,7 +25,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Platform and core
 
-37 of 42 built, 25 verified
+38 of 43 built, 25 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -48,6 +48,7 @@ before pull request numbering began. The same list with search and filters is on
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Sandbox (microsandbox VMs) on by default in the Mac build; fusion sandbox check boots it<details><summary>User journey</summary>Run make on the Mac → the sandbox is built in → fusion sandbox check boots a tiny Linux VM → tools that need one (Run a program, OpenRefine) just work</details><br><sub>On the Mac (7 Dec): the VM boots, Run a program and OpenRefine work. Label Studio, the chat shell and the agent's shell not yet tried there.</sub> | PR 68 |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Sandboxes page: VMs by who started them, images, disk, Clean up, hourly clean-up of idle VMs; fusion sandbox ls, logs, stop, rm, prune, df<details><summary>User journey</summary>Open Sandboxes in the menu → see each VM, who started it (chat, flow, tool) and its disk → Stop, Logs, Remove, Clean up → idle VMs are cleaned up hourly</details><br><sub>Merged 8 Dec. VM rows, logs and stop / restart need the Mac to check (no VMs in the cloud).</sub> | PR 82 |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Mesh part 1: Fusion is a Nebula certificate authority; phones and laptops enrolled by QR, revoke, Settings › Mesh, CLI, MCP<details><summary>User journeys (2)</summary><b>Enrol a phone:</b> Settings → Mesh → Add a device → scan the QR in Mobile Nebula → the phone gets a certificate → connect<br><br><b>Revoke:</b> Settings → Mesh → Revoke on a device → it can't connect any more</details><br><sub>Certificates checked against real nebula; no real phone enrolled yet.</sub> | PR 76 (ADR-080) |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Remote access: a Cloudflare quick tunnel (one click, a new address each time) or your own Cloudflare tunnel and domain puts the MCP server, and only it, on HTTPS; the app itself never goes behind a tunnel<details><summary>User journey</summary>Settings → MCP and remote access → Turn on the MCP server → Quick tunnel → copy the address and token into your AI app</details> | Settings › MCP and remote access |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Mesh part 2: the tunnel inside Fusion (Nebula responder, lighthouse, web and API at 10.73.0.1): no NAT trouble, no public IP<details><summary>User journey</summary>With your phone enrolled → open Mobile Nebula → connect → open 10.73.0.1 in the browser → Fusion's web app and API from anywhere, no ports opened</details><br><sub>Tested against real nebula in the cloud; not yet from a phone or a laptop outside home.</sub> | PR 80 (ADR-080) |
 | 🔵&nbsp;Planned | Mesh next: relaying, Fusion-to-Fusion handshakes, IPv6; other Fusion machines join as workers and lease work per lane<details><summary>User journey</summary>(Planned) A second Mac or a server joins your mesh → it relays for devices behind tough NATs → it picks up work from the same queue</details> | plan |
 | 🔵&nbsp;Planned | Auto-scaling: budget- and queue-aware, user's own machines first, cloud machines through provider plugins<details><summary>User journey</summary>(Planned) Set a budget → a long queue starts extra machines (yours first, then cloud through a plugin) → they stop when the queue is empty</details> | plan |
@@ -121,11 +122,13 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Chat (Ask)
 
-3 of 4 built, 1 verified
+5 of 6 built, 1 verified
 
 | Status | Feature | Where |
 |---|---|---|
 | 🟢&nbsp;Verified | Whole answers, continue where it stopped, auto-compaction, attachments, per-chat folders<details><summary>User journeys (3)</summary><b>Ask:</b> Ask → type a question → the answer cites recordings and files → long answers come out whole<br><br><b>Continue:</b> Answer stops → Continue → it resumes, not restarts<br><br><b>Files and folders:</b> Attach files → or give the chat its own folder → the AI reads only inside it</details> | PR 2 |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Ask with Quick or Deep research (steps and minutes you set), Build a collection, and Also write a report (saved with the AI notes); stop and Continue from the last step<details><summary>User journey</summary>Ask → Deep research → 30 steps · 20 min → Also write a report → watch each step → Continue if it stopped → the report is under Reports</details><br><sub>Needs an AI model (Settings › AI)</sub> | Ask |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Several models in Ask: Settings › AI is the main one, add Ollama on this computer or a second provider, a fallback when one can't be reached; sources: recordings (words, meaning, graph), folders you allow, the web (your SearXNG, Brave, DuckDuckGo or the model's own)<details><summary>User journey</summary>Ask → Sources and models → add a folder → turn on web search → add a second model and a fallback → each question picks one</details> | Ask › Sources and models |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | A shell per conversation in a microVM, Fusion's tools as commands; fix tools for transcripts and the graph, each fix a training label<details><summary>User journey</summary>In a chat tick Shell → the AI runs Fusion's tools as commands in a VM → tick Fix → it can fix lines and graph names; each fix shows as 'Changed' and teaches Whisper</details><br><sub>Builds by default on the Mac now; the chat's bash tool not yet tried there.</sub> | PR 3 (ADR-031) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Ask searches documents, emails and on-screen text by meaning too, citing pages<details><summary>User journey</summary>Ask about a contract or an email → the answer cites the file and page, like [x12 p.3]</details><br><sub>Not tried on the Mac with real files. Text read off photos isn't included.</sub> | PR 67 (ADR-075) |
 | 🔵&nbsp;Planned | A 'changes in this conversation' list with one-click undo<details><summary>User journey</summary>(Planned) See every change the AI made in this chat → undo any with one click</details> | PR 3 later |
@@ -212,12 +215,15 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Search, tags and graph
 
-9 of 12 built, 6 verified
+12 of 15 built, 6 verified
 
 | Status | Feature | Where |
 |---|---|---|
 | 🟢&nbsp;Verified | Search: words, meaning, file names, spelling variants (Sonic), stop words, sort, columns, paging<details><summary>User journeys (3)</summary><b>Words:</b> Search → type words → spelling variants found too → filter speaker:Ali year:2024 → click a line → it plays from there<br><br><b>Meaning:</b> Search → type what you mean → matches from recordings, documents, email and photo text → click to open at the line or page<br><br><b>Files:</b> Search → type a file name → open its page</details> | pre-PR (pytts) |
 | 🟢&nbsp;Verified | Knowledge graph: WebGL map, Same thing?, groups, claims, snapshots, DBpedia types, graph tools<details><summary>User journey</summary>Graph → see who talks with whom → open a person or thing in full → merge 'Same thing?' → groups, claims, snapshots</details> | pre-PR (pytts) |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Graph views: the map in 2D or 3D, force, groups and tree layouts (top-down, left-right, radial), list and table, walk through, box and lasso selection, path between two, export PNG, SVG, JSON, GraphML, CSV or Mermaid<details><summary>User journey</summary>Graph → tick 3D and turn the map → Tree with a root and depth → Walk through from a person → box-select some → Path, Export</details> | Graph |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Refine the graph with AI: select on the map › Reprocess › Refine their recordings with AI; Groups (Leiden, level by level), Claims read with their own words, Possible duplicates, Ask the graph, History with snapshots<details><summary>User journey</summary>Graph → box-select people → Reprocess → Refine their recordings with AI → Jobs shows it → Groups → Find groups again → Claims → History → Take a snapshot</details><br><sub>Claims, Ask and refining need an AI model (Settings › AI)</sub> | Graph |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | A recording's page: chapters on the left; player with who spoke when, the transcript to read or edit in the middle; summary, speakers, mentions, recordings like it, AI chat, notes and More (history, files, archival description, IIIF, details, words, activity) on the right; Page, Share / Embed, Export, Reprocess<details><summary>User journey</summary>Open a recording → jump to a chapter → play from a speaker badge → right pane: Summary, Speakers, Entities → More → History, Files, IIIF → Export</details> | /file/:id |
 | 🟢&nbsp;Verified | Notes pages (BlockSuite), fields on everything, links with fields, highlights and comments, collections as channels, duplicates<details><summary>User journey</summary>Open any recording, collection or person → write notes, add fields and links → highlight words and comment → collections show as channels</details> | pre-PR (pytts) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Topic and person pages in three panes, like your knowledge-graph explorer: facts, People and Places cards, connections, sources and quotes on the left, notes in the middle, the source reader with mentions highlighted on the right; both sides and every card fold away; MCP get_dossier<details><summary>User journey</summary>Click a topic or a person → facts, people and places on the left → write notes in the middle → click a source → the reader shows it with mentions highlighted → up and down go through them → [ and ] fold the sides</details><br><sub>Merged 10 Dec. Not yet used on the Mac.</sub> | PR 110, 112 (ADR-095) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Junk people and places cleaned up: Urdu and English word lists, then DBpedia, then the AI model in batches, then duplicates grouped under one; runs on a schedule; ⋯ fix menus and Clean up names on pages; Undo; fusion graph review<details><summary>User journey</summary>Open a topic → Clean up names → junk words like 'Hoon' or 'Kaha' are gone, duplicates grouped → ⋯ on a name to fix it by hand → Undo · or let the schedule do it each day</details><br><sub>Merged 11 Dec. Tested with a stand-in model; not yet on the Mac's graph.</sub> | PR 114 (ADR-096) |

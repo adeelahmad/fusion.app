@@ -156,6 +156,14 @@
     },
     {
      "status": "d",
+     "feature": "Remote access: a Cloudflare quick tunnel (one click, a new address each time) or your own Cloudflare tunnel and domain puts the MCP server, and only it, on HTTPS; the app itself never goes behind a tunnel",
+     "where": "Settings › MCP and remote access",
+     "gap": "",
+     "journey": "Settings › MCP and remote access › Turn on the MCP server › Quick tunnel › copy the address and token into your AI app",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Mesh part 2: the tunnel inside Fusion (Nebula responder, lighthouse, web and API at 10.73.0.1): no NAT trouble, no public IP",
      "where": "PR 80 (ADR-080)",
      "gap": "Tested against real nebula in the cloud; not yet from a phone or a laptop outside home.",
@@ -614,6 +622,22 @@
      "gap": "",
      "journey": "Ask a long question › the answer comes out whole › Continue › long chats compact by themselves › attach files or give the chat its own folder",
      "verified": true
+    },
+    {
+     "status": "d",
+     "feature": "Ask with Quick or Deep research (steps and minutes you set), Build a collection, and Also write a report (saved with the AI notes); stop and Continue from the last step",
+     "where": "Ask",
+     "gap": "Needs an AI model (Settings › AI)",
+     "journey": "Ask › Deep research › 30 steps · 20 min › Also write a report › watch each step › Continue if it stopped › the report is under Reports",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Several models in Ask: Settings › AI is the main one, add Ollama on this computer or a second provider, a fallback when one can't be reached; sources: recordings (words, meaning, graph), folders you allow, the web (your SearXNG, Brave, DuckDuckGo or the model's own)",
+     "where": "Ask › Sources and models",
+     "gap": "",
+     "journey": "Ask › Sources and models › add a folder › turn on web search › add a second model and a fallback › each question picks one",
+     "verified": false
     },
     {
      "status": "d",
@@ -1084,6 +1108,30 @@
      "gap": "",
      "journey": "Graph › see who talks with whom › open a person or thing in full › merge 'Same thing?' › groups, claims, snapshots",
      "verified": true
+    },
+    {
+     "status": "d",
+     "feature": "Graph views: the map in 2D or 3D, force, groups and tree layouts (top-down, left-right, radial), list and table, walk through, box and lasso selection, path between two, export PNG, SVG, JSON, GraphML, CSV or Mermaid",
+     "where": "Graph",
+     "gap": "",
+     "journey": "Graph › tick 3D and turn the map › Tree with a root and depth › Walk through from a person › box-select some › Path, Export",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Refine the graph with AI: select on the map › Reprocess › Refine their recordings with AI; Groups (Leiden, level by level), Claims read with their own words, Possible duplicates, Ask the graph, History with snapshots",
+     "where": "Graph",
+     "gap": "Claims, Ask and refining need an AI model (Settings › AI)",
+     "journey": "Graph › box-select people › Reprocess › Refine their recordings with AI › Jobs shows it › Groups › Find groups again › Claims › History › Take a snapshot",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "A recording's page: chapters on the left; player with who spoke when, the transcript to read or edit in the middle; summary, speakers, mentions, recordings like it, AI chat, notes and More (history, files, archival description, IIIF, details, words, activity) on the right; Page, Share / Embed, Export, Reprocess",
+     "where": "/file/:id",
+     "gap": "",
+     "journey": "Open a recording › jump to a chapter › play from a speaker badge › right pane: Summary, Speakers, Entities › More › History, Files, IIIF › Export",
+     "verified": false
     },
     {
      "status": "d",

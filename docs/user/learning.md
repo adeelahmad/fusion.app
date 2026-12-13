@@ -3,6 +3,8 @@
 Fusion learns from your corrections. Open **Data › Learning**. There is one loop for each thing Fusion can learn
 here: **Faces**, **Voices** and **Pictures**.
 
+![The Learning page after a turn: the new faces model scores 1.000 on held-out answers against 0.889 for the one in use (the demo's invented faces)](../screenshots/brochure/learning.jpg)
+
 Every turn of a loop does the same five things:
 
 1. **Corrections.** Your answers on [Same or not?](same-or-not.md) ("are these two faces one person?") are the

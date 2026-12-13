@@ -2,6 +2,7 @@
 # docs/features/brochure.json) and site/catalogue.html (every catalogue row, read from docs/features/features.json).
 # Runs only in the public repository, on GitHub-hosted runners. One-time setting there:
 # Settings › Pages › Build and deployment › Source: GitHub Actions.
+# Served at https://fusion.app.adeelahmad.net (custom domain set in Settings › Pages; Cloudflare record must be DNS only).
 name: Pages
 
 on:

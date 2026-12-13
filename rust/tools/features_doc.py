@@ -105,7 +105,7 @@ def render(data: dict) -> str:
         "Each feature shows where it landed (pull request and decision record), every way to use it as named user",
         "journeys (open *User journeys*), and in small print what is missing or not yet checked. \"pre-PR\" means built",
         "before pull request numbering began. The same list with search and filters is on the",
-        "[project site](https://adeelahmad.github.io/fusion.app/#features).",
+        "[project site](https://fusion.app.adeelahmad.net/catalogue.html#features).",
         "",
         " · ".join(f"[{a['area']}](#{slug(a['area'])})" for a in areas),
         "",

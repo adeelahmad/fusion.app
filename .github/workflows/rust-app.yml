@@ -21,13 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The owner's own Apple Silicon Mac (a self-hosted runner): the job that decides a merge while
-          # GitHub-hosted runners can't start (2026-12-04: Actions billing refused them). It waits for the Mac.
-          - name: macos-self-hosted
-            runner: '["self-hosted", "macOS"]'
-            binary: fusion
-            optional: false
-          # GitHub-hosted: kept, but a red one (or one that never starts) doesn't fail the run. Windows builds
+          # Linux decides; macOS and Windows are kept, but a red one doesn't fail the run. Windows builds
           # once the Unix-only calls have their Windows paths (task #142).
           - name: macos-14          # Apple Silicon
             runner: '"macos-14"'
@@ -36,7 +30,7 @@ jobs:
           - name: ubuntu-latest
             runner: '"ubuntu-latest"'
             binary: fusion
-            optional: true
+            optional: false
           - name: windows-latest
             runner: '"windows-latest"'
             binary: fusion.exe

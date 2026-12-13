@@ -3,15 +3,13 @@
 # the last release, written into every file that carries it, and the release's notes at the top of CHANGES.md.
 # Merging that pull request is the decision to release: the next run tags vX.Y.Z and publishes the GitHub release.
 # "Run workflow" here can force the kind of release (patch, minor or major). The same works on a computer:
-# `make release`. Runs on the owner's Mac (self-hosted runner; GitHub-hosted runners are refused for billing).
+# `make release`. Here it runs only when started by hand.
 #
 # Opening the pull request needs Settings › Actions › General › "Allow GitHub Actions to create and approve pull
 # requests" on; without it the run says so and the release branch is still pushed (open its pull request by hand).
 name: Release
 
 on:
-  push:
-    branches: [master]
   workflow_dispatch:
     inputs:
       bump:
@@ -30,7 +28,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: [self-hosted, macOS]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
       run:

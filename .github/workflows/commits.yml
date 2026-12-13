@@ -1,6 +1,6 @@
 # Every pull request: its commits and its title are Conventional Commits, the version is the same in every file,
-# every Rust workspace is cargo fmt clean, and a reminder when a feat or fix has no release note in changes.d/. Seconds; runs on the owner's Mac (the
-# self-hosted runner: GitHub-hosted runners are refused for billing since 2026-12-04). The same checks run on
+# every Rust workspace is cargo fmt clean, and a reminder when a feat or fix has no release note in changes.d/. Seconds, on a GitHub-hosted
+# runner. The same checks run on
 # your computer: the commit-msg and pre-commit hooks (`make hooks`), and `make commits`. docs/releases.md.
 name: Commits
 
@@ -18,7 +18,7 @@ permissions:
 jobs:
   commits:
     name: conventional commits
-    runs-on: [self-hosted, macOS]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:

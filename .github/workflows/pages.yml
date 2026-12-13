@@ -2,6 +2,7 @@
 # docs/features/brochure.json) and site/catalogue.html (every catalogue row, read from docs/features/features.json).
 # Runs only in the public repository, on GitHub-hosted runners. One-time setting there:
 # Settings › Pages › Build and deployment › Source: GitHub Actions.
+# Served at https://fusion.app.adeelahmad.net (custom domain set in Settings › Pages; Cloudflare record must be DNS only).
 name: Pages
 
 on:
@@ -35,7 +36,11 @@ jobs:
       - name: Put the site together
         run: |
           mkdir -p _site/brand _site/screenshots/brochure
-          cp site/index.html site/catalogue.html _site/
+          cp site/index.html site/catalogue.html site/robots.txt site/sitemap.xml site/llms.txt site/llms-full.txt \
+             site/site.webmanifest _site/
+          cp brand/icon/favicon.ico _site/
+          cp brand/icon/png/icon-180.png brand/icon/png/icon-192.png brand/icon/png/icon-512.png \
+             brand/icon/png/icon-maskable-512.png _site/brand/
           # served under content-hash names, as site_build.py writes them (a re-sent picture is never a stale copy)
           for f in docs/screenshots/brochure/*.jpg; do
             h=$(sha256sum "$f" | cut -c1-10); cp "$f" "_site/screenshots/brochure/$(basename "$f" .jpg)-$h.jpg"

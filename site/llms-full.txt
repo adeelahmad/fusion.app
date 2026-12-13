@@ -1,0 +1,454 @@
+# Fusion
+
+> Fusion is a platform for building AI that learns from your life, on infrastructure you control. It transcribes, searches and connects your recordings, videos, pictures, documents and email around people, and turns your corrections into datasets and models you own. Open source, MIT, Mac and Linux.
+
+Status: public alpha 0.1.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.
+Website: https://fusion.app.adeelahmad.net/  Source: https://github.com/adeelahmad/fusion.app  Downloads: https://github.com/adeelahmad/fusion.app/releases  Licence: MIT
+
+Statuses: Verified = used for real on a real computer; Built = covered by automated tests, not yet used for real; Experimental = built but needs real accounts or hardware to run; Coming soon = planned.
+
+## Audio and voice
+
+Every recording transcribed, cleaned up and tied to the people speaking.
+
+- **Automatic transcription** (Verified): New recordings are transcribed in big batches with live progress. Long files resume where they stopped.
+- **Language aware** (Verified): Detects each file's language, with an Urdu-only mode that leaves other languages for later.
+- **Sound repair** (Verified): Removes clipping, clicks, hum, noise and echo before transcribing, set per folder.
+- **Studio-quality restore** (Verified): Turns a whole noisy recording into a clean 48 kHz FLAC.
+- **Who said what** (Verified): Voiceprints, speaker turns, known voices and voice rules put a name on every line.
+- **Line tags** (Verified): Each line is tagged for emotion, events and language as it is transcribed.
+- **Music or talk** (Verified): Tells music from speech and skips parts it has already heard.
+- **Garbled-line repair** (Verified): Fixes lines the transcriber got wrong.
+- **Translation and mentions** (Verified): Translates lines and picks out sentiment and who or what is mentioned.
+- **Sound search** (Built): Find moments that sound like applause, music, laughter or a dog barking, across every recording and video.
+- **Waveform player** (Built): See the waveform with people's faces at the moments they speak, under videos too.
+- **One person, one row** (Verified): Speakers with the same name become one person, and you can merge or unmerge people.
+- **Accurate notifications** (Verified): Each finished run tells you how many files were transcribed, and quiet runs stay quiet.
+- **Loudness, channels and alignment** (Coming soon): Two-channel calls, loudness, audio tags and word alignment, plus a mini waveform.
+
+## Video and screen
+
+Meetings, screen recordings and home videos, searchable frame by frame.
+
+- **Screen and meeting capture** (Built): Records your screen or meetings only when you turn it on. Pause anytime and exclude apps or windows.
+- **Every video understood** (Built): Each video's key moments are read for text, objects, scenes, captions and faces by themselves.
+- **Text on screen** (Verified): Reads the text in every frame, so you can search what was on screen and when.
+- **Scene search** (Built): Find shots by describing them, by dropping in a still, or by picking a frame, with timecodes and clips.
+- **Moments by picture search** (Built): Picture search also finds the matching moments inside videos.
+- **Faces in videos** (Built): People in your videos are found and recognised once face recognition is on.
+- **Lookalikes and duplicates** (Verified): Finds exact copies and, separately, similar videos with a score. Nothing is deleted without you.
+- **Your existing videos too** (Verified): Videos already in your folders get the same treatment as new ones.
+- **Steps on screen** (Experimental): Works out the clicks, typing and scrolling in a screen recording, and you check each step.
+- **Watch with captions** (Verified): Play any video on its page with a poster frame and captions.
+- **Video toolkit** (Built): Frames every few seconds, shot cuts, motion and still stretches, clips, summary reels, tracked objects, and frames to a video or PDF.
+- **Video training sets** (Built): Scores shots for looks, watermarks and motion, drops the poor ones, captions the rest and exports them for training.
+- **Input recorder** (Coming soon): Real clicks and keystrokes recorded between frames, only when you choose to.
+- **Subtitles and redaction** (Coming soon): Burned-in subtitles, transcoding, and blurring faces or personal details along a video.
+- **Whole-video upscaling** (Coming soon): Upscale entire videos with a before and after view, and split long meetings.
+
+## Pictures
+
+Your photo library, understood on your own computer.
+
+- **Automatic picture analysis** (Built): Every new picture gets its date, place, colours, codes, objects, caption and text by itself, and older ones can catch up.
+- **Facts without AI** (Built): Colours, QR and barcodes, camera details and offline place names, no model needed.
+- **iPhone photos** (Built): HEIC and HEIF pictures open natively on the Mac.
+- **Find pictures by what they show** (Built): Type 'whiteboard' or 'beach at sunset' and see matching photos.
+- **Objects and captions** (Built): Spots objects, finds things you describe, reads handwriting and writes captions.
+- **Show where** (Built): Draws a box around the words or thing you searched for in a picture.
+- **Photo text by meaning** (Built): Text read off photos is searchable by what it means, not just exact words.
+- **Your existing tags** (Built): Reads XMP, IPTC and Google Takeout details, and links tagged names to people.
+- **Sensitive picture flags** (Built): Flags nudity, violence or weapons, and can keep them out of datasets.
+- **Restore and upscale** (Verified): Restores faces in old photos and upscales pictures and video frames 2x or 4x.
+- **Any file in your folders** (Coming soon): Other kinds of file in watched folders become browsable items too.
+- **More text engines** (Coming soon): Apple's own text reader on the Mac, and Urdu text in pictures.
+
+## Documents, email and web
+
+Everything you read and write, searchable in one place.
+
+- **Every document format** (Built): PDF, Word, PowerPoint, Excel, OpenDocument, Markdown, HTML, EPUB and text, with scans read by OCR.
+- **Searchable PDFs** (Built): Turn scans into archival PDF/A files with selectable text.
+- **Search by meaning** (Built): Find documents, emails and on-screen text by what they mean, and older files catch up in the background.
+- **Your mailboxes** (Built): Watch email accounts over IMAP. New mail arrives like any file, with its people and text found.
+- **Per-folder rules** (Verified): Choose which kinds of file each folder or mailbox takes and what happens to them.
+- **More email** (Coming soon): Mailbox archives, conversation threads, Gmail sign-in and several folders per account.
+- **More formats** (Coming soon): Records in documents, archives, Outlook messages, XPS and Visio.
+- **Web and feeds** (Coming soon): Web pages, RSS feeds, media from links, and chat-app exports.
+
+## People and faces
+
+People are the centre: their voices, faces and names in one place.
+
+- **Faces found on your computer** (Built): Faces are found locally and never leave your machine.
+- **Face recognition you control** (Verified): Off until you turn it on. Name someone once and new photos and videos are matched to them.
+- **Faces page** (Built): Name groups of lookalike faces, merge, remove a wrong one or forget a face.
+- **Right matches** (Verified): Fix wrong matches with Select all, Select none and a similarity slider, or add faces by hand.
+- **Tag people in a picture** (Built): Type a name under a face and it shows on that person's page.
+- **Suggestions with clips** (Built): A person's page suggests faces that look like them and voices that sound like them, with clips to check.
+- **Merge and unmerge** (Verified): Combine two people into one with all their faces, voices, email and links, and split them back anytime.
+- **Suggestions for agents** (Coming soon): AI apps will be able to read and act on person suggestions.
+
+## Search and knowledge
+
+Find anything, then see how it all connects.
+
+- **Search everything** (Verified): Words, meaning and file names, with spelling variants, filters, sorting and paging.
+- **Knowledge graph** (Verified): An interactive map of people, places and things, with groups, claims and snapshots.
+- **Notes and fields** (Verified): Rich notes pages, custom fields on everything, links, highlights, comments and collections.
+- **A page for every file** (Verified): Every file has its own page with its details, your notes and everything Fusion found.
+- **Recording tabs** (Verified): Each recording shows who is seen in it and every dataset made from it.
+- **Tags and details** (Verified): Tag anything, edit details, and start workflows when a tag is added.
+- **Search by tags, graph and content** (Verified): Search the graph, tags, voices and faces, and use them in workflows.
+- **Namespaces** (Built): Keep Work and Home completely apart, switch in a click, and search one or all.
+- **Topic and person pages** (Built): Each topic or person on one page: facts, people and places, notes, and the sources with every mention highlighted.
+- **Clean names** (Built): Junk words mistaken for people or places are cleared out, and duplicates grouped, by word lists, DBpedia and AI.
+- **Private name lookups** (Experimental): Look names up in DBpedia through one of your own machines, so nothing goes to public servers.
+- **Homes** (Built): Organise just enough: projects, areas and resources, with a Needs a home list and a regular review.
+- **Kinds of things** (Built): Say what each thing is (a person, place, event or your own kind) and link things with typed links.
+- **AI guesses where things go** (Built): Ask AI where things belong and what they are. Its guesses wait for you, and nothing changes until you say so.
+- **Your day** (Built): One page per day: what was recorded, the files from it, who was heard and what you filed.
+- **Smarter search** (Coming soon): A 'by meaning' box on the Search page and fast search for very large archives.
+- **Richer graph** (Coming soon): Topics, keyphrases, places and categories for every kind of file.
+- **Properties and bulk tags** (Coming soon): Edit details as properties, type synonyms and tag in bulk.
+
+## Chat and AI apps
+
+Ask your own archive anything, and connect your favourite AI apps.
+
+- **Ask with citations** (Verified): Answers come out whole, cite your recordings, documents and email, and continue where they stopped.
+- **Attachments and chat folders** (Verified): Attach files or give a chat its own folder, and the AI reads only inside it.
+- **A safe shell per chat** (Built): Each conversation gets its own sandboxed computer, and fixes you make become training labels.
+- **Connect ChatGPT and other apps** (Built): Secure sign-in lets ChatGPT and other AI apps use Fusion, and you approve each one.
+- **Tools for AI apps** (Verified): AI apps can search pictures, meaning, faces, scenes, sounds and duplicates, and read any file's details.
+- **Telegram bot** (Verified): Ask questions, get notifications and approve requests from Telegram.
+- **Undo in chat** (Coming soon): A list of changes made in a conversation, each with one-click undo.
+
+## Workflows
+
+Automate anything on a visual canvas, no code needed.
+
+- **Visual canvas** (Verified): Drag steps, connect them (wrong connections are refused), dry run and keep every version.
+- **Ready-made steps** (Verified): Small steps for audio, pictures, video, sound, text and export that you combine freely.
+- **If, switch and loops** (Verified): Branches, for-each and repeat-until loops, and workflows inside workflows.
+- **AI steps** (Verified): Prompt a model with earlier steps' results, map and reduce, and have a model judge answers.
+- **AI agents** (Built): Give an AI agent an objective and the tools you pick, with a sandboxed shell and limits on turns, time and tokens.
+- **Pose, gaze and cut-outs** (Built): Body pose, where people look, and object cut-outs as steps.
+- **Run control** (Verified): Pause, resume, cancel, retry a failed item or replay from any step, and see a file's path through a run.
+- **Webhooks and triggers** (Verified): Start or resume runs from webhooks, events, tags or new files.
+- **Flow control** (Built): Limits, throttles, debounce, priorities, waits and scheduled sleeps.
+- **Traces and dashboard** (Built): Step logs, a run timeline, events and bulk re-runs.
+- **A/B tests** (Built): Try a variant beside the real run, score both and compare.
+- **Human approval** (Verified): A workflow can stop and ask you. Approve or reject in the app or on Telegram.
+- **AI spend and budgets** (Verified): Every AI call priced, with budgets per month, workflow, run and file.
+- **Run any program** (Verified): Use a command-line tool as a step, safely inside a sandbox.
+- **More workflow tools** (Coming soon): Hook time limits, group approvals, a condition builder and tool picker on the canvas.
+
+## Datasets
+
+Turn your own knowledge into clean, private training data.
+
+- **Q&A from your own voice** (Verified): Question and answer pairs from your recordings, with personal details masked.
+- **Review, freeze and export** (Verified): Keep, drop or edit each row, freeze a version and export it, with no leaks between train and test.
+- **Screen-text datasets** (Verified): Frames and their on-screen text for vision models.
+- **Computer-use datasets** (Verified): Checked screen steps become training data for computer-use models.
+- **Speech datasets** (Built): Tick lines in Search, check the words, and they're ready to train on.
+- **Make data from documents** (Built): Chunks, label trees, questions in your style, answers with reasoning and multi-turn conversations.
+- **Fix the cuts** (Built): See how a document is split and move the cuts by hand.
+- **Picture Q&A** (Built): Questions and answers about your pictures or a PDF's pages.
+- **Distil a topic** (Built): Build a dataset on any topic with no documents at all.
+- **Quiz questions** (Built): True or false, multiple choice, short answer and open questions from your documents.
+- **Topics word cloud** (Verified): Pick topics from a cloud of everything you've talked about and generate grounded datasets.
+- **Clean with OpenRefine and Label Studio** (Built): Open any dataset in OpenRefine or Label Studio and bring the changes back as a new version.
+- **Genre and audience** (Built): Write questions for different readers, like 'how-to for beginners'.
+- **Your own prompts** (Built): Edit every prompt Fusion uses to make data, or reset to the built-in one.
+- **A simpler Datasets page** (Verified): Browse examples as cards, keep or fix them, have a model make more, and finish in one place.
+- **More export formats** (Coming soon): Parquet and Hugging Face datasets with a card, plus picture rows.
+- **Synthetic data** (Coming soon): Generated rows that grow your curated data, each one reviewed by you.
+
+## Training and evaluation
+
+Train small models that are truly yours, and prove they got better.
+
+- **Better search for you** (Verified): Tune the search model on your answers, see before and after, and switch with one click.
+- **Your own speech model** (Experimental): Train the transcriber on your corrected lines, see the error rate drop, and switch back anytime.
+- **Better answer?** (Experimental): Models answer from your archive and you pick the best blind. Every pick becomes training data.
+- **Leaderboard** (Experimental): See which model wins your blind picks, ranked by Elo.
+- **Playground** (Built): Ask up to three models side by side, with time and tokens.
+- **Same or not?** (Built): Judge pairs of faces, voices or pictures and train Fusion to match like you do.
+- **Evals** (Experimental): Hold out test sets and compare the base and tuned model row by row.
+- **Benchmarks** (Experimental): Trusted test sets, a judge calibrated to you, and a review-and-improve loop.
+- **Rented GPUs** (Experimental): Train on RunPod, AWS, Lambda or Azure, priced up front and held to your budget.
+- **Chat model fine-tuning** (Experimental): Fine-tune OpenAI-compatible chat models, including Azure OpenAI.
+- **Your own GPU machine** (Experimental): Add a Linux GPU box from your Mac and Fusion sets itself up there.
+- **Publish to Hugging Face** (Experimental): Publish your trained adapters to a private Hugging Face repository.
+- **Vision and computer-use models** (Coming soon): Train models on your screen and meeting datasets.
+- **Local LLM fine-tuning** (Coming soon): Fine-tune a local language model on your own Q&A.
+- **Live training progress** (Coming soon): Watch remote training as it happens and see eval scores beside your workflows.
+
+## Create
+
+Make new things from what you know.
+
+- **Make text, speech, images and clips** (Coming soon): Generation steps and a Make page, including image workflows.
+- **Bulletins and podcasts** (Coming soon): Scripts, episodes and a feed made from your sources, with translation.
+- **Voice studio** (Coming soon): Your own voice studio, with a familiar way of working.
+
+## Privacy, storage and devices
+
+Private by default, one app, running on your own hardware.
+
+- **One app, nothing to install** (Verified): A single download for Mac and Linux. Everything it needs comes on first use, checked against its checksum.
+- **Local first** (Verified): Your data and models stay on your computer, with cloud AI only if you choose it.
+- **Secrets in your keychain** (Built): Passwords and keys live in your system's secure store.
+- **Crash-safe** (Verified): Nothing is lost or written twice after a crash.
+- **Watched folders** (Verified): Point Fusion at folders, local or remote, and new files are picked up by themselves.
+- **Memory limit** (Verified): One memory budget for everything Fusion runs.
+- **Storage limit** (Verified): Set a limit. Rarely used files move to your storage and come back when opened.
+- **Pins and streaming** (Verified): Pin files to keep them local, stream the rest, and see your biggest items.
+- **Encrypted backups** (Verified): Encrypted backups and restore to your own storage.
+- **Your own storage** (Verified): Connect cloud or network storage, kept encrypted.
+- **Sandboxed tools** (Built): Tools run in small isolated virtual machines, on by default on the Mac.
+- **Sandboxes page** (Built): See every sandbox, its disk use and logs, and clean up idle ones.
+- **Private network** (Built): Add phones and laptops by QR and reach Fusion securely from anywhere, no public IP.
+- **Plugins** (Verified): Add capabilities safely with sandboxed plugins, installed with your approval.
+- **Python steps** (Verified): Run Python safely inside the sandbox.
+- **Desktop app** (Verified): A native app with the Fusion mark in the menu bar, and Settings on Cmd+,.
+- **Windows app** (Coming soon): Fusion for Windows. It builds today, and the download comes once its checks pass.
+- **Native settings** (Verified): Settings are stored the way your system expects them to be.
+- **Clean navigation** (Verified): Pages grouped in menus, and pages fixed so nothing shows errors for no reason.
+- **Quick restarts** (Verified): Fusion closes within seconds when you quit or restart.
+- **Regular updates** (Verified): Versioned releases with release notes and regular security updates.
+- **Remote workers** (Coming soon): Other Fusion machines can join and share the work.
+- **Work in the background** (Verified): Long jobs run in the background with progress and Stop, and tell you when they finish.
+- **Auto-scaling** (Coming soon): Uses your own machines first, then cloud machines within your budget.
+- **Lighter download** (Coming soon): Fewer first-use downloads.
+- **Share bundles** (Coming soon): Email yourself results, or publish a bundle filtered by privacy.
+- **Your data, your terms** (Coming soon): Package and license de-identified data, with your consent and control.
+
+## Technical catalogue
+
+### Platform and core
+
+- Renamed pytts to Fusion, first step: fusion command (pytts kept as a link), FUSION_ env vars win, Fusion.app, nothing recorded changes
+- Rename, second step: Fusion everywhere (pytts renamed in code, messages and docs), the Fusion mark in the menu bar, Cmd+, opens Settings; stored names kept so nothing breaks
+- One binary: no Python anywhere, remote nodes get the fusion binary, ffmpeg downloaded on first use and pinned, every model pinned with its licence
+- Single-binary leftovers: decode audio in Rust, ONNX Runtime linked statically, rclone and untrunc stay opt-in
+- Resources and catalogue extensions: every file a resource, facts by source of trust, derivatives, resources API
+- Node roles: nine roles (source, meta, derive, extract, make, dataset, output, control, query), the core keeps each role's output, fusion plugin new
+- Exactly-once commits: commit ledger, nothing written twice after a crash, Idempotency-Key on outgoing requests
+- Resource pages: every file has a page (curated metadata on top, your notes below), one click from search, lists and runs; search over every node's results; analysis view; MCP search_results, resource_info
+- Secrets in the OS store (Keychain, Credential Manager, Secret Service): AI, MCP, Telegram, Hugging Face, tunnel, backup, dataset and plugin keys
+- Settings in the native place: plist on macOS, registry on Windows, XDG on Linux
+- rclone config encrypted, its password in the OS secret store
+- Memory limit: one budget for Fusion, its models, flows, plugins, VMs and child programs; runs pause when over
+- Local storage limit: least-recently-used offload to the default store through rclone, fetched back when read, plain 'storage full' message
+- Pins, streaming cache, datasets and fine-tuning files counted inside the storage limit; Biggest items list
+- Streaming through rclone's VFS cache: everything streams, cached on first play, LRU eviction, held to a tenth of the limit
+- Watched folders: half-written restored copies never picked up; a remote folder's first listing no longer holds up the queue; remotes listed 8 folders deep, soundless fragments skipped
+- Sandbox (microsandbox VMs) on by default in the Mac build; fusion sandbox check boots it
+- Sandboxes page: VMs by who started them, images, disk, Clean up, hourly clean-up of idle VMs; fusion sandbox ls, logs, stop, rm, prune, df
+- Mesh part 1: Fusion is a Nebula certificate authority; phones and laptops enrolled by QR, revoke, Settings › Mesh, CLI, MCP
+- Mesh part 2: the tunnel inside Fusion (Nebula responder, lighthouse, web and API at 10.73.0.1): no NAT trouble, no public IP
+- Mesh next: relaying, Fusion-to-Fusion handshakes, IPv6; other Fusion machines join as workers and lease work per lane
+- Auto-scaling: budget- and queue-aware, user's own machines first, cloud machines through provider plugins
+- Namespaces (Work, Home and more): kept apart in every way, each its own home; a switcher you can reorder; search across them as a facet; MCP lists them and searches one or all
+- Homes, the PARA way: projects, areas and resources, nested; one home per topic, person, dataset or collection; recordings follow their topics; Needs a home with guesses; Review of projects; Undo; /api/homes, MCP list_homes and get_home
+- Kinds of things (the ontology): Person, Organisation, Place, Project, Event and your own kinds, nested; typed links between things (works on, member of, attended…) checked against their kinds; Needs a kind with DBpedia and name guesses; Undo; /api/kinds, MCP list_kinds and get_kind
+- AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed until you press), links offered from the graph (From the graph), and Library › Day: one day's recordings, files, people heard, things filed and notes, with Back and Next; /api/day, MCP get_day
+- Branding kit: Fusion's name, infinity mark, icons and colours in one place for the web app, the desktop shell, the README and link previews
+- A stopping server waits at most 10 s for open connections
+- Stable Mac signing (the Keychain asks once, not every build) and the web app built with a supported Node
+- Top bar groups pages into menus so nothing overlaps
+- Pages that showed errors for nothing fixed, after a sweep of every page
+- Add a Linux GPU machine from the Mac: Fusion copies the latest release build or builds itself there (CUDA when the GPU has it, CMake 3.18+ brought along, nvcc found, says why a build failed), then updates incrementally
+- Releases: Conventional Commits checked, one version for every part, release notes from small files, a release PR that tags a version; 2.18.0 released
+- Datasets page redesign: a builder and viewer (Examples, Make more, Finish and use), examples shown as words not JSON, simple by default, Advanced for tables, splits and prompts; Make them: a model writes new examples you keep or throw out
+- Topic passages show their real text and source (not the topic's name); Find the passages again for older Sources datasets
+- Long actions run in the background: the dialog closes, a Jobs list in the header shows progress and Stop, a toast says when it ends
+- Security updates: wasmtime, snow, x25519-dalek and web libraries
+- CI: Windows links the C runtime statically; builds and clippy 1.100 on the owner's self-hosted Mac runner (hosted runners blocked by billing); cargo fmt checked in every Rust workspace
+- Edit curated metadata as properties, Logseq-style
+- Storage leftovers: sweep orphaned offloaded copies, offload the inbox
+- Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)
+- Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clippy with the sandbox feature, an unsigned DMG with READ ME FIRST)
+
+### Workflows and canvas
+
+- Flow engine in the app: typed ports, memo by content (done work never re-runs), lanes for CPU/GPU/disk/remote, retries with backoff, flows.db
+- Transcription shown as the built-in default flow; your daily transcription runs exactly as before
+- Canvas: wrong connections refused, versions kept, dry run, run page with pause, resume, cancel, retry, review steps
+- Model and web steps: prompt (AI prompt node fed by earlier steps' text, data and resource), map, reduce, ask with citations, HTTP request with an allow-list; waits for a model server that isn't up
+- Rivet-style run visualizer: one file's path through a run, replay from any step
+- Workflow engine status and limits on the System page: runs at once, retries and waits, most steps per file
+- Atomic audio nodes: decode, measure, restore, denoise, silence, VAD, level, cut, whisper, SenseVoice, voiceprints; flow transcription-steps
+- Control flow: if / else, switch, by kind, merge, pick, for each, sub-flows (flow.call)
+- Run a program (exec.cli): a command-line tool in the sandbox as a node, succeeded / failed branches
+- More small nodes (PR 88): pictures (boxes drawn, resize, regions, corners), sound features (loudness, pitch, tempo), speakers onto transcript lines, text (keywords, links, tidy, tone of documents and email, names via the AI model), export as JSON / XML and boxes as COCO / YOLO; built-in flow text-analysis
+- Body pose (ViTPose), where people look (MobileGaze), Segment Anything cut-outs (SlimSAM); built-in flows bodies-and-gaze and video-bodies-and-gaze, run by hand
+- Sound search (CLAP): every new recording and video listened to every ten seconds, tagged (speech, music, applause, dog barking…); Search page 'Moments that sound like…', 'Listen to my recordings' backfill, MCP search_sounds
+- Loop nodes: For each and Repeat (while / until, most rounds, cancel), each running a body flow
+- Workflows page: workflows, runs, webhooks tabs; per-workflow page; Steps table; item inspector with Retry and Replay from here
+- Webhooks: start or resume runs (hook.wait), called locally or through the Cloudflare tunnel, per-hook token in the keychain; tag.added triggers
+- Inngest-style flow control: concurrency, throttle, rate limit, debounce, priority, cancel on an event, retries; event triggers; sleep and wait-for-event steps
+- Traces, step logs, Dashboard, Events and a run timeline; bulk re-runs
+- Shadow runs, A/B variants, scores and the Compare tab
+- Heard events at GET /api/events/heard; the start-up crash from two /api/events routes fixed
+- Human approval node (flow.approve): Approvals page, notification, Telegram Approve / Reject buttons, timeout, audit kept
+- AI agent node (agent.run): objective, tools you pick, sandboxed shell, max turns, minutes, tokens, context size, compaction; local model or a frontier endpoint
+- Model as judge (llm.judge) and the 'Entities, judged, doubtful ones to an agent' flow
+- AI spend ledger and budgets: every model call priced, budgets per month, workflow, run and file; AI budget, Estimate AI cost, Within budget?, Maths nodes; remote training priced too
+- hook.wait time limit, fusion hooks CLI, per-hook rate limits
+- Quorum approvals, desktop notification actions
+- Condition builder and tool-picker widgets on the canvas
+- Budget tracking for plugin HTTP calls
+
+### Plugins and sandbox
+
+- WebAssembly plugins in the binary (wasmtime), opt-in programs, plugin secrets, fusion plugin check/run/list/link/allow
+- Plugins call out through the host, hooks as flows, install from an index with approval, Settings › Plugins
+- Python node: CPython 3.12 for WASI in the sandbox, pinned, approved by code hash, fuel / memory / time caps
+- microsandbox VMs for tools (Label Studio, OpenRefine, Run a program, chat shell, agent shell)
+- Plugin screens and themes in sandboxed frames, scoped API tokens, OS sandbox for programs, hot reload
+- Python node: network through the host, packages, typed ports per node, a code editor on the canvas
+
+### Chat (Ask)
+
+- Whole answers, continue where it stopped, auto-compaction, attachments, per-chat folders
+- A shell per conversation in a microVM, Fusion's tools as commands; fix tools for transcripts and the graph, each fix a training label
+- Ask searches documents, emails and on-screen text by meaning too, citing pages
+- A 'changes in this conversation' list with one-click undo
+
+### Audio (the original app, kept)
+
+- Transcription with whisper.cpp: big batches, progress saved on long files, skip / backup / overwrite, Urdu-only mode, language probe
+- Same-named speakers become one person, plus Merge and Unmerge people
+- No more '0 transcribed' notifications: the count is right, and a run with nothing new stays quiet
+- Sound repair before transcribing: declip, declick, dehum, GTCRN, LavaSR, dereverb, isolate; set per watched folder
+- Speakers: CAM++ voiceprints, diarisation, known voices, voice rules; SenseVoice line tags kept as they are
+- Music or talk, reuse parts heard before, garbled-line repair, translation, sentiment and mentions per line
+- Restore the sound of a whole file (audio.restore_file) to a 48 kHz FLAC
+- Waveform player with people at their timecodes (their face, else a letter), under the video too; offloaded files play from the store copy
+- audio.tagging, loudness, channels (two-channel calls), align; a mini player waveform
+
+### Screen, meetings and video
+
+- Screen and meeting capture (source.screen): off by default, pause, excluded apps and titles, keep days; keyframes linked to who was speaking
+- Every video node runs by itself on keyframes (video-frames v5): OCR, meaning, CLIP, scenes, objects, captions, faces found, face restore, upscale for small videos; 'Look at my videos' backfill
+- OCR on keyframes and pictures (image.ocr), searchable at its time, MCP on_screen
+- Picture search finds moments in videos (CLIP on keyframes)
+- Faces in videos found and recognised by themselves (flow video-faces, while recognition is on); turning recognition on backfills
+- Lookalikes, nearby and Find duplicates (Duplicates page, System card, MCP); review only, nothing deleted
+- Duplicates only when truly the same: similar but different videos listed apart, under Similar, with a score; the Duplicates page loads again
+- Existing videos in watched folders get the same treatment as screen recordings
+- Actions on screen inferred by a vision model from keyframe pairs (clicks, typing, keys, scrolling)
+- Task label by the person, review and correction of each step ('Steps on screen'), action dataset for computer-use models
+- Video playback on its page, watching copy, poster, WebVTT captions
+- Input recorder (real clicks and keys between frames): deferred by the owner, only with their go
+- Small video nodes from the owner's scripts: frames every N seconds, shot cuts, drop repeated frames (Keyframes in 3 parts, Keyframes kept), motion events and still stretches, cut a clip, summary reel, frames to a video or a PDF, objects tracked across frames; built-in flow video-analysis
+- Video workflows by frames and by shots; Scene search page (/scenes): find shots by words, by a dropped or pasted still, or like a frame, with % match, timecodes and the clip; video-scenes runs by itself on new videos; MCP search_scenes
+- Video training set (video-dataset): shots scored for looks (LAION aesthetic), watermark and motion, poor ones dropped, clipped, captioned (Florence-2), exported for finetrainers and as a Hugging Face video folder
+- video.subtitles, cues, transcode; video.redact (blur faces and PII along a track)
+- Whole-video upscaling, before / after view, meeting splitting
+
+### Pictures
+
+- Every new picture goes through the pictures flow by itself (facts, place, sidecars, colours, codes, CLIP, objects, captions, moderation, OCR); 'Look at my pictures' backfills older ones
+- Pictures with no model: decode, flatten, colours, QR and barcodes, EXIF, offline place names
+- HEIC / HEIF (iPhone photos) through macOS ImageIO
+- Faces found on this computer (YuNet)
+- Face recognition for people you name (SFace), off until turned on, local only
+- Faces page: name, not them, merge, forget, the recognition switch, lookalike groups, Find faces in my files
+- Right face matches: fix wrong matches; Select all and Select none; a similarity slider; remove faces from a person or add other faces to them
+- Find pictures by what they show: CLIP (image.embed), a picture search on the Search page, MCP search_pictures
+- Objects (YOLOX), find in picture by words (OWLv2), captions
+- Built-in captioners: BLIP and Florence-2 (captions, find, handwriting), downloaded on first use
+- XMP / IPTC metadata and sidecars, Google Takeout JSON (meta.sidecar); tagged names linked to people
+- image.moderate: flag sensitive pictures (nudity, violence, weapons), also a dataset filter
+- Restore faces (GFPGAN; CodeFormer opt-in, non-commercial) and upscale (Real-ESRGAN x2/x4, pictures and keyframes)
+- People in this picture: tag a person by their face; person page Faces tab
+- A person's page suggests 'Looks like them' faces and 'Sounds like them' voices, with clips; It's them, Not them, Undo
+- Text read off photos searchable by meaning; Show where draws a box around the words or thing you searched for in a picture (MCP search_pictures show_where)
+- source.scan node: other kinds of file in watched folders as resources
+- Apple Vision OCR engine on macOS; PaddleOCR for Urdu (ocrs is Latin only)
+- MCP tools for person suggestions
+
+### Documents, email and web
+
+- Document nodes: doc.meta, doc.text, doc.render, doc.ocr, doc.split, doc.to_pdf (PDF/A via anytopdf-rs); PDF, DOCX, PPTX, XLSX/ODS, ODT/ODP, MD, HTML, EPUB, TXT
+- Search by meaning over documents, emails and OCR text (text.embed in the document, email and video flows), older files caught up in the background, Ask and MCP search_meaning
+- Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Settings › Email accounts
+- Kinds of file and flows per watched folder (and per mailbox)
+- email.split (mbox), email.thread, OAuth2 / Gmail sign-in, several folders
+- doc.records, archive.split, embedded chunks; .msg, XPS, Visio
+- Web pages, RSS feeds, media from URLs, links; web.snapshot as a plugin; chat-app exports
+
+### Search, tags and graph
+
+- Search: words, meaning, file names, spelling variants (Sonic), stop words, sort, columns, paging
+- Knowledge graph: WebGL map, Same thing?, groups, claims, snapshots, DBpedia types, graph tools
+- Notes pages (BlockSuite), fields on everything, links with fields, highlights and comments, collections as channels, duplicates
+- Topic and person pages in three panes, like your knowledge-graph explorer: facts, People and Places cards, connections, sources and quotes on the left, notes in the middle, the source reader with mentions highlighted on the right; both sides and every card fold away; MCP get_dossier
+- Junk people and places cleaned up: Urdu and English word lists, then DBpedia, then the AI model in batches, then duplicates grouped under one; runs on a schedule; ⋯ fix menus and Clean up names on pages; Undo; fusion graph review
+- DBpedia through one of your nodes: name lookups, Spotlight and SPARQL go over the node link to your own machine, which answers from DBpedia Spotlight in a sandbox VM there (or its label copy) and refuses public addresses
+- Faces and Datasets tabs on each recording's page: who is seen in it, and every dataset row made from it, its transcript or other derived files, linked
+- Tags and metadata as nodes: meta.get/put/update, tag.add/remove, Tags page, tag.added events, 'like' test in If / Switch; names confirmed by the owner
+- search.tags, search.graph, search.content; voice.index/search; face.index/search/tag
+- A 'By meaning' box on the Search page; an index for very large archives
+- Graph over every resource kind, topics and keyphrases, text.entities, places, classify
+- Type synonyms in search.graph, MCP tools for tags, bulk tagging
+
+### Datasets and evals
+
+- Datasets v1: Work and tech Q&A from your own voice, PII masked, review rows, frozen versions with a digest, no leakage between splits, JSONL export
+- Screen-text datasets for vision models (data.frames)
+- Action datasets for computer-use models (data.actions)
+- Speech dataset: tick lines in Search, check their words (fix the transcript if needed), they join Fine-tune › Speech
+- Eval sets and base-vs-tuned compare (eval.set, eval.compare, flow dataset-eval)
+- Benchmarks: trusted evaluation data for an agent, in a review-and-improve loop: run, review where the model fails, fix rows, train again, compare
+- Better answer? page (hot or not for answers): pick a topic, several models write questions grounded in your archive and answer them; pick best and worst blind; each pick is an SFT row (prefer-sft) and a DPO row (prefer-dpo) at once; inline edit; feedback sends the worst back to be rewritten; Leaderboard
+- Refine a dataset in OpenRefine (in a VM) or with Python, back as a new draft, re-masked
+- Make data from documents: split into chunks (by headings, paragraphs, size or code; fix cuts by hand on Make data › Chunks), domain label tree and tagging, questions in a style you pick, answers with reasoning and an improve pass, multi-turn conversations; flows dataset-doc-qa and dataset-doc-dialogue, run by hand
+- Picture questions and answers (pictures, or a PDF's pages as pictures) and distilling a topic with no documents (topic tree, questions per area, answers with reasoning); flows dataset-image-qa, dataset-pdf-qa, dataset-distill
+- Eval questions (true/false, single choice, multiple choice, short answer, open) from documents; a Leaderboard (Elo) from your blind picks on Better answer?; a Playground that asks up to three models side by side
+- Genre and audience pairs per document, and every dataset prompt editable for the home (Make data › Prompts); tokens and cost per model, day and source on the AI spend page
+- Topics word cloud and grid per namespace, a page per topic, and datasets generated from picked topics: review the grounded data first, OpenRefine round trip with automatic re-import, then models, sample count, grounded or general, and your own prompt; the Refine tab goes and each dataset opens in OpenRefine (new version) or Label Studio with a template
+- Parquet export, Hugging Face dataset export and card, picture rows
+- Synthetic data that augments a curated dataset, each row reviewed by you
+- A Refine button per version, reconciliation against the graph's people
+
+### Fine-tuning and training
+
+- Fine-tune the embedding model: active-learning pairs, adapter trained in the binary, before / after evaluation, one-click switch
+- Same or not? page: judge face, voice and picture pairs; trains an adapter, judged on held-out answers; Use it switches faces, voices and pictures to it
+- Label Studio labelling (in a VM or your own), Fine-tune page, publish adapters to Hugging Face (private)
+- Whisper LoRA on your corrected and picked lines, WER before / after, switch and back
+- Train on a rented GPU: RunPod and AWS SageMaker compute plugins, priced and held to budgets, multipart uploads, a check and a cheap trial with your keys first
+- Lambda Labs and Azure ML GPU training plugins; OpenAI-compatible chat fine-tuning with a custom base URL (Azure OpenAI and others); Fine-tune › Chat model and Evals pages
+- Real-server proofs: a real IMAP server (Dovecot), the MCP SDK's OAuth client, nebula 1.10, the trainer on a CPU and each provider's API shape; four bugs fixed
+- Vision and computer-use model training from screen and meeting datasets
+- Local LLM fine-tuning (LoRA on your own Q&A datasets, e.g. Unsloth in a VM)
+- Live progress from remote trainers; eval.compare scores on Workflows › Compare
+- The whole learning loop running by itself: capture › understand › connect › your corrections › a versioned dataset › a trained adapter › evaluated on held-out data › switched in only when it beats the current model › repeat
+- The learning loop: your Same or not? corrections become a frozen dataset version, an adapter is trained and judged on held-out answers against the model in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; Learning page, learning-faces/voices/pictures workflows, learning_status MCP tool, a demo world
+
+### Make
+
+- ComfyUI workflow node; make.text, make.speech (TTS), make.image, make.clip; Make page
+- Bulletin script, podcast episode and feed; translate; out.webhook, out.changes
+- Own voice studio with an ElevenLabs-like way of working (no branding copied)
+
+### Outputs and integrations
+
+- Telegram bot, notifications, MCP server through the Cloudflare tunnel, transcript exports (text, subtitles, Markdown, JSON, PDF), IIIF
+- Encrypted backups and restore; storage remotes; nodes over Noise with schedules; desktop app (Tauri)
+- MCP tools added: search_results, search_faces, resource_info, video_frames, on_screen, search_pictures, search_meaning, similar_pictures, nearby_pictures, find_duplicates, mesh
+- MCP sign-in with OAuth 2.1 so ChatGPT and other remote apps can connect; you allow each app in Settings › MCP
+- Real Telegram buttons for approvals (bot linked)
+- Email to yourself, publish a bundle filtered by privacy label
+
+### Vision and business
+
+- North star: a platform for human-to-bot knowledge transfer (any modality in, curated datasets, models you own out, all local)
+- Competitor scan: nobody does the full loop; watch Screenpipe
+- Licensable 'training gyms': clean, de-identify and package your data for AI labs, with consent and control

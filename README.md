@@ -105,7 +105,7 @@ More journeys, one per feature: [docs/FEATURES.md](docs/FEATURES.md). The full g
 Fusion has a lot built. The catalogue in [docs/FEATURES.md](docs/FEATURES.md) lists every feature by area, with user
 journeys, and separates **verified** (used for real on a real device) from **built, not yet verified** (tested
 automatically only). The same list with search and filters is on the
-[project site](https://adeelahmad.github.io/fusion.app/).
+[project site](https://fusion.app.adeelahmad.net/).
 
 The next milestone is the **learning loop** running by itself: capture, understand, connect, your corrections, a
 versioned dataset, a trained adapter, evaluation on held-out data, switching to it only when it is better, and

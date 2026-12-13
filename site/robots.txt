@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://fusion.app.adeelahmad.net/sitemap.xml

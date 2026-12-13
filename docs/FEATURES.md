@@ -19,7 +19,7 @@ claim is. Back to the [README](../README.md).
 Each feature shows where it landed (pull request and decision record), every way to use it as named user
 journeys (open *User journeys*), and in small print what is missing or not yet checked. "pre-PR" means built
 before pull request numbering began. The same list with search and filters is on the
-[project site](https://adeelahmad.github.io/fusion.app/#features).
+[project site](https://fusion.app.adeelahmad.net/catalogue.html#features).
 
 [Platform and core](#platform-and-core) · [Workflows and canvas](#workflows-and-canvas) · [Plugins and sandbox](#plugins-and-sandbox) · [Chat (Ask)](#chat-ask) · [Audio (the original app, kept)](#audio-the-original-app-kept) · [Screen, meetings and video](#screen-meetings-and-video) · [Pictures](#pictures) · [Documents, email and web](#documents-email-and-web) · [Search, tags and graph](#search-tags-and-graph) · [Datasets and evals](#datasets-and-evals) · [Fine-tuning and training](#fine-tuning-and-training) · [Make](#make) · [Outputs and integrations](#outputs-and-integrations) · [Vision and business](#vision-and-business)
 

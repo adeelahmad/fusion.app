@@ -1169,6 +1169,8 @@ mod caption_model_tests {
             }
             #[cfg(unix)]
             assert!(std::os::unix::fs::symlink(dir.join(f.path), &to).is_ok());
+            #[cfg(not(unix))]
+            assert!(std::fs::copy(dir.join(f.path), &to).is_ok());
         }
         let _ = super::BLIP_CACHE.set(cache.clone());
         fusion_images::infer::set_caption_runner(Box::new(super::caption_model));

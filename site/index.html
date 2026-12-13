@@ -131,7 +131,72 @@ tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,va
 .count-note{font-size:14px;color:var(--mute);max-width:80ch;margin:0 0 18px}
 @media screen and (max-width:700px){.c,thead th:not(:first-child){display:none}.pill{display:block}tr.f th{padding-right:0}.shots{grid-template-columns:1fr}}
 @media print{.see{padding-top:0;padding-bottom:6px}thead small{display:none}thead th{font-size:11px!important}tr.f th{padding:5px 6px 5px 0!important}.see+header{padding-top:10px}.stats{margin-bottom:10px}.see h2{font-size:24px}.shots{gap:10px}.shot figcaption{font-size:11px}.shot figcaption b{font-size:12.5px}.headline{font-size:29px;margin-bottom:10px}.what{font-size:12.5px;margin-bottom:8px}.hero-top{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px}.bigloop{padding:10%}.hero .kicker{margin-top:14px}.loop{margin-top:10px}.loop li{padding:10px 9px}.loop p{margin-bottom:6px}.pillars{margin-top:8px}.eyebrow{font-size:14px}.verbs{font-size:14px}.status span{font-size:11px;padding:3px 9px}.legend2 div{font-size:11px}.count-note{font-size:11px}.legend2{margin-bottom:10px}}
-.cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.btn{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--fa);color:#fff}.btn.alt{background:var(--soft);color:var(--ink)}@media print{.cta{display:none}}.topnav{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:flex-end;max-width:1180px;margin:0 auto;padding:16px max(5vw,16px) 0;font-weight:600;font-size:15px}.topnav a{color:var(--ink);text-decoration:none}.topnav a:hover{color:var(--fa)}.count-note a,.foot a{color:var(--fa)}@media print{.topnav{display:none}}</style></head><body>
+.cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.btn{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--fa);color:#fff}.btn.alt{background:var(--soft);color:var(--ink)}@media print{.cta{display:none}}.topnav{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:flex-end;max-width:1180px;margin:0 auto;padding:16px max(5vw,16px) 0;font-weight:600;font-size:15px}.topnav a{color:var(--ink);text-decoration:none}.topnav a:hover{color:var(--fa)}.count-note a,.foot a{color:var(--fa)}@media print{.topnav{display:none}}/* The scroll tour on the front page (site_build.py inlines this file and site/tour.js).
+   Without JavaScript, with reduced motion, or in print, the tour is a plain list of chapters with their screens.
+   With them, tour.js pins a stage while the section scrolls by: the loop draws, the screens fly in and stack
+   into one window, each chapter's screens come forward and zoom to what matters, then all of them deal out
+   into a grid. Only transform and opacity animate. */
+.tour{--tbg:#0b0d12;--tink:#f2f4f8;--tmute:#a4abb8;--tacc:#5B82FF;background:var(--tbg);color:var(--tink);position:relative}
+.tour a{color:var(--tink)}
+.tour-skip{position:absolute;left:16px;top:8px;z-index:20;font-size:14px;padding:6px 12px;border-radius:999px;background:#1d2230;transform:translateY(-200%)}
+.tour-skip:focus{transform:none}
+.tour-head{max-width:1180px;margin:0 auto;padding:56px max(5vw,16px) 8px}
+.tour-head h2{font-size:clamp(28px,4vw,44px);letter-spacing:-.02em;font-weight:900;margin:0 0 6px}
+.tour-head p{color:var(--tmute);margin:0;max-width:62ch}
+/* static list (no JS, reduced motion, print) */
+.tour-ch{list-style:none;margin:0 auto;padding:24px max(5vw,16px) 56px;max-width:1180px;display:grid;gap:44px}
+.tc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:28px;align-items:center}
+.tc-eye{font-weight:700;color:var(--tacc);margin:0 0 6px;font-size:15px;letter-spacing:.02em}
+.tc h3{font-size:clamp(24px,3vw,34px);line-height:1.08;letter-spacing:-.02em;margin:0 0 10px;font-weight:900}
+.tc p{color:var(--tmute);margin:0 0 10px;line-height:1.55}
+.tc ul{margin:0;padding-left:18px;color:var(--tmute);line-height:1.6;font-size:15px}
+.tc-shots{display:grid;gap:12px}
+.tc-shots img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid #262b36}
+.tc-intro,.tc-end{grid-template-columns:1fr}
+.tc-verbs{display:flex;flex-wrap:wrap;gap:8px 18px;font-weight:800;font-size:clamp(20px,2.6vw,28px);margin:6px 0 0;padding:0;list-style:none}
+.tc-verbs li:last-child{color:var(--tacc)}
+.tc-cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.tc-cta a{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--tacc);color:#fff}
+.tc-cta a+a{background:#1d2230}
+@media (max-width:760px){.tc{grid-template-columns:1fr}}
+/* live: pinned stage */
+.tour.live .tour-ch{display:block;padding:0;margin:0;max-width:none}
+.tour.live{height:calc((var(--U,8) + 1) * 100svh)}
+.tour-stage{position:sticky;top:0;height:100svh;overflow:hidden;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr);gap:3vw;padding:0 max(4vw,16px);box-sizing:border-box}
+.tour-copy{position:relative;align-self:center;height:min(70svh,560px)}
+.tour.live .tc{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;opacity:0;visibility:hidden;transform:translateY(24px);transition:opacity .45s ease,transform .45s ease,visibility 0s linear .45s}
+.tour.live .tc.on{opacity:1;visibility:visible;transform:none;transition:opacity .45s ease,transform .45s ease,visibility 0s}
+.tour.live .tc-shots{display:none}
+.tour-view{position:relative;align-self:center;height:86svh}
+.tour-frame{position:absolute;border-radius:14px;background:#1a1e28;box-shadow:0 40px 120px rgba(0,0,0,.55),0 0 0 1px #2a3040;opacity:0;will-change:opacity}
+.tf-bar{height:34px;display:flex;align-items:center;gap:7px;padding:0 14px;font-size:12.5px;color:var(--tmute)}
+.tf-bar i{width:11px;height:11px;border-radius:50%;background:#3a4050}
+.tf-bar i:nth-child(1){background:#ff5f57}.tf-bar i:nth-child(2){background:#febc2e}.tf-bar i:nth-child(3){background:#28c840}
+.tf-bar span{margin:0 auto;padding-right:40px}
+.tile{position:absolute;left:0;top:0;overflow:hidden;border-radius:0 0 12px 12px;background:#fff;opacity:0;will-change:transform,opacity;transform-origin:50% 50%;box-shadow:0 18px 50px rgba(0,0,0,.45);backface-visibility:hidden}
+.tile img{display:block;width:100%;height:100%;object-fit:cover;will-change:transform}
+.ring{position:absolute;width:170px;height:170px;margin:-85px 0 0 -85px;border-radius:50%;border:3px solid var(--tacc);box-shadow:0 0 0 9999px rgba(11,13,18,.18),0 0 30px rgba(91,130,255,.6);opacity:0;pointer-events:none}
+.tour-loop{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.tour-loop svg{width:min(78%,560px);height:auto;overflow:visible}
+.tour-loop path{fill:none;stroke:var(--tacc);stroke-width:14;stroke-linecap:round;stroke-linejoin:round}
+.tour-loop text{fill:var(--tink);font:800 11px Figtree,system-ui,sans-serif;text-anchor:middle;opacity:0}
+.tour-dots{position:absolute;right:14px;top:50%;transform:translateY(-50%);list-style:none;margin:0;padding:0;display:grid;gap:10px;z-index:5}
+.tour-dots a{display:block;width:9px;height:9px;border-radius:50%;background:#394055;text-indent:-999px;overflow:hidden}
+.tour-dots a.on{background:var(--tacc);transform:scale(1.35)}
+.tour-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--tacc);transform-origin:0 50%;transform:scaleX(0)}
+@media (max-width:760px){
+ .tour-stage{grid-template-columns:1fr;grid-template-rows:minmax(0,40fr) minmax(0,60fr);gap:0;padding:0 16px}
+ .tour-copy{height:auto;align-self:stretch}
+ .tour.live .tc{justify-content:flex-end;padding-bottom:10px}
+ .tour.live .tc ul{display:none}
+ .tour.live .tc p{font-size:15px;line-height:1.45}
+ .tour.live .tc h3{font-size:24px}
+ .tour-view{height:auto;align-self:stretch}
+ .tour-dots{display:none}
+ .ring{width:76px;height:76px;margin:-38px 0 0 -38px}
+}
+@media print{.tour{background:none;color:inherit}.tour-skip{display:none}.tc{break-inside:avoid}.tc p,.tc ul{color:inherit}}
+</style></head><body>
 <nav class="topnav" aria-label="Site"><a href="https://github.com/adeelahmad/fusion.app/releases">Download</a><a href="https://github.com/adeelahmad/fusion.app">Source on GitHub</a><a href="catalogue.html">Technical catalogue</a><a href="https://github.com/adeelahmad/fusion.app/blob/master/PRIVACY.md">Privacy</a></nav>
 <section class="band hero" aria-label="About Fusion">
 <div class="brand"><svg class="mk" viewBox="0 0 192 96" aria-hidden="true"><path transform="translate(-4 2)" d="M 100,50 C 77,15 55,5 32,18 C -5,39 12,89 44,83 C 67,79 83,53 100,30 C 117,7 145,8 164,24 C 193,49 174,88 146,83 C 125,80 112,64 100,50" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Fusion</b></div>
@@ -148,7 +213,7 @@ tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,va
 <ol class="loop"><li><span class="ic">📥</span><h3>Capture.</h3><p>Everything you record, receive and read, gathered on your own computer.</p><ul><li>Watched folders, local or remote</li><li>Email accounts</li><li>Screen and meeting capture, when you turn it on</li><li>Documents, pictures and videos of every common kind</li></ul></li><li><span class="ic">🧠</span><h3>Understand.</h3><p>Local models read, listen and look, so every file becomes searchable.</p><ul><li>Transcription with speakers named</li><li>Text, objects, scenes and captions in pictures and video</li><li>Documents read, scans OCR'd</li><li>Search by words, meaning, picture or sound</li></ul></li><li><span class="ic">🕸️</span><h3>Connect.</h3><p>People are the hub: voices, faces, names and mentions meet in one place.</p><ul><li>One page per person, with voices and faces</li><li>A knowledge graph of people, places and things</li><li>Topics, homes and kinds to organise it all</li><li>Your day on one page</li></ul></li><li><span class="ic">🎓</span><h3>Learn.</h3><p>Your knowledge becomes clean datasets and small models you own.</p><ul><li>Datasets made and reviewed from your own data</li><li>Blind picks that become training data</li><li>Fine-tuning for search, speech and chat</li><li>Evals that show what got better</li></ul></li><li><span class="ic">🔁</span><h3>Repeat.</h3><p>Workflows and agents run the loop again on every new file.</p><ul><li>A visual workflow canvas, no code needed</li><li>AI agents with tools you choose, in a sandbox</li><li>Approvals, budgets and webhooks</li><li>Connect ChatGPT and other AI apps, with your OK</li></ul></li></ol>
 <div class="pillars"><div class="pillar"><span class="ic">🏠</span><span><b>Local first</b>Your data and models stay on your computer. Cloud AI only if you choose it.</span></div><div class="pillar"><span class="ic">📦</span><span><b>One app</b>One download for Mac and Linux, with nothing else to install. Windows is coming soon.</span></div><div class="pillar"><span class="ic">🔐</span><span><b>Private by design</b>Face recognition and screen capture are off until you turn them on. Secrets live in your keychain.</span></div></div>
 </section>
-<section class="band see" aria-label="Screens"><h2>See it working</h2><p class="sub">Real screens from the current build, with invented example data.</p><div class="shots"><figure class="shot"><img src="screenshots/brochure/graph-a18e928568.jpg" alt="Knowledge graph: People, places and things from your files, and how they connect." loading="eager"><figcaption><b>Knowledge graph</b>People, places and things from your files, and how they connect.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/canvas-3c200450a3.jpg" alt="Workflow canvas: Steps connected on a canvas: what runs on every new file." loading="eager"><figcaption><b>Workflow canvas</b>Steps connected on a canvas: what runs on every new file.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/search-e055aa5093.jpg" alt="Search: Words, meaning and speakers across everything, each hit opening at the moment it was said." loading="eager"><figcaption><b>Search</b>Words, meaning and speakers across everything, each hit opening at the moment it was said.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/datasets-2f240b228d.jpg" alt="Dataset builder: Examples as plain sentences: keep, fix or throw out, then make more and finish." loading="eager"><figcaption><b>Dataset builder</b>Examples as plain sentences: keep, fix or throw out, then make more and finish.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/player-e2d1622921.jpg" alt="Recording player: Waveform with who spoke when, chapters, a summary and action items, and Ask beside it." loading="eager"><figcaption><b>Recording player</b>Waveform with who spoke when, chapters, a summary and action items, and Ask beside it.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/person-61b07ce237.jpg" alt="Person page: Everything about one person: who they talk with, places, where they come up, every quote." loading="eager"><figcaption><b>Person page</b>Everything about one person: who they talk with, places, where they come up, every quote.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/workflows-72e934abda.jpg" alt="Workflows: Built-in flows for audio, video, pictures and datasets; copy one or make your own." loading="eager"><figcaption><b>Workflows</b>Built-in flows for audio, video, pictures and datasets; copy one or make your own.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/dashboard-7bb3e240b0.jpg" alt="Dashboard: What&#x27;s in your archive, how much is transcribed, and how it&#x27;s used over time." loading="eager"><figcaption><b>Dashboard</b>What&#x27;s in your archive, how much is transcribed, and how it&#x27;s used over time.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/topics-f848a722f7.jpg" alt="Topics: Every topic in your library at a glance: pick some and generate a dataset from them." loading="eager"><figcaption><b>Topics</b>Every topic in your library at a glance: pick some and generate a dataset from them.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/makedata-b11c6b8723.jpg" alt="Make data: Turn documents, topics and pictures into Q&amp;A, dialogues, eval questions and more." loading="eager"><figcaption><b>Make data</b>Turn documents, topics and pictures into Q&amp;A, dialogues, eval questions and more.</figcaption></figure></div></section>
+<section class="tour" id="tour" aria-labelledby="tour-h"><a class="tour-skip" href="#see">Skip the tour</a><div class="tour-head"><h2 id="tour-h">See how it works</h2><p>A walk through Fusion, screen by screen, with invented example data.</p></div><ol class="tour-ch"><li class="tc tc-intro" id="tour-loop"><p class="tc-eye">The Fusion loop</p><h3>Five steps, one loop.</h3><p>Fusion gathers what you record and read, understands it with models on your own computer, connects it around the people in it, and turns it into data and models you own. Then it does it again for every new file. Scroll to see each part.</p><ul class="tc-verbs"><li>Capture.</li><li>Understand.</li><li>Connect.</li><li>Learn.</li><li>Repeat.</li></ul></li><li class="tc" id="tour-capture"><div><p class="tc-eye">1 · Capture</p><h3>Everything comes in by itself.</h3><p>Point Fusion at folders, email accounts and recordings. Built-in workflows pick up audio, video, pictures and documents as they arrive, and the Dashboard shows what is in your archive.</p><ul><li>Watched folders, local or remote</li><li>Email accounts over IMAP</li><li>Built-in flows for audio, video, pictures and documents</li></ul></div><div class="tc-shots"><img src="screenshots/brochure/workflows-72e934abda.jpg" alt="Workflows: Built-in flows for audio, video, pictures and datasets; copy one or make your own." data-fx="18" data-fy="47" data-z="1.45" width="1480" height="1125" loading="lazy"><img src="screenshots/brochure/dashboard-7bb3e240b0.jpg" alt="Dashboard: What&#x27;s in your archive, how much is transcribed, and how it&#x27;s used over time." data-fx="30" data-fy="37" data-z="1.45" width="1480" height="1125" loading="lazy"></div></li><li class="tc" id="tour-understand"><div><p class="tc-eye">2 · Understand</p><h3>Every file becomes something you can read.</h3><p>Local models transcribe with speakers named, read the text in pictures and scans, and describe what is in videos. The player shows who spoke when, with chapters, a summary and action items.</p><ul><li>Transcription with speakers named</li><li>Text, objects and scenes in pictures and video</li><li>Summaries and action items</li></ul></div><div class="tc-shots"><img src="screenshots/brochure/player-e2d1622921.jpg" alt="Recording player: Waveform with who spoke when, chapters, a summary and action items, and Ask beside it." data-fx="22" data-fy="78" data-z="1.6" width="1480" height="1125" loading="lazy"></div></li><li class="tc" id="tour-connect"><div><p class="tc-eye">3 · Connect</p><h3>People are the hub.</h3><p>Voices, faces, names and mentions point to one person. The graph links people, places and things across your files, and a person&#x27;s page shows who they talk with and every quote.</p><ul><li>One page per person, with voices and faces</li><li>A knowledge graph of people, places and things</li><li>Quotes highlighted in the transcript</li></ul></div><div class="tc-shots"><img src="screenshots/brochure/graph-a18e928568.jpg" alt="Knowledge graph: People, places and things from your files, and how they connect." data-fx="50" data-fy="74" data-z="1.5" width="1480" height="1125" loading="lazy"><img src="screenshots/brochure/person-61b07ce237.jpg" alt="Person page: Everything about one person: who they talk with, places, where they come up, every quote." data-fx="80" data-fy="40" data-z="1.55" width="1480" height="1125" loading="lazy"></div></li><li class="tc" id="tour-find"><div><p class="tc-eye">4 · Find</p><h3>Find it by words, meaning or speaker.</h3><p>Search everything at once, with filters for speaker, language and date. Each hit opens at the moment it was said, and similar spellings catch what transcription got slightly wrong.</p><ul><li>Words, meaning, pictures and sounds</li><li>Filters for speaker, language and date</li><li>Every hit opens at its moment</li></ul></div><div class="tc-shots"><img src="screenshots/brochure/search-e055aa5093.jpg" alt="Search: Words, meaning and speakers across everything, each hit opening at the moment it was said." data-fx="84" data-fy="70" data-z="1.6" width="1480" height="1125" loading="lazy"></div></li><li class="tc" id="tour-automate"><div><p class="tc-eye">5 · Automate</p><h3>Compose what happens, on a canvas.</h3><p>Every workflow is steps connected on a canvas. Copy a built-in one or make your own, with loops, approvals, budgets and AI steps, and it runs again on every new file.</p><ul><li>No code needed</li><li>Loops, approvals, budgets and webhooks</li><li>AI agents with tools you choose, in a sandbox</li></ul></div><div class="tc-shots"><img src="screenshots/brochure/canvas-3c200450a3.jpg" alt="Workflow canvas: Steps connected on a canvas: what runs on every new file." data-fx="33" data-fy="62" data-z="1.5" width="1480" height="1125" loading="lazy"></div></li><li class="tc" id="tour-curate"><div><p class="tc-eye">6 · Curate</p><h3>Turn what you know into datasets.</h3><p>Pick topics from your library and generate examples from them. Read each one as a plain sentence: keep it, fix it or throw it out, then finish a version.</p><ul><li>Topics from your own library</li><li>Examples you can read and fix</li><li>Versions you can export</li></ul></div><div class="tc-shots"><img src="screenshots/brochure/topics-f848a722f7.jpg" alt="Topics: Every topic in your library at a glance: pick some and generate a dataset from them." data-fx="34" data-fy="60" data-z="1.5" width="1480" height="1125" loading="lazy"><img src="screenshots/brochure/datasets-2f240b228d.jpg" alt="Dataset builder: Examples as plain sentences: keep, fix or throw out, then make more and finish." data-fx="33" data-fy="66" data-z="1.45" width="1480" height="1125" loading="lazy"></div></li><li class="tc" id="tour-learn"><div><p class="tc-eye">7 · Learn</p><h3>Train small models you own.</h3><p>Make questions and answers, dialogues and eval questions from documents and pictures, then fine-tune speech, search and chat models on your own corrections and compare them with evals. Learning loops are in development.</p><ul><li>Q&amp;A, dialogues and eval questions from your files</li><li>Fine-tuning for speech, search and chat</li><li>Evals that show what got better</li></ul></div><div class="tc-shots"><img src="screenshots/brochure/makedata-b11c6b8723.jpg" alt="Make data: Turn documents, topics and pictures into Q&amp;A, dialogues, eval questions and more." data-fx="28" data-fy="47" data-z="1.4" width="1480" height="1125" loading="lazy"></div></li><li class="tc tc-end" id="tour-repeat"><p class="tc-eye">Repeat</p><h3>All of it, on your computer.</h3><p>One app for Mac and Linux, local models by default, and cloud AI only if you choose it. Fusion is open source and in public alpha.</p><p class="tc-cta"><a href="https://github.com/adeelahmad/fusion.app/releases">Download for Mac or Linux</a><a href="#areas">Everything it can do</a></p></li></ol></section><section class="band see" id="see" aria-label="Screens"><h2>See it working</h2><p class="sub">Real screens from the current build, with invented example data.</p><div class="shots"><figure class="shot"><img src="screenshots/brochure/graph-a18e928568.jpg" alt="Knowledge graph: People, places and things from your files, and how they connect." loading="eager"><figcaption><b>Knowledge graph</b>People, places and things from your files, and how they connect.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/canvas-3c200450a3.jpg" alt="Workflow canvas: Steps connected on a canvas: what runs on every new file." loading="eager"><figcaption><b>Workflow canvas</b>Steps connected on a canvas: what runs on every new file.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/search-e055aa5093.jpg" alt="Search: Words, meaning and speakers across everything, each hit opening at the moment it was said." loading="eager"><figcaption><b>Search</b>Words, meaning and speakers across everything, each hit opening at the moment it was said.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/datasets-2f240b228d.jpg" alt="Dataset builder: Examples as plain sentences: keep, fix or throw out, then make more and finish." loading="eager"><figcaption><b>Dataset builder</b>Examples as plain sentences: keep, fix or throw out, then make more and finish.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/player-e2d1622921.jpg" alt="Recording player: Waveform with who spoke when, chapters, a summary and action items, and Ask beside it." loading="eager"><figcaption><b>Recording player</b>Waveform with who spoke when, chapters, a summary and action items, and Ask beside it.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/person-61b07ce237.jpg" alt="Person page: Everything about one person: who they talk with, places, where they come up, every quote." loading="eager"><figcaption><b>Person page</b>Everything about one person: who they talk with, places, where they come up, every quote.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/workflows-72e934abda.jpg" alt="Workflows: Built-in flows for audio, video, pictures and datasets; copy one or make your own." loading="eager"><figcaption><b>Workflows</b>Built-in flows for audio, video, pictures and datasets; copy one or make your own.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/dashboard-7bb3e240b0.jpg" alt="Dashboard: What&#x27;s in your archive, how much is transcribed, and how it&#x27;s used over time." loading="eager"><figcaption><b>Dashboard</b>What&#x27;s in your archive, how much is transcribed, and how it&#x27;s used over time.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/topics-f848a722f7.jpg" alt="Topics: Every topic in your library at a glance: pick some and generate a dataset from them." loading="eager"><figcaption><b>Topics</b>Every topic in your library at a glance: pick some and generate a dataset from them.</figcaption></figure><figure class="shot"><img src="screenshots/brochure/makedata-b11c6b8723.jpg" alt="Make data: Turn documents, topics and pictures into Q&amp;A, dialogues, eval questions and more." loading="eager"><figcaption><b>Make data</b>Turn documents, topics and pictures into Q&amp;A, dialogues, eval questions and more.</figcaption></figure></div></section>
 <header class="band">
 <h2 style="font-size:clamp(30px,4.4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;font-weight:900">Everything Fusion can do</h2>
 <p class="lede">Every feature, grouped by what it works on, and how far along each one honestly is.</p>
@@ -180,5 +245,103 @@ q.addEventListener("input",()=>{const t=q.value.trim().toLowerCase();let any=0;
 for(const tb of document.querySelectorAll("tbody")){let v=0;const gm=tb.querySelector(".gh").textContent.toLowerCase().includes(t);
 for(const r of tb.querySelectorAll("tr.f")){const ok=!t||gm||r.textContent.toLowerCase().includes(t);r.hidden=!ok;v+=ok}
 tb.hidden=!v;any+=v}none.hidden=!!any})}
+</script>
+<script>// The scroll tour (see site/tour.css). Chapters are <li class="tc"> in #tour; their <img data-fx data-fy data-z>
+// are the screens (fx, fy: the point to zoom to, in % of the picture; z: how far). Scroll position becomes a time
+// u in "screens": the intro, one unit per screen, then the ending. Everything is worked out from u on each frame.
+(()=>{
+const T=document.getElementById('tour');
+if(!T||matchMedia('(prefers-reduced-motion: reduce)').matches||!window.requestAnimationFrame)return;
+const INTRO=1.7,ONE=1,END=1.6;
+const chs=[...T.querySelectorAll('.tc')],shots=[],seg=[];
+let U=0;
+for(const c of chs){
+  const ims=[...c.querySelectorAll('.tc-shots img')],u0=U;
+  if(!ims.length)U+=c.classList.contains('tc-intro')?INTRO:END;
+  for(const im of ims){shots.push({im,u0:U,fx:+im.dataset.fx||50,fy:+im.dataset.fy||50,z:+im.dataset.z||1.5});U+=ONE}
+  seg.push([u0,U]);
+}
+const N=shots.length,UE=seg[seg.length-1][0];
+const mk=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h)e.innerHTML=h;return e};
+const head=T.querySelector('.tour-head'),list=T.querySelector('.tour-ch'),stage=mk('div','tour-stage'),copy=mk('div','tour-copy'),view=mk('div','tour-view');
+const frame=mk('div','tour-frame','<div class="tf-bar"><i></i><i></i><i></i><span>Fusion, on your computer</span></div>');
+const P='M 100,50 C 77,15 55,5 32,18 C -5,39 12,89 44,83 C 67,79 83,53 100,30 C 117,7 145,8 164,24 C 193,49 174,88 146,83 C 125,80 112,64 100,50';
+const W5=[['Capture',38,-6],['Understand',40,110],['Connect',100,110],['Learn',160,110],['Repeat',162,-6]];
+const loop=mk('div','tour-loop',`<svg viewBox="-40 -14 280 128" aria-hidden="true"><path d="${P}"/>${W5.map(([w,x,y])=>`<text x="${x}" y="${y}">${w}</text>`).join('')}</svg>`);
+view.append(frame,loop);
+const dots=mk('ol','tour-dots'),bar=mk('div','tour-bar');
+chs.forEach((c,i)=>{const li=mk('li'),a=mk('a');a.href='#'+c.id;a.textContent=c.querySelector('h3').textContent;a.setAttribute('aria-label','Go to: '+a.textContent);
+  a.addEventListener('click',ev=>{ev.preventDefault();go(seg[i][0]+(i?0.05:0))});li.append(a);dots.append(li)});
+list.parentNode.insertBefore(stage,list);copy.append(list);stage.append(copy,view,dots,bar);
+for(const s of shots){s.t=mk('div','tile');s.ring=mk('span','ring');s.t.append(s.im,s.ring);s.im.loading='eager';
+  s.ring.style.left=s.fx+'%';s.ring.style.top=s.fy+'%';s.im.style.transformOrigin=`${s.fx}% ${s.fy}%`;stage.append(s.t)}
+T.classList.add('live');T.style.setProperty('--U',U.toFixed(2));
+const path=loop.querySelector('path'),words=[...loop.querySelectorAll('text')],L=path.getTotalLength();
+path.style.strokeDasharray=L;
+const cl=x=>x<0?0:x>1?1:x,sm=x=>{x=cl(x);return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t;
+let G={},H=1,dirty=true;
+function layout(){
+  const sr=stage.getBoundingClientRect(),vr=view.getBoundingClientRect(),bh=34;
+  H=stage.offsetHeight;T.style.height=head.offsetHeight+(U+1)*H+'px';
+  const vw=vr.width,vh=vr.height,w=Math.min(vw*.97,(vh*.94-bh)*1480/1125),h=w*1125/1480;
+  const narrow=sr.width<760,fx=vr.left-sr.left+(vw-w)/2,fy=vr.top-sr.top+(narrow?Math.min(16,vh-h-bh):(vh-h-bh)/2);
+  Object.assign(frame.style,{left:fx-(vr.left-sr.left)+'px',top:fy-(vr.top-sr.top)+'px',width:w+'px',height:h+bh+'px'});
+  const sx=fx,sy=fy+bh,cx=sx+w/2,cy=sy+h/2,W=sr.width;
+  // where each screen starts (scattered round the window) and ends (a grid over the window)
+  const cols=5,rows=2,gap=narrow?6:12,cw=(w-gap*(cols-1))/cols,ch=cw*1125/1480,gh=rows*ch+gap*(rows-1);
+  shots.forEach((s,i)=>{
+    Object.assign(s.t.style,{left:sx+'px',top:sy+'px',width:w+'px',height:h+'px'});
+    const a=-Math.PI/2+i/N*Math.PI*2+.25,rx=narrow?W*.36:vw*.47,ry=vh*.42,ox=vr.left-sr.left+vw/2,oy=vr.top-sr.top+vh/2;
+    s.sc={x:ox+Math.cos(a)*rx-cx,y:oy+Math.sin(a)*ry-cy,s:narrow?.24:.22,r:((i*37)%22)-11};
+    const c=i%cols,r=Math.floor(i/cols);
+    s.gr={x:sx+c*(cw+gap)+cw/2-cx,y:sy+(h-gh)/2+r*(ch+gap)+ch/2-cy,s:cw/w,r:0};
+  });
+  dirty=true;
+}
+const base=()=>T.getBoundingClientRect().top+window.scrollY+head.offsetHeight;
+function go(u){window.scrollTo({top:base()+u*H,behavior:'smooth'})}
+let last=-1;
+function frameAt(){
+  const u=Math.min(U,Math.max(0,(window.scrollY-base())/H));
+  if(u===last&&!dirty)return;last=u;dirty=false;
+  // intro: the loop draws, its words light up, then it gives way to the window
+  path.style.strokeDashoffset=L*(1-sm(u/.75));
+  words.forEach((t,k)=>t.style.opacity=sm((u-.15-k*.11)/.15));
+  loop.style.opacity=1-sm((u-1.05)/.35);
+  const g=sm((u-UE)/.9);
+  frame.style.opacity=sm((u-(INTRO-.45))/.35)*(1-g);
+  shots.forEach((s,i)=>{
+    let x=0,y=0,sc=1,r=0,rx=0,o=1,z=1,ring=0;
+    if(u<INTRO){
+      // scattered pieces fly in and come together into one window
+      const k=sm((u-.85-i*.02)/.75);
+      x=mix(s.sc.x,0,k);y=mix(s.sc.y,0,k);sc=mix(s.sc.s,1,k);r=mix(s.sc.r,0,k);
+      o=sm((u-.3-i*.05)/.3);s.t.style.zIndex=N-i;
+    }else{
+      s.t.style.zIndex=i;
+      const l=u-s.u0;
+      if(l<0){const e=sm((l+.32)/.32);y=(1-e)*H*.55;rx=(1-e)*28;sc=.9+.1*e;o=i===0?1:e}
+      else if(i<N-1&&l>.68){const v=sm((l-.68)/.32);sc=1-.08*v;y=-v*H*.04;o=1-v}
+      const b=sm((l-.18)/.2)*(1-sm((l-.5)/.18));
+      z=1+(s.z-1)*b;ring=b;
+      if(g>0){x=mix(x,s.gr.x,g);y=mix(y,s.gr.y,g);sc=mix(sc,s.gr.s,g);rx=mix(rx,0,g);o=Math.max(o,sm(g*1.6-i*.06));z=mix(z,1,g);ring*=1-g}
+    }
+    s.t.style.opacity=o.toFixed(3);
+    s.t.style.transform=`translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) perspective(1200px) rotateX(${rx.toFixed(2)}deg) rotate(${r.toFixed(2)}deg) scale(${sc.toFixed(4)})`;
+    s.im.style.transform=z>1.001?`scale(${z.toFixed(4)})`:'';
+    s.ring.style.opacity=ring.toFixed(3);
+  });
+  let c=seg.findIndex(([a,b])=>u>=a&&u<b);if(c<0)c=chs.length-1;
+  chs.forEach((el,i)=>el.classList.toggle('on',i===c));
+  [...dots.querySelectorAll('a')].forEach((a,i)=>a.classList.toggle('on',i===c));
+  bar.style.transform=`scaleX(${(u/U).toFixed(4)})`;
+}
+let raf=0;const tick=()=>{raf=0;frameAt()};const req=()=>{if(!raf)raf=requestAnimationFrame(tick)};
+addEventListener('scroll',req,{passive:true});
+addEventListener('resize',()=>{layout();req()});
+layout();frameAt();
+// pictures that arrive late can change nothing in the layout (sizes are fixed), so one more frame is enough
+addEventListener('load',()=>{layout();req()});
+})();
 </script>
 </body></html>

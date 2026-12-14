@@ -5,9 +5,9 @@
 Fusion is a public alpha. This is the whole catalogue: what is built, what is planned, and how honest each
 claim is. Back to the [README](../README.md).
 
-🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵
+🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵
 
-🟢 Verified **79** · 🟡 Built, not yet verified **81** · 🔵 Planned **36** · 🟣 Idea **2**
+🟢 Verified **79** · 🟡 Built, not yet verified **82** · 🔵 Planned **35** · 🟣 Idea **2**
 
 - **🟢 Verified**: built, and used for real by a person on a real device (the maintainer's Mac in daily use),
   with real accounts where it needs one.
@@ -79,7 +79,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Workflows and canvas
 
-23 of 27 built, 16 verified
+24 of 27 built, 16 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -109,7 +109,7 @@ before pull request numbering began. The same list with search and filters is on
 | 🔵&nbsp;Planned | hook.wait time limit, fusion hooks CLI, per-hook rate limits<details><summary>User journey</summary>(Planned) Set a time limit on 'Wait for a webhook' → manage hooks from the command line → limit how often a hook may fire</details> | PR 44 later |
 | 🔵&nbsp;Planned | Quorum approvals, desktop notification actions<details><summary>User journey</summary>(Planned) Ask two of three people to approve → answer from a desktop notification</details> | PR 45 later |
 | 🔵&nbsp;Planned | Condition builder and tool-picker widgets on the canvas<details><summary>User journey</summary>(Planned) Build an If condition by picking from lists instead of typing → pick an agent's tools with a widget</details> | PR 46/48 later |
-| 🔵&nbsp;Planned | Budget tracking for plugin HTTP calls<details><summary>User journey</summary>(Planned) A plugin's web calls count against your budget too</details> | PR 47 later |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Costs as one layer: every external use (AWS operations, plugins' paid calls out, rented machines, remote training, routers' billed calls) estimated before it runs, your OK asked for machines, training and anything over $1, the real cost written, machines metered by the hour and stopped at the cap<details><summary>User journey</summary>Start a training run or a rented machine → 'Waiting for your OK' appears in the header → Settings → Costs → Yes (up to an amount) → it starts → its cost shows by kind and service, machines by the hour</details><br><sub>Not yet run against real AWS, RunPod or Lambda accounts; rented machines and the fine-tune price box move onto it in their own PRs.</sub> | ADR-110 |
 
 ## Plugins and sandbox
 

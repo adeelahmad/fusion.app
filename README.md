@@ -52,6 +52,17 @@ own, so your own data is never mixed in.
 
 ## Download and install
 
+**Mac (Apple Silicon) or Linux (x86-64)**: open Terminal and paste
+
+```sh
+curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh
+```
+
+It finds the newest release, checks its SHA-256, installs Fusion without sudo and opens it; paste it again to update.
+Add a folder's path (`| sh -s -- ~/Recordings`) to watch it straight away. What it does: [docs/install.md](docs/install.md).
+
+Or by hand:
+
 **Mac (Apple Silicon)**: download the DMG from [Releases](https://github.com/adeelahmad/fusion.app/releases), open it
 and drag Fusion to Applications. This alpha is not notarised by Apple, so the first time macOS says it can't check
 the app: open **System Settings › Privacy & Security** and press **Open Anyway** (or run

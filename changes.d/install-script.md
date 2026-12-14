@@ -1,0 +1,1 @@
+- One-line install for Mac and Linux: `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release, checks its SHA-256, installs without sudo, opens Fusion and updates it when run again; add a folder's path to watch it (docs/install.md).

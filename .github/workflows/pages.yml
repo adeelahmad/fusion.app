@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir -p _site/brand _site/screenshots/brochure
           cp site/index.html site/catalogue.html site/mcp.html site/robots.txt site/sitemap.xml site/llms.txt site/llms-full.txt \
-             site/site.webmanifest _site/
+             site/site.webmanifest site/install.sh _site/
           cp brand/icon/favicon.ico _site/
           cp brand/icon/png/icon-180.png brand/icon/png/icon-192.png brand/icon/png/icon-512.png \
              brand/icon/png/icon-maskable-512.png _site/brand/

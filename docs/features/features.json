@@ -343,6 +343,14 @@
      "verified": false
     },
     {
+     "status": "m",
+     "feature": "One-line install and update for Mac and Linux (site/install.sh): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release (pre-releases too), checks its SHA-256, installs without sudo and opens Fusion; an optional folder becomes a watched folder",
+     "where": "site/install.sh · docs/install.md",
+     "gap": "Linux run against a stand-in release only; not yet run on a real Mac.",
+     "journey": "Open the website › copy the install line › paste it in Terminal › Fusion opens (Mac: Fusion.app in Applications; Linux: the browser tab, signed in, and an apps-menu entry) › paste it again later to update",
+     "verified": false
+    },
+    {
      "status": "d",
      "feature": "Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained",
      "where": "docs/models.md · fusion doctor",

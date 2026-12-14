@@ -2,6 +2,10 @@
 
 Fusion for the Mac needs Apple Silicon (M1 or newer) and macOS 13.4 or later.
 
+The quickest way is one line in Terminal, which also skips the "can't check the app" step below (a download made
+with curl isn't quarantined): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh`. See
+[Installing Fusion](install.md). The steps below are the way by hand, with the DMG.
+
 1. Download the DMG from the [latest release](https://github.com/adeelahmad/fusion.app/releases) and open it.
 2. Drag the Fusion icon onto the Applications folder.
 3. The first time only, let your Mac open it. Pick one way:

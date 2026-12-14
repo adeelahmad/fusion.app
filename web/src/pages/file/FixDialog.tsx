@@ -100,7 +100,7 @@ export function FixDialog({fileId, lines, count, onApplied}: {fileId: number; li
                   <PickerItem id="english">English (translate)</PickerItem>
                 </Picker>
                 <TextArea label="Anything it should know (optional)" value={instructions} onChange={setInstructions} isDisabled={job.running}
-                  description="Names and terms to spell a certain way, e.g. “Sara Khan, Gymkhana, invoice”" />
+                  description="Names and terms to spell a certain way, such as “Sara Khan, Gymkhana, invoice”" />
               </Form>
             )}
             <div className={style({marginTop: 12})}>

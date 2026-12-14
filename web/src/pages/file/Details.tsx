@@ -201,7 +201,7 @@ export function AddField({onAdded}: {onAdded: () => void}) {
             <Heading slot="title">Add a field</Heading>
             <Content>
               <Form onSubmit={e => e.preventDefault()}>
-                <TextField label="Name" value={label} onChange={setLabel} isRequired autoFocus description="e.g. Venue, Occasion, People present, Rating" />
+                <TextField label="Name" value={label} onChange={setLabel} isRequired autoFocus description="Such as Venue, Occasion, People present or Rating" />
                 <Picker label="Type" value={type} onChange={k => setType(String(k))}>
                   {TYPES.map(([id, l]) => <PickerItem key={id} id={id}>{l}</PickerItem>)}
                 </Picker>

@@ -259,7 +259,7 @@ export function NamespaceSwitcher() {
             e.preventDefault();
             create();
           }}>
-            <input ref={input} value={name} onChange={e => setName(e.target.value)} placeholder="New namespace, e.g. Work"
+            <input ref={input} value={name} onChange={e => setName(e.target.value)} placeholder="New namespace, such as Work"
               aria-label="New namespace's name" maxLength={60} />
             <button type="submit" disabled={!name.trim()}>Make and open</button>
           </form>

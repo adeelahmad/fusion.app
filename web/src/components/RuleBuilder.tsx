@@ -185,7 +185,7 @@ export function RuleBuilder({text, onChange}: {text: string; onChange: (text: st
                   ) : (
                     <TextField label={i === 0 ? 'Value' : undefined} aria-label="Value" value={Array.isArray(c.value) ? c.value.join(', ') : String(c.value ?? '')}
                       onChange={v => update({value: v})} styles={style({width: 240})}
-                      description={op.value === 'pattern' ? 'a regular expression' : op.value === 'age' ? 'e.g. 30d, 6mo' : f?.unit ? `in ${f.unit} (or 10m, 1h)` : undefined} />
+                      description={op.value === 'pattern' ? 'a regular expression' : op.value === 'age' ? 'such as 30d or 6mo' : f?.unit ? `in ${f.unit} (or 10m, 1h)` : undefined} />
                   )
                 )}
                 <ActionButton isQuiet aria-label="Remove this condition" onPress={() => setConds(built!.mode, built!.conds.filter((_, j) => j !== i))}><Delete /></ActionButton>

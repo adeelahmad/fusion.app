@@ -271,7 +271,7 @@ export function RemoteSetup({edit, onDone, onCancel, onWatch, start}: {
         setName(v);
         setTyped(true);
       }} isDisabled={!!made} isRequired placeholder={kind === 'drive' ? 'gdrive' : kind}
-        description={`Used as ${name.trim() || 'name'}:path, e.g. ${name.trim() || kind}:Recordings`} styles={style({width: 320})} />
+        description={`Used as ${name.trim() || 'name'}:path, such as ${name.trim() || kind}:Recordings`} styles={style({width: 320})} />
       {!p ? <Busy text="Loading its options" /> : (
         <>
           {[...needed, ...usual].length === 0 && !advanced.length && (

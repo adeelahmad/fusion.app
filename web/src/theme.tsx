@@ -7,7 +7,7 @@ import {accentRamp, contrast, S2_BLUES} from './color';
 import {keep, kept} from './kept';
 
 export type Theme = 'system' | 'light' | 'dark';
-export type TextSize = 'small' | 'default' | 'large' | 'larger';
+export type TextSize = 'small' | 'default' | 'large' | 'larger' | 'largest';
 export type Density = 'comfortable' | 'compact';
 
 export interface Look {
@@ -21,7 +21,7 @@ export interface Look {
 }
 
 export const DEFAULT_LOOK: Look = {scheme: 'system', accent: '', text: 'default', density: 'comfortable', map: false};
-export const TEXT_PX: Record<TextSize, number> = {small: 15, default: 16, large: 18, larger: 20};
+export const TEXT_PX: Record<TextSize, number> = {small: 15, default: 16, large: 18, larger: 20, largest: 24};
 
 const KEY = 'look';
 const OLD_KEY = 'theme';

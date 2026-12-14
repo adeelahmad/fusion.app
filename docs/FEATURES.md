@@ -7,7 +7,7 @@ claim is. Back to the [README](../README.md).
 
 🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵
 
-🟢 Verified **79** · 🟡 Built, not yet verified **83** · 🔵 Planned **35** · 🟣 Idea **2**
+🟢 Verified **79** · 🟡 Built, not yet verified **84** · 🔵 Planned **35** · 🟣 Idea **2**
 
 - **🟢 Verified**: built, and used for real by a person on a real device (the maintainer's Mac in daily use),
   with real accounts where it needs one.
@@ -25,7 +25,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Platform and core
 
-42 of 48 built, 25 verified
+43 of 49 built, 25 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -57,6 +57,7 @@ before pull request numbering began. The same list with search and filters is on
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Kinds of things (the ontology): Person, Organisation, Place, Project, Event and your own kinds, nested; typed links between things (works on, member of, attended…) checked against their kinds; Needs a kind with DBpedia and name guesses; Undo; /api/kinds, MCP list_kinds and get_kind<details><summary>User journey</summary>Library → Kinds → Add the common kinds → Needs a kind → It's a Place, or pick a kind → open a topic → Kind picker → Links → Ali attended Launch day</details><br><sub>Merged 13 Dec; end-to-end tested in the cloud, not yet on the Mac. AI guesses and the day page followed in PR 120.</sub> | PR 119 (ADR-098) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed until you press), links offered from the graph (From the graph), and Library › Day: one day's recordings, files, people heard, things filed and notes, with Back and Next; /api/day, MCP get_day<details><summary>User journey</summary>Library → Day → Back to the last day with something → open a recording or its home · Homes → Needs a home → Ask AI to guess → Put in … · a topic → Links → From the graph → Link</details><br><sub>Merged 13 Dec; end-to-end tested in the cloud, not yet on the Mac. AI guesses need a model in Settings › AI. Guesses from meaning (embeddings) and goals come later.</sub> | PR 120 (ADR-099) |
 | 🟢&nbsp;Verified | Branding kit: Fusion's name, infinity mark, icons and colours in one place for the web app, the desktop shell, the README and link previews<details><summary>User journey</summary>Open Fusion.app → the icon, colours and type match the Fusion brand everywhere → share a link and its preview shows the mark → the next rename is a change in one place</details><br><sub>Merged 8 Dec.</sub> | PR 91 |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Accessible app, website and docs (WCAG 2.2 AA): every control by keyboard with a visible focus ring, Esc closes overlays and focus goes back, focus moves to each new page, 4.5:1 text contrast in light and dark, never colour alone, text size up to Largest (150%), checked on every page by axe (rust/tools/a11y_check.py)<details><summary>User journey</summary>Put the mouse away → Tab through any page and see where you are → Esc closes what you opened → set text to Largest and nothing overlaps → switch to dark and every word is still easy to read</details><br><sub>Screen reader wording and order are checked by hand, not by the gate</sub> | Everywhere; Appearance › Text size; docs/ACCESSIBILITY.md |
 | 🟢&nbsp;Verified | A stopping server waits at most 10 s for open connections<details><summary>User journey</summary>Quit Fusion or restart it from the app → it closes within 10 seconds even with connections open</details><br><sub>Merged 8 Dec.</sub> | PR 85 |
 | 🟢&nbsp;Verified | Stable Mac signing (the Keychain asks once, not every build) and the web app built with a supported Node<details><summary>User journey</summary>Run make on the Mac → the app is signed with the same identity every time → the Keychain stops asking after each rebuild</details><br><sub>Merged 8 Dec.</sub> | PR 96 |
 | 🟢&nbsp;Verified | Top bar groups pages into menus so nothing overlaps<details><summary>User journey</summary>Open Fusion in a narrow window → pages sit in menus (Library, Datasets, More…) → nothing overlaps</details><br><sub>Merged 8 Dec.</sub> | PR 97 |

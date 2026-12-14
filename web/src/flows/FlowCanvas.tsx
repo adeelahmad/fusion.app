@@ -209,7 +209,7 @@ function PortRow({nodeId, port, side, spec, can, wired, bad}: {
   ].filter(Boolean).join(' ');
   let handle = (
     <Handle type={side === 'in' ? 'target' : 'source'} position={side === 'in' ? Position.Left : Position.Right} id={port.name}
-      isConnectable={!ctx.readOnly} aria-label={`${side === 'in' ? 'Input' : 'Output'} ${port.name} (${port.type}) of ${ctx.nameOf(nodeId)}`} />
+      isConnectable={!ctx.readOnly} role="img" aria-label={`${side === 'in' ? 'Input' : 'Output'} ${port.name} (${port.type}) of ${ctx.nameOf(nodeId)}`} />
   );
   return (
     <div className={'fu-port fu-' + side} data-family={typeFamily(port.type)} data-list={listOf(port.type) ? '' : undefined}

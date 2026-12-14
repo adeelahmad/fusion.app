@@ -15,7 +15,7 @@ css=css.replace('tr[data-s=a] .ok{background:var(--a)}tr[data-s=b] .ok{backgroun
 css=css.replace('.c{width:9.5em;','.c{width:8.2em;')
 css=css.replace('.c{width:8.5em}thead th{white-space:nowrap}','.c{width:7.2em}thead th{white-space:nowrap;font-size:11px}')
 extra='''
-:root{--sv:light-dark(#05834E,#44C98E);--su:light-dark(#3B63FB,#5B82FF);--sx:light-dark(#b45309,#fbbf24);--ss:light-dark(#6b7280,#9ca3af)}
+:root{--fa-ink:light-dark(#fff,#131313);--sv:light-dark(#05834E,#44C98E);--su:light-dark(#3B63FB,#5B82FF);--sx:light-dark(#b45309,#fbbf24);--ss:light-dark(#6b7280,#9ca3af)}
 .stat.v b{color:var(--sv)}.stat.u b{color:var(--su)}.stat.x b{color:var(--sx)}.stat.s b{color:var(--ss)}
 .pill{display:none;margin-top:6px;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:999px;width:max-content}
 tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,var(--bg))}tr[data-s=u] .pill{color:var(--su);background:color-mix(in srgb,var(--su) 12%,var(--bg))}tr[data-s=x] .pill{color:var(--sx);background:color-mix(in srgb,var(--sx) 14%,var(--bg))}tr[data-s=s] .pill{color:var(--ss);background:color-mix(in srgb,var(--ss) 14%,var(--bg))}
@@ -34,7 +34,7 @@ tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,va
 @media print{.see{padding-top:0;padding-bottom:6px}thead small{display:none}thead th{font-size:11px!important}tr.f th{padding:5px 6px 5px 0!important}.see+header{padding-top:10px}.stats{margin-bottom:10px}.see h2{font-size:24px}.shots{gap:10px}.shot figcaption{font-size:11px}.shot figcaption b{font-size:12.5px}.headline{font-size:29px;margin-bottom:10px}.what{font-size:12.5px;margin-bottom:8px}.hero-top{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px}.bigloop{padding:10%}.hero .kicker{margin-top:14px}.loop{margin-top:10px}.loop li{padding:10px 9px}.loop p{margin-bottom:6px}.pillars{margin-top:8px}.eyebrow{font-size:14px}.verbs{font-size:14px}.status span{font-size:11px;padding:3px 9px}.legend2 div{font-size:11px}.count-note{font-size:11px}.legend2{margin-bottom:10px}}
 '''
 css=css.replace('/* VOICE work: a public product page, plain and friendly','/* VOICE work: an investor and early-user brochure, plain and friendly',1)
-css+=extra+'.cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.btn{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--fa);color:#fff}.btn.alt{background:var(--soft);color:var(--ink)}@media print{.cta{display:none}}.topnav{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:flex-end;max-width:1180px;margin:0 auto;padding:16px max(5vw,16px) 0;font-weight:600;font-size:15px}.topnav a{color:var(--ink);text-decoration:none}.topnav a:hover{color:var(--fa)}.count-note a,.foot a{color:var(--fa)}.footnav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;font-weight:600}@media print{.topnav{display:none}}'
+css+=extra+'.cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.btn{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--fa);color:var(--fa-ink)}.btn.alt{background:var(--soft);color:var(--ink)}@media print{.cta{display:none}}.topnav{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:flex-end;max-width:1180px;margin:0 auto;padding:16px max(5vw,16px) 0;font-weight:600;font-size:15px}.topnav a{color:var(--ink);text-decoration:none}.topnav a:hover{color:var(--fa)}.count-note a,.foot a{color:var(--fa)}.footnav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;font-weight:600}@media print{.topnav{display:none}}'
 S=[('v','Verified','Used for real'),('u','Built','Tested, not yet verified'),('x','Experimental','Needs real accounts or hardware'),('s','Coming soon','On the roadmap')]
 LAB={k:n for k,n,_ in S}
 rows=[r for g in G for r in g['rows']]
@@ -389,7 +389,7 @@ def md(text, src, out, ids=None):
                 code.append(L[i][ind:] if L[i][:ind].strip()=='' else L[i]); i+=1
             i+=1
             cls=f' class="language-{e(lang)}"' if lang else ''
-            h.append(f'<pre><code{cls}>'+e('\n'.join(code))+'</code></pre>'); continue
+            h.append(f'<pre tabindex="0"><code{cls}>'+e('\n'.join(code))+'</code></pre>'); continue
         m=re.match(r'^(#{1,6})\s+(.*?)\s*#*\s*$',l)
         if m:
             para(); n_=len(m.group(1)); t=m.group(2)
@@ -588,6 +588,7 @@ mcp_page=f'''<!DOCTYPE html>
 {head(MCP_TITLE, MCP_DESC, "mcp.html")}
 <style>{css}</style></head><body>
 {nav}
+<main>
 <section class="band hero mcp-hero"><p class="eyebrow"><a href="./">Fusion</a> · for AI assistants</p><h1 class="headline">Your knowledge, in the assistant you already use.</h1>
 <p class="what">Fusion has a built-in MCP server. Connect ChatGPT, Claude, Cursor or any MCP client and it can search and read what Fusion knows about your life: conversations, people, the graph, pictures, video frames, sounds, and your own machines. <b>{n_tools} tools, every one read-only</b>: an assistant can look, never change, delete or send.</p></section>
 <section class="band"><h2>The tools</h2><p class="sub">As the code has them today. With several namespaces (Work, Home), the recordings' tools take a namespace or "all". Answers cite recordings as [#id @ hh:mm:ss] and files as [x12 p.3].</p>
@@ -600,6 +601,7 @@ mcp_page=f'''<!DOCTYPE html>
 <p class="sub">Full steps and the endpoints for developers: <a href="docs/user/mcp-oauth.html">OAuth setup</a> · <a href="docs/user/mcp.html">the MCP page in the docs</a>.</p></section>
 <section class="band"><h2>Things to ask</h2><ul class="prompts">{''.join(f"<li>“{e(x)}”</li>" for x in PROMPTS)}</ul>
 <p class="sub">Not yet: write tools (adding a note, naming a voice, starting a workflow). Everything is read-only today.</p></section>
+</main>
 </body></html>'''
 outputs={'site/mcp.html':mcp_page,'site/index.html':page,'site/catalogue.html':catalogue,'site/llms-full.txt':"\n".join(full).rstrip()+"\n",'site/sitemap.xml':sitemap()}
 # the docs pages are written at deploy time only (pages.yml: --docs _site); --check renders them to catch errors

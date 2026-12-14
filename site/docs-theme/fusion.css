@@ -18,6 +18,9 @@
 [data-md-color-scheme="default"] {
   --md-default-fg-color: #131313; --md-default-fg-color--light: #505050; --md-typeset-color: #131313;
   --md-typeset-a-color: #3B63FB; --md-code-bg-color: #F3F4F7; --md-footer-bg-color: #131313; --md-footer-bg-color--dark: #0B0B0B;
+  /* Material's keyword blue is 4.48:1 on the code background: one step darker reaches 4.5:1 (docs/ACCESSIBILITY.md) */
+  --md-code-hl-keyword-color: #2F55E4;
+  --md-code-hl-special-color: #C4104D;
 }
 [data-md-color-scheme="slate"] {
   --md-hue: 225;
@@ -86,3 +89,17 @@ dialog.diagram-canvas:not([open]) { display: none; }
 .diagram-stage.dragging { cursor: grabbing; }
 .diagram-stage svg { position: absolute; top: 0; left: 0; transform-origin: 0 0; max-width: none; }
 @media (max-width: 600px) { .diagram-toolbar .diagram-hint { display: none; } }
+
+/* ---- accessibility (docs/ACCESSIBILITY.md; checked by rust/tools/a11y_check.py) ---- */
+/* the announcement bar is dark in both schemes: its link takes the light-on-dark blue (8:1), underlined so it isn't
+   told apart by colour alone */
+.md-banner a { color: #8CA6FF; text-decoration: underline; }
+/* text only screen readers read (a11y.js names blank table headers with it) */
+.fu-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* code blocks and tables that scroll sideways take focus (a11y.js): show where it is */
+.md-typeset pre[tabindex]:focus-visible, .md-typeset__scrollwrap[tabindex]:focus-visible { outline: 2px solid var(--md-accent-fg-color); outline-offset: 2px; }
+/* links in running text are underlined, so a link never differs by colour alone */
+.md-typeset a:not(.md-button):not(.headerlink) { text-decoration: underline; text-underline-offset: .15em; }
+/* a link set in code sits on the code background: the darker blue reaches 4.5:1 there (5.4:1) */
+[data-md-color-scheme="default"] .md-typeset a code { color: #2F55E4; }
+[data-md-color-scheme="slate"] .md-typeset a code { color: #8CA6FF; }

@@ -309,7 +309,8 @@ function ExampleTable({slug, v, rows, draft, onDecide, onSaved, onBulk}: {
             {rows.map((r, i) => {
               let ok = check(readable(r.output));
               return (
-                <tr key={r.digest} aria-selected={i === at} onClick={() => setAt(i)} style={{cursor: 'pointer'}}>
+                <tr key={r.digest} aria-selected={i === at} onClick={() => setAt(i)} style={{cursor: 'pointer'}} tabIndex={0}
+                  onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setAt(i); } }}>
                   <td onClick={e => e.stopPropagation()}>{draft && <input type="checkbox" aria-label={`Pick example ${i + 1}`} checked={sel.has(r.digest)} onChange={() => setSel(s => {
                     let n = new Set(s);
                     n.has(r.digest) ? n.delete(r.digest) : n.add(r.digest);

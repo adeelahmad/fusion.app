@@ -226,6 +226,14 @@
     },
     {
      "status": "d",
+     "feature": "Accessible app, website and docs (WCAG 2.2 AA): every control by keyboard with a visible focus ring, Esc closes overlays and focus goes back, focus moves to each new page, 4.5:1 text contrast in light and dark, never colour alone, text size up to Largest (150%), checked on every page by axe (rust/tools/a11y_check.py)",
+     "where": "Everywhere; Appearance › Text size; docs/ACCESSIBILITY.md",
+     "gap": "Screen reader wording and order are checked by hand, not by the gate",
+     "journey": "Put the mouse away › Tab through any page and see where you are › Esc closes what you opened › set text to Largest and nothing overlaps › switch to dark and every word is still easy to read",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "A stopping server waits at most 10 s for open connections",
      "where": "PR 85",
      "gap": "Merged 8 Dec.",

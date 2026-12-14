@@ -262,8 +262,10 @@ guide.
 4. No "sorry", "please", "e.g.", "etc." or "successfully"?
 5. 24-hour times, commas in big numbers, a space before units?
 6. Every UI element in **bold**, and nothing told by colour alone?
+7. Does every control have a name a screen reader can read, that matches its visible words ([Accessibility](ACCESSIBILITY.md))?
 
 ## See also
 
 - [Style guide](STYLE_GUIDE.md): the brand, colours, type and the web app's design system
+- [Accessibility](ACCESSIBILITY.md): keyboard, contrast, names and the check every page passes
 - `rust/GLOSSARY.md`: what each of Fusion's words means

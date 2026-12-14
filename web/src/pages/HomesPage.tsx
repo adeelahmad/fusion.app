@@ -481,7 +481,7 @@ export default function HomesPage({id, view}: {id?: number; view?: 'needs' | 're
           <Tree homes={homes} current={id ?? null} showArchived={showArchived} />
           {homes.some(h => h.archived) && <Switch isSelected={showArchived} onChange={setShowArchived}>Show archived</Switch>}
         </aside>
-        <main key={tick.current}>
+        <div key={tick.current}>
           {tab === 'needs' && <Needs homes={homes} onChanged={res.reload} />}
           {tab === 'review' && <Review homes={homes} onChanged={res.reload} />}
           {tab === 'home' && id != null && <HomeView key={id} id={id} homes={homes} onChanged={res.reload} />}
@@ -518,7 +518,7 @@ export default function HomesPage({id, view}: {id?: number; view?: 'needs' | 're
               )}
             </div>
           )}
-        </main>
+        </div>
       </div>
     </Page>
   );

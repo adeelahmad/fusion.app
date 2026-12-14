@@ -180,13 +180,14 @@ content or with the screen's one primary action.
 - Contrast, measured on the brand palette: primary text 17.5:1 (light) and 16.0:1 (dark); secondary text 8.1:1 and
   8.0:1 on surfaces; accent on surface 4.8:1 (light) and 4.8:1 (dark); positive 4.8:1 and 7.8:1; the white mark on
   the icon tile 4.8:1. Body text needs 4.5:1, large text and meaningful controls 3:1.
-- White on the dark accent `#5B82FF` is 3.45:1, under 4.5:1 for body text: use `#131313` on it (5.4:1) where text
-  sits on a dark-scheme accent fill. See [discrepancies](#decisions-and-discrepancies).
+- White on the dark accent `#5B82FF` is 3.45:1, under 4.5:1 for body text: `#131313` goes on it (5.4:1) where text
+  sits on a dark-scheme accent fill (`--fu-accent-ink` does this since 14 Dec 2026). See [discrepancies](#decisions-and-discrepancies).
 - Every control works from the keyboard; focus shows as a 2 px `--fu-accent` ring (`:focus-visible`) or S2's own.
   A skip link opens each page (`.fu-skip`).
 - The decorative mark is `aria-hidden`; the header link carries the label "Fusion: dashboard"; the startup screen
   is a `role="status"` live region that says "Opening Fusion".
 - Status is never colour alone: a word, an icon or a dot shape goes with it.
+- The full rules and the check that enforces them: [Accessibility](ACCESSIBILITY.md).
 
 ## 9. Loading, empty and error states
 
@@ -266,6 +267,8 @@ Where the supplied kit (`Fusion-branding-kit.zip`, 8 Dec 2026) and the code diff
 9. **Dark accent ink.** `fusion.css` sets `--fu-accent-ink: #FFFFFF` for both schemes, though white on `#5B82FF` is
    3.45:1. Only custom accents pick their ink by contrast. Left as it is (S2's own buttons draw their own fills);
    noted here to fix with the next theme change.
+   **Fixed 14 Dec 2026:** `--fu-accent-ink` is now `light-dark(#FFFFFF, #131313)` (5.4:1 on `#5B82FF`), and the
+   website, catalogue and docs use the same dark ink on accent buttons. See [Accessibility](ACCESSIBILITY.md).
 10. **Desktop windows follow the system scheme.** The desktop's starting and quick windows have no Appearance
     setting of their own, so they use `prefers-color-scheme` (and plain media queries, since macOS 13's WebKit may
     not have `light-dark()`).

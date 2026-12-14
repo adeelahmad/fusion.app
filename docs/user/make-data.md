@@ -53,12 +53,13 @@ audience, label tree, tagging, distilling, eval questions, picture questions and
 
 Open **Playground** (under Advanced). Tick up to three models (Settings › AI's and your Ask endpoints), type a question
 and press **Ask** (or Ctrl/⌘+Enter). Each model answers in its own column, with how long it took and the tokens used.
-Keep asking: each one keeps its own chat. Calls are counted in AI spend as `playground`.
+Keep asking: each one keeps its own chat. Calls are counted in AI spend as `playground`. With screens:
+[The arena](arena.md).
 
 ## Leaderboard
 
 On **Better answer?**, the **Leaderboard** ranks models by your blind picks there: a win for the model whose answer
-you picked as best, a loss for the worst's, with an Elo score (from 1000).
+you picked as best, a loss for the worst's, with an Elo score (from 1000). See [The arena](arena.md).
 
 ## Not built yet
 

@@ -30,8 +30,9 @@ which was *names*. To keep even the names at home, send DBpedia's questions to o
 Spotlight in a sandbox VM (Settings › Knowledge graph). Every connection is listed in [docs/network.md](docs/network.md).
 
 Fusion has **no telemetry, analytics, crash reporting or update check**. (The project's website,
-fusion.app.adeelahmad.net, uses Google Tag Manager to count visits. That is the website only: the app you
-install loads nothing from Google and has no trackers.)
+fusion.app.adeelahmad.net, uses Google Tag Manager to count visits and clicks, such as downloads, links to
+GitHub and searches of the feature list; [docs/analytics.md](docs/analytics.md) lists every event. That is the
+website only: the app you install loads nothing from Google and has no trackers.)
 
 When you add a cloud AI provider, Fusion sends it the prompt a task needs: your question and the passages picked to
 answer it, or what a workflow node sends. Fusion records each paid call's tokens and cost in its spend log, and

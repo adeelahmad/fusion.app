@@ -1,0 +1,1 @@
+- Website: click, download, search, copy, scroll and tour-chapter events go to Tag Manager for Google Analytics (docs/analytics.md lists them, with the set-up steps); `rust/tools/release_downloads.py` prints GitHub download counts per release file.

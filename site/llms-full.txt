@@ -95,8 +95,11 @@ Find anything, then see how it all connects.
 
 - **Search everything** (Verified): Words, meaning and file names, with spelling variants, filters, sorting and paging.
 - **Knowledge graph** (Verified): An interactive map of people, places and things, with groups, claims and snapshots.
+- **3D graph and other views** (Verified): Turn the map in 3D, or lay it out as groups, trees or a list and table. Walk from item to item, box or lasso a selection, find the path between two, export it.
+- **Refine the graph with AI** (Built): Select people and things on the map and have AI read their recordings again. Groups, claims with their own words, possible duplicates and snapshots to go back to.
 - **Notes and fields** (Verified): Rich notes pages, custom fields on everything, links, highlights, comments and collections.
 - **A page for every file** (Verified): Every file has its own page with its details, your notes and everything Fusion found.
+- **Recording page tools** (Verified): Chapters on the left, the player and transcript in the middle, and summary, speakers, mentions, look-alikes, AI chat, notes, history, files and more on the right.
 - **Recording tabs** (Verified): Each recording shows who is seen in it and every dataset made from it.
 - **Tags and details** (Verified): Tag anything, edit details, and start workflows when a tag is added.
 - **Search by tags, graph and content** (Verified): Search the graph, tags, voices and faces, and use them in workflows.
@@ -117,6 +120,8 @@ Find anything, then see how it all connects.
 Ask your own archive anything, and connect your favourite AI apps.
 
 - **Ask with citations** (Verified): Answers come out whole, cite your recordings, documents and email, and continue where they stopped.
+- **Deep research and reports** (Built): Quick answers or deep research over many steps, and a report saved with your notes. Stop any time and continue from the last step.
+- **Several models** (Built): Your main model plus Ollama on this computer or a second provider, with a fallback. Ask can also read folders you allow and search the web.
 - **Attachments and chat folders** (Verified): Attach files or give a chat its own folder, and the AI reads only inside it.
 - **A safe shell per chat** (Built): Each conversation gets its own sandboxed computer, and fixes you make become training labels.
 - **Connect ChatGPT and other apps** (Built): Secure sign-in lets ChatGPT and other AI apps use Fusion, and you approve each one.
@@ -211,6 +216,7 @@ Private by default, one app, running on your own hardware.
 - **Sandboxed tools** (Built): Tools run in small isolated virtual machines, on by default on the Mac.
 - **Sandboxes page** (Built): See every sandbox, its disk use and logs, and clean up idle ones.
 - **Private network** (Built): Add phones and laptops by QR and reach Fusion securely from anywhere, no public IP.
+- **Remote access** (Verified): A Cloudflare quick tunnel or your own domain makes the AI-app connection reachable from anywhere. The app itself never goes behind a tunnel.
 - **Plugins** (Verified): Add capabilities safely with sandboxed plugins, installed with your approval.
 - **Python steps** (Verified): Run Python safely inside the sandbox.
 - **Desktop app** (Verified): A native app with the Fusion mark in the menu bar, and Settings on Cmd+,.
@@ -249,6 +255,7 @@ Private by default, one app, running on your own hardware.
 - Sandbox (microsandbox VMs) on by default in the Mac build; fusion sandbox check boots it
 - Sandboxes page: VMs by who started them, images, disk, Clean up, hourly clean-up of idle VMs; fusion sandbox ls, logs, stop, rm, prune, df
 - Mesh part 1: Fusion is a Nebula certificate authority; phones and laptops enrolled by QR, revoke, Settings › Mesh, CLI, MCP
+- Remote access: a Cloudflare quick tunnel (one click, a new address each time) or your own Cloudflare tunnel and domain puts the MCP server, and only it, on HTTPS; the app itself never goes behind a tunnel
 - Mesh part 2: the tunnel inside Fusion (Nebula responder, lighthouse, web and API at 10.73.0.1): no NAT trouble, no public IP
 - Mesh next: relaying, Fusion-to-Fusion handshakes, IPv6; other Fusion machines join as workers and lease work per lane
 - Auto-scaling: budget- and queue-aware, user's own machines first, cloud machines through provider plugins
@@ -315,6 +322,8 @@ Private by default, one app, running on your own hardware.
 ### Chat (Ask)
 
 - Whole answers, continue where it stopped, auto-compaction, attachments, per-chat folders
+- Ask with Quick or Deep research (steps and minutes you set), Build a collection, and Also write a report (saved with the AI notes); stop and Continue from the last step
+- Several models in Ask: Settings › AI is the main one, add Ollama on this computer or a second provider, a fallback when one can't be reached; sources: recordings (words, meaning, graph), folders you allow, the web (your SearXNG, Brave, DuckDuckGo or the model's own)
 - A shell per conversation in a microVM, Fusion's tools as commands; fix tools for transcripts and the graph, each fix a training label
 - Ask searches documents, emails and on-screen text by meaning too, citing pages
 - A 'changes in this conversation' list with one-click undo
@@ -387,6 +396,9 @@ Private by default, one app, running on your own hardware.
 
 - Search: words, meaning, file names, spelling variants (Sonic), stop words, sort, columns, paging
 - Knowledge graph: WebGL map, Same thing?, groups, claims, snapshots, DBpedia types, graph tools
+- Graph views: the map in 2D or 3D, force, groups and tree layouts (top-down, left-right, radial), list and table, walk through, box and lasso selection, path between two, export PNG, SVG, JSON, GraphML, CSV or Mermaid
+- Refine the graph with AI: select on the map › Reprocess › Refine their recordings with AI; Groups (Leiden, level by level), Claims read with their own words, Possible duplicates, Ask the graph, History with snapshots
+- A recording's page: chapters on the left; player with who spoke when, the transcript to read or edit in the middle; summary, speakers, mentions, recordings like it, AI chat, notes and More (history, files, archival description, IIIF, details, words, activity) on the right; Page, Share / Embed, Export, Reprocess
 - Notes pages (BlockSuite), fields on everything, links with fields, highlights and comments, collections as channels, duplicates
 - Topic and person pages in three panes, like your knowledge-graph explorer: facts, People and Places cards, connections, sources and quotes on the left, notes in the middle, the source reader with mentions highlighted on the right; both sides and every card fold away; MCP get_dossier
 - Junk people and places cleaned up: Urdu and English word lists, then DBpedia, then the AI model in batches, then duplicates grouped under one; runs on a schedule; ⋯ fix menus and Clean up names on pages; Undo; fusion graph review

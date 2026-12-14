@@ -406,6 +406,18 @@
     "v"
    ],
    [
+    "🧊",
+    "3D graph and other views",
+    "Turn the map in 3D, or lay it out as groups, trees or a list and table. Walk from item to item, box or lasso a selection, find the path between two, export it.",
+    "v"
+   ],
+   [
+    "🪄",
+    "Refine the graph with AI",
+    "Select people and things on the map and have AI read their recordings again. Groups, claims with their own words, possible duplicates and snapshots to go back to.",
+    "u"
+   ],
+   [
     "📓",
     "Notes and fields",
     "Rich notes pages, custom fields on everything, links, highlights, comments and collections.",
@@ -415,6 +427,12 @@
     "🗄️",
     "A page for every file",
     "Every file has its own page with its details, your notes and everything Fusion found.",
+    "v"
+   ],
+   [
+    "🎛️",
+    "Recording page tools",
+    "Chapters on the left, the player and transcript in the middle, and summary, speakers, mentions, look-alikes, AI chat, notes, history, files and more on the right.",
     "v"
    ],
    [
@@ -515,6 +533,18 @@
     "Ask with citations",
     "Answers come out whole, cite your recordings, documents and email, and continue where they stopped.",
     "v"
+   ],
+   [
+    "🔬",
+    "Deep research and reports",
+    "Quick answers or deep research over many steps, and a report saved with your notes. Stop any time and continue from the last step.",
+    "u"
+   ],
+   [
+    "🧠",
+    "Several models",
+    "Your main model plus Ollama on this computer or a second provider, with a fallback. Ask can also read folders you allow and search the web.",
+    "u"
    ],
    [
     "📎",
@@ -974,6 +1004,12 @@
     "Private network",
     "Add phones and laptops by QR and reach Fusion securely from anywhere, no public IP.",
     "u"
+   ],
+   [
+    "🌐",
+    "Remote access",
+    "A Cloudflare quick tunnel or your own domain makes the AI-app connection reachable from anywhere. The app itself never goes behind a tunnel.",
+    "v"
    ],
    [
     "🧩",

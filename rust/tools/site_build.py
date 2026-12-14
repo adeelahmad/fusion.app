@@ -65,10 +65,11 @@ hero=f'''<section class="band hero" aria-label="About Fusion">
 {logo}
 <div class="hero-top"><div>
 <p class="eyebrow">Personal AI Infrastructure</p>
-<h1 class="headline">Don't just store your knowledge. Turn it into intelligence you own.</h1>
-<p class="what">Fusion is a platform for building AI that learns from your life, on infrastructure you control. It takes in your recordings, videos, pictures, documents and email, understands them with models on your own computer, connects them around the people in them, and turns your corrections into datasets and models you own.</p>
+<h1 class="headline">Turn your knowledge into AI models you own.</h1>
+<p class="what"><b>Don't just store your knowledge.</b> Fusion is a platform for building AI that learns from your life, on infrastructure you control. It takes in your recordings, videos, pictures, documents and email, understands them with models on your own computer, connects them around the people in them, and turns your corrections into datasets and models you own.</p>
 <p class="verbs">Capture. Understand. Connect. Learn. <span>Repeat.</span></p>
-<p class="status"><span>Public alpha</span><span>Mac and Linux today, Windows coming soon</span><span>Learning loops in development</span></p>
+<p class="status"><span>Public alpha</span><span>Mac and Linux today, Windows coming soon</span><span>Learning loop built in</span></p>
+<p class="why"><b>Why it exists.</b> What you know lives in your recordings, files and the corrections you make every day, and today that knowledge trains other people's models in other people's clouds. Fusion keeps it on your computer and turns it into datasets and models that are yours to keep, check and switch off.</p>
 {{CTA}}
 </div>
 <div class="bigloop"><svg viewBox="-12 -6 214 108" aria-hidden="true"><path d="{P}" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
@@ -77,16 +78,32 @@ hero=f'''<section class="band hero" aria-label="About Fusion">
 <div class="pillars">{pills}</div>
 </section>
 '''
-shots=[("graph","Knowledge graph","People, places and things from your files, and how they connect."),
-("canvas","Workflow canvas","Steps connected on a canvas: what runs on every new file."),
-("search","Search","Words, meaning and speakers across everything, each hit opening at the moment it was said."),
-("datasets","Dataset builder","Examples as plain sentences: keep, fix or throw out, then make more and finish."),
-("player","Recording player","Waveform with who spoke when, chapters, a summary and action items, and Ask beside it."),
+shots=[("player","Recording player","Waveform with who spoke when, chapters, a summary and action items, and Ask beside it."),
+("filetall","A recording's page","Chapters on the left, the player and transcript in the middle, summary, speakers and mentions on the right."),
+("filemore","Everything about a file","More on the right: notes, similar, chat, graph, tags, page, fields, history, files, faces, datasets, metadata."),
+("graph","Knowledge graph","People, places and things from your files, and how they connect."),
+("graph3d","The graph in 3D","Tick 3D and turn the map; force, groups and tree layouts, list and table views."),
+("graphtree","Tree view","Everything reached from one person, step by step, top-down, left-right or radial."),
+("graphgroups","Groups","People, things and recordings that hang together, found level by level."),
+("graphrefine","Refine with AI","Box-select on the map, then have AI read their recordings again."),
 ("person","Person page","Everything about one person: who they talk with, places, where they come up, every quote."),
+("search","Search","Words, meaning and speakers across everything, each hit opening at the moment it was said."),
+("askmodes","Ask: quick or deep research","Pick quick answers or deep research with its steps and minutes, or build a collection."),
+("asksources","Ask: sources and models","Folders you allow, web search (your SearXNG, Brave, DuckDuckGo) and several models with a fallback."),
 ("workflows","Workflows","Built-in flows for audio, video, pictures and datasets; copy one or make your own."),
+("canvas","Workflow canvas","Steps connected on a canvas: what runs on every new file."),
+("sandboxes","Sandboxes","The microVMs Fusion runs tools in: the chat's shell, OpenRefine, Label Studio, training."),
+("nodes","Nodes","Other machines of yours running Fusion, with their own workers and schedules."),
 ("dashboard","Dashboard","What's in your archive, how much is transcribed, and how it's used over time."),
 ("topics","Topics","Every topic in your library at a glance: pick some and generate a dataset from them."),
-("makedata","Make data","Turn documents, topics and pictures into Q&A, dialogues, eval questions and more.")]
+("datasets","Dataset builder","Examples as plain sentences: keep, fix or throw out, then make more and finish."),
+("refine","Finish and clean","Finish a version, or open it in OpenRefine or Label Studio and bring the changes back."),
+("labelstudio","Label Studio, set up for you","A labelling screen made for your dataset, which you can change; Fusion starts Label Studio itself."),
+("makedata","Make data","Turn documents, topics and pictures into Q&A, dialogues, eval questions and more."),
+("samevoice","Same or not?","Two voices, faces or pictures, judged blind with one key: your answers become training data."),
+("learning","Learning","Your corrections train a new model, scored on held-out answers against the one in use."),
+("remote","Remote access","A Cloudflare quick tunnel or your own domain, for the AI-app connection only."),
+("mesh","Mesh","A private network for your phones, laptops and other Fusion machines, Nebula compatible.")]
 import hashlib
 def shot(k):
     """A screenshot's served name carries its content hash, so a changed or re-sent picture is never a stale cached copy."""
@@ -94,43 +111,67 @@ def shot(k):
     return f'screenshots/brochure/{k}-{h}.jpg'
 fig=''.join(f'<figure class="shot"><img src="{shot(k)}" alt="{e(t)}: {e(d)}" loading="eager"><figcaption><b>{e(t)}</b>{e(d)}</figcaption></figure>' for k,t,d in shots if os.path.exists(f'docs/screenshots/brochure/{k}.jpg'))
 # the scroll tour: chapters in order, each with its screens (name, zoom point x% y%, zoom). site/tour.js animates it.
+LOGO={k:'data:image/svg+xml;base64,'+__import__('base64').b64encode(open(f'docs/logos/{k}.svg','rb').read()).decode() for k in ('openrefine','label-studio')}
 TOUR=[("capture","1 · Capture","Everything comes in by itself.",
   "Point Fusion at folders, email accounts and recordings. Built-in workflows pick up audio, video, pictures and documents as they arrive, and the Dashboard shows what is in your archive.",
   ["Watched folders, local or remote","Email accounts over IMAP","Built-in flows for audio, video, pictures and documents"],
-  [("workflows",18,47,1.45),("dashboard",30,37,1.45)]),
+  [("workflows",30,40,1.5),("dashboard",30,37,1.5)],[]),
  ("understand","2 · Understand","Every file becomes something you can read.",
-  "Local models transcribe with speakers named, read the text in pictures and scans, and describe what is in videos. The player shows who spoke when, with chapters, a summary and action items.",
-  ["Transcription with speakers named","Text, objects and scenes in pictures and video","Summaries and action items"],
-  [("player",22,78,1.6)]),
+  "Local models transcribe with speakers named. A recording's page has chapters on the left, the player and transcript in the middle, and on the right its summary, speakers, mentions, look-alikes, chat, notes, history, files and more.",
+  ["Transcription with speakers named","Who spoke when, chapters, summary and action items","Every file's own tools, one click away"],
+  [("player",30,70,1.7),("filetall",70,40,1.6),("filemore",62,30,1.7)],[]),
  ("connect","3 · Connect","People are the hub.",
   "Voices, faces, names and mentions point to one person. The graph links people, places and things across your files, and a person's page shows who they talk with and every quote.",
   ["One page per person, with voices and faces","A knowledge graph of people, places and things","Quotes highlighted in the transcript"],
-  [("graph",50,74,1.5),("person",80,40,1.55)]),
- ("find","4 · Find","Find it by words, meaning or speaker.",
-  "Search everything at once, with filters for speaker, language and date. Each hit opens at the moment it was said, and similar spellings catch what transcription got slightly wrong.",
-  ["Words, meaning, pictures and sounds","Filters for speaker, language and date","Every hit opens at its moment"],
-  [("search",84,70,1.6)]),
- ("automate","5 · Automate","Compose what happens, on a canvas.",
-  "Every workflow is steps connected on a canvas. Copy a built-in one or make your own, with loops, approvals, budgets and AI steps, and it runs again on every new file.",
-  ["No code needed","Loops, approvals, budgets and webhooks","AI agents with tools you choose, in a sandbox"],
-  [("canvas",33,62,1.5)]),
- ("curate","6 · Curate","Turn what you know into datasets.",
-  "Pick topics from your library and generate examples from them. Read each one as a plain sentence: keep it, fix it or throw it out, then finish a version.",
-  ["Topics from your own library","Examples you can read and fix","Versions you can export"],
-  [("topics",34,60,1.5),("datasets",33,66,1.45)]),
- ("learn","7 · Learn","Train small models you own.",
-  "Make questions and answers, dialogues and eval questions from documents and pictures, then fine-tune speech, search and chat models on your own corrections and compare them with evals. Learning loops are in development.",
-  ["Q&A, dialogues and eval questions from your files","Fine-tuning for speech, search and chat","Evals that show what got better"],
-  [("makedata",28,47,1.4)])]
+  [("graph",50,70,1.6),("person",75,40,1.6)],[]),
+ ("graph","4 · Explore","Turn the graph, walk it, refine it.",
+  "See the graph in 3D, as groups, as a tree from one person, or as a list and table. Box or lasso a selection, find the path between two, and have AI read their recordings again to refine it.",
+  ["3D, force, groups and tree layouts","Groups, claims, possible duplicates and snapshots","Refine a selection with AI"],
+  [("graph3d",50,62,1.6),("graphtree",45,72,1.6),("graphgroups",45,45,1.6),("graphrefine",82,78,1.8)],[]),
+ ("find","5 · Find and ask","Find it, then ask about it.",
+  "Search everything at once by words, meaning or speaker. Ask answers with citations, does deep research over many steps and writes a report, with the models and sources you pick.",
+  ["Words, meaning, pictures and sounds","Quick answers or deep research, with a report","Several models, folders you allow, web search"],
+  [("search",80,70,1.7),("askmodes",60,30,1.9),("asksources",50,40,1.6)],[]),
+ ("automate","6 · Automate","Compose what happens, safely.",
+  "Every workflow is steps connected on a canvas, with loops, approvals, budgets and AI steps. Tools run in microVM sandboxes, on this computer or another of yours.",
+  ["No code needed","Sandboxed tools and agents","Run on your other machines"],
+  [("canvas",33,62,1.6),("sandboxes",40,40,1.5),("nodes",35,45,1.6)],[]),
+ ("curate","7 · Curate","Turn what you know into datasets.",
+  "Pick topics from your library and generate examples from them. Read each one as a plain sentence: keep it, fix it or throw it out. Clean it further in OpenRefine or label it in Label Studio: Fusion starts them for you and brings the changes back.",
+  ["Examples you can read and fix","OpenRefine and Label Studio, set up for you","Versions you can export"],
+  [("topics",34,60,1.6),("datasets",33,66,1.6),("refine",40,80,1.7),("labelstudio",50,40,1.5)],
+  [("openrefine","OpenRefine"),("label-studio","Label Studio")]),
+ ("learn","8 · Learn","Your answers train a better model.",
+  "Answer Same or not? for faces, voices and pictures. Fusion trains a small model on your answers, scores it on held-out answers against the one in use, and uses it only with your OK. In the demo: 0.889 to 1.000.",
+  ["Blind judging with one key","Scored on answers it never saw","Your OK to switch, one click to roll back"],
+  [("samevoice",50,45,1.6),("learning",45,78,1.8),("makedata",28,47,1.5)],[]),
+ ("reach","9 · Reach","Yours, from anywhere, privately.",
+  "A Cloudflare quick tunnel or your own domain lets AI apps reach Fusion's MCP server, and only it. The mesh joins your phones, laptops and other Fusion machines on a private network.",
+  ["Quick tunnel or your own domain","Nebula-compatible mesh, devices added by QR","The app itself never goes behind a tunnel"],
+  [("remote",50,40,1.6),("mesh",50,40,1.6)],[])]
+def logos_html(lg):
+    """Logos of tools Fusion works with: whole, on a light chip, beside their names (docs/logos/README.md)."""
+    if not lg: return ''
+    return '<p class="tc-logos">Works with '+''.join(f'<span class="logo"><img src="{LOGO[k]}" alt="{e(n_)}" height="22">{"" if k=="label-studio" else f"<span>{e(n_)}</span>"}</span>' for k,n_ in lg)+'</p>'
 def tour_html():
     """The tour section: a plain list of chapters that site/tour.js turns into a pinned, scroll-driven stage."""
     SHOT={a:(b,c) for a,b,c in shots}
-    ch=f'''<li class="tc tc-intro" id="tour-loop"><p class="tc-eye">The Fusion loop</p><h3>Five steps, one loop.</h3><p>Fusion gathers what you record and read, understands it with models on your own computer, connects it around the people in it, and turns it into data and models you own. Then it does it again for every new file. Scroll to see each part.</p><ul class="tc-verbs"><li>Capture.</li><li>Understand.</li><li>Connect.</li><li>Learn.</li><li>Repeat.</li></ul></li>'''
-    for k,eye,t,d,xs,sh in TOUR:
+    ch=f'''<li class="tc tc-intro" id="tour-loop"><p class="tc-eye">The Fusion loop</p><h3>One recording, all the way to a model you own.</h3><p>Follow it: Fusion captures it, understands it with models on your own computer, connects it around the people in it, turns it into dataset rows you curate, and trains a small model on your corrections that is measured before it is used. Then it does it again for every new file.</p><ul class="tc-verbs"><li>Capture.</li><li>Understand.</li><li>Connect.</li><li>Learn.</li><li>Repeat.</li></ul></li>'''
+    for k,eye,t,d,xs,sh,lg in TOUR:
         ims=''.join(f'<img src="{shot(n)}" alt="{e(SHOT[n][0])}: {e(SHOT[n][1])}" data-fx="{x}" data-fy="{y}" data-z="{z}" width="1480" height="1125" loading="lazy">' for n,x,y,z in sh if os.path.exists(f'docs/screenshots/brochure/{n}.jpg'))
-        ch+=f'<li class="tc" id="tour-{k}"><div><p class="tc-eye">{eye}</p><h3>{e(t)}</h3><p>{e(d)}</p><ul>{"".join(f"<li>{e(x)}</li>" for x in xs)}</ul></div><div class="tc-shots">{ims}</div></li>'
+        ch+=f'<li class="tc" id="tour-{k}"><div><p class="tc-eye">{eye}</p><h3>{e(t)}</h3><p>{e(d)}</p><ul>{"".join(f"<li>{e(x)}</li>" for x in xs)}</ul>{logos_html(lg)}</div><div class="tc-shots">{ims}</div></li>'
     ch+=f'''<li class="tc tc-end" id="tour-repeat"><p class="tc-eye">Repeat</p><h3>All of it, on your computer.</h3><p>One app for Mac and Linux, local models by default, and cloud AI only if you choose it. Fusion is open source and in public alpha.</p><p class="tc-cta"><a href="{REPO}/releases">Download for Mac or Linux</a><a href="#areas">Everything it can do</a></p></li>'''
     return f'''<section class="tour" id="tour" aria-labelledby="tour-h"><a class="tour-skip" href="#see">Skip the tour</a><div class="tour-head"><h2 id="tour-h">See how it works</h2><p>A walk through Fusion, screen by screen, with invented example data.</p></div><ol class="tour-ch">{ch}</ol></section>'''
+FLY=[("🎙️","A recording","comes in and is transcribed, with speakers named."),
+("🕸️","Connected","its people, places and quotes join your graph."),
+("🧹","Curated","its lines become dataset rows you keep, fix or throw out."),
+("⚖️","Judged","you answer Same or not? and Better answer?: blind picks."),
+("🎓","Trained","a small model learns from those answers on your computer."),
+("📈","Measured","it is scored against the model in use on answers it never saw, and used only with your OK.")]
+fly=f'''<section class="band fly" id="flywheel" aria-labelledby="fly-h"><p class="kicker">The flywheel</p><h2 id="fly-h">Every correction makes your model better.</h2>
+<p class="sub">One journey, end to end on your own computer: from a recording to a curated dataset to a trained model, then round again with every new file.</p>
+<ol class="fly-steps">{''.join(f'<li><span class="ic">{a}</span><b>{e(t)}</b><span>{e(d)}</span></li>' for a,t,d in FLY)}</ol>
+<figure class="fly-result"><img src="{shot('learning')}" alt="The Learning page: the new faces model scores 1.000 on held-out answers against 0.889 for the one in use" width="1480" height="1125" loading="lazy"><figcaption><b>Measured, not claimed.</b> In the demo, 100 answers on Same or not? (invented faces) trained a new faces model. On held-out answers it never saw, it scored <b>1.000</b> against <b>0.889</b> for the model in use (<b>+0.111</b>). Fusion waits for your OK before using it, and one click rolls it back.</figcaption></figure></section>'''
 see=f'''<section class="band see" id="see" aria-label="Screens"><h2>See it working</h2><p class="sub">Real screens from the current build, with invented example data.</p><div class="shots">{fig}</div></section>'''
 legend=''.join(f'<div><b><span class="k" style="background:var(--s{k})"></span>{n_}</b>{d}</div>' for k,n_,d in [
 ('v','Verified','Built, and used for real on a real computer, with real accounts where it needs one.'),
@@ -191,7 +232,7 @@ page=f'''<!DOCTYPE html>
 {head(TITLE, DESC, "")}
 <style>{css}{open('site/tour.css').read()}</style></head><body>
 {nav}
-{hero}{tour_html()}{see}
+{hero}{fly}{tour_html()}{see}
 <header class="band">
 <h2 style="font-size:clamp(30px,4.4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;font-weight:900">Everything Fusion can do</h2>
 <p class="lede">Every feature, grouped by what it works on, and how far along each one honestly is.</p>

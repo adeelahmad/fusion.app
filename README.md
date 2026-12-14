@@ -8,9 +8,10 @@
 
 # Fusion
 
-**Personal AI infrastructure.** Don't just store your knowledge. Turn it into intelligence you own.
+**Personal AI infrastructure. Turn your knowledge into AI models you own.** Don't just store your knowledge: make it
+intelligence that stays yours, on your own computer.
 
-> **Public alpha (0.1.0).** Mac and Linux today; Windows coming soon. Learning loops in development. Fusion works
+> **Public alpha (0.1.0).** Mac and Linux today; Windows coming soon. The learning loop is built in. Fusion works
 > every day for its maintainer, but it is early: expect rough edges, read [what is verified](docs/FEATURES.md)
 > before relying on a feature, and keep backups of anything that matters.
 
@@ -83,6 +84,20 @@ released.
 </p>
 
 More journeys, one per feature: [docs/FEATURES.md](docs/FEATURES.md). The full guide: [docs/user/guide.md](docs/user/guide.md).
+
+## A closer look
+
+All screens are from the demo, with invented data.
+
+| | |
+|---|---|
+| <img alt="The knowledge graph in 3D" src="docs/screenshots/brochure/graph3d.jpg" width="420"><br>**[The graph in 3D, as a tree, as groups](docs/user/graph.md)**, and refined with AI from a selection. | <img alt="A recording's page" src="docs/screenshots/brochure/filetall.jpg" width="420"><br>**[A recording's page](docs/user/recording-page.md)**: chapters, player and transcript, and every tool on the right. |
+| <img alt="Ask: quick or deep research" src="docs/screenshots/brochure/askmodes.jpg" width="420"><br>**[Ask](docs/user/ask.md)**: quick answers or deep research with a report, several models, folders and the web. | <img alt="Same or not? with two voices" src="docs/screenshots/brochure/samevoice.jpg" width="420"><br>**[Same or not?](docs/user/same-or-not.md)**: judge two voices, faces or pictures blind; your answers are training data. |
+| <img alt="The Learning page" src="docs/screenshots/brochure/learning.jpg" width="420"><br>**[Learning](docs/user/learning.md)**: in the demo, 100 answers trained a faces model that scored 1.000 on held-out answers against 0.889. | <img alt="Open in Label Studio" src="docs/screenshots/brochure/labelstudio.jpg" width="420"><br>**[OpenRefine and Label Studio](docs/user/datasets.md#finish-and-use)**, started for you in a sandbox, changes back as a new draft. |
+| <img alt="The Sandboxes page" src="docs/screenshots/brochure/sandboxes.jpg" width="420"><br>**[Sandboxes](docs/user/sandbox.md)**: the microVMs tools run in, on this computer or another of yours. | <img alt="MCP and remote access" src="docs/screenshots/brochure/remote.jpg" width="420"><br>**[Remote access](docs/user/remote-access.md)**: a Cloudflare tunnel for AI apps, and a private mesh for your devices. |
+
+OpenRefine and Label Studio are separate open-source projects (Label Studio is a trademark of HumanSignal, Inc.);
+Fusion works with them and is not endorsed by either. Their logos are in [docs/logos](docs/logos/README.md).
 
 ## Privacy and architecture
 

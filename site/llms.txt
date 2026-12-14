@@ -1,6 +1,6 @@
 # Fusion
 
-> Fusion is open-source personal AI infrastructure: a platform for building AI that learns from your life, on infrastructure you control. It takes in recordings, videos, pictures, documents and email; understands them with models on your own computer; connects them around the people in them; and turns your corrections into datasets and models you own. One program, MIT licensed, public alpha 0.1.0 for Mac (Apple Silicon) and Linux.
+> Fusion is open-source personal AI infrastructure: a platform for building AI that learns from your life, on infrastructure you control. It takes in recordings, videos, pictures, documents and email; understands them with models on your own computer; connects them around the people in them; and turns your corrections into datasets and models you own. One program, MIT licensed, public alpha 0.3.0 for Mac (Apple Silicon) and Linux.
 
 Fusion runs locally by default. Cloud AI providers are optional. Anonymous usage statistics are opt-in and off by default.
 

@@ -63,6 +63,19 @@ fn ask_key(home: &Path, id: &str) -> String {
 pub fn client(cfg: &Settings, home: &Path, endpoint: &str) -> Result<Client> {
     let mut c = match endpoint {
         "" | "main" => Client::from_settings(cfg).map_err(|e| value_error(e.message))?,
+        // the cheap model for bulk work (ADR-123)
+        fusion_reads::cheap::ENDPOINT => {
+            let c =
+                fusion_reads::cheap::client_in(home, cfg).map_err(|e| value_error(e.message))?;
+            let problem = fusion_reads::cheap::problem(home, &c);
+            if !problem.is_empty() {
+                return Err(value_error(format!(
+                    "{problem} (Settings › AI › Cheap model)"
+                )));
+            }
+            fusion_reads::cheap::ensure_local_price(home).map_err(value_error)?;
+            c
+        }
         id => {
             let e = ask_endpoints(home)
                 .into_iter()
@@ -153,6 +166,22 @@ pub fn list(cfg: &Settings, home: &Path) -> Vec<Value> {
             "model": e.model,
             "local": c.as_ref().is_some_and(local),
             "problem": problem.unwrap_or_default(),
+        }));
+    }
+    // the cheap model, once it is turned on (ADR-123)
+    if fusion_reads::cheap::load(home).on {
+        let made = fusion_reads::cheap::client_in(home, cfg);
+        let problem = match &made {
+            Ok(c) => fusion_reads::cheap::problem(home, c),
+            Err(e) => e.message.clone(),
+        };
+        out.push(json!({
+            "id": fusion_reads::cheap::ENDPOINT,
+            "label": "Cheap model",
+            "provider": fusion_reads::cheap::load(home).provider,
+            "model": made.as_ref().map(|c| c.model.clone()).unwrap_or_default(),
+            "local": fusion_reads::cheap::load(home).local(),
+            "problem": problem,
         }));
     }
     out

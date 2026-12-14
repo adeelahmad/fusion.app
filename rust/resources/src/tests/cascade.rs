@@ -183,7 +183,7 @@ fn forgetting_a_recording_takes_everything_hanging_from_it() -> Result<()> {
         1
     );
     assert_eq!(count(&st, "SELECT COUNT(*) FROM flow_memo", &[])?, 1);
-    assert_eq!(schema::here(&st)?.version, 6);
+    assert_eq!(schema::here(&st)?.version, crate::schema::SCHEMA.latest());
     Ok(())
 }
 

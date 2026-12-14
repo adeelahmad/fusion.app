@@ -9,6 +9,8 @@
 //! - [`settings`] holds the accounts (`mail.json`) and their passwords (the system's own store).
 //! - [`watch`] runs the accounts and catalogues what they take.
 //! - [`people`] links addresses to people (the extension `fusion_mail`).
+//! - [`relevance`] decides, by rules, whether a message is worth taking in; [`inbox`] keeps every message with that
+//!   verdict, so held-back mail is still there to read and import (ADR-122).
 //! - [`steps`] holds the nodes `email.parse`, `email.text` and `email.people`; [`flows`] the flow `email`.
 //! - [`api`] holds `/api/mail…`.
 
@@ -27,8 +29,10 @@
 pub mod api;
 pub mod flows;
 pub mod imap;
+pub mod inbox;
 pub mod parse;
 pub mod people;
+pub mod relevance;
 pub mod settings;
 pub mod steps;
 pub mod watch;

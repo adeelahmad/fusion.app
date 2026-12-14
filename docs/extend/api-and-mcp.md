@@ -103,7 +103,7 @@ For an MCP client on this computer, copy the setup shown under **Connecting a cl
 
 ### The tools
 
-25 tools ask Fusion's API (`API_TOOLS` in `rust/mcp/src/tools.rs`). Beside them are Ask's tools for the recordings (`rust/ask/src/tools.rs`), which appear once there are recordings and are the same tools Ask's own model uses.
+28 tools ask Fusion's API (`API_TOOLS` in `rust/mcp/src/tools.rs`). Beside them are Ask's tools for the recordings (`rust/ask/src/tools.rs`), which appear once there are recordings and are the same tools Ask's own model uses.
 
 | Capability | Tools | From |
 |---|---|---|
@@ -111,6 +111,7 @@ For an MCP client on this computer, copy the setup shown under **Connecting a cl
 | Recordings: read and list | `list_recordings`, `read_recording`, `recording_info`, `list_speakers` | Ask |
 | Knowledge graph | `graph_find`, `graph_walk` (Ask), `graph_ask` (API) | Both |
 | Files and what nodes found | `search_results`, `resource_info`, `find_duplicates` | API |
+| Documents and languages | `read_document` (Ask and API), `list_files`, `list_languages` (API) | Both |
 | Pictures and video | `search_faces`, `search_pictures`, `similar_pictures`, `nearby_pictures`, `search_scenes`, `video_frames` | API |
 | Sound | `search_sounds` | API |
 | People and days | `get_person`, `get_dossier`, `get_day` | API |

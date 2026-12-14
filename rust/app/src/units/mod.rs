@@ -544,6 +544,21 @@ pub fn router() -> Router<Original> {
             get(route_119).fallback(original::proxy),
         )
         .route(
+            "/api/graph/people",
+            get(route_graph_people).fallback(original::proxy),
+        )
+        // the cheap model for bulk work (ADR-123)
+        .route(
+            "/api/ai/cheap",
+            get(route_ai_cheap)
+                .put(route_ai_cheap_set)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/ai/cheap/test",
+            post(route_ai_cheap_test).fallback(original::proxy),
+        )
+        .route(
             "/api/graph/claims",
             get(route_134).fallback(original::proxy),
         )
@@ -1222,6 +1237,18 @@ pub fn router() -> Router<Original> {
                 .fallback(original::proxy),
         )
         .route(
+            "/api/mail/inbox",
+            get(route_mail_inbox).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/inbox/{id}",
+            get(route_mail_inbox_one).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/inbox/{id}/import",
+            post(route_mail_inbox_import).fallback(original::proxy),
+        )
+        .route(
             "/api/mesh",
             get(route_mesh).put(route_mesh).fallback(original::proxy),
         )
@@ -1274,6 +1301,10 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/people/{name}/feed",
             get(route_69).fallback(original::proxy),
+        )
+        .route(
+            "/api/people/{name}/resources",
+            get(route_person_resources).fallback(original::proxy),
         )
         .route(
             "/api/people/{name}/profile",
@@ -1486,6 +1517,22 @@ pub fn router() -> Router<Original> {
             get(route_resources_datasets).fallback(original::proxy),
         )
         .route(
+            "/api/resources/{id}/reader",
+            get(route_resources_reader).fallback(original::proxy),
+        )
+        .route(
+            "/api/resources/names",
+            post(route_resources_names).fallback(original::proxy),
+        )
+        .route(
+            "/api/languages",
+            get(route_languages).fallback(original::proxy),
+        )
+        .route(
+            "/api/languages/detect",
+            post(route_languages_detect).fallback(original::proxy),
+        )
+        .route(
             "/api/resources/{id}",
             get(route_307).fallback(original::proxy),
         )
@@ -1504,6 +1551,12 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/resources/{id}/parts",
             get(route_310).fallback(original::proxy),
+        )
+        .route(
+            "/api/resources/{id}/people",
+            get(route_resource_people)
+                .put(route_resource_people_set)
+                .fallback(original::proxy),
         )
         .route("/api/rules/fields", get(route_58).fallback(original::proxy))
         .route(
@@ -1772,6 +1825,80 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/learning/runs/{id}/keep",
             post(route_learning_runs_id_keep_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/tune/sets",
+            get(route_api_tune_sets_get)
+                .post(route_api_tune_sets_post)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/tune/sets/{id}",
+            get(route_api_tune_sets_id_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/tune/sets/{id}/pairs",
+            get(route_api_tune_sets_id_pairs_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/tune/dataset",
+            post(route_api_tune_dataset_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/tune/pairs/{id}/history",
+            get(route_api_tune_pairs_id_history_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/facts",
+            get(route_api_facts_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/facts/{ref}",
+            get(route_api_facts_ref_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/facts/{ref}/find",
+            post(route_api_facts_ref_find_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/facts/{ref}/items",
+            post(route_api_facts_ref_items_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/facts/items/{id}",
+            patch(route_api_facts_items_id_patch)
+                .delete(route_api_facts_items_id_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/facts/items/{id}/restore",
+            post(route_api_facts_items_id_restore_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/facts/items/{id}/history",
+            get(route_api_facts_items_id_history_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/facts/ranks",
+            get(route_api_facts_ranks_get)
+                .post(route_api_facts_ranks_post)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/facts/ranks/{id}/pick",
+            post(route_api_facts_ranks_id_pick_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/facts/ranks/{id}/history",
+            get(route_api_facts_ranks_id_history_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/facts/ranks/dataset",
+            post(route_api_facts_ranks_dataset_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/facts/dataset",
+            post(route_api_facts_dataset_post).fallback(original::proxy),
         )
         .route("/api/same", get(route_same_get).fallback(original::proxy))
         .route(
@@ -3464,6 +3591,34 @@ async fn route_119(State(original): State<Original>, req: Request) -> Response {
         return original::proxy(State(original), req).await;
     }
     fusion_reads::handle("GET /api/graph/centrality", HashMap::new(), req).await
+}
+
+async fn route_ai_cheap(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/ai/cheap", HashMap::new(), req).await
+}
+
+async fn route_ai_cheap_set(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/ai/cheap", HashMap::new(), req).await
+}
+
+async fn route_ai_cheap_test(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/ai/cheap/test", HashMap::new(), req).await
+}
+
+async fn route_graph_people(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/graph/people", HashMap::new(), req).await
 }
 
 async fn route_120(State(original): State<Original>, req: Request) -> Response {
@@ -6132,6 +6287,39 @@ async fn route_resources_datasets(State(original): State<Original>, req: Request
     .await
 }
 
+async fn route_resources_reader(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/resources/{id}/reader",
+        path_params("/api/resources/{id}/reader", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_resources_names(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/resources/names", HashMap::new(), req).await
+}
+
+async fn route_languages(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/languages", HashMap::new(), req).await
+}
+
+async fn route_languages_detect(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/languages/detect", HashMap::new(), req).await
+}
+
 async fn route_resources_analysis(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -7083,6 +7271,73 @@ async fn route_mail_link(State(original): State<Original>, req: Request) -> Resp
         return original::proxy(State(original), req).await;
     }
     fusion_reads::handle("PUT /api/mail/people", HashMap::new(), req).await
+}
+
+async fn route_mail_inbox(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/mail/inbox", HashMap::new(), req).await
+}
+
+async fn route_mail_inbox_one(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/mail/inbox/{id}",
+        path_params("/api/mail/inbox/{id}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_mail_inbox_import(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/mail/inbox/{id}/import",
+        path_params("/api/mail/inbox/{id}/import", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_person_resources(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/people/{name}/resources",
+        path_params("/api/people/{name}/resources", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_resource_people(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/resources/{id}/people",
+        path_params("/api/resources/{id}/people", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_resource_people_set(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "PUT /api/resources/{id}/people",
+        path_params("/api/resources/{id}/people", req.uri().path()),
+        req,
+    )
+    .await
 }
 
 async fn route_storage_local_items(State(original): State<Original>, req: Request) -> Response {
@@ -8327,3 +8582,233 @@ reads_route!(
 reads_route!(route_kinds_ai, "POST /api/kinds/ai", "/api/kinds/ai");
 reads_route!(route_homes_ai, "POST /api/homes/ai", "/api/homes/ai");
 reads_route!(route_day, "GET /api/day", "/api/day");
+
+async fn route_api_tune_sets_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/tune/sets", HashMap::new(), req).await
+}
+
+async fn route_api_tune_sets_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/tune/sets", HashMap::new(), req).await
+}
+
+async fn route_api_tune_sets_id_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/tune/sets/{id}",
+        path_params("/api/tune/sets/{id}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_tune_sets_id_pairs_get(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/tune/sets/{id}/pairs",
+        path_params("/api/tune/sets/{id}/pairs", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_tune_dataset_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/tune/dataset", HashMap::new(), req).await
+}
+
+async fn route_api_tune_pairs_id_history_get(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/tune/pairs/{id}/history",
+        path_params("/api/tune/pairs/{id}/history", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_facts_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/facts", HashMap::new(), req).await
+}
+
+async fn route_api_facts_ref_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/facts/{ref}",
+        path_params("/api/facts/{ref}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_facts_ref_find_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/facts/{ref}/find",
+        path_params("/api/facts/{ref}/find", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_facts_ref_items_post(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/facts/{ref}/items",
+        path_params("/api/facts/{ref}/items", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_facts_items_id_patch(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "PATCH /api/facts/items/{id}",
+        path_params("/api/facts/items/{id}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_facts_items_id_delete(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "DELETE /api/facts/items/{id}",
+        path_params("/api/facts/items/{id}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_facts_items_id_restore_post(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/facts/items/{id}/restore",
+        path_params("/api/facts/items/{id}/restore", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_facts_items_id_history_get(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/facts/items/{id}/history",
+        path_params("/api/facts/items/{id}/history", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_facts_ranks_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/facts/ranks", HashMap::new(), req).await
+}
+
+async fn route_api_facts_ranks_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/facts/ranks", HashMap::new(), req).await
+}
+
+async fn route_api_facts_ranks_id_pick_post(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/facts/ranks/{id}/pick",
+        path_params("/api/facts/ranks/{id}/pick", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_facts_ranks_id_history_get(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/facts/ranks/{id}/history",
+        path_params("/api/facts/ranks/{id}/history", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_facts_ranks_dataset_post(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/facts/ranks/dataset", HashMap::new(), req).await
+}
+
+async fn route_api_facts_dataset_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/facts/dataset", HashMap::new(), req).await
+}

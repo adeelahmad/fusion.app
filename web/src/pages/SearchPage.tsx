@@ -37,8 +37,13 @@ import {WordCloud} from '../components/WordCloud';
 import {CLASS_LABEL, classOf} from '../components/ClassBadge';
 import {PictureSearch} from '../components/PictureSearch';
 import {SoundSearch} from '../components/SoundSearch';
+import {FileSearch, TypePicker} from '../components/FileSearch';
 import {LinePicks} from '../components/RecordingsTable';
 import {Added, addPicks, CheckWordsDialog, Pick} from '../datasets/PickedPassages';
+import {buildSimilaritySet} from '../datasets/similarity';
+import {buildQa} from '../datasets/buildqa';
+import CompareIcon from '@react-spectrum/s2/icons/Compare';
+import QaIcon from '@react-spectrum/s2/icons/HelpCircle';
 
 // every order, grouped by what it goes by (a column's header sorts by it too, either way)
 const SORT_GROUPS: [string, [string, string][]][] = [
@@ -69,6 +74,7 @@ function kindsOf(params: URLSearchParams) {
  * the last you chose when the address doesn't say). */
 function apiParams(params: URLSearchParams) {
   let p = new URLSearchParams(params);
+  p.delete('type');
   let kinds = kindsOf(params);
   p.delete('f.kind');
   kinds.forEach(k => p.append('f.kind', k));
@@ -89,7 +95,14 @@ function searchParams(params: URLSearchParams) {
   return out;
 }
 
+/** Search: recordings (their transcripts) by default; another type (email, documents...) searches those files. */
 export default function SearchPage() {
+  let {params} = useLocation();
+  let type = params.get('type') || 'recordings';
+  return type === 'recordings' ? <RecordingSearch /> : <FileSearch type={type} />;
+}
+
+function RecordingSearch() {
   let {params, search} = useLocation();
   let q = params.get('q') || '';
   let [text, setText] = useState(q);
@@ -196,6 +209,7 @@ export default function SearchPage() {
           size="L"
           styles={style({flexGrow: 1, minWidth: 240})} />
         <SearchHelp />
+        <TypePicker value="recordings" />
         {sonic && (
           <ToggleButton isSelected={!exact} onChange={on => setParams({exact: on ? null : '1', page: null})}>
             <Text>Similar spellings</Text>
@@ -318,6 +332,27 @@ export default function SearchPage() {
             showMatches={!!q}
             query={q}
             onChanged={res.reload}
+            extraActions={target => [{
+              label: 'Build similarity set',
+              icon: <CompareIcon />,
+              onPress: () => {
+                if (!('ids' in target)) {
+                  ToastQueue.info('Pick up to 60 recordings on the page to build a similarity set from.', {timeout: 6000});
+                  return;
+                }
+                buildSimilaritySet({resources: target.ids.slice(0, 60).map(id => `m${id}`)});
+              }
+            }, {
+              label: 'Build Q&A',
+              icon: <QaIcon />,
+              onPress: () => {
+                if (!('ids' in target)) {
+                  ToastQueue.info('Pick the recordings on the page to build questions and answers from.', {timeout: 6000});
+                  return;
+                }
+                buildQa(target.ids.slice(0, 500).map(id => `m${id}`));
+              }
+            }]}
             emptyTitle={q ? 'No recordings say that' : 'No recordings yet'}
             emptyText={q ? 'Try fewer words, another spelling (theek, thik), or remove a filter.' : 'Transcribe some with Fusion, or add a watched folder.'} />
           {data && (
@@ -339,12 +374,24 @@ export default function SearchPage() {
 }
 
 /** Above the results while searching: tick lines, then add them to the speech dataset (Datasets › Fine-tune ›
- * Speech) as clips with their words, checked in the dialog. */
+ * Speech) as clips with their words, checked in the dialog; or build a similarity set from them (the passages nearest
+ * to each, judged on Same or not? › Passages). */
 function PickBar({picks, rows, setPicks}: {picks: Map<string, Pick>; rows: SearchResponse['results']; setPicks: (m: Map<string, Pick>) => void}) {
   let shown = rows.flatMap(r => (r.snippets || []).map(s => ({media_id: r.id, idx: s.idx, name: r.title || r.name, t0: s.t0})));
   let allShown = shown.length > 0 && shown.every(p => picks.has(`${p.media_id}-${p.idx}`));
   let [busy, setBusy] = useState(false);
   let [added, setAdded] = useState<Added | null>(null);
+  let [building, setBuilding] = useState(false);
+  let similar = async () => {
+    setBuilding(true);
+    try {
+      if (await buildSimilaritySet({lines: [...picks.values()].map(p => ({media_id: p.media_id, idx: p.idx}))})) {
+        setPicks(new Map());
+      }
+    } finally {
+      setBuilding(false);
+    }
+  };
   let add = async () => {
     setBusy(true);
     try {
@@ -359,7 +406,7 @@ function PickBar({picks, rows, setPicks}: {picks: Map<string, Pick>; rows: Searc
   return (
     <div className={style({display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', paddingX: 12, paddingY: 8})}>
       <span className={style({font: 'ui-sm', color: 'neutral-subdued'})}>
-        {picks.size ? `${plural(picks.size, 'line')} picked` : 'Tick lines to teach whisper their words'}
+        {picks.size ? `${plural(picks.size, 'line')} picked` : 'Tick lines to teach whisper their words, or to find passages like them'}
       </span>
       <ActionButton size="S" isDisabled={!shown.length} onPress={() => {
         let next = new Map(picks);
@@ -367,6 +414,7 @@ function PickBar({picks, rows, setPicks}: {picks: Map<string, Pick>; rows: Searc
         setPicks(next);
       }}><Text>{allShown ? 'Untick the lines shown' : 'Tick every line shown'}</Text></ActionButton>
       <Button variant="accent" size="S" isDisabled={!picks.size} isPending={busy} onPress={add}><Text>Add to speech dataset</Text></Button>
+      <Button variant="secondary" size="S" isDisabled={!picks.size} isPending={building} onPress={similar}><Text>Build similarity set</Text></Button>
       <DialogContainer onDismiss={() => setAdded(null)}>
         {added && <CheckWordsDialog res={added} />}
       </DialogContainer>

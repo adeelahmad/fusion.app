@@ -837,11 +837,12 @@ pub fn scheduled(
     if !(with_ai && ai) {
         return Ok(tally);
     }
-    let mut client = match crate::llm::Client::from_settings(cfg) {
+    // bulk work: the cheap model when it is on for names (ADR-123), else Settings › AI's
+    let mut client = match crate::cheap::client_for(cfg, "names") {
         Ok(c) if c.problem().is_empty() => c,
         _ => return Ok(tally),
     };
-    let by = model_of(cfg);
+    let by = crate::cheap::by(&client, cfg);
     let mut ask = client_ask(&mut client);
     if pending(st)? > 0 {
         review_batch(st, &mut ask, &by, &mut tally)?;
@@ -849,7 +850,13 @@ pub fn scheduled(
     refresh_pairs(st, owner_names)?;
     pairs_batch(st, &mut ask, &mut tally)?;
     drop(ask);
-    organise(st, &mut client, &by)?;
+    // the daily guesses of homes and kinds are labels
+    let mut labels = match crate::cheap::client_for(cfg, "labels") {
+        Ok(c) if c.problem().is_empty() => c,
+        _ => client,
+    };
+    let by = crate::cheap::by(&labels, cfg);
+    organise(st, &mut labels, &by)?;
     Ok(tally)
 }
 

@@ -14,6 +14,7 @@ import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {TextField} from '@react-spectrum/s2/TextField';
 import {RadioGroup, Radio} from '@react-spectrum/s2/RadioGroup';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
+import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Edit from '@react-spectrum/s2/icons/Edit';
 import Delete from '@react-spectrum/s2/icons/Delete';
@@ -23,6 +24,7 @@ import {del, post, useApi} from '../api';
 import {plural} from '../format';
 import {navigate} from '../router';
 import {Empty, ErrorNote, Page, PageHeader, Section} from '../components/Page';
+import {usePeopleGraph, rankText} from '../people/PeopleGraph';
 
 interface Voice {
   id: number;
@@ -142,19 +144,29 @@ export function MergeDialog({people, onDone}: {people: Voice[]; onDone: () => vo
 export default function PeoplePage() {
   let res = useApi<{voices: Voice[]; unnamed: {speakers: number; minutes: number}}>('/api/voices');
   let rules = useApi<{rules: {collection: number; name: string; action: string; scope: string; label: string; voice_names: string[]}[]}>('/api/voice-rules');
+  let graph = usePeopleGraph();
+  let [cluster, setCluster] = useState('all');
   let rulesOf = (n: string) => (rules.data?.rules || []).filter(r => r.voice_names.includes(n));
   useEffect(() => {
-    let again = () => res.reload();
+    let again = () => {
+      res.reload();
+      graph.reload();
+    };
     window.addEventListener('fusion:voices', again);
     return () => window.removeEventListener('fusion:voices', again);
-  }, [res.reload]);
+  }, [res.reload, graph.reload]);
   let [filter, setFilter] = useState('');
   let [sort, setSort] = useState<SortDescriptor>({column: 'minutes', direction: 'descending'});
   let [selected, setSelected] = useState<Selection>(new Set());
   let [renaming, setRenaming] = useState<string | null>(null);
   let [merging, setMerging] = useState<Voice[] | null>(null);
   let [busy, setBusy] = useState(false);
-  let rows = (res.data?.voices || []).filter(v => v.name.toLowerCase().includes(filter.toLowerCase())).sort((a: any, b: any) => {
+  let rows = (res.data?.voices || []).map(v => {
+    let g = graph.byName.get(v.name);
+    // Sort keys: people with no links (or not in the graph yet) go last.
+    return {...v, place: g && g.links ? g.place : Number.MAX_SAFE_INTEGER, cluster: g?.cluster?.id ?? Number.MAX_SAFE_INTEGER};
+  }).filter(v => v.name.toLowerCase().includes(filter.toLowerCase()))
+    .filter(v => cluster === 'all' || String(v.cluster) === cluster).sort((a: any, b: any) => {
     let k = String(sort.column);
     let c = typeof a[k] === 'string' ? a[k].localeCompare(b[k]) : a[k] - b[k];
     return sort.direction === 'descending' ? -c : c;
@@ -178,6 +190,12 @@ export default function PeoplePage() {
       <Section attn="high" flush label="People">
       <div className="fu-secbar">
         <SearchField aria-label="Find a person" placeholder="Find a person" value={filter} onChange={setFilter} styles={style({width: 320})} />
+        {!!graph.data?.clusters.length && (
+          <Picker label="Cluster" labelPosition="side" value={cluster} onChange={k => setCluster(String(k))} styles={style({width: 320})}>
+            <PickerItem id="all">All clusters</PickerItem>
+            {graph.data.clusters.map(c => <PickerItem key={c.id} id={String(c.id)} textValue={c.name}>{`${c.name} (${c.size})`}</PickerItem>)}
+          </Picker>
+        )}
       </div>
       <TableView isQuiet aria-label="People" selectionMode="multiple" selectedKeys={selected} onSelectionChange={setSelected}
         sortDescriptor={sort} onSortChange={setSort} onAction={k => navigate(`/people/${encodeURIComponent(String(k))}`)}
@@ -204,6 +222,8 @@ export default function PeoplePage() {
           <Column id="files" allowsSorting>Recordings</Column>
           <Column id="minutes" allowsSorting>Talks for</Column>
           <Column id="speakers" allowsSorting>Times found</Column>
+          <Column id="place" allowsSorting>Rank</Column>
+          <Column id="cluster" allowsSorting>Cluster</Column>
         </TableHeader>
         <TableBody items={rows.map(r => ({...r, id: r.name}))} renderEmptyState={() => <Empty title="No voices yet">Transcribe recordings with voices on (diarize) and they appear here.</Empty>}>
           {v => (
@@ -222,6 +242,8 @@ export default function PeoplePage() {
               <Cell>{v.files}</Cell>
               <Cell>{v.minutes} min</Cell>
               <Cell>{v.speakers}</Cell>
+              <Cell>{rankText(graph.byName.get(v.name))}</Cell>
+              <Cell>{graph.byName.get(v.name)?.cluster?.name ?? ''}</Cell>
             </Row>
           )}
         </TableBody>

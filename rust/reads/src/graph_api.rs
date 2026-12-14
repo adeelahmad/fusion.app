@@ -25,7 +25,7 @@ use crate::{
     graph_claims as GC, graph_dupes as GD, graph_edit as GE, graph_groups as GG, graph_ops as GO,
 };
 
-pub const ROUTES: [&str; 64] = [
+pub const ROUTES: [&str; 65] = [
     "GET /api/graph",
     "GET /api/graph/status",
     "GET /api/graph/reading",
@@ -65,6 +65,7 @@ pub const ROUTES: [&str; 64] = [
     "GET /api/graph/link-evidence",
     "GET /api/graph/path",
     "GET /api/graph/centrality",
+    "GET /api/graph/people",
     "POST /api/graph/export-selection",
     "GET /api/graph/snapshots",
     "POST /api/graph/snapshots",
@@ -853,6 +854,9 @@ pub fn handle(
                 3000,
                 30,
             )?),
+            "GET /api/graph/people" => {
+                Reply::ok(crate::people_graph::people_graph(st, req.q_given("name"))?)
+            }
             "POST /api/graph/export-selection" => return export_selection(api, st, req),
             "GET /api/graph/snapshots" => Reply::ok(GO::snapshots(st)?),
             "POST /api/graph/snapshots" => {
@@ -984,6 +988,15 @@ pub fn handle(
             _ => return Err(db::lookup_error(format!("no route {route}"))),
         })
     })())
+}
+
+/// The client for a bulk task (the cheap model when it is on for it, ADR-123), or why it can't be used yet.
+fn bulk_client(api: &Api, task: &str) -> Result<crate::llm::Client> {
+    let cfg = api.cfg()?;
+    match crate::cheap::cheap_for(&cfg, task) {
+        Some(c) => Ok(c),
+        None => ai_client(api),
+    }
 }
 
 /// `_client()`: the AI client, or why it can't be used yet.
@@ -1229,7 +1242,7 @@ fn start_job(api: &Arc<Api>, st: &Arc<Store>, route: &str, req: &Request) -> Res
         "POST /api/graph/refine" => {
             let d = req.json()?;
             let ids = job_ids(st, &d)?;
-            let client = ai_client(api)?;
+            let client = bulk_client(api, "names")?;
             let title = format!(
                 "Refining the graph of {} recording{} with AI",
                 ids.len(),
@@ -1260,7 +1273,11 @@ fn start_job(api: &Arc<Api>, st: &Arc<Store>, route: &str, req: &Request) -> Res
         "POST /api/graph/review" => {
             // words always; the AI steps when asked for (default) and Settings › AI has a model
             let with_ai = body()?.get_str("ai").is_none_or(Py::truthy);
-            let client = if with_ai { ai_client(api).ok() } else { None };
+            let client = if with_ai {
+                bulk_client(api, "names").ok()
+            } else {
+                None
+            };
             let title = if client.is_some() {
                 "Cleaning up the graph's names with AI"
             } else {
@@ -1270,7 +1287,10 @@ fn start_job(api: &Arc<Api>, st: &Arc<Store>, route: &str, req: &Request) -> Res
                 let st = a.store()?;
                 let cfg = a.cfg()?;
                 let emit = emit_of(job);
-                let by = crate::graph_review::model_of(&cfg);
+                let by = client.as_ref().map_or_else(
+                    || crate::graph_review::model_of(&cfg),
+                    |c| crate::cheap::by(c, &cfg),
+                );
                 let t = match client.clone() {
                     Some(mut c) => {
                         crate::graph_review::refresh_pairs(&st, &owner_names(&a)?)?;

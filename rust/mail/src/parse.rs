@@ -53,6 +53,10 @@ pub struct Email {
     pub attachments: Vec<Attachment>,
     /// Attachments over [`MAX_ATTACHMENTS`], left out.
     pub dropped: usize,
+    /// Sent to many at once: a mailing list or a bulk sender (`List-Unsubscribe`, `Precedence: bulk|list|junk`,
+    /// `Auto-Submitted`), as newsletters and notices are.
+    #[serde(skip)]
+    pub bulk: bool,
 }
 
 /// An attachment.
@@ -112,10 +116,27 @@ pub fn parse(raw: &[u8]) -> Result<Email, NotEmail> {
             .header_raw("List-Id")
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty()),
+        bulk: is_bulk(&m),
         body,
         attachments,
         dropped,
     })
+}
+
+fn is_bulk(m: &Message<'_>) -> bool {
+    let has = |h: &str| m.header_raw(h).is_some_and(|v| !v.trim().is_empty());
+    let precedence = m
+        .header_raw("Precedence")
+        .map(|v| v.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    let auto = m
+        .header_raw("Auto-Submitted")
+        .map(|v| v.trim().to_ascii_lowercase())
+        .is_some_and(|v| !v.is_empty() && v != "no");
+    has("List-Id")
+        || has("List-Unsubscribe")
+        || matches!(precedence.as_str(), "bulk" | "list" | "junk")
+        || auto
 }
 
 fn body_of(m: &Message<'_>) -> String {

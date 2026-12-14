@@ -887,6 +887,9 @@ pub fn handle(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
     if let Some(r) = crate::day_api::handle(&st, route, req) {
         return r;
     }
+    if let Some(r) = crate::cheap::handle(api, route, req) {
+        return r;
+    }
     if let Some(r) = voices(api, &st, route, req) {
         return r;
     }

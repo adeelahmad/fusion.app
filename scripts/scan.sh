@@ -14,10 +14,13 @@ fail=0
 
 # hickory/rustls 0.21/rustls-webpki 0.101/capnp: only through cloudflare-quick-tunnel 0.3.1 (the optional MCP tunnel)
 # curve25519-dalek 4: through microsandbox -> age (the sandbox's own image keys), AVX-512 backend only
+# heapless 0.8: only through flacenc 0.5.1 (FLAC encoding), which uses heapless::Vec of integers, none of the advised types
 IGNORE=(RUSTSEC-2025-0143 RUSTSEC-2026-0620 RUSTSEC-2026-0119 RUSTSEC-2026-0487 RUSTSEC-2026-0489 RUSTSEC-2026-0490
   RUSTSEC-2026-0491 RUSTSEC-2026-0505 RUSTSEC-2026-0511 RUSTSEC-2026-0512 RUSTSEC-2026-0514 RUSTSEC-2026-0530
   RUSTSEC-2026-0531 RUSTSEC-2026-0550 RUSTSEC-2026-0551 RUSTSEC-2026-0098 RUSTSEC-2026-0099 RUSTSEC-2026-0104
-  RUSTSEC-2026-0382 RUSTSEC-2026-0346 RUSTSEC-2026-0349)
+  RUSTSEC-2026-0382 RUSTSEC-2026-0346 RUSTSEC-2026-0349
+  RUSTSEC-2026-0574 RUSTSEC-2026-0575 RUSTSEC-2026-0576 RUSTSEC-2026-0577 RUSTSEC-2026-0578 RUSTSEC-2026-0579
+  RUSTSEC-2026-0580 RUSTSEC-2026-0581 RUSTSEC-2026-0582)
 
 need() { command -v "$1" >/dev/null || { echo "installing $1"; eval "$2" >/dev/null 2>&1 || { echo "could not install $1" >&2; exit 2; }; }; }
 

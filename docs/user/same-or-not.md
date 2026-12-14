@@ -50,6 +50,26 @@ are picked by themselves as you go.
 Passages are search by meaning's fine-tuning: you can answer them here too, and train and choose in
 **Datasets › Fine-tune**.
 
+## Similarity sets: passages you choose
+
+To teach search by meaning what *you* count as "about the same thing", start from passages you pick:
+
+1. In **Search**, find some lines and tick them (or tick whole recordings in the list).
+2. Press **Build similarity set**. Fusion finds the passages nearest to each one with the model search by meaning
+   uses (recordings and, once indexed, documents, emails and text read from pictures) and opens **Same or not? ›
+   Passages** with that set.
+3. Each pair shows the passage you chose on the left and a near one on the right.
+   - **Not the same (←)**: the next nearest passage comes up for that line, up to 12 of them.
+   - **Same (→)**: that line is done; the near passages you weren't shown are dropped, and the next line comes up.
+   - **Undo (Z)** takes the answer back (and opens the line again).
+4. Press **Save as dataset**. Every passage answer goes in the **Similar passages** dataset (`similar-passages`), one
+   row per pair: both passages (`sentence1`, `sentence2`), your answer (`label` 1 or 0), and both files and
+   recordings they came from. Freeze a version, edit rows, and export it like any dataset to fine-tune an embedding
+   model anywhere; an answer you change later changes the draft too.
+
+The answers also train search by meaning's own adapter (**Datasets › Fine-tune**). Every answer you give or take
+back is kept, in order, with when and how (`GET /api/tune/pairs/{id}/history`).
+
 ## For agents
 
 Everything on the page is in the API (`/api/same…`):
@@ -59,6 +79,11 @@ Everything on the page is in the API (`/api/same…`):
 - `POST /api/same/pairs/{id}/answer {answer: same | not_same | skip | undo}`.
 - `POST /api/same/train {kind}`, `POST /api/same/adapters/{name}/use {kind}` (`none` switches back),
   `DELETE /api/same/adapters/{name}`, `POST /api/same/dataset {kind}`.
+- Similarity sets: `POST /api/tune/sets {lines: [{media_id, idx}], resources: ["m12", "x40"], passages: [{text}]}`
+  builds one; `GET /api/tune/sets`, `GET /api/tune/sets/{id}`, `GET /api/tune/sets/{id}/pairs` (the next pair for
+  each passage not done yet); answer with `POST /api/tune/pairs/{id}/label {label: similar | not_similar | skip |
+  undo}`; `POST /api/tune/dataset` saves the answers as `similar-passages`; `GET /api/tune/pairs/{id}/history` is a
+  pair's audit trail.
 
 ## Not yet
 

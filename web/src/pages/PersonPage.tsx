@@ -32,6 +32,8 @@ import {ThingPage} from '../thing/ThingPage';
 import {RenameDialog} from './PeoplePage';
 import {ListenTo, VoiceSuggestions, type Clip} from '../people/Suggestions';
 import {FaceEditor} from '../people/FaceEditor';
+import {PersonRank} from '../people/PeopleGraph';
+import '../resources/resources.css';
 
 interface Profile {
   voice: {id: number; name: string; auto: number};
@@ -85,10 +87,12 @@ export default function PersonPage({name}: {name: string}) {
             <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap', font: 'ui-sm'})}>
               <span>{`${p.stats.lines.toLocaleString()} lines · ${Math.round(p.stats.talk_share)}% of the talking where they are`}</span>
             </div>
+            <PersonRank name={name} />
             <div className={style({display: 'flex', gap: 4, flexWrap: 'wrap'})}>
               <ActionButton size="S" onPress={() => goTab('voices')}><Text>Their voice</Text></ActionButton>
               <ActionButton size="S" onPress={() => goTab('faces')}><Text>Faces</Text></ActionButton>
               <ActionButton size="S" onPress={() => goTab('people')}><Text>With whom</Text></ActionButton>
+              <ActionButton size="S" onPress={() => goTab('resources')}><Text>Resources</Text></ActionButton>
             </div>
           </>
         )}
@@ -97,6 +101,7 @@ export default function PersonPage({name}: {name: string}) {
       <Tabs aria-label={`About ${name}`} selectedKey={tab} onSelectionChange={k => setTab(String(k))}>
         <TabList>
           <Tab id="feed">Where they speak</Tab>
+          <Tab id="resources">Resources</Tab>
           <Tab id="ai">AI profile</Tab>
           <Tab id="words">Topics and words</Tab>
           <Tab id="tone">Sentiment</Tab>
@@ -107,6 +112,7 @@ export default function PersonPage({name}: {name: string}) {
           <Tab id="fields">Fields</Tab>
         </TabList>
         <TabPanel id="feed"><div className={style({paddingTop: 16})}><PersonFeed name={name} /></div></TabPanel>
+        <TabPanel id="resources"><div className={style({paddingTop: 16})}><PersonResources name={name} /></div></TabPanel>
         <TabPanel id="words">
           <div className={style({paddingTop: 16})}>
             <WordCloud source={`/api/words${qs({voice: name})}`} caption={`What ${name} says most, or more than everyone else (stand out). Pick a word to search for it in their lines.`}
@@ -147,6 +153,45 @@ export default function PersonPage({name}: {name: string}) {
         {renaming && <RenameDialog name={name} onDone={to => navigate(`/people/${encodeURIComponent(to)}`, {replace: true})} />}
       </DialogContainer>
     </>
+  );
+}
+
+interface PersonResource {ref: string; resource_id: number; kind: string; name: string | null; title: string | null;
+  dated: number | null; first_seen: number | null; how: string}
+const KIND_NAME: Record<string, string> = {document: 'Document', email: 'Email', image: 'Picture', video: 'Video', audio: 'Audio',
+  webpage: 'Web page', archive: 'Archive', other: 'File'};
+
+// The documents and email about them (assigned on the file's page or in the Inbox) and the email they're in.
+function PersonResources({name}: {name: string}) {
+  let res = useApi<{total: number; items: PersonResource[]}>(`/api/people/${encodeURIComponent(name)}/resources${qs({limit: 500})}`);
+  if (res.error) {
+    return <ErrorNote error={res.error} onRetry={res.reload} />;
+  }
+  if (!res.data) {
+    return <Loading />;
+  }
+  if (!res.data.items.length) {
+    return (
+      <Text>{`Nothing yet. Open a document or an email (in the Inbox) and assign it to ${name}; email from or to an address linked to them shows here too.`}</Text>
+    );
+  }
+  return (
+    <Section title={plural(res.data.total, 'resource')} description="Documents and email about them, and email they’re in, newest first.">
+      <ul className="fu-hits">
+        {res.data.items.map(r => (
+          <li key={r.ref} className="fu-hit" style={{gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr)'}}>
+            <a href={`/resource/${r.ref}`} onClick={e => {
+              if (e.button === 0 && !e.metaKey && !e.ctrlKey) {
+                e.preventDefault();
+                navigate(`/resource/${r.ref}`);
+              }
+            }}>{r.title || r.name || r.ref}</a>
+            <span>{`${KIND_NAME[r.kind] || r.kind}${r.how === 'about' ? '' : ' · they’re in it'}`}</span>
+            <span className="fu-muted">{r.dated || r.first_seen ? date((r.dated || r.first_seen)!) : ''}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 

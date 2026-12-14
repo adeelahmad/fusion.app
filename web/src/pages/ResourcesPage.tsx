@@ -13,15 +13,20 @@ import {ResultsSearch} from '../resources/ResultsSearch';
 import {resourceHref} from '../resources/model';
 import '../resources/resources.css';
 
-interface Row {ref: string; kind: string; name: string | null; title: string | null; dated: number | null; size: number | null; origin: string}
+interface Row {ref: string; kind: string; name: string | null; title: string | null; dated: number | null; size: number | null; origin: string; language?: string | null}
+interface Language {tag: string; name: string; resources: number; recordings: number}
 
 export default function ResourcesPage() {
   let {params} = useLocation();
   let tab = params.get('tab') === 'all' ? 'all' : 'found';
   let kind = params.get('kind') || '';
   let q = params.get('q') || '';
+  let language = params.get('language') || '';
+  let languages = useApi<{languages: Language[]}>(tab === 'all' ? '/api/languages' : null);
+  let langList = (languages.data?.languages || []).filter(l => l.resources + l.recordings > 0);
+  let nameOf = (tag: string) => langList.find(l => l.tag === tag)?.name || tag;
   let kinds = useApi<{kinds: {kind: string; count: number}[]} | {kind: string; count: number}[]>('/api/resources/kinds');
-  let list = useApi<{resources: Row[]; next: string | null}>(tab === 'all' ? `/api/resources?limit=200${kind ? `&kind=${kind}` : ''}` : null);
+  let list = useApi<{resources: Row[]; next: string | null}>(tab === 'all' ? `/api/resources?limit=200${kind ? `&kind=${encodeURIComponent(kind)}` : ''}${language ? `&language=${encodeURIComponent(language)}` : ''}` : null);
   let kindList = Array.isArray(kinds.data) ? kinds.data : (kinds.data as any)?.kinds || [];
   return (
     <Page width="wide">
@@ -43,6 +48,10 @@ export default function ResourcesPage() {
             <Pills label="Kind" small value={kind} onChange={v => setParams({kind: v || null})}
               options={[['', 'All'], ...kindList.map((k: {kind: string; count: number}) => [k.kind, `${k.kind} (${k.count})`] as [string, string])]} />
           )}
+          {langList.length > 0 && (
+            <Pills label="Language" small value={language} onChange={v => setParams({language: v || null})}
+              options={[['', 'All'], ...langList.map(l => [l.tag, `${l.name} (${l.resources + l.recordings})`] as [string, string])]} />
+          )}
           {list.error && <ErrorNote error={list.error} />}
           {!list.data && !list.error && <Loading />}
           <ul className="fu-hits" aria-label="Files">
@@ -54,7 +63,7 @@ export default function ResourcesPage() {
                     navigate(resourceHref(r.ref));
                   }
                 }}>{r.title || r.name || r.ref}</a>
-                <span className="fu-muted">{r.kind}</span>
+                <span className="fu-muted">{r.kind}{r.language ? ` · ${nameOf(r.language)}` : ''}</span>
                 <span className="fu-muted">{r.dated ? date(r.dated) : ''}</span>
                 <span className="fu-n fu-muted">{r.size != null ? size(r.size) : ''}</span>
               </li>

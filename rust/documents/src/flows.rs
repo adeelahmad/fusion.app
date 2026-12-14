@@ -1,7 +1,7 @@
 //! The built-in document flows.
 //!
 //! - `document`: for each new document (a watched folder's, an email's attachment, an upload): its details, its
-//!   text, OCR of the pages that have none, its pieces, and its text kept for search by meaning (`text.embed`). Off for a source whose `flows` say `"document": false`;
+//!   text, OCR of the pages that have none, its pieces, its text kept for search by meaning (`text.embed`), the facts and questions in it (`text.facts`, v3, ADR-118), its language (`lang.detect`) and the names it says (`text.names`, v4, ADR-121). Off for a source whose `flows` say `"document": false`;
 //!   only taken from folders whose `kinds` include `document` (ADR-060). Run by hand over older ones.
 //! - `document-pdf`: by hand: OCR of pages without text, then a searchable PDF/A of the document.
 //! - `dataset-pdf-qa` (ADR-090): by hand: each page drawn, then questions and answers about it from a vision model
@@ -19,7 +19,7 @@ pub fn document_json() -> Value {
     json!({
         "format": 1,
         "id": DOCUMENT,
-        "version": 2,
+        "version": 4,
         "title": "Documents (PDF, Word, Excel, PowerPoint, EPUB, Markdown, text)",
         "enabled": true,
         "triggers": ["resource.added", "manual"],
@@ -29,15 +29,23 @@ pub fn document_json() -> Value {
             {"id": "text", "step": "doc.text", "title": "Document text"},
             {"id": "ocr", "step": "doc.ocr", "title": "Read scanned pages (OCR)"},
             {"id": "split", "step": "doc.split", "title": "Split into parts"},
-            {"id": "meaning", "step": "text.embed", "title": "Index text by meaning"}
+            {"id": "meaning", "step": "text.embed", "title": "Index text by meaning"},
+            {"id": "facts", "step": "text.facts", "title": "Facts and questions"},
+            {"id": "language", "step": "lang.detect", "title": "Find the language"},
+            {"id": "names", "step": "text.names", "title": "Find names (people, places)"}
         ],
         "edges": [
             {"from": "text.pages", "to": "ocr.pages"},
             {"from": "ocr.pages", "to": "split.ocr"},
-            {"from": "split.chunks", "to": "meaning.after"}
+            {"from": "split.chunks", "to": "meaning.after"},
+            {"from": "meaning.passages", "to": "facts.after"},
+            {"from": "ocr.pages", "to": "language.after"},
+            {"from": "ocr.pages", "to": "names.after"}
         ],
         "layout": {"nodes": {"meta": {"x": 0, "y": -140}, "text": {"x": 0, "y": 0}, "ocr": {"x": 260, "y": 0},
-                             "split": {"x": 520, "y": 0}, "meaning": {"x": 780, "y": 0}}}
+                             "split": {"x": 520, "y": 0}, "meaning": {"x": 780, "y": 0},
+                             "facts": {"x": 1040, "y": 0},
+                             "language": {"x": 520, "y": 140}, "names": {"x": 780, "y": 140}}}
     })
 }
 

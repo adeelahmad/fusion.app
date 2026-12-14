@@ -35,11 +35,38 @@ CREATE TABLE IF NOT EXISTS mail_people (
 CREATE INDEX IF NOT EXISTS mail_people_address ON mail_people(address);
 "#;
 
-const STEPS: &[SchemaStep] = &[SchemaStep {
-    version: 1,
-    sql: V1,
-    tolerate: false,
-}];
+/// v2: the Inbox (ADR-122): every message an account took, relevant or held back, with what the rules said; a
+/// relevant one (or one the user imported) has its resource. A held-back message is only this row and its file.
+const V2: &str = r#"
+CREATE TABLE IF NOT EXISTS mail_inbox (
+  id INTEGER PRIMARY KEY,
+  account TEXT NOT NULL,              -- the account's id ('' for an email that came another way)
+  path TEXT NOT NULL UNIQUE,          -- the message's file
+  url TEXT,                           -- imap://user@host/mailbox;UIDVALIDITY=v/;UID=u
+  size INTEGER,
+  message_id TEXT, subject TEXT, from_address TEXT, from_name TEXT, dated REAL,
+  attachments TEXT,                   -- JSON [{name, mime, size}]
+  bulk INTEGER NOT NULL DEFAULT 0,
+  relevant INTEGER NOT NULL,          -- 1: the rules took it in; 0: held back
+  reasons TEXT,                       -- JSON: why, in plain words
+  resource_id INTEGER REFERENCES resources(id) ON DELETE SET NULL,
+  at REAL);
+CREATE INDEX IF NOT EXISTS mail_inbox_dated ON mail_inbox(relevant, dated);
+CREATE INDEX IF NOT EXISTS mail_inbox_resource ON mail_inbox(resource_id);
+"#;
+
+const STEPS: &[SchemaStep] = &[
+    SchemaStep {
+        version: 1,
+        sql: V1,
+        tolerate: false,
+    },
+    SchemaStep {
+        version: 2,
+        sql: V2,
+        tolerate: false,
+    },
+];
 
 const COLUMNS: &[Column] = &[];
 
@@ -49,7 +76,7 @@ pub const SCHEMA: Schema = Schema {
     columns: COLUMNS,
 };
 
-pub const TABLES: [&str; 2] = ["mail_addresses", "mail_people"];
+pub const TABLES: [&str; 3] = ["mail_addresses", "mail_people", "mail_inbox"];
 
 pub const EXTENSION: Extension = Extension {
     name: "fusion_mail",

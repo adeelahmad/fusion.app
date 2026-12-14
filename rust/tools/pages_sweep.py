@@ -27,12 +27,13 @@ CHROME = os.environ.get("CHROME") or next(
 
 # every fixed address App.tsx routes (the ones with a part in them are found as links, or named in MORE)
 PAGES = [
-    "/", "/search", "/resources", "/collections", "/people", "/faces", "/same", "/benchmarks", "/prefer", "/make-data",
+    "/", "/search", "/resources", "/collections", "/people", "/faces", "/same", "/benchmarks", "/prefer", "/rank", "/make-data",
     "/playground", "/tags", "/approvals", "/graph", "/ask", "/watch", "/nodes", "/workflows", "/workflows/runs",
     "/workflows/hooks", "/workflows/dashboard", "/workflows/compare", "/workflows/events", "/datasets",
     "/datasets/topics", "/datasets/refine", "/datasets/tune", "/storage", "/sandboxes", "/functions", "/system", "/system/backups",
     "/duplicates", "/scenes", "/settings", "/settings/music", "/settings/notifications", "/settings/plugins",
     "/homes", "/homes/needs", "/homes/review", "/kinds", "/kinds/needs", "/kinds/relations", "/day", "/day/2024-03-02",
+    "/inbox", "/inbox?show=all", "/search?type=email", "/search?type=documents",
 ]
 # datasets other pages link to before they exist, and a made-up one: each must show as empty
 MORE = ["/datasets/prefer-sft", "/datasets/prefer-dpo", "/datasets/same-faces", "/datasets/no-such-dataset"]

@@ -487,7 +487,7 @@ impl Step for Topics {
         let mut hits = Vec::new();
         let mut out = StepOutputs::default();
         if text_param(ctx.params, "by") == "model" {
-            let mut model = Model::for_node(app, ctx.params)?;
+            let mut model = Model::for_bulk(app, ctx.params, "labels")?;
             let budget = model.budget().max(2000) as usize;
             let sample: String = text.chars().take(budget.saturating_sub(1500)).collect();
             let listed: Vec<String> = words
@@ -979,7 +979,7 @@ impl Step for Judge {
         }
         let passages: Vec<Passage> =
             passages_of(inputs.get("passages").unwrap_or(&Value::Null)).map_err(bad_input)?;
-        let mut model = Model::for_node(app, ctx.params)?;
+        let mut model = Model::for_bulk(app, ctx.params, "rank")?;
         let rubric = match text_param(ctx.params, "rubric") {
             t if t.is_empty() => RUBRIC.to_string(),
             t => t,

@@ -74,6 +74,13 @@ jobs:
       - name: Build tools (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y cmake clang libclang-dev
+      - name: Xcode 26 (ScreenCaptureKit's Metal bridge needs the macOS 26 SDK)
+        if: runner.os == 'macOS' && runner.environment == 'github-hosted'
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          [ -n "$x" ] || x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$x" ] || { echo "No Xcode 26 on this runner; the Mac build needs the macOS 26 SDK" >&2; exit 1; }
+          sudo xcode-select -s "$x" && xcrun --show-sdk-version
       - name: Build tools (macOS)
         if: runner.os == 'macOS'
         run: command -v cmake >/dev/null || brew install cmake
@@ -153,6 +160,17 @@ jobs:
           cargo test --release --locked --manifest-path rust/documents/Cargo.toml
         env:
           # absolute: the tests link sherpa-onnx, whose library path is taken from this folder
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
+
+      # Fusion's metadata in the archive (ADR-120): XMP written into copies of every format, the file's own XMP kept,
+      # and a round of the default store's copier over invented files
+      - name: Tests (archive metadata)
+        run: |
+          cargo clippy --release --locked --manifest-path rust/xmp/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path rust/xmp/Cargo.toml
+          cargo clippy --release --locked --manifest-path rust/stores/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path rust/stores/Cargo.toml
+        env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
 
       # The mesh (ADR-080): Nebula certificates byte for byte as nebula-cert makes them, devices, revoking, the API, the tunnel

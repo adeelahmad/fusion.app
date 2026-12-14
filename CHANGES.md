@@ -1,3 +1,60 @@
+# 0.3.0 (2026-12-14)
+
+Fusion 0.3.0, the third public alpha. Facts, questions and new kinds of datasets from what you already have, email
+that only brings in what's worth keeping, Fusion's details written into your archived files, a cheap model for bulk
+work, documents that read like transcripts with a language on every file, and a better screen recorder on the Mac.
+
+## Datasets and search
+
+- **Facts and questions on every recording and file.** Two new tabs show the facts a resource's text states and the
+  questions it answers, found by two small local models (no AI provider) and kept only when a reader model finds the
+  same answer in the text. Edit, add or take out any of them; every change is a new version. New documents and emails
+  are read as they arrive (`text.facts` node). Docs: `docs/user/facts-and-questions.md`.
+- **Which passage answers? and Build Q&A.** Data › Which passage answers? shows a question with the passages search
+  found for it: pick the best (keys 1 to 5, 0 for none) and **Save as dataset** makes the **Reranking** dataset.
+  **Build Q&A** in Search puts every question your files answer in **Grounded Q&A**, with answer and passage.
+- **Similarity sets from Search.** Tick lines and press **Build similarity set**: each passage is shown beside its
+  nearest on Same or not? › Passages. **Save as dataset** makes **Similar passages**, ready to fine-tune an embedding
+  model; the answers also train search by meaning.
+- **Export Ask conversations** as OpenAI chat messages JSON, JSON Lines, Markdown, HTML or PDF, and **Make a
+  collection** of the recordings, documents and pictures the AI read (`fusion chats`, MCP `list_chats`,
+  `export_chat`).
+
+## Documents and languages
+
+- **Documents read like transcripts, and a language on every file.** A PDF, a scan, an email or a web page opens
+  like a recording's page without the player: text by page with Find, names highlighted and linked, and the people,
+  graph, ask, tags, notes, language and datasets panels beside it. Every file and recording has a language (its own
+  and its translations), found on this computer when nothing else says it, Roman Urdu included; Files filters by it,
+  and Ask and the MCP server can read documents and list files by language. Docs: `docs/user/documents.md`.
+
+## People and email
+
+- **Rank and clusters in the people graph.** The People page has Rank and Cluster columns and a Cluster filter; each
+  person's page shows their rank and the others in their cluster. Path search on the map now uses petgraph
+  (`GET /api/graph/people`).
+- **Only email worth keeping comes in, the rest waits in the Inbox.** Mail with an attachment, or someone or
+  something you know in it, joins your library; newsletters and everyday mail are held back. **Library › Inbox**
+  shows them all, takes one in and assigns it to people. Search has a **Type** picker. Every message goes into
+  backups with Fusion's details in its headers. Docs: `docs/user/email.md`.
+
+## Archive and AI
+
+- **Fusion's details inside your archived copies.** Every file copied to the default store carries its Fusion ids,
+  where it came from, its tags, people, homes, collections and the original's SHA-256 as XMP (JPEG, PNG, MP4, MOV,
+  M4A, WAV, MP3, PDF) or a `.xmp` beside it; originals are never changed (ADR-120, `docs/user/archive-metadata.md`).
+- **A cheap model for bulk work.** Settings › AI › Cheap model: DeepSeek (hosted), any OpenAI-compatible server, or
+  a free local one through Ollama, for name clean-up, labels, kinds, homes, Q&A and ranking at scale. Every call goes
+  through Costs (ADR-123, `docs/user/cheap-model.md`).
+
+## Capture and the app
+
+- **Mac screen capture through ScreenCaptureKit** (macOS 15 and later): password managers and private browser
+  windows are cut out instead of stopping the recording, and **Record the computer's sound too** records the other
+  side of a call. Older Macs keep ffmpeg (`docs/user/screen-capture.md`).
+- Also new since the 0.2.0 notes: the **"Signal to graph" logo** replaces the infinity mark, and the app, website
+  and docs meet **WCAG 2.2 AA** (keyboard focus, Esc, 4.5:1 contrast, a new Largest text size; `docs/ACCESSIBILITY.md`).
+
 # 0.2.0 (2026-12-14)
 
 Fusion 0.2.0, the second public alpha. Less to set up, sandboxes anywhere, a private mesh you can add a phone to,

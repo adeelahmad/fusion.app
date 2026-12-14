@@ -103,6 +103,13 @@ async fn fake_api(
             "facets": {"kind": {"label": "Status"}},
         })),
         ("GET", "/api/files/5") => ok(file_doc()),
+        ("GET", "/api/ask/chats") => ok(json!([
+            {"id": 7, "title": "Launch budget", "updated": 1699693200.0, "questions": 2}
+        ])),
+        ("GET", "/api/ask/export") => ok(
+            json!({"name": "ask-7-launch-budget.jsonl", "mime": "application/x-ndjson",
+            "text": "{\"messages\":[{\"role\":\"user\",\"content\":\"Budget?\"}]}\n"}),
+        ),
         ("GET", p) if p.starts_with("/api/files/") => bad(StatusCode::NOT_FOUND, "no such file"),
         ("GET", "/api/voices") => ok(
             json!({"voices": [{"id": 2, "name": "Ali", "auto": 0, "speakers": 5, "files": 5, "minutes": 3.5}],
@@ -431,6 +438,32 @@ async fn the_tools_answer_over_streamable_http() {
     assert_eq!(d["sources"]["items"][0]["mentions"], 4);
     assert_eq!(d["people"][0]["how"][0], "says it");
     assert_eq!(d["places"][0]["name"], "Model Town");
+    let r = call(port, "mcptok", "list_chats", json!({})).await;
+    assert_eq!(
+        r["structuredContent"]["chats"][0]["title"], "Launch budget",
+        "{r}"
+    );
+    let r = call(
+        port,
+        "mcptok",
+        "export_chat",
+        json!({"chats": "7", "format": "jsonl"}),
+    )
+    .await;
+    assert!(
+        r["content"][0]["text"]
+            .as_str()
+            .is_some_and(|t| t.starts_with("{\"messages\"")),
+        "{r}"
+    );
+    let r = call(
+        port,
+        "mcptok",
+        "export_chat",
+        json!({"chats": "7", "format": "pdf"}),
+    )
+    .await;
+    assert_eq!(r["isError"], true, "{r}");
     let r = call(port, "mcptok", "list_collections", json!({})).await;
     assert_eq!(
         r["structuredContent"]["collections"][0]["rule"],
@@ -627,6 +660,7 @@ async fn the_tools_answer_over_streamable_http() {
     assert_eq!(
         tools.names().await,
         [
+            "export_chat",
             "find_duplicates",
             "get_day",
             "get_dossier",
@@ -636,12 +670,16 @@ async fn the_tools_answer_over_streamable_http() {
             "graph_ask",
             "job_status",
             "learning_status",
+            "list_chats",
             "list_collections",
+            "list_files",
             "list_homes",
             "list_kinds",
+            "list_languages",
             "list_namespaces",
             "mesh_status",
             "nearby_pictures",
+            "read_document",
             "resource_info",
             "search_faces",
             "search_pictures",

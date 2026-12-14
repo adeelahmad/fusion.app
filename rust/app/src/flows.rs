@@ -339,6 +339,7 @@ pub fn start(api: &Arc<Api>) {
         Err(e) => eprintln!("fusion: the flow runner isn't running: {e}"),
     }
     backfill_meaning(api.clone());
+    backfill_languages(api.clone());
 }
 
 /// Search by meaning over files' text (ADR-075), caught up in the background a minute after the app starts: the
@@ -346,6 +347,49 @@ pub fn start(api: &Arc<Api>) {
 /// changed since, one at a time. Only when that model costs nothing (the built-in local model, Ollama, LM Studio):
 /// an AI provider's embeddings are made when the owner builds the index in Settings › Ask. New files are kept up by
 /// the `text.embed` node in their flows; this covers the files taken in before it, and a change of model.
+/// Every resource's language and the names documents, mail and web pages say (ADR-121), for files read before the
+/// `lang.detect` and `text.names` nodes (and kinds no default flow runs them on): two minutes after the start, then
+/// every ten minutes, a few hundred at a time. Both run here and nothing is sent anywhere.
+fn backfill_languages(api: Arc<Api>) {
+    let spawned = std::thread::Builder::new()
+        .name("language-backfill".into())
+        .spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(120));
+            loop {
+                let run = || -> Result<(i64, i64), String> {
+                    let st = api.store().map_err(|e| e.to_string())?;
+                    let (mut found, mut names) = (0, 0);
+                    for _ in 0..20 {
+                        let l = fusion_resources::language::backfill(&st, 300).map_err(|e| e.message)?;
+                        let n = fusion_resources::reader::graph_backfill(&st, 50).map_err(|e| e.message)?;
+                        let num = |v: &pycompat::Py, k: &str| {
+                            fusion_reads::db::i(fusion_reads::py::get_or_none(v, k)).unwrap_or(0)
+                        };
+                        found += num(&l, "found");
+                        names += num(&n, "read");
+                        if num(&l, "left") == 0 && num(&n, "left") == 0 {
+                            break;
+                        }
+                    }
+                    Ok((found, names))
+                };
+                match run() {
+                    Ok((0, 0)) => {}
+                    Ok((found, names)) => fusion_reads::logs::info(&format!(
+                        "languages: {found} file(s)' language found; names read in {names} document(s)"
+                    )),
+                    Err(e) => fusion_reads::logs::warning(&format!(
+                        "languages: files' languages weren't looked for: {e}. Fusion tries again in 10 minutes."
+                    )),
+                }
+                std::thread::sleep(std::time::Duration::from_secs(600));
+            }
+        });
+    if let Err(e) = spawned {
+        fusion_reads::logs::warning(&format!("languages: the backfill didn't start: {e}"));
+    }
+}
+
 fn backfill_meaning(api: Arc<Api>) {
     let spawned = std::thread::Builder::new()
         .name("meaning-backfill".into())

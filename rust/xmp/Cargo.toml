@@ -1,0 +1,17 @@
+[package]
+name = "fusion-xmp"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's metadata written into archived copies as XMP, in pure Rust (JPEG, PNG, MP4/MOV/M4A, WAV, MP3, PDF)"
+
+[dependencies]
+sha2 = "0.10"
+lopdf = { version = "=0.44.0", default-features = false }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

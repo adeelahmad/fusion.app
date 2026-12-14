@@ -1,8 +1,49 @@
 # Email (IMAP)
 
-Fusion can watch a mailbox: each new message becomes an email in your archive (its sender and recipients linked to
+Fusion can watch a mailbox. Mail worth keeping becomes an email in your library (its sender and recipients linked to
 people, its text searchable, by meaning too), and its attachments become files of their own (recordings are
-transcribed as usual). It reads without marking anything read, unless you ask.
+transcribed as usual). Everyday junk stays out of your library and your graph: it waits in the **Inbox**, dimmed.
+Fusion reads without marking anything read, unless you ask.
+
+## What comes in
+
+An email comes into your library when it has:
+
+- a PDF or another document (Word, Pages, OpenDocument, a spreadsheet, slides, RTF, CSV, ePub), a recording, a video
+  or a photo (a picture of 200 KB or more; logos and signatures are smaller) attached, or
+- someone you know in it: an address you linked to a person (your own address doesn't count), or
+- a person's name or a name from your graph (a place, an organisation, a topic) in its subject or text. Mailing lists
+  and newsletters count only their attachments and the people you know, not names.
+
+Everything else is **held back**: Fusion keeps the message (and backs it up), but it isn't in search, collections,
+datasets or the graph. To take all mail in as before, set **Which mail becomes part of your library** on the account
+to **All mail**.
+
+## The Inbox
+
+**Library › Inbox** lists your email, newest first, each with why it came in or was held back.
+
+- **Relevant** shows the mail in your library. **All** shows the held-back mail too, dimmed and marked "Held back".
+  **Held back** shows only those.
+- Pick a message to read it beside the list: who it's from and to, its text and its attachments.
+- **Take it in** brings a held-back message into your library (its attachments follow, of the kinds the account takes).
+- **Assign to a person**: pick someone or type a new name. The email is then about them, and their page lists it
+  under **Resources**, as it lists the recordings they speak in. Assigning a held-back message takes it in first.
+  You can assign one email to several people.
+
+A file's own page (a document, a picture) has the same **People** box.
+
+## Search for email
+
+**Search › Type › Email** searches only your email: its subject, text and sender. **Documents**, **Pictures**,
+**Videos** and **Every file** work the same way; **Recordings** is the usual transcript search.
+
+## Backups
+
+Every message is backed up, held back or not (the backup content **Email**, also taken with **Recordings**). The
+copy in the backup starts with lines saying what Fusion knows about it: `X-Fusion-Resource` (its id, such as `x12`),
+`X-Fusion-Status` (taken in or held back), `X-Fusion-Why`, `X-Fusion-People` and `X-Fusion-Account`. Any mail program
+still opens it. The message on your disk is never changed.
 
 ## Add an account
 
@@ -45,7 +86,15 @@ current, then **Check** on the account.
 
 `/api/mail` lists the accounts; `POST /api/mail/accounts` adds one (`host`, `port`, `tls`: `implicit`, `starttls` or
 `none` for this computer only, `user`, `secret`, `ca_file`, `move_to`, `mark_seen`, `backfill`, `kinds`, `flows`);
-`POST /api/mail/accounts/{id}/look` looks for new mail now; `POST /api/mail/accounts/{id}/test` tries the login.
+`POST /api/mail/accounts/{id}/look` looks for new mail now; `POST /api/mail/accounts/{id}/test` tries the login; an
+account's `filter` is `relevant` (the default) or `all`.
+
+`GET /api/mail/inbox?show=relevant|all|held&q=&account=&resource=` lists the Inbox (`relevant` and `held` counts,
+each item's `reasons`, `ref` when it's in your library, `people`); `GET /api/mail/inbox/{id}` reads one;
+`POST /api/mail/inbox/{id}/import` takes it in (`{"people": ["Ahad"]}` also assigns it).
+`GET|PUT /api/resources/{ref}/people` (`{"people": [names]}`) says who any file is about, and
+`GET /api/people/{name}/resources` lists a person's files (`how`: `about`, or `in the email` through a linked
+address). The decision is ADR-122.
 
 ## How it's tested
 

@@ -197,9 +197,16 @@ def norm(v, key=None):
 
 
 def tree(root):
+    """The files under root and their sizes. Fusion's metadata (ADR-120) is left out: the Rust side writes it into the
+    copies of the formats it knows (other sizes) or beside them as <copy>.xmp; the Python reference has none."""
     if not root.exists():
         return []
-    return sorted(f"{p.relative_to(root).as_posix()} {p.stat().st_size}" for p in root.rglob("*") if p.is_file())
+    return sorted(f"{p.relative_to(root).as_posix()} {p.stat().st_size if not META.get(p.suffix.lower()) else 'meta'}"
+                  for p in root.rglob("*") if p.is_file() and p.suffix.lower() != ".xmp")
+
+
+# the formats whose copies carry Fusion's metadata inside (ADR-120): their sizes differ by design
+META = {s: True for s in (".jpg", ".jpeg", ".png", ".mp4", ".mov", ".m4a", ".m4v", ".wav", ".mp3", ".pdf")}
 
 
 def rows(db, table, cols="*"):

@@ -92,7 +92,8 @@ fn changed(api: &Api, out: pycompat::Py) -> pycompat::Py {
 /// The AI model guesses where things with no home go, as a background job (nothing is filed): `{job}`. 400 when
 /// Settings › AI has no model.
 fn ask_ai(api: &Arc<Api>) -> Result<Reply> {
-    let client = crate::llm::Client::from_settings(&*api.cfg()?)?;
+    // guessing homes is bulk labelling: the cheap model when it is on for labels (ADR-123)
+    let client = crate::cheap::client_for(&*api.cfg()?, "labels")?;
     let problem = client.problem();
     if !problem.is_empty() {
         return Err(crate::db::value_error(format!(
@@ -102,7 +103,7 @@ fn ask_ai(api: &Arc<Api>) -> Result<Reply> {
     let a = Arc::clone(api);
     let work: crate::jobs::Work = Arc::new(move |job: &Arc<crate::jobs::Job>| {
         let st = a.store()?;
-        let by = crate::graph_review::model_of(&*a.cfg()?);
+        let by = crate::cheap::by(&client, &*a.cfg()?);
         let mut c = client.clone();
         let mut ask = crate::graph_review::client_ask_for(&mut c, "homes");
         let j = Arc::clone(job);

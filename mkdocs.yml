@@ -50,6 +50,7 @@ extra_css:
 extra_javascript:
   - assets/mermaid.min.js
   - assets/diagrams.js
+  - assets/a11y.js
 
 markdown_extensions:
   - admonition
@@ -196,8 +197,10 @@ nav:
           - Nodes (other computers): user/nodes.md
           - The mesh: user/mesh.md
           - Remote access: user/remote-access.md
+          - Rented machines: user/rented-machines.md
           - The sandbox: user/sandbox.md
           - Functions (Lambda handlers): user/functions.md
+          - Rented machines: user/rented-machines.md
           - AI assistants (MCP): user/mcp.md
           - Connecting ChatGPT (OAuth): user/mcp-oauth.md
   - Nodes:
@@ -215,6 +218,7 @@ nav:
   - Reference:
       - Every feature: FEATURES.md
       - Style guide: STYLE_GUIDE.md
+      - Accessibility: ACCESSIBILITY.md
       - Content guide: CONTENT_GUIDE.md
       - Writing these docs: writing-docs.md
       - Graph parity: graph-parity.md

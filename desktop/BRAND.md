@@ -19,7 +19,7 @@ Legacy names keep working on purpose: the `pytts` command, `PYTTS_*` variables, 
 
 ## Icon
 
-The source is `src-tauri/icons/source-1024.png`: Fusion's infinity mark in white on its blue tile, in macOS's icon
+The source is `src-tauri/icons/source-1024.png`: Fusion's mark (sound bars into linked nodes) in white on its blue tile, in macOS's icon
 grid (an 824 px tile with transparent margin in a 1024 px square). It is a copy of
 `brand/icon/png/icon-app-1024.png`, written by `node brand/build.mjs`. Every other file in `src-tauri/icons/` is
 generated from it with the repository's Tauri CLI, from the app's root folder:
@@ -34,7 +34,7 @@ launcher), `icon.ico` (Windows: taskbar, installer), `icon.png` (Linux) and Andr
 keep only the files already here. The bundle uses the files listed under `bundle.icon` in
 `src-tauri/tauri.conf.json` (`icon.icns` is the Dock's); the window uses the app's default icon.
 
-The menu bar icon on macOS is `src-tauri/icons/tray-template.png`: the bare infinity mark in black on nothing, 72x36
+The menu bar icon on macOS is `src-tauri/icons/tray-template.png`: the bare mark in black on nothing, 48x36
 px, also written by `node brand/build.mjs`. The tray marks it as a template image, so macOS draws it in the menu
 bar's own colours, light or dark. Windows and Linux show the colour app icon there. After `make desktop` the Makefile
 touches Fusion.app and registers it again with Launch Services, since macOS keeps showing a cached icon for an app
@@ -60,5 +60,5 @@ not have `light-dark()`. The main window is the web app, which follows Fusion's 
 
 ## Startup screen
 
-`ui-react/public/starting.html` shows the mark while Fusion starts: its stroke runs round the loop until the server
+`ui-react/public/starting.html` shows the mark while Fusion starts: its three nodes pulse in turn until the server
 answers, and stands still under Reduce Motion. The same window says how to install Fusion or why it didn't start.

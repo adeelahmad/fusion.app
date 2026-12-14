@@ -433,7 +433,37 @@ function useSideBar() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [toggle]);
+  // the drawer over the page (narrow windows) is an overlay: focus goes back to what opened it when it shuts
+  let opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (drawer) {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      return;
+    }
+    let was = opener.current;
+    opener.current = null;
+    if (was && was.isConnected && (document.activeElement === document.body || document.querySelector('.fu-sidewrap')?.contains(document.activeElement))) {
+      was.focus();
+    }
+  }, [drawer]);
   return {open: wide ? shown : drawer, wide, toggle, close: () => setDrawer(false)};
+}
+
+/** A new page moves keyboard focus to the page itself, so Tab starts from the top of what changed and a screen reader
+ * reads the new page (docs/ACCESSIBILITY.md). Not on the first page, and not when the page is a search typed in place. */
+function useFocusOnNavigate(pathname: string) {
+  let first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    let a = document.activeElement;
+    if (a && a !== document.body && a.closest('[role=dialog],[role=search],input,textarea')) {
+      return;
+    }
+    document.getElementById('main')?.focus({preventScroll: true});
+  }, [pathname]);
 }
 
 function Shell() {
@@ -442,6 +472,7 @@ function Shell() {
   let {look} = useTheme();
   let side = useSideBar();
   useEffect(() => side.close(), [pathname]);  // (the bar over the page closes as you go somewhere)
+  useFocusOnNavigate(pathname);
   usePopups();
   return (
     <div className="fu-shell" data-side={side.open ? 'open' : 'shut'} data-wide={side.wide || undefined}>

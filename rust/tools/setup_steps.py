@@ -260,6 +260,7 @@ F = [
     ("Kinds of things (the ontology)", ["demo"], ["Open **Library › Kinds**", "Open **Needs a kind**", "Pick a kind for one"], ""),
     ("AI guesses for homes and kinds", ["demo", "ai"], ["Open **Library › Homes**", "Click **Ask AI to guess**", "Wait", "Press **File** on a guess"], ""),
     ("Branding kit:", [], [], I),
+    ("Accessible app, website and docs", [], [], "Nothing to do. Text size: Appearance › Text size."),
     ("A stopping server waits at most 10 s", [], [], "Nothing to do."),
     ("Stable Mac signing", [], [], "Only for builds made on the Mac (`make signing` once); the DMG is ad-hoc signed."),
     ("Top bar groups pages into menus", [], [], "Nothing to do."),

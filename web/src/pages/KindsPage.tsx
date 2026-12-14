@@ -465,7 +465,7 @@ export default function KindsPage({id, view}: {id?: number; view?: 'needs' | 're
             <NewKind onMade={k => { res.reload(); navigate(`/kinds/${k.id}`); }} />
             <Tree kinds={all.classes} current={id ?? null} />
           </aside>
-          <main>
+          <div>
             {all.seedable && tab !== 'kind' && (
               <div className={card} style={{marginBottom: 16}}>
                 <Text>Start with the common kinds (Person, Organisation, Place, Project, Event, Product, Concept) and relations (works on, member of, located in, attended, knows, part of). Ones you already have stay as they are.</Text>
@@ -489,7 +489,7 @@ export default function KindsPage({id, view}: {id?: number; view?: 'needs' | 're
                 </div>
               )
             )}
-          </main>
+          </div>
         </div>
       )}
     </Page>

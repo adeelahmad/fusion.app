@@ -15,7 +15,7 @@ css=css.replace('tr[data-s=a] .ok{background:var(--a)}tr[data-s=b] .ok{backgroun
 css=css.replace('.c{width:9.5em;','.c{width:8.2em;')
 css=css.replace('.c{width:8.5em}thead th{white-space:nowrap}','.c{width:7.2em}thead th{white-space:nowrap;font-size:11px}')
 extra='''
-:root{--sv:light-dark(#05834E,#44C98E);--su:light-dark(#3B63FB,#5B82FF);--sx:light-dark(#b45309,#fbbf24);--ss:light-dark(#6b7280,#9ca3af)}
+:root{--fa-ink:light-dark(#fff,#131313);--sv:light-dark(#05834E,#44C98E);--su:light-dark(#3B63FB,#5B82FF);--sx:light-dark(#b45309,#fbbf24);--ss:light-dark(#6b7280,#9ca3af)}
 .stat.v b{color:var(--sv)}.stat.u b{color:var(--su)}.stat.x b{color:var(--sx)}.stat.s b{color:var(--ss)}
 .pill{display:none;margin-top:6px;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:999px;width:max-content}
 tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,var(--bg))}tr[data-s=u] .pill{color:var(--su);background:color-mix(in srgb,var(--su) 12%,var(--bg))}tr[data-s=x] .pill{color:var(--sx);background:color-mix(in srgb,var(--sx) 14%,var(--bg))}tr[data-s=s] .pill{color:var(--ss);background:color-mix(in srgb,var(--ss) 14%,var(--bg))}
@@ -34,7 +34,7 @@ tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,va
 @media print{.see{padding-top:0;padding-bottom:6px}thead small{display:none}thead th{font-size:11px!important}tr.f th{padding:5px 6px 5px 0!important}.see+header{padding-top:10px}.stats{margin-bottom:10px}.see h2{font-size:24px}.shots{gap:10px}.shot figcaption{font-size:11px}.shot figcaption b{font-size:12.5px}.headline{font-size:29px;margin-bottom:10px}.what{font-size:12.5px;margin-bottom:8px}.hero-top{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px}.bigloop{padding:10%}.hero .kicker{margin-top:14px}.loop{margin-top:10px}.loop li{padding:10px 9px}.loop p{margin-bottom:6px}.pillars{margin-top:8px}.eyebrow{font-size:14px}.verbs{font-size:14px}.status span{font-size:11px;padding:3px 9px}.legend2 div{font-size:11px}.count-note{font-size:11px}.legend2{margin-bottom:10px}}
 '''
 css=css.replace('/* VOICE work: a public product page, plain and friendly','/* VOICE work: an investor and early-user brochure, plain and friendly',1)
-css+=extra+'.cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.btn{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--fa);color:#fff}.btn.alt{background:var(--soft);color:var(--ink)}@media print{.cta{display:none}}.topnav{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:flex-end;max-width:1180px;margin:0 auto;padding:16px max(5vw,16px) 0;font-weight:600;font-size:15px}.topnav a{color:var(--ink);text-decoration:none}.topnav a:hover{color:var(--fa)}.count-note a,.foot a{color:var(--fa)}.footnav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;font-weight:600}@media print{.topnav{display:none}}'
+css+=extra+'.cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.btn{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--fa);color:var(--fa-ink)}.btn.alt{background:var(--soft);color:var(--ink)}@media print{.cta{display:none}}.topnav{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:flex-end;max-width:1180px;margin:0 auto;padding:16px max(5vw,16px) 0;font-weight:600;font-size:15px}.topnav a{color:var(--ink);text-decoration:none}.topnav a:hover{color:var(--fa)}.count-note a,.foot a{color:var(--fa)}.footnav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;font-weight:600}@media print{.topnav{display:none}}'
 S=[('v','Verified','Used for real'),('u','Built','Tested, not yet verified'),('x','Experimental','Needs real accounts or hardware'),('s','Coming soon','On the roadmap')]
 LAB={k:n for k,n,_ in S}
 rows=[r for g in G for r in g['rows']]
@@ -49,8 +49,7 @@ for g in G:
         body+=f'<tr class="f" data-s="{st}"><th scope="row"><span class="em">{em}</span><span><b>{e(t)}</b><small>{e(d)}</small><span class="pill">{LAB[st]}</span></span></th>{cells}</tr>'
     body+='</tbody>'
 thead='<thead><tr><th scope="col">Feature</th>'+''.join(f'<th scope="col"><span class="k" style="background:var(--s{k})"></span>{n_}<small>{d}</small></th>' for k,n_,d in S)+'</tr></thead>'
-P='M 100,50 C 77,15 55,5 32,18 C -5,39 12,89 44,83 C 67,79 83,53 100,30 C 117,7 145,8 164,24 C 193,49 174,88 146,83 C 125,80 112,64 100,50'
-logo=f'<div class="brand"><svg class="mk" viewBox="0 0 192 96" aria-hidden="true"><path transform="translate(-4 2)" d="{P}" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Fusion</b></div>'
+logo=f'<div class="brand"><svg class="mk" viewBox="8 16 84 63" aria-hidden="true"><path d="M14 34v28M28 22v52M42 30v36" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><path d="M42 48 64 28 82 56 60 72Z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/><circle cx="64" cy="28" r="8" fill="currentColor"/><circle cx="82" cy="56" r="8" fill="currentColor"/><circle cx="60" cy="72" r="7" fill="currentColor"/></svg><b>Fusion</b></div>'
 steps=[("📥","Capture","Everything you record, receive and read, gathered on your own computer.",["Watched folders, local or remote","Email accounts","Screen and meeting capture, when you turn it on","Documents, pictures and videos of every common kind"]),
 ("🧠","Understand","Local models read, listen and look, so every file becomes searchable.",["Transcription with speakers named","Text, objects, scenes and captions in pictures and video","Documents read, scans OCR'd","Search by words, meaning, picture or sound"]),
 ("🕸️","Connect","People are the hub: voices, faces, names and mentions meet in one place.",["One page per person, with voices and faces","A knowledge graph of people, places and things","Topics, homes and kinds to organise it all","Your day on one page"]),
@@ -73,7 +72,7 @@ hero=f'''<section class="band hero" aria-label="About Fusion">
 <p class="why"><b>Why it exists.</b> What you know lives in your recordings, files and the corrections you make every day, and today that knowledge trains other people's models in other people's clouds. Fusion keeps it on your computer and turns it into datasets and models that are yours to keep, check and switch off.</p>
 {{CTA}}
 </div>
-<div class="bigloop"><svg viewBox="-12 -6 214 108" aria-hidden="true"><path d="{P}" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+<div class="bigloop"><svg viewBox="8 16 84 63" aria-hidden="true"><path d="M14 34v28M28 22v52M42 30v36" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><path d="M42 48 64 28 82 56 60 72Z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/><circle cx="64" cy="28" r="8" fill="currentColor"/><circle cx="82" cy="56" r="8" fill="currentColor"/><circle cx="60" cy="72" r="7" fill="currentColor"/></svg></div></div>
 <p class="kicker">The Fusion loop</p>
 <ol class="loop">{loop}</ol>
 <div class="pillars">{pills}</div>
@@ -115,7 +114,9 @@ shots=[("player","Recording player","Waveform with who spoke when, chapters, a s
 ("phone","Add a phone","One QR: the phone gets Mobile Nebula and a one-time link to its Fusion site, then joins your mesh."),
 ("aws","AWS steps","S3, Lambda, SQS, SNS, Step Functions, DynamoDB, Batch, ECS and SageMaker as steps on the canvas, run against your own AWS account."),
 ("states","State machine","AWS Step Functions definitions run as one node: Choice, Wait, Parallel, Map, Retry and Catch, with Fusion steps and workflows as Tasks."),
-("privacy","Privacy","Anonymous usage statistics stay off unless you say yes, and the card shows exactly what the next send would be.")]
+("privacy","Privacy","Anonymous usage statistics stay off unless you say yes, and the card shows exactly what the next send would be."),
+("costs","Costs","Everything that costs money is estimated first and checked against your budgets. Rented machines and training wait for your OK."),
+("pools","Rented machines","A pool rents machines from your cloud account when work waits, and stops them when they have nothing to do.")]
 import hashlib
 def shot(k):
     """A screenshot's served name carries its content hash, so a changed or re-sent picture is never a stale cached copy."""
@@ -151,7 +152,7 @@ TOUR=[("capture","1 · Capture","Everything comes in by itself.",
  ("automate","7 · Automate","Compose what happens, safely.",
   "Every workflow is steps connected on a canvas, with loops, approvals, budgets and AI steps. Tools run in microVM sandboxes, on this computer or another of yours.",
   ["No code needed","Sandboxed tools and agents","Run on your other machines"],
-  [("canvas",33,62,1.6),("aws",45,55,1.5),("states",50,45,1.5),("sandboxes",40,40,1.5),("nodes",35,45,1.6)],[]),
+  [("canvas",33,62,1.6),("aws",45,55,1.5),("states",50,45,1.5),("costs",62,42,1.5),("sandboxes",40,40,1.5),("nodes",35,45,1.6)],[]),
  ("curate","8 · Curate","Turn what you know into datasets.",
   "Pick topics from your library and generate examples from them. Read each one as a plain sentence: keep it, fix it or throw it out. Clean it further in OpenRefine or label it in Label Studio: Fusion starts them for you and brings the changes back.",
   ["Examples you can read and fix","OpenRefine and Label Studio, set up for you","Versions you can export"],
@@ -168,7 +169,7 @@ TOUR=[("capture","1 · Capture","Everything comes in by itself.",
  ("reach","11 · Scale and reach","One application, multiple machines.",
   "Spread the work over machines you own: for example, a NAS takes recordings in, your Mac runs the models, a GPU server transcribes and trains. They talk over the Nebula network Fusion runs itself. A Cloudflare tunnel lets AI assistants reach the MCP server, and only it.",
   ["Distributed computing over your own machines (works today)","A private Nebula mesh Fusion runs itself (works today)","Auto-scaling by workload and budget (coming soon)"],
-  [("nodes",35,45,1.6),("mesh",50,40,1.6),("phone",50,55,1.6),("remote",50,40,1.6)],[])]
+  [("nodes",35,45,1.6),("mesh",50,40,1.6),("phone",50,55,1.6),("pools",45,50,1.5),("remote",50,40,1.6)],[])]
 # the parts of a screen that come together at the start of the tour, as [x, y, w, h] in % of the picture
 TILES={"workflows":[[0,0,100,7.1],[4,10,66,15],[3,26,57,12.5],[4.4,41,91.2,13.4],[4.4,55.6,91.2,12.1],[4.4,69,91.2,15.2],[4.4,85.4,91.2,12]]}
 def logos_html(lg):
@@ -389,7 +390,7 @@ def md(text, src, out, ids=None):
                 code.append(L[i][ind:] if L[i][:ind].strip()=='' else L[i]); i+=1
             i+=1
             cls=f' class="language-{e(lang)}"' if lang else ''
-            h.append(f'<pre><code{cls}>'+e('\n'.join(code))+'</code></pre>'); continue
+            h.append(f'<pre tabindex="0"><code{cls}>'+e('\n'.join(code))+'</code></pre>'); continue
         m=re.match(r'^(#{1,6})\s+(.*?)\s*#*\s*$',l)
         if m:
             para(); n_=len(m.group(1)); t=m.group(2)
@@ -588,6 +589,7 @@ mcp_page=f'''<!DOCTYPE html>
 {head(MCP_TITLE, MCP_DESC, "mcp.html")}
 <style>{css}</style></head><body>
 {nav}
+<main>
 <section class="band hero mcp-hero"><p class="eyebrow"><a href="./">Fusion</a> · for AI assistants</p><h1 class="headline">Your knowledge, in the assistant you already use.</h1>
 <p class="what">Fusion has a built-in MCP server. Connect ChatGPT, Claude, Cursor or any MCP client and it can search and read what Fusion knows about your life: conversations, people, the graph, pictures, video frames, sounds, and your own machines. <b>{n_tools} tools, every one read-only</b>: an assistant can look, never change, delete or send.</p></section>
 <section class="band"><h2>The tools</h2><p class="sub">As the code has them today. With several namespaces (Work, Home), the recordings' tools take a namespace or "all". Answers cite recordings as [#id @ hh:mm:ss] and files as [x12 p.3].</p>
@@ -600,6 +602,7 @@ mcp_page=f'''<!DOCTYPE html>
 <p class="sub">Full steps and the endpoints for developers: <a href="docs/user/mcp-oauth.html">OAuth setup</a> · <a href="docs/user/mcp.html">the MCP page in the docs</a>.</p></section>
 <section class="band"><h2>Things to ask</h2><ul class="prompts">{''.join(f"<li>“{e(x)}”</li>" for x in PROMPTS)}</ul>
 <p class="sub">Not yet: write tools (adding a note, naming a voice, starting a workflow). Everything is read-only today.</p></section>
+</main>
 </body></html>'''
 outputs={'site/mcp.html':mcp_page,'site/index.html':page,'site/catalogue.html':catalogue,'site/llms-full.txt':"\n".join(full).rstrip()+"\n",'site/sitemap.xml':sitemap()}
 # the docs pages are written at deploy time only (pages.yml: --docs _site); --check renders them to catch errors

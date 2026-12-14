@@ -62,7 +62,7 @@ warm sandboxes serve the page, workflows and state machines.
   subdomains too); everything else is refused.
 - **Environment variables** you set, plus Lambda's own (`AWS_LAMBDA_FUNCTION_NAME`, `AWS_REGION`, …). No AWS
   credentials are put in: give it keys through its environment only if it must call AWS itself.
-- **Where it runs**: **Run on** picks this machine or one of your nodes (Settings › Sandboxes decides when empty).
+- **Where it runs**: **Run on** picks this machine or one of your nodes (Workflows › Sandboxes › Where they run decides when empty).
   On a node, traffic goes only over your private network or the mesh. What it prints is kept on this machine only
   when it runs here.
 
@@ -91,7 +91,7 @@ the time limit 1 to 900 seconds.
 ## When something's wrong
 
 - **"Functions can't run on this machine yet"**: this Fusion was built without the sandbox. Use the Mac build
-  (`make` turns it on), build with `--features sandbox`, or pick a node under Settings › Sandboxes.
+  (`make` turns it on), build with `--features sandbox`, or pick a node under Workflows › Sandboxes › Where they run.
 - **`Lambda.ServiceException`**: the sandbox couldn't run it (the image didn't download, the VM didn't start); the
   message says why. Fusion tries again on the next run.
 - **`Lambda.ResourceNotFoundException`**: no function has that name.

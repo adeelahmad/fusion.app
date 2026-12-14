@@ -270,7 +270,8 @@ export function FailedFiles({onChanged, kind: startKind}: {onChanged?: () => voi
             let on = picked.has(it.id);
             let r = d?.reasons.find(x => x.id === it.reason);
             return (
-              <tr key={it.id} data-selected={on || undefined} onClick={() => setLook(it.id)}>
+              <tr key={it.id} data-selected={on || undefined} onClick={() => setLook(it.id)} tabIndex={0} aria-label={`Look at ${it.name}`}
+                onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setLook(it.id); } }}>
                 <td className="fu-rcheck" onClick={e => e.stopPropagation()}>
                   <Checkbox aria-label={`Pick ${it.name}`} isSelected={on} onChange={v => pick(it.id, v)} />
                 </td>

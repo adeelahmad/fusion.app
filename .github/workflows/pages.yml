@@ -70,6 +70,12 @@ jobs:
           cp brand/icon/icon.svg brand/social/readme-banner-light.png brand/social/readme-banner-dark.png \
              brand/social/opengraph-light.png _site/brand/
           python3 -I -c "import json; json.load(open('_site/features.json'))"
+      - name: Accessibility (WCAG 2.2 AA, focus, 200% text, 320 px; docs/ACCESSIBILITY.md)
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix target/docs-npm axe-core@4.14.1
+          python3 -m pip install -q playwright==1.66.0
+          python3 -m playwright install --with-deps chromium
+          python3 rust/tools/a11y_check.py site _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

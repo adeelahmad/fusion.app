@@ -182,7 +182,7 @@
      "feature": "Rented machine pools: sandboxes that wait start cloud machines (EC2 through plugin.aws.machine, on demand or spot), which join the mesh and stop when idle or after their hours; each start needs your grant (asked on the Approvals page and in Telegram, or allowed until a date) and fits your AI budgets; a spot machine taken back is replaced and its run tried again",
      "where": "PR 162 (SL5, ADR-109)",
      "gap": "Tested with a pretend provider and a stand-in AWS only, never a real account. Your own idle machines aren't tried first yet. Fusion's own GPU steps don't run on rented machines yet (sandboxes only, which need KVM: C8i, M8i, R8i). Private builds need a download link for the machines.",
-     "journey": "Settings › Plugins › AWS › image, security group, price › Settings › Sandboxes › Rented machines › Add a pool (asks me each time, spot or not) › Save › a sandbox on pool:<id> waits › approve the start › it runs on the rented machine › idle machines stop",
+     "journey": "Settings › Plugins › AWS › image, security group, price › Workflows › Sandboxes › Rented machines › Add a pool (asks me each time, spot or not) › Save › a sandbox on pool:<id> waits › approve the start › it runs on the rented machine › idle machines stop",
      "verified": false
     },
     {
@@ -226,11 +226,19 @@
     },
     {
      "status": "d",
-     "feature": "Branding kit: Fusion's name, infinity mark, icons and colours in one place for the web app, the desktop shell, the README and link previews",
+     "feature": "Branding kit: Fusion's name, mark, icons and colours in one place for the web app, the desktop shell, the README and link previews",
      "where": "PR 91",
      "gap": "Merged 8 Dec.",
      "journey": "Open Fusion.app › the icon, colours and type match the Fusion brand everywhere › share a link and its preview shows the mark › the next rename is a change in one place",
      "verified": true
+    },
+    {
+     "status": "d",
+     "feature": "Accessible app, website and docs (WCAG 2.2 AA): every control by keyboard with a visible focus ring, Esc closes overlays and focus goes back, focus moves to each new page, 4.5:1 text contrast in light and dark, never colour alone, text size up to Largest (150%), checked on every page by axe (rust/tools/a11y_check.py)",
+     "where": "Everywhere; Appearance › Text size; docs/ACCESSIBILITY.md",
+     "gap": "Screen reader wording and order are checked by hand, not by the gate",
+     "journey": "Put the mouse away › Tab through any page and see where you are › Esc closes what you opened › set text to Largest and nothing overlaps › switch to dark and every word is still easy to read",
+     "verified": false
     },
     {
      "status": "d",

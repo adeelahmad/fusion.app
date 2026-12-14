@@ -29,7 +29,7 @@ and nothing here runs.
 
 ## Make a pool
 
-1. Go to Settings › Sandboxes › **Rented machines**.
+1. Go to Workflows › Sandboxes › **Rented machines**.
 2. Press **Add a pool**.
 3. Fill in the pool:
 
@@ -48,6 +48,8 @@ and nothing here runs.
 
 4. Press **Save**.
 5. Press **Check the plugin's settings**. This checks your keys and region without spending anything.
+
+![Workflows › Sandboxes › Rented machines: a pool named burst that rents up to three m8i.xlarge machines from AWS, four sandboxes each, stopped after 10 idle minutes or 4 hours, and asking you before each start](../screenshots/brochure/pools.jpg)
 
 ## Use it
 
@@ -68,6 +70,8 @@ A pool never rents a machine on its own say-so.
   waiting runs fail with "your standing grant for this pool has ended" until you renew it.
 
 The pool's card shows "Waiting for your approval" with a link while a request is open.
+
+![The same start waiting in Settings › Costs, with Yes, No and how much to allow, next to this month's costs and a machine metered by the hour](../screenshots/brochure/costs.jpg)
 
 ## What machines cost
 

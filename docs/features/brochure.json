@@ -1181,6 +1181,12 @@
     "Every model, listed",
     "What each built-in model is for, its size, its licence and when it downloads; each one pinned and checked before use.",
     "u"
+   ],
+   [
+    "♿",
+    "Accessible to everyone",
+    "Works by keyboard and screen reader, with clear contrast in light and dark and text up to 150%. Checked on every page.",
+    "u"
    ]
   ]
  }

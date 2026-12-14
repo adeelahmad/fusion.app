@@ -11,7 +11,7 @@ at the repo root). The menu is the `nav` list in `mkdocs.yml`. The theme is `sit
 every page.
 
 **How.** MkDocs Material builds the site at deploy time; `rust/tools/docs_site.py` stages the pages, rewrites links
-and runs the build with `--strict`, so a broken link or a page missing from the menu fails it.
+and runs the build with `--strict`, so a broken link fails it. A page missing from the menu shows under "More pages" until you add it to `nav`.
 
 ```mermaid
 flowchart LR

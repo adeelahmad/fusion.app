@@ -28,10 +28,10 @@
 .fu-hit { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1fr) 56px; gap: 12px; padding: 6px 4px; border-bottom: 1px solid rgba(128,128,128,.15); font-size: 13px; align-items: baseline; }
 .fu-hit a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fu-hit .fu-n { text-align: right; }
-.fu-meta-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px 24px; font-size: 13px; }
-.fu-meta-grid dt { opacity: .7; font-size: 12px; }
+.fu-meta-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px 24px; font-size: .8125rem; }
+.fu-meta-grid dt { color: var(--fu-ink-2); font-size: .75rem; }
 .fu-meta-grid dd { margin: 0; overflow-wrap: anywhere; }
-.fu-muted { opacity: .7; font-size: 12px; }
+/* (.fu-muted is fusion.css's: ink-2, 4.5:1. A global override here faded it to 3.7:1 and fixed its size in px.) */
 /* A recording's steps on screen (SC.6) */
 .fu-steps { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .fu-steps-task { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }

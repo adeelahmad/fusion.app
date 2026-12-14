@@ -10,12 +10,12 @@
   --fu-surface: light-dark(#FFFFFF, #1F1F1F);
   --fu-ink: light-dark(#131313, #F1F1F1);
   --fu-ink-2: light-dark(#505050, #B4B4B4);
-  --fu-ink-3: light-dark(#8F8F8F, #8C8C8C);
+  --fu-ink-3: light-dark(#666666, #9A9A9A);  /* 4.5:1 on every surface and fill (docs/ACCESSIBILITY.md) */
   --fu-line: light-dark(#E1E1E1, #363636);
   --fu-fill: light-dark(#E9E9E9, #2E2E2E);
   --fu-fill-2: light-dark(#EDEDED, #2A2A2A);
   --fu-accent: light-dark(#3B63FB, #5B82FF);
-  --fu-accent-ink: #FFFFFF;
+  --fu-accent-ink: light-dark(#FFFFFF, #131313);  /* text on an accent fill: white on #3B63FB 4.8:1, ink on #5B82FF 5.4:1 */
   --fu-link: light-dark(#274DEA, #8AA6FF);
   --fu-positive: light-dark(#05834E, #44C98E);
   --fu-negative: light-dark(#C0190F, #FF7E75);
@@ -318,6 +318,7 @@ body { margin: 0; }
   font: 500 1rem/1.2 var(--fu-font); color: var(--fu-ink); text-align: start; cursor: pointer; white-space: nowrap;
 }
 .fu-menuitem:hover, .fu-menuitem:focus-visible { background: var(--fu-fill-2); outline: none; }
+.fu-menuitem:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: -2px; }
 .fu-menuitem:disabled { color: var(--fu-ink-3); cursor: default; background: transparent; }
 .fu-trail {
   display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--fu-line);
@@ -555,7 +556,12 @@ select.fu-input { padding-right: 8px; }
 .fu-meterbar > span { min-width: 4px; }
 .fu-meterkey { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: .9375rem; }
 .fu-meterkey > span { display: inline-flex; align-items: center; gap: 8px; }
-.fu-meterkey > span[data-zero] { opacity: .6; }
+/* words only screen readers read (a blank table header, say) */
+.fu-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* a segmented control in a narrow column wraps its choices instead of pushing the page sideways with large text */
+.fu-segwrap { max-width: 100%; min-width: 0; }
+.fu-segwrap [role="radiogroup"] { max-width: 100%; flex-wrap: wrap; height: auto; }
+.fu-meterkey > span[data-zero] i { opacity: .4; }  /* a zero row: only its swatch fades, the words keep 4.5:1 */
 .fu-meterkey i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .fu-meterkey b { font-variant-numeric: tabular-nums; }
 .fu-multiples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: calc(28px * var(--fu-d)) 32px; }
@@ -820,8 +826,8 @@ button.fu-class:hover { filter: brightness(.97); }
 .fu-nslist li:hover { background: color-mix(in srgb, var(--fu-ink) 7%, transparent); }
 .fu-nsgrip { cursor: grab; color: var(--fu-ink); opacity: .35; font-size: .75rem; letter-spacing: -2px; }
 .fu-nsname { flex: 1; display: flex; justify-content: space-between; gap: 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 4px 0; }
-.fu-nscount { opacity: .55; font-size: .8125rem; }
-.fu-nskey { font: inherit; font-size: .75rem; opacity: .5; }
+.fu-nscount { color: var(--fu-ink-2); font-size: .8125rem; }
+.fu-nskey { font: inherit; font-size: .75rem; color: var(--fu-ink-2); }
 .fu-nsx { border: 0; background: none; color: inherit; opacity: .5; cursor: pointer; font-size: 1rem; }
 .fu-nsx:hover { opacity: 1; }
 .fu-nsedit { flex: 1; font: inherit; padding: 3px 6px; }
@@ -840,11 +846,19 @@ body[data-switching]::after { content: "Opening " attr(data-switching) "…"; po
   min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
   background: var(--fu-bg); color: var(--fu-ink-2); font: 600 1rem/1.3 var(--fu-font);
 }
-/* the loop traces itself, then rests; once, slowly, and not at all for reduced motion */
-.fu-mark-trace path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: fu-trace 1.6s cubic-bezier(.4, 0, .2, 1) .1s forwards; }
+/* the mark draws itself (sound bars, then links, then the nodes pop in), then rests; once, and not at all for
+   reduced motion */
+.fu-mark-trace path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: fu-trace .8s cubic-bezier(.4, 0, .2, 1) .1s forwards; }
+.fu-mark-trace path + path { animation-delay: .7s; }
+.fu-mark-trace circle { opacity: 0; transform-box: fill-box; transform-origin: center; animation: fu-node .35s ease-out forwards; }
+.fu-mark-trace circle:nth-of-type(1) { animation-delay: 1.2s; }
+.fu-mark-trace circle:nth-of-type(2) { animation-delay: 1.35s; }
+.fu-mark-trace circle:nth-of-type(3) { animation-delay: 1.5s; }
 @keyframes fu-trace { to { stroke-dashoffset: 0; } }
+@keyframes fu-node { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .fu-mark-trace path { animation: none; stroke-dashoffset: 0; }
+  .fu-mark-trace circle { animation: none; opacity: 1; }
 }
 
 /* the header's Jobs list: long actions running in the background, their progress and Stop */

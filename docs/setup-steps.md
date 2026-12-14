@@ -12,9 +12,9 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 162 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
+- 163 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
-- **Median from nothing to a feature:** 10 steps on a Mac, 11 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 20 and 20 (v0.1.0: 41 and 37).
+- **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 20 and 20 (v0.1.0: 41 and 37).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 17 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
 - **Compute plugins and AI need no setup:** the plugins are built into the release (14 steps fewer on a Mac), and AI features use Fusion's own small model when nothing is set up (6 steps and a key become one wait for a 1.1 GB download).
 
@@ -94,6 +94,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Homes, the PARA way | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Library › Homes**; Open **Needs a home**; Pick a home for one.  |
 | Kinds of things (the ontology) | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Library › Kinds**; Open **Needs a kind**; Pick a kind for one.  |
 | AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed… | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Library › Homes**; Click **Ask AI to guess**; Wait; Press **File** on a guess.  |
+| Accessible app, website and docs (WCAG 2.2 AA) | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do. Text size: Appearance › Text size. |
 | A stopping server waits at most 10 s for open connections | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do. |
 | Stable Mac signing (the Keychain asks once, not every build) and the web app built with a… | 4 (4+0) ? | 4 (4+0) ? | None. | Only for builds made on the Mac (`make signing` once); the DMG is ad-hoc signed. |
 | Top bar groups pages into menus so nothing overlaps | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do. |
@@ -307,7 +308,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Compute plugins (built in) | 14 → 0 | 4 + 11 for the source base → 0 |
 | An AI model (Fusion's own, or Settings › AI) | 6 → 1 | 6 → 1 |
 | Base install (the install line) | 9 → 4 | 7 → 4 |
-| Median, every feature | 16 → 10 | 14 → 11 |
+| Median, every feature | 16 → 10 | 14 → 10 |
 | Most, any feature | 41 → 20 | 37 → 20 |
 
 - **One install line** (site/install.sh, [Installing Fusion](install.md)): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release, checks its SHA-256, installs without sudo, links `fusion` into ~/.local/bin and opens Fusion; run again, it updates. The Mac base drops from 9 steps to 4 (a curl download isn't quarantined, so no xattr or Open Anyway) and Linux from 7 to 4.

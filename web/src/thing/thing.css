@@ -45,6 +45,7 @@
 .th-connhead:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: 1px; border-radius: 8px; }
 .th-connhead code { font-size: .6875rem; color: var(--fu-ink-2); }
 .th-conn ul { margin: 0; padding: 0 10px 8px 28px; display: flex; flex-direction: column; gap: 3px; }
+.th-conn li > a { display: inline-block; padding-block: 4px; }  /* a 24px target (docs/ACCESSIBILITY.md) */
 .th-n { margin-left: auto; color: var(--fu-ink-2); font-size: .75rem; white-space: nowrap; }
 .th-muted { color: var(--fu-ink-2); font-size: .75rem; }
 .th-srcs, .th-quotes { display: flex; flex-direction: column; gap: 6px; }

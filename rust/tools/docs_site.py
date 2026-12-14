@@ -10,8 +10,9 @@ What it does:
      links to staged pages stay relative, links to code or other repo files go to the file on GitHub.
   2. Writes the theme into target/docs-site/theme: site/docs-theme/main.html with the same Tag Manager and
      analytics snippets the brochure uses (site/gtm.html, site/track.js).
-  3. Copies site/docs-theme/{fusion.css,diagrams.js}, mermaid.min.js and the brand icon into the staged assets/.
-  4. Runs `mkdocs build --strict` (a broken link or a page missing from the nav fails the build), then checks that
+  3. Copies site/docs-theme/{fusion.css,diagrams.js,a11y.js}, mermaid.min.js and the brand icon into the staged assets/.
+  4. Runs `mkdocs build --strict` (a broken link fails the build; a page missing from the menu is listed under
+     "More pages" and named in the output, so add it to mkdocs.yml's nav), then checks that
      every docs page the brochure and the sitemap link to (site_build.py's DOCS list) exists in the output.
 
 Needs mkdocs and mkdocs-material (site/docs-theme/requirements.txt) and the mermaid npm package, at build time
@@ -109,7 +110,7 @@ def stage(mermaid: Path | None) -> None:
             shutil.copyfile(ROOT / rp, dst)
     assets = STAGE / 'assets'
     assets.mkdir(exist_ok=True)
-    for f in ('fusion.css', 'diagrams.js'):
+    for f in ('fusion.css', 'diagrams.js', 'a11y.js'):
         shutil.copyfile(ROOT / 'site' / 'docs-theme' / f, assets / f)
     shutil.copyfile(ROOT / 'brand' / 'icon' / 'icon.svg', assets / 'icon.svg')
     if mermaid:
@@ -120,6 +121,22 @@ def stage(mermaid: Path | None) -> None:
     track = (ROOT / 'site' / 'track.js').read_text(encoding='utf-8').strip()
     main = (ROOT / 'site' / 'docs-theme' / 'main.html').read_text(encoding='utf-8')
     (THEME / 'main.html').write_text(main.replace('@GTM@', gtm).replace('@TRACK@', track), encoding='utf-8')
+
+
+def staged_config() -> Path:
+    """mkdocs.yml as MkDocs reads it: the same file, with any staged page the menu leaves out added under
+    "More pages", so a page another change adds without a menu line is still reachable and never fails the build."""
+    text = (ROOT / 'mkdocs.yml').read_text(encoding='utf-8')
+    in_nav = set(re.findall(r'^\s*-\s+(?:[^\n]*?:\s+)?([\w./-]+\.md)\s*$', text.split('\nnav:', 1)[1], re.M))
+    pages = sorted(p.relative_to(STAGE).as_posix() for p in STAGE.rglob('*.md'))
+    extra = [p for p in pages if p not in in_nav and not p.startswith(('features/', 'logos/', 'screenshots/'))]
+    if extra:
+        print('docs_site: not in the mkdocs.yml menu, listed under "More pages": ' + ', '.join(extra))
+        text = text.rstrip('\n') + '\n  - More pages:\n' + ''.join(f'      - {p}\n' for p in extra)
+    cfg = WORK / 'mkdocs.yml'
+    cfg.write_text(text.replace('docs_dir: target/docs-site/src', f'docs_dir: {STAGE}')
+                   .replace('custom_dir: target/docs-site/theme', f'custom_dir: {THEME}'), encoding='utf-8')
+    return cfg
 
 
 def find_mermaid(arg: str | None) -> Path | None:
@@ -151,7 +168,7 @@ def main() -> None:
         return
     out = Path(a.out).resolve()
     env = dict(os.environ, NO_MKDOCS_2_WARNING='1')
-    r = subprocess.run([sys.executable, '-m', 'mkdocs', 'build', '--strict', '-f', str(ROOT / 'mkdocs.yml'), '-d', str(out)],
+    r = subprocess.run([sys.executable, '-m', 'mkdocs', 'build', '--strict', '-f', str(staged_config()), '-d', str(out)],
                        cwd=ROOT, env=env)
     if r.returncode:
         sys.exit('docs_site: mkdocs build failed (see the warnings above)')

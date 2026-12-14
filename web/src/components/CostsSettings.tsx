@@ -111,7 +111,7 @@ export function GrantRow({g, onDone}: {g: Grant; onDone: () => void}) {
           {` · asked ${when(g.at)}`}
         </span>
       </div>
-      <NumberField label="Allow up to (USD)" value={cap} minValue={0} step={0.5} onChange={v => setCap(Number.isNaN(v) ? g.usd : v)}
+      <NumberField label="Allow up to (USD)" value={cap} minValue={0} onChange={v => setCap(Number.isNaN(v) ? g.usd : v)}
         styles={style({width: 160})} />
       <Button variant="accent" isPending={busy} onPress={() => answer(true)}>Yes</Button>
       <Button variant="secondary" isDisabled={busy} onPress={() => answer(false)}>No</Button>
@@ -167,7 +167,7 @@ export function CostsCard() {
         <span className={muted}>Nothing is waiting.</span>
       )}
 
-      <h3 className={style({font: 'title', margin: 0})}>{`${r.month}: ${usd(total)} outside model calls`}</h3>
+      <h3 className={style({font: 'title', margin: 0})}>{`${r.month}: ${usd(total)} besides model calls`}</h3>
       {(r.kinds || []).length ? (
         <table className="fu-table">
           <thead><tr><th>Kind</th><th>Spent</th><th>Uses</th><th>Estimated</th></tr></thead>
@@ -216,7 +216,7 @@ export function CostsCard() {
       }}>
         <NumberField label="Ask me first above (USD)" description="One use costing more asks first. Empty: only machines and training ask."
           value={num(rl.above_usd)} minValue={0} step={0.5} onChange={v => setRules({...rl, above_usd: opt(v)})} styles={style({width: 224})} />
-        <NumberField label="A yes lasts (hours)" value={rl.hours} minValue={0.1} step={1}
+        <NumberField label="A yes lasts (hours)" value={rl.hours} minValue={1} step={1}
           onChange={v => setRules({...rl, hours: Number.isNaN(v) ? 24 : v})} styles={style({width: 160})} />
         {['machine', 'training', 'aws', 'http'].map(k => (
           <NumberField key={k} label={`${kindName(k)} a month (USD)`} description="Empty: no cap of its own." value={num(kb[k])} minValue={0} step={1}

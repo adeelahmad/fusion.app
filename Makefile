@@ -29,7 +29,7 @@ NODE_MAX := 26
 ZIP ?= $(firstword $(wildcard $(HOME)/Downloads/fusion.zip) $(wildcard $(HOME)/Downloads/pytts.zip) $(HOME)/Downloads/fusion.zip)
 
 .DEFAULT_GOAL := all
-.PHONY: all help tools web app desktop plugins plugins-wasm builtin-plugins run sandbox install update test clean signing hooks commits fmt version changelog release features scan dmg
+.PHONY: all help tools web app desktop plugins plugins-wasm builtin-plugins run sandbox install update test clean signing hooks commits fmt version changelog release features scan a11y dmg
 LINK := $(HOME)/.local/bin/fusion
 OLD_LINK := $(HOME)/.local/bin/pytts
 
@@ -179,6 +179,9 @@ release: ## The release commit: next version (BUMP=patch|minor|major forces it),
 features: ## Write docs/FEATURES.md and docs/setup-steps.md from docs/features/features.json (CHECK=1 only checks)
 	python3 -I rust/tools/features_doc.py $(if $(CHECK),--check)
 	python3 -I rust/tools/setup_steps.py $(if $(CHECK),--check)
+
+a11y: web app ## Accessibility check of every app page (WCAG 2.2 AA with axe, focus, Esc; docs/ACCESSIBILITY.md). Needs Python's playwright
+	python3 rust/tools/a11y_check.py app
 
 scan: ## Security scans: secrets in the whole history, advisories, licences (scripts/scan.sh)
 	scripts/scan.sh

@@ -40,16 +40,16 @@ getrandom = "0.3"
 fastrand = "2"
 log = "0.4"
 async-trait = "0.1"
-tokio = { version = "1", features = ["rt", "time", "sync"] }
+tokio = { version = "1", features = ["macros", "rt", "time", "sync"] }
 tokio-util = "0.7"
-# OpenRefine in a microVM (ADR-031's runtime): only in builds with the sandbox
-microsandbox = { version = "0.8.4", optional = true, default-features = false, features = ["local", "net", "download-binaries"] }
+# OpenRefine's VM, here or on a node (ADR-100)
+fusion-sandbox = { path = "../sandbox" }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
 
 [features]
-sandbox = ["dep:microsandbox"]
+sandbox = ["fusion-sandbox/sandbox"]
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

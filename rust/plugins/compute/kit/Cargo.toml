@@ -12,6 +12,10 @@ sha2 = "0.10"
 hmac = "0.12"
 hex = "0.4"
 
+[dev-dependencies]
+# tests/emulator.rs: real calls to an AWS emulator on this computer (moto, LocalStack), never to AWS
+ureq = { version = "3", default-features = false }
+
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 

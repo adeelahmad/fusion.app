@@ -845,7 +845,7 @@ pub fn resource_metadata(base: &str) -> Value {
         "scopes_supported": [SCOPE],
         "bearer_methods_supported": ["header"],
         "resource_name": "Fusion",
-        "resource_documentation": "https://github.com/adeelahmad/Fusion/blob/master/docs/user/mcp-oauth.md",
+        "resource_documentation": "https://github.com/adeelahmad/fusion.app/blob/master/docs/user/mcp-oauth.md",
     })
 }
 

@@ -1,3 +1,90 @@
+# 0.2.0 (2026-12-14)
+
+Fusion 0.2.0, the second public alpha. Less to set up, sandboxes anywhere, a private mesh you can add a phone to,
+and the first steps that call AWS, plus a one-line installer and costs you approve first. Items marked *(experimental)* are built and covered by tests but have not yet
+been run against real accounts or devices.
+
+## Less to set up
+
+- **AI works with nothing set up.** Fusion uses its own small model (Qwen2.5-1.5B, 1.1 GB, downloaded once on the
+  first AI answer, on your computer) until you pick a provider in Settings › AI. A **Set up AI** button shows
+  wherever something needs a model, with a model already picked for the provider: paste the key and save.
+- **Plugins built in.** The compute plugins (RunPod, AWS, Lambda, Azure, OpenAI-compatible fine-tuning) come inside
+  `fusion`; no `make plugins`.
+- **The Linux download has the sandbox**, so Label Studio, OpenRefine, Run a command and the AI agent need no build
+  from source. Adding a node copies the newest public release, with no GitHub sign-in.
+- **Ask an AI agent**, a new built-in workflow: open Workflows, click Run… on it, then Run.
+- **Open in Label Studio in one click**, at the top of every dataset; Fusion signs you in itself.
+- **The Work and tech Q&A dataset no longer stops on a first run**: until Fusion knows your voice it uses every
+  speaker's lines, so it works on the demo too.
+- `docs/setup-steps.md` counts the fewest steps from nothing to each feature on Mac and Linux.
+
+## Sandboxes, nodes and the mesh
+
+- **Run any sandbox on a node**: the chat's shell, Run a command, the agent, OpenRefine, Label Studio and speech
+  training each pick *this computer* or a compute node, over private or mesh addresses only (ADR-100).
+- **Mesh, part 2**: your Fusion machines join by themselves when linked, Fusion relays for devices that can't reach
+  each other and starts tunnels itself, with IPv6 on its UDP port (ADR-102). Linked nodes are more tightly limited
+  in what they can do to each other's mesh and sandboxes.
+- **Add a phone** in Settings › Mesh joins a phone with one QR code (Mobile Nebula 0.8.1 or newer), 14 steps instead
+  of 21. *(experimental: not yet tried on a real phone)*
+
+## Recordings and email
+
+- **Broken recordings are "Invalid source files", not failures**: their own grey count on the Dashboard, left out of
+  the failure count, with Check their sound, Try again, Archive and Delete on Watched folders.
+- **Email accounts no longer warn when Gmail closes the connection**: a dropped connection is reopened at once and
+  TCP keepalive keeps it from going quiet; real outages still warn.
+
+## AWS steps for workflows *(experimental: tested against recorded AWS answers, not live accounts)*
+
+- S3 get, put, list, delete and share links; invoke a Lambda function.
+- SQS send, receive and delete; SNS publish; EventBridge put events.
+- Step Functions executions, DynamoDB get, put and query, AWS Batch jobs and ECS (Fargate) tasks.
+- SageMaker processing jobs and batch transforms.
+- With your own AWS keys or a role to assume (Settings › Plugins › AWS; docs/nodes/aws.md, ADR-111). Throttled
+  calls wait and retry (ADR-108).
+- ADR-106 fixes the names for a separate serverless track (running Step Functions and Lambda code on your own
+  machines); nothing in the personal app changes.
+
+## Privacy
+
+- **Anonymous usage statistics, opt-in and off by default** (ADR-107): if you say yes on first run, Fusion sends once
+  a day a random install id, its version, the system and how often each part of the app was used, never file names,
+  text or people. Change it in Settings › Privacy or with `fusion usage-stats off`; `DO_NOT_TRACK=1` forces it off.
+  A build made without a statistics endpoint never asks and sends nothing.
+
+## Website and docs
+
+- fusion.app.adeelahmad.net: the brochure with a scroll tour, a full docs site (quick start, concepts,
+  architecture, threat model, nodes, flows, plugins, API and MCP), an MCP page, phone layouts, and visit and
+  download counting on the website only (docs/analytics.md).
+
+## Install, costs and rented machines
+
+- **One-line install for Mac and Linux**: `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the
+  newest release, checks its SHA-256, installs without sudo and updates Fusion when run again (docs/install.md).
+- **Costs are one layer for everything that can charge you** (ADR-112): AWS calls, paid plugin calls, rented
+  machines, remote training and billed router calls are estimated first, held to your budgets and recorded with what
+  they really cost. Rented machines, training and anything over $1 ask for your OK in Settings › Costs.
+- **Rented machines that start when work waits** *(experimental)* (ADR-109): a pool in Settings › Sandboxes rents a
+  machine only when work waits and your grant allows it, joins it to your mesh without your catalogue, and stops it
+  when idle or at the cap. Spot machines are supported. Off until you make a pool.
+
+## Serverless track *(experimental: tested against recorded AWS answers and local sandboxes, not live accounts)*
+
+- **State machine node** (`flow.states`) runs Amazon States Language definitions as AWS writes them, with Tasks that
+  run Fusion steps, saved workflows and functions.
+- **Functions** run AWS Lambda handlers unchanged in sandboxes made from AWS's runtime images, warm between runs
+  (Workflows › Functions, `fusion functions`, ADR-114).
+- **S3 as a source** and queues as triggers; schedules can run once with no item, and workflows can run without a
+  resource (ADR-113).
+- Batch, ECS and SageMaker jobs are priced before they start, metered while they run and stopped at your budget.
+
+## Writing
+
+- A content guide (docs/CONTENT_GUIDE.md) sets Fusion's voice and words; times in the app show on the 24-hour clock.
+
 # 0.1.0 (2026-12-13)
 
 The first public release of Fusion: a local-first app for your own recordings, videos, pictures, documents

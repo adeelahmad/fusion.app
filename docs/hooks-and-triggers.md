@@ -18,6 +18,7 @@ A workflow's triggers are part of the workflow (`"triggers"` in its JSON; set th
 | A tag is added | `tag.added:<tag>` | Each file that gets that tag, as `tag.added:invoice`. Tags are lower case; the trigger is matched without case. |
 | Any tag is added | `tag.added` | Each file that gets any tag. |
 | On a schedule | `schedule:every <n><s/m/h/d>` | Over everything it takes, as `schedule:every 6h`. |
+| On a schedule, with no resource | `schedule:every <n><s/m/h/d> none` | Once each time, with no resource (ADR-113): for steps that fetch their own work, such as **Import from S3** or **Receive from an SQS queue**. |
 | On an event | `event:<name>` | The files an event of that name names, as `event:invoice.paid` (events: [Flow control, events and waits](flow-control.md)). |
 
 ### Tag triggers
@@ -97,6 +98,9 @@ curl -X POST https://<your address>/hooks/<id> \
   - start hooks: `{"scope": {"by": "all"}}`, `{"scope": {"by": "collection", "id": "Inbox"}}`,
     `{"scope": {"by": "search", "q": "invoice"}}`, `{"scope": {"by": "ids", "ids": ["x12"]}}`, or the shorthand
     `{"ids": ["x12", "m3"]}`. Nothing: the hook's scope.
+  - a start hook whose scope is `{"by": "none"}` runs once with no resource: the whole body (less `scope`) is what
+    the workflow's **Loop input** node puts out on `value`. Use it for a message, an event or a Step Functions
+    execution's input (ADR-113).
   - resume hooks: any JSON; `run`, `item` or `resource` in it let only those waiting items go on. It's handed to the
     step as `payload`. A body that isn't JSON is handed on as `{"text": "..."}`.
 

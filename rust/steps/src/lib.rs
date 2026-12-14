@@ -94,6 +94,7 @@ pub mod events;
 pub mod export;
 pub mod faces;
 pub mod files;
+pub mod functions;
 pub mod hooks;
 pub mod http;
 pub mod image;
@@ -119,6 +120,7 @@ pub mod shots;
 pub mod sidecar;
 pub mod sound;
 pub mod sounds;
+pub mod states;
 pub mod video;
 pub mod vision;
 pub mod voices;
@@ -185,6 +187,8 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     out.push(Arc::new(approve::Approve::new()));
     out.extend(audio::steps());
     out.extend(cli::steps());
+    // functions: Lambda handlers in sandboxes (ADR-106, ADR-114)
+    out.extend(functions::steps());
     out.extend(restore::steps());
     out.extend(metadata::steps());
     out.extend(meaning::steps());
@@ -210,6 +214,7 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     // making datasets from documents, topics and pictures (ADR-090)
     out.extend(chunk::steps());
     out.extend(makedata::steps());
+    out.extend(states::steps());
     // the steps that wait (ADR-079): fusion-flow's own, as the engine wakes them
     out.push(Arc::new(fusion_flow::waits::Sleep::new()));
     out.push(Arc::new(fusion_flow::waits::WaitEvent::new()));

@@ -230,6 +230,21 @@ pub fn create(home: &Path, ask: Ask) -> std::result::Result<(Approval, bool), St
     })
 }
 
+/// A request no flow item waits on (item 0: a pool asking to start a rented machine, ADR-109), made and told as
+/// a flow's are: the app's notification opening the Approvals page, and Telegram's buttons when `ask.telegram`.
+/// Its answer is read with [`get`].
+pub fn request(
+    api: Option<&Arc<Api>>,
+    home: &Path,
+    ask: Ask,
+) -> std::result::Result<Approval, String> {
+    let (a, new) = create(home, Ask { item: 0, ..ask })?;
+    if new {
+        tell(api, &a);
+    }
+    Ok(a)
+}
+
 /// One request.
 pub fn get(home: &Path, id: i64) -> std::result::Result<Option<Approval>, String> {
     Ok(read(home)?.approvals.into_iter().find(|a| a.id == id))
@@ -348,7 +363,8 @@ pub fn answer(
         return Err(Refused::Decided(Box::new(gone)));
     }
     let a = decide(home, id, approve, by, via, note)?;
-    if let Some(runner) = fusion_flow::runner()
+    if a.item > 0
+        && let Some(runner) = fusion_flow::runner()
         && let Err(e) = runner.wake_item(a.item)
     {
         log::info!("approvals: request {id} answered; its item {}: {e}", a.item);
@@ -357,8 +373,12 @@ pub fn answer(
     Ok(a)
 }
 
-/// Whether the request's item still waits in its run (true when there's no runner to ask).
+/// Whether the request's item still waits in its run (true when there's no runner to ask, and for a request
+/// that no flow item waits on: item 0, such as a pool asking to start a rented machine).
 fn item_open(a: &Approval) -> bool {
+    if a.item <= 0 {
+        return true;
+    }
     let Some(runner) = fusion_flow::runner() else {
         return true;
     };
@@ -866,6 +886,30 @@ mod tests {
         // kept on disk: read back as it was
         assert_eq!(get(&h, 1).unwrap(), Some(done.clone()));
         assert_eq!(done.answer_value()["approved"], json!(true));
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn a_request_no_flow_item_waits_on_is_answered_not_withdrawn() {
+        let h = home("pool");
+        let a = request(
+            None,
+            &h,
+            Ask {
+                run: "pool:gpu:1".into(),
+                ..ask(55, None)
+            },
+        )
+        .unwrap();
+        assert_eq!(a.item, 0);
+        assert!(item_open(&a));
+        sweep(&h);
+        assert_eq!(
+            get(&h, a.id).unwrap().map(|x| x.state),
+            Some(State::Pending)
+        );
+        let done = answer(&h, a.id, true, "you", "app", None).unwrap();
+        assert_eq!(done.state, State::Approved);
         let _ = std::fs::remove_dir_all(&h);
     }
 

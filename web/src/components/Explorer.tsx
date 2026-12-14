@@ -26,7 +26,7 @@ import Refresh from '@react-spectrum/s2/icons/Refresh';
 import UploadToCloud from '@react-spectrum/s2/icons/UploadToCloud';
 import {post, useApi} from '../api';
 import {runInBackground} from '../jobs';
-import {size} from '../format';
+import {size, dateTime} from '../format';
 import {download} from '../download';
 
 interface Entry {name: string; path: string; dir: boolean; size: number | null; modified: string | null}
@@ -170,7 +170,7 @@ export function Explorer({remotes, start}: {remotes: string[]; start: string}) {
                   </span>
                 </Cell>
                 <Cell>{e.dir ? '' : size(e.size)}</Cell>
-                <Cell>{e.modified ? new Date(e.modified).toLocaleString() : ''}</Cell>
+                <Cell>{e.modified ? dateTime(new Date(e.modified).getTime() / 1000) : ''}</Cell>
               </Row>
             )}
           </TableBody>

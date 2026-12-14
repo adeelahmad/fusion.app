@@ -69,7 +69,7 @@ export function Bars({points, value, label, tone, fmt}: {
     <figure className="fu-chart" aria-label={label}>
       <figcaption><b>{label}</b>{h ? <span>{` · ${dateTime(h.t)}: ${vals[hover!] == null ? '—' : show(vals[hover!]!)}`}</span>
         : <span>{` · most ${show(max === 1 && vals.every(v => !v) ? 0 : max)}`}</span>}</figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label} over time, most ${show(max)}`} onMouseLeave={() => setHover(null)}>
         <line x1={pad} x2={W} y1={H - 14} y2={H - 14} stroke="var(--fu-line)" strokeWidth={1} />
         <text x={0} y={10} fontSize={10} fill="var(--fu-ink-2, currentColor)">{show(max)}</text>
         {points.map((p, i) => {

@@ -206,39 +206,21 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply, Reply> {
     }
 }
 
-#[cfg(not(feature = "sandbox"))]
-mod vm {
-    use std::path::Path;
-
-    use serde_json::{Value, json};
-
-    const NONE: &str = "this build of Fusion can't run DBpedia Spotlight itself (it's built without the sandbox): \
-                        give the address of a Spotlight on this machine's network in Settings instead";
-
-    pub fn state(home: &Path) -> Value {
-        json!({"state": "unavailable", "message": NONE, "available": false,
-               "model_on_disk": super::models(home).join(super::LANGUAGE).is_dir()})
-    }
-
-    pub fn start(_: &Path) -> fusion_config::Result<Value> {
-        Err(fusion_config::PyError::new("ValueError", NONE))
-    }
-
-    pub fn stop() -> Value {
-        json!({"state": "unavailable", "message": NONE, "available": false})
-    }
-}
-
-#[cfg(feature = "sandbox")]
+/// Spotlight in a VM through the one placement abstraction (`fusion_sandbox`, ADR-100): this machine's microVM, as
+/// a service (the image's own command until stopped). A build without the sandbox says so.
 mod vm {
     use std::path::{Path, PathBuf};
     use std::sync::{Mutex, PoisonError};
     use std::time::Duration;
 
+    use fusion_sandbox::{Mount, Net, Plan, Publish};
     use serde_json::{Value, json};
 
     /// The VM's name.
     const NAME: &str = "fusion-dbpedia-spotlight";
+
+    const NONE: &str = "this build of Fusion can't run DBpedia Spotlight itself (it's built without the sandbox): \
+                        give the address of a Spotlight on this machine's network in Settings instead";
 
     /// stopped | starting | running | failed, what to say, the address while it runs.
     static STATE: Mutex<(String, String, String)> =
@@ -251,18 +233,75 @@ mod vm {
         fusion_reads::dbpedia::set_local_spotlight((state == "running").then(|| url.to_string()));
     }
 
+    fn available() -> bool {
+        fusion_sandbox::local().is_some()
+    }
+
     pub fn state(home: &Path) -> Value {
+        let on_disk = super::models(home).join(super::LANGUAGE).is_dir();
+        if !available() {
+            return json!({"state": "unavailable", "message": NONE, "available": false, "model_on_disk": on_disk});
+        }
         let (s, m, u) = STATE.lock().unwrap_or_else(PoisonError::into_inner).clone();
         json!({
             "state": if s.is_empty() { "stopped".to_string() } else { s },
             "message": m,
             "url": u,
             "available": true,
-            "model_on_disk": super::models(home).join(super::LANGUAGE).is_dir(),
+            "model_on_disk": on_disk,
         })
     }
 
+    /// The VM: the pinned image, 2 CPUs and 16 GiB (English Spotlight runs Java with 15 GB of heap), the model folder
+    /// kept in the home, its port 80 published on 127.0.0.1 only. The first start fetches the model from DBpedia's
+    /// Databus (HTTPS to dbpedia.org only); after that the VM has no way out.
+    pub fn plan(models: &Path, port: u16, first: bool) -> Plan {
+        Plan {
+            name: NAME.into(),
+            image: Some(super::IMAGE.into()),
+            cpus: 2,
+            memory_mb: 16 * 1024,
+            user: Some("root".into()),
+            labels: vec![
+                ("fusion.by".into(), "tool".into()),
+                (
+                    "fusion.what".into(),
+                    "DBpedia Spotlight (the knowledge graph's names)".into(),
+                ),
+            ],
+            mounts: vec![Mount {
+                host: models.to_path_buf(),
+                guest: "/opt/spotlight/models".into(),
+                write: true,
+                stays: true,
+                only: Vec::new(),
+            }],
+            net: if first {
+                Net::Https(vec!["dbpedia.org".into()])
+            } else {
+                Net::Ingress
+            },
+            ports: vec![Publish {
+                guest: 80,
+                host: port,
+            }],
+            workdir: Some("/".into()),
+            replace: true,
+            ..Plan::default()
+        }
+    }
+
+    fn script() -> String {
+        format!(
+            "sh \"$(command -v spotlight.sh || echo /bin/spotlight.sh)\" {} > /opt/spotlight/models/spotlight.log 2>&1",
+            super::LANGUAGE
+        )
+    }
+
     pub fn start(home: &Path) -> fusion_config::Result<Value> {
+        if !available() {
+            return Err(fusion_config::PyError::new("ValueError", NONE));
+        }
         let now = state(home);
         if now["state"] == "starting" || now["state"] == "running" {
             return Ok(now);
@@ -294,6 +333,9 @@ mod vm {
     }
 
     pub fn stop() -> Value {
+        if !available() {
+            return json!({"state": "unavailable", "message": NONE, "available": false});
+        }
         if let Some(tx) = STOP.lock().unwrap_or_else(PoisonError::into_inner).take() {
             let _ = tx.send(());
         }
@@ -324,6 +366,10 @@ mod vm {
     }
 
     fn run(models: PathBuf, port: u16, first: bool) {
+        let Some(exec) = fusion_sandbox::local() else {
+            set("failed", NONE, "");
+            return;
+        };
         let rt = match tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -334,76 +380,25 @@ mod vm {
                 return;
             }
         };
-        // English Spotlight runs Java with 15 GB of heap
-        let _room = match fusion_memory::admit(
-            "DBpedia Spotlight (a VM)",
-            16 * 1024 * fusion_memory::MIB,
-            Duration::ZERO,
-        ) {
-            Ok(r) => r,
-            Err(e) => {
-                set("failed", e.to_string(), "");
-                return;
-            }
-        };
         let (tx, rx) = std::sync::mpsc::channel::<()>();
         *STOP.lock().unwrap_or_else(PoisonError::into_inner) = Some(tx);
         let url = format!("http://127.0.0.1:{port}/rest/annotate");
+        let plan = plan(&models, port, first);
+        let script = script();
         let outcome = rt.block_on(async {
-            let config =
-                microsandbox::config::config().map_err(|e| format!("the sandbox's settings: {e}"))?;
-            microsandbox::setup::ensure_runtime(
-                &config,
-                microsandbox::setup::InstallOptions::default(),
-            )
-            .await
-            .map_err(|e| format!("the sandbox's runtime couldn't be set up: {e}"))?;
-            // the first start fetches the model from DBpedia's Databus; after that the VM has no way out
-            let mut policy = if first {
-                microsandbox::NetworkPolicy::builder()
-                    .default_deny()
-                    .egress(|e| e.tcp().port(443).allow_domain_suffixes(["dbpedia.org"]))
-                    .build()
-                    .map_err(|e| format!("the VM's network rules: {e}"))?
-            } else {
-                microsandbox::NetworkPolicy::none()
-            };
-            policy.default_ingress = microsandbox::NetworkAction::allow();
-            let sb = microsandbox::sandbox::Sandbox::builder(NAME)
-                .image(super::IMAGE)
-                .cpus(2)
-                .memory(16 * 1024u32)
-                .label("fusion.by", "tool")
-                .label("fusion.what", "DBpedia Spotlight (the knowledge graph's names)")
-                .user("root")
-                .port(port, 80)
-                .network(move |n| n.policy(policy))
-                .volume("/opt/spotlight/models", move |v| v.bind(models))
-                .replace()
-                .create()
-                .await
-                .map_err(|e| format!("Spotlight's VM couldn't start: {e}"))?;
-            let serve = sb.shell_with(
-                format!(
-                    "sh \"$(command -v spotlight.sh || echo /bin/spotlight.sh)\" {} > /opt/spotlight/models/spotlight.log 2>&1",
-                    super::LANGUAGE
-                ),
-                |e| e.timeout(Duration::from_secs(365 * 86_400)),
-            );
-            tokio::pin!(serve);
+            // the service runs until this future is dropped (which stops the VM)
+            let mut serve = exec.run(&plan, &script, Duration::from_secs(365 * 86_400));
             // up once it annotates (the model download and load take minutes; an hour at most)
             let mut up = false;
             for _ in 0..1800 {
                 if rx.try_recv().is_ok() {
-                    let _ = sb.stop().await;
                     return Ok(false);
                 }
                 tokio::select! {
                     ended = &mut serve => {
-                        let _ = sb.stop().await;
                         return Err(format!(
                             "Spotlight stopped before it answered ({}); its log is in graph/spotlight/spotlight.log",
-                            match ended { Ok(_) => "it ended".to_string(), Err(e) => e.to_string() }
+                            match ended { Ok(_) => "it ended".to_string(), Err(e) => e }
                         ));
                     }
                     () = tokio::time::sleep(Duration::from_secs(2)) => {}
@@ -414,7 +409,6 @@ mod vm {
                 }
             }
             if !up {
-                let _ = sb.stop().await;
                 return Err("Spotlight started but didn't answer within an hour".to_string());
             }
             set("running", "DBpedia Spotlight is running", &url);
@@ -427,7 +421,8 @@ mod vm {
                     () = tokio::time::sleep(Duration::from_millis(500)) => {}
                 }
             }
-            let _ = sb.stop().await;
+            drop(serve);
+            let _ = exec.stop(NAME).await;
             Ok(true)
         });
         match outcome {
@@ -453,5 +448,25 @@ mod tests {
         );
         let v = vm::state(Path::new("/nowhere"));
         assert_eq!(v["model_on_disk"], false);
+    }
+
+    #[test]
+    fn the_vm_keeps_its_size_folder_and_network() {
+        use fusion_sandbox::{Net, Publish};
+        let p = vm::plan(Path::new("/h/graph/spotlight"), 4321, true);
+        assert_eq!(p.image.as_deref(), Some(IMAGE));
+        assert_eq!((p.cpus, p.memory_mb), (2, 16 * 1024));
+        assert_eq!(p.mounts[0].guest, "/opt/spotlight/models");
+        assert!(p.mounts[0].write && p.mounts[0].stays);
+        assert_eq!(p.net, Net::Https(vec!["dbpedia.org".into()]));
+        assert_eq!(
+            p.ports,
+            vec![Publish {
+                guest: 80,
+                host: 4321
+            }]
+        );
+        // after the first start it has no way out
+        assert_eq!(vm::plan(Path::new("/h"), 4321, false).net, Net::Ingress);
     }
 }

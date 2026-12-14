@@ -3,6 +3,7 @@
 // for steps, states, triggers and scopes, and turning a flow's JSON into the canvas's steps and connections and back.
 // No React Flow here: the list page uses this without loading the canvas.
 import {get} from '../api';
+import {timeOfDay} from '../format';
 
 // --------------------------------------------------------------------------------------------- shapes
 
@@ -807,13 +808,15 @@ const EVERY_UNITS: Record<string, [string, string]> = {s: ['second', 'seconds'],
 
 /** `every 6h` → "Every 6 hours". */
 export function everyWords(spec: string): string {
-  let m = /^\s*every\s*(\d+)\s*([smhd])\s*$/.exec(spec);
+  let m = /^\s*every\s*(\d+)\s*([smhd])\s*(none)?\s*$/.exec(spec);
   if (!m) {
     return spec;
   }
   let n = Number(m[1]);
   let [one, many] = EVERY_UNITS[m[2]];
-  return n === 1 ? `Every ${one}` : `Every ${n} ${many}`;
+  let every = n === 1 ? `Every ${one}` : `Every ${n} ${many}`;
+  // `every 5m none`: once with no item each time (ADR-113)
+  return m[3] ? `${every}, with no item` : every;
 }
 
 export function triggerWords(t: string, stepName?: (kind: string) => string): string {
@@ -917,7 +920,7 @@ export function laneWords(lane: string): string {
   return lane;
 }
 
-const MODEL_PROVIDERS = ['openai', 'azure', 'anthropic', 'openrouter', 'ollama', 'lmstudio', 'custom'];
+const MODEL_PROVIDERS = ['fusion', 'openai', 'azure', 'anthropic', 'openrouter', 'ollama', 'lmstudio', 'custom'];
 
 /** The server a blocked item waits for when it isn't answering at all (`<server>:down`, ADR-029), else null. */
 export function downServer(it: Pick<ItemInfo, 'failure' | 'state'>): string | null {
@@ -966,7 +969,7 @@ export function failureWords(it: Pick<ItemInfo, 'failure' | 'error' | 'state' | 
     return `Needs ${needs}. ${todo}`;
   }
   if (f.class === 'transient' || f.class === 'rate_limited') {
-    let when = it.next_at ? new Date(it.next_at * 1000).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'}) : '';
+    let when = it.next_at ? timeOfDay(it.next_at) : '';
     return `${err || 'A passing problem'}${when && it.state === 'retry' ? ` (trying again at ${when})` : ''}`;
   }
   if (f.class === 'crash') {

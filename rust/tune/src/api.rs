@@ -323,10 +323,18 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             let h = home(api);
             let mut s = labelstudio::setup(&h);
             if b.get("mode").and_then(Value::as_str) == Some("sandbox") {
-                s.mode = Where::Sandbox;
-                s.url.clear();
-                s.token.clear();
-                s.project = None;
+                if s.mode != Where::Sandbox {
+                    s.mode = Where::Sandbox;
+                    s.url.clear();
+                    s.token.clear();
+                    s.project = None;
+                }
+                // where its VM runs (ADR-100); it moves there the next time it starts
+                if let Some(on) = b.get("run_on").and_then(Value::as_str) {
+                    s.run_on = fusion_sandbox::Place::parse(on).text();
+                }
+            } else if b.get("run_on").is_some() && b.get("url").is_none() {
+                s.run_on = fusion_sandbox::Place::parse(b["run_on"].as_str().unwrap_or("")).text();
             } else {
                 let url = b
                     .get("url")
@@ -464,6 +472,7 @@ fn labelstudio_json(h: &std::path::Path) -> Value {
         "login": if own && !s.email.is_empty() { json!({"email": s.email, "password": s.password}) } else { Value::Null },
         "token_set": !s.token.is_empty(),
         "project": s.project,
+        "run_on": s.run_on,
     })
 }
 

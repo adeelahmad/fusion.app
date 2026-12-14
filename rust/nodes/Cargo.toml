@@ -12,6 +12,14 @@ pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
 fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
 fusion-reads = { path = "../reads" }
+# sandboxes on nodes (ADR-100): the plan, the microVM here, the folders' transfer
+fusion-sandbox = { path = "../sandbox" }
+# the mesh managed by Fusion (ADR-102): nodes join the hub's mesh, the link dials over it first
+fusion-mesh = { path = "../mesh" }
+# rented machines that join as nodes (ADR-107): the pools keeper is told how a machine becomes a node here
+fusion-scale = { path = "../scale" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
 snow = "0.10"
 x25519-dalek = { version = "3", features = ["static_secrets"] }
 sha2 = "0.10"
@@ -28,6 +36,10 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.29", default-features = false, features = ["fs", "hostname", "user", "signal"] }
+
+[features]
+# runs sandboxes here for other nodes (and this machine's own)
+sandbox = ["fusion-sandbox/sandbox"]
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

@@ -60,6 +60,9 @@ pub struct Options {
     pub place: String,
     /// The VM's memory, in GiB.
     pub memory_gb: u32,
+    /// With `sandbox`: where the VM runs, "" (Settings › Sandboxes), `here` or `node:<id>` (ADR-100: a node's own
+    /// VM, the job folder sent there and the trained adapter sent back). `where: node:<id>` says the same.
+    pub run_on: String,
 }
 
 impl Default for Options {
@@ -76,6 +79,7 @@ impl Default for Options {
             max_steps: 0,
             place: "sandbox".into(),
             memory_gb: 8,
+            run_on: String::new(),
         }
     }
 }
@@ -85,10 +89,14 @@ impl Options {
         if self.targets != "decoder" && self.targets != "all" {
             return Err(value_error("targets: decoder or all"));
         }
+        if self.place.starts_with("node:") {
+            self.run_on = std::mem::replace(&mut self.place, "sandbox".into());
+        }
+        self.run_on = fusion_sandbox::Place::parse(&self.run_on).text();
         if self.place != "sandbox" && self.place != "bundle" && !self.place.starts_with("plugin:") {
             return Err(value_error(
-                "where: sandbox (Fusion's VM), bundle (a folder for a computer with a GPU) or plugin:<id> (a \
-                 compute plugin, such as plugin:runpod or plugin:aws)",
+                "where: sandbox (Fusion's VM), node:<id> (a node's VM), bundle (a folder for a computer with a GPU) or \
+                 plugin:<id> (a compute plugin, such as plugin:runpod or plugin:aws)",
             ));
         }
         self.epochs = self.epochs.clamp(1, 50);
@@ -321,7 +329,7 @@ fn readme(name: &str, base: &Path) -> String {
 
 /// Whether this build can train in its own VM.
 pub fn can_run() -> bool {
-    cfg!(feature = "sandbox")
+    fusion_sandbox::any()
 }
 
 /// The job run in a VM in the background; when the trainer finishes, the adapter is merged and the model measured
@@ -331,13 +339,14 @@ pub fn start(
     name: &str,
     cfg: std::sync::Arc<Settings>,
     memory_gb: u32,
+    run_on: &str,
 ) -> Result<State> {
-    if !can_run() {
-        return Err(value_error(
-            "this build of Fusion can't train in its own VM (it's built without the sandbox): train with the \
-             bundle on a computer with a GPU instead",
-        ));
-    }
+    let place = fusion_sandbox::resolve(&fusion_sandbox::Place::parse(run_on));
+    let exec = fusion_sandbox::exec_for(&place).map_err(|e| {
+        value_error(format!(
+            "the speech model can't train in a VM ({e}): train with the bundle on a computer with a GPU instead"
+        ))
+    })?;
     let s = state(home, name)
         .ok_or_else(|| crate::store::lookup_error(format!("there's no run {name}")))?;
     if s.state == "running" {
@@ -351,11 +360,18 @@ pub fn start(
     .ok_or_else(|| value_error(format!("{name}'s job.json is missing its base")))?;
     // the VM's memory from Fusion's memory limit (ADR-053), held while it trains; when it can't have it the
     // owner hears what to do (a smaller VM, a higher limit, or RunPod or AWS)
-    let room = fusion_memory::try_admit(
-        "Training the speech model (a VM)",
-        u64::from(memory_gb) * fusion_memory::GIB,
-    )
-    .map_err(|e| value_error(e.to_string()))?;
+    let room = if place.is_remote() {
+        // the node's own limit holds it there
+        None
+    } else {
+        Some(
+            fusion_memory::try_admit(
+                "Training the speech model (a VM)",
+                u64::from(memory_gb) * fusion_memory::GIB,
+            )
+            .map_err(|e| value_error(e.to_string()))?,
+        )
+    };
     let s = set_state(home, name, |s| {
         s.state = "running".into();
         s.message =
@@ -371,7 +387,7 @@ pub fn start(
     let spawned = std::thread::Builder::new()
         .name(format!("speech-{name}"))
         .spawn(move || {
-            let outcome = vm::run(&h, &n, &base, memory_gb, rx);
+            let outcome = vm::run(&h, &n, &base, memory_gb, exec, rx);
             drop(room);
             STOPS
                 .lock()
@@ -432,25 +448,42 @@ pub fn stop(home: &Path, name: &str) -> Result<State> {
     }
 }
 
-#[cfg(not(feature = "sandbox"))]
-mod vm {
-    pub fn run(
-        _home: &std::path::Path,
-        _name: &str,
-        _base: &std::path::Path,
-        _memory_gb: u32,
-        _stop: std::sync::mpsc::Receiver<()>,
-    ) -> Result<bool, String> {
-        Err("this build has no sandbox".into())
-    }
-}
-
-#[cfg(feature = "sandbox")]
 mod vm {
     use std::path::Path;
+    use std::sync::Arc;
     use std::time::Duration;
 
+    use fusion_sandbox::{Exec, Mount, Net, Plan};
+
     use super::{HOSTS, IMAGE, run_dir, set_state};
+
+    /// The training VM: the job folder (written: its `out/` comes back from a node), the base read-only, the venv
+    /// and the package cache kept where it runs; HTTPS to the package hosts only.
+    pub fn plan(home: &Path, name: &str, base: &Path, memory_gb: u32) -> Plan {
+        let root = super::super::dir(home);
+        let cpus = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 8)) as u8;
+        Plan {
+            name: format!("fusion-speech-{name}"),
+            image: Some(IMAGE.into()),
+            cpus,
+            memory_mb: memory_gb * 1024,
+            user: Some("root".into()),
+            labels: vec![
+                ("fusion.by".into(), "tool".into()),
+                ("fusion.what".into(), "Speech model fine-tuning".into()),
+            ],
+            net: Net::Https(HOSTS.iter().map(|h| (*h).to_string()).collect()),
+            mounts: vec![
+                Mount::write(run_dir(home, name), "/job"),
+                Mount::read(base, "/base"),
+                Mount::staying(root.join("venv"), "/venv"),
+                Mount::staying(root.join("cache"), "/cache"),
+            ],
+            workdir: Some("/job".into()),
+            replace: true,
+            ..Plan::default()
+        }
+    }
 
     /// Ok(true): trained; Ok(false): stopped.
     pub fn run(
@@ -458,72 +491,41 @@ mod vm {
         name: &str,
         base: &Path,
         memory_gb: u32,
+        exec: Arc<dyn Exec>,
         stop: std::sync::mpsc::Receiver<()>,
     ) -> Result<bool, String> {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .map_err(|e| format!("couldn't start: {e}"))?;
-        let job = run_dir(home, name);
-        let root = super::super::dir(home);
-        let (venv, cache) = (root.join("venv"), root.join("cache"));
-        for d in [&venv, &cache] {
-            std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+        let plan = plan(home, name, base, memory_gb);
+        for m in plan.mounts.iter().filter(|m| m.stays) {
+            std::fs::create_dir_all(&m.host).map_err(|e| format!("{}: {e}", m.host.display()))?;
         }
-        let base = base.to_path_buf();
-        let cpus = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 8)) as u8;
         rt.block_on(async move {
-            let config = microsandbox::config::config()
-                .map_err(|e| format!("the sandbox's settings: {e}"))?;
-            microsandbox::setup::ensure_runtime(
-                &config,
-                microsandbox::setup::InstallOptions::default(),
-            )
-            .await
-            .map_err(|e| format!("the sandbox's runtime couldn't be set up: {e}"))?;
-            let policy = microsandbox::NetworkPolicy::builder()
-                .default_deny()
-                .egress(|e| e.tcp().port(443).allow_domain_suffixes(HOSTS))
-                .build()
-                .map_err(|e| format!("the VM's network rules: {e}"))?;
-            let sb = microsandbox::sandbox::Sandbox::builder(format!("fusion-speech-{name}"))
-                .image(IMAGE)
-                .cpus(cpus)
-                .memory(memory_gb * 1024)
-                .label("fusion.by", "tool")
-                .label("fusion.what", "Speech model fine-tuning")
-                .user("root")
-                .network(move |n| n.policy(policy))
-                .volume("/job", move |v| v.bind(job))
-                .volume("/base", move |v| v.bind(base).readonly())
-                .volume("/venv", move |v| v.bind(venv))
-                .volume("/cache", move |v| v.bind(cache))
-                .replace()
-                .create()
-                .await
-                .map_err(|e| format!("the training VM couldn't start: {e}"))?;
             let _ = set_state(home, name, |s| s.message = "training".into());
-            let shell = sb.shell_with(
-                "sh /job/run.sh > /job/out/trainer.log 2>&1".to_string(),
-                |e| e.cwd("/job").timeout(Duration::from_secs(48 * 3600)),
+            let mut shell = exec.run(
+                &plan,
+                "sh /job/run.sh > /job/out/trainer.log 2>&1",
+                Duration::from_secs(48 * 3600),
             );
-            tokio::pin!(shell);
             let out = loop {
                 tokio::select! {
                     o = &mut shell => break Some(o),
-                    _ = tokio::time::sleep(Duration::from_millis(500)) => {
+                    () = tokio::time::sleep(Duration::from_millis(500)) => {
                         if stop.try_recv().is_ok() {
                             break None;
                         }
                     }
                 }
             };
-            let _ = sb.stop().await;
             let Some(out) = out else {
+                drop(shell);
+                let _ = exec.stop(&plan.name).await;
                 return Ok(false);
             };
             let out = out.map_err(|e| format!("the trainer didn't run: {e}"))?;
-            if out.status().code != 0 {
+            if out.code != 0 {
                 let log =
                     std::fs::read_to_string(run_dir(home, name).join("out").join("trainer.log"))
                         .unwrap_or_default();

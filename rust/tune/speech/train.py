@@ -10,6 +10,10 @@ clips and corrected words (data/<split>/metadata.jsonl), trains LoRA on the deco
 once per clip, so a CPU can do it) or on both, keeps the adapter with the lowest validation loss, and writes
 out/adapter (PEFT's adapter_model.safetensors and adapter_config.json), out/progress.jsonl and out/result.json.
 Fusion merges the adapter back into the whisper.cpp model and measures the word error rate before and after.
+
+With FUSION_CHECKPOINT_DIR set (a folder that outlives the machine, such as a RunPod network volume under a spot
+pod), the training state is kept there after every epoch, and a run started again on another machine resumes from
+the last finished epoch instead of starting over.
 """
 
 import argparse
@@ -17,6 +21,7 @@ import json
 import math
 import os
 import random
+import shutil
 import sys
 import time
 import wave
@@ -27,7 +32,7 @@ import torch
 from safetensors.torch import load_file
 from transformers import WhisperConfig, WhisperForConditionalGeneration, WhisperProcessor
 from transformers.modeling_outputs import BaseModelOutput
-from peft import LoraConfig, get_peft_model
+from peft import LoraConfig, get_peft_model, get_peft_model_state_dict, set_peft_model_state_dict
 
 FORMAT = "fusion-speech-job/1"
 
@@ -100,6 +105,24 @@ def targets(which, n_enc, n_dec):
     parts = r"(self_attn\.(q_proj|k_proj|v_proj|out_proj)|encoder_attn\.(q_proj|k_proj|v_proj|out_proj)|fc1|fc2)"
     sides = "decoder" if which == "decoder" else "(encoder|decoder)"
     return rf".*model\.{sides}\.layers\.\d+\.{parts}"
+
+
+def load_checkpoint(ck):
+    """The training state kept after the last finished epoch, or None (none kept, or unreadable)."""
+    if ck is None or not (ck / "resume.pt").is_file():
+        return None
+    try:
+        return torch.load(str(ck / "resume.pt"), map_location="cpu", weights_only=False)
+    except Exception as e:  # a half-written or foreign file: start over rather than fail
+        print(f"the checkpoint in {ck} can't be read ({e}); starting over", file=sys.stderr)
+        return None
+
+
+def save_checkpoint(ck, state):
+    """Written whole, then moved into place: a machine taken back mid-write leaves the last one."""
+    ck.mkdir(parents=True, exist_ok=True)
+    torch.save(state, str(ck / "resume.pt.part"))
+    os.replace(str(ck / "resume.pt.part"), str(ck / "resume.pt"))
 
 
 def main():
@@ -232,14 +255,30 @@ def main():
         opt, lambda s: min(1.0, (s + 1) / warm) * max(0.0, (steps - s) / max(1, steps - warm))
     )
 
-    before = validate()
-    log(out, phase="validation", epoch=0, val_loss=before)
-    best = (before if before is not None else float("inf"), 0)
-    model.save_pretrained(str(out / "adapter"))
+    ck = Path(os.environ["FUSION_CHECKPOINT_DIR"]) if os.environ.get("FUSION_CHECKPOINT_DIR") else None
+    state = load_checkpoint(ck)
+    if state is not None:
+        # a run taken back (a spot machine) and started again: on from the last finished epoch
+        set_peft_model_state_dict(model, state["adapter"])
+        opt.load_state_dict(state["opt"])
+        sched.load_state_dict(state["sched"])
+        random.setstate(state["random"])
+        np.random.set_state(state["numpy"])
+        torch.set_rng_state(state["torch"])
+        before, best, step, losses, first = state["before"], tuple(state["best"]), state["step"], state["losses"], state["epoch"] + 1
+        if (ck / "best-adapter").is_dir():
+            shutil.copytree(ck / "best-adapter", out / "adapter", dirs_exist_ok=True)
+        log(out, phase="resumed", epoch=state["epoch"], step=step)
+    else:
+        before = validate()
+        log(out, phase="validation", epoch=0, val_loss=before)
+        best = (before if before is not None else float("inf"), 0)
+        model.save_pretrained(str(out / "adapter"))
+        step = 0
+        losses = []
+        first = 1
     model.train()
-    step = 0
-    losses = []
-    for epoch in range(1, epochs + 1):
+    for epoch in range(first, epochs + 1):
         order = list(range(len(train)))
         random.shuffle(order)
         for i in range(0, len(order), bs):
@@ -260,6 +299,14 @@ def main():
         if v is None or v < best[0]:
             best = (v if v is not None else float("inf"), epoch)
             model.save_pretrained(str(out / "adapter"))
+            if ck is not None:
+                model.save_pretrained(str(ck / "best-adapter"))
+        if ck is not None:
+            save_checkpoint(ck, {
+                "epoch": epoch, "step": step, "losses": losses, "before": before, "best": list(best),
+                "adapter": get_peft_model_state_dict(model), "opt": opt.state_dict(), "sched": sched.state_dict(),
+                "random": random.getstate(), "numpy": np.random.get_state(), "torch": torch.get_rng_state(),
+            })
         if step >= steps:
             break
     cache.clear()

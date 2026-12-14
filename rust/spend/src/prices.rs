@@ -145,7 +145,56 @@ pub struct Prices {
     /// USD per million tokens [in, out] for a paid model nobody priced; null: such calls cost 0 (not counted).
     #[serde(default = "fallback")]
     pub fallback: Option<[f64; 2]>,
+    /// What other external services cost, per unit (ADR-112): the user's own entries, before [`SERVICE_DEFAULTS`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub services: Vec<ServicePrice>,
 }
+
+/// The user's price for an external service other than a model (ADR-112): `http:api.example.com`,
+/// `aws:s3:PutObject`, `machine:runpod:*`, matched with `*`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ServicePrice {
+    #[serde(rename = "match")]
+    pub pattern: String,
+    /// `request`, `hour`, `gb`, `minute` or `character`.
+    pub unit: String,
+    /// USD per one of `unit`.
+    pub usd: f64,
+}
+
+/// Fusion's default prices for other services (ADR-112), as (pattern, unit, USD per unit): estimates read from the
+/// providers' public price pages on [`SERVICE_DEFAULTS_AS_OF`] (us-east-1 for AWS). The user's entries come first;
+/// a caller that knows its own price (a machine's quote, a provider's bill) passes it and this table isn't used.
+pub const SERVICE_DEFAULTS: &[(&str, &str, f64)] = &[
+    // S3 Standard: $0.005 per 1,000 PUT/COPY/POST/LIST, $0.0004 per 1,000 GET, $0.09 per GB out to the internet
+    ("aws:s3:PutObject", "request", 0.000_005),
+    ("aws:s3:CopyObject", "request", 0.000_005),
+    ("aws:s3:UploadPart", "request", 0.000_005),
+    ("aws:s3:CreateMultipartUpload", "request", 0.000_005),
+    ("aws:s3:CompleteMultipartUpload", "request", 0.000_005),
+    ("aws:s3:List*", "request", 0.000_005),
+    ("aws:s3:GetObject", "request", 0.000_000_4),
+    ("aws:s3:HeadObject", "request", 0.000_000_4),
+    ("aws:s3:transfer-out", "gb", 0.09),
+    // Lambda: $0.20 per million requests (compute is billed per GB-second: callers pass it as their own price)
+    ("aws:lambda:Invoke", "request", 0.000_000_2),
+    // SQS standard: $0.40 per million requests; SNS: $0.50 per million publishes
+    ("aws:sqs:*", "request", 0.000_000_4),
+    ("aws:sns:Publish", "request", 0.000_000_5),
+    // Step Functions standard: $0.025 per 1,000 state transitions
+    ("aws:states:StartExecution", "request", 0.000_025),
+    // DynamoDB on demand: $0.625 per million writes, $0.125 per million reads
+    ("aws:dynamodb:PutItem", "request", 0.000_000_625),
+    ("aws:dynamodb:UpdateItem", "request", 0.000_000_625),
+    ("aws:dynamodb:DeleteItem", "request", 0.000_000_625),
+    ("aws:dynamodb:BatchWriteItem", "request", 0.000_000_625),
+    ("aws:dynamodb:GetItem", "request", 0.000_000_125),
+    ("aws:dynamodb:Query", "request", 0.000_000_125),
+    ("aws:dynamodb:Scan", "request", 0.000_000_125),
+];
+
+/// When [`SERVICE_DEFAULTS`] was read.
+pub const SERVICE_DEFAULTS_AS_OF: &str = "2026-12-14";
 
 fn fallback() -> Option<[f64; 2]> {
     Some([5.0, 25.0])
@@ -157,6 +206,7 @@ impl Default for Prices {
             endpoints: BTreeMap::new(),
             models: Vec::new(),
             fallback: fallback(),
+            services: Vec::new(),
         }
     }
 }
@@ -194,7 +244,7 @@ pub fn glob(pattern: &str, text: &str) -> bool {
 /// Whether a server is on this computer or the local network (its calls cost nothing).
 pub fn is_local(provider: &str, base_url: &str) -> bool {
     if base_url.trim().is_empty() {
-        return matches!(provider, "ollama" | "lmstudio");
+        return matches!(provider, "ollama" | "lmstudio" | "fusion");
     }
     let rest = base_url
         .split("://")

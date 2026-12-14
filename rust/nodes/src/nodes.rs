@@ -39,7 +39,7 @@ fn d(pairs: Vec<(&str, Py)>) -> Dict {
     out
 }
 
-fn get<'a>(d: &'a Dict, k: &str) -> &'a Py {
+pub(crate) fn get<'a>(d: &'a Dict, k: &str) -> &'a Py {
     d.get_str(k).unwrap_or(&Py::None)
 }
 
@@ -361,7 +361,13 @@ pub fn hello_info(ctx: &Ctx) -> Dict {
         ("device", ctx.cfg.get("device").clone()),
         ("gpu", s(gpu)),
         ("weight", Py::Float(weight)),
+        // runs sandboxes for other nodes (ADR-100)
+        ("sandbox", Py::Bool(crate::sandboxes::serves(&ctx.home()))),
     ]);
+    // what it is on the mesh (ADR-102)
+    if let Some(m) = crate::meshlink::hello(&ctx.home()) {
+        out.insert(s("mesh"), m);
+    }
     let load = lock(&LOAD).clone();
     if !load.is_empty() {
         out.insert(s("load"), Py::Dict(load));
@@ -633,6 +639,13 @@ impl NodeService {
     ) -> Result<Dict> {
         let t = get(&msg, "t").clone();
         let t = t.str_value().unwrap_or_default();
+        if crate::rented::is_rented(peer_id) && !crate::rented::allows(t) {
+            // a rented machine never reads or writes the catalogue (ADR-107)
+            return Err(PyError::new(
+                "PermissionError",
+                format!("a rented machine can't ask for {t}"),
+            ));
+        }
         let control = lock(&self.control).clone();
         match t {
             "hello" => {
@@ -644,6 +657,11 @@ impl NodeService {
                     ("node", s(&self.ident.id)),
                     ("info", Py::Dict(info)),
                 ]))
+            }
+            // the mesh managed by Fusion (ADR-102)
+            "mesh.key" | "mesh.join" | "mesh.enrol" | "mesh.leave" => {
+                crate::meshlink::answer(self.ctx.home(), self.ctx.node_name(), peer_id, t, &msg)
+                    .await
             }
             // another node pausing (or resuming) this node's work
             "pause" | "resume" | "paused" => {
@@ -714,6 +732,15 @@ impl NodeService {
             }
             // a recording sent here to be transcribed
             t if t.starts_with("put.") => self.inbox.handle(msg, peer_id.to_string()).await,
+            // a sandbox this machine runs for another (ADR-100), and that one's answers while it runs
+            "sandbox.rpc" | "sandbox.ports" => {
+                let session = holder.get().and_then(Weak::upgrade);
+                crate::sandboxes::on_host(session, peer_id, t, &msg).await
+            }
+            t if t.starts_with("sandbox.") => {
+                let session = holder.get().and_then(Weak::upgrade);
+                crate::sandboxes::on_node(self, session, peer_id, t, msg).await
+            }
             // is there such a folder here (one to watch on this node)?
             "folder" => {
                 let raw = match get(&msg, "path") {
@@ -793,8 +820,8 @@ impl NodeService {
         let mut errors = Vec::new();
         let pubkey = get(p, "pubkey").to_str();
         let pid = get(p, "id").to_str();
-        for addr in items(get(p, "addresses")) {
-            let addr = addr.to_str();
+        // on the mesh first, when both are on it (ADR-102)
+        for addr in crate::meshlink::reach(p, DEFAULT_PORT) {
             let (host, port) = peer::parse_address(&addr, DEFAULT_PORT);
             let ch = match peer::connect(&format!("{host}:{port}"), &self.ident, 8.0).await {
                 Ok(ch) => Arc::new(ch),
@@ -946,8 +973,8 @@ impl NodeService {
             x if x.truthy() => x.to_str(),
             _ => head(pid, 7),
         };
-        for addr in items(get(p, "addresses")) {
-            let addr = addr.to_str();
+        // on the mesh first, when both are on it (ADR-102)
+        for addr in crate::meshlink::reach(p, DEFAULT_PORT) {
             let (host, port) = peer::parse_address(&addr, DEFAULT_PORT);
             let ch = match peer::connect(&format!("{host}:{port}"), &self.ident, 8.0).await {
                 Ok(ch) => Arc::new(ch),
@@ -965,7 +992,10 @@ impl NodeService {
             }
             let session = self.run_session(ch, pid);
             let mut hello = Dict::new();
-            let tried = self.exchange(&session, pid, &name, &addr, &mut hello).await;
+            let rented = crate::rented::row_is_rented(p);
+            let tried = self
+                .exchange(&session, pid, &name, &addr, &mut hello, rented)
+                .await;
             session.close().await;
             match tried {
                 Ok(out) => return Ok(out),
@@ -1051,8 +1081,23 @@ impl NodeService {
         name: &str,
         addr: &str,
         hello: &mut Dict,
+        rented: bool,
     ) -> Result<Dict> {
         *hello = session.request(d(vec![("t", s("hello"))]), 30.0).await?;
+        crate::meshlink::after_hello(
+            self.ctx.home(),
+            self.ctx.node_name(),
+            session,
+            addr,
+            get(hello, "info"),
+        )
+        .await;
+        if rented {
+            // a rented machine (ADR-107): its hello and the mesh, never the catalogue
+            let info = get(hello, "info").clone();
+            self.seen(pid, "online", "", Some(&info), true).await?;
+            return Ok(d(vec![("address", s(addr)), ("rented", Py::Bool(true))]));
+        }
         let (st, me) = (self.store.clone(), self.ident.id.clone());
         blocking(move || r::publish(&st, &me, 5000, None)).await?;
         let mut notes = Vec::new();
@@ -1693,7 +1738,7 @@ async fn put_fusion(
             .await
         }
     };
-    // the latest release's build for that platform comes first; CUDA is built there (releases are CPU)
+    // the newest release's build for that platform comes first; CUDA is built there (releases are CPU)
     if device != "cuda" {
         let home = ctx.home();
         let say = emit.clone();
@@ -1708,7 +1753,7 @@ async fn put_fusion(
             Ok((file, tag)) => match copy_build(file).await {
                 Ok(_) => {
                     return Ok(format!(
-                        "Fusion {tag}, the latest release for {os} on {arch}"
+                        "Fusion {tag}, the newest release for {os} on {arch}"
                     ));
                 }
                 Err(e) if e.message.contains(WONT_RUN) => note(format!(

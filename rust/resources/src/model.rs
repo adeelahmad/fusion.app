@@ -650,6 +650,35 @@ pub(crate) fn add_part_in(
     ))
 }
 
+/// A resource found by a run with no resource (ADR-113): no parent, origin `imported`, found again by its `part` (the
+/// step's name for it, such as `s3://bucket/key`), in an open transaction.
+pub(crate) fn add_found_in(db: &mut Db, part: &str, kind: Kind, name: Option<&str>) -> Result<i64> {
+    let find = |db: &Db| -> Result<Option<i64>> {
+        Ok(first_i(db.first(
+            "SELECT id FROM resources WHERE parent_id IS NULL AND origin = 'imported' AND part = ? \
+             ORDER BY id LIMIT 1",
+            &[s(part)],
+        )?))
+    };
+    if let Some(id) = find(db)? {
+        return Ok(id);
+    }
+    let now = clock::time();
+    let done = db.execute(
+        "INSERT INTO resources(uid, kind, origin, part, name, first_seen, updated) \
+         VALUES (?, ?, 'imported', ?, ?, ?, ?)",
+        &[
+            s(new_uid()),
+            s(kind.as_str()),
+            s(part),
+            opt_s(name),
+            Py::Float(now),
+            Py::Float(now),
+        ],
+    )?;
+    Ok(done.lastrowid)
+}
+
 /// The canonical columns and the kind of value each takes.
 const CANONICAL: [(&str, Value); 12] = [
     ("title", Value::Text),

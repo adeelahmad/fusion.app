@@ -649,6 +649,12 @@
     "v"
    ],
    [
+    "🧩",
+    "AWS Step Functions",
+    "Run Step Functions state machines as written, on your own machines: Tasks call Fusion steps, workflows and functions.",
+    "u"
+   ],
+   [
     "🤖",
     "AI steps",
     "Prompt a model with earlier steps' results, map and reduce, and have a model judge answers.",
@@ -657,7 +663,7 @@
    [
     "🤖",
     "AI agents",
-    "Give an AI agent an objective and the tools you pick, with a sandboxed shell and limits on turns, time and tokens.",
+    "Give an AI agent an objective and the tools you pick, with a sandboxed shell and limits on turns, time and tokens. A built-in Ask an AI agent workflow runs in three clicks once AI is set up.",
     "u"
    ],
    [
@@ -704,8 +710,8 @@
    ],
    [
     "💰",
-    "AI spend and budgets",
-    "Every AI call priced, with budgets per month, workflow, run and file.",
+    "AI and cloud costs",
+    "Every AI call and cloud use priced before it runs, held to your budgets, and paid machines started only with your OK.",
     "v"
    ],
    [
@@ -713,6 +719,18 @@
     "Run any program",
     "Use a command-line tool as a step, safely inside a sandbox.",
     "v"
+   ],
+   [
+    "λ",
+    "Your Lambda functions, locally",
+    "Run AWS Lambda handlers unchanged on your own machines, in AWS's own runtime images, from a workflow or a Step Functions file.",
+    "u"
+   ],
+   [
+    "☁️",
+    "AWS steps",
+    "S3 files, Lambda functions, SQS, SNS and EventBridge, Step Functions, DynamoDB, Batch and Fargate container jobs, and SageMaker processing as workflow steps, with your own AWS keys or a role. Jobs that bill by the hour are priced first and stopped at your budget.",
+    "x"
    ],
    [
     "✨",
@@ -798,7 +816,7 @@
    [
     "🧹",
     "Clean with OpenRefine and Label Studio",
-    "Open any dataset in OpenRefine or Label Studio and bring the changes back as a new version.",
+    "Open any dataset in Label Studio in one click, already signed in, or in OpenRefine, and bring the changes back as a new version.",
     "u"
    ],
    [
@@ -897,7 +915,7 @@
    [
     "☁️",
     "Rented GPUs",
-    "Train on RunPod, AWS, Lambda or Azure, priced up front and held to your budget.",
+    "Train on RunPod (spot pods too, resuming when taken back), AWS, Lambda or Azure, priced up front and held to your budget.",
     "x"
    ],
    [
@@ -1162,6 +1180,12 @@
     "📋",
     "Every model, listed",
     "What each built-in model is for, its size, its licence and when it downloads; each one pinned and checked before use.",
+    "u"
+   ],
+   [
+    "♿",
+    "Accessible to everyone",
+    "Works by keyboard and screen reader, with clear contrast in light and dark and text up to 150%. Checked on every page.",
     "u"
    ]
   ]

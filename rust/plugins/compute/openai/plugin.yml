@@ -1,10 +1,10 @@
 # Fusion's OpenAI-compatible fine-tuning plugin (ADR-041 amended 2026-12-07): fine-tunes a chat model on a dataset
 # version through an OpenAI-compatible fine-tuning API (OpenAI's, Azure OpenAI's v1, or another server you name).
-# Build: make plugins (or cargo build --release --target wasm32-wasip1, then copy the .wasm here as finetune.wasm).
+# Build: make plugins-wasm (built into fusion by its next build), or cargo build --release --target wasm32-wasip1, then copy the .wasm here as finetune.wasm.
 id: openai
 name: OpenAI-compatible fine-tuning
 version: 0.1.0
-fusion: ">=2.17"
+fusion: ">=0.1"  # the public releases start at 0.1.0, this repository at 2.x: both take it
 description: >-
   Fine-tunes a chat model through an OpenAI-compatible fine-tuning API: Fusion uploads the dataset version's train
   and validation rows as chat JSON Lines, starts a supervised fine-tuning job, follows it, and gives back the new

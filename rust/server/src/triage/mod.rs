@@ -4,6 +4,10 @@
 //! remote (with a manifest of what was found); and deleted from their watched folders only after two confirmations
 //! the server checks itself (`delete.rs`). New in the Rust app: there is no Python original of these routes.
 //!
+//! Invalid source files (`results.kind = 'invalid'`, ADR-104: the file can't be decoded or holds 0 bytes) are listed
+//! here too, each with its `kind`, and `kind=failed|invalid` keeps one or the other. Check moves a failed recording
+//! whose sound it proves unreadable (or 0 bytes) to invalid.
+//!
 //! The failed recordings themselves stay as the app keeps them: not tried again by themselves, left out of lists
 //! unless a Status is chosen, and Try again (POST /api/failed/retry) puts them first in the queue.
 
@@ -76,12 +80,39 @@ pub(crate) fn files(n: usize) -> String {
     format!("{n} file{}", if n == 1 { "" } else { "s" })
 }
 
-/// Which of them: the reasons (any of), the watched folder ("-": in none) and words in the path or name.
+/// Which of them: the reasons (any of), the watched folder ("-": in none), words in the path or name, and the kind
+/// (failed, or invalid: an invalid source file).
 #[derive(Debug, Clone, Default)]
 pub struct Filter {
     pub reasons: Vec<Reason>,
     pub folder: Option<String>,
     pub q: Option<String>,
+    pub kind: Option<String>,
+}
+
+/// The kinds Failed files lists: (id, label, help).
+pub const KINDS: [(&str, &str, &str); 2] = [
+    (
+        "failed",
+        "Failed in processing",
+        "The file reads as sound; a step of the run went wrong. Try again, or see the error.",
+    ),
+    (
+        fusion_catalogue::invalid::KIND,
+        fusion_catalogue::invalid::LABEL,
+        "The file itself is broken: it can't be decoded (damaged, cut short, a bad container) or holds 0 bytes. \
+         Not counted as a failure.",
+    ),
+];
+
+fn kind_of(raw: Option<&str>) -> Result<Option<String>> {
+    match raw.map(str::trim).filter(|k| !k.is_empty() && *k != "all") {
+        None => Ok(None),
+        Some(k) if KINDS.iter().any(|(id, _, _)| *id == k) => Ok(Some(k.to_string())),
+        Some(k) => Err(value_error(format!(
+            "no such kind: {k} (failed, invalid or all)"
+        ))),
+    }
 }
 
 impl Filter {
@@ -114,6 +145,7 @@ impl Filter {
             reasons: Filter::reasons_of(&raw)?,
             folder: req.q_given("folder").map(str::to_string),
             q: req.q_given("q").map(str::to_string),
+            kind: kind_of(req.q_given("kind"))?,
         })
     }
 
@@ -136,6 +168,7 @@ impl Filter {
             reasons: Filter::reasons_of(&raw)?,
             folder: text("folder"),
             q: text("q"),
+            kind: kind_of(v["kind"].as_str())?,
         })
     }
 
@@ -151,8 +184,12 @@ impl Filter {
         self.reasons.is_empty() || self.reasons.contains(&it.reason)
     }
 
+    fn of_kind(&self, it: &Item) -> bool {
+        self.kind.as_ref().is_none_or(|k| *k == it.row.kind)
+    }
+
     pub fn keeps(&self, it: &Item) -> bool {
-        self.in_folder(it) && self.of_reason(it)
+        self.in_folder(it) && self.of_reason(it) && self.of_kind(it)
     }
 }
 
@@ -258,7 +295,16 @@ fn list(api: &Arc<Api>, req: &Request) -> Result<Reply> {
         .collect();
     let mut by_reason: HashMap<Reason, (usize, u64)> = HashMap::new();
     let mut by_folder: Vec<(Option<String>, usize, u64)> = Vec::new();
+    let mut by_kind: HashMap<String, (usize, u64)> = HashMap::new();
     for it in &all {
+        if filter.in_folder(it) && filter.of_reason(it) {
+            let e = by_kind.entry(it.row.kind.clone()).or_default();
+            e.0 += 1;
+            e.1 += it.bytes();
+        }
+        if !filter.of_kind(it) {
+            continue;
+        }
         if filter.in_folder(it) {
             let e = by_reason.entry(it.reason).or_default();
             e.0 += 1;
@@ -308,14 +354,25 @@ fn list(api: &Arc<Api>, req: &Request) -> Result<Reply> {
         .collect();
     let cfg = api.cfg()?;
     let tools = inspect::tools(&cfg);
-    let all_failed = fusion_reads::db::scalar(
-        &st,
-        "SELECT COUNT(*) FROM results WHERE kind = 'failed'",
-        &[],
-    )
-    .ok()
-    .and_then(|v| fusion_reads::db::i(&v))
-    .unwrap_or(0);
+    let count = |kind: &str| {
+        fusion_reads::db::scalar(
+            &st,
+            "SELECT COUNT(*) FROM results WHERE kind = ?",
+            &[Py::Str(kind.into())],
+        )
+        .ok()
+        .and_then(|v| fusion_reads::db::i(&v))
+        .unwrap_or(0)
+    };
+    let all_failed = count("failed");
+    let all_invalid = count(fusion_catalogue::invalid::KIND);
+    let kinds: Vec<Value> = KINDS
+        .iter()
+        .map(|(id, label, help)| {
+            let (n, b) = by_kind.get(*id).copied().unwrap_or_default();
+            json!({"id": id, "label": label, "help": help, "count": n, "bytes": b})
+        })
+        .collect();
     // (?ids=1: every match's id, for what takes ids only, like Try again)
     let every: Value = if req.q("ids") == Some("1") {
         json!(kept.iter().map(|it| it.row.id).collect::<Vec<_>>())
@@ -327,6 +384,8 @@ fn list(api: &Arc<Api>, req: &Request) -> Result<Reply> {
         "total": total,
         "bytes": bytes,
         "failed": all_failed,
+        "invalid": all_invalid,
+        "kinds": kinds,
         "checked": checked,
         "offset": offset,
         "limit": limit,
@@ -398,7 +457,53 @@ fn check_all(api: &Arc<Api>, ids: &[i64], job: &Arc<Job>) -> Result<Py> {
         .iter()
         .filter(|it| it.audio.as_ref().is_some_and(|p| !p.ok))
         .count();
+    // a failed recording whose own file is now proven broken (no sound could be read from it, or 0 bytes) is an
+    // invalid source file (ADR-104); one that reads fine stays as it is (Try again runs it)
+    let broken: Vec<i64> = checked
+        .iter()
+        .filter(|it| it.row.kind == "failed" && proven_broken(it))
+        .map(|it| it.row.id)
+        .collect();
+    let moved = mark_invalid(api, &broken)?;
     Ok(pycompat::from_json(
-        &json!({"checked": checked.len(), "unreadable": unreadable, "reasons": counts}),
+        &json!({"checked": checked.len(), "unreadable": unreadable, "reasons": counts,
+        "invalid": moved}),
     ))
+}
+
+/// Its file is there and this computer may read it, and it is empty or no sound could be read from it.
+fn proven_broken(it: &Item) -> bool {
+    match it.reason {
+        Reason::Empty => it.row.remote.is_empty() || it.remote.is_some(),
+        Reason::Unreadable => {
+            it.found.exists == Some(true)
+                && it.found.readable == Some(true)
+                && it.audio.as_ref().is_some_and(|p| !p.ok)
+        }
+        _ => false,
+    }
+}
+
+/// Failed rows moved to invalid (still failed when written: a run may have finished since). How many moved.
+fn mark_invalid(api: &Api, ids: &[i64]) -> Result<usize> {
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    let st = api.store()?;
+    let mut moved = 0;
+    for chunk in ids.chunks(500) {
+        let sql = format!(
+            "UPDATE results SET kind = '{kind}', status = CASE WHEN status LIKE 'FAILED: %' THEN '{prefix}' || \
+             substr(status, 9) ELSE status END WHERE kind = 'failed' AND media_id IN ({})",
+            fusion_reads::db::marks(chunk.len()),
+            kind = fusion_catalogue::invalid::KIND,
+            prefix = fusion_catalogue::invalid::STATUS_PREFIX,
+        );
+        moved += st.with(|db| {
+            let done = db.execute(&sql, &fusion_reads::db::ints(chunk))?;
+            db.commit()?;
+            Ok(done.rowcount.max(0) as usize)
+        })?;
+    }
+    Ok(moved)
 }

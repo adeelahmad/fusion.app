@@ -1,9 +1,9 @@
 # The models Fusion uses
 
 Fusion runs its own models on your computer. Nothing here sends your data anywhere: a model is a file that is
-fetched once, checked, and then run locally. AI chat models (for summaries, Ask, workflows and making data) are the
-one exception, and only once you set one up in **Settings › AI**: they can be local (Ollama, LM Studio) or a remote
-provider you pick.
+fetched once, checked, and then run locally. AI chat models (for summaries, Ask, workflows and making data) start
+the same way, with Fusion's own small model; once you set one up in **Settings › AI** they can be local (Ollama, LM
+Studio) or a remote provider you pick.
 
 - **Pinned.** Every downloaded model is fetched from a fixed revision and checked against its size and SHA-256
   before it is used. A file that doesn't match is refused.
@@ -105,10 +105,36 @@ pyannote is not in this build. **Line tags** (language, laughter, music) come fr
 
 ## AI chat models (Settings › AI)
 
-Fusion ships no chat model. Summaries, Ask, the AI steps in workflows, *Make data* and *Better answer?* use the
-model you set in **Settings › AI**: OpenAI, Azure, Anthropic, OpenRouter, Ollama, LM Studio, or any
-OpenAI-compatible server (custom base URL). It is off until you set it, and transcripts are sent to that provider
-when you use it, so pick a local one (Ollama, LM Studio) to keep everything on your computer.
+Summaries, Ask, the AI steps in workflows, *Make data* and *Better answer?* use the model you set in **Settings ›
+AI**: OpenAI, Azure, Anthropic, OpenRouter, Ollama, LM Studio, or any OpenAI-compatible server (custom base URL).
+Transcripts are sent to that provider when you use it, so pick a local one to keep everything on your computer.
+
+![Settings › AI › Provider, with fusion (Fusion’s own model, on this computer) at the top of the list](screenshots/brochure/ownmodel.jpg)
+
+**Fusion's own model (provider `fusion`).** With nothing set up there, AI features still work: they use a small
+chat model Fusion runs itself, on your computer, with nothing to install.
+
+| Model | Size | When it is fetched | Licence |
+|---|---|---|---|
+| Qwen2.5-1.5B-Instruct (q4_k_m, `Qwen/Qwen2.5-1.5B-Instruct-GGUF`, and its tokenizer) | 1.1 GB | The first AI answer (that answer waits; Fusion retries by itself) | Apache-2.0 (Qwen) |
+
+- Pinned like every model here (revision, size, SHA-256), kept in Fusion's cache folder (`chat/`).
+- It runs on candle (Metal on a Mac, else the CPU) behind a server only this computer can reach (127.0.0.1, a
+  port picked at start, a key made for that run) that speaks the OpenAI chat API, tool calls included.
+- It is small: fine for summaries, titles, tags and short answers; for Ask's longer research, or anything past
+  8,000 tokens, set a larger model in **Settings › AI**. Picking any provider there (or setting a key) switches it
+  off; picking `fusion` switches it back on. `FUSION_BUILTIN_AI=0` turns it off entirely.
+- It makes no embeddings: meaning search keeps the built-in MiniLM.
+
+- **Set up AI.** Wherever something needs a model and none is set (a summary, the graph's questions, a batch
+  fix, *Better answer?*), a **Set up AI** button opens Settings › AI (`/settings?section=ai`) with the key field
+  ready and a model already picked for the provider: `gpt-5-mini` (OpenAI), `claude-sonnet-5-5` (Anthropic),
+  `openai/gpt-5-mini` (OpenRouter) or `qwen3:8b` (Ollama). Paste the key and click **Save**; change the model as
+  you like. Picking another provider swaps in its model unless you typed one of your own.
+
+  ![Better answer? with no model yet: the Set up AI button beside the message](screenshots/brochure/setupai.jpg)
+
+  ![After Set up AI: Settings › AI with gpt-5-mini already picked for OpenAI, waiting for the key and Save](screenshots/brochure/setupaimodel.jpg)
 
 - **More models.** **Settings › Ask › Models** adds more endpoints. Ask can then answer with several models, and
   *Better answer?* and the Playground can compare them.

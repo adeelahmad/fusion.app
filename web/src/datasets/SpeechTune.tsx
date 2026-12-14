@@ -12,6 +12,7 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {del, post, useApi} from '../api';
 import {useEvents} from '../events';
 import {ErrorNote, Loading, Notice} from '../components/Page';
+import {RunOnPicker} from '../components/RunOn';
 import {Passage, PickedList} from './PickedPassages';
 
 type Score = {wer: number; cer: number; drift: number; lines: number; failed: number};
@@ -72,6 +73,7 @@ function progressText(r: Run) {
 
 export default function SpeechTune() {
   let status = useApi<Status>('/api/tune/speech');
+  let [on, setOn] = useState('');
   let picked = useApi<{passages: Passage[]}>('/api/tune/speech/picked');
   let [busy, setBusy] = useState('');
   // each compute plugin's price, asked once (nothing is made): shown under its button
@@ -121,7 +123,7 @@ export default function SpeechTune() {
       setBusy('');
     }
   };
-  let train = (where: string, label = '') => act(where, () => post<{run: Run}>('/api/tune/speech/train', {where}),
+  let train = (where: string, label = '') => act(where, () => post<{run: Run}>('/api/tune/speech/train', {where, ...(where === 'sandbox' ? {run_on: on} : {})}),
     r => where === 'bundle' ? `The folder is ready: ${r.run.folder} (its README says what to do)`
       : where === 'sandbox' ? `Training ${r.run.name} in a VM on this computer`
       : `Training ${r.run.name} on ${label}: it uploads your clips there, and the GPU costs money until it ends${r.run.cost?.max_usd != null ? ` (at most ${usd(r.run.cost.max_usd)})` : ''}`);
@@ -144,10 +146,11 @@ export default function SpeechTune() {
         )}
       </div>
       {s.problem && <Notice>{s.problem}</Notice>}
+      {s.can_run && <RunOnPicker label="Train in a VM on" value={on} onChange={setOn} />}
       <ButtonGroup>
         {s.can_run && (
           <Button variant="accent" isPending={busy === 'sandbox'} isDisabled={!s.base || checked < need || running} onPress={() => train('sandbox')}>
-            <Text>Train on this computer</Text>
+            <Text>{on.startsWith('node:') ? 'Train on that node' : 'Train in a VM'}</Text>
           </Button>
         )}
         {(s.places || []).map(p => (

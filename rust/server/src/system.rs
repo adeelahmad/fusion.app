@@ -69,7 +69,21 @@ fn failed(me: &Runtime, req: &Request) -> Result<Reply> {
             Py::Dict(r)
         })
         .collect();
-    Ok(Reply::ok(dict([("failed", list(out)), ("total", total)])))
+    let mut reply = dict([("failed", list(out)), ("total", total)]);
+    // invalid source files (ADR-104) aren't failures: only their count, and only when there are some
+    let invalid = db::one(
+        &st,
+        "SELECT COUNT(*) AS n FROM results WHERE kind = 'invalid'",
+        &[],
+    )?
+    .and_then(|r| r.get_str("n").and_then(db::i))
+    .unwrap_or(0);
+    if invalid > 0
+        && let Py::Dict(d) = &mut reply
+    {
+        d.insert(s("invalid"), int(invalid));
+    }
+    Ok(Reply::ok(reply))
 }
 
 /// The run logs' folder (logs/runs).

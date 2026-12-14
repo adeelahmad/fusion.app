@@ -19,6 +19,7 @@
 #![deny(unsafe_code)]
 
 pub mod blip;
+pub mod chat;
 pub mod fetch;
 pub mod inavamos;
 pub mod pystr;

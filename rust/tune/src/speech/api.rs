@@ -185,11 +185,14 @@ pub fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             let mut opts: job::Options = serde_json::from_value(Value::Object(b))
                 .map_err(|e| value_error(format!("the options: {e}")))?;
             opts.check()?;
-            if opts.place == "sandbox" && !job::can_run() {
-                return Err(value_error(
-                    "this build of Fusion can't train in its own VM (it's built without the sandbox): ask for \
-                     where: bundle, and train the folder on a computer with a GPU",
-                ));
+            if opts.place == "sandbox"
+                && let Err(e) =
+                    fusion_sandbox::exec_for(&fusion_sandbox::Place::parse(&opts.run_on))
+            {
+                return Err(value_error(format!(
+                    "the speech model can't train in a VM ({e}): ask for where: bundle, and train the folder on a \
+                     computer with a GPU"
+                )));
             }
             let remote = if opts.place.starts_with("plugin:") {
                 Some(super::remote::place(&opts.place)?)
@@ -202,7 +205,7 @@ pub fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             let s = if let Some((plugin, node)) = remote {
                 super::remote::start(&h, &made.name, cfg, &plugin, &node)?
             } else if opts.place == "sandbox" {
-                job::start(&h, &made.name, cfg, opts.memory_gb)?
+                job::start(&h, &made.name, cfg, opts.memory_gb, &opts.run_on)?
             } else {
                 job::state(&h, &made.name).unwrap_or_default()
             };

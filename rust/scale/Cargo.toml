@@ -1,0 +1,22 @@
+[package]
+name = "fusion-scale"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's pools of rented machines (ADR-109, serverless track unit SL5): started when work waits, joined to the mesh, stopped when idle, inside the AI budgets"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+fusion-sandbox = { path = "../sandbox" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time", "test-util"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

@@ -29,10 +29,15 @@ lookups**, which type and link names in the knowledge graph, start off on a new 
 which was *names*. To keep even the names at home, send DBpedia's questions to one of your own nodes running DBpedia
 Spotlight in a sandbox VM (Settings › Knowledge graph). Every connection is listed in [docs/network.md](docs/network.md).
 
-Fusion has **no telemetry, analytics, crash reporting or update check**. (The project's website,
-fusion.app.adeelahmad.net, uses Google Tag Manager to count visits and clicks, such as downloads, links to
-GitHub and searches of the feature list; [docs/analytics.md](docs/analytics.md) lists every event. That is the
-website only: the app you install loads nothing from Google and has no trackers.)
+**Anonymous usage statistics are opt-in and off by default.** On first run the web app asks once; unless you say yes,
+nothing is sent. If you do, once a day Fusion sends a random install id, its version, the operating system and
+processor kind, whether it's a new install or an update, and how many times each part of the app was used, to Google
+Analytics. Never file names, text, people, faces, voices, settings or anything in your library. Change it in
+Settings › Privacy or with `fusion usage-stats off`; `FUSION_NO_USAGE_STATS=1` or `DO_NOT_TRACK=1` forces it off.
+[docs/usage-stats.md](docs/usage-stats.md) lists every field. Fusion has **no crash reporting or update check**.
+(The project's website, fusion.app.adeelahmad.net, uses Google Tag Manager to count visits and clicks, such as
+downloads, links to GitHub and searches of the feature list; [docs/analytics.md](docs/analytics.md) lists every
+event. The app itself loads nothing from Google.)
 
 When you add a cloud AI provider, Fusion sends it the prompt a task needs: your question and the passages picked to
 answer it, or what a workflow node sends. Fusion records each paid call's tokens and cost in its spend log, and

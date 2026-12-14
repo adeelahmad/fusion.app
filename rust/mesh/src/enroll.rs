@@ -59,11 +59,20 @@ pub fn nebula_config(
     private_key_pem: Option<&str>,
     seen_host: Option<&str>,
 ) -> Done<String> {
+    nebula_config_reaching(s, d, private_key_pem, &lighthouse_addresses(s, seen_host))
+}
+
+/// [`nebula_config`], with the lighthouse reached at `lighthouses` (host:port each).
+pub fn nebula_config_reaching(
+    s: &State,
+    d: &Device,
+    private_key_pem: Option<&str>,
+    lighthouses: &[String],
+) -> Done<String> {
     let ca =
         s.ca.as_ref()
             .ok_or_else(|| Problem::server("the mesh has no CA yet"))?;
     let this = s.device(THIS)?;
-    let lighthouses = lighthouse_addresses(s, seen_host);
     let am_lighthouse = d.id == THIS;
     let mut y = String::new();
     y.push_str(&format!(

@@ -151,7 +151,7 @@
      "feature": "Mesh part 1: Fusion is a Nebula certificate authority; phones and laptops enrolled by QR, revoke, Settings › Mesh, CLI, MCP",
      "where": "PR 76 (ADR-080)",
      "gap": "Certificates checked against real nebula; no real phone enrolled yet.",
-     "journey": "Settings › Mesh › Add a device › your phone shares its key or scans the QR shown › it gets a certificate from Fusion › Revoke any time",
+     "journey": "Settings › Mesh › Add a phone › scan the QR with the phone › get Mobile Nebula and download the Fusion site › import it From file, name it, turn it on › Revoke any time",
      "verified": false
     },
     {
@@ -178,11 +178,19 @@
      "journey": "(Planned) A second Mac or a server joins your mesh › it relays for devices behind tough NATs › it picks up work from the same queue"
     },
     {
+     "status": "d",
+     "feature": "Rented machine pools: sandboxes that wait start cloud machines (EC2 through plugin.aws.machine, on demand or spot), which join the mesh and stop when idle or after their hours; each start needs your grant (asked on the Approvals page and in Telegram, or allowed until a date) and fits your AI budgets; a spot machine taken back is replaced and its run tried again",
+     "where": "PR 162 (SL5, ADR-109)",
+     "gap": "Tested with a pretend provider and a stand-in AWS only, never a real account. Your own idle machines aren't tried first yet. Fusion's own GPU steps don't run on rented machines yet (sandboxes only, which need KVM: C8i, M8i, R8i). Private builds need a download link for the machines.",
+     "journey": "Settings › Plugins › AWS › image, security group, price › Workflows › Sandboxes › Rented machines › Add a pool (asks me each time, spot or not) › Save › a sandbox on pool:<id> waits › approve the start › it runs on the rented machine › idle machines stop",
+     "verified": false
+    },
+    {
      "status": "l",
-     "feature": "Auto-scaling: budget- and queue-aware, user's own machines first, cloud machines through provider plugins",
+     "feature": "Auto-scaling, rest: your own machines first, then rented; Fusion's own GPU steps on rented GPU machines (RunPod, Lambda)",
      "where": "plan",
      "gap": "",
-     "journey": "(Planned) Set a budget › a long queue starts extra machines (yours first, then cloud through a plugin) › they stop when the queue is empty"
+     "journey": "(Planned) A long queue starts work on your idle nodes first, then on a rented pool › GPU steps go to a rented GPU › everything stops when the queue is empty"
     },
     {
      "status": "d",
@@ -218,11 +226,19 @@
     },
     {
      "status": "d",
-     "feature": "Branding kit: Fusion's name, infinity mark, icons and colours in one place for the web app, the desktop shell, the README and link previews",
+     "feature": "Branding kit: Fusion's name, mark, icons and colours in one place for the web app, the desktop shell, the README and link previews",
      "where": "PR 91",
      "gap": "Merged 8 Dec.",
      "journey": "Open Fusion.app › the icon, colours and type match the Fusion brand everywhere › share a link and its preview shows the mark › the next rename is a change in one place",
      "verified": true
+    },
+    {
+     "status": "d",
+     "feature": "Accessible app, website and docs (WCAG 2.2 AA): every control by keyboard with a visible focus ring, Esc closes overlays and focus goes back, focus moves to each new page, 4.5:1 text contrast in light and dark, never colour alone, text size up to Largest (150%), checked on every page by axe (rust/tools/a11y_check.py)",
+     "where": "Everywhere; Appearance › Text size; docs/ACCESSIBILITY.md",
+     "gap": "Screen reader wording and order are checked by hand, not by the gate",
+     "journey": "Put the mouse away › Tab through any page and see where you are › Esc closes what you opened › set text to Largest and nothing overlaps › switch to dark and every word is still easy to read",
+     "verified": false
     },
     {
      "status": "d",
@@ -501,6 +517,14 @@
     },
     {
      "status": "d",
+     "feature": "State machines: run AWS Step Functions (Amazon States Language) definitions as written, one node (flow.states): every state but Distributed Map, Retry/Catch, JSONPath, all 18 intrinsic functions; Tasks run Fusion steps, workflows and functions; the place is kept after every state",
+     "where": "Serverless track SL3 stage 1 (ADR-106)",
+     "gap": "Built 14 Dec, tested in the cloud only; no JSONata, Distributed Map or .waitForTaskToken yet; runs inside a workflow on a file, not on its own.",
+     "journey": "Open Workflows › copy a workflow › drag in State machine › paste the definition (or name a file in flows/states) › point Task resources at fusion:step:<kind> or fusion:flow:<id> › Run",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Workflows page: workflows, runs, webhooks tabs; per-workflow page; Steps table; item inspector with Retry and Replay from here",
      "where": "PR 44, 62 (ADR-062)",
      "gap": "The Runs tab answered 404 until PR 62.",
@@ -565,6 +589,14 @@
     },
     {
      "status": "d",
+     "feature": "Ask an AI agent: a built-in workflow ready to run (one agent.run with a sample objective, manual only), and a Set up AI button wherever AI is missing that opens Settings › AI with a model picked",
+     "where": "branch claude/project-thread-cw6fbk",
+     "gap": "Not yet run against a real provider here; the shell needs the sandbox, without it the agent runs with its other tools.",
+     "journey": "Explore the demo › Set up AI › pick the provider (a model is picked) › paste the key › Save › Workflows › Run… on Ask an AI agent › Run › it returns who takes part, the topics, decisions and follow-ups",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Model as judge (llm.judge) and the 'Entities, judged, doubtful ones to an agent' flow",
      "where": "PR 46 (ADR-064)",
      "gap": "",
@@ -601,11 +633,11 @@
      "journey": "(Planned) Build an If condition by picking from lists instead of typing › pick an agent's tools with a widget"
     },
     {
-     "status": "l",
-     "feature": "Budget tracking for plugin HTTP calls",
-     "where": "PR 47 later",
-     "gap": "",
-     "journey": "(Planned) A plugin's web calls count against your budget too"
+     "status": "d",
+     "feature": "Costs as one layer: every external use (AWS operations, plugins' paid calls out, rented machines, remote training, routers' billed calls) estimated before it runs, your OK asked for machines, training and anything over $1, the real cost written, machines metered by the hour and stopped at the cap",
+     "where": "ADR-112",
+     "gap": "Not yet run against real AWS, RunPod or Lambda accounts; rented machines and the fine-tune price box move onto it in their own PRs.",
+     "journey": "Start a training run or a rented machine › 'Waiting for your OK' appears in the header › Settings › Costs › Yes (up to an amount) › it starts › its cost shows by kind and service, machines by the hour"
     }
    ]
   },
@@ -630,6 +662,14 @@
     },
     {
      "status": "d",
+     "feature": "AWS steps for workflows: S3 as a source (import a prefix, or every object an S3 event names, on a schedule with no item), get, put, list, delete and share (presign) S3 objects, invoke Lambda functions, SQS, SNS and EventBridge messages, Step Functions executions, DynamoDB items and queries, AWS Batch jobs, ECS (Fargate) tasks and SageMaker processing and batch transform jobs, waited for when asked (plugin.aws.*), on one AWS layer generated from AWS's own models (any operation, an assumed role, AWS errors as retry or fix-it)",
+     "where": "PR 160, 165-168, 173 and stage 7 (ADR-108, ADR-111, ADR-112, ADR-113)",
+     "gap": "Tested against an AWS emulator (moto) and stand-in answers only, never a real AWS account. Cancelling a run doesn't stop a Batch job, ECS task, SageMaker job or execution on AWS, but Batch, ECS and SageMaker jobs are quoted, metered and stopped at the owner's cap by the cost layer (stage 7).",
+     "journey": "Settings › Plugins › AWS › keys and region (or a role) › Workflows › add an S3 or Lambda step › set the bucket and key or the function › run it on a file › the object, link or answer comes back",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Python node: CPython 3.12 for WASI in the sandbox, pinned, approved by code hash, fuel / memory / time caps",
      "where": "PR 15 (P6b, ADR-040)",
      "gap": "",
@@ -642,6 +682,14 @@
      "where": "PR 3, 10, 35, 43, 68",
      "gap": "In the default Mac build since PR 68. Verified there: VM boot, Run a program, OpenRefine. Not yet: Label Studio (about 1.5 GB image, disk is tight), chat shell, agent shell.",
      "journey": "Start Label Studio, OpenRefine, a chat shell or Run a program › Fusion boots a small VM with only that job's files › no internet unless allowed",
+     "verified": false
+    },
+    {
+     "status": "m",
+     "feature": "Functions: AWS Lambda handlers run unchanged in sandboxes from AWS's own runtime images (Python, Node.js, Java, Ruby, custom), warm between runs, Lambda's error types kept; Workflows › Functions, the Run a function node, fusion functions",
+     "where": "serverless track unit 4 (ADR-106, ADR-114)",
+     "gap": "Tested end to end against AWS's emulator built from source; the real images in a microVM need the Mac (no KVM in the cloud). Not yet: an invoke address for outside callers, several sandboxes per function, layers.",
+     "journey": "Workflows › Functions › New function (or upload your Lambda .zip) › type a test event › Run › see what it returned, its logs and time › use it in a workflow with Run a function, or from a Step Functions file by name",
      "verified": false
     },
     {
@@ -1307,7 +1355,7 @@
      "status": "d",
      "feature": "Datasets v1: Work and tech Q&A from your own voice, PII masked, review rows, frozen versions with a digest, no leakage between splits, JSONL export",
      "where": "pre-PR (P8, ADR-028, ADR-030)",
-     "gap": "",
+     "gap": "Since 14 Dec it runs before your voice is named: every speaker's lines are used until Fusion knows yours.",
      "journey": "Datasets › built-in flow 'Work and tech Q&A (my voice)' › PII masked › review rows (keep / drop) › Freeze › Export JSONL",
      "verified": true
     },
@@ -1459,6 +1507,14 @@
     },
     {
      "status": "d",
+     "feature": "Open in Label Studio in one click: at the top of every dataset (no Advanced switch), the review screen straight away (others under ⋯), Fusion signs you in",
+     "where": "branch claude/project-thread-cw6fbk",
+     "gap": "The sign-in is checked against a stand-in Label Studio, not the real 1.23.2; it works when Fusion is opened on 127.0.0.1 or localhost.",
+     "journey": "Explore the demo › Data › Datasets › open Demo: meeting Q&A › Open in Label Studio › label with no login › close the tab › the answers come back as a new draft",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Whisper LoRA on your corrected and picked lines, WER before / after, switch and back",
      "where": "PR 13, 78 (FT-S, ADR-038)",
      "gap": "The trainer is Python in a VM or a folder you run on a GPU machine; never run for real.",
@@ -1469,8 +1525,16 @@
      "status": "d",
      "feature": "Train on a rented GPU: RunPod and AWS SageMaker compute plugins, priced and held to budgets, multipart uploads, a check and a cheap trial with your keys first",
      "where": "PR 18, 57, 74 (FT-R, ADR-041)",
-     "gap": "Never run with the owner's real RunPod or AWS accounts, and the plugins aren't built on the Mac (no train.wasm; needs make plugins).",
+     "gap": "Never run with the owner's real RunPod or AWS accounts, and the plugins now come built into the release (make plugins-wasm in the release build).",
      "journey": "Settings › Plugins › add your RunPod or AWS keys › Check and a cheap trial first › Train on a rented GPU › priced against your budget › results come back by themselves",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Spot GPUs for training on RunPod: an interruptible pod at your bid (or RunPod's lowest); when RunPod takes it back, another starts on the same volume and training resumes from its last epoch (at most 6 times)",
+     "where": "PR 162 (ADR-041 amended, ADR-109)",
+     "gap": "Tested against a stand-in RunPod only. Spot pods use RunPod's GraphQL API, which RunPod retires in early 2027. The trainer's resume hasn't been run on a GPU yet. Lambda has no spot.",
+     "journey": "Settings › Plugins › RunPod › turn on spot (and a bid, or RunPod's lowest) › Fine-tune › Speech › Train on RunPod › the price is the bid › if the pod is taken back, a new one resumes from its checkpoint",
      "verified": false
     },
     {
@@ -1498,10 +1562,10 @@
     },
     {
      "status": "l",
-     "feature": "Local LLM fine-tuning (LoRA on your own Q&A datasets, e.g. Unsloth in a VM)",
+     "feature": "Local LLM fine-tuning (LoRA on your own Q&A datasets, such as Unsloth in a VM)",
      "where": "roadmap",
      "gap": "Remote chat-model fine-tuning through OpenAI-compatible APIs is built (PR 72).",
-     "journey": "(Planned) Fine-tune a chat model on your Mac or a GPU box (e.g. Unsloth in a VM)"
+     "journey": "(Planned) Fine-tune a chat model on your Mac or a GPU box (such as Unsloth in a VM)"
     },
     {
      "status": "l",
@@ -2214,7 +2278,7 @@
    "journeys": [
     {
      "title": "Enrol a phone",
-     "steps": "Settings › Mesh › Add a device › scan the QR in Mobile Nebula › the phone gets a certificate › connect"
+     "steps": "Settings › Mesh › Add a phone › scan the QR with the phone › download the Fusion site into Mobile Nebula › name it, turn it on › connect"
     },
     {
      "title": "Revoke",
@@ -2381,6 +2445,43 @@
     {
      "title": "Try it on invented faces",
      "steps": "Load the demo › Learning › Faces › 100 answers already given › Run now › the tuned model scores higher than the base on held-out answers"
+    }
+   ]
+  },
+  {
+   "match": "AWS steps for workflows",
+   "journeys": [
+    {
+     "title": "Put a file in S3 and share it",
+     "steps": "Settings › Plugins › AWS › access key, secret and region › Save › Workflows › New › add Put in S3 then S3 link › bucket and key ({name}) › run it on a file › the link comes back"
+    },
+    {
+     "title": "Call a Lambda function",
+     "steps": "Settings › Plugins › AWS › keys (or a role to assume) › Workflows › add Invoke a Lambda function › its name › wire a text or JSON in › run › its answer and log tail come back"
+    },
+    {
+     "title": "Hand work to a queue",
+     "steps": "Settings › Plugins › AWS › keys › Workflows › add Send to an SQS queue (or Publish to an SNS topic, Put an EventBridge event) › the queue's name › run it on an item › the item's details go as the message"
+    },
+    {
+     "title": "Run a container job and wait",
+     "steps": "Settings › Plugins › AWS › keys › Workflows › add Run an AWS Batch job (or Run an ECS (Fargate) task) › queue and job definition › parameters from the item › Wait for it › run › the job's status and log stream come back, or its failure"
+    },
+    {
+     "title": "Keep a record in DynamoDB",
+     "steps": "Workflows › add Put a DynamoDB item › the table › wire the item's details as JSON › run › later, Query a DynamoDB table with pk = :p › the items come back as plain JSON"
+    },
+    {
+     "title": "Process files with your own container",
+     "steps": "Settings › Plugins › AWS › keys and the SageMaker role › Workflows › add Run a SageMaker processing job › your ECR image › inputs and outputs as S3 locations › Wait for it › run › the output locations come back"
+    },
+    {
+     "title": "Bring a bucket's new files in",
+     "steps": "Settings › Plugins › AWS › keys › Workflows › New › add Import from S3 › bucket and prefix › Only newer than 600 › trigger schedule:every 5m none › new objects come in as files every five minutes"
+    },
+    {
+     "title": "S3 events through a queue",
+     "steps": "In AWS: bucket notifications to an SQS queue › Workflows › Receive from an SQS queue › Get from S3 (event from bodies) › Delete an SQS message (receipt_handles) › trigger schedule:every 1m none › each new object comes in once"
     }
    ]
   }

@@ -498,6 +498,10 @@ impl Store {
         {
             db.execute(schema::CLASS_FILL, &[])?;
         }
+        // failed rows whose failure is the file's own (can't be decoded, 0 bytes) are invalid sources (ADR-104)
+        if db.one(&crate::invalid::pending_sql(), &[])?.is_some() {
+            db.execute(&crate::invalid::reclassify_sql(), &[])?;
+        }
         crate::pyre::register(&db.conn.raw).map_err(crate::sql::error)?;
         if db
             .one("SELECT 1 FROM meta WHERE key = 'schema'", &[])?

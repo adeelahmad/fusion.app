@@ -206,7 +206,7 @@ const BlockView = memo(function BlockView({b, active, findIdx, find, name, slot,
         style={{borderInlineStartColor: color}}>
         <div className={style({display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap'})}>
           <MenuTrigger>
-            <button type="button" className={speakerButton} style={{color}} aria-label={`${name}: what to do`}>{name}</button>
+            <button type="button" className={speakerButton} aria-label={`${name}: what to do`}>{name}</button>
             <Menu onAction={k => {
               let key = String(k);
               if (key.startsWith('is:')) {
@@ -319,7 +319,13 @@ function SegmentText({s, active, findHere, find, info, notes, tags, onSeek, onNo
           return;  // they're selecting words, not asking to play
         }
         onSeek(s.t0);
-      }} title={`${clock(s.t0)}–${clock(s.t1)}`}>{parts}</span>
+      }} onKeyDown={e => {
+        // the keyboard's way to play from this line (docs/ACCESSIBILITY.md)
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSeek(s.t0);
+        }
+      }} tabIndex={0} title={`${clock(s.t0)}–${clock(s.t1)}`}>{parts}</span>
       {garbled && <span className={garbledChip} title={garbled}>⚠ unclear</span>}
       {chips.map((c, i) => <span key={i} className={chip}>{c.emoji ? `${c.emoji} ` : ''}{c.label}</span>)}
       {(notes || []).map(n => (

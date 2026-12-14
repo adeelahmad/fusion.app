@@ -377,7 +377,7 @@ function PickBar({picks, rows, setPicks}: {picks: Map<string, Pick>; rows: Searc
 
 const KINDS: Record<string, string> = {ok: 'Completed', 'in progress': 'In progress (queued or transcribing)', failed: 'Failed',
   voices: 'Voices only (no known voice yet)', 'no speech': 'No speech', english: 'English, left for later', deferred: 'Waiting',
-  skipped: 'Skipped', background: 'Music or noise only', unprocessed: 'Not transcribed yet'};
+  skipped: 'Skipped', background: 'Music or noise only', unprocessed: 'Not transcribed yet', invalid: 'Invalid source file'};
 
 function facetLabel(key: string, v: string) {
   if (key === 'kind') {

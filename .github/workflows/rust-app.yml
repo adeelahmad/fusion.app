@@ -44,6 +44,8 @@ jobs:
         shell: bash
     env:
       CARGO_TERM_COLOR: always
+      # no 1.1 GB download of Fusion's own chat model in CI: AI calls with nothing set up fail as before
+      FUSION_BUILTIN_AI: "0"
     steps:
       - uses: actions/checkout@v4
 
@@ -158,6 +160,15 @@ jobs:
         run: |
           cargo clippy --release --locked --manifest-path rust/mesh/Cargo.toml --all-targets -- -D warnings
           cargo test --release --locked --manifest-path rust/mesh/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
+
+      # State machines (ADR-106): the Amazon States Language interpreter (rust/states is its own workspace), cases from
+      # AWS's Step Functions guide, resuming from a saved place
+      - name: Tests (states)
+        run: |
+          cargo clippy --release --locked --manifest-path rust/states/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path rust/states/Cargo.toml
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
 

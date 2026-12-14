@@ -25,7 +25,7 @@ import {useApi} from '../api';
 import {ALL_SEARCH, AskMeaning, AskOptions, buildMeaning, saveAskSettings, stopMeaning, testAsk} from '../ask';
 import {plural} from '../format';
 
-const PROVIDERS = ['openai', 'azure', 'anthropic', 'openrouter', 'ollama', 'lmstudio', 'custom'];
+const PROVIDERS = ['fusion', 'openai', 'azure', 'anthropic', 'openrouter', 'ollama', 'lmstudio', 'custom'];
 const BACKENDS: Record<string, {label: string; about: string}> = {
   searxng: {label: 'SearXNG (your own)', about: 'A SearXNG you run: its address, with json turned on under search: formats: in its settings.yml.'},
   brave: {label: 'Brave Search API', about: 'Needs an API key from api.search.brave.com.'},

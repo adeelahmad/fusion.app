@@ -30,7 +30,7 @@ PAGES = [
     "/", "/search", "/resources", "/collections", "/people", "/faces", "/same", "/benchmarks", "/prefer", "/make-data",
     "/playground", "/tags", "/approvals", "/graph", "/ask", "/watch", "/nodes", "/workflows", "/workflows/runs",
     "/workflows/hooks", "/workflows/dashboard", "/workflows/compare", "/workflows/events", "/datasets",
-    "/datasets/topics", "/datasets/refine", "/datasets/tune", "/storage", "/sandboxes", "/system", "/system/backups",
+    "/datasets/topics", "/datasets/refine", "/datasets/tune", "/storage", "/sandboxes", "/functions", "/system", "/system/backups",
     "/duplicates", "/scenes", "/settings", "/settings/music", "/settings/notifications", "/settings/plugins",
     "/homes", "/homes/needs", "/homes/review", "/kinds", "/kinds/needs", "/kinds/relations", "/day", "/day/2024-03-02",
 ]

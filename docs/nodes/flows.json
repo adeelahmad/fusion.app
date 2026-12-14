@@ -273,6 +273,14 @@
     "manual"
    ],
    "nodes": 5
+  },
+  {
+   "id": "ask-agent",
+   "title": "Ask an AI agent",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 1
   }
  ]
 }

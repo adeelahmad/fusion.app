@@ -14,7 +14,8 @@ use crate::llm::Endpoint;
 use crate::retry::Policy;
 
 pub const WEB_BACKENDS: [&str; 4] = ["searxng", "brave", "model", "duckduckgo"];
-pub const PROVIDERS: [&str; 7] = [
+pub const PROVIDERS: [&str; 8] = [
+    "fusion",
     "openai",
     "azure",
     "anthropic",
@@ -587,14 +588,33 @@ pub fn ai(env: &Env) -> Result<Ai, String> {
     } else {
         provider
     };
-    let main = Endpoint::new(
-        "main",
-        "Settings › AI",
-        &provider,
-        &text(&st, "ai_base_url"),
-        &text(&st, "ai_model"),
-        &api_key(&provider, &text(&st, "ai_api_key"), env),
-    )
+    let key = api_key(&provider, &text(&st, "ai_api_key"), env);
+    // nothing set up (or Fusion's own model picked): Fusion's own model
+    let builtin = fusion_reads::llm::uses_builtin(&provider, &text(&st, "ai_base_url"), &key);
+    let main = if builtin {
+        let model = if provider == fusion_reads::llm::BUILTIN {
+            text(&st, "ai_model")
+        } else {
+            String::new()
+        };
+        Endpoint::new(
+            "main",
+            "Settings › AI",
+            fusion_reads::llm::BUILTIN,
+            "",
+            &model,
+            "",
+        )
+    } else {
+        Endpoint::new(
+            "main",
+            "Settings › AI",
+            &provider,
+            &text(&st, "ai_base_url"),
+            &text(&st, "ai_model"),
+            &key,
+        )
+    }
     .with_options(
         &text(&st, "ai_api_version"),
         &text(&st, "ai_reasoning"),

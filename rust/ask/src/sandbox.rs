@@ -10,9 +10,7 @@
 //! `<id>.res` (the exit code on the first line, then the output). `/fusion` is the conversation's own
 //! folder in Fusion's home, mounted read-write; nothing else of the home is.
 
-use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,52 +23,7 @@ pub const MAX_OUTPUT: usize = 30_000;
 /// The most Fusion tool calls one command may make.
 pub const MAX_BRIDGED: usize = 40;
 
-/// The image a sandbox runs in when its plan names none: Alpine (busybox sh and coreutils; apk can't fetch: no
-/// network).
-pub const IMAGE: &str = "alpine:3.22";
-
-/// A host folder inside the sandbox.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Mount {
-    pub host: PathBuf,
-    pub guest: String,
-    pub write: bool,
-}
-
-/// What one sandbox is: its name (one per conversation and set of mounts), its folders, and its bridge
-/// (the host folder seen at `/fusion`).
-#[derive(Debug, Clone)]
-pub struct Plan {
-    pub name: String,
-    pub mounts: Vec<Mount>,
-    pub bridge: PathBuf,
-    /// The OCI image the microVM runs (None: Alpine, as the chat's shell); fetched on first use.
-    pub image: Option<String>,
-    /// Labels kept on the VM: what started it (`fusion.by`: chat, flow, tool), what it is for
-    /// (`fusion.what`), and where to look (`fusion.chat`, `fusion.run`, `fusion.node`, `fusion.resource`);
-    /// the Sandboxes page reads them.
-    pub labels: Vec<(String, String)>,
-    /// Remove the VM (its disk too) once the command ends, so nothing is left on disk: for one-off VMs
-    /// such as `exec.cli`'s; a conversation's VM is kept for its next command.
-    pub remove_after: bool,
-}
-
-/// What a command printed, and how it ended.
-#[derive(Debug, Clone, Default)]
-pub struct Output {
-    pub code: i32,
-    pub stdout: String,
-    pub stderr: String,
-}
-
-pub type ExecFuture<'a> = Pin<Box<dyn Future<Output = Result<Output, String>> + Send + 'a>>;
-
-/// Where commands run: a microVM, or (tests only) this computer's own shell.
-pub trait Exec: Send + Sync {
-    fn run<'a>(&'a self, plan: &'a Plan, script: &'a str, timeout: Duration) -> ExecFuture<'a>;
-    /// For the model: what the shell is.
-    fn about(&self) -> &str;
-}
+pub use fusion_sandbox::{Exec, ExecFuture, HostShell, IMAGE, Mount, Output, Place, Plan};
 
 /// A conversation's sandbox, ready to run commands.
 #[derive(Clone)]
@@ -79,16 +32,9 @@ pub struct Sandbox {
     pub exec: Arc<dyn Exec>,
 }
 
-/// The microVM, when this build has it (`--features sandbox`).
+/// The microVM on this machine, when this build has it (`--features sandbox`).
 pub fn default_exec() -> Option<Arc<dyn Exec>> {
-    #[cfg(feature = "sandbox")]
-    {
-        Some(Arc::new(microvm::MicroVm::default()))
-    }
-    #[cfg(not(feature = "sandbox"))]
-    {
-        None
-    }
+    fusion_sandbox::local()
 }
 
 fn hash8(s: &str) -> String {
@@ -145,18 +91,10 @@ impl Sandbox {
                 k += 1;
             }
             taken.push(name.clone());
-            mounts.push(Mount {
-                host: real.clone(),
-                guest: format!("/work/{name}"),
-                write,
-            });
+            mounts.push(Mount::new(real.clone(), format!("/work/{name}"), write));
         }
         if let Some(a) = attachments {
-            mounts.push(Mount {
-                host: a.to_path_buf(),
-                guest: "/work/attachments".into(),
-                write: false,
-            });
+            mounts.push(Mount::read(a, "/work/attachments"));
         }
         std::fs::create_dir_all(bridge.join("bin"))
             .and_then(|_| std::fs::create_dir_all(bridge.join("rpc")))
@@ -170,17 +108,21 @@ impl Sandbox {
             plan: Plan {
                 name: format!("fusion-chat-{chat_id}-{}", hash8(&key)),
                 mounts,
-                bridge,
-                image: None,
+                bridge: Some(bridge),
                 labels: vec![
                     ("fusion.by".into(), "chat".into()),
                     ("fusion.what".into(), format!("Ask chat {chat_id}'s shell")),
                     ("fusion.chat".into(), chat_id.to_string()),
                 ],
-                remove_after: false,
+                ..Plan::default()
             },
             exec,
         })
+    }
+
+    /// The bridge folder (`/fusion`).
+    pub fn bridge(&self) -> &Path {
+        self.plan.bridge.as_deref().unwrap_or(Path::new(""))
     }
 
     /// For the model: what's where.
@@ -205,7 +147,7 @@ impl Sandbox {
 
     /// Write `/fusion/bin`: the `fusion` command and one per tool (`search_words`, also `search-words`).
     pub fn write_commands(&self, specs: &[Value]) -> Result<(), String> {
-        let bin = self.plan.bridge.join("bin");
+        let bin = self.bridge().join("bin");
         let put = |name: &str, body: &str| -> Result<(), String> {
             let p = bin.join(name);
             std::fs::write(&p, body).map_err(|e| format!("the sandbox's commands: {e}"))?;
@@ -232,7 +174,7 @@ impl Sandbox {
 
     /// The requests waiting (each taken off the queue), oldest first.
     pub fn take_requests(&self) -> Vec<Request> {
-        let rpc = self.plan.bridge.join("rpc");
+        let rpc = self.bridge().join("rpc");
         let mut found: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(&rpc)
             .into_iter()
             .flatten()
@@ -292,7 +234,7 @@ impl Sandbox {
 
     /// Clear what an earlier command left in the queue.
     pub fn clear_queue(&self) {
-        for e in std::fs::read_dir(self.plan.bridge.join("rpc"))
+        for e in std::fs::read_dir(self.bridge().join("rpc"))
             .into_iter()
             .flatten()
             .flatten()
@@ -627,178 +569,6 @@ tail -n +2 "$req.res"
 rm -f "$req.res"
 exit "${code:-1}"
 "#;
-
-/// This computer's own shell, for tests: NOT confined (no microVM, no mounts; the bridge only).
-#[doc(hidden)]
-pub struct HostShell;
-
-impl Exec for HostShell {
-    fn run<'a>(&'a self, plan: &'a Plan, script: &'a str, timeout: Duration) -> ExecFuture<'a> {
-        Box::pin(async move {
-            let work = plan
-                .mounts
-                .first()
-                .map(|m| m.host.clone())
-                .unwrap_or_else(|| plan.bridge.clone());
-            let child = tokio::process::Command::new("/bin/sh")
-                .arg("-c")
-                .arg(script)
-                .env("FUSION_BRIDGE", &plan.bridge)
-                .env("FUSION_WORK", &work)
-                .kill_on_drop(true)
-                .output();
-            match tokio::time::timeout(timeout, child).await {
-                Err(_) => Err(format!("the command ran past {}s", timeout.as_secs())),
-                Ok(Err(e)) => Err(format!("the shell: {e}")),
-                Ok(Ok(o)) => Ok(Output {
-                    code: o.status.code().unwrap_or(-1),
-                    stdout: String::from_utf8_lossy(&o.stdout).into(),
-                    stderr: String::from_utf8_lossy(&o.stderr).into(),
-                }),
-            }
-        })
-    }
-
-    fn about(&self) -> &str {
-        "this computer's shell (tests)"
-    }
-}
-
-#[cfg(feature = "sandbox")]
-mod microvm {
-    use super::{Exec, ExecFuture, IMAGE, Output, Plan};
-    use std::path::{Path, PathBuf};
-    use std::time::Duration;
-
-    /// A microsandbox microVM per conversation: 1 CPU, 512 MiB, no network, the plan's folders
-    /// mounted; stopped after each command (its disk is kept, so what it wrote outside the folders
-    /// stays for the next).
-    #[derive(Default)]
-    pub struct MicroVm {
-        ready: tokio::sync::OnceCell<()>,
-    }
-
-    impl MicroVm {
-        async fn runtime(&self) -> Result<(), String> {
-            self.ready
-                .get_or_try_init(|| async {
-                    let config = microsandbox::config::config()
-                        .map_err(|e| format!("the sandbox's settings: {e}"))?;
-                    microsandbox::setup::ensure_runtime(
-                        &config,
-                        microsandbox::setup::InstallOptions::default(),
-                    )
-                    .await
-                    .map(|_| ())
-                    .map_err(|e| format!("the sandbox's runtime couldn't be set up: {e}"))
-                })
-                .await
-                .map(|_| ())
-        }
-    }
-
-    /// A folder the VM can bind: microsandbox refuses a host path holding ',', ':' or ';', so such a
-    /// folder goes in through a link beside the bridge (`<bridge>.links/<n>`).
-    fn bindable(host: &Path, bridge: &Path, n: usize) -> Result<PathBuf, String> {
-        if !host.to_string_lossy().contains([',', ':', ';']) {
-            return Ok(host.to_path_buf());
-        }
-        let links = PathBuf::from(format!("{}.links", bridge.display()));
-        let link = links.join(n.to_string());
-        if link.to_string_lossy().contains([',', ':', ';']) {
-            return Err(format!(
-                "the folder {} can't go into the sandbox: Fusion's home path holds ',', ':' or ';'",
-                host.display()
-            ));
-        }
-        std::fs::create_dir_all(&links).map_err(|e| format!("the sandbox's folder: {e}"))?;
-        let _ = std::fs::remove_file(&link);
-        std::os::unix::fs::symlink(host, &link)
-            .map_err(|e| format!("the sandbox's link to {}: {e}", host.display()))?;
-        Ok(link)
-    }
-
-    impl Exec for MicroVm {
-        fn run<'a>(&'a self, plan: &'a Plan, script: &'a str, timeout: Duration) -> ExecFuture<'a> {
-            Box::pin(async move {
-                self.runtime().await?;
-                // the VM's memory from Fusion's memory limit (ADR-053), held while the command runs
-                let _room = tokio::task::spawn_blocking(|| {
-                    fusion_memory::admit(
-                        "the chat's shell (a VM)",
-                        512 * fusion_memory::MIB,
-                        Duration::from_secs(60),
-                    )
-                })
-                .await
-                .map_err(|e| e.to_string())?
-                .map_err(|e| e.to_string())?;
-                // /work exists only when a folder is mounted under it (the image has none)
-                let work = if plan.mounts.iter().any(|m| m.guest.starts_with("/work/")) {
-                    "/work"
-                } else {
-                    "/"
-                };
-                let mut b = microsandbox::sandbox::Sandbox::builder(plan.name.clone())
-                    .image(plan.image.as_deref().unwrap_or(IMAGE))
-                    .cpus(1)
-                    .memory(512u32)
-                    .disable_network()
-                    .workdir(work);
-                for (k, v) in &plan.labels {
-                    b = b.label(k.clone(), v.clone());
-                }
-                for (i, m) in plan.mounts.iter().enumerate() {
-                    let host = bindable(&m.host, &plan.bridge, i)?;
-                    let write = m.write;
-                    let linked = host != m.host;
-                    b = b.volume(m.guest.clone(), move |v| {
-                        let v = v.bind(host).follow_root_symlinks(linked);
-                        if write { v } else { v.readonly() }
-                    });
-                }
-                let bridge = plan.bridge.clone();
-                b = b.volume("/fusion", move |v| v.bind(bridge));
-                let sb = b
-                    .connect_or_create()
-                    .await
-                    .map_err(|e| format!("the sandbox couldn't start: {e}"))?;
-                let out = sb
-                    .shell_with(script.to_string(), |e| {
-                        e.cwd(work).env("FUSION_BRIDGE", "/fusion").timeout(timeout)
-                    })
-                    .await;
-                let _ = sb.stop().await;
-                if plan.remove_after {
-                    // its disk goes too; it may take a moment to be stopped
-                    for _ in 0..20 {
-                        if microsandbox::sandbox::Sandbox::remove(&plan.name)
-                            .await
-                            .is_ok()
-                        {
-                            break;
-                        }
-                        tokio::time::sleep(Duration::from_millis(500)).await;
-                    }
-                }
-                let out = out.map_err(|e| format!("the command failed to run: {e}"))?;
-                Ok(Output {
-                    code: out.status().code,
-                    stdout: out
-                        .stdout()
-                        .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into()),
-                    stderr: out
-                        .stderr()
-                        .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into()),
-                })
-            })
-        }
-
-        fn about(&self) -> &str {
-            "a Linux microVM (Alpine: busybox sh, grep, sed, awk, find; no network)"
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {

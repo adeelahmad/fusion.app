@@ -1,15 +1,24 @@
-# Fusion's AWS compute plugin (ADR-041): trains a job folder (a speech fine-tune) as an Amazon SageMaker training job.
-# Build: make (or cargo build --release --target wasm32-wasip1, then copy the .wasm here as train.wasm).
+# Fusion's AWS plugin (ADR-041, ADR-106, ADR-109, ADR-111): trains a job folder as an Amazon SageMaker training job, and
+# its service nodes (plugin.aws.s3_get, lambda_invoke, sqs_send...) call AWS through the shared layer (ADR-108).
+# Build: make plugins-wasm (built into fusion by its next build), or cargo build --release --target wasm32-wasip1,
+# then copy the .wasm here as train.wasm (one module answers every node, by the job's kind).
 id: aws
-name: AWS SageMaker
-version: 0.2.0
-fusion: ">=2.17"
+name: AWS
+version: 0.9.0
+fusion: ">=0.1"  # the public releases start at 0.1.0, this repository at 2.x: both take it
 description: >-
-  Trains on an AWS GPU as a SageMaker training job: Fusion uploads the job to your S3 bucket, SageMaker runs it on
-  one instance and stops it when it ends (or after the hours you set), Fusion downloads the result and deletes
-  both from the bucket.
+  AWS from your flows: import from S3 (S3 as a source), get, put, list and delete S3 objects, presign links, invoke Lambda functions, send and
+  receive SQS messages, publish to SNS, put EventBridge events, start Step Functions executions, read and write
+  DynamoDB items, run AWS Batch jobs and ECS (Fargate) tasks, and SageMaker processing and batch transform jobs;
+  and train on
+  an AWS GPU as a SageMaker training job (Fusion uploads the job to your S3 bucket, SageMaker runs it on one
+  instance and stops it when it ends, or after the hours you set, Fusion downloads the result and deletes both from
+  the bucket). It can also rent EC2 machines for a pool (Settings › Sandboxes › Rented machines), started only with
+  your grant and inside your AI budgets. Every node sends something to your AWS account only when a flow you built
+  runs it, or a pool you made starts a machine.
 permissions:
-  network: ["*.amazonaws.com"]
+  # localhost: an AWS emulator (LocalStack, moto, MinIO) set as "AWS address"; nothing else there is called
+  network: ["*.amazonaws.com", "*.amazonaws.com.cn", "localhost", "127.0.0.1"]
 settings:
   access_key_id: {type: secret, label: "AWS access key id"}
   secret_access_key: {type: secret, label: "AWS secret access key"}
@@ -24,13 +33,529 @@ settings:
   max_hours: {type: number, default: 4, label: "Stop after this many hours"}
   s3_endpoint: {type: string, default: "", label: "S3 address (left empty: AWS's)"}
   sagemaker_endpoint: {type: string, default: "", label: "SageMaker address (left empty: AWS's)"}
+  endpoint: {type: string, default: "", label: "AWS address for every service (an emulator such as http://localhost:4566; left empty: AWS's)"}
+  assume_role_arn: {type: string, default: "", label: "Role to assume (arn:aws:iam::<account>:role/<name>; left empty: use the keys as they are)"}
+  external_id: {type: string, default: "", label: "External id the role asks for (if any)"}
+  machine_type: {type: string, default: m8i.xlarge, label: "Rented machines: instance type (one with nested virtualization: C8i, M8i, R8i)"}
+  machine_image: {type: string, default: "", label: "Rented machines: image (an Ubuntu 24.04 AMI id in the region)"}
+  machine_security_group: {type: string, default: "", label: "Rented machines: security group (lets in TCP 8790 and UDP 4242 only)"}
+  machine_subnet: {type: string, default: "", label: "Rented machines: subnet (left empty: the default VPC's)"}
+  machine_usd_per_hour: {type: number, default: 0, label: "Rented machines: price an hour in USD (from AWS's EC2 pricing page; with spot, the most it may cost)"}
+  ec2_endpoint: {type: string, default: "", label: "EC2 address (left empty: AWS's)"}
 nodes:
   - id: train
     role: make
     group: compute/train
     title: Train on AWS SageMaker
-    doc: Trains a job folder as a SageMaker training job and brings the result back.
+    doc: "Trains a job folder as a SageMaker training job and brings the result back."
     wasm: train.wasm
     outputs: {result: Text}
     timeout_s: 21600
     max_wait_s: 259200
+  - id: s3_get
+    role: source
+    group: aws/s3
+    title: Get from S3
+    doc: >-
+      Downloads one S3 object, or every object an S3 event wired to "event" names (from Receive from an SQS queue,
+      SNS or EventBridge), and brings each into Fusion as a new file with its S3 details as facts: a child of the
+      item it ran on, or, in a run with no item, a file of its own, found again by its s3:// address so it isn't
+      added twice. An object deleted since its event is skipped. IAM: s3:GetObject on the objects.
+    wasm: train.wasm
+    inputs: {key: {type: Text, optional: true, doc: "the object's key (else the param)"}, event: {type: Json, optional: true, doc: "S3 event notifications (instead of bucket and key)"}}
+    outputs: {object: Json, objects: Json, count: Json}
+    params:
+      type: object
+      properties:
+        bucket: {type: string, title: Bucket}
+        key: {type: string, title: Key}
+        version_id: {type: string, title: Version}
+        kind: {type: string, title: "Kind of file (left empty: from its extension)"}
+    timeout_s: 21600
+  - id: s3_import
+    role: source
+    group: aws/s3
+    title: Import from S3
+    doc: >-
+      S3 as a source: brings every object under a prefix into Fusion as files of their own (up to the most you set),
+      each found again by its s3:// address so a second run doesn't add it twice. Run it on a schedule with no item,
+      and set "Only newer than" to the schedule's interval and a little, so it doesn't download old objects again.
+      IAM: s3:ListBucket on the bucket, s3:GetObject on the objects.
+    wasm: train.wasm
+    inputs: {prefix: {type: Text, optional: true, doc: "else the param"}}
+    outputs: {objects: Json, count: Json, more: Json}
+    params:
+      type: object
+      required: [bucket]
+      properties:
+        bucket: {type: string, title: Bucket}
+        prefix: {type: string, title: Prefix}
+        start_after: {type: string, title: "Start after this key"}
+        newer_than_s: {type: integer, title: "Only newer than (seconds; 0: all)", default: 0, minimum: 0}
+        max_objects: {type: integer, title: "At most", default: 100, minimum: 1, maximum: 1000}
+        kind: {type: string, title: "Kind of file (left empty: from its extension)"}
+    timeout_s: 21600
+  - id: s3_put
+    role: output
+    group: aws/s3
+    title: Put in S3
+    doc: >-
+      Uploads the item's file (or the text or JSON wired in) as an S3 object; over 5 GB it goes in parts. The key
+      may use {name}, {stem}, {ext}, {id}, {kind}, {digest} and {date}. What leaves: that file, to your bucket.
+      IAM: s3:PutObject on the key (and s3:AbortMultipartUpload for big files).
+    wasm: train.wasm
+    inputs:
+      text: {type: Text, optional: true, doc: "sent instead of the file"}
+      json: {type: Json, optional: true, doc: "sent instead of the file"}
+    outputs: {object: Json}
+    params:
+      type: object
+      required: [bucket]
+      properties:
+        bucket: {type: string, title: Bucket}
+        key: {type: string, title: "Key (default {name})"}
+        content_type: {type: string, title: "Content type (default: the file's)"}
+        storage_class: {type: string, title: "Storage class", enum: ["", STANDARD, STANDARD_IA, ONEZONE_IA, INTELLIGENT_TIERING, GLACIER_IR, GLACIER, DEEP_ARCHIVE]}
+        server_side_encryption: {type: string, title: "Encryption", enum: ["", AES256, "aws:kms"]}
+        ssekms_key_id: {type: string, title: "KMS key"}
+        metadata: {type: object, title: "Metadata (x-amz-meta-*)"}
+        tagging: {type: string, title: "Tags (a=1&b=2)"}
+    timeout_s: 21600
+  - id: s3_list
+    role: query
+    group: aws/s3
+    title: List S3 objects
+    doc: "Lists the objects under a prefix, every page up to the most you set (10 000 at most). IAM: s3:ListBucket."
+    wasm: train.wasm
+    inputs: {prefix: {type: Text, optional: true, doc: "else the param"}}
+    outputs: {objects: Json, keys: Json, prefixes: Json, more: Json}
+    params:
+      type: object
+      required: [bucket]
+      properties:
+        bucket: {type: string, title: Bucket}
+        prefix: {type: string, title: Prefix}
+        delimiter: {type: string, title: "Delimiter (/ for folders)"}
+        start_after: {type: string, title: "Start after this key"}
+        max_keys: {type: integer, title: "At most", default: 1000, minimum: 1, maximum: 10000}
+    timeout_s: 300
+  - id: s3_delete
+    role: output
+    group: aws/s3
+    title: Delete from S3
+    doc: "Deletes one S3 object (one that isn't there counts as deleted). IAM: s3:DeleteObject."
+    wasm: train.wasm
+    inputs: {key: {type: Text, optional: true, doc: "else the param"}}
+    outputs: {deleted: Json}
+    params:
+      type: object
+      required: [bucket]
+      properties:
+        bucket: {type: string, title: Bucket}
+        key: {type: string, title: Key}
+        version_id: {type: string, title: Version}
+    timeout_s: 60
+  - id: s3_presign
+    role: query
+    group: aws/s3
+    title: S3 link
+    doc: >-
+      A link that lets whoever has it download (GET) or upload (PUT) one object until it expires, signed here
+      with your keys; nothing is sent. With a role or a session token, the link stops when those keys expire.
+    wasm: train.wasm
+    inputs: {key: {type: Text, optional: true, doc: "else the param"}}
+    outputs: {url: Text, expires: Json}
+    params:
+      type: object
+      required: [bucket]
+      properties:
+        bucket: {type: string, title: Bucket}
+        key: {type: string, title: Key}
+        method: {type: string, title: For, enum: [GET, PUT], default: GET}
+        expires_in: {type: integer, title: "Seconds it works", default: 3600, minimum: 1, maximum: 604800}
+    timeout_s: 30
+  - id: lambda_invoke
+    role: output
+    group: aws/serverless
+    title: Invoke a Lambda function
+    doc: >-
+      Runs a Lambda function with an event (the JSON wired in, or the param) and gives its answer; a function
+      that fails fails the node with its error type and message (and the end of its log with "Log tail"). What
+      leaves: the event. IAM: lambda:InvokeFunction on the function.
+    wasm: train.wasm
+    inputs: {payload: {type: Json, optional: true, doc: "the event (else the param)"}}
+    outputs: {result: Json, status: Json, log: Text, version: Json}
+    params:
+      type: object
+      required: [function_name]
+      properties:
+        function_name: {type: string, title: "Function (name or ARN)"}
+        qualifier: {type: string, title: "Version or alias"}
+        invocation_type: {type: string, title: Wait, enum: [RequestResponse, Event, DryRun], default: RequestResponse}
+        log_type: {type: string, title: "Log tail", enum: [None, Tail], default: None}
+        payload: {title: "Event (JSON)"}
+        client_context: {type: string, title: "Client context (base64 JSON)"}
+    timeout_s: 960
+  - id: sqs_send
+    role: output
+    group: aws/messaging
+    title: Send to an SQS queue
+    doc: >-
+      Sends one message to an SQS queue: the text or JSON wired in, else the param, else the item's own details as
+      JSON. Plain attributes ({"kind": "audio"}) are sent as SQS string or number attributes. What leaves: the
+      message and its attributes. IAM: sqs:SendMessage (and sqs:GetQueueUrl when you give the queue's name).
+    wasm: train.wasm
+    inputs: {body: {type: Json, optional: true, doc: "the message (else the param)"}, queue_url: {type: Text, optional: true}}
+    outputs: {message: Json}
+    params:
+      type: object
+      properties:
+        queue_url: {type: string, title: "Queue URL"}
+        queue_name: {type: string, title: "Queue name (instead of its URL)"}
+        queue_owner_aws_account_id: {type: string, title: "Queue's account (another account's queue)"}
+        message_body: {title: "Message"}
+        message_attributes: {type: object, title: "Attributes"}
+        delay_seconds: {type: integer, title: "Delay (seconds)", minimum: 0, maximum: 900}
+        message_group_id: {type: string, title: "Group id (FIFO queues)"}
+        message_deduplication_id: {type: string, title: "Deduplication id (FIFO queues)"}
+    timeout_s: 120
+  - id: sqs_receive
+    role: query
+    group: aws/messaging
+    title: Receive from an SQS queue
+    doc: >-
+      Reads up to 10 waiting messages from an SQS queue (waiting up to 20 seconds for one) and gives them, their
+      bodies (JSON when they are) and their receipt handles. With "Delete after reading" they are deleted at once;
+      otherwise wire a receipt handle to "Delete an SQS message" when the work is done, or they come back after
+      the visibility timeout. IAM: sqs:ReceiveMessage (sqs:DeleteMessage to delete).
+    wasm: train.wasm
+    inputs: {queue_url: {type: Text, optional: true}}
+    outputs: {messages: Json, bodies: Json, receipt_handles: Json, count: Json, queue_url: Text}
+    params:
+      type: object
+      properties:
+        queue_url: {type: string, title: "Queue URL"}
+        queue_name: {type: string, title: "Queue name (instead of its URL)"}
+        queue_owner_aws_account_id: {type: string, title: "Queue's account (another account's queue)"}
+        max_number_of_messages: {type: integer, title: "At most", default: 1, minimum: 1, maximum: 10}
+        wait_time_seconds: {type: integer, title: "Wait for a message (seconds)", default: 0, minimum: 0, maximum: 20}
+        visibility_timeout: {type: integer, title: "Hide them from others for (seconds)", minimum: 0, maximum: 43200}
+        delete: {type: boolean, title: "Delete after reading", default: false}
+    timeout_s: 120
+  - id: sqs_delete
+    role: output
+    group: aws/messaging
+    title: Delete an SQS message
+    doc: >-
+      Deletes messages you received, by their receipt handles (one, or the list Receive from an SQS queue gives
+      wired to "receipt_handles"), so they don't come back. Put it after the steps that work on them. IAM:
+      sqs:DeleteMessage.
+    wasm: train.wasm
+    inputs: {receipt_handle: {type: Text, optional: true, doc: "else the param"}, receipt_handles: {type: Json, optional: true, doc: "several at once"}, queue_url: {type: Text, optional: true}}
+    outputs: {deleted: Json}
+    params:
+      type: object
+      properties:
+        queue_url: {type: string, title: "Queue URL"}
+        queue_name: {type: string, title: "Queue name (instead of its URL)"}
+        queue_owner_aws_account_id: {type: string, title: "Queue's account (another account's queue)"}
+        receipt_handle: {type: string, title: "Receipt handle"}
+    timeout_s: 60
+  - id: sns_publish
+    role: output
+    group: aws/messaging
+    title: Publish to an SNS topic
+    doc: >-
+      Publishes one message to an SNS topic (or one endpoint, or a phone number as a text message): the text or
+      JSON wired in, else the param, else the item's own details as JSON. What leaves: the message, its subject and
+      attributes. IAM: sns:Publish on the topic.
+    wasm: train.wasm
+    inputs: {body: {type: Json, optional: true, doc: "the message (else the param)"}}
+    outputs: {message: Json}
+    params:
+      type: object
+      properties:
+        topic_arn: {type: string, title: "Topic ARN"}
+        target_arn: {type: string, title: "Endpoint ARN (instead of a topic)"}
+        phone_number: {type: string, title: "Phone number (instead of a topic)"}
+        message: {title: "Message"}
+        subject: {type: string, title: "Subject (email)"}
+        message_structure: {type: string, title: "Message per protocol", enum: ["", json]}
+        message_attributes: {type: object, title: "Attributes"}
+        message_group_id: {type: string, title: "Group id (FIFO topics)"}
+        message_deduplication_id: {type: string, title: "Deduplication id (FIFO topics)"}
+    timeout_s: 60
+  - id: events_put
+    role: output
+    group: aws/messaging
+    title: Put an EventBridge event
+    doc: >-
+      Puts one event on an EventBridge bus (the default bus unless you name one): its detail is the JSON wired in,
+      else the param, else the item's own details; text is sent as {"text": ...}. Rules on that bus then route it.
+      What leaves: the event. IAM: events:PutEvents on the bus.
+    wasm: train.wasm
+    inputs: {body: {type: Json, optional: true, doc: "the detail (else the param)"}}
+    outputs: {event: Json}
+    params:
+      type: object
+      properties:
+        event_bus_name: {type: string, title: "Bus (name or ARN; left empty: default)"}
+        source: {type: string, title: Source, default: fusion}
+        detail_type: {type: string, title: "Detail type", default: "Fusion item"}
+        detail: {title: "Detail (JSON)"}
+        resources: {type: array, items: {type: string}, title: "Resource ARNs"}
+    timeout_s: 60
+  - id: sfn_start
+    role: output
+    group: aws/serverless
+    title: Start a Step Functions execution
+    doc: >-
+      Starts a state machine with an input (the JSON wired in, else the param, else the item's own details). With
+      "Wait for it" the node waits until the execution ends and gives its output; one that fails, times out or is
+      aborted fails the node with its error and cause. Cancelling the run doesn't stop the execution. What leaves:
+      the input. IAM: states:StartExecution (and states:DescribeExecution to wait).
+    wasm: train.wasm
+    inputs: {input: {type: Json, optional: true, doc: "the input (else the param)"}}
+    outputs: {execution_arn: Text, status: Text, output: Json, start_date: Json, stop_date: Json, error: Json, cause: Json}
+    params:
+      type: object
+      required: [state_machine_arn]
+      properties:
+        state_machine_arn: {type: string, title: "State machine ARN"}
+        input: {title: "Input (JSON)"}
+        name: {type: string, title: "Execution name ({id}, {stem}, {date}...; left empty: AWS picks one)"}
+        trace_header: {type: string, title: "X-Ray trace header"}
+        wait: {type: boolean, title: "Wait for it", default: false}
+    timeout_s: 120
+  - id: sfn_describe
+    role: query
+    group: aws/serverless
+    title: Look at a Step Functions execution
+    doc: "Gives an execution's status, and its output once it has ended; one that failed fails the node. IAM: states:DescribeExecution."
+    wasm: train.wasm
+    inputs: {execution_arn: {type: Text, optional: true, doc: "else the param"}}
+    outputs: {execution_arn: Text, status: Text, output: Json, start_date: Json, stop_date: Json, error: Json, cause: Json}
+    params:
+      type: object
+      properties:
+        execution_arn: {type: string, title: "Execution ARN"}
+    timeout_s: 60
+  - id: dynamodb_get
+    role: query
+    group: aws/dynamodb
+    title: Get a DynamoDB item
+    doc: >-
+      Reads one item by its key, as plain JSON ({"pk": "a"}; DynamoDB's typed form works too) and gives it back as
+      plain JSON, with whether it was found. IAM: dynamodb:GetItem on the table.
+    wasm: train.wasm
+    inputs: {key: {type: Json, optional: true, doc: "else the param"}}
+    outputs: {item: Json, found: Json}
+    params:
+      type: object
+      required: [table_name]
+      properties:
+        table_name: {type: string, title: Table}
+        key: {type: object, title: "Key (JSON)"}
+        consistent_read: {type: boolean, title: "Strongly consistent", default: false}
+        projection_expression: {type: string, title: "Only these attributes"}
+        expression_attribute_names: {type: object, title: "Names (#n: name)"}
+    timeout_s: 60
+  - id: dynamodb_put
+    role: output
+    group: aws/dynamodb
+    title: Put a DynamoDB item
+    doc: >-
+      Writes one item (plain JSON, made into DynamoDB's types), replacing one with the same key unless a condition
+      says otherwise. What leaves: the item. IAM: dynamodb:PutItem on the table.
+    wasm: train.wasm
+    inputs: {item: {type: Json, optional: true, doc: "else the param"}}
+    outputs: {written: Json}
+    params:
+      type: object
+      required: [table_name]
+      properties:
+        table_name: {type: string, title: Table}
+        item: {type: object, title: "Item (JSON)"}
+        condition_expression: {type: string, title: "Only if (condition)"}
+        expression_attribute_names: {type: object, title: "Names (#n: name)"}
+        expression_attribute_values: {type: object, title: "Values (:v: value)"}
+    timeout_s: 60
+  - id: dynamodb_query
+    role: query
+    group: aws/dynamodb
+    title: Query a DynamoDB table
+    doc: >-
+      The items matching a key condition (pk = :p), every page up to the most you set (1000 at most), as plain
+      JSON. IAM: dynamodb:Query on the table (or index).
+    wasm: train.wasm
+    outputs: {items: Json, count: Json, more: Json}
+    params:
+      type: object
+      required: [table_name, key_condition_expression]
+      properties:
+        table_name: {type: string, title: Table}
+        index_name: {type: string, title: "Index"}
+        key_condition_expression: {type: string, title: "Key condition"}
+        filter_expression: {type: string, title: "Filter"}
+        projection_expression: {type: string, title: "Only these attributes"}
+        expression_attribute_names: {type: object, title: "Names (#n: name)"}
+        expression_attribute_values: {type: object, title: "Values (:v: value)"}
+        scan_index_forward: {type: boolean, title: "Ascending", default: true}
+        consistent_read: {type: boolean, title: "Strongly consistent", default: false}
+        limit: {type: integer, title: "At most", default: 1000, minimum: 1, maximum: 1000}
+    timeout_s: 300
+  - id: batch_submit
+    role: output
+    group: aws/containers
+    title: Run an AWS Batch job
+    doc: >-
+      Submits a job to a Batch queue with your job definition and parameters. With "Wait for it" the node waits
+      until the job ends; a failed job fails the node with Batch's reason and its log stream. Cancelling the run
+      doesn't stop the job: give the job definition or the node a timeout. What leaves: the parameters and
+      overrides. Batch doesn't say what its compute costs: set "Price per hour" so budgets can count it.
+      It bills by the hour, so Fusion asks your budgets (and, when they say so, you) before it starts, meters it
+      while it waits, and stops it at your cap. IAM: batch:SubmitJob (and batch:DescribeJobs,
+      batch:TerminateJob to wait).
+    wasm: train.wasm
+    inputs: {parameters: {type: Json, optional: true, doc: "else the param"}}
+    outputs: {job_id: Text, job_arn: Text, job_name: Text, status: Text, exit_code: Json, log_stream: Json, started_at: Json, stopped_at: Json}
+    params:
+      type: object
+      required: [job_queue, job_definition]
+      properties:
+        job_queue: {type: string, title: "Job queue"}
+        job_definition: {type: string, title: "Job definition (name:revision or ARN)"}
+        job_name: {type: string, title: "Job name (default fusion-{id})"}
+        parameters: {type: object, title: "Parameters"}
+        container_overrides: {type: object, title: "Container overrides"}
+        array_properties: {type: object, title: "Array job ({\"size\": n})"}
+        retry_strategy: {type: object, title: "Retries"}
+        timeout: {type: object, title: "Timeout ({\"attemptDurationSeconds\": n})"}
+        tags: {type: object, title: Tags}
+        usd_per_hour: {type: number, title: "Price per hour (USD, all of it; left empty: unknown)", minimum: 0}
+        hours: {type: number, title: "Hours it may run (for the quote; left empty: the timeout, else 1)", minimum: 0}
+        wait: {type: boolean, title: "Wait for it", default: false}
+    timeout_s: 120
+  - id: ecs_run_task
+    role: output
+    group: aws/containers
+    title: Run an ECS (Fargate) task
+    doc: >-
+      Runs a task from your task definition on ECS, on Fargate unless you set otherwise (Fargate needs the network:
+      subnets and security groups). With "Wait for it" the node waits until it stops; a container that ends with a
+      code other than 0 fails the node. Cancelling the run doesn't stop the task. What leaves: the overrides.
+      On Fargate its price comes from the task's CPU and memory; on EC2 set "Price per hour".
+      It bills by the hour, so Fusion asks your budgets (and, when they say so, you) before it starts, meters it
+      while it waits, and stops it at your cap. IAM: ecs:RunTask,
+      ecs:DescribeTaskDefinition, iam:PassRole for its roles (and ecs:DescribeTasks, ecs:StopTask to wait).
+    wasm: train.wasm
+    outputs: {task_arns: Json, status: Text, cluster: Text, exit_codes: Json, stopped_reason: Json}
+    params:
+      type: object
+      required: [task_definition]
+      properties:
+        cluster: {type: string, title: "Cluster (left empty: default)"}
+        task_definition: {type: string, title: "Task definition (family:revision or ARN)"}
+        launch_type: {type: string, title: "Launch type", enum: [FARGATE, EC2, EXTERNAL], default: FARGATE}
+        capacity_provider_strategy: {type: array, title: "Capacity providers (instead of a launch type)"}
+        count: {type: integer, title: "How many", default: 1, minimum: 1, maximum: 10}
+        network_configuration: {type: object, title: "Network ({\"awsvpcConfiguration\": {\"subnets\": [...], \"securityGroups\": [...]}})"}
+        overrides: {type: object, title: "Overrides (command, environment)"}
+        platform_version: {type: string, title: "Platform version"}
+        started_by: {type: string, title: "Started by"}
+        tags: {type: array, title: Tags}
+        usd_per_hour: {type: number, title: "Price per hour (USD, all of it; left empty: Fargate's list price, else unknown)", minimum: 0}
+        hours: {type: number, title: "Hours it may run (for the quote; left empty: 1)", minimum: 0}
+        wait: {type: boolean, title: "Wait for it", default: false}
+    timeout_s: 120
+  - id: sagemaker_process
+    role: output
+    group: aws/sagemaker
+    title: Run a SageMaker processing job
+    doc: >-
+      Runs your container image as a SageMaker processing job: S3 inputs copied in under /opt/ml/processing/input,
+      what it writes under /opt/ml/processing/output copied back to S3. With "Wait for it" the node waits until the
+      job ends and gives the output locations; a failed or stopped job fails the node with SageMaker's reason.
+      Cancelling the run doesn't stop the job: set "Stop after". What leaves: the arguments and environment.
+      It bills by the hour, so Fusion asks your budgets (and, when they say so, you) before it starts, meters it
+      while it waits, and stops it at your cap. IAM: sagemaker:CreateProcessingJob,
+      iam:PassRole for the role (and sagemaker:DescribeProcessingJob, sagemaker:StopProcessingJob to wait).
+    wasm: train.wasm
+    inputs: {inputs: {type: Json, optional: true, doc: "the S3 inputs (else the param)"}}
+    outputs: {job_name: Text, job_arn: Json, status: Text, outputs: Json, started: Json, ended: Json}
+    params:
+      type: object
+      required: [image_uri]
+      properties:
+        image_uri: {type: string, title: "Container image (ECR URI)"}
+        role_arn: {type: string, title: "Execution role (left empty: the plugin's SageMaker role)"}
+        processing_job_name: {type: string, title: "Job name ({stem}, {id}...; the time is added)"}
+        container_entrypoint: {type: array, items: {type: string}, title: "Entrypoint"}
+        container_arguments: {type: array, items: {type: string}, title: "Arguments"}
+        environment: {type: object, title: "Environment"}
+        inputs: {type: array, title: "Inputs ([{\"name\", \"s3_uri\", \"local_path\"}])"}
+        outputs: {type: array, title: "Outputs ([{\"name\", \"s3_uri\", \"local_path\"}])"}
+        instance_type: {type: string, title: "Instance type", default: ml.m5.xlarge}
+        instance_count: {type: integer, title: "Instances", default: 1, minimum: 1}
+        volume_size_in_gb: {type: integer, title: "Disk (GB)", default: 30, minimum: 1}
+        max_runtime_in_seconds: {type: integer, title: "Stop after (seconds)", default: 3600, minimum: 1, maximum: 432000}
+        network_config: {type: object, title: "Network"}
+        tags: {type: array, title: Tags}
+        unique: {type: boolean, title: "Add the time to the name", default: true}
+        usd_per_hour: {type: number, title: "Price per hour (USD, all of it; left empty: the list price for CPU instances)", minimum: 0}
+        hours: {type: number, title: "Hours it may run (for the quote; left empty: Stop after)", minimum: 0}
+        wait: {type: boolean, title: "Wait for it", default: false}
+    timeout_s: 120
+  - id: sagemaker_transform
+    role: output
+    group: aws/sagemaker
+    title: Run a SageMaker batch transform
+    doc: >-
+      Runs a SageMaker model over every file under an S3 prefix and writes its answers to another, as a batch
+      transform job. With "Wait for it" the node waits until it ends; a failed or stopped job fails the node with
+      SageMaker's reason. Cancelling the run doesn't stop the job.
+      It bills by the hour, so Fusion asks your budgets (and, when they say so, you) before it starts, meters it
+      while it waits, and stops it at your cap. IAM: sagemaker:CreateTransformJob (and
+      sagemaker:DescribeTransformJob, sagemaker:StopTransformJob to wait); the model's role reads and writes the
+      buckets.
+    wasm: train.wasm
+    inputs: {s3_uri: {type: Text, optional: true, doc: "the input prefix (else the param)"}}
+    outputs: {job_name: Text, job_arn: Json, status: Text, s3_output_path: Json, started: Json, ended: Json}
+    params:
+      type: object
+      required: [model_name, s3_output_path]
+      properties:
+        model_name: {type: string, title: "SageMaker model"}
+        s3_uri: {type: string, title: "Input (s3://bucket/prefix)"}
+        s3_data_type: {type: string, title: "Input is", enum: [S3Prefix, ManifestFile], default: S3Prefix}
+        content_type: {type: string, title: "Content type"}
+        split_type: {type: string, title: "Split", enum: ["", None, Line, RecordIO, TFRecord]}
+        compression_type: {type: string, title: "Compression", enum: ["", None, Gzip]}
+        s3_output_path: {type: string, title: "Output (s3://bucket/prefix)"}
+        accept: {type: string, title: "Answer type"}
+        assemble_with: {type: string, title: "Join answers", enum: ["", None, Line]}
+        transform_job_name: {type: string, title: "Job name ({stem}, {id}...; the time is added)"}
+        instance_type: {type: string, title: "Instance type", default: ml.m5.large}
+        instance_count: {type: integer, title: "Instances", default: 1, minimum: 1}
+        max_payload_in_mb: {type: integer, title: "Largest request (MB)"}
+        max_concurrent_transforms: {type: integer, title: "Requests at once per instance"}
+        batch_strategy: {type: string, title: "Batch", enum: ["", SingleRecord, MultiRecord]}
+        environment: {type: object, title: "Environment"}
+        data_processing: {type: object, title: "Data processing (filters, join)"}
+        tags: {type: array, title: Tags}
+        unique: {type: boolean, title: "Add the time to the name", default: true}
+        usd_per_hour: {type: number, title: "Price per hour (USD, all of it; left empty: the list price for CPU instances)", minimum: 0}
+        hours: {type: number, title: "Hours it may run (for the quote; left empty: 1)", minimum: 0}
+        wait: {type: boolean, title: "Wait for it", default: false}
+    timeout_s: 120
+  - id: machine
+    role: make
+    group: compute/machine
+    title: Rent an EC2 machine (for a pool)
+    doc: >-
+      What a pool of rented machines calls (ADR-109): the price, a check of the settings, and starting, listing and
+      stopping EC2 instances tagged with the pool, on demand or spot. A flow doesn't use it. IAM: ec2:RunInstances,
+      ec2:DescribeInstances, ec2:TerminateInstances, ec2:CreateTags.
+    wasm: train.wasm
+    outputs: {result: Json}
+    timeout_s: 120

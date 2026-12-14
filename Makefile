@@ -29,11 +29,11 @@ NODE_MAX := 26
 ZIP ?= $(firstword $(wildcard $(HOME)/Downloads/fusion.zip) $(wildcard $(HOME)/Downloads/pytts.zip) $(HOME)/Downloads/fusion.zip)
 
 .DEFAULT_GOAL := all
-.PHONY: all help tools web app desktop plugins run sandbox install update test clean signing hooks commits fmt version changelog release features scan dmg
+.PHONY: all help tools web app desktop plugins plugins-wasm builtin-plugins run sandbox install update test clean signing hooks commits fmt version changelog release features scan a11y dmg
 LINK := $(HOME)/.local/bin/fusion
 OLD_LINK := $(HOME)/.local/bin/pytts
 
-all: hooks tools web app desktop ## Everything (the default)
+all: hooks tools web builtin-plugins app desktop ## Everything (the default)
 	@echo
 	@echo "Done."
 	@echo "  fusion:       $(BIN)  (pytts: a link to it)"
@@ -43,7 +43,7 @@ all: hooks tools web app desktop ## Everything (the default)
 	  echo "  In a terminal: make install (then fusion, and pytts, are this one)"; fi
 
 help: ## This list
-	@awk 'BEGIN {FS = ":.*## "} /^[a-z]+:.*## / {printf "  make %-8s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  make %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 tools: ## Install what building needs (on a Mac with Homebrew); say what's missing elsewhere
 	@command -v cargo >/dev/null || { \
@@ -116,19 +116,22 @@ desktop: app ## The desktop app (on a Mac: Fusion.app, running the fusion built 
 dmg: desktop ## The Mac DMG testers download (dist/Fusion-VERSION-macOS-ARM64.dmg: the app with fusion inside, signed ad-hoc, READ ME FIRST)
 	scripts/dmg.sh "$$(scripts/version.sh)" dist
 
-plugins: app ## The compute plugins (RunPod, AWS SageMaker, Lambda, Azure ML, OpenAI-compatible fine-tuning; ADR-041): built as WebAssembly and linked (then set their keys in Settings › Plugins)
+plugins: ## The compute plugins (RunPod, AWS SageMaker, Lambda, Azure ML, OpenAI-compatible fine-tuning; ADR-041) built as WebAssembly and into fusion, which unpacks them on start (then set their keys in Settings › Plugins)
+	$(MAKE) plugins-wasm
+	$(MAKE) app
+	@echo "Built into fusion: restart Fusion, then set the keys in Settings › Plugins"
+
+builtin-plugins: # the compute plugins for fusion's build, when the wasm target can be had (a build without them still works)
+	@$(MAKE) --no-print-directory plugins-wasm || echo "The compute plugins weren't built, so this fusion has none built in (make plugins-wasm says why)"
+
+plugins-wasm: ## Only the compute plugins' .wasm files, beside their plugin.yml (release builds run this before fusion's build)
 	rustup target add wasm32-wasip1
-	@for p in runpod aws lambda azure; do \
+	@for p in runpod aws lambda azure openai; do \
 	  cargo build --release --locked --target wasm32-wasip1 --manifest-path rust/plugins/compute/$$p/Cargo.toml \
-	    --target-dir rust/app/target && \
-	  cp rust/app/target/wasm32-wasip1/release/fusion-$$p.wasm rust/plugins/compute/$$p/train.wasm && \
-	  $(BIN) plugin link rust/plugins/compute/$$p || exit 1; \
+	    --target-dir rust/app/target || exit 1; \
+	  w=train; [ $$p = openai ] && w=finetune; \
+	  cp rust/app/target/wasm32-wasip1/release/fusion-$$p.wasm rust/plugins/compute/$$p/$$w.wasm || exit 1; \
 	done
-	cargo build --release --locked --target wasm32-wasip1 --manifest-path rust/plugins/compute/openai/Cargo.toml \
-	  --target-dir rust/app/target
-	cp rust/app/target/wasm32-wasip1/release/fusion-openai.wasm rust/plugins/compute/openai/finetune.wasm
-	$(BIN) plugin link rust/plugins/compute/openai
-	@echo "Linked: restart Fusion, then set the keys in Settings › Plugins"
 
 run: app ## Start Fusion (the server and the web app) from this folder
 	$(BIN) serve
@@ -176,6 +179,9 @@ release: ## The release commit: next version (BUMP=patch|minor|major forces it),
 features: ## Write docs/FEATURES.md and docs/setup-steps.md from docs/features/features.json (CHECK=1 only checks)
 	python3 -I rust/tools/features_doc.py $(if $(CHECK),--check)
 	python3 -I rust/tools/setup_steps.py $(if $(CHECK),--check)
+
+a11y: web app ## Accessibility check of every app page (WCAG 2.2 AA with axe, focus, Esc; docs/ACCESSIBILITY.md). Needs Python's playwright
+	python3 rust/tools/a11y_check.py app
 
 scan: ## Security scans: secrets in the whole history, advisories, licences (scripts/scan.sh)
 	scripts/scan.sh

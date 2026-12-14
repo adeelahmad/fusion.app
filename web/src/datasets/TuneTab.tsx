@@ -11,6 +11,7 @@ import {del, post, put, useApi} from '../api';
 import {useEvents} from '../events';
 import {ErrorNote, Loading, Notice} from '../components/Page';
 import SpeechTune from './SpeechTune';
+import {RunOnPicker} from '../components/RunOn';
 import ChatTune from './ChatTune';
 
 type Side = {pairs: {auc: number; accuracy: number; pairs: number}; retrieval: {recall_at_1: number; recall_at_5: number; mrr: number; queries: number; candidates: number}};
@@ -24,7 +25,7 @@ type Status = {
   adapters: Adapter[];
 };
 type Hub = {token_set: boolean; user: string};
-type Studio = {mode: 'sandbox' | 'address'; url: string; can_run: boolean; state: string; message: string; login: {email: string; password: string} | null; token_set: boolean};
+type Studio = {mode: 'sandbox' | 'address'; url: string; can_run: boolean; run_on?: string; state: string; message: string; login: {email: string; password: string} | null; token_set: boolean};
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -98,6 +99,10 @@ function Answers({s, studio, reload}: {s: Status; studio: Studio; reload: () => 
               : studio.state === 'failed' ? `Label Studio didn’t start: ${studio.message}`
               : 'Label Studio runs in a sandbox on this computer, with no way out to the internet. The first start downloads it (about 1.5 GB).'}
           </p>
+          {studio.can_run && (
+            <RunOnPicker value={studio.run_on} description="A node's Label Studio opens here at the same address; it moves the next time it starts."
+              onChange={on => run('run_on', () => put('/api/tune/labelstudio', {mode: 'sandbox', run_on: on}), () => 'Saved')} />
+          )}
           {studio.login && studio.state === 'running' && (
             <p className="fu-muted">Sign in with <code>{studio.login.email}</code> and <code>{studio.login.password}</code> (only on this computer).</p>
           )}

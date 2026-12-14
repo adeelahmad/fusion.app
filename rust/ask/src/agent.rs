@@ -132,8 +132,12 @@ pub struct Task {
     pub work: PathBuf,
     /// Labels kept on the sandbox (what started it), for the Sandboxes page; see [`crate::sandbox::Plan`].
     pub vm_labels: Vec<(String, String)>,
-    /// Where `bash` runs (None: the build's microVM, when it has one).
+    /// Where `bash` runs (None: the runner for `place`).
     pub exec: Option<Arc<dyn Exec>>,
+    /// Where the shell's VM runs: this machine or a node (ADR-100; the default: Settings › Sandboxes).
+    pub place: crate::sandbox::Place,
+    /// The files of `folder` the shell needs (sent to a node; all of it when empty).
+    pub only: Vec<String>,
 }
 
 /// How a run went.
@@ -273,8 +277,13 @@ pub async fn run(
         _ => None,
     };
     let sandbox = if wants(&names, "shell") {
-        match task.exec.clone().or_else(crate::sandbox::default_exec) {
-            Some(exec) => {
+        match task
+            .exec
+            .clone()
+            .map(Ok)
+            .unwrap_or_else(|| fusion_sandbox::exec_for(&task.place))
+        {
+            Ok(exec) => {
                 let mounts: Vec<(String, PathBuf)> = folder
                     .iter()
                     .map(|f| ("in".to_string(), PathBuf::from(f)))
@@ -292,6 +301,9 @@ pub async fn run(
                         // not a chat's: its own name and labels, so the Sandboxes page tells them apart
                         sb.plan.name = sb.plan.name.replacen("fusion-chat-", "fusion-agent-", 1);
                         sb.plan.labels = task.vm_labels.clone();
+                        if let Some(m) = sb.plan.mounts.first_mut() {
+                            m.only = task.only.clone();
+                        }
                         Some(sb)
                     }
                     Err(e) => {
@@ -300,10 +312,8 @@ pub async fn run(
                     }
                 }
             }
-            None => {
-                missing.push(
-                    "the shell (this build has no sandbox: build with --features sandbox)".into(),
-                );
+            Err(e) => {
+                missing.push(format!("the shell ({e})"));
                 None
             }
         }

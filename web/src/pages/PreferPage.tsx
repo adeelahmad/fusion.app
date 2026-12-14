@@ -26,6 +26,7 @@ import {plural} from '../format';
 import {navigate} from '../router';
 import {Empty, ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
 import '../datasets/datasets.css';
+import {NeedsAI} from '../components/SetUpAI';
 
 type Model = {id: string; label: string; provider: string; model: string; local: boolean; problem: string};
 type Job = {id: number; what: string; state: 'running' | 'done' | 'failed'; done: number; total: number; error: string; result: any};
@@ -89,15 +90,15 @@ function Generate({status, reload}: {status: Status; reload: () => void}) {
     <Section title="Make questions" label="Make" attn="medium"
       description="Pick a topic: each model reads what your archive says about it and writes questions it answers; then each model answers them from the same passages.">
       {!usable.length && (
-        <p className="fu-muted">No model can be used yet: set one up in <a href="/settings" onClick={e => { e.preventDefault(); navigate('/settings'); }}>Settings › AI</a>, and add more in Settings › Ask › Models.</p>
+        <NeedsAI>No model can be used yet. Set one up, and add more in Settings › Ask › Models.</NeedsAI>
       )}
       <div style={{display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start'}}>
         <div style={{flex: '2 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8}}>
           <SearchField label="Topic" autoFocus value={q} onChange={setQ} placeholder="A thing, a place, an event… or your own words"
             onSubmit={() => (topic ? go(topic.ref) : typed && go(`w:${typed}`))} />
-          <div role="listbox" aria-label="Topics" style={{display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 200, overflow: 'auto'}}>
+          <div role="group" aria-label="Topics" style={{display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 200, overflow: 'auto'}}>
             {(topics || []).map(t => (
-              <ActionButton key={t.ref} size="S" isQuiet={topic?.ref !== t.ref} onPress={() => setTopic(t)} aria-selected={topic?.ref === t.ref}>
+              <ActionButton key={t.ref} size="S" isQuiet={topic?.ref !== t.ref} onPress={() => setTopic(t)} aria-pressed={topic?.ref === t.ref}>
                 <Text>{t.topic.length > 60 ? `${t.topic.slice(0, 60)}…` : t.topic}{t.prompts ? ` · ${t.picked}/${t.prompts}` : ''}</Text>
               </ActionButton>
             ))}

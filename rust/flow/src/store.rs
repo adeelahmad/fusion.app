@@ -3,6 +3,7 @@
 //! behind a cursor ([`Resources`]).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -97,7 +98,14 @@ pub enum Scope {
     Search {
         q: String,
     },
+    /// No resource (ADR-113): one item for [`NO_RESOURCE`], whose view is [`ResourceView::none`]. What the run has to
+    /// work on comes in its input ([`crate::RunOptions::input`]): a trigger's message, a hook's payload. What its
+    /// steps find become resources of their own (no parent); what they say of the resource itself is not kept.
+    None,
 }
+
+/// The resource a [`Scope::None`] run's item is for: no catalogue row has this id.
+pub const NO_RESOURCE: i64 = 0;
 
 /// Where a run's resources come from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -141,4 +149,52 @@ pub trait Resources: Send + Sync + 'static {
 
     /// The cursor at the end of a live feed now: a new live run starts there and sees what comes after.
     fn head(&self, feed: &Feed) -> Result<Option<Value>, String>;
+}
+
+/// The catalogue's resources with [`NO_RESOURCE`] seen as [`ResourceView::none`] (the runner wraps its own in it), so a
+/// [`Scope::None`] run's item routes and runs like any other.
+pub(crate) struct WithNone(pub Arc<dyn Resources>);
+
+impl Resources for WithNone {
+    fn views(&self, ids: &[i64]) -> Result<Vec<ResourceView>, String> {
+        if !ids.contains(&NO_RESOURCE) {
+            return self.0.views(ids);
+        }
+        let rest: Vec<i64> = ids
+            .iter()
+            .copied()
+            .filter(|id| *id != NO_RESOURCE)
+            .collect();
+        let mut out = if rest.is_empty() {
+            Vec::new()
+        } else {
+            self.0.views(&rest)?
+        };
+        out.push(ResourceView::none());
+        Ok(out)
+    }
+
+    fn page(
+        &self,
+        feed: &Feed,
+        takes: &Predicate,
+        cursor: Option<&Value>,
+        limit: usize,
+    ) -> Result<Page, String> {
+        match feed {
+            Feed::Scope { scope: Scope::None } => Ok(Page {
+                ids: match cursor {
+                    None => vec![NO_RESOURCE],
+                    Some(_) => Vec::new(),
+                },
+                cursor: Some(Value::Bool(true)),
+                done: true,
+            }),
+            _ => self.0.page(feed, takes, cursor, limit),
+        }
+    }
+
+    fn head(&self, feed: &Feed) -> Result<Option<Value>, String> {
+        self.0.head(feed)
+    }
 }

@@ -2028,15 +2028,14 @@ dependencies = [
  "fastrand",
  "fusion-catalogue",
  "fusion-config",
- "fusion-memory",
  "fusion-reads",
+ "fusion-sandbox",
  "fusion-spend",
  "futures-util",
  "grep-matcher",
  "grep-regex",
  "grep-searcher",
  "ignore",
- "microsandbox",
  "pycompat",
  "regex",
  "reqwest 0.12.28",
@@ -2132,6 +2131,19 @@ dependencies = [
  "ureq",
  "xattr",
  "zip",
+]
+
+[[package]]
+name = "fusion-sandbox"
+version = "0.1.0"
+dependencies = [
+ "fusion-memory",
+ "microsandbox",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tokio",
 ]
 
 [[package]]

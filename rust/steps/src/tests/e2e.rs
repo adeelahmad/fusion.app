@@ -302,7 +302,7 @@ fn the_flows_api_end_to_end() -> Result<()> {
     assert_eq!(one["flow"]["nodes"].as_array().map(Vec::len), Some(7));
     assert_eq!(one["live"]["watching"], json!(true));
     let steps = get(&api, "GET /api/flows/steps", &[], &[])?;
-    assert_eq!(steps["steps"].as_array().map(Vec::len), Some(159));
+    assert_eq!(steps["steps"].as_array().map(Vec::len), Some(161));
     let types = get(&api, "GET /api/flows/types", &[], &[])?;
     assert_eq!(types["types"].as_array().map(Vec::len), Some(35));
     for route in [
@@ -984,6 +984,111 @@ fn the_flows_api_end_to_end() -> Result<()> {
     until(15.0, "the cancelled loop", || {
         state_of(&api, &run) == "cancelled"
     })?;
+
+    // a state machine (ADR-106): a Choice loop over a variable with a step as its Task, a Map over a flow, a failed
+    // step caught as States.TaskFailed; then a machine that fails, put out rather than failing the node
+    let asl = json!({"StartAt": "Init", "States": {
+        "Init": {"Type": "Pass", "Assign": {"i": 0}, "Next": "Check"},
+        "Check": {"Type": "Choice", "Choices": [{"Variable": "$i", "NumericGreaterThanEquals": 3, "Next": "Each"}],
+                  "Default": "Add"},
+        "Add": {"Type": "Task", "Resource": "fusion:step:math.expr", "Parameters": {"a.$": "$i", "expr": "a + 1"},
+                "ResultPath": null, "Assign": {"i.$": "$.result"}, "Next": "Check"},
+        "Each": {"Type": "Map", "ItemsPath": "$.list", "ResultPath": "$.plus", "Next": "Bad",
+                 "ItemProcessor": {"StartAt": "One", "States": {"One": {"Type": "Task", "Resource": "fusion:flow:add-one", "End": true}}}},
+        "Bad": {"Type": "Task", "Resource": "fusion:step:math.expr", "Parameters": {"expr": "nope +"}, "End": true,
+                "Catch": [{"ErrorEquals": ["States.TaskFailed"], "ResultPath": "$.caught", "Next": "Done"}]},
+        "Done": {"Type": "Pass", "Parameters": {"i.$": "$i", "plus.$": "$.plus", "error.$": "$.caught.Error"}, "End": true}}});
+    let machine = json!({"title": "Machine", "triggers": ["manual"],
+        "nodes": [{"id": "sm", "step": "flow.states", "params": {"definition": asl, "input": {"list": [1, 2]}}},
+                  {"id": "fails", "step": "flow.states", "params": {"on_fail": "output", "definition":
+                      {"StartAt": "F", "States": {"F": {"Type": "Fail", "Error": "Order.Failed", "Cause": "no stock"}}}}}]});
+    post(&api, "PUT /api/flows/{id}", &[("id", "machine")], machine)?;
+    let run = post(
+        &api,
+        "POST /api/flows/{id}/runs",
+        &[("id", "machine")],
+        json!({"scope": {"by": "ids", "ids": ["m1"]}}),
+    )?;
+    let run = run["run"].as_str().unwrap_or_default().to_string();
+    until(60.0, "the state machine", || state_of(&api, &run) == "done")?;
+    let sm = out_of(&run, "sm");
+    assert_eq!(
+        (sm["status"].clone(), sm["output"].clone()),
+        (
+            json!("SUCCEEDED"),
+            json!({"i": 3, "plus": [2, 3], "error": "States.TaskFailed"})
+        ),
+        "{sm} {:?}",
+        items(&api, &run)
+    );
+    let fails = out_of(&run, "fails");
+    assert_eq!(
+        (
+            fails["status"].clone(),
+            fails["error"].clone(),
+            fails["cause"].clone()
+        ),
+        (json!("FAILED"), json!("Order.Failed"), json!("no stock")),
+        "{fails}"
+    );
+    // a resource nothing here runs is refused before anything runs
+    let broken = json!({"title": "Broken machine", "triggers": ["manual"],
+        "nodes": [{"id": "sm", "step": "flow.states", "params": {"definition":
+            {"StartAt": "T", "States": {"T": {"Type": "Task", "Resource": "fusion:step:no.such", "End": true}}}}}]});
+    post(
+        &api,
+        "PUT /api/flows/{id}",
+        &[("id", "broken-machine")],
+        broken,
+    )?;
+    let run = post(
+        &api,
+        "POST /api/flows/{id}/runs",
+        &[("id", "broken-machine")],
+        json!({"scope": {"by": "ids", "ids": ["m1"]}}),
+    )?;
+    let run = run["run"].as_str().unwrap_or_default().to_string();
+    until(20.0, "the broken machine", || {
+        items(&api, &run)
+            .unwrap_or_default()
+            .iter()
+            .any(|i| i["state"] == json!("failed"))
+    })?;
+    let got = items(&api, &run)?;
+    assert!(
+        got[0]["error"]
+            .as_str()
+            .unwrap_or("")
+            .contains("there's no step 'no.such'"),
+        "{got:?}"
+    );
+
+    // a run with no resource (ADR-113): one item, the machine's input is what the run was handed
+    let order = json!({"title": "Order", "triggers": ["manual"],
+        "nodes": [{"id": "in", "step": "flow.input"},
+                  {"id": "sm", "step": "flow.states", "params": {"definition":
+                      {"StartAt": "P", "States": {"P": {"Type": "Pass",
+                       "Parameters": {"total.$": "States.MathAdd($.qty, $.qty)", "who.$": "$.who"}, "End": true}}}}}],
+        "edges": [{"from": "in.value", "to": "sm.input"}]});
+    post(&api, "PUT /api/flows/{id}", &[("id", "order")], order)?;
+    let run = post(
+        &api,
+        "POST /api/flows/{id}/runs",
+        &[("id", "order")],
+        json!({"scope": {"by": "none"}, "input": {"qty": 2, "who": "shop"}}),
+    )?;
+    let run = run["run"].as_str().unwrap_or_default().to_string();
+    until(30.0, "the run with no resource", || {
+        state_of(&api, &run) == "done"
+    })?;
+    let got = items(&api, &run)?;
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert!(got.iter().all(|i| i["resource"] == json!(0)), "{got:?}");
+    assert_eq!(
+        out_of(&run, "sm")["output"],
+        json!({"total": 4, "who": "shop"}),
+        "{got:?}"
+    );
 
     // a person's approval: the run waits at flow.approve (pending, no worker held), the notification and Telegram
     // are told, an answer through the API wakes it and it goes on down the branch answered; a second answer is

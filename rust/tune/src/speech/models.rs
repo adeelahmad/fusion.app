@@ -322,7 +322,7 @@ pub fn card(report: &Value, repo: &str, with_model: bool) -> String {
     };
     format!(
         "---\nlibrary_name: peft\nbase_model: {base}\ntags:\n- whisper\n- lora\n- fusion\n---\n\n# {repo}\n\n\
-         A LoRA adapter for whisper made with [Fusion](https://github.com/adeelahmad/Fusion) from the owner's own \
+         A LoRA adapter for whisper made with [Fusion](https://github.com/adeelahmad/fusion.app) from the owner's own \
          corrected transcripts.\n\n- Base: a whisper.cpp model of the {base} family (the owner's own copy).\n\
          - LoRA rank {rank}, on the {targets}.\n- Trained on {train} corrected or checked lines; judged on {test} lines from \
          recordings it never saw.\n\n| | Word error rate | Character error rate |\n|---|---|---|\n\

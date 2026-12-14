@@ -11,7 +11,7 @@ import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {Text} from '@react-spectrum/s2/Text';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {post, put, useApi} from '../api';
-import {plural} from '../format';
+import {plural, dateTime} from '../format';
 import {navigate} from '../router';
 import {ErrorNote, Facts, Loading, Page, PageHeader, Section, Stat} from '../components/Page';
 
@@ -43,7 +43,7 @@ const STATE: Record<string, string> = {
 
 const score = (x: number | null | undefined) => (x === null || x === undefined ? '–' : x.toFixed(3));
 const signed = (x: number | null | undefined) => (x === null || x === undefined ? '–' : `${x >= 0 ? '+' : ''}${x.toFixed(3)}`);
-const when = (t: number) => new Date(t * 1000).toLocaleString();
+const when = (t: number) => dateTime(t);
 
 function link(href: string, label: string) {
   return <a href={href} onClick={e => { e.preventDefault(); navigate(href); }}>{label}</a>;
@@ -161,7 +161,7 @@ function LoopCard({loop, reload}: {loop: Loop; reload: () => void}) {
         </div>
         {history.data?.runs && (
           <table className="fu-table">
-            <thead><tr><th>When</th><th>How it ended</th><th>Corrections</th><th>Version</th><th>Model as it is</th><th>In use</th><th>New</th><th>Gain</th><th /></tr></thead>
+            <thead><tr><th>When</th><th>How it ended</th><th>Corrections</th><th>Version</th><th>Model as it is</th><th>In use</th><th>New</th><th>Gain</th><th><span className="fu-sr-only">Actions</span></th></tr></thead>
             <tbody>
               {history.data.runs.map(r => (
                 <tr key={r.id} title={r.note ?? ''}>

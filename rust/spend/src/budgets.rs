@@ -45,6 +45,12 @@ pub struct Budgets {
     /// By workflow id.
     #[serde(default)]
     pub flows: BTreeMap<String, FlowBudget>,
+    /// A calendar month's cap per kind of external usage (ADR-112): `machine`, `training`, `aws`, `http`, …
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub kinds: BTreeMap<String, f64>,
+    /// When the owner's OK is asked for before a use (ADR-112).
+    #[serde(default)]
+    pub grants: crate::cost::GrantRules,
 }
 
 /// The limits that hold for a call in a workflow (or the chat: `flow` empty).
@@ -94,10 +100,24 @@ impl Budgets {
         look("month_usd", self.month_usd);
         look("run_usd", self.run_usd);
         look("item_usd", self.item_usd);
+        for (k, v) in &self.kinds {
+            look(&format!("kinds.{k}"), Some(*v));
+        }
+        look("grants.above_usd", self.grants.above_usd);
         for (id, f) in &self.flows {
             look(&format!("flows.{id}.month_usd"), f.month_usd);
             look(&format!("flows.{id}.run_usd"), f.run_usd);
             look(&format!("flows.{id}.item_usd"), f.item_usd);
+        }
+        for k in self.kinds.keys() {
+            if crate::cost::Kind::parse(k).is_none() {
+                out.push(format!(
+                    "kinds.{k}: there's no such kind (model, http, aws, machine, training, plugin, storage)"
+                ));
+            }
+        }
+        if !(self.grants.hours.is_finite() && self.grants.hours > 0.0) {
+            out.push("grants.hours must be more than 0".into());
         }
         out
     }

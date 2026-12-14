@@ -1,8 +1,8 @@
 # Network activity: every connection Fusion can make
 
 Fusion is local first. With a fresh install and nothing turned on, it talks to the internet only to **download
-pinned models and tools the first time a feature needs them**. Everything else below is off until you set it up. Fusion has no telemetry,
-analytics, crash reporting or update check.
+pinned models and tools the first time a feature needs them**. Everything else below is off until you set it up, including anonymous usage
+statistics, which are opt-in ([usage-stats.md](usage-stats.md)). Fusion has no crash reporting or update check.
 
 This list was made from the source (every outgoing URL in `rust/`) on 13 December 2026. If you find a connection that
 isn't here, that is a bug: please [report it](../SECURITY.md).
@@ -11,7 +11,7 @@ isn't here, that is a bug: please [report it](../SECURITY.md).
 
 | When | Where to | What is sent | On by default? | How to stop it |
 |---|---|---|---|---|
-| A model is needed for the first time (speech, voices, faces, pictures, OCR, embeddings) | `huggingface.co`, `github.com` release files, `ocrs-models.s3-accelerate.amazonaws.com` | A plain download request for a pinned file; the file is checked against its SHA-256 | Yes, on first use | Put the model files in place yourself, or don't use that feature |
+| A model is needed for the first time (speech, voices, faces, pictures, OCR, embeddings, and Fusion's own chat model when AI is used with nothing set up) | `huggingface.co`, `github.com` release files, `ocrs-models.s3-accelerate.amazonaws.com` | A plain download request for a pinned file; the file is checked against its SHA-256 | Yes, on first use | Put the model files in place yourself, or don't use that feature |
 | ffmpeg isn't on your computer | `github.com` (eugeneware/ffmpeg-static release b6.1.1) | A download request; checked by size and SHA-256 | Yes, only when no ffmpeg is found | `FUSION_FFMPEG_DOWNLOAD=0`, or install ffmpeg |
 | The graph types and links names | `lookup.dbpedia.org` (and `api.dbpedia-spotlight.org` in *text* mode) | **Names only** (a person, place or thing's name) in *names* mode; transcript lines in *text* mode | No on a new install; installs from before 0.1.0 keep *names* | In Settings, find *DBpedia* and pick *off*, point it at your own DBpedia, or send it through one of your nodes (next row) |
 | DBpedia through one of your nodes (Settings › Knowledge graph › *DBpedia through one of your nodes*) | Your own node, over the node link (Noise, the keys you trusted); the node answers only from services on its own network | The same names or lines as above, to your node only. The node refuses to forward them to a public address | No | Pick *DBpedia’s own services* there |
@@ -24,9 +24,13 @@ isn't here, that is a bug: please [report it](../SECURITY.md).
 | Storage remotes, offload and backups | The remote you configured through rclone (S3, Drive, SFTP...) and `downloads.rclone.org` for rclone itself | Your files (backups are encrypted) | No | Remove the remote |
 | Remote training (RunPod, AWS, Lambda, Azure, an OpenAI-compatible fine-tune API) | That provider's API | The dataset version you chose to train on, and the job | No | Don't start a remote run; remove the key |
 | Publish an adapter | `huggingface.co` | The adapter's weights and numbers about it, never your text; the repository is private unless you say otherwise | No | Don't publish |
-| Add a node (another machine of yours) | That machine over SSH and Noise; `api.github.com` and `github.com` for the latest release build; CMake from `github.com` when building there | Fusion's binary, then work items sent to that machine | No | Remove the node |
+| Add a node (another machine of yours) | That machine over SSH and Noise; `api.github.com` and `github.com` for the newest release build at adeelahmad/fusion.app (public, no sign-in); CMake from `github.com` when building there | Fusion's binary, then work items sent to that machine | No | Remove the node |
 | Mesh (phones and laptops by Nebula) | Your own devices | Fusion's web app and API, inside the encrypted tunnel | No | Settings › Mesh: revoke the device |
+| Mesh: **Add a phone** (one QR) | Your phone, on your home network, over plain HTTP to a small listener on a random port (all interfaces), open only while the link is live | The join page and `fusion.yml`: the phone's certificate, the CA, its private key and the lighthouse address. Once only, for at most 10 minutes | No (only when you press *Add a phone*) | Press *Cancel*; or use *Keep the key on the phone* under the device form |
+| Mesh: your Fusion machines joining by themselves, and relays (ADR-102) | Your own nodes (over the node link), then over the mesh; Fusion forwards two devices' already-encrypted tunnel when they can't meet directly | A node's public key and the certificate, CA and revoked list the hub signs for it; the node link and sandbox traffic inside the tunnel | No (only once you turn the mesh on) | Settings › Mesh: turn off *join by themselves*, *Leave* on a node, or revoke it |
 | Sandbox tools (OpenRefine, Label Studio, Run a program) | `github.com` (OpenRefine release), Docker Hub (`heartexlabs/label-studio`, pinned by digest), the microVM image registry | Download requests; the VM may reach the network only as the tool needs | No | Don't start those tools |
+| A sandbox set to run on a node (*Run on*, ADR-100) | Your own node, at its mesh or private address only | The folders (or file) that tool reads, its command, and what its writable folders changed coming back; its ports come back to 127.0.0.1 here | No (this computer is the default) | Pick *This computer* in *Run on* or Sandboxes › *Where they run* |
+| Anonymous usage statistics, once you say yes (first-run question, Settings › Privacy, ADR-107) | `www.google-analytics.com` (GA4 Measurement Protocol) | Once a day: a random install id, Fusion's version, OS family, processor kind, install/update, and use counts per part of the app from a fixed list of names. Never file names, text, people or library content ([usage-stats.md](usage-stats.md)) | **No**: off until you say yes; never asked without the web app | Settings › Privacy, `fusion usage-stats off`, or `FUSION_NO_USAGE_STATS=1` / `DO_NOT_TRACK=1` |
 | Webhooks and HTTP nodes in your workflows | The URLs you typed | What the workflow sends | No | Edit the workflow |
 
 ## What never leaves
@@ -41,3 +45,8 @@ The web app and API listen on `127.0.0.1:8765` only. Every request needs the tok
 requests must name this machine as their host (no DNS rebinding), and changes need the `X-Fusion` header (no
 cross-site forms). Setting `web_host` to `0.0.0.0` opens it to your network; the token is still required. Webhooks
 (`/hooks/<id>`) answer only to their own secret.
+
+While a phone link from Settings › Mesh › **Add a phone** is live, Fusion also listens on a random TCP port on all
+network interfaces. That listener answers only `/join/<token>` (a 128-bit random token), serves the file once, and
+closes after the download, after 10 minutes, or when you press **Cancel** or make a new link. The mesh itself listens
+on UDP port 4242 while it is on.

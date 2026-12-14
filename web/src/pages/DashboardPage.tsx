@@ -10,7 +10,7 @@ import {Link} from '@react-spectrum/s2/Link';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {del, qs, useApi} from '../api';
-import {ago, hours, language, plural, stem} from '../format';
+import {ago, day, hours, language, plural, stem, timeOfDay} from '../format';
 import {navigate} from '../router';
 import {Columns, Meter, MiniColumns, RankBars, Tone} from '../components/Charts';
 import {ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
@@ -28,27 +28,30 @@ const MEASURES: [string, string, (v: number) => string][] = [
 const ACTIONS = ['view', 'play', 'download', 'export', 'search', 'edit', 'ai', 'ask', 'collection', 'transcribed', 'reprocess', 'revert', 'forget'];
 const KIND: Record<string, [string, Tone]> = {
   ok: ['Transcribed', 'good'], voices: ['Voices indexed', 'info'], 'no speech': ['No speech', 'grey'],
-  unprocessed: ['Not yet', 'warn'], failed: ['Failed', 'bad']
+  unprocessed: ['Not yet', 'warn'], failed: ['Failed', 'bad'],
+  // the file itself is broken (can't be decoded, 0 bytes): neutral, and never a failure (ADR-104)
+  invalid: ['Invalid source files', 'grey']
 };
+/** Where a part of the processing bar opens: the failed and invalid ones on Watch, the rest in Search. */
+const PICK: Record<string, string> = {failed: '/search?f.kind=failed', unprocessed: '/search?f.kind=unprocessed', invalid: '/watch?show=invalid#failed'};
 
 /** A run's date, with its time when another run started the same day. */
 function runLabel(started: number, runs: any[]) {
   let when = new Date(started * 1000);
-  let day = when.toDateString();
-  let shared = runs.filter(r => new Date(r.started * 1000).toDateString() === day).length > 1;
-  return shared ? when.toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})
-    : when.toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+  let same = when.toDateString();
+  let shared = runs.filter(r => new Date(r.started * 1000).toDateString() === same).length > 1;
+  return shared ? `${day(started)}, ${timeOfDay(started)}` : day(started);
 }
 
 // what a run's files came to, in the order they're told; colours as the processing bar's
 const OUTCOMES: [string, string, Tone][] = [
   ['transcribed', 'Transcribed', 'good'], ['reused', 'Already transcribed (the same recording)', 'grey'],
   ['skipped', 'Left as they were', 'grey'], ['voices', 'Voices only', 'info'], ['deferred', 'Waiting for another node', 'warn'],
-  ['no_speech', 'No speech', 'grey'], ['not_run', 'Not got to', 'grey'], ['failed', 'Failed', 'bad']
+  ['no_speech', 'No speech', 'grey'], ['not_run', 'Not got to', 'grey'], ['invalid', 'Invalid source files', 'grey'], ['failed', 'Failed', 'bad']
 ];
 const TONE_VAR: Record<Tone, string> = {good: 'var(--fu-good)', warn: 'var(--fu-warn)', bad: 'var(--fu-bad)', grey: 'var(--fu-ink-3)', info: 'var(--fu-link)'};
 const SHORT: Record<string, string> = {transcribed: 'transcribed', reused: 'already transcribed', skipped: 'left as they were',
-  voices: 'voices only', deferred: 'waiting for another node', no_speech: 'no speech', not_run: 'not got to', failed: 'failed'};
+  voices: 'voices only', deferred: 'waiting for another node', no_speech: 'no speech', not_run: 'not got to', invalid: 'invalid source files', failed: 'failed'};
 
 function totalOutcomes(runs: any[]): Record<string, number> {
   let t: Record<string, number> = {};
@@ -102,7 +105,9 @@ export default function DashboardPage() {
   }
   let t = d.data.totals;
   let kinds: any[] = d.data.by_kind || [];
-  let pct = t.files ? Math.round((t.transcribed / t.files) * 100) : 0;
+  // invalid source files (broken files) are left out of the share: there is nothing in them to transcribe
+  let invalid = Number(kinds.find(x => x.label === 'invalid')?.files || 0);
+  let pct = t.files - invalid > 0 ? Math.round((t.transcribed / (t.files - invalid)) * 100) : 0;
   let series: any[] = a.data?.series || [];
   let runs: any[] = (d.data.runs || []).slice(-30);
   return (
@@ -113,7 +118,7 @@ export default function DashboardPage() {
       <Section attn="high" title="The archive">
         <div className="fu-kpis">
           <div className="fu-kpi"><span className="fu-kpilabel">Recordings</span><b className="fu-kpinum">{t.files.toLocaleString()}</b><span className="fu-kpidetail">{hours(t.hours * 3600)} of audio</span></div>
-          <div className="fu-kpi"><span className="fu-kpilabel">Transcribed</span><b className="fu-kpinum">{`${pct}%`}</b><span className="fu-kpidetail">{`${t.transcribed.toLocaleString()} recordings, ${hours(t.transcribed_hours * 3600)}`}</span></div>
+          <div className="fu-kpi"><span className="fu-kpilabel">Transcribed</span><b className="fu-kpinum">{`${pct}%`}</b><span className="fu-kpidetail">{`${t.transcribed.toLocaleString()} recordings, ${hours(t.transcribed_hours * 3600)}`}{invalid > 0 && <>{', '}<Link href="/watch?show=invalid#failed" isQuiet>{`${plural(invalid, 'invalid source file')} left out`}</Link></>}</span></div>
           <div className="fu-kpi"><span className="fu-kpilabel">People</span><b className="fu-kpinum">{(t.voices || 0).toLocaleString()}</b>
             <span className="fu-kpidetail">{t.unknown_voices ? <Link href="/people" isQuiet>{`${plural(t.unknown_voices, 'voice')} to name`}</Link> : 'every voice named'}</span></div>
           <div className="fu-kpi"><span className="fu-kpilabel">Edited by hand</span><b className="fu-kpinum">{(t.edited || 0).toLocaleString()}</b><span className="fu-kpidetail">{plural(t.segments || 0, 'line')} in all</span></div>
@@ -122,7 +127,7 @@ export default function DashboardPage() {
         </div>
         <Meter label="Where processing stands" parts={Object.entries(KIND).map(([k, [label, tone]]) => ({
           label, tone, value: kinds.find(x => x.label === k)?.files || 0,
-          onPick: k === 'failed' || k === 'unprocessed' ? () => navigate(`/search?f.kind=${encodeURIComponent(k)}`) : undefined
+          onPick: PICK[k] ? () => navigate(PICK[k]) : undefined
         })).concat(kinds.filter(x => !(x.label in KIND)).map(x => ({label: String(x.label), tone: 'grey' as Tone, value: x.files, onPick: undefined})))} />
       </Section>
 

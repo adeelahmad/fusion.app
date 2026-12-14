@@ -5,6 +5,23 @@ Two nodes for the canvas let a flow use a model only where it adds something: **
 it has a structured answer. Put the agent behind an *If / else* so it runs only when the local models failed
 or weren't sure. Both are built (ADR-064).
 
+## Try it in three clicks: "Ask an AI agent"
+
+1. If no model is set up yet, click **Set up AI** (shown wherever something needs one; it opens Settings › AI
+   with a model already picked for the provider), paste your API key and click **Save**.
+2. Open **Workflows** and click **Run…** on **Ask an AI agent**.
+3. Click **Run**.
+
+![The built-in Ask an AI agent workflow: one AI agent node, read-only, with Run… and Make a copy](../screenshots/brochure/askagent.jpg)
+
+The built-in flow `ask-agent` is one *AI agent* node with a ready objective: for each recording, video,
+document, email or web page it runs over, the agent says who takes part, the main topics and any decisions or
+things to follow up, checks names against the archive and the knowledge graph, and answers with tags and items
+(people, places, things), each with a confidence. The items show up in search and on the file's page. Its tools
+are the node's default (`recordings`, `meaning`, `graph`, `files`, `shell`); where the sandbox can't start (no
+KVM on Linux, an Intel Mac), the shell drops out by itself and the agent runs with the rest. It runs only by hand:
+copy it to change the objective or the tools.
+
 ## AI agent (`agent.run`)
 
 You give it an **objective**, and it works on the current file the way the chat does: it searches, reads and

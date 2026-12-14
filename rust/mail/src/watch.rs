@@ -1,8 +1,9 @@
 //! The watched accounts, running: one thread per account that's on and has its password, which logs in, takes what's
 //! new (each message spooled into `<home>/mail/<id>/spool/` and catalogued as an email resource, `resource.added` on
 //! the bus so the `email` flow and the others see it), then waits for more (IDLE when the server has it, else a
-//! look every `poll_minutes`). A dropped connection or a server that's down is tried again later, waiting longer each
-//! time (up to 5 minutes); nothing is lost meanwhile, as progress is kept per UIDVALIDITY.
+//! look every `poll_minutes`). A connection that was working and dropped is opened again at once, quietly; a server
+//! that's down is tried again later, waiting longer each time (up to 5 minutes); nothing is lost meanwhile, as
+//! progress is kept per UIDVALIDITY.
 //!
 //! A manager thread looks at `mail.json` every 30 seconds (and at once when the API changes it) and starts, restarts or
 //! stops the accounts' threads to match.
@@ -187,57 +188,77 @@ fn reconcile(api: &Arc<Api>) {
     });
 }
 
-/// An account's thread, until it's stopped.
+/// An account's thread, until it's stopped. A connection that was working and dropped (Gmail and home routers close
+/// ones that sit in IDLE; a Mac that slept wakes with a dead one) is opened again at once with an info line, the
+/// account staying "watching"; one that can't connect is warned about and tried again later ([`imap::Reconnect`]).
 fn run(api: &Arc<Api>, a: &Account, secret: &str, stop: &AtomicBool, status: &Mutex<Status>) {
     let home = fusion_reads::api::home(api);
-    let mut backoff = Duration::from_secs(5);
+    let mut retry = imap::Reconnect::new();
     let wait = Duration::from_secs(a.poll_minutes.clamp(1, 25) * 60);
     while !stop.load(Ordering::SeqCst) {
-        let done = (|| -> Result<(), String> {
-            let cfg = a.config(secret)?;
-            let mut mailbox = imap::connect(&cfg).map_err(|e| format!("{e:#}"))?;
+        let mut worked = false;
+        let done = (|| -> anyhow::Result<()> {
+            let cfg = a.config(secret).map_err(anyhow::Error::msg)?;
+            let mut mailbox = imap::connect(&cfg)?;
             {
                 let mut s = lock(status);
                 s.state = "watching".into();
                 s.idle = mailbox.has_idle();
                 s.error = None;
             }
-            fusion_reads::logs::info(&format!(
-                "mail: watching {} in {} ({})",
-                a.mailbox,
-                a.label(),
-                if mailbox.has_idle() {
-                    "told of new mail as it comes"
-                } else {
-                    "looking every few minutes"
-                }
-            ));
+            if !retry.is_quiet() {
+                fusion_reads::logs::info(&format!(
+                    "mail: watching {} in {} ({})",
+                    a.mailbox,
+                    a.label(),
+                    if mailbox.has_idle() {
+                        "told of new mail as it comes"
+                    } else {
+                        "looking every few minutes"
+                    }
+                ));
+            }
             while !stop.load(Ordering::SeqCst) {
                 pass(api, &home, a, &mut mailbox, status)?;
-                backoff = Duration::from_secs(5);
-                mailbox.wait(wait).map_err(|e| format!("{e:#}"))?;
+                worked = true;
+                retry.worked();
+                mailbox.wait(wait)?;
             }
             Ok(())
         })();
-        if let Err(e) = done {
-            if stop.load(Ordering::SeqCst) {
-                break;
-            }
+        let Err(e) = done else { continue };
+        if stop.load(Ordering::SeqCst) {
+            break;
+        }
+        let (pause, quiet) = match retry.failed(worked && imap::is_dropped(&e)) {
+            imap::Retry::Quiet(d) => (d, true),
+            imap::Retry::Loud(d) => (d, false),
+        };
+        if quiet {
+            fusion_reads::logs::info(&format!(
+                "mail: {}: the connection closed ({e:#}); logging in again{}",
+                a.label(),
+                if pause.is_zero() {
+                    String::new()
+                } else {
+                    format!(" in {}s", pause.as_secs())
+                }
+            ));
+        } else {
             {
                 let mut s = lock(status);
                 s.state = "retrying".into();
-                s.error = Some(e.clone());
+                s.error = Some(format!("{e:#}"));
             }
             fusion_reads::logs::warning(&format!(
-                "mail: {}: {e}; trying again in {}s",
+                "mail: {}: {e:#}; trying again in {}s",
                 a.label(),
-                backoff.as_secs()
+                pause.as_secs()
             ));
-            let until = std::time::Instant::now() + backoff;
-            while std::time::Instant::now() < until && !stop.load(Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(500));
-            }
-            backoff = (backoff * 2).min(Duration::from_secs(300));
+        }
+        let until = std::time::Instant::now() + pause;
+        while std::time::Instant::now() < until && !stop.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(500));
         }
     }
 }
@@ -250,8 +271,8 @@ fn pass(
     a: &Account,
     mailbox: &mut dyn Mailbox,
     status: &Mutex<Status>,
-) -> Result<PassReport, String> {
-    let opts = a.options(home)?;
+) -> anyhow::Result<PassReport> {
+    let opts = a.options(home).map_err(anyhow::Error::msg)?;
     let watcher = Watcher::new(a.host.trim(), a.user.trim(), &a.mailbox, opts);
     let mut sink = Catalogue {
         api: api.clone(),
@@ -259,9 +280,7 @@ fn pass(
     };
     let pl = pass_lock(&a.id);
     let _turn = lock(&pl);
-    let report = watcher
-        .poll_once(mailbox, &mut sink)
-        .map_err(|e| format!("{e:#}"))?;
+    let report = watcher.poll_once(mailbox, &mut sink)?;
     let mut s = lock(status);
     s.checked = Some(now());
     if !report.delivered.is_empty() {
@@ -363,7 +382,7 @@ pub fn look_now(api: &Arc<Api>, a: &Account, secret: &str) -> Result<Value, Stri
         .get(&a.id)
         .map(|w| w.status.clone())
         .unwrap_or_default();
-    let r = pass(api, &home, a, &mut mailbox, &status)?;
+    let r = pass(api, &home, a, &mut mailbox, &status).map_err(|e| format!("{e:#}"))?;
     Ok(json!({
         "taken": r.delivered.len(),
         "failed": r.failed.len(),

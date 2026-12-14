@@ -67,6 +67,10 @@ pub struct Setup {
     pub port: u16,
     #[serde(default)]
     pub project: Option<i64>,
+    /// Where Fusion's own runs: "" (Settings › Sandboxes), `here` or `node:<id>` (ADR-100). On a node its data
+    /// stays there and it's reached here at `127.0.0.1:<port>` over the nodes' link.
+    #[serde(default)]
+    pub run_on: String,
 }
 
 /// The setup's name in the home (fusion_config::vault keeps it in the OS's secret store when the home uses one).
@@ -114,6 +118,7 @@ pub fn sandbox_setup(home: &Path) -> Result<Setup> {
             token: secret(20),
             email: "you@fusion.local".into(),
             password: secret(12),
+            run_on: s.run_on.clone(),
             ..Setup::default()
         };
     }
@@ -365,11 +370,84 @@ impl Client {
         &self.url
     }
 
+    /// Signs in to its web pages as a browser would (Django's login form: the CSRF cookie from the login page, then
+    /// the form posted with it), and gives back the session cookie's value, so Fusion can hand that session to the
+    /// owner's browser instead of showing them a login.
+    pub fn sign_in(&self, email: &str, password: &str) -> Result<String> {
+        let login = format!("{}/user/login/", self.url);
+        let r = self
+            .agent
+            .get(&login)
+            .config()
+            .max_redirects(0)
+            .build()
+            .call()
+            .map_err(|e| unreachable(&self.url, e))?;
+        let csrf = set_cookie(&r, "csrftoken").ok_or_else(|| {
+            PyError::new(
+                "RuntimeError",
+                "Label Studio's login page set no CSRF cookie: sign in by hand",
+            )
+        })?;
+        let form = format!(
+            "csrfmiddlewaretoken={}&email={}&password={}",
+            form_escape(&csrf),
+            form_escape(email),
+            form_escape(password)
+        );
+        let r = self
+            .agent
+            .post(&login)
+            .config()
+            .max_redirects(0)
+            .build()
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .header("Cookie", &format!("csrftoken={csrf}"))
+            .header("Referer", &login)
+            .send(form.as_bytes())
+            .map_err(|e| unreachable(&self.url, e))?;
+        set_cookie(&r, "sessionid").ok_or_else(|| {
+            PyError::new(
+                "PermissionError",
+                format!(
+                    "Label Studio didn't take the login Fusion made for it (it answered {}): sign in by hand",
+                    r.status().as_u16()
+                ),
+            )
+        })
+    }
+
     /// The answers: (pair id, label, task id), the newest annotation of each task.
     pub fn answers(&self, project: i64) -> Result<Vec<(i64, Label, i64)>> {
         let r = self.get(&format!("/api/projects/{project}/export?exportType=JSON"))?;
         Ok(parse_export(&r))
     }
+}
+
+/// A cookie's value from a response's Set-Cookie headers (empty values, such as a deleted cookie, don't count).
+fn set_cookie(r: &ureq::http::Response<ureq::Body>, name: &str) -> Option<String> {
+    r.headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .filter_map(|v| v.split(';').next())
+        .filter_map(|kv| kv.trim().split_once('='))
+        .filter(|(k, v)| *k == name && !v.is_empty() && *v != "\"\"")
+        .map(|(_, v)| v.to_string())
+        .next_back()
+}
+
+/// A form value, percent-encoded (application/x-www-form-urlencoded).
+fn form_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 /// The answers in an export (Label Studio's JSON export: tasks with their annotations).

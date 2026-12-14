@@ -1,7 +1,7 @@
 {
   "name": "fusion-ui",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "description": "Fusion's web app (React Spectrum 2). Built into web/dist, embedded in the fusion binary and served by `fusion ui`.",
@@ -44,6 +44,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "axe-core": "4.14.1",
     "lightningcss": "^1.30.0",
     "typescript": "~5.9.3",
     "unplugin-parcel-macros": "^0.2.0",

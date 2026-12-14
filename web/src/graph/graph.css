@@ -1,4 +1,5 @@
 /* Hover and focus for the map's own small buttons (menus, panels): S2's style macro has no :hover for plain elements. */
 .gm-item:hover, .gm-item:focus-visible { background: rgba(127, 127, 127, 0.16) !important; outline: none; }
+.gm-item:focus-visible { outline: 2px solid var(--fu-accent, #3B63FB); outline-offset: -2px; }
 .gm-item:disabled { opacity: 0.45; cursor: default; }
 .gm-full { position: fixed !important; inset: 0 !important; z-index: 1000 !important; border-radius: 0 !important; height: auto !important; }

@@ -2,7 +2,7 @@
 
 > Fusion is open-source personal AI infrastructure: a platform for building AI that learns from your life, on infrastructure you control. It takes in recordings, videos, pictures, documents and email; understands them with models on your own computer; connects them around the people in them; and turns your corrections into datasets and models you own. One program, MIT licensed, public alpha 0.1.0 for Mac (Apple Silicon) and Linux.
 
-Fusion runs locally by default. Cloud AI providers are optional. The app has no telemetry or trackers.
+Fusion runs locally by default. Cloud AI providers are optional. Anonymous usage statistics are opt-in and off by default.
 
 ## Start here
 
@@ -18,10 +18,13 @@ Fusion runs locally by default. Cloud AI providers are optional. The app has no 
 - [Privacy](https://fusion.app.adeelahmad.net/privacy.html): what stays on your computer and what can leave it
 - [Every network connection](https://fusion.app.adeelahmad.net/docs/network.html)
 - [Installing on a Mac](https://fusion.app.adeelahmad.net/docs/install-macos.html): why the alpha isn't notarised, and the Open Anyway step
-- [All documentation](https://fusion.app.adeelahmad.net/docs/index.html): every guide, grouped: start, user guide, workflows and nodes, privacy and security
+- [All documentation](https://fusion.app.adeelahmad.net/docs/index.html): get started, concepts, architecture, security, extending Fusion, the user guide and every node
 - [User guide](https://fusion.app.adeelahmad.net/docs/user/guide.html)
 
 ## Optional
 
 - [Threat model](https://fusion.app.adeelahmad.net/docs/threat-model.html)
+- [Security summary](https://fusion.app.adeelahmad.net/docs/security/index.html): what we protect, from whom, and where each control is enforced
+- [Architecture](https://fusion.app.adeelahmad.net/docs/architecture.html): the parts of the one binary, with diagrams
+- [Extend Fusion](https://fusion.app.adeelahmad.net/docs/extend/index.html): build nodes, flows and plugins; the HTTP API and MCP
 - [Releases and versioning](https://fusion.app.adeelahmad.net/docs/releases.html)

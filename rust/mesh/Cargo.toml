@@ -28,6 +28,8 @@ snow = { version = "0.10", default-features = false, features = ["use-curve25519
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 # a userspace IPv4 and TCP stack (0BSD), so devices reach Fusion at its mesh address with no TUN device or root
+# one dual-stack UDP socket for the underlay (MIT OR Apache-2.0)
+socket2 = "0.6"
 smoltcp = { version = "0.14", default-features = false, features = ["std", "log", "medium-ip", "proto-ipv4", "socket-tcp", "auto-icmp-echo-reply"] }
 
 [dev-dependencies]

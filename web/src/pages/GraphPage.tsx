@@ -28,6 +28,7 @@ import {navigate, useLocation, setParams} from '../router';
 import {Btn, MenuButton, PageHead, Pills, PopButton} from '../ui/fusion';
 import {JobProgress} from '../components/bits';
 import {ScopedGraph} from './graph/ScopedGraph';
+import {NeedsAI} from '../components/SetUpAI';
 
 interface Status {entities: number; relations: number; built: number; refined: number; waiting: number; linked: number; pairs: number; groups: number; bans: number; ai: boolean; auto: boolean; dbpedia_mode: string}
 
@@ -425,7 +426,7 @@ function ClaimsTab({ai}: {ai: boolean}) {
           </Menu>
         </MenuTrigger>
       </div>
-      {!ai && <p className={style({font: 'body-sm', color: 'negative', margin: 0})}>Reading claims needs AI: Settings › AI.</p>}
+      {!ai && <NeedsAI tone="negative">Reading claims needs AI.</NeedsAI>}
       <JobProgress job={job} title="Reading claims" />
       <div className={style({display: 'flex', gap: 12, alignItems: 'end', flexWrap: 'wrap'})}>
         <SearchField label="Words" size="S" value={q} onChange={v => {
@@ -512,7 +513,7 @@ function AskTab({ai}: {ai: boolean}) {
   let next: string[] = r ? [...(r.followups || []), ...(r.suggestions || [])].filter((x: string) => x && x !== question).slice(0, 4) : [];
   return (
     <div className={style({display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 900})}>
-      {!ai && <div className="fu-note">Asking needs an AI provider: Settings › AI.</div>}
+      {!ai && <div className="fu-note"><NeedsAI>Asking needs an AI provider.</NeedsAI></div>}
       <form className="fu-askbox" onSubmit={e => {
         e.preventDefault();
         ask(question);

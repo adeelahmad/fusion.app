@@ -1,8 +1,9 @@
 # Website analytics
 
 The project website, fusion.app.adeelahmad.net, counts visits and clicks through Google Tag Manager (container
-`GTM-5RQ37FL8`), which forwards them to Google Analytics. This is the website only: the Fusion app has no telemetry,
-analytics or trackers ([privacy](../PRIVACY.md)).
+`GTM-5RQ37FL8`), which forwards them to Google Analytics. This is the website. The Fusion app sends nothing unless its user opts in to
+anonymous usage statistics; those go to Google Analytics through the Measurement Protocol and are listed in
+[usage-stats.md](usage-stats.md) ([privacy](../PRIVACY.md)).
 
 The events come from `site/track.js`, which `rust/tools/site_build.py` puts in every page. Each one is a `dataLayer`
 push with an `event` name and the parameters below; every event also carries `page_path`. Nothing personal is sent:
@@ -19,10 +20,10 @@ no names, no email addresses, nothing typed except feature-list searches.
 | `search` | Someone searches the feature list (home page or catalogue), sent once they stop typing | `search_term`, `search_where` (`home` or `catalogue`) |
 | `copy_command` | A command is copied (install, clone, MCP set-up) | `command` (first line, at most 100 characters), `section` |
 | `scroll_depth` | The page is scrolled to 25, 50, 75 and 100% | `percent_scrolled`, `page_type` (`home`, `catalogue`, `mcp`, `doc`) |
-| `tour_chapter` | A chapter of the scroll tour comes on screen, once per chapter | `chapter` (e.g. `capture`, `learn`), `chapter_label`, `chapters_seen`, `chapters_total` |
+| `tour_chapter` | A chapter of the scroll tour comes on screen, once per chapter | `chapter` (such as `capture` or `learn`), `chapter_label`, `chapters_seen`, `chapters_total` |
 | `doc_view` | A documentation page is opened | `doc_title`, `doc_path` |
 
-`section` is the part of the page the link is in (its `id` or label, e.g. `tour-learn`, `Site`, `footer`).
+`section` is the part of the page the link is in (its `id` or label, such as `tour-learn`, `Site` or `footer`).
 
 ## Set up Google Analytics (once, in Tag Manager)
 
@@ -44,6 +45,23 @@ no names, no email addresses, nothing typed except feature-list searches.
 Useful reports: *Engagement › Events* filtered to `file_download` by `visitor_os`; an *Explore › Funnel* of
 `tour_chapter` from `capture` to `reach` to see where visitors stop; `search` by `search_term` to see what people
 look for.
+
+## The app's usage statistics (opt-in)
+
+When a user says yes (ADR-107), the app sends `fusion_install`, `fusion_update` (`from_version`), `fusion_active`
+and `fusion_feature` (`feature`, `uses`) events, each with `app_version`, `os` and `arch`, and those three as user
+properties too. To see them:
+
+1. In Google Analytics, **Admin › Data streams › Add stream › Web** (any URL, such as the website's), or use the
+   website's stream. Note its measurement id (`G-…`).
+2. In that stream, **Measurement Protocol API secrets › Create**.
+3. Add both as Actions secrets on the repository that builds releases: `FUSION_GA_MEASUREMENT_ID` and
+   `FUSION_GA_API_SECRET`. The Desktop workflow builds them in; builds without them never ask.
+4. **Admin › Custom definitions**: event-scoped dimensions `feature`, `from_version`, `app_version`, `os`, `arch`,
+   and a custom metric `uses` (unit: standard), so reports can break counts down by them.
+
+Useful reports: *Engagement › Events* for `fusion_install` by `os` (installs), `fusion_active` users by
+`app_version` (versions in use), and `fusion_feature` summed `uses` by `feature`.
 
 ## Download counts from GitHub
 

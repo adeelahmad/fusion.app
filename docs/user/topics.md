@@ -29,9 +29,10 @@ dataset of their own, `topic-sources-<n>`.
   When Fusion can't see that tab (some desktop setups open it in your browser), it brings your changes back as soon
   as you come back to Fusion with something done there. **Bring it back now** and **Close without changes** are
   always there too.
-- **Open in Label Studio** does the same in Label Studio, with a template: keep or drop and fix the answer, fix both
-  sides, rate each row, or label each row with your own labels. The labelling screen is shown as Label Studio's XML
-  and you can change it or write your own. Close Label Studio's tab when you're done and your labels come back.
+- **Open in Label Studio** does the same in Label Studio: one click opens the *keep or drop and fix the answer*
+  screen, and Fusion signs you in. For another template (fix both sides, rate each row, your own labels, or Label
+  Studio's XML written by you), use **⋯ › Another Label Studio screen…**. Close Label Studio's tab when you're done
+  and your labels come back.
 
 ## 2. Generate
 

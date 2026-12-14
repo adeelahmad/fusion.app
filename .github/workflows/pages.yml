@@ -1,5 +1,6 @@
 # The project site on GitHub Pages: site/index.html (the brochure, written by rust/tools/site_build.py from
-# docs/features/brochure.json) and site/catalogue.html (every catalogue row, read from docs/features/features.json).
+# docs/features/brochure.json), site/catalogue.html (every catalogue row, read from docs/features/features.json), and the
+# docs site under /docs (MkDocs Material, rust/tools/docs_site.py; mkdocs.yml has the menu).
 # Runs only in the public repository, on GitHub-hosted runners. One-time setting there:
 # Settings › Pages › Build and deployment › Source: GitHub Actions.
 # Served at https://fusion.app.adeelahmad.net (custom domain set in Settings › Pages; Cloudflare record must be DNS only).
@@ -8,7 +9,7 @@ name: Pages
 on:
   push:
     branches: [master]
-    paths: [site/**, docs/**, PRIVACY.md, SECURITY.md, CONTRIBUTING.md, rust/tools/site_build.py, rust/tools/models_doc.py, rust/ml/src/models.rs, rust/tools/nodes_doc.py, brand/**, .github/workflows/pages.yml]
+    paths: [site/**, docs/**, mkdocs.yml, rust/tools/docs_site.py, PRIVACY.md, SECURITY.md, CONTRIBUTING.md, rust/tools/site_build.py, rust/tools/models_doc.py, rust/ml/src/models.rs, rust/tools/nodes_doc.py, brand/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +30,16 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Docs site tools (build time only)
+        run: |
+          python3 -m pip install -q -r site/docs-theme/requirements.txt
+          npm install --no-save --no-audit --no-fund --prefix target/docs-npm mermaid@11.17.2
       - name: The feature list is current
         run: |
           python3 -I rust/tools/features_doc.py --check
@@ -51,11 +62,20 @@ jobs:
           for s in $(grep -o 'screenshots/brochure/[^"]*' _site/index.html); do test -s "_site/$s"; done
           # the docs as pages (docs/index.html, docs/**.html, privacy.html, security.html, contributing.html)
           python3 -I rust/tools/site_build.py --docs _site
+          # the docs site (MkDocs Material) replaces the plain docs pages under _site/docs; same URLs
+          rm -rf _site/docs
+          python3 rust/tools/docs_site.py --mermaid target/docs-npm/node_modules/mermaid/dist/mermaid.min.js --out _site/docs
           cp docs/features/features.json _site/
           cp docs/screenshots/*.png _site/screenshots/
           cp brand/icon/icon.svg brand/social/readme-banner-light.png brand/social/readme-banner-dark.png \
              brand/social/opengraph-light.png _site/brand/
           python3 -I -c "import json; json.load(open('_site/features.json'))"
+      - name: Accessibility (WCAG 2.2 AA, focus, 200% text, 320 px; docs/ACCESSIBILITY.md)
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix target/docs-npm axe-core@4.14.1
+          python3 -m pip install -q playwright==1.66.0
+          python3 -m playwright install --with-deps chromium
+          python3 rust/tools/a11y_check.py site _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

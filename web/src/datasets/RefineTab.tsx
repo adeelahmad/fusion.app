@@ -20,11 +20,14 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import More from '@react-spectrum/s2/icons/More';
 import {del, get, post, put, useApi} from '../api';
 import {ago} from '../format';
+import {RunOnPicker} from '../components/RunOn';
 import {useEvents} from '../events';
 
 type Project = {project: number; dataset: string; version: number; rows: number; opened: number; url: string; template?: string};
 type Refine = {
   mode: 'sandbox' | 'address'; url: string | null; memory_mb: number; state: string; message: string; running: boolean;
+  /** where its VM runs: '' (the default), 'here' or 'node:<id>' (ADR-100) */
+  run_on?: string;
   sandbox: boolean; openrefine: string; downloaded: boolean; projects: Project[];
 };
 type Template = {key: string; name: string; about: string; config: string};
@@ -152,15 +155,12 @@ function useWatch(onBack: (b: Back) => void) {
   return {watching, setWatching, bring, bringing};
 }
 
-/** The buttons (Open in OpenRefine, Open in Label Studio, more) and, while a project is open, what's happening. */
-export function RefineBar({slug, version, onBack, compact}: {
-  slug: string; version: number; onBack: (b: Back) => void; compact?: boolean;
-}) {
+/** Opening a version in OpenRefine or Label Studio, and watching it to bring the changes back. */
+function useOpen(slug: string, version: number, onBack: (b: Back) => void) {
   let refine = useApi<Refine>('/api/refine');
   let studio = useApi<Studio>('/api/refine/labelstudio');
   let [busy, setBusy] = useState('');
   let [state, setState] = useState('');
-  let [dialog, setDialog] = useState<'' | 'labelstudio' | 'python' | 'replay' | 'setup'>('');
   let reload = () => {
     refine.reload();
     studio.reload();
@@ -185,14 +185,16 @@ export function RefineBar({slug, version, onBack, compact}: {
       }
       setState('');
       let path = tool === 'openrefine' ? '/api/refine/open' : '/api/refine/labelstudio/open';
-      let r = await post<{project: number; url: string; rows: number}>(path, {dataset: slug, version, ...body});
+      let r = await post<{project: number; url: string; rows: number; signed_in?: boolean}>(path, {dataset: slug, version, ...body});
       if (win) {
         win.location.href = r.url;
       } else {
         win = window.open(r.url, '_blank');
       }
       setWatching({tool, project: r.project, win});
-      ToastQueue.info(`${r.rows} rows opened in ${TOOL_NAME[tool]}: close it when you’re done, and Fusion brings your changes back`, {timeout: 8000});
+      let login = tool === 'labelstudio' && !r.signed_in && studio.data?.login;
+      ToastQueue.info(`${r.rows} rows opened in ${TOOL_NAME[tool]}: close it when you’re done, and Fusion brings your changes back` +
+        (login ? `. If it asks you to sign in: ${login.email}, password ${login.password}` : ''), {timeout: login ? 20000 : 8000});
       reload();
     } catch (e: any) {
       win?.close();
@@ -202,6 +204,80 @@ export function RefineBar({slug, version, onBack, compact}: {
       setState('');
     }
   };
+  return {refine, studio, busy, state, reload, watching, setWatching, bring, bringing, open};
+}
+
+/** One open project: where it is, and the buttons to go to it, bring it back or close it. */
+function OpenProject({tool, p, live, bringing, onGo, onBring, onClosed}: {
+  tool: Tool; p: Project; live: boolean; bringing: boolean; onGo: () => void; onBring: () => void; onClosed: () => void;
+}) {
+  return (
+    <div className="fu-card fu-pad fu-row" role="status" style={{justifyContent: 'space-between', gap: 8, flexWrap: 'wrap'}}>
+      <div>
+        <b>{`Open in ${TOOL_NAME[tool]}: version ${p.version}`}</b>
+        <span className="fu-muted">{` · ${p.rows} rows · opened ${ago(p.opened)}`}</span>
+        <div className="fu-muted" style={{fontSize: '.875rem'}}>
+          {live ? `Fusion brings your changes back as soon as you close ${TOOL_NAME[tool]}.` : `Bring it back when you’re done there.`}
+        </div>
+      </div>
+      <ButtonGroup>
+        <Button size="S" variant="secondary" onPress={onGo}>Go to it</Button>
+        <Button size="S" variant="accent" isPending={bringing} onPress={onBring}>Bring it back now</Button>
+        <Button size="S" variant="secondary" onPress={async () => {
+          try {
+            await del(close(tool, p.project));
+            ToastQueue.info('Closed: nothing brought back');
+            onClosed();
+          } catch (e: any) {
+            ToastQueue.negative(e.message);
+          }
+        }}>Close without changes</Button>
+      </ButtonGroup>
+    </div>
+  );
+}
+
+/** The dataset's own "Open in Label Studio" (its header): the review screen straight away, other screens in ⋯. */
+export function StudioButton({slug, version, onBack}: {slug: string; version: number; onBack: (b: Back) => void}) {
+  let o = useOpen(slug, version, onBack);
+  let [other, setOther] = useState(false);
+  let mine = (o.studio.data?.projects || []).filter(p => p.dataset === slug);
+  return (
+    <>
+      <Button variant="secondary" isPending={o.busy === 'labelstudio'} onPress={() => o.open('labelstudio', {template: 'review'})}>
+        <Text>Open in Label Studio</Text>
+      </Button>
+      <MenuTrigger>
+        <ActionButton isQuiet aria-label="More ways to open it in Label Studio"><More /></ActionButton>
+        <Menu onAction={() => setOther(true)}>
+          <MenuItem id="templates"><Text slot="label">Another labelling screen…</Text><Text slot="description">Pick a template, add labels or write Label Studio’s XML</Text></MenuItem>
+        </Menu>
+      </MenuTrigger>
+      {(o.state || mine.length > 0) && (
+        <div style={{flexBasis: '100%'}}>
+          {o.state && <div className="fu-muted" role="status">{o.state}</div>}
+          {mine.map(p => (
+            <OpenProject key={p.project} tool="labelstudio" p={p} bringing={o.bringing}
+              live={!!o.watching && o.watching.tool === 'labelstudio' && o.watching.project === p.project}
+              onGo={() => o.setWatching({tool: 'labelstudio', project: p.project, win: window.open(p.url, '_blank')})}
+              onBring={() => o.bring('labelstudio', p.project)}
+              onClosed={() => { o.setWatching(null); o.reload(); }} />
+          ))}
+        </div>
+      )}
+      <DialogContainer onDismiss={() => setOther(false)}>
+        {other && o.studio.data && <StudioDialog s={o.studio.data} onOpen={body => o.open('labelstudio', body)} />}
+      </DialogContainer>
+    </>
+  );
+}
+
+/** The buttons (Open in OpenRefine, Open in Label Studio, more) and, while a project is open, what's happening. */
+export function RefineBar({slug, version, onBack, compact}: {
+  slug: string; version: number; onBack: (b: Back) => void; compact?: boolean;
+}) {
+  let {refine, studio, busy, state, reload, watching, setWatching, bring, bringing, open} = useOpen(slug, version, onBack);
+  let [dialog, setDialog] = useState<'' | 'labelstudio' | 'python' | 'replay' | 'setup'>('');
   let open_: {tool: Tool; p: Project}[] = [
     ...(refine.data?.projects || []).filter(p => p.dataset === slug).map(p => ({tool: 'openrefine' as Tool, p})),
     ...(studio.data?.projects || []).filter(p => p.dataset === slug).map(p => ({tool: 'labelstudio' as Tool, p}))
@@ -212,12 +288,13 @@ export function RefineBar({slug, version, onBack, compact}: {
         <Button variant="secondary" size={compact ? 'S' : 'M'} isPending={busy === 'openrefine'} onPress={() => open('openrefine')}>
           <Text>Open in OpenRefine</Text>
         </Button>
-        <Button variant="secondary" size={compact ? 'S' : 'M'} isPending={busy === 'labelstudio'} onPress={() => setDialog('labelstudio')}>
+        <Button variant="secondary" size={compact ? 'S' : 'M'} isPending={busy === 'labelstudio'} onPress={() => open('labelstudio', {template: 'review'})}>
           <Text>Open in Label Studio</Text>
         </Button>
         <MenuTrigger>
           <ActionButton size={compact ? 'S' : 'M'} isQuiet aria-label="More ways to refine"><More /></ActionButton>
           <Menu onAction={k => setDialog(k as any)}>
+            <MenuItem id="labelstudio"><Text slot="label">Another Label Studio screen…</Text><Text slot="description">Pick a template, add labels or write Label Studio’s XML</Text></MenuItem>
             <MenuItem id="python"><Text slot="label">Fix with Python…</Text><Text slot="description">A script over the rows, in Fusion’s sandbox</Text></MenuItem>
             <MenuItem id="replay"><Text slot="label">Replay OpenRefine operations…</Text><Text slot="description">What you did on another version, done again here</Text></MenuItem>
             <MenuItem id="setup"><Text slot="label">OpenRefine setup…</Text><Text slot="description">Fusion’s own, or one you run</Text></MenuItem>
@@ -225,37 +302,13 @@ export function RefineBar({slug, version, onBack, compact}: {
         </MenuTrigger>
       </div>
       {state && <div className="fu-muted" role="status">{state}</div>}
-      {open_.map(({tool, p}) => {
-        let live = watching && watching.tool === tool && watching.project === p.project;
-        return (
-          <div key={`${tool}-${p.project}`} className="fu-card fu-pad fu-row" role="status" style={{justifyContent: 'space-between', gap: 8, flexWrap: 'wrap'}}>
-            <div>
-              <b>{`Open in ${TOOL_NAME[tool]}: version ${p.version}`}</b>
-              <span className="fu-muted">{` · ${p.rows} rows · opened ${ago(p.opened)}`}</span>
-              <div className="fu-muted" style={{fontSize: '.875rem'}}>
-                {live ? `Fusion brings your changes back as soon as you close ${TOOL_NAME[tool]}.` : `Bring it back when you’re done there.`}
-              </div>
-            </div>
-            <ButtonGroup>
-              <Button size="S" variant="secondary" onPress={() => {
-                let win = window.open(p.url, '_blank');
-                setWatching({tool, project: p.project, win});
-              }}>Go to it</Button>
-              <Button size="S" variant="accent" isPending={bringing} onPress={() => bring(tool, p.project)}>Bring it back now</Button>
-              <Button size="S" variant="secondary" onPress={async () => {
-                try {
-                  await del(close(tool, p.project));
-                  setWatching(null);
-                  ToastQueue.info('Closed: nothing brought back');
-                  reload();
-                } catch (e: any) {
-                  ToastQueue.negative(e.message);
-                }
-              }}>Close without changes</Button>
-            </ButtonGroup>
-          </div>
-        );
-      })}
+      {open_.map(({tool, p}) => (
+        <OpenProject key={`${tool}-${p.project}`} tool={tool} p={p} bringing={bringing}
+          live={!!watching && watching.tool === tool && watching.project === p.project}
+          onGo={() => setWatching({tool, project: p.project, win: window.open(p.url, '_blank')})}
+          onBring={() => bring(tool, p.project)}
+          onClosed={() => { setWatching(null); reload(); }} />
+      ))}
       <DialogContainer onDismiss={() => setDialog('')}>
         {dialog === 'labelstudio' && studio.data && (
           <StudioDialog s={studio.data} onOpen={body => open('labelstudio', body)} />
@@ -305,7 +358,7 @@ function StudioDialog({s, onOpen}: {s: Studio; onOpen: (body: any) => void}) {
                 UNSAFE_style={{fontFamily: 'var(--fu-mono, monospace)', minHeight: 200}} />
               {edited && <ActionButton isQuiet onPress={() => { setEdited(false); pick(key, labels); }}><Text>Back to the template</Text></ActionButton>}
               {!s.running && <span className="fu-muted">{s.mode === 'sandbox' ? 'Label Studio starts first (the first time it downloads: a few minutes).' : 'Label Studio at your address isn’t answering.'}</span>}
-              {s.login && <span className="fu-muted">{`Sign in to it as ${s.login.email} with ${s.login.password} the first time.`}</span>}
+              {s.login && <span className="fu-muted">{`Fusion signs you in. If Label Studio still asks: ${s.login.email}, password ${s.login.password}.`}</span>}
             </form>
           </Content>
           <ButtonGroup>
@@ -441,7 +494,12 @@ function SetupDialog({s, onDone}: {s: Refine; onDone: () => void}) {
                     : 'OpenRefine runs in a sandbox on this computer, with no way out to the internet and no Java to install. ' +
                       (s.downloaded ? `It takes ${Math.round(s.memory_mb / 1024)} GB of memory while it runs.` : 'The first start downloads it (about 150 MB, and Java’s image).')}
                 </p>
-              ) : (
+              ) : null}
+              {!yours && s.sandbox && (
+                <RunOnPicker value={s.run_on} description="A node's OpenRefine opens here at the same address; it moves the next time it starts."
+                  onChange={on => run('run_on', () => put('/api/refine', {mode: 'sandbox', run_on: on}), 'Saved')} />
+              )}
+              {!yours ? null : (
                 <form className="fu-row" onSubmit={e => { e.preventDefault(); run('save', () => put('/api/refine', {url}), 'Saved'); }}>
                   <TextField label="OpenRefine’s address" value={url} onChange={setUrl} autoFocus description="One you run, for example http://127.0.0.1:3333" />
                   <Button type="submit" variant="secondary" isPending={busy === 'save'} isDisabled={!url}>Save</Button>

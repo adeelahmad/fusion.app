@@ -52,6 +52,8 @@ pub struct Options {
     pub fixes: bool,
     /// The conversation's sandbox may change its folders (read-only unless the person allowed it).
     pub sandbox_write: bool,
+    /// Where the conversation's shell runs: "" (Settings › Sandboxes), `here`, `node:<id>` (ADR-100).
+    pub sandbox_on: String,
 }
 
 impl Options {

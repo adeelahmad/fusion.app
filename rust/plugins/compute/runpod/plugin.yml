@@ -1,12 +1,14 @@
 # Fusion's RunPod compute plugin (ADR-041): trains a job folder (a speech fine-tune) on a RunPod GPU pod.
-# Build: make (or cargo build --release --target wasm32-wasip1, then copy the .wasm here as train.wasm).
+# Build: make plugins-wasm (built into fusion by its next build), or cargo build --release --target wasm32-wasip1, then copy the .wasm here as train.wasm.
 id: runpod
 name: RunPod
-version: 0.2.0
-fusion: ">=2.17"
+version: 0.3.0
+fusion: ">=0.1"  # the public releases start at 0.1.0, this repository at 2.x: both take it
 description: >-
   Trains on a RunPod GPU. Fusion uploads the job to a network volume made for it, starts a pod that trains and
-  writes the result back, downloads the result, then removes the pod and the volume.
+  writes the result back, downloads the result, then removes the pod and the volume. With spot on, the pod is an
+  interruptible one at your bid (cheaper); when RunPod takes it back, another starts on the same volume and training
+  resumes from its last checkpoint (at most 6 times).
 permissions:
   network: ["api.runpod.io", "*.runpod.io"]
 settings:
@@ -18,7 +20,10 @@ settings:
   cloud: {type: choice, default: SECURE, choices: [SECURE, COMMUNITY], label: Cloud}
   image: {type: string, default: "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404", label: "Image (Linux, Python 3.12)"}
   max_hours: {type: number, default: 4, label: "Stop after this many hours"}
+  spot: {type: boolean, default: false, label: "Use spot pods (interruptible: cheaper; taken back pods are replaced and training resumes)"}
+  bid_usd_per_hour: {type: number, default: 0, label: "Spot bid per GPU an hour in USD (0: RunPod's lowest bid now)"}
   api: {type: string, default: "https://api.runpod.io/v2", label: API address}
+  graphql: {type: string, default: "https://api.runpod.io/graphql", label: "GraphQL address (spot pods)"}
   s3: {type: string, default: "", label: "S3 address (left empty: the data center's)"}
 nodes:
   - id: train

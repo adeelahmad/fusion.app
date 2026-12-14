@@ -180,8 +180,15 @@ fn retry(me: &Arc<Runtime>, req: &Request) -> Result<Reply> {
     let d = Py::Dict(req.json()?);
     let st = me.api.store()?;
     let rows = if at(&d, "all").truthy() || at(&d, "folder").truthy() {
-        let mut sql = "SELECT m.id, m.path, m.remote FROM results r JOIN media m ON m.id = r.media_id WHERE r.kind = 'failed'"
-            .to_string();
+        // failed ones (kind: "invalid" for invalid source files, ADR-104; "all" for both)
+        let kinds = match at(&d, "kind").to_str().as_str() {
+            "invalid" => "('invalid')",
+            "all" => "('failed', 'invalid')",
+            _ => "('failed')",
+        };
+        let mut sql = format!(
+            "SELECT m.id, m.path, m.remote FROM results r JOIN media m ON m.id = r.media_id WHERE r.kind IN {kinds}"
+        );
         let mut args = Vec::new();
         if at(&d, "folder").truthy() {
             // those under one watched folder (a remote one: by where they came from)

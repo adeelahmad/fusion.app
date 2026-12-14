@@ -4,6 +4,8 @@
 // a job), tried again, packed as they are into a tar sent to an rclone remote (Archive: a job; nothing is deleted),
 // or deleted from their folders after two confirmations (Delete: the first shows what would go, the second asks for
 // a typed phrase). The server holds to both steps itself (rust/server/src/triage): one request can't delete.
+// Invalid source files (the file itself can't be decoded, or holds 0 bytes: ADR-104) are listed here too, apart from
+// real failures: Show picks one kind or both, and they're never counted as failures.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Button} from '@react-spectrum/s2/Button';
@@ -42,15 +44,18 @@ interface Item {
   icloud: 'dataless' | 'placeholder' | null; placeholder: string | null; readable: boolean | null; fs_error: string | null;
   audio: {ok: boolean; error: string | null} | null; on_remote: {exists: boolean | null; error: string | null} | null;
   status: string; at: number | null; stage: string | null; busy: string | null; transcript: string;
+  kind: 'failed' | 'invalid';
 }
 
+interface Kind {id: string; label: string; help: string; count: number; bytes: number}
+
 interface Listing {
-  total: number; bytes: number; failed: number; checked: number; ids: number[] | null;
+  total: number; bytes: number; failed: number; invalid?: number; kinds?: Kind[]; checked: number; ids: number[] | null;
   reasons: Reason[]; folders: {path: string | null; kind: string | null; count: number; bytes: number}[];
   items: Item[]; tools: {ffprobe: string | null; ffmpeg: string | null};
 }
 
-interface Filter {reason?: string[]; folder?: string; q?: string}
+interface Filter {reason?: string[]; folder?: string; q?: string; kind?: string}
 
 /** What an action takes: these recordings, or every failed one the filters keep (looked at again as it's done). */
 export type Target = {ids: number[]} | {all: true; filter: Filter};
@@ -98,7 +103,9 @@ function found(it: Item): string {
   return it.stage ? `stopped at ${it.stage}` : '';
 }
 
-export function FailedFiles({onChanged}: {onChanged?: () => void}) {
+/** The failed recordings and invalid source files; `kind` starts it on one of them ('failed' or 'invalid'). */
+export function FailedFiles({onChanged, kind: startKind}: {onChanged?: () => void; kind?: string}) {
+  let [kind, setKind] = useState(startKind || 'all');
   let [reasons, setReasons] = useState<string[]>([]);
   let [folder, setFolder] = useState('');  // '' all, '-' in no watched folder
   let [typed, setTyped] = useState('');
@@ -116,8 +123,13 @@ export function FailedFiles({onChanged}: {onChanged?: () => void}) {
   useEffect(() => {  // other filters: the first page, nothing picked
     setPage(1);
     setPicked(new Set());
-  }, [reasons.join(','), folder, q, sort, per]);
-  let query = {reason: reasons, folder: folder || null, q: q || null};
+  }, [reasons.join(','), folder, q, sort, per, kind]);
+  useEffect(() => {
+    if (startKind) {
+      setKind(startKind);
+    }
+  }, [startKind]);
+  let query = {reason: reasons, folder: folder || null, q: q || null, kind: kind === 'all' ? null : kind};
   let res = useApi<Listing>(`/api/triage${qs({...query, sort, limit: per, offset: (page - 1) * per})}`);
   let changed = () => {
     res.reload();
@@ -126,7 +138,8 @@ export function FailedFiles({onChanged}: {onChanged?: () => void}) {
   let check = useJob(() => res.reload());
   let d = res.data;
   let items = d?.items || [];
-  let filter: Filter = {reason: reasons.length ? reasons : undefined, folder: folder || undefined, q: q || undefined};
+  let filter: Filter = {reason: reasons.length ? reasons : undefined, folder: folder || undefined, q: q || undefined,
+    kind: kind === 'all' ? undefined : kind};
   // the picked ones, else every one the filters keep
   let target: Target = picked.size ? {ids: [...picked]} : {all: true, filter};
   let n = picked.size || d?.total || 0;
@@ -168,8 +181,18 @@ export function FailedFiles({onChanged}: {onChanged?: () => void}) {
   return (
     <div className={style({display: 'flex', flexDirection: 'column', gap: 12})}>
       <span className={style({font: 'body-sm'})}>
-        {d ? `${plural(d.failed, 'recording')} failed on the last try${d.total !== d.failed ? `; ${d.total.toLocaleString()} shown` : ''} (${size(d.bytes)}).` : 'Looking at each file…'}
+        {d ? `${plural(d.failed, 'recording')} failed on the last try${d.invalid ? `; ${plural(d.invalid, 'invalid source file')} (broken files, not failures)` : ''}${d.total !== d.failed + (d.invalid || 0) ? `; ${d.total.toLocaleString()} shown` : ''} (${size(d.bytes)}).` : 'Looking at each file…'}
       </span>
+      {!!d?.invalid && (
+        <div role="radiogroup" aria-label="Show" className={style({display: 'flex', gap: 8, flexWrap: 'wrap'})}>
+          {[{id: 'all', label: 'Both', help: 'Failed recordings and invalid source files.', count: (d.kinds || []).reduce((a, k) => a + k.count, 0)}, ...(d.kinds || [])].map(k => (
+            <Check key={k.id} checked={kind === k.id} count={k.count.toLocaleString()} title={k.help}
+              onChange={() => setKind(k.id)}>
+              {k.label}
+            </Check>
+          ))}
+        </div>
+      )}
       {shownReasons.length > 0 && (
         <div role="group" aria-label="Why they failed" className={style({display: 'flex', gap: 8, flexWrap: 'wrap'})}>
           {shownReasons.map(r => (
@@ -207,7 +230,7 @@ export function FailedFiles({onChanged}: {onChanged?: () => void}) {
       </div>
       {noTools && <span className={style({font: 'body-sm', color: 'neutral-subdued'})}>ffmpeg isn't installed, so their sound can't be checked (System &gt; Tools).</span>}
       <JobProgress job={check} title="Checking their sound" onCancel={check.cancel}
-        done={check.result ? `Checked ${plural(check.result.checked, 'file')}: ${check.result.unreadable} with no sound that could be read` : undefined} />
+        done={check.result ? `Checked ${plural(check.result.checked, 'file')}: ${check.result.unreadable} with no sound that could be read${check.result.invalid ? `; ${plural(check.result.invalid, 'file')} moved to invalid source files` : ''}` : undefined} />
       <table className="fu-rtable" aria-label="Failed recordings" aria-busy={res.loading || undefined}>
         <colgroup>
           <col style={{width: 52}} />
@@ -234,7 +257,7 @@ export function FailedFiles({onChanged}: {onChanged?: () => void}) {
             <th scope="col">Why</th>
             <th scope="col">Folder</th>
             <th scope="col">Size</th>
-            <th scope="col">Failed</th>
+            <th scope="col">When</th>
           </tr>
         </thead>
         <tbody data-loading={res.loading && items.length > 0 || undefined}>
@@ -247,7 +270,8 @@ export function FailedFiles({onChanged}: {onChanged?: () => void}) {
             let on = picked.has(it.id);
             let r = d?.reasons.find(x => x.id === it.reason);
             return (
-              <tr key={it.id} data-selected={on || undefined} onClick={() => setLook(it.id)}>
+              <tr key={it.id} data-selected={on || undefined} onClick={() => setLook(it.id)} tabIndex={0} aria-label={`Look at ${it.name}`}
+                onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setLook(it.id); } }}>
                 <td className="fu-rcheck" onClick={e => e.stopPropagation()}>
                   <Checkbox aria-label={`Pick ${it.name}`} isSelected={on} onChange={v => pick(it.id, v)} />
                 </td>
@@ -255,12 +279,15 @@ export function FailedFiles({onChanged}: {onChanged?: () => void}) {
                   <div className={style({display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0})}>
                     <span className={style({font: 'ui', fontWeight: 'bold', overflowWrap: 'anywhere'})}>{it.name}</span>
                     <span className={style({font: 'body-xs', color: 'neutral-subdued', overflowWrap: 'anywhere'})}>{it.remote || it.dir}</span>
-                    <span className={style({font: 'body-xs', color: 'negative', overflowWrap: 'anywhere'})}>{it.status}</span>
+                    {it.kind === 'invalid'
+                      ? <span className={style({font: 'body-xs', color: 'neutral-subdued', overflowWrap: 'anywhere'})}>{it.status}</span>
+                      : <span className={style({font: 'body-xs', color: 'negative', overflowWrap: 'anywhere'})}>{it.status}</span>}
                   </div>
                 </td>
                 <td>
                   <div className={style({display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'start', minWidth: 0})}>
-                    <Chip tone={REASON_TONE[it.reason]} title={r?.help}>{r?.label || it.reason}</Chip>
+                    {it.kind === 'invalid' && <Chip title="The file itself is broken; not counted as a failure.">Invalid source file</Chip>}
+                    <Chip tone={it.kind === 'invalid' ? undefined : REASON_TONE[it.reason]} title={r?.help}>{r?.label || it.reason}</Chip>
                     {it.busy ? <StatusLight size="S" variant="informative">{found(it)}</StatusLight>
                       : <span className={style({font: 'body-xs', color: 'neutral-subdued', overflowWrap: 'anywhere'})}>{found(it)}</span>}
                   </div>

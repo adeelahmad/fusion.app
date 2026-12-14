@@ -34,6 +34,11 @@ fn base64(bytes: &[u8]) -> String {
 pub struct Server {
     pub messages: BTreeMap<u32, Vec<u8>>,
     pub commands: Vec<String>,
+    /// Offer IDLE (`+ idling`, then the tagged OK after `DONE`).
+    pub idle: bool,
+    /// Hang up, without a word (and without TLS's close_notify), when the next command starting with this comes, as
+    /// Gmail does to a connection it has given up on. Taken, so the next connection works.
+    pub drop_on: Option<String>,
 }
 
 pub type Shared = Arc<Mutex<Server>>;
@@ -112,8 +117,25 @@ fn session(stream: Box<dyn Stream>, shared: &Shared, greet: bool) {
         let mut server = shared.lock().unwrap();
         server.commands.push(command.to_string());
         let upper = command.to_ascii_uppercase();
+        if server
+            .drop_on
+            .as_ref()
+            .is_some_and(|d| upper.starts_with(d.as_str()))
+        {
+            server.drop_on = None;
+            return;
+        }
         let mut reply = Vec::new();
-        if upper.starts_with("STARTTLS") {
+        if upper == "IDLE" && server.idle {
+            let out = reader.get_mut();
+            let _ = out.write_all(b"+ idling\r\n").and_then(|()| out.flush());
+            drop(server);
+            let mut done = String::new();
+            if reader.read_line(&mut done).unwrap_or(0) == 0 {
+                return;
+            }
+            reply.extend(format!("{tag} OK IDLE done\r\n").bytes());
+        } else if upper.starts_with("STARTTLS") {
             reply.extend(format!("{tag} BAD not here\r\n").bytes());
         } else if upper.starts_with("LOGIN") {
             if command == format!("LOGIN \"{USER}\" \"{PASSWORD}\"") {
@@ -140,7 +162,8 @@ fn session(stream: Box<dyn Stream>, shared: &Shared, greet: bool) {
                 reply.extend(format!("{tag} NO invalid credentials\r\n").bytes());
             }
         } else if upper.starts_with("CAPABILITY") {
-            reply.extend(format!("* CAPABILITY IMAP4rev1 UIDPLUS\r\n{tag} OK\r\n").bytes());
+            let idle = if server.idle { " IDLE" } else { "" };
+            reply.extend(format!("* CAPABILITY IMAP4rev1 UIDPLUS{idle}\r\n{tag} OK\r\n").bytes());
         } else if upper.starts_with("SELECT") {
             let next = server.messages.keys().max().map_or(1, |m| m + 1);
             reply.extend(

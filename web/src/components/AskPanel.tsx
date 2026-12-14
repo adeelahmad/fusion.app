@@ -37,6 +37,7 @@ import {collectionsChanged} from '../App';
 import {Markdown} from './Markdown';
 import {useFit} from './ChatPanel';
 import {download} from '../download';
+import {RunOnPicker} from './RunOn';
 
 interface Message {
   id: string;
@@ -528,11 +529,13 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
           );
         })}
       </Picker>
+      <div className="fu-segwrap">
       <SegmentedControl aria-label="How deep" selectedKey={choice.depth} onSelectionChange={k => change({depth: k as AskDepth})}>
         <SegmentedControlItem id="quick">Quick</SegmentedControlItem>
         <SegmentedControlItem id="deep">Deep research</SegmentedControlItem>
         <SegmentedControlItem id="collect" isDisabled={!o.sources.recordings.available}>Build a collection</SegmentedControlItem>
       </SegmentedControl>
+      </div>
       <DialogTrigger>
         <ActionButton size="S">{sourcesLabel}</ActionButton>
         <Popover>
@@ -598,6 +601,9 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                 errorMessage={dirProblem} isInvalid={!!dirProblem} />
               <ActionButton size="S" type="submit" isDisabled={!newDir.trim()}><Add /><Text>Add</Text></ActionButton>
             </form>
+            {o.sandbox && (o.machines?.length ?? 0) > 1 && (
+              <RunOnPicker label="Run the shell on" value={choice.sandbox_on} onChange={v => change({sandbox_on: v})} />
+            )}
             {o.sandbox && (
               <Checkbox size="S" isSelected={!!choice.sandbox_write} onChange={v => change({sandbox_write: v})}>
                 Let the shell change these folders
@@ -758,7 +764,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                   setValue(new PromptFieldValue([]));
                   ask(q);
                 }}>
-                <PromptTokenField placeholder={problem || (choice?.depth === 'collect' ? 'Describe the recordings to collect, e.g. every talk about the product launch in Lahore' : placeholder || 'Ask about your recordings, the web or your files')} pixelLoader={choice?.depth === 'quick' ? comment : mag} />
+                <PromptTokenField placeholder={problem || (choice?.depth === 'collect' ? 'Describe the recordings to collect, such as every talk about the product launch in Lahore' : placeholder || 'Ask about your recordings, the web or your files')} pixelLoader={choice?.depth === 'quick' ? comment : mag} />
                 <PromptFieldToolbar>
                   <input ref={picker} type="file" multiple hidden onChange={e => {
                     attach(e.currentTarget.files);

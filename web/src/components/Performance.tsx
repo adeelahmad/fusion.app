@@ -3,6 +3,7 @@
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {useApi} from '../api';
 import {Columns, Lines, RankBars} from './Charts';
+import {timeOfDay} from '../format';
 
 const STAGE: Record<string, string> = {
   decode: 'Reading the file', quality: 'Checking the sound', restore: 'Repairing the audio', prepare: 'Preparing the audio',
@@ -10,7 +11,7 @@ const STAGE: Record<string, string> = {
   diarize: 'Telling speakers apart', voiceprints: 'Voiceprints', translate: 'Translation', tags: 'Tags'
 };
 
-const clockOf = (t: number) => new Date(t * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+const clockOf = (t: number) => timeOfDay(t);
 
 function Chart({title, children, note}: {title: string; children: React.ReactNode; note?: string}) {
   return (

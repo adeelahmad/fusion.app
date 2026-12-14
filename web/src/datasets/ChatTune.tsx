@@ -117,8 +117,8 @@ function FineTune({e, c, reload}: {e: Evals; c: Chat; reload: () => void}) {
       </div>
       {c.places.length === 0 ? (
         <div className="fu-secdesc">
-          No fine-tuning plugin yet. Run <code>make plugins</code> in Fusion's folder and restart, then set its key and
-          server in{' '}
+          No fine-tuning plugin found. Released builds have it built in; a build from source gets it with{' '}
+          <code>make plugins</code> and a restart. Then set its key and server in{' '}
           <Button variant="secondary" size="S" onPress={() => navigate('/settings/plugins')}><Text>Settings › Plugins</Text></Button>
         </div>
       ) : e.frozen.length === 0 ? (
@@ -234,9 +234,9 @@ function EvalsSection({e, reload}: {e: Evals; reload: () => void}) {
               placeholder={forSet[0]?.model || 'newest fine-tuned from this dataset'}
               description={forSet.length > 1 ? `Others: ${forSet.slice(1, 4).map(t => t.model).join(', ')}` : undefined} />
             <TextField label="Fine-tuned model's provider" value={provider} onChange={setProvider} placeholder="same as the base's"
-              description="e.g. openai" styles={style({width: 200})} />
+              description="For example, openai" styles={style({width: 200})} />
             <TextField label="Fine-tuned model's server" value={server} onChange={setServer} placeholder="same as the base's"
-              description="e.g. your Azure OpenAI v1 address" styles={style({width: 260})} />
+              description="For example, your Azure OpenAI v1 address" styles={style({width: 260})} />
             <TextField label="Base model" value={base} onChange={setBase} placeholder="Settings › AI's" styles={style({width: 220})} />
             <NumberField label="Rows" value={rows} onChange={v => setRows(Number.isFinite(v) ? v : 50)} minValue={1} maxValue={5000} styles={style({width: 100})} />
             <Switch isSelected={judge} onChange={setJudge}>Judge with a model</Switch>

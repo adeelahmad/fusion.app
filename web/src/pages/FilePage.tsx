@@ -105,7 +105,7 @@ function pageLayout(width: number) {
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
 const STATUS: Record<string, [string, 'positive' | 'informative' | 'negative' | 'notice' | 'neutral']> = {
   ok: ['Transcribed', 'positive'], english: ['Transcribed (English)', 'positive'], voices: ['Voices only', 'informative'],
-  skipped: ['Skipped', 'neutral'], 'no speech': ['No speech', 'neutral'], failed: ['Failed', 'negative'], unprocessed: ['Not processed yet', 'notice']
+  skipped: ['Skipped', 'neutral'], 'no speech': ['No speech', 'neutral'], failed: ['Failed', 'negative'], invalid: ['Invalid source file', 'neutral'], unprocessed: ['Not processed yet', 'notice']
 };
 
 
@@ -543,7 +543,7 @@ export default function FilePage({id}: {id: number}) {
               <span className={style({font: 'ui', fontWeight: 'bold'})}>{clock(time)} <span className={style({fontWeight: 'normal', color: 'neutral-subdued'})}>/ {clock(dur)}</span></span>
               {at >= 0 && <span className={style({font: 'ui-sm', color: 'neutral-subdued', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0})}>{at + 1} · {items[at].title}</span>}
               <span className={style({flexGrow: 1})} />
-              <ActionButton size="S" aria-label="Speed" onPress={() => player.setRate(SPEEDS[(SPEEDS.indexOf(player.rate) + 1) % SPEEDS.length] || 1)}>
+              <ActionButton size="S" aria-label={`Speed ${player.rate}×`} onPress={() => player.setRate(SPEEDS[(SPEEDS.indexOf(player.rate) + 1) % SPEEDS.length] || 1)}>
                 <Text>{`${player.rate}×`}</Text>
               </ActionButton>
               <Switch isSelected={skipSilence} onChange={setSkipSilence} size="S">Skip silence</Switch>

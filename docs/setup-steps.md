@@ -329,7 +329,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 
 - v0.1.0's Linux release tarball has no sandbox (desktop.yml built it without `--features sandbox`), but docs (sandbox.md) only say `make FEATURES=sandbox` and don't say the release lacks it (fixed after v0.1.0).
 - README's Linux line said `./fusion ui` (the web app alone, by the guide); the release notes say `./fusion serve`, which starts the API and the web app and prints the signed-in link. The README now says `./fusion serve --open`.
-- docs/install-macos.md and the README link to github.com/adeelahmad/fusion.app/releases (private); the public copies are rewritten to fusion.app, but `rust/nodes/src/releases.rs` in v0.1.0 still names adeelahmad/fusion.app (fixed after v0.1.0).
+- docs/install-macos.md and the README link to github.com/adeelahmad/Fusion/releases (private); the public copies are rewritten to fusion.app, but `rust/nodes/src/releases.rs` in v0.1.0 still names adeelahmad/Fusion (fixed after v0.1.0).
 - The Linux build needs glibc 2.39 (Ubuntu 24.04 or newer); older distributions must build from source.
 - Ubuntu's own Node.js (18) is older than the web build allows (20-22), so a Linux source build needs nvm or NodeSource.
 - The desktop app starts `fusion serve` without `--watch`, but adding a folder starts watching by itself (`POST /api/watch` with start defaulting to true), so no extra step is needed.

@@ -28,6 +28,8 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 getrandom = "0.3"
 sha2 = "0.10"
 indexmap = "2"
+# graph walks: shortest paths on the map, and the people graph (rank, clusters)
+petgraph = { version = "0.8.3", default-features = false, features = ["std"] }
 fst = { version = "0.4", features = ["levenshtein"] }
 num-bigint = "0.4"
 num-traits = "0.2"

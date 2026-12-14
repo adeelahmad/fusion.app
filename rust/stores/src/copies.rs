@@ -17,6 +17,8 @@ use fusion_reads::py::{int, s, str_or_empty};
 use fusion_reads::storage as ST;
 use pycompat::{Dict, Py};
 
+use crate::archive;
+
 pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
 /// Told the recording being copied, and None after.
 pub type Doing<'a> = &'a (dyn Fn(Option<&str>) + Sync);
@@ -232,13 +234,26 @@ pub fn outputs(row: &Dict, src: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// Copy a recording (unless only its transcripts changed) and its transcripts to dest in the store.
-pub fn copy_one(c: &ST::Ctx, row: &Dict, dest: &str, outputs_only: bool) -> Result<Dict> {
+/// Copy a recording (unless only its transcripts changed) and its transcripts to dest in the store. With a record,
+/// a recording here goes with Fusion's metadata inside it (or beside it, ADR-120); `archived` says what was written.
+pub fn copy_one(
+    c: &ST::Ctx,
+    row: &Dict,
+    dest: &str,
+    outputs_only: bool,
+    rec: Option<&fusion_xmp::Record>,
+    archived: &mut Option<archive::Archived>,
+) -> Result<Dict> {
     let path = at(row, "path").to_str();
     let src = PathBuf::from(&path);
     if !outputs_only {
         if src.is_file() {
-            ST::run(c, &["copyto", &path, dest], 86400.0, true, Some("copy"))?;
+            match rec {
+                Some(rec) => *archived = Some(archive::put(c, &src, dest, rec, None)?),
+                None => {
+                    ST::run(c, &["copyto", &path, dest], 86400.0, true, Some("copy"))?;
+                }
+            }
         } else if at(row, "remote").truthy() {
             // from where it lives, remote to remote
             ST::run(
@@ -415,9 +430,32 @@ pub fn run(st: &Store, c: &ST::Ctx, hooks: &Hooks, limit: i64) -> Result<Dict> {
         if let Some(d) = hooks.doing {
             d(Some(&name));
         }
+        let mid = db::i(at(row, "id"));
         let went = (|| -> Result<()> {
             let dest = place(st, c.cfg, row)?;
-            let res = copy_one(c, row, &dest, only);
+            // Fusion's record of it, written into the copy (ADR-120); without one the copy goes as before
+            let rec = match (only, mid) {
+                (false, Some(m)) => match archive::record_of(
+                    st,
+                    Some(m),
+                    None,
+                    Path::new(&at(row, "path").to_str()),
+                ) {
+                    Ok(r) => Some(r),
+                    Err(e) => {
+                        if let Some(l) = hooks.log {
+                            l(&format!(
+                                "default store: {name}: Fusion's metadata wasn't gathered: {}",
+                                e.message
+                            ));
+                        }
+                        None
+                    }
+                },
+                _ => None,
+            };
+            let mut archived = None;
+            let res = copy_one(c, row, &dest, only, rec.as_ref(), &mut archived);
             if hooks.cancelled.is_some_and(|x| x()) {
                 return Err(cancelled());
             }
@@ -428,7 +466,13 @@ pub fn run(st: &Store, c: &ST::Ctx, hooks: &Hooks, limit: i64) -> Result<Dict> {
                 outputs_at: at(row, "outputs_at").clone(),
                 ..Copied::default()
             };
-            record(st, &store, at(row, "id"), &kw)
+            record(st, &store, at(row, "id"), &kw)?;
+            if let (Some(a), Some(rid)) =
+                (archived.as_ref(), rec.as_ref().and_then(|r| r.resource_id))
+            {
+                archive::note(st, &store, rid, Some(&dest), Ok(a), 0)?;
+            }
+            Ok(())
         })();
         match went {
             Ok(()) => bump(&mut out, if only { "updated" } else { "copied" }),
@@ -483,8 +527,94 @@ pub fn run(st: &Store, c: &ST::Ctx, hooks: &Hooks, limit: i64) -> Result<Dict> {
     if let Some(p) = hooks.progress {
         p(rows.len(), rows.len());
     }
+    if !at(&out, "halted").truthy() {
+        others(st, c, hooks, limit, &store, &mut out, &mut errors)?;
+    }
     out.insert(s("errors"), Py::List(errors));
     Ok(out)
+}
+
+/// The files of other kinds (pictures, videos, sounds, documents of their own, ADR-120), after the recordings:
+/// each with Fusion's metadata inside or beside it, counted with the recordings (`copied`, `failed`).
+fn others(
+    st: &Store,
+    c: &ST::Ctx,
+    hooks: &Hooks,
+    limit: i64,
+    store: &str,
+    out: &mut Dict,
+    errors: &mut Vec<Py>,
+) -> Result<()> {
+    let rows = archive::pending(st, store, limit)?;
+    let bump = |out: &mut Dict, k: &str| {
+        let n = db::i(at(out, k)).unwrap_or(0) + 1;
+        out.insert(s(k), int(n));
+    };
+    for row in &rows {
+        if hooks.halted.is_some_and(|h| h()) {
+            out.insert(s("halted"), Py::Bool(true));
+            break;
+        }
+        let Some(rid) = db::i(at(row, "id")) else {
+            continue;
+        };
+        let name = match at(row, "name") {
+            v if v.truthy() => v.to_str(),
+            _ => name_of(&at(row, "path").to_str()),
+        };
+        if let Some(d) = hooks.doing {
+            d(Some(&name));
+        }
+        let src = PathBuf::from(at(row, "path").to_str());
+        let went = (|| -> Result<(String, archive::Archived)> {
+            let dest = archive::place(st, c.cfg, store, row)?;
+            if !src.is_file() {
+                return Err(PyError::new(
+                    "FileNotFoundError",
+                    "the file isn't here any more (moved, or its volume isn't mounted)",
+                ));
+            }
+            let rec = archive::record_of(st, None, Some(rid), &src)?;
+            let a = archive::put(c, &src, &dest, &rec, hooks.log);
+            if hooks.cancelled.is_some_and(|x| x()) {
+                return Err(cancelled());
+            }
+            Ok((dest, a?))
+        })();
+        if let Some(d) = hooks.doing {
+            d(None);
+        }
+        match went {
+            Ok((dest, a)) => {
+                archive::note(st, store, rid, Some(&dest), Ok(&a), 0)?;
+                bump(out, "copied");
+            }
+            Err(e) if e.kind == "asyncio.CancelledError" => return Err(e),
+            Err(e) => {
+                if hooks.halted.is_some_and(|h| h()) {
+                    out.insert(s("halted"), Py::Bool(true));
+                    break;
+                }
+                let why = if e.is_a("OSError") || e.is_a("ValueError") || e.is_a("RuntimeError") {
+                    e.message.clone()
+                } else {
+                    fusion_nodes::peer::described(&e)
+                };
+                let tries = db::i(at(row, "tries")).unwrap_or(0) + 1;
+                let why: String = why.chars().take(500).collect();
+                archive::note(st, store, rid, None, Err(&why), tries)?;
+                bump(out, "failed");
+                let mut e = Dict::new();
+                e.insert(s("name"), s(&name));
+                e.insert(s("error"), s(why.chars().take(300).collect::<String>()));
+                errors.push(Py::Dict(e));
+                if let Some(l) = hooks.log {
+                    l(&format!("default store: {name}: {why}"));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn status(st: &Store, cfg: &Settings) -> Result<Dict> {
@@ -526,6 +656,10 @@ pub fn status(st: &Store, cfg: &Settings) -> Result<Dict> {
     )?;
     out.insert(s("copied"), copied);
     out.insert(s("failing"), failing);
+    // files of other kinds, and where Fusion's metadata is (ADR-120): only in catalogues that have them
+    for (k, v) in archive::status(st, &store)?.iter() {
+        out.insert(k.clone(), v.clone());
+    }
     out.insert(
         s("errors"),
         Py::List(errors.into_iter().map(Py::Dict).collect()),

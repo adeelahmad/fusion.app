@@ -174,6 +174,44 @@ CREATE TABLE IF NOT EXISTS learn_runs (
 CREATE INDEX IF NOT EXISTS learn_runs_kind ON learn_runs(kind, id);
 "#;
 
+/// v6 (ADR-117): similarity sets: passages the owner chose (in Search) and the passages nearest to each, asked about
+/// one at a time (a "not similar" brings the next nearest, a "similar" closes the passage); and every answer given
+/// or taken back, kept in order (the audit trail: `tune_labels` keeps only the answer as it is now). Tables only
+/// added.
+const V6: &str = r#"
+CREATE TABLE IF NOT EXISTS tune_sets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  model TEXT NOT NULL,             -- the base model the passages' vectors are from
+  adapter TEXT,                    -- the adapter in use when it was made ('' the model as it was)
+  by TEXT NOT NULL,                -- owner|api|flow
+  created REAL);
+CREATE TABLE IF NOT EXISTS tune_set_seeds (
+  set_id INTEGER NOT NULL REFERENCES tune_sets(id) ON DELETE CASCADE,
+  seed_ref TEXT NOT NULL,          -- m<recording>:<first>-<last> | x<file>:c<passage> | w:<digest> (words given)
+  ord INTEGER NOT NULL,            -- the order it was chosen in
+  text TEXT NOT NULL,
+  vec BLOB NOT NULL,               -- little-endian float32 unit vector of the set's model
+  done INTEGER NOT NULL DEFAULT 0, -- 1: a passage was answered similar to it (or none nearer is left)
+  tried INTEGER NOT NULL DEFAULT 0,-- how many of its nearest were asked about
+  PRIMARY KEY (set_id, seed_ref));
+CREATE TABLE IF NOT EXISTS tune_set_pairs (
+  set_id INTEGER NOT NULL REFERENCES tune_sets(id) ON DELETE CASCADE,
+  pair_id INTEGER NOT NULL REFERENCES tune_pairs(id) ON DELETE CASCADE,
+  seed_ref TEXT NOT NULL,
+  rank INTEGER NOT NULL,           -- 1 the nearest, 2 the next...
+  PRIMARY KEY (set_id, pair_id));
+CREATE INDEX IF NOT EXISTS tune_set_pairs_pair ON tune_set_pairs(pair_id);
+CREATE TABLE IF NOT EXISTS tune_label_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pair_id INTEGER NOT NULL,
+  label INTEGER,                   -- 1 similar, 0 not similar, -1 skipped, NULL taken back
+  by TEXT NOT NULL,
+  via TEXT NOT NULL,
+  at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS tune_label_log_pair ON tune_label_log(pair_id, id);
+"#;
+
 pub const STEPS: &[Step] = &[
     Step {
         version: 1,
@@ -200,6 +238,11 @@ pub const STEPS: &[Step] = &[
         sql: V5,
         tolerate: false,
     },
+    Step {
+        version: 6,
+        sql: V6,
+        tolerate: false,
+    },
 ];
 
 /// Columns added later: none yet.
@@ -211,7 +254,7 @@ pub const SCHEMA: Schema = Schema {
     columns: COLUMNS,
 };
 
-pub const TABLES: [&str; 14] = [
+pub const TABLES: [&str; 18] = [
     "tune_pairs",
     "tune_labels",
     "tune_adapters",
@@ -226,6 +269,10 @@ pub const TABLES: [&str; 14] = [
     "topic_run_topics",
     "learn_loops",
     "learn_runs",
+    "tune_sets",
+    "tune_set_seeds",
+    "tune_set_pairs",
+    "tune_label_log",
 ];
 
 /// The extension as salvage knows it (`fusion_catalogue::extend::register`).

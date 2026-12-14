@@ -40,6 +40,7 @@ flowchart LR
 | Fact | Something known about a resource (date, place, title), with the source it came from | [Resources](resources.md) |
 | Field | A field of your own on a recording, collection, person, thing or link | [The full guide](../user/guide.md#fields) |
 | Finish (freeze) | Fixing a dataset version so it never changes; its digest names exactly its kept examples | [Datasets](../user/datasets.md) |
+| Fusion's metadata | What Fusion writes into each copy in the default store (ids, lineage, tags, people, homes, the original's checksum), as XMP | [Metadata in your archive](../user/archive-metadata.md) |
 | Graph | The knowledge graph: the people and things in your data and the links between them | [The graph](../user/graph.md) |
 | Group | A cluster of closely linked things in the graph; also a set of lookalike faces on the Faces page | [The graph](../user/graph.md), [Faces](../user/faces.md) |
 | Highlight | A marked passage in a transcript | [The full guide](../user/guide.md#highlights-and-comments) |

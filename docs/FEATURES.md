@@ -5,9 +5,9 @@
 Fusion is a public alpha. This is the whole catalogue: what is built, what is planned, and how honest each
 claim is. Back to the [README](../README.md).
 
-🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵
+🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵
 
-🟢 Verified **79** · 🟡 Built, not yet verified **93** · 🔵 Planned **35** · 🟣 Idea **2**
+🟢 Verified **79** · 🟡 Built, not yet verified **105** · 🔵 Planned **35** · 🟣 Idea **2**
 
 - **🟢 Verified**: built, and used for real by a person on a real device (the maintainer's Mac in daily use),
   with real accounts where it needs one.
@@ -25,7 +25,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Platform and core
 
-44 of 50 built, 25 verified
+45 of 51 built, 25 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -41,6 +41,7 @@ before pull request numbering began. The same list with search and filters is on
 | 🟢&nbsp;Verified | Settings in the native place: plist on macOS, registry on Windows, XDG on Linux<details><summary>User journey</summary>Change a setting in the web app → it's saved in the plist (macOS) or registry (Windows) → backups and other apps see it the usual way</details> | PR 17 (ADR-043) |
 | 🟢&nbsp;Verified | rclone config encrypted, its password in the OS secret store<details><summary>User journey</summary>Add a storage remote with a password → the rclone config is encrypted → its password sits in the Keychain</details> | PR 21 |
 | 🟢&nbsp;Verified | Memory limit: one budget for Fusion, its models, flows, plugins, VMs and child programs; runs pause when over<details><summary>User journey</summary>Settings → Memory → set a limit (say 12 GB) → models, flows, VMs and programs stay under it → runs pause with a message instead of the Mac swapping</details> | PR 31 (ADR-053) |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Fusion's metadata written into archived copies: ids, lineage, tags, people, homes, collections and the original's SHA-256 as XMP inside JPEG, PNG, MP4/MOV/M4A, WAV, MP3 and PDF (beside as .xmp otherwise), in pure Rust; pictures, videos, sounds and documents now go to the default store too; originals never changed<details><summary>User journeys (3)</summary><b>Set it up:</b> Library → Storage → Default store → pick a remote → Save → nothing else to do: every copy gets the metadata<br><br><b>Read it anywhere:</b> Open a copy from the store in Lightroom, Photos, a media app or exiftool → tags show as keywords, people as 'person in image' → the Fusion fields give its id, where the original was and its SHA-256<br><br><b>Prove where a copy came from:</b> Read fusion:originalSha256 from the copy → compare it with the original's SHA-256 → Library → Storage shows how many copies carry it inside or beside</details><br><sub>Copies already in the store keep the metadata they were copied with (no refresh when tags or people change yet). Checked with exiftool and ffmpeg in the cloud, not yet on the Mac.</sub> | ADR-120 |
 | 🟢&nbsp;Verified | Local storage limit: least-recently-used offload to the default store through rclone, fetched back when read, plain 'storage full' message<details><summary>User journeys (2)</summary><b>Set a limit:</b> Storage → Local storage → limit in GB → least-used copies move to your default store → open one and it comes back<br><br><b>Keep some local:</b> Storage → Biggest items → Pin → pinned files never move</details> | PR 14 (ST, ADR-039) |
 | 🟢&nbsp;Verified | Pins, streaming cache, datasets and fine-tuning files counted inside the storage limit; Biggest items list<details><summary>User journey</summary>Storage → Biggest items → Pin what must stay local → the streaming cache, datasets and fine-tuning files count inside the limit too</details> | PR 16 (ST part 2) |
 | 🟢&nbsp;Verified | Streaming through rclone's VFS cache: everything streams, cached on first play, LRU eviction, held to a tenth of the limit<details><summary>User journey</summary>Open any video, picture or document → it streams through rclone's cache → played once, it's cached → old cache is evicted first</details> | PR 19 (ST part 3) |
@@ -82,7 +83,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Workflows and canvas
 
-26 of 29 built, 16 verified
+27 of 30 built, 16 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -115,6 +116,7 @@ before pull request numbering began. The same list with search and filters is on
 | 🔵&nbsp;Planned | Quorum approvals, desktop notification actions<details><summary>User journey</summary>(Planned) Ask two of three people to approve → answer from a desktop notification</details> | PR 45 later |
 | 🔵&nbsp;Planned | Condition builder and tool-picker widgets on the canvas<details><summary>User journey</summary>(Planned) Build an If condition by picking from lists instead of typing → pick an agent's tools with a widget</details> | PR 46/48 later |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Costs as one layer: every external use (AWS operations, plugins' paid calls out, rented machines, remote training, routers' billed calls) estimated before it runs, your OK asked for machines, training and anything over $1, the real cost written, machines metered by the hour and stopped at the cap<details><summary>User journey</summary>Start a training run or a rented machine → 'Waiting for your OK' appears in the header → Settings → Costs → Yes (up to an amount) → it starts → its cost shows by kind and service, machines by the hour</details><br><sub>Not yet run against real AWS, RunPod or Lambda accounts; rented machines and the fine-tune price box move onto it in their own PRs.</sub> | ADR-112 |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Cheap model for bulk work: a second, small model beside the main one (DeepSeek hosted, any OpenAI-compatible server, or free on this computer through Ollama) that cleans up names in the graph, guesses labels, kinds and homes, makes questions and answers and ranks at scale; every call priced, a local one at an editable price per 100,000 tokens<details><summary>User journey</summary>Settings → AI → Cheap model → Use a cheap model for bulk work → pick DeepSeek and paste a key, or Ollama and a model you pulled → tick what it's for → Test it → Clean up names or Make data now use it → Costs and AI spend show its calls as 'cheap'</details><br><sub>Built 14 Dec. Tested with a stand-in server; not yet run against DeepSeek or Ollama on the Mac.</sub> | ADR-123 |
 
 ## Plugins and sandbox
 
@@ -166,11 +168,12 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Screen, meetings and video
 
-14 of 17 built, 6 verified
+15 of 18 built, 6 verified
 
 | Status | Feature | Where |
 |---|---|---|
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Screen and meeting capture (source.screen): off by default, pause, excluded apps and titles, keep days; keyframes linked to who was speaking<details><summary>User journey</summary>Settings → Screen capture → On → pick excluded apps → recordings with sound are transcribed → a video's frames show who was speaking when</details><br><sub>macOS Screen Recording permission for the fusion binary never checked on the Mac.</sub> | PR 22 (SC, ADR-045) |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Mac screen capture through ScreenCaptureKit: private windows cut out of the picture instead of a pause, the computer's own sound (calls, videos) with the microphone, MP4 by the system's encoder<details><summary>User journey</summary>Settings → Screen capture → Start recording → allow Screen &amp; System Audio Recording → turn on Record the computer's sound too → open 1Password → the status says it's left out and the file shows empty space there → the call's other side is in the transcript</details><br><sub>macOS 15 or later (older Macs keep ffmpeg and pause). Not yet run on the Mac: type-checked for Apple silicon only.</sub> | PR 186 (ADR-115) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Every video node runs by itself on keyframes (video-frames v5): OCR, meaning, CLIP, scenes, objects, captions, faces found, face restore, upscale for small videos; 'Look at my videos' backfill<details><summary>User journeys (2)</summary><b>New videos:</b> Add a videos folder → keyframes get OCR, meaning, CLIP, scenes, objects, captions and faces by themselves → open a video → its moments are searchable<br><br><b>Older videos:</b> Files → Look at my videos → older videos are caught up</details><br><sub>Not yet seen on the Mac. Many models download on first use, and the Mac is low on disk.</sub> | PR 77 (ADR-078) |
 | 🟢&nbsp;Verified | OCR on keyframes and pictures (image.ocr), searchable at its time, MCP on_screen<details><summary>User journey</summary>Search for words shown on screen → hits open the video at that moment → agents ask MCP on_screen</details><br><sub>Latin script only, no Urdu. Keyframe and photo text are searchable by meaning (photos since PR 90).</sub> | PR 30, 65 (SC.2, ADR-046) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Picture search finds moments in videos (CLIP on keyframes)<details><summary>User journey</summary>Search 'whiteboard' or 'beach' → results include moments inside videos → click to play from there</details><br><sub>Not yet seen on the Mac.</sub> | PR 69 |
@@ -216,7 +219,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Documents, email and web
 
-4 of 7 built, 1 verified
+8 of 11 built, 1 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -224,13 +227,17 @@ before pull request numbering began. The same list with search and filters is on
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Search by meaning over documents, emails and OCR text (text.embed in the document, email and video flows), older files caught up in the background, Ask and MCP search_meaning<details><summary>User journey</summary>You do nothing → documents, emails and on-screen text are indexed by meaning → Ask or MCP search_meaning finds them by what they mean</details><br><sub>Runs by itself with the local model; with a paid provider, build it in Settings › Ask. Photos' OCR text is included since PR 90. Not tried on the Mac with real files.</sub> | PR 67 (ADR-075) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Settings › Email accounts<details><summary>User journeys (2)</summary><b>Add a mailbox:</b> Settings → Email accounts → address, server and app password → Check → new mail arrives like files → people and text found<br><br><b>Search mail:</b> Search → words or meaning → emails show with sender and date</details><br><sub>Its flow runs by itself, but never tried with a real mailbox.</sub> | PR 40 (P14 part 1, ADR-058) |
 | 🟢&nbsp;Verified | Kinds of file and flows per watched folder (and per mailbox)<details><summary>User journey</summary>Watched folder → Kinds of file and flows → tick what it takes in and which flows run → the same for a mailbox</details> | PR 42 (ADR-060) |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Email Inbox: only relevant mail comes in (a PDF, document, recording, video or photo attached, someone you know, or a name from your graph); newsletters and everyday mail held back, dimmed, readable and taken in by hand<details><summary>User journey</summary>Library → Inbox → relevant mail listed with why it came in → All shows the held-back mail dimmed → open one → Take it in</details><br><sub>Tried with invented mail and a scripted IMAP server only; not yet on the owner's own mailbox.</sub> | ADR-122 |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Assign a document or an email to one or more people; their page lists it on a Resources tab, with the email they're in<details><summary>User journey</summary>Open an email in the Inbox (or a document) → Assign to a person → Ahad → open Ahad's page → Resources lists it</details> | ADR-122 |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Search by type: email, documents, pictures, videos or every file, by their words, name, title or sender<details><summary>User journey</summary>Search → Type → Email → type words → only email, with the matching words marked</details> | ADR-122 |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Every email backed up, held back or not, its archived copy carrying Fusion's details as X-Fusion headers (resource id, status, why, people)<details><summary>User journey</summary>Backups → Back up now → every message of every account is in it → any mail program opens the copy and shows who it's about</details><br><sub>XMP metadata in other archived files is a separate unit.</sub> | ADR-122 |
 | 🔵&nbsp;Planned | email.split (mbox), email.thread, OAuth2 / Gmail sign-in, several folders<details><summary>User journey</summary>(Planned) Sign in with Google → import mbox files → see whole threads → watch several folders</details> | P14 later |
 | 🔵&nbsp;Planned | doc.records, archive.split, embedded chunks; .msg, XPS, Visio<details><summary>User journey</summary>(Planned) Tables become records, archives are opened, more Office formats read</details> | P13 later |
 | 🔵&nbsp;Planned | Web pages, RSS feeds, media from URLs, links; web.snapshot as a plugin; chat-app exports<details><summary>User journey</summary>(Planned) Paste a URL or an RSS feed → pages and media come in like files</details> | P14 |
 
 ## Search, tags and graph
 
-15 of 18 built, 6 verified
+16 of 19 built, 6 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -252,10 +259,11 @@ before pull request numbering began. The same list with search and filters is on
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Knowledge editor: BlockSuite (the editor AFFiNE is built on) on every recording, collection, person, topic and graph name; slash menu for blocks, pictures and files dropped in, kept as you type<details><summary>User journey</summary>Open a person or recording → Notes → type / for a block → write → it is saved as you type</details> | /notes/&lt;thing&gt;, recording page › Notes, topic and person pages |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Visual whiteboards: any notes page switches to an endless canvas (BlockSuite edgeless) to arrange notes, shapes and pictures in space<details><summary>User journey</summary>Open a notes page → Canvas → place notes, shapes and pictures → switch back to Page any time</details> | /notes/&lt;thing&gt; › Canvas |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Connected notes: @ links people and graph names, # links recordings and collections; each page lists the pages that link to it<details><summary>User journey</summary>Type @Sar → pick Sara → the link opens her page → her page lists this one under pages that link here</details> | /notes/&lt;thing&gt; |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | People graph: rank and clusters. Each person's rank among your people (PageRank over who is heard in the same recordings, weighted by how often) and their cluster (people heard together more than with the rest, by Leiden), on the People page (Rank and Cluster columns, a Cluster filter) and on each person's page; the map's path search now walks with petgraph<details><summary>User journey</summary>Open People → sort by Rank to see who is most central → pick a cluster to see who is heard together → open a person → see their rank and the others in their cluster</details><br><sub>Named voices only: faces and email contacts don't link people yet</sub> | People page; person page; GET /api/graph/people |
 
 ## Datasets and evals
 
-13 of 16 built, 4 verified
+17 of 20 built, 4 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -275,6 +283,10 @@ before pull request numbering began. The same list with search and filters is on
 | 🔵&nbsp;Planned | Parquet export, Hugging Face dataset export and card, picture rows<details><summary>User journey</summary>(Planned) Export a dataset as Parquet or to Hugging Face with a card</details> | P8 / P9 |
 | 🔵&nbsp;Planned | Synthetic data that augments a curated dataset, each row reviewed by you<details><summary>User journey</summary>(Planned) AI writes extra rows → you review each → they join the dataset</details> | roadmap |
 | 🔵&nbsp;Planned | A Refine button per version, reconciliation against the graph's people<details><summary>User journey</summary>(Planned) A Refine button on each version → names matched to people in the graph</details> | RF later |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Similarity sets from Search: tick lines (or pick recordings) › Build similarity set › each passage you chose beside its nearest passage on Same or not? › Passages; not similar brings the next nearest, similar closes it; answers train search by meaning and are saved as the similar-passages dataset (sentence1, sentence2, label), every answer kept in an audit trail<details><summary>User journey</summary>Search → tick three lines → Build similarity set → a line and its nearest passage side by side → Not similar (←) shows the next nearest → Similar (→) moves to the next line → Save as dataset → Similar passages</details> | Search › Build similarity set; /same?kind=passage&amp;set=&lt;id&gt;; /api/tune/sets…; ADR-117 |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Facts and questions on every recording and file: two local models (T5-small question writer, TinyRoBERTa reader; no LLM) find the sentences that state something and the questions the text answers, each question kept only when the reader finds the same answer; editable, versioned, with history and lineage (passage, quote, models, run)<details><summary>User journey</summary>Open a document → Questions it answers → a question with its answer and the words it came from → Change → History shows the version before</details><br><sub>English only; recordings are read when their tab opens (the transcription flow is unchanged)</sub> | A recording's Facts and Questions panels; a file's Facts in the text and Questions it answers; text.facts node in the document and email flows; /api/facts…; ADR-118 |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Which passage answers? (reranking): a question with the passages search by meaning found for it stacked, its own passage among them unmarked; pick the best (1 to 5) or none (0); picks saved as the reranking dataset (query, pos, neg), every pick kept<details><summary>User journey</summary>Open a recording → Questions → Rank passages → five passages stacked → press 2 → Save as dataset → Reranking</details><br><sub>Needs search by meaning built for the other passages</sub> | Data › Which passage answers? (/rank); Rank passages on a question; /api/facts/ranks…; ADR-119 |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Build Q&amp;A: chosen recordings and files read by the local question writer and reader, every question they answer (with the owner's changes) saved as the grounded-qa dataset with its answer, passage and answer_start (SQuAD)<details><summary>User journey</summary>Search → tick 10 recordings → Build Q&amp;A → Jobs shows the progress → Grounded Q&amp;A has a row per question</details><br><sub>English text only</sub> | Search › tick recordings › Build Q&amp;A; Add to Q&amp;A dataset in a Questions tab; POST /api/facts/dataset (background job); ADR-119 |
 
 ## Fine-tuning and training
 

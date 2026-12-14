@@ -11,8 +11,11 @@ import {AnalysisView} from '../resources/AnalysisView';
 import {StepsReview} from '../resources/StepsReview';
 import {TagsEditor} from '../resources/Tags';
 import {FacesOf} from '../resources/PeopleInPicture';
+import {FactsPanel} from './file/Facts';
 import {LikeThis} from '../components/LikeThis';
 import {resourceHref} from '../resources/model';
+import {AssignPeople} from '../resources/AssignPeople';
+import {EmailOf} from '../resources/EmailOf';
 import '../resources/resources.css';
 
 interface Resource {
@@ -113,7 +116,12 @@ export default function ResourcePage({target}: {target: string}) {
     <Page width="wide">
       <PageHeader title={name} description={`${KIND[r.kind] || r.kind} · ${r.ref}`}
         before={r.parent_id ? <a href={`/resource/x${r.parent_id}`} onClick={link(`/resource/x${r.parent_id}`)}>‹ Part of x{r.parent_id}</a> : undefined} />
-      {r.path && <Viewer r={r} />}
+      {r.kind === 'email' ? <EmailOf target={r.ref} /> : r.path && <Viewer r={r} />}
+      {r.kind !== 'email' && r.resource_id != null && (
+        <Section title="People" description="Who it’s about. Each person’s page lists it under Resources.">
+          <AssignPeople target={r.ref} />
+        </Section>
+      )}
       <Section title="About it" description="What Fusion curated: the best source wins for each field.">
         <dl className="fu-meta-grid">
           {curated.filter(([, v]) => v != null && v !== '').map(([k, v]) => (
@@ -140,6 +148,16 @@ export default function ResourcePage({target}: {target: string}) {
         <Section title="Like this" description="Pictures and video moments that look like it, its near-copies, and what was taken near it in time or place.">
           <LikeThis resource={r.ref} />
         </Section>
+      )}
+      {r.texts > 0 && r.ref.startsWith('x') && (
+        <>
+          <Section title="Facts in the text" description="Sentences of its text that state something, found by a local model. Change, add or take them out; every change is kept.">
+            <FactsPanel target={r.ref} kind="facts" />
+          </Section>
+          <Section title="Questions it answers" description="Each checked by a second model that finds the same answer in the text.">
+            <FactsPanel target={r.ref} kind="questions" />
+          </Section>
+        </>
       )}
       <Section title="What the nodes found" description="Each node in its own lane. The slider dims results under it.">
         <AnalysisView target={r.ref} />

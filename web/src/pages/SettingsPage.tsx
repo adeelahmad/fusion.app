@@ -30,6 +30,7 @@ import {SPEND_ID, SpendCard} from '../components/SpendSettings';
 import {COSTS_ID, CostsCard} from '../components/CostsSettings';
 import {PRIVACY_ID, PrivacyCard} from '../components/UsageStats';
 import {CaptureSettings} from '../components/CaptureSettings';
+import {CheapModelSettings} from '../components/CheapModelSettings';
 import {MailSettings} from '../components/MailSettings';
 import {MeshSettings} from '../components/MeshSettings';
 import {DbpediaNodeSettings} from '../components/DbpediaNodeSettings';
@@ -315,6 +316,7 @@ export default function SettingsPage() {
                   apiKey={key} onApiKey={setKey} keySaved={!!orig.ai_api_key} keyFromEnv={!!orig.ai_key_from_env} />
               ))}
               {g === 'Knowledge graph' && <DbpediaNodeSettings />}
+              {g === 'AI' && <CheapModelSettings />}
             </section>
           ))}
           {showFields && <YourFields />}

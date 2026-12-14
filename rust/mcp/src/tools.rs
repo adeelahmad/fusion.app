@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use crate::app_api::AppApi;
 
 /// The tools that ask the app's API, as tools/list gives them (Ask's come beside them).
-pub const API_TOOLS: [&str; 23] = [
+pub const API_TOOLS: [&str; 25] = [
     "list_collections",
     "get_day",
     "list_homes",
@@ -49,6 +49,8 @@ pub const API_TOOLS: [&str; 23] = [
     "video_frames",
     "mesh_status",
     "learning_status",
+    "list_chats",
+    "export_chat",
 ];
 
 const INSTRUCTIONS: &str = "Fusion is an archive of recorded conversations, transcribed, with speakers named, \
@@ -63,6 +65,7 @@ they show, search_scenes finds the shots of videos by words or like a picture, s
 taken near it in time or place, find_duplicates the library's duplicates, search_sounds finds moments by how they \
 sound (applause, rain, a dog barking), resource_info opens a file, and learning_status says what Fusion \
 learnt from the owner's corrections (its learning loops, each new model judged before it is used). \
+list_chats and export_chat give the owner's Ask conversations (export_chat as OpenAI chat messages or Markdown). \
 With several namespaces (Work, Home...; list_namespaces), the recordings' tools take namespace: an id or \"all\".";
 
 /// The recordings' tools: Ask's, given by the app.
@@ -84,6 +87,15 @@ pub struct Tools {
     /// The recordings' tools as last listed (for `get_tool`, which can't wait for them).
     listed: Arc<Mutex<Vec<Tool>>>,
     tool_router: ToolRouter<Self>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ExportChatArgs {
+    /// The conversations' numbers, as list_chats gives them (3, or 3,7,12), or "all".
+    pub chats: String,
+    /// "json" (the OpenAI chat messages shape, with the tool calls and their results), "jsonl" (one
+    /// {"messages": [...]} row per conversation) or "md" (Markdown). The default is md.
+    pub format: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -903,6 +915,64 @@ impl Tools {
             }
         }
         answer(Ok(learning_view(&overview, &runs)))
+    }
+
+    #[tool(
+        description = "The owner's Ask conversations (questions asked in Fusion's Ask page), newest first: each \
+                       one's number, title, when it was last added to and how many questions it has. Export one \
+                       with export_chat.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_chats(&self) -> Result<CallToolResult, ErrorData> {
+        answer(self.api.get(&["api", "ask", "chats"], &[]).await.map(|v| {
+            let chats: Vec<Value> = list(&v)
+                .iter()
+                .take(300)
+                .map(|c| {
+                    json!({"id": c["id"], "title": c["title"],
+                        "updated": date(&c["updated"]), "questions": c["questions"]})
+                })
+                .collect();
+            json!({"chats": chats, "more": list(&v).len() > 300})
+        }))
+    }
+
+    #[tool(
+        description = "Ask conversations exported as text: json is the OpenAI chat messages shape (system, user, \
+                       assistant with tool_calls, tool results) with Fusion's facts in metadata; jsonl is one \
+                       {\"messages\": [...]} row per conversation, ready as a fine-tuning dataset; md is Markdown \
+                       with each question, its steps, the answer, its sources and any report. Several \
+                       conversations come back together.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn export_chat(
+        &self,
+        Parameters(a): Parameters<ExportChatArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let format = a.format.unwrap_or_else(|| "md".into());
+        if !matches!(format.as_str(), "json" | "jsonl" | "md" | "markdown") {
+            return Ok(failed(
+                "format is json, jsonl or md (HTML and PDF are files: the Ask page or `fusion chats export` make them)",
+            ));
+        }
+        match self
+            .api
+            .get(
+                &["api", "ask", "export"],
+                &[
+                    ("chats".into(), a.chats.trim().to_string()),
+                    ("format".into(), format),
+                    ("combine".into(), "1".into()),
+                    ("inline".into(), "1".into()),
+                ],
+            )
+            .await
+        {
+            Ok(v) => Ok(CallToolResult::success(vec![ContentBlock::text(
+                v["text"].as_str().unwrap_or_default().to_string(),
+            )])),
+            Err(e) => Ok(failed(e)),
+        }
     }
 
     #[tool(

@@ -165,6 +165,7 @@ nav:
           - A recording's page: user/recording-page.md
           - The player: user/player.md
           - Faces and Datasets tabs: user/recording-faces-datasets.md
+          - Facts and questions: user/facts-and-questions.md
           - Emotion and sentiment: user/mood.md
       - People and the graph:
           - A person's voices and faces: user/people.md
@@ -179,9 +180,11 @@ nav:
           - Homes: user/homes.md
           - Kinds: user/kinds.md
           - Topics: user/topics.md
+          - Metadata in your archive: user/archive-metadata.md
       - Datasets and models:
           - Datasets: user/datasets.md
           - Make data: user/make-data.md
+          - Which passage answers? and Build Q&A: user/which-passage-answers.md
           - Teaching whisper your words: user/speech-dataset.md
           - Learning: user/learning.md
           - Fine-tuning and evals: user/fine-tuning-and-evals.md
@@ -191,8 +194,10 @@ nav:
           - The arena: user/arena.md
           - AI spend and budgets: user/ai-budgets.md
           - Costs: user/costs.md
+          - The cheap model: user/cheap-model.md
       - Sources:
-          - Email (IMAP): user/email.md
+          - Email and the Inbox: user/email.md
+          - Screen capture: user/screen-capture.md
       - Machines and access:
           - Nodes (other computers): user/nodes.md
           - The mesh: user/mesh.md

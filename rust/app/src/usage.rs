@@ -40,6 +40,8 @@ const MAX_FEATURES: usize = 20;
 /// The parts of the app that are counted: the first word after `/api/` of a change made through the app (anything
 /// but a GET), when it is one of these; anything else counts as `other`. Only these names ever leave the computer.
 pub const FEATURES: &[&str] = &[
+    // Settings › AI's own routes: the cheap model (ADR-123), AI tests and runs
+    "ai",
     "approvals",
     "ask",
     "backup",
@@ -56,6 +58,7 @@ pub const FEATURES: &[&str] = &[
     "evals",
     "events",
     "faces",
+    "facts",
     "files",
     "flows",
     "functions",
@@ -89,6 +92,7 @@ pub const FEATURES: &[&str] = &[
     "sounds",
     "speakers",
     "spend",
+    "storage",
     "tags",
     "telegram",
     "topics",

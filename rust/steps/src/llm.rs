@@ -28,6 +28,7 @@
 //! is also written to the AI spend ledger in USD and guarded by the AI budgets (month, workflow, run, item; ADR-065,
 //! `fusion_spend`): one that would cross a budget waits blocked on `budget` (or fails, with `on_over: stop`).
 
+use fusion_reads::cheap;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -249,13 +250,40 @@ pub fn py_failure(e: &PyError) -> StepError {
 
 /// The model a node's params pick, with the settings as they are now.
 pub fn choose(cfg: &Settings, home: &Path, params: &Value) -> Result<Choice, StepError> {
+    choose_for(cfg, home, params, None)
+}
+
+/// The model a bulk node's params pick (ADR-123): `endpoint: "cheap"` is the cheap model; a node that names no
+/// model of its own takes it too when it is on for the node's `task` (`names`, `labels`, `qa`, `rank`) and ready.
+pub fn choose_for(
+    cfg: &Settings,
+    home: &Path,
+    params: &Value,
+    task: Option<&str>,
+) -> Result<Choice, StepError> {
     let main_provider = match cfg_text(cfg, "ai_provider").to_lowercase() {
         p if p.is_empty() => "openai".to_string(),
         p => p,
     };
     let own = text_param(params, "provider").to_lowercase();
-    let named = text_param(params, "endpoint");
+    let mut named = text_param(params, "endpoint");
     let server = server_of(params);
+    if named == cheap::ENDPOINT {
+        if let Ok(c) = cheap::client_in(home, cfg) {
+            let problem = cheap::problem(home, &c);
+            if !problem.is_empty() {
+                return Err(StepError::blocked(format!("{server}:cheap"), problem)
+                    .with_kind("no cheap model"));
+            }
+        }
+        let _ = cheap::ensure_local_price(home);
+    } else if named.is_empty()
+        && own.is_empty()
+        && text_param(params, "model").is_empty()
+        && task.is_some_and(|t| cheap::ready_for(home, cfg, t))
+    {
+        named = cheap::ENDPOINT.to_string();
+    }
     let (endpoint, provider, base_url, model, key) = if !own.is_empty() {
         let same = own == main_provider;
         (
@@ -273,6 +301,9 @@ pub fn choose(cfg: &Settings, home: &Path, params: &Value) -> Result<Choice, Ste
                 String::new()
             },
         )
+    } else if named == cheap::ENDPOINT {
+        let (provider, base, model, key) = cheap::for_node(home);
+        (named, provider, base, model, key)
     } else if !named.is_empty() && named != "main" {
         let Some((e, key)) = ask_endpoint(home, &named) else {
             return Err(StepError::blocked(
@@ -358,6 +389,7 @@ impl Choice {
             };
             let whose = match self.endpoint.as_str() {
                 "main" => "Settings › AI".to_string(),
+                cheap::ENDPOINT => "Settings › AI › Cheap model".to_string(),
                 e if e == self.provider => {
                     "the node's own provider: set its model and server, and its key in the environment".to_string()
                 }
@@ -368,6 +400,10 @@ impl Choice {
                 format!("{problem} ({whose})"),
             )
             .with_kind(format!("no {what}")));
+        }
+        if self.endpoint == cheap::ENDPOINT && c.provider != fusion_reads::llm::BUILTIN {
+            // the cheap model's own key only, never the main model's from the environment
+            c.key = self.key.clone();
         }
         c.stream_usage = true;
         c.endpoint = self.endpoint.clone();
@@ -386,10 +422,20 @@ pub struct Model {
 impl Model {
     /// The model a node's params pick (the gate set as the settings are now), or why it can't be used.
     pub fn for_node(app: &App, params: &Value) -> Result<Model, StepError> {
+        Model::for_task(app, params, None)
+    }
+
+    /// The model a bulk node's params pick: the cheap model when it is on for `task` and the node names no model
+    /// of its own (ADR-123), else as [`Model::for_node`].
+    pub fn for_bulk(app: &App, params: &Value, task: &str) -> Result<Model, StepError> {
+        Model::for_task(app, params, Some(task))
+    }
+
+    fn for_task(app: &App, params: &Value, task: Option<&str>) -> Result<Model, StepError> {
         let cfg = app.api.cfg().map_err(|e| py_failure(&e))?;
         GATE.configure(&cfg);
         let home = fusion_reads::api::home(&app.api);
-        let choice = choose(&cfg, &home, params)?;
+        let choice = choose_for(&cfg, &home, params, task)?;
         let client = choice.client()?;
         Ok(Model {
             runner: ai::Runner::new(client, cfg, None),

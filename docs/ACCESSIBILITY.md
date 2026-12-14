@@ -85,12 +85,15 @@ Rules:
 
 1. **Never colour alone.** A state, a kind or a result also has a word, an icon, a shape or an underline: status
    pills say "Failed" as well as being red, recording kinds have their dot and their name, chart series have labels,
-   the site's feature table says "Verified" as well as showing a green tick.
+   the site's feature table says "Verified" as well as showing a green tick, and the Inbox's held-back mail says
+   "Held back" as well as being dimmed.
 2. **Use the variables.** `--fu-*` in the app, `--md-*` in the docs, the brochure's own in the site. Check a new
    colour pair with any contrast checker before you add it.
 3. **Custom accents.** The accent the user picks in Appearance gets a darker shade for fills and its own text colour,
    so text on it stays at 4.5:1 (`theme.tsx`).
-4. **Exceptions.** Read-only notices (a banner, a toast) may go below AA for their decorative parts, but any link or
+4. **Dim with ink, not opacity.** Text shown "dimmed" (such as held-back email in the Inbox) uses
+   `--fu-ink-3`, which still passes 4.5:1. Opacity drops text below AA.
+5. **Exceptions.** Read-only notices (a banner, a toast) may go below AA for their decorative parts, but any link or
    button inside them still needs 4.5:1 and 3:1. Charts' series colours are checked for 3:1 against the chart
    background only.
 

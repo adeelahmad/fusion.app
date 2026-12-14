@@ -36,6 +36,8 @@ fusion-functions = { path = "../functions" }
 fusion-spend = { path = "../spend" }
 # flow.states (ADR-106): the Amazon States Language interpreter it hosts
 fusion-states = { path = "../states" }
+# text.facts: facts and questions in a file's text (ADR-118)
+fusion-facts = { path = "../facts" }
 # math.expr: expressions over a node's inputs (11.3 is the last MIT release; 12 and later are AGPL)
 evalexpr = "=11.3.1"
 # today's date for math.expr and the budgets

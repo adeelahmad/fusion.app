@@ -320,6 +320,10 @@ pub fn adjacency<'a>(edges: &'a [Edge], direction: &str) -> Adj<'a> {
 
 /// `shortest_path(edges, start, goal, direction)`: fewest hops, breadth-first, the heavier links
 /// tried first: (nodes, links) or None.
+///
+/// Walked with petgraph's breadth-first search. Each node's links are added heaviest last, and a
+/// petgraph graph lists a node's links newest first, so the walk tries the heavier links first
+/// (ties by name), as pytts did.
 pub fn shortest_path<'a>(
     edges: &'a [Edge],
     start: &'a str,
@@ -327,37 +331,67 @@ pub fn shortest_path<'a>(
     direction: &str,
     avoid: &HashSet<String>,
 ) -> Option<(Vec<&'a str>, Vec<&'a Edge>)> {
+    use petgraph::graph::{DiGraph, NodeIndex};
+    use petgraph::visit::{Bfs, EdgeRef, NodeFiltered};
     if start == goal {
         return Some((vec![start], Vec::new()));
     }
+    // Each node's links in the order pytts tried them: heaviest first, then by name.
     let adj = adjacency(edges, direction);
-    let mut prev: HashMap<&str, (&str, &Edge)> = HashMap::new();
-    let mut seen: HashSet<&str> = HashSet::from([start]);
-    let mut queue = VecDeque::from([start]);
-    while let Some(cur) = queue.pop_front() {
-        let mut next: Vec<(&str, &Edge)> = adj.get(cur).cloned().unwrap_or_default();
+    let mut g: DiGraph<&'a str, &'a Edge> = DiGraph::new();
+    let mut ix: HashMap<&'a str, NodeIndex> = HashMap::new();
+    let mut node = |g: &mut DiGraph<&'a str, &'a Edge>, n: &'a str| {
+        *ix.entry(n).or_insert_with(|| g.add_node(n))
+    };
+    let mut froms: Vec<&'a str> = adj.keys().copied().collect();
+    froms.sort_unstable();
+    for from in froms {
+        let mut next = adj.get(from).cloned().unwrap_or_default();
         next.sort_by(|x, y| y.1.weight.total_cmp(&x.1.weight).then_with(|| x.0.cmp(y.0)));
-        for (nxt, e) in next {
-            if seen.contains(nxt) || (avoid.contains(nxt) && nxt != start && nxt != goal) {
-                continue;
-            }
-            seen.insert(nxt);
-            prev.insert(nxt, (cur, e));
-            if nxt == goal {
-                let (mut nodes, mut path) = (vec![goal], Vec::new());
-                while *nodes.last().unwrap_or(&start) != start {
-                    let (p, pe) = prev[nodes[nodes.len() - 1]];
-                    path.push(pe);
-                    nodes.push(p);
-                }
-                nodes.reverse();
-                path.reverse();
-                return Some((nodes, path));
-            }
-            queue.push_back(nxt);
+        let a = node(&mut g, from);
+        for (to, e) in next.into_iter().rev() {
+            let b = node(&mut g, to);
+            g.add_edge(a, b, e);
         }
     }
-    None
+    let (&s, &t) = (ix.get(start)?, ix.get(goal)?);
+    let allowed = |n: NodeIndex| {
+        let id = g[n];
+        id == start || id == goal || !avoid.contains(id)
+    };
+    let walk = NodeFiltered::from_fn(&g, allowed);
+    // The order the walk reached each node; a node's link back is its earliest-reached neighbour.
+    let mut order: HashMap<NodeIndex, usize> = HashMap::new();
+    let mut bfs = Bfs::new(&walk, s);
+    while let Some(n) = bfs.next(&walk) {
+        order.insert(n, order.len());
+        if n == t {
+            break;
+        }
+    }
+    if !order.contains_key(&t) {
+        return None;
+    }
+    let (mut nodes, mut path) = (vec![goal], Vec::new());
+    let mut cur = t;
+    while cur != s {
+        let from = g
+            .neighbors_directed(cur, petgraph::Direction::Incoming)
+            .filter(|p| allowed(*p))
+            .filter_map(|p| order.get(&p).map(|k| (*k, p)))
+            .min()?
+            .1;
+        let link = g
+            .edges(from)
+            .find(|e| e.target() == cur)
+            .map(|e| *e.weight())?;
+        path.push(link);
+        nodes.push(g[from]);
+        cur = from;
+    }
+    nodes.reverse();
+    path.reverse();
+    Some((nodes, path))
 }
 
 /// `neighbourhood(edges, start, depth, direction)`: every node within `depth` hops.
@@ -1251,6 +1285,84 @@ mod tests {
             origin: None,
             extra: Vec::new(),
             both: true,
+        }
+    }
+
+    /// The hand-written walk this replaced, kept to check petgraph's walk finds the same path.
+    fn old_shortest_path<'a>(
+        edges: &'a [Edge],
+        start: &'a str,
+        goal: &'a str,
+        direction: &str,
+        avoid: &HashSet<String>,
+    ) -> Option<(Vec<&'a str>, Vec<&'a Edge>)> {
+        if start == goal {
+            return Some((vec![start], Vec::new()));
+        }
+        let adj = adjacency(edges, direction);
+        let mut prev: HashMap<&str, (&str, &Edge)> = HashMap::new();
+        let mut seen: HashSet<&str> = HashSet::from([start]);
+        let mut queue = VecDeque::from([start]);
+        while let Some(cur) = queue.pop_front() {
+            let mut next: Vec<(&str, &Edge)> = adj.get(cur).cloned().unwrap_or_default();
+            next.sort_by(|x, y| y.1.weight.total_cmp(&x.1.weight).then_with(|| x.0.cmp(y.0)));
+            for (nxt, e) in next {
+                if seen.contains(nxt) || (avoid.contains(nxt) && nxt != start && nxt != goal) {
+                    continue;
+                }
+                seen.insert(nxt);
+                prev.insert(nxt, (cur, e));
+                if nxt == goal {
+                    let (mut nodes, mut path) = (vec![goal], Vec::new());
+                    while *nodes.last().unwrap() != start {
+                        let (p, pe) = prev[nodes[nodes.len() - 1]];
+                        path.push(pe);
+                        nodes.push(p);
+                    }
+                    nodes.reverse();
+                    path.reverse();
+                    return Some((nodes, path));
+                }
+                queue.push_back(nxt);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn petgraph_walk_matches_the_old_one() {
+        let mut rng = fastrand::Rng::with_seed(7);
+        for round in 0..400 {
+            let n = rng.usize(2..14);
+            let names: Vec<String> = (0..n).map(|k| format!("n{k}")).collect();
+            let edges: Vec<Edge> = (0..rng.usize(0..n * 3))
+                .map(|_| {
+                    let w = [1.0, 1.0, 2.0, 3.0][rng.usize(0..4)];
+                    edge(&names[rng.usize(0..n)], &names[rng.usize(0..n)], w)
+                })
+                .collect();
+            let avoid: HashSet<String> = names
+                .iter()
+                .filter(|_| rng.u8(0..5) == 0)
+                .cloned()
+                .collect();
+            for dir in ["any", "out", "in"] {
+                for a in &names {
+                    for b in &names {
+                        let want = old_shortest_path(&edges, a, b, dir, &avoid);
+                        let got = shortest_path(&edges, a, b, dir, &avoid);
+                        let key = |r: &Option<(Vec<&str>, Vec<&Edge>)>| {
+                            r.as_ref().map(|(ns, es)| {
+                                (
+                                    ns.iter().map(|x| (*x).to_string()).collect::<Vec<_>>(),
+                                    es.iter().map(|e| *e as *const Edge).collect::<Vec<_>>(),
+                                )
+                            })
+                        };
+                        assert_eq!(key(&got), key(&want), "round {round} {dir} {a}->{b}");
+                    }
+                }
+            }
         }
     }
 

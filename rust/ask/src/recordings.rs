@@ -657,6 +657,96 @@ impl Recordings {
         Ok((cid, name))
     }
 
+    /// A conversation as it is kept, for exporting it: its title, when it began and was last added to, whom it
+    /// belongs to, and its messages in order (role, text, meta as JSON, time). None: no such conversation.
+    pub fn chat_for_export(&self, chat: i64) -> Result<Option<crate::export::Kept>, String> {
+        let Some(head) = self
+            .rows(
+                "SELECT id, title, created, updated, media_id, collection_id FROM chats WHERE id = ?",
+                &[int(chat)],
+            )?
+            .into_iter()
+            .next()
+        else {
+            return Ok(None);
+        };
+        let messages = self
+            .rows(
+                "SELECT role, content, meta, at FROM chat_messages WHERE chat_id = ? ORDER BY id",
+                &[int(chat)],
+            )?
+            .iter()
+            .map(|r| crate::export::KeptMessage {
+                role: opt_str(r, "role"),
+                content: opt_str(r, "content"),
+                meta: serde_json::from_str(&opt_str(r, "meta")).unwrap_or(serde_json::Value::Null),
+                at: seconds(at(r, "at")),
+            })
+            .collect();
+        Ok(Some(crate::export::Kept {
+            id: chat,
+            title: opt_str(&head, "title"),
+            created: seconds(at(&head, "created")),
+            updated: seconds(at(&head, "updated")),
+            media_id: fusion_catalogue::store::as_i64(at(&head, "media_id")),
+            collection_id: fusion_catalogue::store::as_i64(at(&head, "collection_id")),
+            messages,
+        }))
+    }
+
+    /// Every conversation that has a message, newest first (Export all).
+    pub fn chat_ids(&self) -> Result<Vec<i64>, String> {
+        Ok(self
+            .rows(
+                "SELECT c.id FROM chats c WHERE EXISTS (SELECT 1 FROM chat_messages x WHERE x.chat_id = c.id) \
+                 ORDER BY c.updated DESC, c.id DESC",
+                &[],
+            )?
+            .iter()
+            .filter_map(|r| fusion_catalogue::store::as_i64(at(r, "id")))
+            .collect())
+    }
+
+    /// Every conversation that has a message, newest first: id, title, last added to, questions.
+    pub fn chat_summaries(&self) -> Result<Vec<(i64, String, f64, i64)>, String> {
+        Ok(self
+            .rows(
+                "SELECT c.id, c.title, c.updated, (SELECT COUNT(*) FROM chat_messages x WHERE x.chat_id = c.id \
+                 AND x.role = 'user') AS n FROM chats c WHERE EXISTS (SELECT 1 FROM chat_messages x WHERE \
+                 x.chat_id = c.id) ORDER BY c.updated DESC, c.id DESC",
+                &[],
+            )?
+            .iter()
+            .filter_map(|r| {
+                Some((
+                    fusion_catalogue::store::as_i64(at(r, "id"))?,
+                    opt_str(r, "title"),
+                    seconds(at(r, "updated")),
+                    fusion_catalogue::store::as_i64(at(r, "n")).unwrap_or(0),
+                ))
+            })
+            .collect())
+    }
+
+    /// A saved report's Markdown (None: it was deleted).
+    pub fn report_text(&self, id: i64) -> Result<Option<String>, String> {
+        Ok(self
+            .rows(
+                "SELECT content FROM ai_docs WHERE id = ? AND kind = 'report'",
+                &[int(id)],
+            )?
+            .first()
+            .map(|r| opt_str(r, "content")))
+    }
+
+    /// The catalogue's file at this path, if it has one (a folder file the AI read may also be in the library).
+    pub fn media_at(&self, path: &str) -> Result<Option<i64>, String> {
+        Ok(self
+            .rows("SELECT id FROM media WHERE path = ? LIMIT 1", &[text(path)])?
+            .first()
+            .and_then(|r| fusion_catalogue::store::as_i64(at(r, "id"))))
+    }
+
     /// A report, saved with the AI notes (catalog.save_doc), so the Ask page's list has it.
     pub fn save_report(
         &self,

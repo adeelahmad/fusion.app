@@ -104,6 +104,25 @@ impl Checkpoint for Kept {
     }
 }
 
+/// The Inbox, showing `show`.
+fn inbox_shown(api: &Arc<Api>, show: &str) -> Value {
+    let req = Request {
+        method: "GET".into(),
+        params: HashMap::new(),
+        query: vec![("show".into(), show.into())],
+        headers: Vec::new(),
+        body: Vec::new(),
+        scheme: "http".into(),
+    };
+    match crate::api::route(api, "GET /api/mail/inbox", &req)
+        .unwrap()
+        .unwrap()
+    {
+        Reply::Json { body, .. } => pycompat::to_json(&body),
+        _ => panic!("the Inbox didn't answer JSON"),
+    }
+}
+
 async fn run(step: &dyn Step, env: &StepEnv, r: &ResourceView) -> Result<StepOutputs, StepError> {
     let params = json!({});
     let shard = Shard::whole();
@@ -263,6 +282,63 @@ async fn an_account_takes_new_mail_once_and_the_email_nodes_read_it() {
         Value::Null,
     );
     assert_eq!(looked["taken"], json!(0));
+
+    // the Inbox: the one with attachments was taken in; the plain thank-you (no one known in it) held back, not a
+    // resource, still there to read; imported by hand and assigned to a person, it becomes one
+    let count =
+        |sql: &str| fusion_reads::db::i(&fusion_reads::db::scalar(&st, sql, &[]).unwrap()).unwrap();
+    assert_eq!(
+        count("SELECT COUNT(*) FROM resources WHERE watch_path = 'imap:user'"),
+        1
+    );
+    let (status, shown) = call(&api, "GET /api/mail/inbox", &[], Value::Null);
+    assert_eq!(status, 200, "{shown}");
+    assert_eq!(
+        (shown["relevant"].clone(), shown["held"].clone()),
+        (json!(1), json!(1))
+    );
+    assert_eq!(shown["items"][0]["subject"], json!("Notes on the engine"));
+    assert!(
+        shown["items"][0]["reasons"][0]
+            .as_str()
+            .unwrap()
+            .starts_with("2 attachments, among them a recording"),
+        "{shown}"
+    );
+    let held = inbox_shown(&api, "held");
+    assert_eq!(held["items"].as_array().unwrap().len(), 1, "{held}");
+    assert_eq!(held["items"][0]["subject"], json!("Re: Notes"));
+    assert_eq!(held["items"][0]["relevant"], json!(false));
+    assert_eq!(held["items"][0]["resource_id"], Value::Null);
+    let held_id = held["items"][0]["id"].as_i64().unwrap().to_string();
+    let (status, read) = call(
+        &api,
+        "GET /api/mail/inbox/{id}",
+        &[("id", &held_id)],
+        Value::Null,
+    );
+    assert_eq!(status, 200, "{read}");
+    assert_eq!(read["message"]["body"], json!("Thank you."));
+    let (status, imported) = call(
+        &api,
+        "POST /api/mail/inbox/{id}/import",
+        &[("id", &held_id)],
+        json!({"people": ["Ahad"]}),
+    );
+    assert_eq!(status, 200, "{imported}");
+    assert_eq!(imported["people"], json!(["Ahad"]));
+    let plain_ref = imported["ref"].as_str().unwrap().to_string();
+    let ahad = fusion_resources::people::of_person(&st, "Ahad", None, 10).unwrap();
+    let ahad = pycompat::to_json(&ahad);
+    assert_eq!(ahad["items"][0]["ref"], json!(plain_ref));
+    assert_eq!(ahad["items"][0]["how"], json!("about"));
+    let (status, _) = call(
+        &api,
+        "GET /api/mail/inbox/{id}",
+        &[("id", "999")],
+        Value::Null,
+    );
+    assert_eq!(status, 404);
 
     let rows = fusion_reads::db::all(
         &st,
@@ -576,4 +652,74 @@ fn the_email_flow_indexes_its_text_by_meaning() {
         (1, 1)
     );
     drop(runner);
+}
+
+#[test]
+fn relevance_rules_take_attachments_known_people_and_graph_names_and_hold_the_rest() {
+    use crate::relevance::{Known, judge};
+    let mut known = Known::default();
+    known.people.insert("ahad".into());
+    known.terms.insert("hillside school".into());
+    known
+        .addresses
+        .insert("coach@example.org".into(), "Sam Coach".into());
+    let read = |raw: &str| crate::parse::parse(raw.as_bytes()).unwrap();
+
+    // a school's letter with a PDF: relevant for the attachment, and it names the child and the school
+    let letter = read(
+        "From: office@hillside.example\r\nTo: me@example.com\r\nSubject: Admission confirmed for Ahad\r\n\
+Date: Mon, 5 Oct 2026 09:30:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n\
+--b\r\nContent-Type: text/plain\r\n\r\nWelcome to Hillside School.\r\n--b\r\nContent-Type: application/pdf\r\n\
+Content-Disposition: attachment; filename=\"confirmation.pdf\"\r\n\r\n%PDF-1.4 invented\r\n--b--\r\n",
+    );
+    let v = judge(&letter, &known, "me@example.com");
+    assert!(v.relevant);
+    assert_eq!(
+        v.reasons,
+        [
+            "a PDF attached (confirmation.pdf)",
+            "mentions Ahad",
+            "mentions Hillside School (in your graph)"
+        ]
+    );
+
+    // from someone you know: relevant with nothing attached
+    let note = read(
+        "From: Coach <coach@example.org>\r\nTo: me@example.com\r\nSubject: Saturday\r\n\r\nSee you.\r\n",
+    );
+    assert_eq!(
+        judge(&note, &known, "me@example.com").reasons,
+        ["with Sam Coach (people you know)"]
+    );
+
+    // the account's own address doesn't count as someone you know
+    let mut mine = known.clone();
+    mine.addresses.insert("me@example.com".into(), "Me".into());
+    let plain = read(
+        "From: shop@example.net\r\nTo: me@example.com\r\nSubject: Your order\r\n\r\nThanks.\r\n",
+    );
+    assert!(!judge(&plain, &mine, "Me@Example.com").relevant);
+
+    // a newsletter naming the school is still junk: bulk mail counts only attachments and people you know
+    let news = read(
+        "From: news@example.net\r\nTo: me@example.com\r\nList-Unsubscribe: <mailto:u@example.net>\r\n\
+Subject: Hillside School weekly offers\r\n\r\nBuy now.\r\n",
+    );
+    let v = judge(&news, &known, "me@example.com");
+    assert!(!v.relevant);
+    assert!(v.reasons[0].starts_with("bulk mail"), "{v:?}");
+
+    // a tiny inline-sized picture (a logo) isn't a photo; a calendar invite isn't a document
+    let logo = read(
+        "From: a@example.net\r\nTo: me@example.com\r\nSubject: Hi\r\nMIME-Version: 1.0\r\n\
+Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nhello\r\n--b\r\n\
+Content-Type: image/png\r\nContent-Disposition: attachment; filename=\"logo.png\"\r\n\r\nPNG\r\n--b\r\n\
+Content-Type: text/calendar\r\nContent-Disposition: attachment; filename=\"invite.ics\"\r\n\r\nBEGIN:VCALENDAR\r\n--b--\r\n",
+    );
+    assert!(!judge(&logo, &known, "me@example.com").relevant);
+
+    // names match whole words only: "Ahadi" isn't Ahad
+    let other =
+        read("From: a@example.net\r\nTo: me@example.com\r\nSubject: Ahadi called\r\n\r\nOk.\r\n");
+    assert!(!judge(&other, &known, "me@example.com").relevant);
 }

@@ -161,6 +161,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "text.clean.llm",
             "text.embed",
             "text.entities",
+            "text.facts",
             "text.keywords",
             "text.links",
             "text.sentiment",

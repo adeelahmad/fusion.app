@@ -33,7 +33,7 @@ type Side = {
   text?: string;
   open?: string;
 };
-type Pair = {id: number; kind: Kind; question: string; a: Side; b: Side; why: string; score: number | null};
+type Pair = {id: number; kind: Kind; question: string; a: Side; b: Side; why: string; score: number | null; rank?: number};
 type Counts = {pairs: number; waiting: number; same: number; not_same: number; skipped: number};
 type Measure = {pairs: {auc: number; accuracy: number}; retrieval: {recall_at_1: number; recall_at_5: number; mrr: number; queries: number}};
 type Adapter = {name: string; kind: string; base: string; answers: {train: number; test: number; free?: number}; report: {before: Measure; after: Measure; better: boolean}};
@@ -65,7 +65,7 @@ function initialKind(): Kind {
 /// The passages' pairs (search by meaning's fine-tuning, /api/tune) in this page's shape.
 function fromTune(p: any): Pair {
   return {
-    id: p.id, kind: 'passage', question: QUESTION.passage, why: p.why, score: p.score,
+    id: p.id, kind: 'passage', question: QUESTION.passage, why: p.why, score: p.score, rank: p.rank,
     a: {ref: p.a.ref, text: p.a.text, open: openRef(p.a.ref)},
     b: {ref: p.b.ref, text: p.b.text, open: p.b.kind === 'passage' ? openRef(p.b.ref) : undefined}
   };
@@ -73,10 +73,27 @@ function fromTune(p: any): Pair {
 
 function openRef(ref: string): string | undefined {
   let m = /^m(\d+):(\d+)/.exec(ref);
-  return m ? `/file/${m[1]}?line=${m[2]}` : undefined;
+  if (m) {
+    return `/file/${m[1]}?line=${m[2]}`;
+  }
+  let x = /^x(\d+):/.exec(ref);
+  return x ? `/resource/x${x[1]}` : undefined;
 }
 
-async function fetchPairs(kind: Kind): Promise<Pair[]> {
+/** The similarity set the address names (Passages only): the passages you chose, each with its nearest. */
+function initialSet(): number | null {
+  let n = Number(new URLSearchParams(window.location.search).get('set'));
+  return n > 0 ? n : null;
+}
+
+type SetInfo = {id: number; name: string; passages: number; closed: number; similar: number; not_similar: number; waiting: number};
+
+async function fetchPairs(kind: Kind, set: number | null = null): Promise<Pair[]> {
+  if (kind === 'passage' && set) {
+    // one pair per passage you chose, in the order you chose them; "not similar" brings the next nearest
+    let r = await get<{pairs: any[]}>(`/api/tune/sets/${set}/pairs?limit=50`);
+    return r.pairs.map(fromTune);
+  }
   if (kind === 'passage') {
     let r = await get<{pairs: any[]}>('/api/tune/pairs?state=waiting&limit=50');
     // (newest first there: oldest first here)
@@ -86,7 +103,10 @@ async function fetchPairs(kind: Kind): Promise<Pair[]> {
   return r.pairs.filter(p => !p.a.gone && !p.b.gone);
 }
 
-async function pickMore(kind: Kind) {
+async function pickMore(kind: Kind, set: number | null = null) {
+  if (kind === 'passage' && set) {
+    return;
+  }
   if (kind === 'passage') {
     await post('/api/tune/pairs', {n: 20});
   } else {
@@ -136,6 +156,10 @@ function SideView({side, kind, n, playing, onPlay}: {side: Side; kind: Kind; n: 
 
 export default function SamePage() {
   let [kind, setKindState] = useState<Kind>(initialKind);
+  let [set, setSet] = useState<number | null>(initialSet);
+  let setRef = useRef(set);
+  setRef.current = kind === 'passage' ? set : null;
+  let setInfo = useApi<{set: SetInfo}>(set ? `/api/tune/sets/${set}` : null);
   let status = useApi<Status>('/api/same');
   let tune = useApi<TuneStatus>('/api/tune');
   let [queue, setQueue] = useState<Pair[]>([]);
@@ -163,6 +187,7 @@ export default function SamePage() {
 
   let setKind = (k: Kind) => {
     setKindState(k);
+    setSet(null);
     window.history.replaceState(null, '', `/same?kind=${k}`);
   };
 
@@ -173,11 +198,11 @@ export default function SamePage() {
     }
     filling.current = true;
     try {
-      let got = await fetchPairs(k);
+      let got = await fetchPairs(k, setRef.current);
       if (got.length < 5) {
         try {
-          await pickMore(k);
-          got = await fetchPairs(k);
+          await pickMore(k, setRef.current);
+          got = await fetchPairs(k, setRef.current);
         } catch (e: any) {
           if (!got.length) {
             setProblem(e.message);
@@ -206,7 +231,7 @@ export default function SamePage() {
     setProblem('');
     stop();
     fill(kind);
-  }, [kind, fill]);
+  }, [kind, set, fill]);
 
   let pair = queue[0];
 
@@ -242,8 +267,14 @@ export default function SamePage() {
     setQueue(q => q.slice(1));
     setHistory(h => [...h.slice(-49), p]);
     setDone(d => d + 1);
-    send(p.kind, p.id, said).catch((e: any) => ToastQueue.negative(e.message));
-    if (queue.length <= 5) {
+    let sent = send(p.kind, p.id, said).catch((e: any) => ToastQueue.negative(e.message));
+    if (setRef.current) {
+      // a set: "not similar" brings that passage's next nearest once the answer is in
+      sent.then(() => {
+        fill(kind, true);
+        setInfo.reload();
+      });
+    } else if (queue.length <= 5) {
       fill(kind, true);
     }
   };
@@ -259,6 +290,9 @@ export default function SamePage() {
     setDone(d => Math.max(0, d - 1));
     try {
       await send(p.kind, p.id, 'undo');
+      if (setRef.current) {
+        setInfo.reload();
+      }
     } catch (e: any) {
       ToastQueue.negative(e.message);
     }
@@ -303,9 +337,17 @@ export default function SamePage() {
           </SegmentedControl>
         } />
       <ErrorNote error={status.error} onRetry={status.reload} />
+      {kind === 'passage' && set && setInfo.data && (
+        <SetBar info={setInfo.data.set} onLeave={() => {
+          setSet(null);
+          window.history.replaceState(null, '', '/same?kind=passage');
+        }} />
+      )}
       <Section label="Judge" attn="high">
         {loading ? <Loading /> : !pair ? (
-          <Empty title="Nothing to judge yet">{problem || 'There are no pairs to ask about.'}</Empty>
+          kind === 'passage' && set
+            ? <Empty title="Every passage in this set is done">{problem || 'Each found a similar passage, or Fusion has shown you all the near ones it has. Save the answers as a dataset below.'}</Empty>
+            : <Empty title="Nothing to judge yet">{problem || 'There are no pairs to ask about.'}</Empty>
         ) : (
           <div style={{display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'stretch'}}>
             <h2 className="fu-h2" style={{textAlign: 'center', margin: 0}}>{pair.question}</h2>
@@ -333,6 +375,7 @@ export default function SamePage() {
                 {kind === 'voice' && ' · 1 and 2 play the voices'}
                 {pair.why === 'hard' && ' · Fusion thinks these are two people'}
                 {pair.why === 'uncertain' && ' · Fusion isn’t sure about this one'}
+                {pair.why === 'seed' && pair.rank && ` · the ${ordinal(pair.rank)} nearest to the passage you chose`}
               </span>
             </div>
             {/* the next pair's pictures, loaded before they're needed */}
@@ -349,15 +392,48 @@ export default function SamePage() {
   );
 }
 
+function ordinal(n: number) {
+  return n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`;
+}
+
+/** Above the pairs while judging a similarity set: its name and how far it got. */
+function SetBar({info, onLeave}: {info: SetInfo; onLeave: () => void}) {
+  return (
+    <div role="status" style={{display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: '8px 12px'}}>
+      <strong>Similarity set: {info.name}</strong>
+      <span className="fu-muted">
+        {info.closed} of {plural(info.passages, 'passage')} done · {info.similar} similar, {info.not_similar} not
+      </span>
+      <ActionButton size="S" isQuiet onPress={onLeave}><Text>Judge any passages</Text></ActionButton>
+    </div>
+  );
+}
+
 function PassagesTrain({tune, counts}: {tune?: TuneStatus; counts?: {same: number; not_same: number; skipped: number}}) {
+  let [busy, setBusy] = useState(false);
+  let save = async () => {
+    setBusy(true);
+    try {
+      let r = await post<{dataset: {dataset: string; added: number; dropped: number; version?: number}}>('/api/tune/dataset');
+      let d = r.dataset;
+      ToastQueue.positive(`${plural(d.added, 'pair')} added to Similar passages${d.dropped ? `, ${d.dropped} changed since taken out` : ''}`, {
+        timeout: 7000, actionLabel: 'Open', onAction: () => navigate(`/datasets/${d.dataset}`), shouldCloseOnAction: true
+      });
+    } catch (e: any) {
+      ToastQueue.negative(e.message, {timeout: 9000});
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Section title="Train" attn="low" label="Train"
-      description="Passages train search by meaning (Datasets › Fine-tune), with the answers you give in Label Studio there.">
+      description="Passages train search by meaning (Datasets › Fine-tune), with the answers you give in Label Studio there. Save as dataset puts every passage answer in Similar passages, a dataset you can freeze, edit and export to fine-tune any embedding model.">
       <p className="fu-muted">
         {counts ? `${counts.same} about the same thing, ${counts.not_same} not, ${counts.skipped} skipped.` : ''}
         {tune?.adapter ? ` Search by meaning uses ${tune.adapter}.` : ''}
       </p>
       <ButtonGroup>
+        <Button variant="secondary" isPending={busy} onPress={save}><Text>Save as dataset</Text></Button>
         <Button variant="secondary" onPress={() => navigate('/datasets/tune')}><Text>Train and choose in Fine-tune</Text></Button>
       </ButtonGroup>
     </Section>

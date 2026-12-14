@@ -93,6 +93,7 @@ pub mod evals;
 pub mod events;
 pub mod export;
 pub mod faces;
+pub mod facts;
 pub mod files;
 pub mod functions;
 pub mod hooks;
@@ -192,6 +193,8 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     out.extend(restore::steps());
     out.extend(metadata::steps());
     out.extend(meaning::steps());
+    // facts and questions in a file's text (ADR-118)
+    out.extend(facts::steps());
     out.extend(search::steps());
     out.extend(voices::steps());
     out.extend(budget::steps());

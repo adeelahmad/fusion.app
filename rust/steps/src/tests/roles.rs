@@ -111,6 +111,7 @@ fn every_built_in_step_has_its_role() {
         ("face.search", Query),
         ("face.tag", Extract),
         ("text.embed", Extract),
+        ("text.facts", Extract),
         ("video.scenes", Derive),
         ("eval.compare", Dataset),
         ("eval.set", Dataset),

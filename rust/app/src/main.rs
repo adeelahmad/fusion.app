@@ -3,9 +3,11 @@
 //! behind the front door, to check the port against it.
 
 mod ask;
+mod chats;
 mod cli;
 mod dbpedia_node;
 mod demo;
+mod facts_models;
 mod flowcli;
 mod flows;
 mod guard;
@@ -163,6 +165,9 @@ fn main() -> ExitCode {
     fusion_reads::homes::register();
     // fine-tuning the embedding model (ADR-034): its extension, and the adapter search by meaning uses
     fusion_tune::register();
+    // facts and questions in every resource's text (ADR-118): the extension, and the models that find them
+    fusion_facts::register();
+    fusion_facts::make::set_models(facts_models::load);
     // fine-tuning the speech model (ADR-038): its models are measured with this binary's own whisper.cpp
     fusion_tune::speech::set_transcriber(speech_transcribe);
     fusion_tune::speech::remote::set_plugins(plugin::compute_call, plugin::compute_list);
@@ -259,6 +264,10 @@ fn main() -> ExitCode {
     // fusion functions ls|add|show|invoke|stop|rm: Lambda handlers in sandboxes (ADR-106, ADR-114)
     if words.first().is_some_and(|w| w == "functions") {
         return functions::command(&words[1..]);
+    }
+    // fusion chats ls|export|read|collect: Ask's conversations exported, and collections of what the AI read (ADR-116)
+    if words.first().is_some_and(|w| w == "chats") {
+        return chats::command(&words[1..]);
     }
     // fusion usage-stats [status|preview|on|off]: anonymous usage statistics, off unless turned on (ADR-107)
     if words.first().is_some_and(|w| w == "usage-stats") {
@@ -863,6 +872,8 @@ fn start_services(alone: bool) {
     fusion_ml::vision::set_models_dir(fusion_reads::api::home(&api).join("models"));
     // fine-tuning the embedding model (`/api/tune…`, ADR-034)
     fusion_reads::api::add_handler(fusion_tune::api::route);
+    // a resource's Facts and Questions tabs (`/api/facts…`, ADR-118)
+    fusion_reads::api::add_handler(fusion_facts::api::route);
     // and the "same or not" adapters the owner picked (ADR-082): faces, voices and pictures compared through them
     fusion_tune::same::view::load(&fusion_reads::api::home(&api));
     // refining datasets (`/api/refine…`, ADR-056): OpenRefine (a VM of Fusion's own, or the owner's) and Python fixes

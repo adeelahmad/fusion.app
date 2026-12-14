@@ -63,6 +63,8 @@ fusion-images = { path = "../images" }
 fusion-datasets = { path = "../datasets" }
 # Fusion's fine-tuning of the embedding model (ADR-034): the fusion_tune extension, the adapter in use, /api/tune
 fusion-tune = { path = "../tune" }
+# facts and questions in every resource's text (ADR-118)
+fusion-facts = { path = "../facts" }
 # refining datasets (ADR-054): OpenRefine in a microVM, Python fixes, the data.openrefine and data.python nodes
 fusion-refine = { path = "../refine" }
 # the Sandboxes page and `fusion sandbox ls|…`: the microVMs and images, read and managed through the SDK

@@ -34,6 +34,11 @@ process_control = "5"
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.29", default-features = false, features = ["signal"] }
 
+# screen capture on Macs through ScreenCaptureKit (ADR-115): private windows left out of the picture, the computer's
+# own sound, files written by the system's encoder; its Swift bridge is built with Xcode's swift and linked in
+[target.'cfg(target_os = "macos")'.dependencies]
+screencapturekit = { version = "=12.0.2", features = ["macos_15_0"] }
+
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 

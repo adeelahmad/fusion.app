@@ -45,20 +45,20 @@ fn opening_and_reading_make_nothing() -> Result<()> {
 }
 
 #[test]
-fn an_empty_catalogue_comes_up_to_v6() -> Result<()> {
+fn an_empty_catalogue_comes_up_to_v7() -> Result<()> {
     let d = dir("empty")?;
     let st = fresh(&d, "a.db")?;
-    assert_eq!(schema::ensure(&st)?, 6);
+    assert_eq!(schema::ensure(&st)?, 7);
     let mut made = extension_objects(&st)?;
     made.sort();
     let mut want: Vec<String> = OBJECTS.iter().map(|x| (*x).to_string()).collect();
     want.sort();
     assert_eq!(made, want);
     let here = schema::here(&st)?;
-    assert_eq!((here.version, here.fts), (6, true));
+    assert_eq!((here.version, here.fts), (7, true));
     assert_eq!(
         super::scalar(&st, "SELECT value FROM meta WHERE key = ?", &[s(KEY)])?,
-        s("6")
+        s("7")
     );
     // the SQL console sees the tables and the view (not the full-text index's own)
     let listed = super::tables(&d.0.join("a.db").to_string_lossy())?;
@@ -89,10 +89,10 @@ fn each_earlier_version_comes_up_to_the_same_schema_and_twice_is_once() -> Resul
         assert_eq!(first.version, start);
         assert_eq!(first.ran, (1..=start).collect::<Vec<_>>());
         let done = SCHEMA.ensure(&st)?;
-        assert_eq!(done.version, 6);
+        assert_eq!(done.version, 7);
         assert_eq!(
             done.ran,
-            (start + 1..=6).collect::<Vec<_>>(),
+            (start + 1..=7).collect::<Vec<_>>(),
             "from v{start}"
         );
         assert!(done.skipped.is_empty());
@@ -101,7 +101,7 @@ fn each_earlier_version_comes_up_to_the_same_schema_and_twice_is_once() -> Resul
         assert_eq!(SCHEMA.ensure(&st)?.ran, Vec::<i64>::new());
         SCHEMA.forget(&st);
         let again = SCHEMA.ensure(&st)?;
-        assert_eq!((again.version, again.ran.len()), (6, 0));
+        assert_eq!((again.version, again.ran.len()), (7, 0));
         assert_eq!(definitions(&st)?, want);
     }
     Ok(())
@@ -119,7 +119,7 @@ fn a_step_cut_short_runs_again_and_every_step_is_idempotent() -> Result<()> {
     let done = SCHEMA.ensure(&st)?;
     assert_eq!(
         (done.version, done.ran.clone()),
-        (6, vec![1, 2, 3, 4, 5, 6])
+        (7, vec![1, 2, 3, 4, 5, 6, 7])
     );
     // and every statement twice more over a finished catalogue
     for step in STEPS {
@@ -134,27 +134,27 @@ fn a_step_cut_short_runs_again_and_every_step_is_idempotent() -> Result<()> {
 #[test]
 fn a_catalogue_above_this_binary_is_left_alone() -> Result<()> {
     let d = dir("newer")?;
-    // v7 written by a newer build, its tables not ours: nothing made, nothing changed
+    // v8 written by a newer build, its tables not ours: nothing made, nothing changed
     let st = fresh(&d, "a.db")?;
     st.with(|db| {
-        db.execute("INSERT INTO meta(key, value) VALUES (?, '7')", &[s(KEY)])?;
+        db.execute("INSERT INTO meta(key, value) VALUES (?, '8')", &[s(KEY)])?;
         db.commit()
     })?;
     let before = definitions(&st)?;
     let left = SCHEMA.ensure(&st)?;
     assert!(left.newer);
-    assert_eq!((left.version, left.ran.len()), (7, 0));
-    assert_eq!(schema::ensure(&st)?, 7);
+    assert_eq!((left.version, left.ran.len()), (8, 0));
+    assert_eq!(schema::ensure(&st)?, 8);
     assert_eq!(definitions(&st)?, before);
     assert_eq!(
         super::scalar(&st, "SELECT value FROM meta WHERE key = ?", &[s(KEY)])?,
-        s("7")
+        s("8")
     );
-    // a v6 catalogue a newer build then moved on: its tables stay as they are
+    // a v7 catalogue a newer build then moved on: its tables stay as they are
     let st2 = fresh(&d, "b.db")?;
     schema::ensure(&st2)?;
     st2.with(|db| {
-        db.execute("UPDATE meta SET value = '8' WHERE key = ?", &[s(KEY)])?;
+        db.execute("UPDATE meta SET value = '9' WHERE key = ?", &[s(KEY)])?;
         db.execute("DROP VIEW resources_all", &[])?;
         db.commit()
     })?;
@@ -171,6 +171,6 @@ fn a_catalogue_above_this_binary_is_left_alone() -> Result<()> {
     }
     // readers see it as there, at its version
     let here = schema::here(&st2)?;
-    assert_eq!(here.version, 8);
+    assert_eq!(here.version, 9);
     Ok(())
 }

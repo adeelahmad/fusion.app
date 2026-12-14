@@ -243,18 +243,71 @@ pub fn label(st: &Store, pair_id: i64, label: Label, by: &str, via: &str) -> Res
              UPDATE SET label = excluded.label, by = excluded.by, via = excluded.via, at = excluded.at",
             &[i(pair_id), i(label.code()), t(by), t(via), Py::Float(now())],
         )?;
+        log(db, pair_id, Some(label), by, via)?;
         Ok(())
     })
 }
 
 /// An answer taken back (the owner's undo): the pair waits again.
 pub fn unlabel(st: &Store, pair_id: i64) -> Result<()> {
+    unlabel_by(st, pair_id, "owner", "api")
+}
+
+/// [`unlabel`], saying who took it back and how (the audit trail keeps it).
+pub fn unlabel_by(st: &Store, pair_id: i64, by: &str, via: &str) -> Result<()> {
     if !schema::here(st)? {
         return Err(lookup_error(format!("there's no pair {pair_id}")));
     }
+    schema::ensure(st)?;
     in_txn(st, |db| {
+        let had = db
+            .first("SELECT 1 FROM tune_labels WHERE pair_id = ?", &[i(pair_id)])?
+            .is_some();
         db.execute("DELETE FROM tune_labels WHERE pair_id = ?", &[i(pair_id)])?;
+        if had {
+            log(db, pair_id, None, by, via)?;
+        }
         Ok(())
+    })
+}
+
+/// One line of the audit trail (ADR-117): an answer given, or taken back (`None`), in the order they came.
+fn log(db: &mut Db, pair_id: i64, label: Option<Label>, by: &str, via: &str) -> Result<()> {
+    db.execute(
+        "INSERT INTO tune_label_log(pair_id, label, by, via, at) VALUES (?, ?, ?, ?, ?)",
+        &[
+            i(pair_id),
+            label.map_or(Py::None, |l| i(l.code())),
+            t(by),
+            t(via),
+            Py::Float(now()),
+        ],
+    )?;
+    Ok(())
+}
+
+/// Every answer given about a pair and taken back, oldest first (the audit trail).
+pub fn history(st: &Store, pair_id: i64) -> Result<Vec<Value>> {
+    if schema::version(st)? < 6 {
+        return Ok(Vec::new());
+    }
+    st.with(|db| {
+        Ok(objs(
+            db,
+            "SELECT label, by, via, at FROM tune_label_log WHERE pair_id = ? ORDER BY id",
+            &[i(pair_id)],
+        )?
+        .into_iter()
+        .map(|o| {
+            let label = o.get("label").and_then(Value::as_i64);
+            json!({
+                "answer": label.map_or("taken back", Label::name_of),
+                "by": o.get("by"),
+                "via": o.get("via"),
+                "at": o.get("at"),
+            })
+        })
+        .collect())
     })
 }
 

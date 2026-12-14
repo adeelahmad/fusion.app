@@ -16,7 +16,7 @@ use crate::derived::DerivedStore;
 use crate::model::{Kind, Origin, Ref};
 use crate::read::{self, Cursor, DEFAULT_LIMIT, Filter};
 
-pub const ROUTES: [&str; 15] = [
+pub const ROUTES: [&str; 18] = [
     "GET /api/resources",
     "GET /api/resources/frames",
     "GET /api/resources/{id}/frames",
@@ -32,6 +32,9 @@ pub const ROUTES: [&str; 15] = [
     "GET /api/resources/{id}/parts",
     "POST /api/resources/collect",
     "GET /api/resources/collections/{id}",
+    "GET /api/resources/{id}/people",
+    "PUT /api/resources/{id}/people",
+    "GET /api/people/{name}/resources",
 ];
 
 /// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
@@ -40,6 +43,10 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>
         return None;
     }
     Some(answer(api, route, req))
+}
+
+fn people_reply(people: Vec<Py>) -> Py {
+    fusion_reads::py::dict([("people", Py::List(people))])
 }
 
 fn value_error(message: impl Into<String>) -> PyError {
@@ -234,6 +241,54 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 cid,
                 flag(req, "excluded"),
                 offset(req)?,
+                limit(req)?,
+            )?))
+        }
+        "GET /api/resources/{id}/people" => {
+            let r = Ref::parse(req.param("id"))?;
+            Ok(Reply::ok(people_reply(crate::people::of_resource(&st, r)?)))
+        }
+        "PUT /api/resources/{id}/people" => {
+            let r = Ref::parse(req.param("id"))?;
+            let d = req.json()?;
+            let names = match d.get_str("people") {
+                Some(Py::List(l)) => l
+                    .iter()
+                    .map(|v| match v {
+                        Py::Str(t) => Ok(t.clone()),
+                        _ => Err(value_error("people: the people's names, as text")),
+                    })
+                    .collect::<Result<Vec<String>>>()?,
+                _ => return Err(value_error("people: a list of the people's names")),
+            };
+            let now = crate::people::set(&st, r, &names, "you")?;
+            api.log(
+                &st,
+                Entry::new("people").detail(fusion_reads::py::dict([
+                    ("resource", Py::Str(r.to_string())),
+                    ("count", Py::Int((now.len() as i64).into())),
+                ])),
+            );
+            Ok(Reply::ok(people_reply(now)))
+        }
+        "GET /api/people/{name}/resources" => {
+            let kind = req.q("kind").map(str::trim).filter(|k| !k.is_empty());
+            if let Some(k) = kind
+                && Kind::parse(k).is_none()
+            {
+                return Err(value_error(format!(
+                    "kind: one of {}",
+                    Kind::ALL
+                        .iter()
+                        .map(|k| k.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
+            }
+            Ok(Reply::ok(crate::people::of_person(
+                &st,
+                req.param("name"),
+                kind,
                 limit(req)?,
             )?))
         }

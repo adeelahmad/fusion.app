@@ -17,7 +17,8 @@ took some of them for places. Now names are cleaned up in three steps, cheapest 
 2. **DBpedia** still types and links names (Settings › Knowledge graph › DBpedia), but only names written with a
    capital, and never an everyday word.
 3. **AI, in batches.** The names nobody has checked yet, most mentioned first, go to the AI model in **Settings › AI**
-   (your local model by default; a remote one if you set it), 40 to a call, each with two of the lines it came from.
+   (your local model by default; a remote one if you set it), or to the [cheap model](cheap-model.md) when it's on
+   for cleaning up names, 40 to a call, each with two of the lines it came from.
    The model says whether each is a name, its type (person, place, organisation, project, occasion, product, idea,
    date), its usual spelling ("karachi" → "Karachi"), and whether it is someone or something you already have (then
    it is merged into that one, so one person keeps all their names). Each name is asked about **once**: rebuilding a

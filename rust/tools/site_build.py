@@ -270,7 +270,7 @@ def head(title, desc, path, ld=None):
     url=f"{DOMAIN}/{path}"
     up="../"*path.count("/")
     ld=json.dumps(ld,ensure_ascii=False) if ld else json.dumps({"@context":"https://schema.org","@type":"SoftwareApplication","name":"Fusion",
-        "applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.2.0",
+        "applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.3.0",
         "description":DESC,"url":DOMAIN+"/","downloadUrl":f"{REPO}/releases","codeRepository":REPO,
         "license":"https://opensource.org/licenses/MIT","isAccessibleForFree":True,
         "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
@@ -570,7 +570,7 @@ for src,o in SERVED.items():
 cat_rows=json.load(open('docs/features/features.json'))['areas']
 LABEL={'v':'Verified','u':'Built','x':'Experimental','s':'Coming soon'}
 full=[f"# Fusion\n\n> {DESC}\n",
-      "Status: public alpha 0.1.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.",
+      "Status: public alpha 0.3.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.",
       f"Website: {DOMAIN}/  Source: {REPO}  Downloads: {REPO}/releases  Licence: MIT\n",
       "Statuses: Verified = used for real on a real computer; Built = covered by automated tests, not yet used for real; "
       "Experimental = built but needs real accounts or hardware to run; Coming soon = planned.\n"]

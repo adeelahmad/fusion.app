@@ -1,4 +1,4 @@
-//! The `fusion_resources` catalogue extension (ADR-025; research/fusion-plan-2026-12-02.md §3): its steps v1 to v6,
+//! The `fusion_resources` catalogue extension (ADR-025; research/fusion-plan-2026-12-02.md §3): its steps v1 to v7,
 //! column for column as the plan writes them. Made by [`ensure`] the first time a writer needs it, never as the
 //! catalogue opens; readers use [`here`], which creates nothing.
 
@@ -159,6 +159,20 @@ CREATE TABLE IF NOT EXISTS flow_commits (
 CREATE INDEX IF NOT EXISTS flow_commits_at ON flow_commits(at);
 "#;
 
+/// v7: people a resource is about (ADR-122): a person (a `voices` row, the one person record) the user assigned to a
+/// document or an email, so the person's page lists it under Resources. `relation` is `about` for now; more names may
+/// come, each an ADR's.
+const V7: &str = r#"
+CREATE TABLE IF NOT EXISTS resource_people (
+  resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+  voice_id INTEGER NOT NULL REFERENCES voices(id) ON DELETE CASCADE,
+  relation TEXT NOT NULL DEFAULT 'about',
+  by TEXT NOT NULL DEFAULT 'you',    -- you | step:<kind>
+  at REAL,
+  PRIMARY KEY (resource_id, voice_id, relation));
+CREATE INDEX IF NOT EXISTS resource_people_voice ON resource_people(voice_id);
+"#;
+
 pub const STEPS: &[Step] = &[
     Step {
         version: 1,
@@ -190,6 +204,11 @@ pub const STEPS: &[Step] = &[
         sql: V6,
         tolerate: false,
     },
+    Step {
+        version: 7,
+        sql: V7,
+        tolerate: false,
+    },
 ];
 
 /// Columns added to these tables later: (version, table, column, declaration). None yet.
@@ -203,7 +222,7 @@ pub const SCHEMA: Schema = Schema {
 
 /// The tables and views the extension makes, in the order its steps make them (SQLite adds `sqlite_sequence` for
 /// the AUTOINCREMENT ids, and resource_fts's own shadow tables).
-pub const OBJECTS: [&str; 11] = [
+pub const OBJECTS: [&str; 12] = [
     "resources",
     "resource_facts",
     "derivatives",
@@ -215,6 +234,7 @@ pub const OBJECTS: [&str; 11] = [
     "generations",
     "kg_resource_evidence",
     "flow_commits",
+    "resource_people",
 ];
 
 /// The extension as salvage knows it (`fusion_catalogue::extend::register`).
@@ -228,7 +248,7 @@ fn ensure_for_salvage(st: &Store) -> Result<()> {
     ensure(st).map(|_| ())
 }
 
-/// The catalogue brought up to v6 (writers call this before they write): its version. A v3 that SQLite can't make
+/// The catalogue brought up to v7 (writers call this before they write): its version. A v3 that SQLite can't make
 /// (no FTS5) is noted as `meta(FTS_KEY)='off'` and said once in the log.
 pub fn ensure(st: &Store) -> Result<i64> {
     let done = SCHEMA.ensure(st)?;

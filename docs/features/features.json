@@ -593,11 +593,11 @@
      "journey": "(Planned) Build an If condition by picking from lists instead of typing › pick an agent's tools with a widget"
     },
     {
-     "status": "l",
-     "feature": "Budget tracking for plugin HTTP calls",
-     "where": "PR 47 later",
-     "gap": "",
-     "journey": "(Planned) A plugin's web calls count against your budget too"
+     "status": "d",
+     "feature": "Costs as one layer: every external use (AWS operations, plugins' paid calls out, rented machines, remote training, routers' billed calls) estimated before it runs, your OK asked for machines, training and anything over $1, the real cost written, machines metered by the hour and stopped at the cap",
+     "where": "ADR-112",
+     "gap": "Not yet run against real AWS, RunPod or Lambda accounts; rented machines and the fine-tune price box move onto it in their own PRs.",
+     "journey": "Start a training run or a rented machine › 'Waiting for your OK' appears in the header › Settings › Costs › Yes (up to an amount) › it starts › its cost shows by kind and service, machines by the hour"
     }
    ]
   },

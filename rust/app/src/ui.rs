@@ -47,7 +47,7 @@ const BACK: [&str; 12] = [
 /// The page when the app isn't built here.
 const MISSING: &str = "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>Fusion</title>
 <body style=\"font:16px/1.5 -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,sans-serif;max-width:40em;margin:4em auto;padding:0 1em;background:light-dark(#F8F8F8,#161616);color:light-dark(#131313,#F1F1F1)\">
-<svg width=\"64\" height=\"32\" viewBox=\"0 0 192 96\" aria-hidden=\"true\"><path transform=\"translate(1.25 0.1)\" d=\"M 100,50 C 77,15 55,5 32,18 C -5,39 12,89 44,83 C 67,79 83,53 100,30 C 117,7 145,8 164,24 C 193,49 174,88 146,83 C 125,80 112,64 100,50\" fill=\"none\" stroke=\"#3B63FB\" stroke-width=\"15\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>
+<svg width=\"43\" height=\"32\" viewBox=\"8 16 84 63\" aria-hidden=\"true\"><path d=\"M14 34v28M28 22v52M42 30v36\" fill=\"none\" stroke=\"#3B63FB\" stroke-width=\"9\" stroke-linecap=\"round\"/><path d=\"M42 48 64 28 82 56 60 72Z\" fill=\"none\" stroke=\"#3B63FB\" stroke-width=\"5\" stroke-linejoin=\"round\"/><circle cx=\"64\" cy=\"28\" r=\"8\" fill=\"#3B63FB\"/><circle cx=\"82\" cy=\"56\" r=\"8\" fill=\"#3B63FB\"/><circle cx=\"60\" cy=\"72\" r=\"7\" fill=\"#3B63FB\"/></svg>
 <h1>The Fusion web app isn't built here</h1>
 <p>This copy of Fusion has the API but not the web app's files ({dist}).</p>
 <p>From a source checkout: <code>fusion ui --build</code> (needs Node.js 20 or newer), then start Fusion again.

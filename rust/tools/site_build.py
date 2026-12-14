@@ -49,8 +49,7 @@ for g in G:
         body+=f'<tr class="f" data-s="{st}"><th scope="row"><span class="em">{em}</span><span><b>{e(t)}</b><small>{e(d)}</small><span class="pill">{LAB[st]}</span></span></th>{cells}</tr>'
     body+='</tbody>'
 thead='<thead><tr><th scope="col">Feature</th>'+''.join(f'<th scope="col"><span class="k" style="background:var(--s{k})"></span>{n_}<small>{d}</small></th>' for k,n_,d in S)+'</tr></thead>'
-P='M 100,50 C 77,15 55,5 32,18 C -5,39 12,89 44,83 C 67,79 83,53 100,30 C 117,7 145,8 164,24 C 193,49 174,88 146,83 C 125,80 112,64 100,50'
-logo=f'<div class="brand"><svg class="mk" viewBox="0 0 192 96" aria-hidden="true"><path transform="translate(-4 2)" d="{P}" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Fusion</b></div>'
+logo=f'<div class="brand"><svg class="mk" viewBox="8 16 84 63" aria-hidden="true"><path d="M14 34v28M28 22v52M42 30v36" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><path d="M42 48 64 28 82 56 60 72Z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/><circle cx="64" cy="28" r="8" fill="currentColor"/><circle cx="82" cy="56" r="8" fill="currentColor"/><circle cx="60" cy="72" r="7" fill="currentColor"/></svg><b>Fusion</b></div>'
 steps=[("📥","Capture","Everything you record, receive and read, gathered on your own computer.",["Watched folders, local or remote","Email accounts","Screen and meeting capture, when you turn it on","Documents, pictures and videos of every common kind"]),
 ("🧠","Understand","Local models read, listen and look, so every file becomes searchable.",["Transcription with speakers named","Text, objects, scenes and captions in pictures and video","Documents read, scans OCR'd","Search by words, meaning, picture or sound"]),
 ("🕸️","Connect","People are the hub: voices, faces, names and mentions meet in one place.",["One page per person, with voices and faces","A knowledge graph of people, places and things","Topics, homes and kinds to organise it all","Your day on one page"]),
@@ -73,7 +72,7 @@ hero=f'''<section class="band hero" aria-label="About Fusion">
 <p class="why"><b>Why it exists.</b> What you know lives in your recordings, files and the corrections you make every day, and today that knowledge trains other people's models in other people's clouds. Fusion keeps it on your computer and turns it into datasets and models that are yours to keep, check and switch off.</p>
 {{CTA}}
 </div>
-<div class="bigloop"><svg viewBox="-12 -6 214 108" aria-hidden="true"><path d="{P}" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+<div class="bigloop"><svg viewBox="8 16 84 63" aria-hidden="true"><path d="M14 34v28M28 22v52M42 30v36" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><path d="M42 48 64 28 82 56 60 72Z" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/><circle cx="64" cy="28" r="8" fill="currentColor"/><circle cx="82" cy="56" r="8" fill="currentColor"/><circle cx="60" cy="72" r="7" fill="currentColor"/></svg></div></div>
 <p class="kicker">The Fusion loop</p>
 <ol class="loop">{loop}</ol>
 <div class="pillars">{pills}</div>

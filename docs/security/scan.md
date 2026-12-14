@@ -31,6 +31,7 @@ they grant nothing.
 | RUSTSEC-2026-0098, -0099, -0104, -0382 | rustls-webpki 0.101.7 | Same path (the tunnel). Waits for upstream |
 | RUSTSEC-2025-0143 | capnp 0.20.6 | Same path (the tunnel's RPC). Unsound API Fusion doesn't call |
 | RUSTSEC-2026-0620 | curve25519-dalek 4.1.3 | Through microsandbox → age; the bug is in the AVX-512 backend only. Waits for age to move to dalek 5 |
+| RUSTSEC-2026-0574 to -0582 | heapless 0.8.0 | Only through flacenc 0.5.1 (the FLAC encoder), which uses `heapless::Vec` of numbers; the advisories are in Deque, IndexMap, Spsc, SortedLinkedList, the pool and panicking `Drop`, none of which it uses. Waits for flacenc to move to heapless 0.9.4 |
 | GHSA (high) | zod 3 via @blocksuite (web app's notes editor) | blocksuite needs zod 3's API; the fix is in blocksuite versions with a different API. Input reaching it is the user's own notes |
 | warnings | a few unmaintained crates (such as `zvariant_derive`) | No advisory against their use; tracked |
 

@@ -253,6 +253,8 @@ F = [
     ("Sandbox (microsandbox VMs) on by default in the Mac build", ["sandbox"], ["Open **Workflows › Sandboxes**"], "The DMG's `fusion` is not on PATH, so `fusion sandbox check` needs the full path (/Applications/Fusion.app/Contents/MacOS/fusion) or the separate Mac tarball."),
     ("Sandboxes page: VMs by who started them", ["sandbox"], ["Open **Workflows › Sandboxes**"], ""),
     ("Mesh part 1:", ["mesh"], [], "Not yet verified on real devices (docs/user/mesh.md)."),
+    ("Anonymous usage statistics, only if you say yes", [], ["Click **Send anonymous statistics** on the first-run banner"], "Off by default; Settings › Privacy or `fusion usage-stats on|off` changes it."),
+    ("Docs site on MkDocs Material", [], ["Open fusion.app.adeelahmad.net/docs"], "Nothing to install: the docs are on the website."),
     ("Remote access: a Cloudflare quick tunnel", ["tunnel"], [], "Quick tunnel needs no Cloudflare account; your own domain needs a Cloudflare tunnel token (more steps)."),
     ("Mesh part 2:", ["mesh"], [], ""),
     ("Mesh part 3 (PR 132, 141)", ["node"], ["Press Cmd+, (Ctrl+,)", "Open **Mesh**", "Turn on **Take part in the mesh**"], "Other Fusion machines join by themselves over the node link; no phone needed."),

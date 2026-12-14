@@ -46,7 +46,7 @@ code {
   user-select: text;
   overflow-wrap: anywhere;
 }
-/* the Fusion mark traces its loop while Fusion starts; still when motion is reduced */
+/* the Fusion mark's nodes pulse in turn while Fusion starts; still when motion is reduced */
 .mark {
   display: block;
   overflow: visible;
@@ -54,15 +54,23 @@ code {
 .mark path {
   fill: none;
   stroke: var(--brand);
-  stroke-width: 15;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-dasharray: 0.75 0.25;
-  animation: loop 2.4s linear infinite;
 }
-@keyframes loop {
-  to { stroke-dashoffset: -1; }
+.mark .bars { stroke-width: 9; }
+.mark .links { stroke-width: 5; }
+.mark circle {
+  fill: var(--brand);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse 1.8s ease-in-out infinite;
+}
+.mark circle:nth-of-type(2) { animation-delay: .3s; }
+.mark circle:nth-of-type(3) { animation-delay: .6s; }
+@keyframes pulse {
+  0%, 100% { transform: none; opacity: 1; }
+  40% { transform: scale(.6); opacity: .5; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mark path { animation: none; stroke-dasharray: none; }
+  .mark circle { animation: none; }
 }

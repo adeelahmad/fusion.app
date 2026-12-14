@@ -484,7 +484,7 @@ function Reader({nid, open, adv, onClose, onFold, onMark}: {nid: string; open: O
           )}
         </div>
       </div>
-      <div className="th-readerbody" ref={body}>
+      <div className="th-readerbody" ref={body} tabIndex={0} role="region" aria-label="The text">
         {res.error && <p className="th-muted">{String(res.error.message || res.error)}</p>}
         {!r && !res.error && <ProgressCircle size="S" aria-label="Loading" isIndeterminate />}
         {r?.lines.map(l => {
@@ -617,7 +617,7 @@ export function ThingPage({nid, crumbs, actions, about, below, title}: ThingPage
               )}
             </aside>
           )}
-          <main className="th-main">
+          <div className="th-main">
             {eid && <ProfileSection eid={eid} profile={readProfile(d.entity || undefined)} onDone={res.reload} />}
             {eid && adv && <ClaimsAbout eid={eid} />}
             <div className="th-notes">
@@ -630,7 +630,7 @@ export function ThingPage({nid, crumbs, actions, about, below, title}: ThingPage
                 <Button size="S" variant="secondary" onPress={() => navigate('/graph')}>Open the graph</Button>
               </p>
             )}
-          </main>
+          </div>
           {showing && readerShut && (
             <aside className="th-reader th-strip" aria-label="Reader">
               <ActionButton size="S" isQuiet aria-label="Show the reader" aria-keyshortcuts="]" onPress={() => setReaderShut(false)}>

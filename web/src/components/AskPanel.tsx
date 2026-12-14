@@ -528,11 +528,13 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
           );
         })}
       </Picker>
+      <div className="fu-segwrap">
       <SegmentedControl aria-label="How deep" selectedKey={choice.depth} onSelectionChange={k => change({depth: k as AskDepth})}>
         <SegmentedControlItem id="quick">Quick</SegmentedControlItem>
         <SegmentedControlItem id="deep">Deep research</SegmentedControlItem>
         <SegmentedControlItem id="collect" isDisabled={!o.sources.recordings.available}>Build a collection</SegmentedControlItem>
       </SegmentedControl>
+      </div>
       <DialogTrigger>
         <ActionButton size="S">{sourcesLabel}</ActionButton>
         <Popover>

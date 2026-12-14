@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fusion's brand assets, made from one place: the infinity mark's path below, the colours in tokens.json and
+// Fusion's brand assets, made from one place: the mark's shapes below, the colours in tokens.json and
 // the layouts in this file. `node brand/build.mjs` writes every SVG master, renders the PNGs (Chromium through
 // Playwright), writes favicon.ico and copies what the web app and the desktop app serve. `--check` renders
 // nothing: it fails when a committed SVG or a served copy differs from what this file makes (CI runs it).
@@ -14,10 +14,20 @@ const ROOT = join(HERE, '..');
 const T = JSON.parse(readFileSync(join(HERE, 'tokens.json'), 'utf8'));
 const CHECK = process.argv.includes('--check');
 
-// The mark: one continuous stroke, a loop that never ends (capture, understand, connect, learn, repeat).
-// Path box (without the stroke): x 11.0..178.5, y 12.3..83.5, so its centre is (94.75, 47.9).
-export const MARK = 'M 100,50 C 77,15 55,5 32,18 C -5,39 12,89 44,83 C 67,79 83,53 100,30 C 117,7 145,8 164,24 C 193,49 174,88 146,83 C 125,80 112,64 100,50';
-const CX = 94.75, CY = 47.9, STROKE = 15;
+// The mark, "Signal to graph" (14 Dec 2026, in place of the infinity loop): three sound bars run into three linked
+// nodes, sound becoming knowledge. Drawn in a 96-unit box; its drawn box (strokes and dots included) is x 9.5..90,
+// y 17.5..79, so it is 80.5 × 61.5 with its centre at (49.75, 48.25). web/src/ui/FusionMark.tsx, rust/app/src/ui.rs,
+// desktop/ui-react/public/starting.html and the site draw the same shapes: change them here first.
+export const MARK_BARS = 'M14 34v28M28 22v52M42 30v36';    // stroke 9, round caps
+export const MARK_LINKS = 'M42 48 64 28 82 56 60 72Z';     // stroke 5, round joins
+export const MARK_NODES = [[64, 28, 8], [82, 56, 8], [60, 72, 7]];  // [cx, cy, r]
+/** The mark's shapes in its 96-unit box, in one colour. */
+export const markShapes = colour =>
+  `<path d="${MARK_BARS}" fill="none" stroke="${colour}" stroke-width="9" stroke-linecap="round"/>` +
+  `<path d="${MARK_LINKS}" fill="none" stroke="${colour}" stroke-width="5" stroke-linejoin="round"/>` +
+  MARK_NODES.map(([x, y, rr]) => `<circle cx="${x}" cy="${y}" r="${rr}" fill="${colour}"/>`).join('');
+// scale 1 draws the mark 86 units tall (113 wide), the infinity mark's height, so layouts kept their sizes
+const CX = 49.75, CY = 48.25, BASE = 1.4;
 const FONT = "-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,sans-serif";
 const TAGLINE = 'Capture. Understand. Connect. Learn. Repeat.';
 const STATUS = 'Local-first · learning loops in development';
@@ -26,10 +36,11 @@ const r = n => Math.round(n * 1000) / 1000;
 const svg = (w, h, body, label) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">` +
   `<title>${label}</title>${body}</svg>\n`;
-/** The mark centred on (x, y), `scale` times its drawn size. */
-const mark = (x, y, scale, colour) =>
-  `<path transform="translate(${r(x - CX * scale)} ${r(y - CY * scale)}) scale(${r(scale)})" d="${MARK}" fill="none" ` +
-  `stroke="${colour}" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round"/>`;
+/** The mark centred on (x, y), `scale` times its drawn size (113 × 86 at scale 1). */
+const mark = (x, y, scale, colour) => {
+  let k = scale * BASE;
+  return `<g transform="translate(${r(x - CX * k)} ${r(y - CY * k)}) scale(${r(k)})">${markShapes(colour)}</g>`;
+};
 const text = (x, y, size, weight, colour, s, anchor = 'start', spacing = 0) =>
   `<text x="${r(x)}" y="${r(y)}" font-family="${FONT}" font-size="${r(size)}" font-weight="${weight}" fill="${colour}"` +
   (anchor === 'start' ? '' : ` text-anchor="${anchor}"`) + (spacing ? ` letter-spacing="${spacing}em"` : '') + `>${s}</text>`;
@@ -40,15 +51,15 @@ const add = (path, w, h, body, label, transparent) => { files[path] = {svg: svg(
 for (let scheme of ['light', 'dark']) {
   let c = T[scheme];
   // the bare mark, and the logo (mark + wordmark, weight 900, tracking -0.03em as in the app's header)
-  add(`logo/mark-${scheme}.svg`, 192, 96, mark(96, 48, 1, c.accent), 'Fusion', true);
-  add(`logo/logo-${scheme}.svg`, 640, 160,
-    mark(126, 80, 1.2, c.accent) + text(262, 113, 92, 900, c.ink, 'Fusion', 'start', -0.03), 'Fusion', true);
+  add(`logo/mark-${scheme}.svg`, 128, 96, mark(64, 48, 1, c.accent), 'Fusion', true);
+  add(`logo/logo-${scheme}.svg`, 560, 160,
+    mark(84, 80, 1.2, c.accent) + text(202, 113, 92, 900, c.ink, 'Fusion', 'start', -0.03), 'Fusion', true);
 
   // banners: mark left, wordmark and tagline right
   let banner = (w, h, k) =>
-    `<rect width="${w}" height="${h}" fill="${c.bg}"/>` + mark(206 * k, h / 2, 1.6 * k, c.accent) +
-    text(371 * k, h / 2 - 22 * k, 76.8 * k, 900, c.ink, 'Fusion', 'start', -0.03) +
-    text(371 * k, h / 2 + 54 * k, 28.8 * k, 600, c.secondary, TAGLINE);
+    `<rect width="${w}" height="${h}" fill="${c.bg}"/>` + mark(150 * k, h / 2, 1.6 * k, c.accent) +
+    text(310 * k, h / 2 - 22 * k, 76.8 * k, 900, c.ink, 'Fusion', 'start', -0.03) +
+    text(310 * k, h / 2 + 54 * k, 28.8 * k, 600, c.secondary, TAGLINE);
   add(`social/readme-banner-${scheme}.svg`, 1280, 320, banner(1280, 320, 1), `Fusion: ${TAGLINE}`);
   add(`social/linkedin-banner-${scheme}.svg`, 1584, 396, banner(1584, 396, 1.2375), `Fusion: ${TAGLINE}`);
 
@@ -79,16 +90,16 @@ for (let scheme of ['light', 'dark']) {
 const tile = (s, inset, accent) => {
   let t = s - 2 * inset;
   return `<rect x="${inset}" y="${inset}" width="${t}" height="${t}" rx="${r(t * 0.22)}" fill="${accent}"/>` +
-    mark(s / 2, s / 2, t * 0.0043, '#FFFFFF');
+    mark(s / 2, s / 2, t * 0.0052, '#FFFFFF');
 };
 add('icon/icon.svg', 1024, 1024, tile(1024, 0, T.light.accent), 'Fusion', true);
 add('icon/icon-app.svg', 1024, 1024, tile(1024, 100, T.light.accent), 'Fusion', true);
 // maskable (Android and PWA): full square, the mark inside the 80% safe circle
 add('icon/icon-maskable.svg', 512, 512, `<rect width="512" height="512" fill="${T.light.accent}"/>` +
-  mark(256, 256, 1.75, '#FFFFFF'), 'Fusion', false);
+  mark(256, 256, 2.3, '#FFFFFF'), 'Fusion', false);
 // the macOS menu bar's icon: the bare mark in black on nothing, drawn as a template image (macOS recolours it for a
-// light or dark menu bar). 2:1 like the mark; the menu bar shows it 18 pt high, so 72x36 px is sharp on Retina.
-add('icon/tray-template.svg', 72, 36, mark(36, 18, 0.3836, '#000000'), 'Fusion', true);
+// light or dark menu bar). 4:3 like the mark; the menu bar shows it 18 pt high, so 48x36 px is sharp on Retina.
+add('icon/tray-template.svg', 48, 36, mark(24, 18, 0.38, '#000000'), 'Fusion', true);
 
 // PNG exports: [master, size or [w, h], output]
 const SIZES = [16, 32, 48, 64, 128, 180, 192, 256, 512, 1024];
@@ -97,7 +108,7 @@ const PNGS = [
   ...SIZES.map(s => ['icon/icon.svg', [s, s], `icon/png/icon-${s}.png`]),
   ['icon/icon-app.svg', [1024, 1024], 'icon/png/icon-app-1024.png'],
   ['icon/icon-maskable.svg', [512, 512], 'icon/png/icon-maskable-512.png'],
-  ['icon/tray-template.svg', [72, 36], 'icon/png/tray-template.png'],
+  ['icon/tray-template.svg', [48, 36], 'icon/png/tray-template.png'],
 ];
 
 // what the apps serve: copies, so the web build and Tauri need nothing from here at build time

@@ -93,8 +93,8 @@
   font-family: var(--fu-font);
   color: var(--fu-ink);
 }
-.fu-flowcanvas .react-flow__attribution { font: 500 .6875rem/1 var(--fu-font); opacity: .55; }
-.fu-flowcanvas .react-flow__attribution a { color: var(--fu-ink-3); }
+.fu-flowcanvas .react-flow__attribution { font: 500 .75rem/1 var(--fu-font); }
+.fu-flowcanvas .react-flow__attribution a { color: var(--fu-ink-2); }
 .fu-flowcanvas .react-flow__node { cursor: default; }
 .fu-flowcanvas .react-flow__node.draggable { cursor: grab; }
 .fu-flowcanvas .react-flow__node:focus-visible { outline: none; }

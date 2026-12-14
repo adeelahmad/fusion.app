@@ -10,7 +10,7 @@ What it does:
      links to staged pages stay relative, links to code or other repo files go to the file on GitHub.
   2. Writes the theme into target/docs-site/theme: site/docs-theme/main.html with the same Tag Manager and
      analytics snippets the brochure uses (site/gtm.html, site/track.js).
-  3. Copies site/docs-theme/{fusion.css,diagrams.js}, mermaid.min.js and the brand icon into the staged assets/.
+  3. Copies site/docs-theme/{fusion.css,diagrams.js,a11y.js}, mermaid.min.js and the brand icon into the staged assets/.
   4. Runs `mkdocs build --strict` (a broken link fails the build; a page missing from the menu is listed under
      "More pages" and named in the output, so add it to mkdocs.yml's nav), then checks that
      every docs page the brochure and the sitemap link to (site_build.py's DOCS list) exists in the output.
@@ -110,7 +110,7 @@ def stage(mermaid: Path | None) -> None:
             shutil.copyfile(ROOT / rp, dst)
     assets = STAGE / 'assets'
     assets.mkdir(exist_ok=True)
-    for f in ('fusion.css', 'diagrams.js'):
+    for f in ('fusion.css', 'diagrams.js', 'a11y.js'):
         shutil.copyfile(ROOT / 'site' / 'docs-theme' / f, assets / f)
     shutil.copyfile(ROOT / 'brand' / 'icon' / 'icon.svg', assets / 'icon.svg')
     if mermaid:

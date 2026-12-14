@@ -26,6 +26,8 @@ When something waits for your OK, a button appears in the header (**1 cost to OK
 Costs**, where each waiting use shows what it is, why it asked and about how much it costs. Press **Yes** to let it
 run up to the amount in *Allow up to* (raise it to give room for more of the same), or **No**.
 
+![Settings › Costs: two uses waiting for your OK (a training run and a rented machine) with Yes and No, this month by kind, and a machine running by the hour](../screenshots/brochure/costs.jpg)
+
 - A yes covers the same service for the same workflow until the amount is used, for 24 hours (change it in
   Settings › Costs). Asking again inside that doesn't ask you twice.
 - A workflow step that waits for your OK picks up again by itself as soon as you answer.
@@ -38,6 +40,8 @@ run up to the amount in *Allow up to* (raise it to give room for more of the sam
 Settings › Costs shows this month by kind (model calls, plugins' calls out, AWS, rented machines, training), by
 service (`aws:s3:PutObject`, `machine:runpod:A40`, `http:api.example.com`), and what is running by the hour now.
 Settings › AI spend below it still has the model calls in detail.
+
+![The rest of Settings › Costs: what runs by the hour now, when to ask first, how long a yes lasts, and a month's cap per kind](../screenshots/brochure/costsbudgets.jpg)
 
 ## Prices for other services
 

@@ -303,7 +303,7 @@ KEYWORDS=("personal AI infrastructure, local-first AI, private AI, transcription
           "MCP server, open source, macOS, Linux")
 # (source, served path, section); a link to any of these from another doc becomes a link on the site
 DOC_SECTIONS=[("start","Start"),("guide","User guide"),("flows","Workflows and nodes"),("trust","Privacy and security")]
-DOCS=([("docs/install-macos.md","docs/install-macos.html","start"),("docs/user/guide.md","docs/user/guide.html","start"),
+DOCS=([("docs/install-macos.md","docs/install-macos.html","start"),("docs/setup-steps.md","docs/setup-steps.html","start"),("docs/user/guide.md","docs/user/guide.html","start"),
        ("docs/user/getting-around.md","docs/user/getting-around.html","start"),("docs/releases.md","docs/releases.html","start"),("docs/models.md","docs/models.html","start"),
        ("CONTRIBUTING.md","contributing.html","start")]
       +[(f"docs/user/{f}",f"docs/user/{f[:-3]}.html","guide") for f in sorted(os.listdir('docs/user')) if f.endswith('.md') and f not in ('guide.md','getting-around.md')]

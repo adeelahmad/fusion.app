@@ -173,8 +173,9 @@ changelog: ## What the next release would be, and its notes (nothing is written)
 release: ## The release commit: next version (BUMP=patch|minor|major forces it), notes into CHANGES.md; then tag and push
 	@scripts/release.sh make $(if $(BUMP),--bump $(BUMP))
 
-features: ## Write docs/FEATURES.md from docs/features/features.json (CHECK=1 only checks)
+features: ## Write docs/FEATURES.md and docs/setup-steps.md from docs/features/features.json (CHECK=1 only checks)
 	python3 -I rust/tools/features_doc.py $(if $(CHECK),--check)
+	python3 -I rust/tools/setup_steps.py $(if $(CHECK),--check)
 
 scan: ## Security scans: secrets in the whole history, advisories, licences (scripts/scan.sh)
 	scripts/scan.sh

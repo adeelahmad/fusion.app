@@ -25,8 +25,9 @@ banners, social pictures and the README; not inside functional screens.
 email, which understands them, connects them around the people in them, and turns them into datasets for models the
 person owns.
 
-**The mark:** an infinity loop drawn as one continuous stroke. It stands for the loop Fusion is built around: take
-things in, understand them, connect them, learn from the corrections, and go round again.
+**The mark:** "Signal to graph". Three sound bars run into three linked nodes: sound becoming knowledge, the
+audio app and the knowledge-graph app that Fusion was made from. It replaced the infinity loop on 14 Dec 2026, which
+sat too close to Meta's mark (see [Decisions and discrepancies](#decisions-and-discrepancies), item 9).
 
 **Voice:** plain English that says what happened and what to do next. No hype, no
 superlatives, no claims a test doesn't back.
@@ -54,9 +55,11 @@ don't say "open source" or put "Explore on GitHub" on a picture until it's publi
 
 ### Construction
 
-- The mark is one path (`MARK` in `brand/build.mjs`, `MARK_PATH` in `FusionMark.tsx`): a 200-unit-wide loop drawn
-  with a 15-unit round-capped, round-joined stroke. Its drawn box (stroke included) is about 183 × 86, so it is a
-  little over twice as wide as it is tall. The mark files use a 192 × 96 box with the loop centred.
+- The mark is three shapes in a 96-unit box (`MARK_BARS`, `MARK_LINKS`, `MARK_NODES` in `brand/build.mjs` and
+  `FusionMark.tsx`): three bars with a 9-unit round-capped stroke, a closed run of links with a 5-unit round-joined
+  stroke, and three filled nodes (radius 8, 8 and 7). Its drawn box is 80.5 × 61.5, about 4:3, so inline marks use
+  `viewBox="8 16 84 63"`. The mark files use a 128 × 96 box with the mark centred. One flat colour, never a
+  gradient.
 - The **logo** is the mark followed by the wordmark "Fusion" in the system font, weight 900, tracking −0.03em, the
   same as the app's header (`.fu-brand b`). The wordmark's cap height is about the mark's height; the gap between
   them is about half the mark's height.
@@ -67,7 +70,7 @@ don't say "open source" or put "Explore on GitHub" on a picture until it's publi
 
 ### Clear space and minimum size
 
-- Clear space around the mark or logo: at least the stroke width at that size (15 units in the master), and more
+- Clear space around the mark or logo: at least a node's diameter at that size (16 units in the master), and more
   where there's room. Nothing else enters it.
 - Minimum sizes: the mark 24 px wide on screen (the app header uses 32); the logo 96 px wide; the icon 16 px
   (`icon-16.png` is drawn at that size, not shrunk).
@@ -191,9 +194,9 @@ content or with the screen's one primary action.
 
 ## 9. Loading, empty and error states
 
-- **Starting up** (web, while it checks who's signed in): the mark traces its loop once over the words "Opening
-  Fusion" (`FusionStartup`). **Desktop** "Starting Fusion" window: the mark's stroke runs round the loop until the
-  server answers.
+- **Starting up** (web, while it checks who's signed in): the mark draws itself once (bars, then links, then the
+  nodes) over the words "Opening Fusion" (`FusionStartup`). **Desktop** "Starting Fusion" window: the mark's nodes
+  pulse in turn until the server answers.
 - **Loading inside a page:** S2's `ProgressCircle` (`Loading` in `components/Page.tsx`), no brand.
 - **Empty:** `.fu-empty` with a heading that says what isn't there and, if there is one, the action that fills it.
   No mark in functional empty states.
@@ -202,7 +205,7 @@ content or with the screen's one primary action.
 
 ## 10. Motion
 
-Short and purposeful: the startup trace (1.6 s, once) and the desktop starting loop. Everything animated stops under
+Short and purposeful: the startup draw (about 1.9 s, once) and the desktop's pulsing nodes. Everything animated stops under
 `prefers-reduced-motion: reduce`: the mark is then drawn whole and still.
 
 ## 11. Marketing and social assets
@@ -220,8 +223,8 @@ All in `brand/social/`, light and dark, SVG master beside its PNG:
 | `linkedin-banner-*` | 1584 × 396 | Profile and page banners |
 
 Campaign pictures stack the mark, the wordmark, the tagline and the status line, centred, so nothing overlaps at any
-shape. Alt text for all of them: "The Fusion infinity mark above the words Fusion and Capture. Understand. Connect.
-Learn. Repeat."
+shape. Alt text for all of them: "The Fusion mark, sound bars linked into a graph, above the words Fusion and Capture.
+Understand. Connect. Learn. Repeat."
 
 ### Link previews
 
@@ -255,7 +258,8 @@ Where the supplied kit (`Fusion-branding-kit.zip`, 8 Dec 2026) and the code diff
    public access. Removed; add it back in `build.mjs` when the repository is public.
 3. **"Loops (in development)".** Loop nodes (For each, Repeat) are merged; the *learning* loop isn't proven. The
    status line now reads "Local-first · learning loops in development".
-4. **Mark not centred in the icon.** The kit's icon put the loop about 3% right of centre. Centred.
+4. **Mark not centred in the icon.** The kit's icon put the loop about 3% right of centre. Centred. (Moot since
+   item 9: the new mark is centred by `brand/build.mjs`.)
 5. **Desktop icon grid.** The kit's `icon-1024` fills its square; macOS icons sit in an 824 px tile with transparent
    margin (as the old desktop source did). Added `icon-app.svg` for the desktop; Windows and Linux icons come from
    the same source, as before.
@@ -274,3 +278,8 @@ Where the supplied kit (`Fusion-branding-kit.zip`, 8 Dec 2026) and the code diff
     not have `light-dark()`).
 11. **Tray icon.** The tray uses the app icon in colour; a monochrome macOS template icon would suit the menu bar
     better. Not done.
+
+9. **The infinity mark looked too much like Meta's (14 Dec 2026).** A blue, single-stroke infinity loop about twice
+   as wide as tall matched Meta's mark in shape, colour and proportion. The owner picked "Signal to graph" from
+   twelve options (sound bars into linked nodes); colours, wordmark and layouts stayed. Not legal advice: a
+   trademark clearance search on the mark (and on the name, given Autodesk Fusion) is still advised before launch.

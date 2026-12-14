@@ -17,8 +17,8 @@ install). The check needs only Node.
 
 | Folder | Files | Size | Notes |
 |---|---|---|---|
-| `logo/` | `mark-light`, `mark-dark` (.svg, .png) | 192 × 96 | The bare infinity mark, transparent |
-| `logo/` | `logo-light`, `logo-dark` (.svg, .png) | 640 × 160 | Mark + wordmark, transparent |
+| `logo/` | `mark-light`, `mark-dark` (.svg, .png) | 128 × 96 | The bare mark (Signal to graph), transparent |
+| `logo/` | `logo-light`, `logo-dark` (.svg, .png) | 560 × 160 | Mark + wordmark, transparent |
 | `icon/` | `icon.svg` | 1024 master | White mark on the accent tile, full square |
 | `icon/` | `icon-app.svg` | 1024 master | The same in macOS's 824 px grid: the desktop app's source |
 | `icon/` | `icon-maskable.svg` | 512 master | Full-bleed, mark in the 80% safe zone (Android, PWA) |
@@ -59,8 +59,9 @@ Keep only the files already in `src-tauri/icons/` (`32x32.png`, `64x64.png`, `12
 
 ## Where it came from
 
-The owner's branding kit (`Fusion-branding-kit.zip`, 8 Dec 2026): the infinity mark, the palette and the export
-sizes. Where it was changed and why: [Decisions and discrepancies](../docs/STYLE_GUIDE.md#decisions-and-discrepancies).
+The owner's branding kit (`Fusion-branding-kit.zip`, 8 Dec 2026): the palette and the export sizes. Its infinity
+mark was replaced on 14 Dec 2026 by "Signal to graph" (sound bars into linked nodes), since the loop sat too close
+to Meta's mark. Where it was changed and why: [Decisions and discrepancies](../docs/STYLE_GUIDE.md#decisions-and-discrepancies).
 
 ## By hand: GitHub's social preview
 

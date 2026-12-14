@@ -846,11 +846,19 @@ body[data-switching]::after { content: "Opening " attr(data-switching) "…"; po
   min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
   background: var(--fu-bg); color: var(--fu-ink-2); font: 600 1rem/1.3 var(--fu-font);
 }
-/* the loop traces itself, then rests; once, slowly, and not at all for reduced motion */
-.fu-mark-trace path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: fu-trace 1.6s cubic-bezier(.4, 0, .2, 1) .1s forwards; }
+/* the mark draws itself (sound bars, then links, then the nodes pop in), then rests; once, and not at all for
+   reduced motion */
+.fu-mark-trace path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: fu-trace .8s cubic-bezier(.4, 0, .2, 1) .1s forwards; }
+.fu-mark-trace path + path { animation-delay: .7s; }
+.fu-mark-trace circle { opacity: 0; transform-box: fill-box; transform-origin: center; animation: fu-node .35s ease-out forwards; }
+.fu-mark-trace circle:nth-of-type(1) { animation-delay: 1.2s; }
+.fu-mark-trace circle:nth-of-type(2) { animation-delay: 1.35s; }
+.fu-mark-trace circle:nth-of-type(3) { animation-delay: 1.5s; }
 @keyframes fu-trace { to { stroke-dashoffset: 0; } }
+@keyframes fu-node { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .fu-mark-trace path { animation: none; stroke-dashoffset: 0; }
+  .fu-mark-trace circle { animation: none; opacity: 1; }
 }
 
 /* the header's Jobs list: long actions running in the background, their progress and Stop */

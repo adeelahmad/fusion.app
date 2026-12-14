@@ -1,5 +1,5 @@
 // Website analytics events (docs/analytics.md lists them). Pushed to Google Tag Manager's dataLayer; GTM forwards them
-// to Google Analytics. Website only: the Fusion app has no trackers. No names, emails or IP-derived data are sent.
+// to Google Analytics. Website only (the app sends nothing unless its user opts in). No names, emails or IP-derived data are sent.
 (function(){
   var dl=window.dataLayer=window.dataLayer||[];
   function send(event,p){var o={event:event,page_path:location.pathname};for(var k in p)o[k]=p[k];dl.push(o);}

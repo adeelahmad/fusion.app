@@ -27,6 +27,7 @@ import {McpSettings} from '../components/McpSettings';
 import {TelegramSettings} from '../components/TelegramSettings';
 import {MEMORY_ID, MemoryCard} from '../components/MemorySettings';
 import {SPEND_ID, SpendCard} from '../components/SpendSettings';
+import {PRIVACY_ID, PrivacyCard} from '../components/UsageStats';
 import {CaptureSettings} from '../components/CaptureSettings';
 import {MailSettings} from '../components/MailSettings';
 import {MeshSettings} from '../components/MeshSettings';
@@ -232,6 +233,7 @@ export default function SettingsPage() {
           {showFields && <button type="button" onClick={() => jump(FIELDS_ID)} className={navItem}><span>Fields</span></button>}
           <button type="button" onClick={() => jump(SPEND_ID)} className={navItem}><span>AI spend</span></button>
           <button type="button" onClick={() => jump(MEMORY_ID)} className={navItem}><span>Memory</span></button>
+          <button type="button" onClick={() => jump(PRIVACY_ID)} className={navItem}><span>Privacy</span></button>
           <button type="button" onClick={() => navigate('/settings/music')} className={navItem}><span>Music</span></button>
           <button type="button" onClick={() => navigate('/settings/notifications')} className={navItem}><span>Notifications</span></button>
           <button type="button" onClick={() => navigate('/settings/plugins')} className={navItem}><span>Plugins</span></button>
@@ -249,6 +251,7 @@ export default function SettingsPage() {
           {!onlyChanged && !words.length && <SettingsStoreCard />}
           {!onlyChanged && (!words.length || words.every(w => 'ai spend budget cost price tokens paid free month usd'.includes(w))) && <SpendCard />}
           {!onlyChanged && (!words.length || 'memory'.includes(q.trim().toLowerCase())) && <MemoryCard />}
+          {!onlyChanged && (!words.length || words.every(w => 'privacy usage statistics analytics telemetry anonymous tracking'.includes(w))) && <PrivacyCard />}
           {!groups.length && (
             <span className={style({font: 'body', color: 'neutral-subdued'})}>
               {onlyChanged && !words.length ? 'Everything is as it comes: no setting is changed from its default.' : `No setting matches “${q}”.`}

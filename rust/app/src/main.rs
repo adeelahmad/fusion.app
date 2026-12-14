@@ -30,6 +30,7 @@ mod ui;
     reason = "the generated router imports each method function it may wire"
 )]
 mod units;
+mod usage;
 
 use std::process::ExitCode;
 
@@ -240,6 +241,10 @@ fn main() -> ExitCode {
     // fusion demo load [--use]: invented meetings in a Demo namespace, to try Fusion with
     if words.first().is_some_and(|w| w == "demo") {
         return demo::command(&words[1..]);
+    }
+    // fusion usage-stats [status|preview|on|off]: anonymous usage statistics, off unless turned on (ADR-107)
+    if words.first().is_some_and(|w| w == "usage-stats") {
+        return usage::command(&words[1..]);
     }
     // fusion sandbox [check]: boot the microVM once (ADR-031)
     if words.first().is_some_and(|w| w == "sandbox") {
@@ -814,6 +819,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(dbpedia_node::route);
     // the demo (`/api/demo`): the first-run screen's "Explore the demo"
     fusion_reads::api::add_handler(demo::route);
+    // anonymous usage statistics (`/api/usage-stats`, ADR-107): the first-run question and Settings › Privacy
+    fusion_reads::api::add_handler(usage::route);
     dbpedia_node::install(fusion_reads::api::home(&api));
     fusion_reads::api::add_handler(fusion_steps::lookalike::route);
     // a person's approval in a flow (`/api/approvals…`): the Approvals page, Telegram's buttons, agents
@@ -846,6 +853,8 @@ fn start_services(alone: bool) {
     // Fusion's plugins (`/api/plugins…`, plan P6)
     fusion_reads::api::add_handler(plugin::route);
     if alone {
+        // the daily usage statistics, only when the user said yes (ADR-107); quiet when offline
+        usage::start(place.env.clone());
         flows::start(&api);
         // the learning loops the owner turned on (ADR-103): a turn when enough new corrections are in
         fusion_tune::learn::keep_learning(api.clone());
@@ -906,6 +915,8 @@ fn app_routes(
         .merge(telegram::routes(env, host, telegram))
         .merge(triage::router()) // failed files (rust/server triage): Rust's own routes
         .merge(units::router())
+        // counts which parts of the app are used, only when usage statistics are on (ADR-107)
+        .layer(axum::middleware::from_fn(usage::layer))
 }
 
 fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {

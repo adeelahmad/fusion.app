@@ -1,0 +1,1 @@
+- **More screens on the website.** Add a phone, AWS steps and Settings › Privacy join the website's screens and scroll tour (invented demo data). The docs pages that use the other new screenshots arrive with their own mirrors.

@@ -40,6 +40,22 @@ cargo test --release
   `rust/DECISIONS.md` and the maintainer's OK first.
 - UI text is plain English that says what happened and what to do.
 
+## How master is protected
+
+The rules live in `.github/rulesets/` and `scripts/protect-repo.sh` applies them (the maintainer runs it once
+per repository, and again after changing a rule):
+
+- `master` can't be deleted or force-pushed, and every change reaches it through a pull request, squashed or
+  rebased so the history stays a straight line. No approving review is required: Fusion has one maintainer.
+- In the public repository the pull request also needs the `conventional commits` and `scan` checks to pass.
+  The builds aren't required because they only run when Rust or web files change.
+- Release tags (`v*`) can only be made, moved or deleted by the maintainer and the release workflows.
+- Repository admins can merge a pull request past a failing check, but can't push to `master` directly.
+- Also turned on: Dependabot alerts and security fixes, secret scanning with push protection, private
+  vulnerability reporting, read-only workflow tokens by default, and workflows from forks wait for approval.
+- Signed commits are not required. To require them, add `{ "type": "required_signatures" }` to the rules in
+  `.github/rulesets/master.json` and run the script again.
+
 ## Licence
 
 By contributing you agree that your contribution is licensed under the [MIT licence](LICENSE).

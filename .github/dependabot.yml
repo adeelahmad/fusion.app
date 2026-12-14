@@ -1,0 +1,10 @@
+# Weekly updates for the GitHub Actions the workflows use. Security fixes for Rust and npm come from
+# Dependabot security updates (scripts/protect-repo.sh turns them on), not from routine version bumps.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci

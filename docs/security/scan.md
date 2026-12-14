@@ -32,7 +32,7 @@ they grant nothing.
 | RUSTSEC-2025-0143 | capnp 0.20.6 | Same path (the tunnel's RPC). Unsound API Fusion doesn't call |
 | RUSTSEC-2026-0620 | curve25519-dalek 4.1.3 | Through microsandbox → age; the bug is in the AVX-512 backend only. Waits for age to move to dalek 5 |
 | GHSA (high) | zod 3 via @blocksuite (web app's notes editor) | blocksuite needs zod 3's API; the fix is in blocksuite versions with a different API. Input reaching it is the user's own notes |
-| warnings | a few unmaintained crates (e.g. `zvariant_derive`) | No advisory against their use; tracked |
+| warnings | a few unmaintained crates (such as `zvariant_derive`) | No advisory against their use; tracked |
 
 Desktop UI (`desktop/ui-react`): no advisories.
 

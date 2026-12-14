@@ -19,6 +19,7 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Copy from '@react-spectrum/s2/icons/Copy';
 import {get, post, put, useApi} from '../api';
+import {date, dateTime} from '../format';
 
 type Mode = 'off' | 'quick' | 'named';
 type Connector = 'builtin' | 'cloudflared';
@@ -305,7 +306,7 @@ export function McpSettings() {
             <div key={a.id} className={row}>
               <span className={style({flexGrow: 1})}>
                 <strong>{a.client}</strong>
-                <span className={note}> connected {new Date(a.created * 1000).toLocaleDateString()}, last used {new Date(a.used * 1000).toLocaleString()}</span>
+                <span className={note}> connected {date(a.created)}, last used {dateTime(a.used)}</span>
               </span>
               <Button variant="secondary" size="S" isPending={busy === a.id} onPress={() => act(a.id, () => post<McpView>('/api/mcp/oauth/disconnect', {id: a.id}))}>Disconnect</Button>
             </div>

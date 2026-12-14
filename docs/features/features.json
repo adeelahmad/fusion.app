@@ -1490,10 +1490,10 @@
     },
     {
      "status": "l",
-     "feature": "Local LLM fine-tuning (LoRA on your own Q&A datasets, e.g. Unsloth in a VM)",
+     "feature": "Local LLM fine-tuning (LoRA on your own Q&A datasets, such as Unsloth in a VM)",
      "where": "roadmap",
      "gap": "Remote chat-model fine-tuning through OpenAI-compatible APIs is built (PR 72).",
-     "journey": "(Planned) Fine-tune a chat model on your Mac or a GPU box (e.g. Unsloth in a VM)"
+     "journey": "(Planned) Fine-tune a chat model on your Mac or a GPU box (such as Unsloth in a VM)"
     },
     {
      "status": "l",

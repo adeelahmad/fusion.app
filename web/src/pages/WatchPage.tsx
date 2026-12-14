@@ -24,7 +24,7 @@ import Refresh from '@react-spectrum/s2/icons/Refresh';
 import Send from '@react-spectrum/s2/icons/Send';
 import SocialNetwork from '@react-spectrum/s2/icons/SocialNetwork';
 import {del, patch, post, useApi} from '../api';
-import {ago, duration, plural, size} from '../format';
+import {ago, duration, plural, size, timeOfDay} from '../format';
 import {useEvents} from '../events';
 import {setParams, useLocation} from '../router';
 import {act, usePause} from '../components/Pause';
@@ -187,7 +187,7 @@ export default function WatchPage() {
                   <div key={x.file} className={style({display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap'})}>
                     <span className={style({overflowWrap: 'anywhere'})}>{name(x.file)}</span>
                     <span className={style({color: 'neutral-subdued', overflowWrap: 'anywhere'})}>
-                      {`${x.error} (${plural(x.tries, 'try', 'tries')}; ${x.tries >= 5 ? 'given up' : `tried again at ${new Date(x.next * 1000).toLocaleTimeString()}`})`}
+                      {`${x.error} (${plural(x.tries, 'try', 'tries')}; ${x.tries >= 5 ? 'given up' : `tried again at ${timeOfDay(x.next)}`})`}
                     </span>
                     <ActionButton size="S" onPress={() => retry([x.file])}><Text>Try now</Text></ActionButton>
                   </div>
@@ -207,7 +207,7 @@ export default function WatchPage() {
                     {(status.elsewhere || []).map((s: any) => (
                       <span key={s.file} className={style({overflowWrap: 'anywhere'})}>
                         {s.reason === 'deferred' ? 'Left to a faster node' : 'Claimed by'} {s.node}: {name(s.file)}
-                        {s.until && isFinite(s.until) ? <span className={style({color: 'neutral-subdued'})}> (until {new Date(s.until * 1000).toLocaleTimeString()})</span> : null}
+                        {s.until && isFinite(s.until) ? <span className={style({color: 'neutral-subdued'})}> (until {timeOfDay(s.until)})</span> : null}
                       </span>
                     ))}
                   </div>

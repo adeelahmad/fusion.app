@@ -19,7 +19,7 @@ import Play from '@react-spectrum/s2/icons/Play';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
 import StopProcessing from '@react-spectrum/s2/icons/StopProcessing';
 import {ApiError, Collection, get, post, qs, useApi} from '../api';
-import {ago, dateTime, plural} from '../format';
+import {ago, dateTime, plural, timeOfDay} from '../format';
 import {useEvents} from '../events';
 import {navigate, setParams, useLocation} from '../router';
 import {ErrorNote, Loading} from '../components/Page';
@@ -486,7 +486,7 @@ function RunView({run}: {run: string}) {
           <div className="fu-events">
             {[...events].reverse().slice(0, 60).map(e => (
               <div key={e.seq}>
-                <time dateTime={new Date(e.at * 1000).toISOString()} title={dateTime(e.at)}>{new Date(e.at * 1000).toLocaleTimeString()}</time>
+                <time dateTime={new Date(e.at * 1000).toISOString()} title={dateTime(e.at)}>{timeOfDay(e.at)}</time>
                 <span>{eventWords(e.data, names, named)}</span>
               </div>
             ))}

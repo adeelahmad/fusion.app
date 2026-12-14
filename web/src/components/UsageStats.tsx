@@ -10,6 +10,7 @@ import {Switch} from '@react-spectrum/s2/Switch';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {put, useApi} from '../api';
+import {dateTime} from '../format';
 
 export interface UsageStatus {
   choice: boolean | null;
@@ -99,7 +100,7 @@ export function PrivacyCard() {
         </InlineAlert>
       )}
       {!st.available && <span className={muted}>This build of Fusion has no analytics key, so it can’t send anything.</span>}
-      {st.on && <span className={muted}>On. {st.last_sent ? `Last sent ${new Date(st.last_sent * 1000).toLocaleString()}.` : 'Nothing sent yet.'}</span>}
+      {st.on && <span className={muted}>On. {st.last_sent ? `Last sent ${dateTime(st.last_sent)}.` : 'Nothing sent yet.'}</span>}
       <Disclosure>
         <DisclosureTitle>Exactly what the next send would be</DisclosureTitle>
         <DisclosurePanel>

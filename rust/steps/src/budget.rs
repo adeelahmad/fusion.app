@@ -421,7 +421,7 @@ impl Expr {
                 .output(Port::new("else", PortType::Any).doc("the value, when the result is false"))
                 .params(json!({"type": "object", "properties": {
                     "expr": {"type": "string", "title": "Expression",
-                             "description": "e.g. `remaining_month - usd > 0.5 && days_left > 3`, `a * 1.2`"}},
+                             "description": "For example, `remaining_month - usd > 0.5 && days_left > 3`, `a * 1.2`"}},
                     "required": ["expr"]}))
                 .memo(false),
         }

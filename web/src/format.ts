@@ -54,7 +54,10 @@ export function hours(seconds: number | null | undefined): string {
 }
 
 const dateFmt = new Intl.DateTimeFormat(undefined, {year: 'numeric', month: 'short', day: 'numeric'});
-const dateTimeFmt = new Intl.DateTimeFormat(undefined, {year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+// Times are on the 24-hour clock everywhere (docs/CONTENT_GUIDE.md): 21:30, never 9:30 pm.
+const dateTimeFmt = new Intl.DateTimeFormat(undefined, {year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+const timeFmt = new Intl.DateTimeFormat(undefined, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+const dayFmt = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric'});
 
 /** Seconds since 1970 from what the API sends: a number, or an ISO date ("2026-11-27T09:10:00+1100"). */
 function seconds(t: number | string | null | undefined): number | null {
@@ -90,6 +93,16 @@ export function date(epoch: number | string | null | undefined): string {
 
 export function dateTime(epoch: number | string | null | undefined): string {
   return format(dateTimeFmt, epoch);
+}
+
+/** The time of day, 24-hour: "07:05". */
+export function timeOfDay(epoch: number | string | null | undefined): string {
+  return format(timeFmt, epoch);
+}
+
+/** Month and day without the year: "14 Dec". */
+export function day(epoch: number | string | null | undefined): string {
+  return format(dayFmt, epoch);
 }
 
 export function ago(when: number | string | null | undefined): string {

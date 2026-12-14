@@ -10,7 +10,7 @@ import {Link} from '@react-spectrum/s2/Link';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {del, qs, useApi} from '../api';
-import {ago, hours, language, plural, stem} from '../format';
+import {ago, day, hours, language, plural, stem, timeOfDay} from '../format';
 import {navigate} from '../router';
 import {Columns, Meter, MiniColumns, RankBars, Tone} from '../components/Charts';
 import {ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
@@ -34,10 +34,9 @@ const KIND: Record<string, [string, Tone]> = {
 /** A run's date, with its time when another run started the same day. */
 function runLabel(started: number, runs: any[]) {
   let when = new Date(started * 1000);
-  let day = when.toDateString();
-  let shared = runs.filter(r => new Date(r.started * 1000).toDateString() === day).length > 1;
-  return shared ? when.toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})
-    : when.toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+  let same = when.toDateString();
+  let shared = runs.filter(r => new Date(r.started * 1000).toDateString() === same).length > 1;
+  return shared ? `${day(started)}, ${timeOfDay(started)}` : day(started);
 }
 
 // what a run's files came to, in the order they're told; colours as the processing bar's

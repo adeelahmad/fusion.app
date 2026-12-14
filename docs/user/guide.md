@@ -34,7 +34,7 @@ not walked. `ignore:` in the config and `--ignore` add up; a `.pyttsignore` file
 patterns for that folder's subtree. A file named on the command line is never ignored by a glob.
 
 Dates: `--date-field created` (default: the file's birth time on macOS/Windows, its modified time
-elsewhere), `modified`, or `recorded` (the recording's own date tag, e.g. QuickTime creationdate; the
+elsewhere), `modified`, or `recorded` (the recording's own date tag, such as QuickTime creationdate; the
 created date when it has none). `--after` is on or after, `--before` strictly before; both also take
 an age (`--after 90d`). Duration and recorded-date limits need each file's media info: it comes from
 the catalogue when the file is known at its current size, else from ffprobe (8 at a time). The run
@@ -202,7 +202,7 @@ LibriSpeech the same person scores ~0.95, different people under 0.35), or start
 voice once (`e` in `fusion voices`, or `fusion name "Unknown 3" --rename Adeel`) and later recordings of
 that person join "Adeel" by themselves. Two speakers of one file never join the same voice; speakers
 with under 8 s of speech stay unnamed; anything you name or unname yourself is never regrouped.
-`fusion voices --regroup` redoes the Unknowns (e.g. after changing `group_sim`); `--no-group-voices`
+`fusion voices --regroup` redoes the Unknowns (for example after changing `group_sim`); `--no-group-voices`
 turns it off.
 
 ## Web app
@@ -726,7 +726,7 @@ folder to that node.
 Folders are scanned every `watch_interval` seconds (60): polling works on SMB / NFS shares, where file
 events don't arrive. A file is taken once it has been unchanged for `watch_settle` seconds (120), so a
 recording still being copied or made is left alone. New files go to an ordinary fusion run in its own
-process (`watch_args` adds flags to it, e.g. `--only-urdu -o txt,srt,dialog,json`), so everything above
+process (`watch_args` adds flags to it, for example `--only-urdu -o txt,srt,dialog,json`), so everything above
 applies: filters and `.pyttsignore`, saved progress, the catalogue. Files done before are left alone.
 Stopping (Ctrl-C, or stopping the server) stops the run as one Ctrl-C would: long files keep their
 saved pieces.
@@ -994,7 +994,7 @@ release's checksums), and keeps its own config (`rclone_config`, default `~/.con
   in 64M pieces) over any remote and folder. Its two passwords are generated, kept in
   `~/.config/pytts/storage-keys.json` (readable by you only) and offered for download: without them
   nothing in it can be read.
-- **The default store**: a remote (or a folder in one, e.g. `vault:pytts`) every transcribed recording is
+- **The default store**: a remote (or a folder in one, such as `vault:pytts`) every transcribed recording is
   copied to with its transcripts (`archive_store`; Storage > Default store), laid out by `archive_layout`
   (`{year}/{month}/{name}`); never moved, the original stays. Copies happen every few minutes and after each
   watched run (`fusion store status|copy`); the app and other nodes play a recording from there when its

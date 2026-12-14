@@ -319,11 +319,11 @@ impl Repeat {
                 .params(json!({"type": "object", "properties": {
                     "flow": flow_param(),
                     "until": {"type": "object", "title": "Until",
-                              "description": "stop once a round's result passes this test, e.g. {\"path\": \"/status\", \"cmp\": \"eq\", \"value\": \"ready\"} or {\"cmp\": \"ge\", \"value\": 5}; empty: until the body says stop"},
+                              "description": "stop once a round's result passes this test, such as {\"path\": \"/status\", \"cmp\": \"eq\", \"value\": \"ready\"} or {\"cmp\": \"ge\", \"value\": 5}; empty: until the body says stop"},
                     "max_rounds": {"type": "integer", "minimum": 1, "maximum": MOST, "default": 100,
                                    "title": "Most rounds", "description": "the safety cap: no loop runs without end"},
                     "wait_seconds": {"type": "number", "minimum": 0, "maximum": 86400, "default": 0,
-                                     "title": "Wait between rounds", "description": "seconds, e.g. to check something every minute"},
+                                     "title": "Wait between rounds", "description": "seconds, for example 60 to check something every minute"},
                     "on_limit": {"enum": ["stop", "fail"], "default": "stop", "title": "At the most rounds",
                                  "description": "stop: put out the last result with hit_limit true; fail: the step fails"}},
                     "required": ["flow"]}))

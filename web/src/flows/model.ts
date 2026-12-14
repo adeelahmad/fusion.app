@@ -3,6 +3,7 @@
 // for steps, states, triggers and scopes, and turning a flow's JSON into the canvas's steps and connections and back.
 // No React Flow here: the list page uses this without loading the canvas.
 import {get} from '../api';
+import {timeOfDay} from '../format';
 
 // --------------------------------------------------------------------------------------------- shapes
 
@@ -966,7 +967,7 @@ export function failureWords(it: Pick<ItemInfo, 'failure' | 'error' | 'state' | 
     return `Needs ${needs}. ${todo}`;
   }
   if (f.class === 'transient' || f.class === 'rate_limited') {
-    let when = it.next_at ? new Date(it.next_at * 1000).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'}) : '';
+    let when = it.next_at ? timeOfDay(it.next_at) : '';
     return `${err || 'A passing problem'}${when && it.state === 'retry' ? ` (trying again at ${when})` : ''}`;
   }
   if (f.class === 'crash') {

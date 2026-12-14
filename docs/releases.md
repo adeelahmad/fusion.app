@@ -9,7 +9,7 @@ it. Nobody edits it by hand: a release works it out from the commits and writes 
 | You want to | Do |
 |---|---|
 | Turn on the commit checks in a clone | `make hooks` (once; `make` does it too) |
-| Write a commit | `type(scope): what changed`, e.g. `feat(faces): match by a person's closest good faces` |
+| Write a commit | `type(scope): what changed`, for example `feat(faces): match by a person's closest good faces` |
 | Note a change for the release notes | add `changes.d/<topic>.md` with one bullet (see [changes.d/README.md](../changes.d/README.md)) |
 | Check your branch | `make commits` |
 | See what the next release would be | `make changelog` |

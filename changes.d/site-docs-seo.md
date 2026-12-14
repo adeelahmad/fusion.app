@@ -1,0 +1,1 @@
+- Website: every guide is now a page on the site (Docs, privacy, security, network, threat model, install, user guide, nodes), linked from the nav and footer; the sitemap lists them and the front page's screenshots; pages carry keywords, their own titles and descriptions, and screenshots are sized and lazy-loaded.

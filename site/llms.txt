@@ -14,12 +14,13 @@ Fusion runs locally by default. Cloud AI providers are optional. The app has no 
 ## Docs
 
 - [README](https://github.com/adeelahmad/fusion.app/blob/master/README.md): install, first steps, architecture
-- [Privacy](https://github.com/adeelahmad/fusion.app/blob/master/PRIVACY.md): what stays on your computer and what can leave it
-- [Every network connection](https://github.com/adeelahmad/fusion.app/blob/master/docs/network.md)
-- [Installing on a Mac](https://github.com/adeelahmad/fusion.app/blob/master/docs/install-macos.md): why the alpha isn't notarised, and the Open Anyway step
-- [User guide](https://github.com/adeelahmad/fusion.app/blob/master/docs/user/guide.md)
+- [Privacy](https://fusion.app.adeelahmad.net/privacy.html): what stays on your computer and what can leave it
+- [Every network connection](https://fusion.app.adeelahmad.net/docs/network.html)
+- [Installing on a Mac](https://fusion.app.adeelahmad.net/docs/install-macos.html): why the alpha isn't notarised, and the Open Anyway step
+- [All documentation](https://fusion.app.adeelahmad.net/docs/index.html): every guide, grouped: start, user guide, workflows and nodes, privacy and security
+- [User guide](https://fusion.app.adeelahmad.net/docs/user/guide.html)
 
 ## Optional
 
-- [Threat model](https://github.com/adeelahmad/fusion.app/blob/master/docs/threat-model.md)
-- [Releases and versioning](https://github.com/adeelahmad/fusion.app/blob/master/docs/releases.md)
+- [Threat model](https://fusion.app.adeelahmad.net/docs/threat-model.html)
+- [Releases and versioning](https://fusion.app.adeelahmad.net/docs/releases.html)

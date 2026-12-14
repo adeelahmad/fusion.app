@@ -250,6 +250,7 @@ legend=''.join(f'<div><b><span class="k" style="background:var(--s{k})"></span>{
 ('s','Coming soon','Planned. Timing may change.')])
 REPO="https://github.com/adeelahmad/fusion.app"
 GTM=open('site/gtm.html').read().strip()
+TRACK=open('site/track.js').read().strip()  # analytics events, docs/analytics.md
 DOMAIN="https://fusion.app.adeelahmad.net"
 TITLE="Fusion: knowledge transfer from humans to AI, on infrastructure you own"
 DESC=("Fusion moves knowledge from people to AI: a platform for building AI that learns from your life, on infrastructure you control. It transcribes, "
@@ -271,6 +272,7 @@ def head(title, desc, path, ld=None):
         "image":f"{DOMAIN}/brand/opengraph-light.png","screenshot":[f"{DOMAIN}/{shot(k)}" for k,_,_ in shots]},
         ensure_ascii=False)
     return f'''{GTM}
+<script>{TRACK}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(title)}</title>
 <meta name="description" content="{e(desc)}">
@@ -309,7 +311,7 @@ DOCS=([("docs/install-macos.md","docs/install-macos.html","start"),("docs/user/g
       +[(f"docs/user/{f}",f"docs/user/{f[:-3]}.html","guide") for f in sorted(os.listdir('docs/user')) if f.endswith('.md') and f not in ('guide.md','getting-around.md')]
       +[(f"docs/{f}.md",f"docs/{f}.html","flows") for f in ('workflows','hooks-and-triggers','approvals','flow-control','search-by-meaning','search-metadata-tags')]
       +[(f"docs/nodes/{f}",f"docs/nodes/{f[:-3]}.html","flows") for f in sorted(os.listdir('docs/nodes')) if f.endswith('.md')]
-      +[("PRIVACY.md","privacy.html","trust"),("docs/network.md","docs/network.html","trust"),("docs/threat-model.md","docs/threat-model.html","trust"),
+      +[("PRIVACY.md","privacy.html","trust"),("docs/network.md","docs/network.html","trust"),("docs/threat-model.md","docs/threat-model.html","trust"),("docs/analytics.md","docs/analytics.html","trust"),
         ("SECURITY.md","security.html","trust"),("docs/security/scan.md","docs/security/scan.html","trust")])
 DOCS=[d for d in DOCS if os.path.exists(d[0])]
 SERVED={src:out for src,out,_ in DOCS}

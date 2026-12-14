@@ -16,21 +16,19 @@ cask "fusion" do
   end
 
   depends_on arch: :arm64
-  depends_on macos: ">= :ventura"
-  conflicts_with formula: "adeelahmad/fusion/fusion"
+  depends_on macos: :ventura
 
   app "Fusion.app"
   binary "#{appdir}/Fusion.app/Contents/MacOS/fusion"
 
   # The alpha is ad-hoc signed, not notarised (docs/install-macos.md): without this, macOS refuses to open it.
-  postflight do
-    system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{appdir}/Fusion.app"], sudo: false
+  # Same as install.sh: clear the flag on this app only. (Homebrew 7 form, checked with brew style 7.0.20.)
+  postflight_steps do
+    run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/Fusion.app"], must_succeed: false
   end
 
-  zap trash: [
-    "~/Library/Application Support/local.pytts.desktop",
-    "~/Library/Caches/local.pytts.desktop",
-    "~/Library/Preferences/local.pytts.desktop.plist",
-    "~/Library/Saved Application State/local.pytts.desktop.savedState",
-  ]
+  caveats <<~TEXT
+    Fusion keeps your library and settings when you uninstall it; `brew uninstall --cask fusion` removes only the app.
+    Use the cask or the formula (adeelahmad/fusion/fusion), not both: each puts `fusion` on your PATH.
+  TEXT
 end

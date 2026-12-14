@@ -1,97 +1,92 @@
 // The scroll tour (see site/tour.css). Chapters are <li class="tc"> in #tour; their <img data-fx data-fy data-z>
-// are the screens (fx, fy: the point to zoom to, in % of the picture; z: how far). Scroll position becomes a time
-// u in "screens": the intro, one unit per screen, then the ending. Everything is worked out from u on each frame.
+// are the screens (fx, fy: the point to zoom to, in % of the picture; z: how far). The first screen may carry
+// data-tiles, its parts as [x, y, w, h] in %: those parts start exploded on a tilted plane and come together.
+// Scroll position becomes a time u: the assembly, then a fixed step per screen, then the ending. Every frame is
+// worked out from u alone, so scrolling back plays it backwards.
 (()=>{
 const T=document.getElementById('tour');
 if(!T||matchMedia('(prefers-reduced-motion: reduce)').matches||!window.requestAnimationFrame)return;
-const INTRO=1.7,ONE=1,END=1.6;
+const A=1.5,STEP=.72,END=1.5;
 const chs=[...T.querySelectorAll('.tc')],shots=[],seg=[];
 let U=0;
 for(const c of chs){
   const ims=[...c.querySelectorAll('.tc-shots img')],u0=U;
-  if(!ims.length)U+=c.classList.contains('tc-intro')?INTRO:END;
-  for(const im of ims){shots.push({im,u0:U,fx:+im.dataset.fx||50,fy:+im.dataset.fy||50,z:+im.dataset.z||1.5});U+=ONE}
+  if(!ims.length)U+=c.classList.contains('tc-intro')?A:END;
+  for(const im of ims){shots.push({im,u0:U,fx:+im.dataset.fx||50,fy:+im.dataset.fy||50,z:+im.dataset.z||1.5});U+=STEP}
   seg.push([u0,U]);
 }
+if(!shots.length)return;
 const N=shots.length,UE=seg[seg.length-1][0];
 const mk=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h)e.innerHTML=h;return e};
-const head=T.querySelector('.tour-head'),list=T.querySelector('.tour-ch'),stage=mk('div','tour-stage'),copy=mk('div','tour-copy'),view=mk('div','tour-view');
-const frame=mk('div','tour-frame','<div class="tf-bar"><i></i><i></i><i></i><span>Fusion, on your computer</span></div>');
-const P='M 100,50 C 77,15 55,5 32,18 C -5,39 12,89 44,83 C 67,79 83,53 100,30 C 117,7 145,8 164,24 C 193,49 174,88 146,83 C 125,80 112,64 100,50';
-const W5=[['Capture',38,-6],['Understand',40,110],['Connect',100,110],['Learn',160,110],['Repeat',162,-6]];
-const loop=mk('div','tour-loop',`<svg viewBox="-40 -14 280 128" aria-hidden="true"><path d="${P}"/>${W5.map(([w,x,y])=>`<text x="${x}" y="${y}">${w}</text>`).join('')}</svg>`);
-view.append(frame,loop);
-const dots=mk('ol','tour-dots'),bar=mk('div','tour-bar');
-chs.forEach((c,i)=>{const li=mk('li'),a=mk('a');a.href='#'+c.id;a.textContent=c.querySelector('h3').textContent;a.setAttribute('aria-label','Go to: '+a.textContent);
-  a.addEventListener('click',ev=>{ev.preventDefault();go(seg[i][0]+(i?0.05:0))});li.append(a);dots.append(li)});
-list.parentNode.insertBefore(stage,list);copy.append(list);stage.append(copy,view,dots,bar);
-for(const s of shots){s.t=mk('div','tile');s.ring=mk('span','ring');s.t.append(s.im,s.ring);s.im.loading='eager';
-  s.ring.style.left=s.fx+'%';s.ring.style.top=s.fy+'%';s.im.style.transformOrigin=`${s.fx}% ${s.fy}%`;stage.append(s.t)}
-T.classList.add('live');T.style.setProperty('--U',U.toFixed(2));
-const path=loop.querySelector('path'),words=[...loop.querySelectorAll('text')],L=path.getTotalLength();
-path.style.strokeDasharray=L;
+const head=T.querySelector('.tour-head'),list=T.querySelector('.tour-ch');
+const stage=mk('div','tour-stage'),grid=mk('div','tour-grid'),caps=mk('div','tour-caps');
+const intro=mk('div','tour-intro','<h2>Every part of Fusion, in one loop.</h2><p>Scroll to put it together</p>');
+intro.setAttribute('aria-hidden','true');
+const device=mk('div','tour-device'),bezel=mk('div','tour-bezel'),plane=mk('div','tour-plane'),tiles=mk('div','tour-tiles');
+const screen=mk('div','tour-screen'),cam=mk('div','tour-cam'),hl=mk('div','tour-hl'),mosaic=mk('div','tour-mosaic'),base=mk('div','tour-base');
+mosaic.setAttribute('aria-hidden','true');
+const bar=mk('div','tour-bar','<i></i>'),dots=mk('ol','tour-dots');
+// the first screen, in parts: a whole copy underneath, then each part at its own height above it
+const first=shots[0].im,src=first.currentSrc||first.src;
+let parts=[];try{parts=JSON.parse(first.dataset.tiles||'[]')}catch(e){parts=[]}
+parts.unshift([0,0,100,100]);
+const LIFT=[[0,0,0],[-4,-30,150],[-14,-8,110],[10,-14,190],[-16,10,240],[18,6,170],[-10,18,120],[14,22,210],[6,-20,90]];
+const tl=parts.map(([x,y,w,h],i)=>{
+  const t=mk('div','tour-tile');
+  Object.assign(t.style,{left:x+'%',top:y+'%',width:w+'%',height:h+'%',backgroundImage:`url("${src}")`,
+    backgroundSize:`${1e4/w}% ${1e4/h}%`,backgroundPosition:`${w<100?x/(100-w)*100:0}% ${h<100?y/(100-h)*100:0}%`});
+  if(!i)t.style.boxShadow='none';
+  tiles.append(t);return {t,l:LIFT[i%LIFT.length]};
+});
+for(const s of shots){cam.append(s.im);s.im.loading='eager';const m=mk('img');m.src=s.im.currentSrc||s.im.src;m.alt='';m.loading='lazy';mosaic.append(m);s.m=m}
+screen.append(cam,hl,mosaic);plane.append(tiles,screen);device.append(bezel,plane,base);
+chs.forEach((c,i)=>{const li=mk('li'),a=mk('a'),h=c.querySelector('h3');a.href='#'+c.id;a.textContent=h?h.textContent:'';
+  a.setAttribute('aria-label','Go to: '+a.textContent);a.addEventListener('click',ev=>{ev.preventDefault();go(seg[i][0]+(i?.02:0))});li.append(a);dots.append(li)});
+list.parentNode.insertBefore(stage,list);caps.append(list);grid.append(device,caps,dots);stage.append(bar,intro,grid);
+T.classList.add('live');
 const cl=x=>x<0?0:x>1?1:x,sm=x=>{x=cl(x);return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t;
-let G={},H=1,dirty=true;
-function layout(){
-  const sr=stage.getBoundingClientRect(),vr=view.getBoundingClientRect(),bh=34;
-  H=stage.offsetHeight;T.style.height=head.offsetHeight+(U+1)*H+'px';
-  const vw=vr.width,vh=vr.height,w=Math.min(vw*.97,(vh*.94-bh)*1480/1125),h=w*1125/1480;
-  const narrow=sr.width<760,fx=vr.left-sr.left+(vw-w)/2,fy=vr.top-sr.top+(narrow?Math.min(16,vh-h-bh):(vh-h-bh)/2);
-  Object.assign(frame.style,{left:fx-(vr.left-sr.left)+'px',top:fy-(vr.top-sr.top)+'px',width:w+'px',height:h+bh+'px'});
-  const sx=fx,sy=fy+bh,cx=sx+w/2,cy=sy+h/2,W=sr.width;
-  // where each screen starts (scattered round the window) and ends (a grid over the window)
-  const cols=5,rows=2,gap=narrow?6:12,cw=(w-gap*(cols-1))/cols,ch=cw*1125/1480,gh=rows*ch+gap*(rows-1);
-  shots.forEach((s,i)=>{
-    Object.assign(s.t.style,{left:sx+'px',top:sy+'px',width:w+'px',height:h+'px'});
-    const a=-Math.PI/2+i/N*Math.PI*2+.25,rx=narrow?W*.36:vw*.47,ry=vh*.42,ox=vr.left-sr.left+vw/2,oy=vr.top-sr.top+vh/2;
-    s.sc={x:ox+Math.cos(a)*rx-cx,y:oy+Math.sin(a)*ry-cy,s:narrow?.24:.22,r:((i*37)%22)-11};
-    const c=i%cols,r=Math.floor(i/cols);
-    s.gr={x:sx+c*(cw+gap)+cw/2-cx,y:sy+(h-gh)/2+r*(ch+gap)+ch/2-cy,s:cw/w,r:0};
-  });
-  dirty=true;
-}
-const base=()=>T.getBoundingClientRect().top+window.scrollY+head.offsetHeight;
-function go(u){window.scrollTo({top:base()+u*H,behavior:'smooth'})}
-let last=-1;
-function frameAt(){
-  const u=Math.min(U,Math.max(0,(window.scrollY-base())/H));
+let H=1,dirty=true,last=-1;
+function layout(){H=stage.offsetHeight;T.style.height=head.offsetHeight+(U+1)*H+'px';dirty=true}
+const base0=()=>T.getBoundingClientRect().top+window.scrollY+head.offsetHeight;
+function go(u){window.scrollTo({top:base0()+u*H,behavior:'smooth'})}
+function draw(){
+  const u=Math.min(U,Math.max(0,(window.scrollY-base0())/H));
   if(u===last&&!dirty)return;last=u;dirty=false;
-  // intro: the loop draws, its words light up, then it gives way to the window
-  path.style.strokeDashoffset=L*(1-sm(u/.75));
-  words.forEach((t,k)=>t.style.opacity=sm((u-.15-k*.11)/.15));
-  loop.style.opacity=1-sm((u-1.05)/.35);
-  const g=sm((u-UE)/.9);
-  frame.style.opacity=sm((u-(INTRO-.45))/.35)*(1-g);
+  // 1. assembly: the tilted plane lies flat, the parts drop into place, the laptop appears round them
+  const a=sm((u-.15)/(A-.45)),flat=1-a;
+  plane.style.transform=flat>.001?`rotateX(${(52*flat).toFixed(2)}deg) rotateZ(${(-28*flat).toFixed(2)}deg) scale(${mix(.72,1,a).toFixed(4)}) translateY(${(14*flat).toFixed(2)}%)`:'';
+  tl.forEach(({t,l},i)=>{const k=sm((u-.25-i*.05)/(A-.65));
+    t.style.transform=`translate3d(${(l[0]*(1-k)).toFixed(2)}%,${(l[1]*(1-k)).toFixed(2)}%,${(l[2]*(1-k)).toFixed(1)}px)`;
+    t.style.opacity=(u>=A?0:mix(i?.4:.25,1,sm((u-.2)/(A-.6)))).toFixed(3)});
+  intro.style.opacity=(1-sm((u-.55)/.4)).toFixed(3);
+  const dev=sm((u-(A-.5))/.4);bezel.style.opacity=base.style.opacity=dev.toFixed(3);
+  screen.style.opacity=u>=A-.02?1:0;
+  // 2. the screens, one after another: each fades up, zooms to its point under a highlight, then the next
+  let z=1,ox=50,oy=50,glow=0;
   shots.forEach((s,i)=>{
-    let x=0,y=0,sc=1,r=0,rx=0,o=1,z=1,ring=0;
-    if(u<INTRO){
-      // scattered pieces fly in and come together into one window
-      const k=sm((u-.85-i*.02)/.75);
-      x=mix(s.sc.x,0,k);y=mix(s.sc.y,0,k);sc=mix(s.sc.s,1,k);r=mix(s.sc.r,0,k);
-      o=sm((u-.3-i*.05)/.3);s.t.style.zIndex=N-i;
-    }else{
-      s.t.style.zIndex=i;
-      const l=u-s.u0;
-      if(l<0){const e=sm((l+.32)/.32);y=(1-e)*H*.55;rx=(1-e)*28;sc=.9+.1*e;o=i===0?1:e}
-      else if(i<N-1&&l>.68){const v=sm((l-.68)/.32);sc=1-.08*v;y=-v*H*.04;o=1-v}
-      const b=sm((l-.18)/.2)*(1-sm((l-.5)/.18));
-      z=1+(s.z-1)*b;ring=b;
-      if(g>0){x=mix(x,s.gr.x,g);y=mix(y,s.gr.y,g);sc=mix(sc,s.gr.s,g);rx=mix(rx,0,g);o=Math.max(o,sm(g*1.6-i*.06));z=mix(z,1,g);ring*=1-g}
-    }
-    s.t.style.opacity=o.toFixed(3);
-    s.t.style.transform=`translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) perspective(1200px) rotateX(${rx.toFixed(2)}deg) rotate(${r.toFixed(2)}deg) scale(${sc.toFixed(4)})`;
-    s.im.style.transform=z>1.001?`scale(${z.toFixed(4)})`:'';
-    s.ring.style.opacity=ring.toFixed(3);
+    const l=u-s.u0;let o;
+    if(i===0)o=l<STEP?1:1-sm((l-STEP)/.14);
+    else o=sm((l+.14)/.14)*(l<STEP?1:1-sm((l-STEP)/.14));
+    if(i===N-1&&l>=0)o=1;
+    s.im.style.opacity=o.toFixed(3);
+    s.im.style.transform=l<0?`translateY(${(3*(1-sm((l+.14)/.14))).toFixed(2)}%)`:'';
+    if(l>=0&&l<STEP){const b=sm((l-.1)/.2)*(1-sm((l-.5)/.18));z=1+(s.z-1)*b;ox=s.fx;oy=s.fy;glow=b}
   });
-  let c=seg.findIndex(([a,b])=>u>=a&&u<b);if(c<0)c=chs.length-1;
+  cam.style.transformOrigin=`${ox}% ${oy}%`;cam.style.transform=z>1.001?`scale(${z.toFixed(4)})`:'';
+  // the highlight sits on the zoom point; zooming about that point keeps it still
+  hl.style.opacity=glow.toFixed(3);
+  const hw=26,hh=17;Object.assign(hl.style,{left:Math.min(100-hw,Math.max(0,ox-hw/2))+'%',top:Math.min(100-hh,Math.max(0,oy-hh/2))+'%',width:hw+'%',height:hh+'%'});
+  // 3. the ending: every screen tiles the display
+  const g=sm((u-UE)/.8);mosaic.style.opacity=g.toFixed(3);
+  shots.forEach((s,i)=>{const k=sm((u-UE-.1-i*.025)/.5);s.m.style.opacity=k.toFixed(3);s.m.style.transform=`scale(${mix(.6,1,k).toFixed(3)})`});
+  let c=seg.findIndex(([p,q])=>u>=p&&u<q);if(c<0)c=chs.length-1;
+  if(u<A*.6)c=-1;
   chs.forEach((el,i)=>el.classList.toggle('on',i===c));
-  [...dots.querySelectorAll('a')].forEach((a,i)=>a.classList.toggle('on',i===c));
-  bar.style.transform=`scaleX(${(u/U).toFixed(4)})`;
+  [...dots.querySelectorAll('a')].forEach((d,i)=>d.classList.toggle('on',i===Math.max(c,0)));
+  bar.firstChild.style.transform=`scaleX(${(u/U).toFixed(4)})`;
 }
-let raf=0;const tick=()=>{raf=0;frameAt()};const req=()=>{if(!raf)raf=requestAnimationFrame(tick)};
+let raf=0;const req=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})};
 addEventListener('scroll',req,{passive:true});
 addEventListener('resize',()=>{layout();req()});
-layout();frameAt();
-// pictures that arrive late can change nothing in the layout (sizes are fixed), so one more frame is enough
-addEventListener('load',()=>{layout();req()});
+layout();draw();addEventListener('load',()=>{layout();req()});
 })();

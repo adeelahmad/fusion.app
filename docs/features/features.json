@@ -749,6 +749,22 @@
      "where": "PR 3 later",
      "gap": "",
      "journey": "(Planned) See every change the AI made in this chat › undo any with one click"
+    },
+    {
+     "status": "d",
+     "feature": "Export Ask conversations: one, several or all, as JSON in the OpenAI chat messages shape (system, user, assistant with tool_calls, tool results), JSON Lines dataset rows, Markdown (reports included), HTML or PDF; a file each in a zip or all in one; also `fusion chats export` and the MCP export_chat tool",
+     "where": "Ask › Export, Select, Export all; GET /api/ask/export (ADR-116)",
+     "gap": "Built and tested on fixtures; not yet used on the Mac",
+     "journey": "Find › Ask › Select › tick two conversations › Export › JSON (OpenAI messages) › Export › a zip with a file each",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Make a collection from conversations: the recordings, documents and pictures the AI opened through its tools (and, if you like, the recordings its answers cite) in a new collection; also `fusion chats collect`",
+     "where": "Ask › Make a collection; POST /api/ask/collection (ADR-116)",
+     "gap": "Built and tested on fixtures; not yet used on the Mac",
+     "journey": "Find › Ask › open a conversation › Make a collection › check the files listed › Create › Open it",
+     "verified": false
     }
    ]
   },

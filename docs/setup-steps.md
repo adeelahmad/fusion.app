@@ -12,9 +12,9 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 163 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
+- 165 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
-- **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 20 and 20 (v0.1.0: 41 and 37).
+- **Median from nothing to a feature:** 10 steps on a Mac, 11 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 20 and 20 (v0.1.0: 41 and 37).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 17 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
 - **Compute plugins and AI need no setup:** the plugins are built into the release (14 steps fewer on a Mac), and AI features use Fusion's own small model when nothing is set up (6 steps and a key become one wait for a 1.1 GB download).
 
@@ -160,6 +160,8 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Several models in Ask | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Find › Ask**; Open **Sources and models**; Add a second model; Save. A local second model needs Ollama (install + pull). |
 | A shell per conversation in a microVM, Fusion's tools as commands | 11 (4+7) ? | 13 (4+9) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI), The sandbox (microVM). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama); Mac: Apple silicon. Linux: KVM (most PCs have it; most cloud VMs don't). | Own steps: Open **Find › Ask**; Turn the shell on for the chat (?); Ask for something that needs it.  |
 | Ask searches documents, emails and on-screen text by meaning too, citing pages | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder, An AI model (Fusion's own, or Settings › AI). files of your own; about 4 GB free for models; none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Find › Ask**; Type a question; Press Return. A folder with documents. |
+| Export Ask conversations | 12 (4+8) ? | 12 (4+8) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Find › Ask**; Ask a question; Click **Export**; Pick a format; Click **Export**. Several at once: **Select** in the history, tick them (2 more). |
+| Make a collection from conversations | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Find › Ask**; Ask a question; Click **Make a collection**; Click **Create**.  |
 
 ### Audio (the original app, kept)
 
@@ -308,7 +310,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Compute plugins (built in) | 14 → 0 | 4 + 11 for the source base → 0 |
 | An AI model (Fusion's own, or Settings › AI) | 6 → 1 | 6 → 1 |
 | Base install (the install line) | 9 → 4 | 7 → 4 |
-| Median, every feature | 16 → 10 | 14 → 10 |
+| Median, every feature | 16 → 10 | 14 → 11 |
 | Most, any feature | 41 → 20 | 37 → 20 |
 
 - **One install line** (site/install.sh, [Installing Fusion](install.md)): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release, checks its SHA-256, installs without sudo, links `fusion` into ~/.local/bin and opens Fusion; run again, it updates. The Mac base drops from 9 steps to 4 (a curl download isn't quarantined, so no xattr or Open Anyway) and Linux from 7 to 4.

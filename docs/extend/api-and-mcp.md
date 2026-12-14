@@ -61,7 +61,7 @@ There are several hundred routes. They group by their first segment:
 | Library and files | `/api/files`, `/api/resources`, `/api/library`, `/api/collections`, `/api/day`, `/api/homes`, `/api/kinds`, `/api/tags`, `/api/notes`, `/media/{id}` | Recordings, every other file and its derived files, facts, metadata, collections, homes and kinds |
 | Taking in | `/api/watch`, `/api/capture`, `/api/mail`, `/api/storage`, `/api/backups`, `/api/exports` | Watched folders, screen capture, mailboxes, uploads, storage, backups |
 | People | `/api/people`, `/api/voices`, `/api/speakers`, `/api/faces`, `/api/merges`, `/api/same` | Voiceprints, faces and names that point to one person |
-| Search and Ask | `/api/search`, `/api/find`, `/api/ask`, `/api/ai`, `/api/chats`, `/api/pictures`, `/api/scenes`, `/api/sounds` | Search by words and meaning, Ask, AI on one recording |
+| Search and Ask | `/api/search`, `/api/find`, `/api/ask` (and `/api/ask/export`, `/api/ask/read`, `/api/ask/collection` for exports and collections of what the AI read), `/api/ai`, `/api/chats`, `/api/pictures`, `/api/scenes`, `/api/sounds` | Search by words and meaning, Ask, AI on one recording |
 | Graph | `/api/graph`, `/api/ontology` | The knowledge graph, its review and history |
 | Flows and automation | `/api/flows`, `/api/hooks`, `/api/approvals`, `/api/events`, `/api/jobs`, `/api/failed`, `/api/notifications` | Flows and runs, webhooks, approvals, the event stream (`GET /api/events` is Server-Sent Events) |
 | Extensions | `/api/plugins`, `/api/python`, `/api/sandboxes`, `/api/mcp`, `/api/telegram` | Plugins, the Python node, sandbox VMs, the MCP server's settings, the Telegram bot |
@@ -103,7 +103,7 @@ For an MCP client on this computer, copy the setup shown under **Connecting a cl
 
 ### The tools
 
-23 tools ask Fusion's API (`API_TOOLS` in `rust/mcp/src/tools.rs`). Beside them are Ask's tools for the recordings (`rust/ask/src/tools.rs`), which appear once there are recordings and are the same tools Ask's own model uses.
+25 tools ask Fusion's API (`API_TOOLS` in `rust/mcp/src/tools.rs`). Beside them are Ask's tools for the recordings (`rust/ask/src/tools.rs`), which appear once there are recordings and are the same tools Ask's own model uses.
 
 | Capability | Tools | From |
 |---|---|---|
@@ -115,6 +115,7 @@ For an MCP client on this computer, copy the setup shown under **Connecting a cl
 | Sound | `search_sounds` | API |
 | People and days | `get_person`, `get_dossier`, `get_day` | API |
 | Organising | `list_collections`, `list_namespaces`, `list_kinds`, `get_kind`, `list_homes`, `get_home` | API |
+| Ask conversations | `list_chats`, `export_chat` (OpenAI chat messages, JSON Lines or Markdown) | API |
 | Machines and learning | `mesh_status`, `job_status`, `learning_status` | API |
 
 With several namespaces (Work, Home), the recordings' tools take a `namespace` argument: an id or `all`. Answers cite recordings as `[#id @ hh:mm:ss]` and files as `[x12 p.3]`.

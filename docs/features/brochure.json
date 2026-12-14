@@ -580,6 +580,12 @@
     "u"
    ],
    [
+    "📤",
+    "Export and collect conversations",
+    "Save any conversations as OpenAI-style JSON to train on, Markdown, HTML or PDF, and gather what the AI read into a collection.",
+    "u"
+   ],
+   [
     "🧠",
     "Several models",
     "Your main model plus Ollama on this computer or a second provider, with a fallback. Ask can also read folders you allow and search the web.",

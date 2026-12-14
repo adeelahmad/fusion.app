@@ -31,3 +31,53 @@ model if you pick one.
 
 Ask needs a model. With nothing set up it uses Fusion's own small model (it downloads once, 1.1 GB, on the
 first question); for better answers set a larger one in **Settings › AI**.
+
+## Export conversations
+
+Any conversation can be saved as a file, to keep, share or train on.
+
+- **One conversation:** open it and click **Export** above the conversation.
+- **Several:** in the history, click **Select**, tick the conversations, then **Export**. **Select all** ticks every
+  one listed.
+- **All of them:** **Export all** at the top of the history.
+
+Pick the format:
+
+| Format | What you get |
+|---|---|
+| **Markdown** | Each question, its steps (what the AI searched and read, with what came back), the answer, its sources and any report. |
+| **JSON (OpenAI messages)** | The standard chat shape: `system`, `user`, `assistant` messages with `tool_calls` (id, name, arguments), and a `tool` message with each result, then the answer. Fusion's own facts (title, times, model, sources, report) are under `metadata`. |
+| **JSON Lines (dataset rows)** | One `{"messages": [...]}` row per conversation, nothing else, ready to fine-tune on. |
+| **HTML** | A page that opens in any browser, light or dark; the steps fold away. |
+| **PDF** | To print or send. |
+
+With several conversations, **Put them all in one file** joins them; turned off, you get a zip with one file each.
+**Include the instructions the AI was given** adds them as the first `system` message (off by default). Reports
+written with **Also write a report** go into the export as Markdown, under their question.
+
+The steps come from what the model was actually sent. For a question older than its saved steps, the results are
+the shortened ones the conversation kept (1,500 characters each).
+
+## Make a collection from what the AI read
+
+The AI opens recordings, documents and pictures while it answers. To keep them together: open the conversation and
+click **Make a collection**, or **Select** several in the history and click **Make a collection**. The dialog lists
+the files the AI opened through its tools; tick **Also add the recordings the answers cite** for those too. Give it a
+name (or keep the one offered) and click **Create**. The collection's members stay as they are: they don't change
+when the library does.
+
+## From the command line and AI apps
+
+```sh
+fusion chats ls                                  # every conversation, newest first
+fusion chats export 12 --format json             # one, as OpenAI chat messages
+fusion chats export all --format jsonl --combine # all of them, one dataset row each
+fusion chats export 3,7 --format pdf --combine  # two in one PDF (without --combine: a zip)
+fusion chats read 12                             # what the AI read
+fusion chats collect 3,7 --name "Launch reading" # a collection of it
+```
+
+`--no-steps` leaves the steps out of Markdown, HTML and PDF; `--no-system` leaves the instructions out. The app
+needn't be running. AI apps connected over MCP have `list_chats` and `export_chat`. The API: `GET /api/ask/export?chats=3,7|all&format=md|json|jsonl|html|pdf&combine=1`, `GET /api/ask/read?chats=…`, `POST /api/ask/collection`
+with `{"chats": [3, 7], "name": "…"}`.
+

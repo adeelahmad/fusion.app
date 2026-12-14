@@ -1,8 +1,8 @@
 # Network activity: every connection Fusion can make
 
 Fusion is local first. With a fresh install and nothing turned on, it talks to the internet only to **download
-pinned models and tools the first time a feature needs them**. Everything else below is off until you set it up. Fusion has no telemetry,
-analytics, crash reporting or update check.
+pinned models and tools the first time a feature needs them**. Everything else below is off until you set it up, including anonymous usage
+statistics, which are opt-in ([usage-stats.md](usage-stats.md)). Fusion has no crash reporting or update check.
 
 This list was made from the source (every outgoing URL in `rust/`) on 13 December 2026. If you find a connection that
 isn't here, that is a bug: please [report it](../SECURITY.md).
@@ -27,6 +27,7 @@ isn't here, that is a bug: please [report it](../SECURITY.md).
 | Add a node (another machine of yours) | That machine over SSH and Noise; `api.github.com` and `github.com` for the latest release build; CMake from `github.com` when building there | Fusion's binary, then work items sent to that machine | No | Remove the node |
 | Mesh (phones and laptops by Nebula) | Your own devices | Fusion's web app and API, inside the encrypted tunnel | No | Settings › Mesh: revoke the device |
 | Sandbox tools (OpenRefine, Label Studio, Run a program) | `github.com` (OpenRefine release), Docker Hub (`heartexlabs/label-studio`, pinned by digest), the microVM image registry | Download requests; the VM may reach the network only as the tool needs | No | Don't start those tools |
+| Anonymous usage statistics, once you say yes (first-run question, Settings › Privacy, ADR-107) | `www.google-analytics.com` (GA4 Measurement Protocol) | Once a day: a random install id, Fusion's version, OS family, processor kind, install/update, and use counts per part of the app from a fixed list of names. Never file names, text, people or library content ([usage-stats.md](usage-stats.md)) | **No**: off until you say yes; never asked without the web app | Settings › Privacy, `fusion usage-stats off`, or `FUSION_NO_USAGE_STATS=1` / `DO_NOT_TRACK=1` |
 | Webhooks and HTTP nodes in your workflows | The URLs you typed | What the workflow sends | No | Edit the workflow |
 
 ## What never leaves

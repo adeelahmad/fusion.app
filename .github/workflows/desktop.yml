@@ -38,6 +38,10 @@ jobs:
         shell: bash
     env:
       CARGO_TERM_COLOR: always
+      # anonymous usage statistics (ADR-107): built in only when the repository has these secrets; without them the
+      # build can't send anything and never asks
+      FUSION_GA_MEASUREMENT_ID: ${{ secrets.FUSION_GA_MEASUREMENT_ID }}
+      FUSION_GA_API_SECRET: ${{ secrets.FUSION_GA_API_SECRET }}
     steps:
       - uses: actions/checkout@v4
       - name: Own temp dir
@@ -112,6 +116,10 @@ jobs:
         shell: bash
     env:
       CARGO_TERM_COLOR: always
+      # anonymous usage statistics (ADR-107): built in only when the repository has these secrets; without them the
+      # build can't send anything and never asks
+      FUSION_GA_MEASUREMENT_ID: ${{ secrets.FUSION_GA_MEASUREMENT_ID }}
+      FUSION_GA_API_SECRET: ${{ secrets.FUSION_GA_API_SECRET }}
     steps:
       - uses: actions/checkout@v4
       - name: Own temp dir

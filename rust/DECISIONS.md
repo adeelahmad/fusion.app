@@ -3487,3 +3487,35 @@ held-out evaluation, Use it), but nothing joined them, so "Fusion learns from yo
 (embedding adapters) are not in the loop yet: they train from their own pages and the Learning page links there.
 Refine later: those two loops, on a node or a rented GPU within the AI budget; a trigger kind for "N new rows" so
 the thread can become a flow trigger; the demo seeder wired into the demo home's loader.
+
+## ADR-107: Anonymous usage statistics: opt-in, off by default, a fixed set of fields to GA4
+
+**Date:** 2026-12-14 · **Status:** accepted (the owner asked for anonymous install and version counts with a
+first-run question on 2026-12-14; this supersedes the 2026-12-03 "no usage telemetry" exclusion)
+
+**Context:** the owner wants to know how many installs there are, which versions and systems they run, and which
+parts of the app get used. Fusion is local first and its docs promised no trackers, so trust is the cost to manage:
+the answer must be the user's, and what leaves must be small, fixed and inspectable.
+
+**Decision:**
+- **Off until the user says yes.** The web app asks once, on first run, in a banner under the header (*Send
+  anonymous statistics* / *No thanks*); ignoring it leaves it off. A computer that never opens the web app is never
+  asked. Settings › Privacy and `fusion usage-stats on|off|status|preview` change the answer.
+  `FUSION_NO_USAGE_STATS=1` or `DO_NOT_TRACK=1` forces it off whatever was chosen.
+- **What is sent, at most daily** (and on an update): a random 128-bit install id made on yes and thrown away on no;
+  `app_version`, `os` (family), `arch`; events `fusion_install`, `fusion_update` (`from_version`), `fusion_active`,
+  and `fusion_feature` (`feature`, `uses`), where `feature` is the first word after `/api/` of a non-GET request
+  when it's in the fixed `FEATURES` list, else `other`. Nothing else: no paths, names, text, people or settings.
+  Tests pin the payload's fields. The exact next send is shown in Settings and by `fusion usage-stats preview`.
+- **Where:** Google Analytics 4 through its Measurement Protocol, the same Google account as the website's GTM, so
+  no new service to run. The measurement id and API secret are compile-time (`option_env!`) from the release
+  workflow's secrets `FUSION_GA_MEASUREMENT_ID` / `FUSION_GA_API_SECRET`, overridable at run time by the same
+  variables. A build without them never asks and can't send. The secret is extractable from a binary; the worst a
+  holder can do is send fake counts to the project's property, which is accepted (no user data is reachable with it).
+- **Quiet when offline:** a background thread looks once an hour; a failed send says nothing and keeps the counts on
+  disk. The choice and counts live in `<install home>/usage-stats.json`, shared by every namespace.
+
+**Consequences:** the event and parameter names are what reports and saved explorations carry, and the opt-in
+default is a promise in the privacy docs: both are one-way doors. Changing what is sent needs a new ADR and the
+docs updated in the same change. No crash reporting or update check is added. Refine later: a CLI first-run question
+for headless installs (still default no), and a self-hosted collector if GA4 is ever unwanted.

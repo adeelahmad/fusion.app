@@ -251,7 +251,7 @@ fn build_tray(app: &AppHandle, cfg: &Config, plan: &[PlannedItem], registry: &Re
             }
         });
     if cfg!(target_os = "macos") {
-        // The bare infinity mark in black (brand/build.mjs writes icons/tray-template.png): as a template
+        // The bare mark in black (brand/build.mjs writes icons/tray-template.png): as a template
         // image macOS recolours it for the menu bar. The app icon's blue tile would show as a plain square.
         b = b.icon(tauri::include_image!("icons/tray-template.png"));
     } else if let Some(icon) = app.default_window_icon() {

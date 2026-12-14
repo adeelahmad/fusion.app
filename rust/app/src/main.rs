@@ -10,6 +10,7 @@ mod flowcli;
 mod flows;
 mod guard;
 mod learning;
+mod local_ai;
 mod mcp;
 mod memory;
 mod namespaces;
@@ -30,6 +31,7 @@ mod ui;
     reason = "the generated router imports each method function it may wire"
 )]
 mod units;
+mod usage;
 
 use std::process::ExitCode;
 
@@ -140,6 +142,8 @@ fn caption_model(
 fn main() -> ExitCode {
     // local embeddings (rag.py's fastembed) in this process, for the models fusion-ml runs
     fusion_reads::rag::set_local_embed(fusion_ml::textembed::fastembed);
+    // Fusion's own chat model (the `fusion` AI provider, and what AI uses with nothing set up): its loopback server
+    fusion_reads::llm::set_builtin(local_ai::server);
     // the catalogue extensions this binary has (ADR-025), so a salvage keeps their tables; nothing is opened here
     fusion_resources::register();
     fusion_datasets::register();
@@ -240,6 +244,10 @@ fn main() -> ExitCode {
     // fusion demo load [--use]: invented meetings in a Demo namespace, to try Fusion with
     if words.first().is_some_and(|w| w == "demo") {
         return demo::command(&words[1..]);
+    }
+    // fusion usage-stats [status|preview|on|off]: anonymous usage statistics, off unless turned on (ADR-107)
+    if words.first().is_some_and(|w| w == "usage-stats") {
+        return usage::command(&words[1..]);
     }
     // fusion sandbox [check]: boot the microVM once (ADR-031)
     if words.first().is_some_and(|w| w == "sandbox") {
@@ -807,6 +815,9 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_steps::scenes::route);
     // the Sandboxes page (`/api/sandboxes…`): the microVMs, what started each, their images and disk
     fusion_reads::api::add_handler(sandboxes::route);
+    // a node's Sandboxes page, shown on the machine that asks (ADR-100)
+    fusion_sandbox::set_home(&fusion_reads::api::home(&api));
+    fusion_sandbox::set_manager(Some(std::sync::Arc::new(sandboxes::Manager)));
     // stopped VMs idle longer than the Sandboxes page's setting (3 days) are removed every hour
     sandboxes::start_cleanup(fusion_reads::api::home(&api));
     // DBpedia through one of the owner's nodes (`/api/graph/dbpedia/node…`, ADR-101), and this machine's own
@@ -814,6 +825,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(dbpedia_node::route);
     // the demo (`/api/demo`): the first-run screen's "Explore the demo"
     fusion_reads::api::add_handler(demo::route);
+    // anonymous usage statistics (`/api/usage-stats`, ADR-107): the first-run question and Settings › Privacy
+    fusion_reads::api::add_handler(usage::route);
     dbpedia_node::install(fusion_reads::api::home(&api));
     fusion_reads::api::add_handler(fusion_steps::lookalike::route);
     // a person's approval in a flow (`/api/approvals…`): the Approvals page, Telegram's buttons, agents
@@ -846,6 +859,8 @@ fn start_services(alone: bool) {
     // Fusion's plugins (`/api/plugins…`, plan P6)
     fusion_reads::api::add_handler(plugin::route);
     if alone {
+        // the daily usage statistics, only when the user said yes (ADR-107); quiet when offline
+        usage::start(place.env.clone());
         flows::start(&api);
         // the learning loops the owner turned on (ADR-103): a turn when enough new corrections are in
         fusion_tune::learn::keep_learning(api.clone());
@@ -865,7 +880,8 @@ fn start_services(alone: bool) {
     }
 }
 
-/// The TCP ports devices reach at this machine's mesh address: the web app's and the API's, from the settings.
+/// The TCP ports devices reach at this machine's mesh address: the web app's, the API's and the nodes link's, from
+/// the settings.
 fn mesh_ports(place: &place::Place) -> Vec<u16> {
     use pycompat::{Dict, Py};
     let paths = fusion_config::settings::Paths::from_env(&place.env);
@@ -878,9 +894,15 @@ fn mesh_ports(place: &place::Place) -> Vec<u16> {
         return Vec::new();
     };
     let mut out = Vec::new();
-    for key in ["web_port", "api_port"] {
-        if let Py::Int(p) = cfg.get(key)
-            && let Ok(p) = u16::try_from(p)
+    for key in ["web_port", "api_port", "node_port"] {
+        let port = match cfg.get(key) {
+            Py::Int(p) => u16::try_from(p).ok(),
+            // the nodes link's port when it isn't set: other Fusion machines on the mesh reach this one's nodes
+            // service at its mesh address (ADR-102)
+            Py::None if key == "node_port" => u16::try_from(fusion_nodes::nodes::DEFAULT_PORT).ok(),
+            _ => None,
+        };
+        if let Some(p) = port
             && p != 0
             && !out.contains(&p)
         {
@@ -906,6 +928,8 @@ fn app_routes(
         .merge(telegram::routes(env, host, telegram))
         .merge(triage::router()) // failed files (rust/server triage): Rust's own routes
         .merge(units::router())
+        // counts which parts of the app are used, only when usage statistics are on (ADR-107)
+        .layer(axum::middleware::from_fn(usage::layer))
 }
 
 fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
@@ -949,7 +973,14 @@ async fn serve_ui(
     }
     let dist = ui::dist();
     let server = match ui::Ui::new(api, host, dist.clone()) {
-        Ok(s) => s,
+        Ok(mut s) => {
+            s.home = Some(std::path::PathBuf::from(
+                fusion_config::settings::Paths::from_env(env)
+                    .home
+                    .to_string(),
+            ));
+            s
+        }
         Err(e) => {
             eprintln!("fusion ui: {e}");
             return ExitCode::FAILURE;

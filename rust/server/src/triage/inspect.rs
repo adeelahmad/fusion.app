@@ -105,6 +105,9 @@ pub struct Row {
     /// The steps the run timed, in order (the last is where it was when it stopped).
     pub stages: Vec<String>,
     pub has_trace: bool,
+    /// `failed` (the run went wrong) or `invalid` (an invalid source file: it can't be decoded or holds 0 bytes,
+    /// ADR-104).
+    pub kind: String,
 }
 
 impl Row {
@@ -724,22 +727,9 @@ pub fn kept_remote(uri: &str) -> Option<RemoteStat> {
         .cloned()
 }
 
-/// The run's words that say the sound couldn't be read (audio.py UNREADABLE and NO_AUDIO, the pipeline's own).
-pub const UNREADABLE: [&str; 13] = [
-    "invalid data found when processing input",
-    "moov atom not found",
-    "error opening input",
-    "could not find codec parameters",
-    "failed to read frame size",
-    "does not contain any stream",
-    "matches no streams",
-    "no audio stream",
-    "can't read it",
-    "not a valid .whisper",
-    ".whisper archive has no",
-    "end of file",
-    "header missing",
-];
+/// The run's words that say the sound couldn't be read (audio.py UNREADABLE and NO_AUDIO, the pipeline's own): the
+/// catalogue's own list, which also decides what an invalid source file is (ADR-104).
+pub const UNREADABLE: [&str; 13] = fusion_catalogue::invalid::WORDS;
 
 /// The run's words that point at a step after the sound was read.
 pub const LATER: [&str; 7] = [
@@ -863,6 +853,7 @@ impl Item {
             "folder": self.folder.as_ref().map(|f| &f.path),
             "folder_kind": self.folder.as_ref().map(|f| if f.remote { "remote" } else if f.inbox { "inbox" } else { "local" }),
             "reason": self.reason.id(),
+            "kind": r.kind,
             "exists": self.found.exists, "size": self.found.size, "bytes": self.bytes(),
             "catalogued_size": r.size,
             "icloud": self.icloud(),
@@ -876,14 +867,15 @@ impl Item {
     }
 }
 
-/// The failed recordings in the catalogue (these ids only, when given; those whose path or name has `q`).
+/// The failed recordings and invalid source files in the catalogue (these ids only, when given; those whose path or name has `q`).
 pub fn failed_rows(
     st: &fusion_catalogue::Store,
     ids: Option<&[i64]>,
     q: Option<&str>,
 ) -> Result<Vec<Row>> {
     let mut sql = "SELECT m.id, m.path, m.name, m.remote, m.size, m.mtime_ns, r.status, r.updated AS at, r.timings, \
-                   r.error IS NOT NULL AS has_trace FROM results r JOIN media m ON m.id = r.media_id WHERE r.kind = 'failed'"
+                   r.error IS NOT NULL AS has_trace, r.kind FROM results r JOIN media m ON m.id = r.media_id \
+                   WHERE r.kind IN ('failed', 'invalid')"
         .to_string();
     let mut args: Vec<Py> = Vec::new();
     if let Some(ids) = ids {
@@ -922,6 +914,7 @@ pub fn failed_rows(
                 at: number(db::at(&d, "at")),
                 stages,
                 has_trace: db::at(&d, "has_trace").truthy(),
+                kind: str_or_empty(db::at(&d, "kind")),
             }
         })
         .collect())

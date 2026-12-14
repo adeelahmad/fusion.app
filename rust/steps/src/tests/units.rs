@@ -178,7 +178,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
         ]
     );
     let flows = builtin::flows().map_err(|p| fail(format!("{p:?}")))?;
-    assert_eq!(flows.len(), 33);
+    assert_eq!(flows.len(), 34);
     // sounds (ADR-088): by itself on each new recording and video, decode then CLAP
     let snd = &flows[21];
     assert_eq!(snd.id.as_str(), builtin::SOUNDS);
@@ -374,6 +374,24 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
         Some("remote:llm:main".to_string())
     );
     assert_eq!(eplan.nodes.len(), 5);
+    // Ask an AI agent: by hand, one agent node with an objective and the default tools, on the model's lane
+    let aa = &flows[33];
+    assert_eq!(aa.id, builtin::ASK_AGENT);
+    assert!(builtin::is_builtin(&aa.id) && builtin::RESERVED.contains(&builtin::ASK_AGENT));
+    assert!(aa.triggers.iter().all(|t| !t.is_live()));
+    let aplan = aa.compile(&cat).map_err(|p| fail(format!("{p:?}")))?;
+    assert_eq!(aplan.nodes.len(), 1);
+    assert_eq!(
+        aplan.node("agent").map(|n| n.lane.clone()),
+        Some("remote:llm:main".to_string())
+    );
+    let an = &aa.nodes[0];
+    assert!(an.params["tools"].is_null(), "the node's default tools");
+    assert!(
+        an.params["objective"]
+            .as_str()
+            .is_some_and(|o| !o.is_empty())
+    );
     // the loop examples: by hand only; the body ends in a Loop result, and the example's loops both run it
     let (lb, le) = (&flows[17], &flows[18]);
     assert_eq!(

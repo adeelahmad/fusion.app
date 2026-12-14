@@ -3,7 +3,7 @@
 > Fusion moves knowledge from people to AI: a platform for building AI that learns from your life, on infrastructure you control. It transcribes, searches and connects your recordings, videos, pictures, documents and email around people, and turns your corrections into datasets and models you own. Open source, MIT, Mac and Linux.
 
 Status: public alpha 0.1.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.
-Website: https://fusion.app.adeelahmad.net/  Source: https://github.com/adeelahmad/fusion.app  Downloads: https://github.com/adeelahmad/fusion.app/releases  Licence: MIT
+Website: https://fusion.app.adeelahmad.net/  Source: https://github.com/adeelahmad/Fusion  Downloads: https://github.com/adeelahmad/Fusion/releases  Licence: MIT
 
 Statuses: Verified = used for real on a real computer; Built = covered by automated tests, not yet used for real; Experimental = built but needs real accounts or hardware to run; Coming soon = planned.
 
@@ -147,7 +147,7 @@ Automate anything on a visual canvas, no code needed.
 - **Ready-made steps** (Verified): Small steps for audio, pictures, video, sound, text and export that you combine freely.
 - **If, switch and loops** (Verified): Branches, for-each and repeat-until loops, and workflows inside workflows.
 - **AI steps** (Verified): Prompt a model with earlier steps' results, map and reduce, and have a model judge answers.
-- **AI agents** (Built): Give an AI agent an objective and the tools you pick, with a sandboxed shell and limits on turns, time and tokens.
+- **AI agents** (Built): Give an AI agent an objective and the tools you pick, with a sandboxed shell and limits on turns, time and tokens. A built-in Ask an AI agent workflow runs in three clicks once AI is set up.
 - **Pose, gaze and cut-outs** (Built): Body pose, where people look, and object cut-outs as steps.
 - **Run control** (Verified): Pause, resume, cancel, retry a failed item or replay from any step, and see a file's path through a run.
 - **Webhooks and triggers** (Verified): Start or resume runs from webhooks, events, tags or new files.
@@ -157,6 +157,7 @@ Automate anything on a visual canvas, no code needed.
 - **Human approval** (Verified): A workflow can stop and ask you. Approve or reject in the app or on Telegram.
 - **AI spend and budgets** (Verified): Every AI call priced, with budgets per month, workflow, run and file.
 - **Run any program** (Verified): Use a command-line tool as a step, safely inside a sandbox.
+- **AWS steps** (Experimental): S3 files, Lambda functions, SQS, SNS and EventBridge, Step Functions, DynamoDB, Batch and Fargate container jobs, and SageMaker processing as workflow steps, with your own AWS keys or a role.
 - **More workflow tools** (Coming soon): Hook time limits, group approvals, a condition builder and tool picker on the canvas.
 
 ## Datasets
@@ -174,7 +175,7 @@ Turn your own knowledge into clean, private training data.
 - **Distil a topic** (Built): Build a dataset on any topic with no documents at all.
 - **Quiz questions** (Built): True or false, multiple choice, short answer and open questions from your documents.
 - **Topics word cloud** (Verified): Pick topics from a cloud of everything you've talked about and generate grounded datasets.
-- **Clean with OpenRefine and Label Studio** (Built): Open any dataset in OpenRefine or Label Studio and bring the changes back as a new version.
+- **Clean with OpenRefine and Label Studio** (Built): Open any dataset in Label Studio in one click, already signed in, or in OpenRefine, and bring the changes back as a new version.
 - **Genre and audience** (Built): Write questions for different readers, like 'how-to for beginners'.
 - **Your own prompts** (Built): Edit every prompt Fusion uses to make data, or reset to the built-in one.
 - **A simpler Datasets page** (Verified): Browse examples as cards, keep or fix them, have a model make more, and finish in one place.
@@ -321,6 +322,7 @@ Private by default, one app, running on your own hardware.
 - Heard events at GET /api/events/heard; the start-up crash from two /api/events routes fixed
 - Human approval node (flow.approve): Approvals page, notification, Telegram Approve / Reject buttons, timeout, audit kept
 - AI agent node (agent.run): objective, tools you pick, sandboxed shell, max turns, minutes, tokens, context size, compaction; local model or a frontier endpoint
+- Ask an AI agent: a built-in workflow ready to run (one agent.run with a sample objective, manual only), and a Set up AI button wherever AI is missing that opens Settings › AI with a model picked
 - Model as judge (llm.judge) and the 'Entities, judged, doubtful ones to an agent' flow
 - AI spend ledger and budgets: every model call priced, budgets per month, workflow, run and file; AI budget, Estimate AI cost, Within budget?, Maths nodes; remote training priced too
 - hook.wait time limit, fusion hooks CLI, per-hook rate limits
@@ -332,6 +334,7 @@ Private by default, one app, running on your own hardware.
 
 - WebAssembly plugins in the binary (wasmtime), opt-in programs, plugin secrets, fusion plugin check/run/list/link/allow
 - Plugins call out through the host, hooks as flows, install from an index with approval, Settings › Plugins
+- AWS steps for workflows: get, put, list, delete and share (presign) S3 objects, invoke Lambda functions, SQS, SNS and EventBridge messages, Step Functions executions, DynamoDB items and queries, AWS Batch jobs, ECS (Fargate) tasks and SageMaker processing and batch transform jobs, waited for when asked (plugin.aws.*), on one AWS layer generated from AWS's own models (any operation, an assumed role, AWS errors as retry or fix-it)
 - Python node: CPython 3.12 for WASI in the sandbox, pinned, approved by code hash, fuel / memory / time caps
 - microsandbox VMs for tools (Label Studio, OpenRefine, Run a program, chat shell, agent shell)
 - Plugin screens and themes in sandboxed frames, scoped API tokens, OS sandbox for programs, hot reload
@@ -457,6 +460,7 @@ Private by default, one app, running on your own hardware.
 - Fine-tune the embedding model: active-learning pairs, adapter trained in the binary, before / after evaluation, one-click switch
 - Same or not? page: judge face, voice and picture pairs; trains an adapter, judged on held-out answers; Use it switches faces, voices and pictures to it
 - Label Studio labelling (in a VM or your own), Fine-tune page, publish adapters to Hugging Face (private)
+- Open in Label Studio in one click: at the top of every dataset (no Advanced switch), the review screen straight away (others under ⋯), Fusion signs you in
 - Whisper LoRA on your corrected and picked lines, WER before / after, switch and back
 - Train on a rented GPU: RunPod and AWS SageMaker compute plugins, priced and held to budgets, multipart uploads, a check and a cheap trial with your keys first
 - Lambda Labs and Azure ML GPU training plugins; OpenAI-compatible chat fine-tuning with a custom base URL (Azure OpenAI and others); Fine-tune › Chat model and Evals pages

@@ -1,0 +1,111 @@
+# 3. Entry points
+
+**Every way input reaches Fusion, who can send it, and the check it meets first.**
+
+**What:** The listening ports, the remote doors, the content Fusion parses, and the code it runs.
+
+**Where:** Section 3 of the [threat model](../../threat-model.md). The HTTP routes are in `rust/app/src/units/mod.rs`
+and the routers built in `rust/app/src/main.rs`; the rest are named in each row.
+
+**Why:** Sorting a report starts here: find the row the input enters at, then check who can reach it.
+
+**How:** Ports first, then remote doors, then content, then code. Defaults are those of a new install.
+
+```mermaid
+flowchart LR
+  subgraph PORTS["Listening"]
+    P1["Web app 8765"]
+    P2["API 8767 and api.sock"]
+    P3["MCP 8769"]
+    P4["Node link 8790"]
+    P5["Mesh UDP 4242"]
+  end
+  subgraph PULLED["Fetched by Fusion"]
+    F1["Watched folders"]
+    F2["IMAP mail"]
+    F3["Telegram updates"]
+    F4["Web pages and search"]
+  end
+  subgraph CODE["Code it runs"]
+    C1["Plugins and Python"]
+    C2["Sandbox programs"]
+  end
+```
+
+*Ports wait for others to connect; the second group is input Fusion fetches itself; the third is code from outside.*
+
+## Listening ports
+
+| Entry | Default | Who can reach it | First check | Code | Status |
+|---|---|---|---|---|---|
+| Web app (`fusion ui`) | `127.0.0.1:8765` | Programs and browsers on this computer; mesh devices through the tunnel | Host is a localhost name while bound there; then forwards to the API | `rust/app/src/ui.rs` | ✅ |
+| API | `127.0.0.1:8767`, and `api.sock` beside the catalogue (a named pipe on Windows) | The web app, local programs, the CLI, the Telegram bot and MCP tools (with `web.token`) | The guard: Host, `X-Fusion`, token | `rust/app/src/guard.rs` | ✅ |
+| `POST /hooks/<id>` | On the API, and through the tunnel when it is on | Anyone who has the hook's address and token | The hook's own token (Bearer, `X-Fusion-Hook-Token`, or `X-Hub-Signature-256` HMAC); same 401 for an unknown hook and a wrong token | `rust/steps/src/hooks.rs` | ✅ |
+| `GET /public/media/<id>`, `GET /iiif/<id>/manifest` | On the API | Anyone who can reach the API | No token; only recordings whose access is *public*, and only their open parts | `rust/reads/src/files_api.rs`, `rust/reads/src/iiif.rs` | ✅ |
+| `POST /api/login` | On the API | Anyone who can reach the API | The token in the body; a wrong one waits 500 ms | `rust/server/src/server_api.rs` | ✅ |
+| MCP server | `127.0.0.1:8769`, off | Local AI apps; the internet through the tunnel | Host is local or a tunnel name (else 404); MCP token or OAuth access token (else 401) | `rust/mcp/src/server.rs` | ✅ |
+| OAuth endpoints | Same port: `/.well-known/oauth-*`, `/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` | As the MCP server | PKCE S256; owner's Allow or the MCP token; limits below | `rust/mcp/src/oauth.rs` | ✅ |
+| Node link | `0.0.0.0:8790`, once a node is added | Any machine that can reach the port | Noise XX; a key not in Nodes is dropped after the handshake | `rust/nodes/src/peer.rs`, `rust/nodes/src/nodes.rs` | ✅ |
+| Mesh tunnel | UDP 4242 (dual-stack), off | Anyone who can send UDP to it | Nebula handshake with a certificate from Fusion's CA, not on the blocklist; source address must match the certificate | `rust/mesh/src/tunnel` | ✅ |
+
+<details markdown="1">
+<summary>OAuth limits on the MCP server (1 minute)</summary>
+
+| Limit | Value |
+|---|---|
+| Scope | `fusion.read` only; OpenID scopes are ignored, others refused |
+| Clients | Public only (`token_endpoint_auth_method` `none`), PKCE S256 required; at most 100 registered |
+| Client metadata documents | Fetched over HTTPS only, no redirects, 5 s, 64 KiB, never from a private address, kept an hour |
+| Redirect URIs | HTTPS, HTTP on this computer, or an app's own scheme |
+| Codes | `fmcp_code_` plus 32 bytes, 2 minutes, once |
+| Access tokens | `fmcp_at_` plus 32 bytes, 1 hour, bound to the resource |
+| Refresh tokens | `fmcp_rt_` plus 32 bytes, 30 days, replaced at each use; reuse of an old one disconnects the app |
+| Typed MCP token on the page | 10 wrong tries in 10 minutes stop the form for a while |
+| Pending requests | 10 minutes, in memory, at most 20 |
+| Kept on disk | Only SHA-256 hashes of tokens, in `mcp-oauth.json` (owner-only) |
+
+</details>
+
+## Input Fusion fetches
+
+| Entry | Off by default? | Check | Code | Status |
+|---|---|---|---|---|
+| Watched folders and storage remotes | Yes, until you add one | Your own folders; each source chooses the kinds of file it takes | `rust/watch`, `rust/reads/src/storage.rs` | ✅ |
+| Email (IMAP) | Yes | TLS (implicit or STARTTLS); clear text refused except to this computer; password kept apart in `mail-secrets.json` | `rust/mail` | ✅ |
+| Telegram updates | Yes | Long polling; only the linked owner's messages and button presses act | `rust/telegram` | ✅ |
+| Ask's web search and pages | Yes (*Web* unticked) | Page text is data for the model | `rust/ask` | ✅ |
+| DBpedia answers | Yes on a new install | Names or lines out, types and links back | `rust/reads/src/dbpedia.rs` | ✅ |
+| Model, ffmpeg, runtime downloads | On first use | Pinned versions, SHA-256 (and size) | `rust/reads/src/fetch_ffmpeg.rs`, `rust/plugins/src/python.rs`, model pins | ✅ |
+| Plugin installs from an index | No sources by default | Zip checked against the index's SHA-256, unpacked into staging (no path out, no links, 512 MiB), then your approval | `rust/plugins/src/install.rs` | ✅ |
+
+## Content Fusion parses
+
+Every file that arrives through an entry above is hostile until parsed: audio, video, pictures, documents (PDF and
+office files read in the binary, ADR-072), email (MIME), web pages, sidecar metadata, subtitles. Most parsers are
+Rust crates inside the binary; ffmpeg runs as a separate program. Text that comes out (transcripts, OCR, email bodies,
+web pages) is data, and can carry prompt injection into any model that reads it.
+
+| Parser | Runs where | Status |
+|---|---|---|
+| Rust parsers in the binary (documents, pictures, MIME, metadata) | In the `fusion` process | ⚙️ no fuzzing campaign yet |
+| ffmpeg | A separate program, pinned download when none is installed | ✅ |
+| Desktop core (the Tauri shell's own documents) | In the desktop app; fuzz targets in `desktop/fuzz` | ✅ |
+
+## Code Fusion runs
+
+| Entry | Who adds it | Check | Code | Status |
+|---|---|---|---|---|
+| WebAssembly plugin node | You, by install or link | wasmtime, three folders, declared hosts only | `rust/plugins/src/wasm.rs`, `rust/plugins/src/net.rs` | ✅ |
+| Plugin program (`exec`) | You, then *Allow programs* | Emptied environment; no OS sandbox | `rust/plugins/src/program.rs` | ⚙️ runs as you |
+| Plugin hooks | You, then *Hooks on* | Become flows of one node, off until turned on | `rust/plugins` | ✅ |
+| Python node (`code.python`) | You, on the canvas or a flow file | Runs only once its SHA-256 is approved | `rust/plugins/src/python.rs` | ✅ |
+| `data.python` (refining datasets) | You | The Python node's WebAssembly sandbox (not a VM); new code waits for approval | `rust/refine/src/steps.rs` | ✅ |
+| Run a command (`exec.cli`), AI agent (`agent.run`), Ask's shell | You, or a model inside a task you started | microVM, chosen folders, no network | `rust/steps/src/cli.rs`, `rust/steps/src/agent.rs`, `rust/ask/src/sandbox.rs` | ⚙️ sandbox builds only |
+| OpenRefine, Label Studio, speech training, DBpedia Spotlight | You | microVM, images pinned by digest where noted | `rust/refine`, `rust/tune`, `rust/app/src/dbpedia_node.rs` | ⚙️ sandbox builds only |
+| Flows from a file in the flows folder | Whoever can write there | Python in it waits for approval | `rust/app/src/flows.rs` | ✅ |
+| A sandbox plan from a linked node | A node you added | Runs only with *Run sandboxes for other Fusions* on | `rust/nodes/src/sandboxes.rs` | ✅ |
+
+## Next
+
+- [4. Adversaries](adversaries.md)
+- [Trust boundaries](../trust-boundaries.md), [Sandbox](../sandbox.md)

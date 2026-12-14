@@ -11,6 +11,17 @@ The page shows every dataset on the left and the one you picked on the right. It
 Press **New dataset** and say what it teaches, like "Answering client e-mails". Fusion makes the short name from it,
 and workflows find the dataset by that name. Then add examples on **Make more**.
 
+The fastest first dataset needs only an AI model (Settings › AI): **New dataset**, say what it teaches, **Make it**,
+then on **Make more** pick a kind and press **Make**. Keep the good ones, then **Finish and use**.
+
+### Work and tech Q&A from your recordings
+
+The built-in **Work and tech Q&A** dataset is made by a workflow over your recordings: your lines, kept to work and
+tech, masked, turned into questions and answers by a model, then checked by you. It uses your voice's lines
+(Settings › Graph › Your own names, and your voice named the same on the People page). Until Fusion knows which voice
+is yours, it uses every speaker's lines instead of stopping, so it works on the demo and on a first run; the run's
+trace says so. Set your names and name your voice to keep it to what you said.
+
 ## Examples
 
 Each example reads as words, never as JSON:
@@ -87,14 +98,17 @@ change them, yours are used until you press **Go back to the made ones**.
 
 A dataset's newest version is being made until you **Finish** it. A finished version never changes: its digest names
 exactly its kept examples. Then you can export it as JSON Lines, train on it (Fine-tune tab), or open it in
-OpenRefine or Label Studio (Advanced). To change a finished dataset, start a new version: it begins with the same
+OpenRefine (Advanced) or Label Studio. To change a finished dataset, start a new version: it begins with the same
 examples. **Download** (top right) gives the kept examples of the version shown at any time.
 
 ![Finish and use, with Open in OpenRefine and Open in Label Studio](../screenshots/brochure/refine.jpg)
 
-**Open in Label Studio** asks for the labelling screen first: pick a template (for example *Keep or drop, fix the
-answer*) and change its XML as you like. Fusion starts Label Studio in a sandbox (the first time it downloads, a few
-minutes), or uses one you run, and brings your answers back as a new draft. **Open in OpenRefine** does the same
+**Open in Label Studio** is at the top of every dataset, next to **Download**. One click opens the version shown on
+the *Keep or drop, fix the answer* screen, and Fusion signs you in to Label Studio itself, so there is no login. For
+another screen (labels of your own, or Label Studio's XML), use **⋯ › Another labelling screen…** beside it. Fusion
+starts Label Studio in a sandbox (the first time it downloads, a few minutes), or uses one you run, and brings your
+answers back as a new draft as soon as you close its tab. If Label Studio does ask you to sign in (you opened Fusion
+from another computer, or use a Label Studio of your own), the message Fusion shows gives the login. **Open in OpenRefine** does the same
 with OpenRefine's facets, clustering and transforms. OpenRefine and Label Studio are separate open-source projects
 (Label Studio is a trademark of HumanSignal, Inc.); Fusion works with them and is not endorsed by either.
 

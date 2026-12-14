@@ -192,6 +192,11 @@ impl NodesApi {
         self.service.lock().await.clone()
     }
 
+    /// The nodes now (from any thread).
+    pub fn peers_now(&self) -> Result<Vec<Dict>> {
+        nodes::peers(&*self.store()?)
+    }
+
     async fn peers(&self) -> Result<Vec<Dict>> {
         let st = self.store()?;
         blocking(move || nodes::peers(&st)).await

@@ -248,7 +248,7 @@ legend=''.join(f'<div><b><span class="k" style="background:var(--s{k})"></span>{
 ('u','Built','Built and covered by automated tests, often end to end with real models, but not yet used for real.'),
 ('x','Experimental','Built, but never run for real, because it needs real accounts, rented GPUs or a trained model.'),
 ('s','Coming soon','Planned. Timing may change.')])
-REPO="https://github.com/adeelahmad/fusion.app"
+REPO="https://github.com/adeelahmad/Fusion"
 GTM=open('site/gtm.html').read().strip()
 TRACK=open('site/track.js').read().strip()  # analytics events, docs/analytics.md
 DOMAIN="https://fusion.app.adeelahmad.net"
@@ -311,7 +311,7 @@ DOCS=([("docs/install-macos.md","docs/install-macos.html","start"),("docs/setup-
       +[(f"docs/user/{f}",f"docs/user/{f[:-3]}.html","guide") for f in sorted(os.listdir('docs/user')) if f.endswith('.md') and f not in ('guide.md','getting-around.md')]
       +[(f"docs/{f}.md",f"docs/{f}.html","flows") for f in ('workflows','hooks-and-triggers','approvals','flow-control','search-by-meaning','search-metadata-tags')]
       +[(f"docs/nodes/{f}",f"docs/nodes/{f[:-3]}.html","flows") for f in sorted(os.listdir('docs/nodes')) if f.endswith('.md')]
-      +[("PRIVACY.md","privacy.html","trust"),("docs/network.md","docs/network.html","trust"),("docs/threat-model.md","docs/threat-model.html","trust"),("docs/analytics.md","docs/analytics.html","trust"),
+      +[("PRIVACY.md","privacy.html","trust"),("docs/network.md","docs/network.html","trust"),("docs/threat-model.md","docs/threat-model.html","trust"),("docs/analytics.md","docs/analytics.html","trust"),("docs/usage-stats.md","docs/usage-stats.html","trust"),
         ("SECURITY.md","security.html","trust"),("docs/security/scan.md","docs/security/scan.html","trust")])
 DOCS=[d for d in DOCS if os.path.exists(d[0])]
 SERVED={src:out for src,out,_ in DOCS}
@@ -461,7 +461,7 @@ def foot_links(out):
     return ''.join(f'<a href="{rel(p,out)}">{e(n_)}</a>' for p,n_ in FOOT_LINKS)
 def site_foot(out):
     return (f'<footer class="foot"><nav aria-label="More">{foot_links(out)}<a href="{REPO}">Source on GitHub</a></nav>'
-            '<p>Fusion is MIT licensed. This website uses Google Tag Manager to count visits; the Fusion app itself has no trackers or analytics.</p></footer>')
+            '<p>Fusion is MIT licensed. This website uses Google Tag Manager to count visits. The Fusion app sends anonymous usage statistics only if you say yes (off by default).</p></footer>')
 def doc_page(src,out,sec):
     text,t,d=doc_meta(src)
     ld={"@context":"https://schema.org","@graph":[
@@ -541,7 +541,7 @@ page=f'''<!DOCTYPE html>
 </main>
 <footer class="band foot">
 <nav class="footnav" aria-label="More">{foot_links("index.html")}</nav>
-<p>Everything runs on your own computer by default. Face recognition and screen recording are off until you turn them on, and cloud AI is used only if you choose it. Fusion is a public alpha: read what's verified before relying on a feature, and keep backups. This website uses Google Tag Manager to count visits; the Fusion app itself has no trackers or analytics. Fusion is MIT licensed and made in the open at <a href="{REPO}">GitHub</a>.</p>
+<p>Everything runs on your own computer by default. Face recognition and screen recording are off until you turn them on, and cloud AI is used only if you choose it. Fusion is a public alpha: read what's verified before relying on a feature, and keep backups. This website uses Google Tag Manager to count visits. The Fusion app sends anonymous usage statistics only if you say yes; they are off by default. Fusion is MIT licensed and made in the open at <a href="{REPO}">GitHub</a>.</p>
 </footer>
 <script>
 {{const q=document.getElementById("q"),none=document.getElementById("none");

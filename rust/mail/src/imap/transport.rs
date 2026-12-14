@@ -166,6 +166,7 @@ fn open_tcp(host: &str, port: u16, timeout: Duration) -> Result<TcpStream> {
             Ok(tcp) => {
                 tcp.set_read_timeout(Some(timeout))?;
                 tcp.set_write_timeout(Some(timeout))?;
+                keep_alive(&tcp);
                 return Ok(tcp);
             }
             Err(e) => last = Some(e),
@@ -174,6 +175,46 @@ fn open_tcp(host: &str, port: u16, timeout: Duration) -> Result<TcpStream> {
     Err(match last {
         Some(e) => anyhow!(e).context(format!("connect to {host}:{port}")),
         None => anyhow!("{host} resolved to no addresses"),
+    })
+}
+
+/// TCP keepalive probes on a connection that sits quiet in IDLE for minutes, so a home router or firewall that forgets
+/// quiet connections keeps this one, and a server that went away is noticed (2026-12-14: Gmail's connection was found
+/// closed only at the next SELECT). Best effort: a system that refuses it still works, as before.
+fn keep_alive(tcp: &TcpStream) {
+    let probes = socket2::TcpKeepalive::new()
+        .with_time(Duration::from_secs(60))
+        .with_interval(Duration::from_secs(20));
+    let _ = socket2::SockRef::from(tcp).set_tcp_keepalive(&probes);
+}
+
+/// Whether an error says the connection itself is gone (the server hung up, with or without TLS's close_notify, said
+/// BYE, reset it, or stopped answering), as against a refusal (a wrong password, a folder that isn't there). A
+/// connection that's gone is opened again; Gmail and home routers close connections that sit in IDLE, and a computer
+/// that slept wakes with a dead one.
+pub fn is_dropped(e: &anyhow::Error) -> bool {
+    fn io(e: &std::io::Error) -> bool {
+        use std::io::ErrorKind::*;
+        matches!(
+            e.kind(),
+            UnexpectedEof
+                | ConnectionReset
+                | ConnectionAborted
+                | BrokenPipe
+                | NotConnected
+                | TimedOut
+                | WouldBlock
+        )
+    }
+    e.chain().any(|c| {
+        if let Some(err) = c.downcast_ref::<imap::Error>() {
+            return match err {
+                imap::Error::ConnectionLost | imap::Error::Bye(_) => true,
+                imap::Error::Io(e) => io(e),
+                _ => false,
+            };
+        }
+        c.downcast_ref::<std::io::Error>().is_some_and(io)
     })
 }
 

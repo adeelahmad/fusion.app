@@ -14,6 +14,10 @@
 //! /api/plugins/available`, `POST /api/plugins/install` (`{"id", "approve"}`: 409 with what it asks for
 //! until approved), `DELETE /api/plugins/{id}`. Plugins are read when the flow runner starts: a new plugin,
 //! link or setting takes effect at the next start; an allow at once.
+//!
+//! The compute plugins come built into the program (build.rs, when they were built as WebAssembly first, as
+//! release builds do): every read of the plugins first unpacks them into `<home>/plugins/.bundled/`, once per
+//! version, so they show in Settings › Plugins with no `make plugins`. Your own copy of one wins.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -150,13 +154,30 @@ fn json_arg(v: Option<String>, name: &str) -> Result<Value, String> {
     }
 }
 
+mod built_in {
+    include!(concat!(env!("OUT_DIR"), "/bundled_plugins.rs"));
+}
+
+/// The plugins of `home`, the built-in ones unpacked there first (once per version of them).
+fn with_bundled(home: Home) -> Plugins {
+    for plugin in built_in::BUNDLED {
+        if let Err(e) = fusion_plugins::unpack_bundled(&home, *plugin) {
+            fusion_reads::logs::warning(&format!(
+                "plugins: the built-in plugin `{}` couldn't be unpacked: {e}",
+                plugin.0
+            ));
+        }
+    }
+    Plugins::load(home, VERSION)
+}
+
 /// A plugin by its folder (when it is one) or its id in this home.
 fn find(what: &str) -> Result<Plugin, String> {
     let dir = Path::new(what);
     if dir.join("plugin.yml").is_file() {
         return check(dir, VERSION).map_err(|p| problems_text(&p));
     }
-    let ps = Plugins::load(home(), VERSION);
+    let ps = with_bundled(home());
     ps.get(what)
         .cloned()
         .ok_or_else(|| format!("`{what}` is neither a plugin folder nor a plugin of this home"))
@@ -192,7 +213,7 @@ fn try_run(mut args: Vec<String>) -> Result<ExitCode, String> {
         return Err("run needs a plugin and a node: fusion plugin run <folder|id> <node>".into());
     };
     let p = find(what)?;
-    let ps = Plugins::load(home(), VERSION);
+    let ps = with_bundled(home());
     let (mut settings, _) = if ps.get(&p.id).is_some_and(|q| q.dir == p.dir) {
         ps.settings_of(&p)
     } else {
@@ -297,7 +318,7 @@ fn other(cmd: &str, rest: &[String]) -> Result<ExitCode, String> {
         }
         "run" => try_run(args),
         "list" => {
-            let ps = Plugins::load(h, VERSION);
+            let ps = with_bundled(h);
             if ps.loaded.is_empty() && ps.refused.is_empty() {
                 println!(
                     "No plugins. Put one in {} or link a folder: fusion plugin link <folder>",
@@ -350,7 +371,7 @@ fn other(cmd: &str, rest: &[String]) -> Result<ExitCode, String> {
             let [id] = args.as_slice() else {
                 return Err("allow needs a plugin id".into());
             };
-            let ps = Plugins::load(h, VERSION);
+            let ps = with_bundled(h);
             ps.allow(id, !off)?;
             println!(
                 "`{id}`'s programs are {} (they run as you, outside Fusion's sandbox).",
@@ -363,7 +384,7 @@ fn other(cmd: &str, rest: &[String]) -> Result<ExitCode, String> {
             let [id, key] = args.as_slice() else {
                 return Err("secret needs a plugin id and a key".into());
             };
-            let ps = Plugins::load(h.clone(), VERSION);
+            let ps = with_bundled(h.clone());
             let p = ps
                 .get(id)
                 .ok_or_else(|| format!("there's no plugin `{id}`"))?;
@@ -389,7 +410,7 @@ fn other(cmd: &str, rest: &[String]) -> Result<ExitCode, String> {
             let [id] = args.as_slice() else {
                 return Err("hooks needs a plugin id".into());
             };
-            let ps = Plugins::load(h, VERSION);
+            let ps = with_bundled(h);
             let n = set_hooks(&ps, id, !off)?;
             println!(
                 "`{id}`'s {n} hook(s) are {} (Fusion takes it at its next start).",
@@ -467,7 +488,7 @@ static LOADED: std::sync::RwLock<Option<Arc<Plugins>>> = std::sync::RwLock::new(
 
 /// The plugins of `home`, read for the flow runner and kept for the API.
 pub fn load(home: &Path) -> Arc<Plugins> {
-    let ps = Arc::new(Plugins::load(Home::new(home), VERSION));
+    let ps = Arc::new(with_bundled(Home::new(home)));
     for (d, why) in &ps.refused {
         fusion_reads::logs::warning(&format!("plugins: {} isn't taken: {why}", d.display()));
     }
@@ -524,7 +545,7 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
         .read()
         .ok()
         .and_then(|l| l.clone())
-        .unwrap_or_else(|| Arc::new(Plugins::load(Home::new(&home), VERSION)));
+        .unwrap_or_else(|| Arc::new(with_bundled(Home::new(&home))));
     let body: Value = if req.body.iter().all(u8::is_ascii_whitespace) {
         json!({})
     } else {
@@ -720,7 +741,7 @@ pub fn compute_call(
 ) -> Result<Value, String> {
     std::thread::scope(|s| {
         s.spawn(|| {
-            let ps = Plugins::load(home(), VERSION);
+            let ps = with_bundled(home());
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -774,7 +795,7 @@ pub fn training_record(run: &str, plugin: &str, what: &str, usd: f64) {
 
 /// The compute plugins installed: `{"id", "node", "name"}` each.
 pub fn compute_list() -> Vec<Value> {
-    let ps = Plugins::load(home(), VERSION);
+    let ps = with_bundled(home());
     ps.in_group(fusion_tune::speech::remote::GROUP)
         .into_iter()
         .map(|(id, node)| {
@@ -786,7 +807,7 @@ pub fn compute_list() -> Vec<Value> {
 
 /// The fine-tuning plugins installed (a chat model fine-tuned on a dataset version): `{"id", "node", "name"}` each.
 pub fn finetune_list() -> Vec<Value> {
-    let ps = Plugins::load(home(), VERSION);
+    let ps = with_bundled(home());
     ps.in_group(fusion_tune::chat::GROUP)
         .into_iter()
         .map(|(id, node)| {

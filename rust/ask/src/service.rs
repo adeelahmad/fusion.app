@@ -125,7 +125,8 @@ pub struct Ask {
     building: Arc<Mutex<Building>>,
     stop_building: Arc<AtomicBool>,
     /// Where a conversation's `bash` runs: the microVM when this build has it.
-    sandbox: Mutex<Option<Arc<dyn crate::sandbox::Exec>>>,
+    /// The conversations' shell: None for where each conversation says (ADR-100); Some when tests fix it.
+    sandbox: Mutex<Option<Option<Arc<dyn crate::sandbox::Exec>>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -314,7 +315,7 @@ impl Ask {
             http: crate::llm::http_client()?,
             building: Arc::new(Mutex::new(Building::default())),
             stop_building: Arc::new(AtomicBool::new(false)),
-            sandbox: Mutex::new(crate::sandbox::default_exec()),
+            sandbox: Mutex::new(None),
         }))
     }
 
@@ -345,12 +346,24 @@ impl Ask {
 
     /// Run conversations' `bash` here instead (None: no shell). Tests give it this computer's shell.
     pub fn set_sandbox(&self, exec: Option<Arc<dyn crate::sandbox::Exec>>) {
-        *lock(&self.sandbox) = exec;
+        *lock(&self.sandbox) = Some(exec);
     }
 
-    /// Whether conversations get a shell.
+    /// Whether conversations get a shell (here or on a node).
     pub fn has_sandbox(&self) -> bool {
-        lock(&self.sandbox).is_some()
+        match &*lock(&self.sandbox) {
+            Some(fixed) => fixed.is_some(),
+            None => fusion_sandbox::any(),
+        }
+    }
+
+    /// The shell for a conversation that asked for `place` ("" for Settings › Sandboxes' choice).
+    fn shell_for(&self, place: &str) -> Result<Arc<dyn crate::sandbox::Exec>, String> {
+        match &*lock(&self.sandbox) {
+            Some(Some(fixed)) => Ok(fixed.clone()),
+            Some(None) => Err("this Fusion gives conversations no shell".into()),
+            None => fusion_sandbox::exec_for(&fusion_sandbox::Place::parse(place)),
+        }
     }
 
     /// Where a conversation's attachments are kept.
@@ -633,6 +646,8 @@ impl Ask {
             },
             "limits": {"steps": [1, settings::MAX_STEPS], "minutes": [1, 240], "pages": [0, 100]},
             "sandbox": self.has_sandbox(),
+            // where a conversation's shell can run (ADR-100)
+            "machines": fusion_sandbox::machines(),
             "settings_problem": problem,
         }))
     }
@@ -685,7 +700,7 @@ impl Ask {
         json!({"endpoint": endpoint, "model": m.model,
                "recordings": d.recordings, "conversations": d.conversations, "web": d.web, "folders": d.folders,
                "search": d.search, "depth": d.depth, "steps": steps, "minutes": minutes, "pages": d.pages, "report": d.report,
-               "dirs": [], "sandbox_write": false, "fixes": false})
+               "dirs": [], "sandbox_write": false, "sandbox_on": "", "fixes": false})
     }
 
     /// A conversation's settings: the defaults with its own over them (chat 0: a new conversation's), and
@@ -1437,35 +1452,41 @@ impl Ask {
                 http: self.http.clone(),
             }),
             folders: (!folders.list.is_empty()).then(|| folders.clone()),
-            sandbox: match (o.chat_id, lock(&self.sandbox).clone()) {
-                (Some(chat), Some(exec)) => {
-                    // the folders the person added to this conversation, not Settings › Ask's
-                    let mine: Vec<(String, std::path::PathBuf)> = folders
-                        .list
-                        .iter()
-                        .filter(|(f, _)| f.id.starts_with("chat"))
-                        .map(|(f, p)| (f.label.clone(), p.clone()))
-                        .collect();
-                    match crate::sandbox::Sandbox::new(
-                        exec,
-                        chat,
-                        &mine,
-                        attachments.as_deref(),
-                        o.sandbox_write,
-                        self.files
-                            .home
-                            .join("ask-chats")
-                            .join(chat.to_string())
-                            .join("sandbox"),
-                        &ai.home,
-                    ) {
-                        Ok(sb) => Some(sb),
-                        Err(e) => {
-                            emit(json!({"type": "note", "text": format!("no sandbox: {e}")}));
-                            None
+            sandbox: match (o.chat_id, self.has_sandbox()) {
+                (Some(chat), true) => match self.shell_for(&o.sandbox_on) {
+                    Err(e) => {
+                        emit(json!({"type": "note", "text": format!("no shell: {e}")}));
+                        None
+                    }
+                    Ok(exec) => {
+                        // the folders the person added to this conversation, not Settings › Ask's
+                        let mine: Vec<(String, std::path::PathBuf)> = folders
+                            .list
+                            .iter()
+                            .filter(|(f, _)| f.id.starts_with("chat"))
+                            .map(|(f, p)| (f.label.clone(), p.clone()))
+                            .collect();
+                        match crate::sandbox::Sandbox::new(
+                            exec,
+                            chat,
+                            &mine,
+                            attachments.as_deref(),
+                            o.sandbox_write,
+                            self.files
+                                .home
+                                .join("ask-chats")
+                                .join(chat.to_string())
+                                .join("sandbox"),
+                            &ai.home,
+                        ) {
+                            Ok(sb) => Some(sb),
+                            Err(e) => {
+                                emit(json!({"type": "note", "text": format!("no sandbox: {e}")}));
+                                None
+                            }
                         }
                     }
-                }
+                },
                 _ => None,
             },
             only: None,

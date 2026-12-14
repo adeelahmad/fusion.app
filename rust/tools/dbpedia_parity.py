@@ -45,7 +45,7 @@ FAILS = []
 def env_for():
     e = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_", "WFT_"))}
     e.update(PYTTS_HOME=str(HOME), PYTHONPATH=str(ROOT), PYTTS_PYTHON=sys.executable, LANG="C.UTF-8", TZ="UTC",
-             COLUMNS="80", PYTTS_FRONT_DOOR="0")
+             COLUMNS="80", PYTTS_FRONT_DOOR="0", FUSION_BUILTIN_AI="0")
     return e
 
 

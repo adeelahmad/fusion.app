@@ -65,13 +65,15 @@ impl Device for Queue {
     }
 }
 
-/// A connection from a device, carried to loopback.
+/// A connection from a device carried to loopback, or one this machine opened to a peer (`Stack::open`).
 struct Carried {
     socket: SocketHandle,
     local: Option<TcpStream>,
     /// Bytes read from loopback not yet taken by the tunnel side.
     pending: Vec<u8>,
     local_done: bool,
+    /// An opened connection's caller, told once it's up or has failed.
+    opened: Option<std::sync::mpsc::Sender<std::io::Result<()>>>,
 }
 
 pub struct Stack {
@@ -151,6 +153,7 @@ impl Stack {
                     local_done: local.is_none(),
                     local,
                     pending: Vec::new(),
+                    opened: None,
                 });
             }
         }
@@ -165,6 +168,42 @@ impl Stack {
                 }
             }
         }
+    }
+
+    /// Opens a TCP connection from this machine's mesh address to `to:port` and carries it to `local` (the dial
+    /// API's end of a loopback pair); `opened` hears whether it came up.
+    pub fn open(
+        &mut self,
+        local: TcpStream,
+        to: Ipv4Addr,
+        port: u16,
+        opened: std::sync::mpsc::Sender<std::io::Result<()>>,
+    ) {
+        let mut s = tcp_socket();
+        let mut b = [0u8; 2];
+        let _ = getrandom::fill(&mut b);
+        let from = 49152 + (u16::from_le_bytes(b) % 16384);
+        let o = to.octets();
+        let remote = (
+            IpAddress::Ipv4(Ipv4Address::new(o[0], o[1], o[2], o[3])),
+            port,
+        );
+        if let Err(e) = s.connect(self.iface.context(), remote, from) {
+            let _ = opened.send(Err(std::io::Error::other(format!(
+                "can't open {to}:{port}: {e}"
+            ))));
+            return;
+        }
+        let _ = local.set_nonblocking(true);
+        let _ = local.set_nodelay(true);
+        let h = self.sockets.add(s);
+        self.carried.push(Carried {
+            socket: h,
+            local: Some(local),
+            pending: Vec::new(),
+            local_done: false,
+            opened: Some(opened),
+        });
     }
 
     /// An IPv4 packet that came through the tunnel.
@@ -194,6 +233,22 @@ impl Stack {
         let mut gone = Vec::new();
         for (i, c) in self.carried.iter_mut().enumerate() {
             let s = self.sockets.get_mut::<tcp::Socket>(c.socket);
+            if c.opened.is_some() {
+                match s.state() {
+                    tcp::State::SynSent => continue,
+                    tcp::State::Established => {
+                        if let Some(o) = c.opened.take() {
+                            let _ = o.send(Ok(()));
+                        }
+                    }
+                    _ => {
+                        if let Some(o) = c.opened.take() {
+                            let _ = o.send(Err(ErrorKind::ConnectionRefused.into()));
+                        }
+                        c.local_done = true;
+                    }
+                }
+            }
             if let Some(local) = c.local.as_mut() {
                 // device -> Fusion
                 while s.can_recv() {

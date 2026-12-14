@@ -194,7 +194,7 @@ pub fn glob(pattern: &str, text: &str) -> bool {
 /// Whether a server is on this computer or the local network (its calls cost nothing).
 pub fn is_local(provider: &str, base_url: &str) -> bool {
     if base_url.trim().is_empty() {
-        return matches!(provider, "ollama" | "lmstudio");
+        return matches!(provider, "ollama" | "lmstudio" | "fusion");
     }
     let rest = base_url
         .split("://")

@@ -13,6 +13,7 @@ import {useJob} from '../jobs';
 import {navigate} from '../router';
 import {JobProgress} from '../components/bits';
 import {Markdown} from '../components/Markdown';
+import {NeedsAI} from '../components/SetUpAI';
 
 export interface Profile {text: string; sources: {n: number; media_id: number; title: string; dated: number | null; idx: number; t: number | null; who: string | null; text: string}[]; model: string; written: number; dropped_citations: number}
 
@@ -47,7 +48,7 @@ export function ProfileSection({eid, profile, onDone}: {eid: number; profile: Pr
         <Button size="S" variant="secondary" isDisabled={!status.data?.ai} isPending={job.running}
           onPress={() => job.start(() => post(`/api/graph/entities/${eid}/profile`))}>{profile ? 'Write it again' : 'Write a summary with AI'}</Button>
       </div>
-      {!status.data?.ai && !profile && <p className={style({font: 'body-sm', color: 'neutral-subdued', margin: 0})}>Writing a summary needs AI: Settings › AI.</p>}
+      {!status.data?.ai && !profile && <NeedsAI>Writing a summary needs AI.</NeedsAI>}
       <JobProgress job={job} title="Writing a summary" />
       {profile && (
         <>

@@ -222,7 +222,7 @@ fn a_file_outside_the_work_folder_is_refused() {
         r#"{"url": "http://127.0.0.1:9/x", "body_file": "/work/../etc/passwd"}"#,
         r#"{"url": "http://127.0.0.1:9/x", "save_to": "../x"}"#,
     ] {
-        let r = fusion_plugins::net::call(&["127.0.0.1".into()], Some(&work), bad.as_bytes());
+        let r = fusion_plugins::net::call(&["127.0.0.1".into()], Some(&work), None, bad.as_bytes());
         assert!(
             r["error"]
                 .as_str()
@@ -233,6 +233,7 @@ fn a_file_outside_the_work_folder_is_refused() {
     }
     let r = fusion_plugins::net::call(
         &["127.0.0.1".into()],
+        None,
         None,
         br#"{"url": "http://127.0.0.1:9/x", "body_file": "/work/a"}"#,
     );
@@ -282,6 +283,7 @@ fn a_part_of_a_file_is_sent_with_its_length() {
     let r = fusion_plugins::net::call(
         &["127.0.0.1".into()],
         Some(&work),
+        None,
         req.to_string().as_bytes(),
     );
     assert_eq!(r["status"], 200, "{r}");
@@ -296,12 +298,50 @@ fn a_part_of_a_file_is_sent_with_its_length() {
     let r = fusion_plugins::net::call(
         &["127.0.0.1".into()],
         Some(&work),
+        None,
         req.to_string().as_bytes(),
     );
     assert!(
         r["error"].as_str().unwrap().contains("past the file's end"),
         "{r}"
     );
+}
+
+#[test]
+fn the_items_own_file_is_sent_from_input() {
+    let work = scratch("compute-input-work");
+    let input = scratch("compute-input-in");
+    std::fs::write(input.join("clip.wav"), b"RIFF-not-really").unwrap();
+    let (port, seen) = echo_once();
+    let req = json!({"method": "PUT", "url": format!("http://127.0.0.1:{port}/b/clip.wav"),
+                     "body_file": "/input/clip.wav"});
+    let r = fusion_plugins::net::call(
+        &["127.0.0.1".into()],
+        Some(&work),
+        Some(&input),
+        req.to_string().as_bytes(),
+    );
+    assert_eq!(r["status"], 200, "{r}");
+    assert_eq!(seen.join().unwrap().1, b"RIFF-not-really");
+    // never out of the folder, and not without an input folder
+    for (bad, inp) in [
+        (
+            json!({"url": "http://127.0.0.1:9/x", "body_file": "/input/../clip.wav"}),
+            Some(&input),
+        ),
+        (
+            json!({"url": "http://127.0.0.1:9/x", "body_file": "/input/clip.wav"}),
+            None,
+        ),
+    ] {
+        let r = fusion_plugins::net::call(
+            &["127.0.0.1".into()],
+            Some(&work),
+            inp.map(|p| p.as_path()),
+            bad.to_string().as_bytes(),
+        );
+        assert!(r["error"].is_string(), "{bad} -> {r}");
+    }
 }
 
 /// Every compute plugin of this repository builds for WebAssembly, its manifest checks, and it loads with its node
@@ -335,6 +375,48 @@ fn every_compute_plugin_builds_checks_and_loads() {
     assert_eq!(
         got,
         ["aws.train", "azure.train", "lambda.train", "runpod.train"]
+    );
+    // The aws plugin's service nodes (ADR-111), each in its group
+    let mut s3: Vec<(String, String)> = plugins.in_group("aws/s3");
+    s3.sort();
+    let s3: Vec<&str> = s3.iter().map(|(_, n)| n.as_str()).collect();
+    assert_eq!(
+        s3,
+        ["s3_delete", "s3_get", "s3_list", "s3_presign", "s3_put"]
+    );
+    let group = |g: &str| {
+        let mut n: Vec<String> = plugins.in_group(g).into_iter().map(|(_, n)| n).collect();
+        n.sort();
+        n
+    };
+    assert_eq!(
+        group("aws/serverless"),
+        ["lambda_invoke", "sfn_describe", "sfn_start"]
+    );
+    assert_eq!(
+        group("aws/dynamodb"),
+        ["dynamodb_get", "dynamodb_put", "dynamodb_query"]
+    );
+    assert_eq!(group("aws/containers"), ["batch_submit", "ecs_run_task"]);
+    assert_eq!(
+        group("aws/sagemaker"),
+        ["sagemaker_process", "sagemaker_transform"]
+    );
+    let mut messaging: Vec<String> = plugins
+        .in_group("aws/messaging")
+        .into_iter()
+        .map(|(_, n)| n)
+        .collect();
+    messaging.sort();
+    assert_eq!(
+        messaging,
+        [
+            "events_put",
+            "sns_publish",
+            "sqs_delete",
+            "sqs_receive",
+            "sqs_send"
+        ]
     );
 }
 

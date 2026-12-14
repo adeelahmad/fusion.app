@@ -10,8 +10,9 @@ see only the folders you gave them and, for the chat's shell and commands, have 
 ## Is it on?
 
 - On an Apple silicon Mac, `make` (and `make desktop`, `make install`) builds Fusion with the sandbox.
-- Elsewhere it is off by default: `make FEATURES=sandbox` turns it on on a Linux computer with KVM. Intel Macs
-  can't run it.
+- The Linux release (`fusion-Linux-X64.tar.gz`) has it too: it needs KVM (`ls -l /dev/kvm`; if it isn't yours,
+  `sudo usermod -aG kvm $USER`, then log out and back in). Building from source elsewhere, it is off by default:
+  `make FEATURES=sandbox` turns it on on a Linux computer with KVM. Intel Macs can't run it.
 - `make FEATURES=` builds without it.
 
 Check it with:

@@ -89,6 +89,7 @@
   <url><loc>https://fusion.app.adeelahmad.net/docs/search-metadata-tags.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/ai-agent.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/analysis-atoms.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/aws.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/bodies-and-sounds.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/catalogue.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/documents.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
@@ -100,6 +101,7 @@
   <url><loc>https://fusion.app.adeelahmad.net/docs/network.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/threat-model.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/analytics.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/usage-stats.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/security.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/security/scan.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/llms-full.txt</loc><changefreq>weekly</changefreq><priority>0.3</priority></url>

@@ -22,15 +22,18 @@ The dialog shows each step as it goes, for example:
 A Mac's Fusion can't run on Linux. When the node's system or processor differs from this computer's,
 Fusion gets a matching Fusion onto the node in one of three ways, trying them in this order:
 
-1. **The latest release (the default).** Fusion asks GitHub for the latest Fusion release, downloads its
+1. **The newest release (the default).** Fusion asks GitHub for the newest Fusion release at
+   [adeelahmad/fusion.app](https://github.com/adeelahmad/fusion.app/releases) that has a build for the
+   node (pre-releases included: every public alpha is one), downloads its
    build for the node's platform (`fusion-Linux-X64.tar.gz` for Linux on Intel or AMD), checks it against
    the SHA-256 the release publishes, and keeps it in `node-builds/releases/<version>/` in Fusion's home so
    the next node doesn't download it again. It's unpacked on the node next to the old one and started once
    (`fusion --version`) before it replaces anything: a node whose system is too old for it (the Linux build
    needs glibc 2.39, Ubuntu 24.04 or newer) keeps what it had and gets a build made there instead (3).
-   - The repository is private, so Fusion uses a GitHub token from this computer: `GH_TOKEN` or
-     `GITHUB_TOKEN`, else the GitHub CLI's (`gh auth login` once). The token goes only to GitHub and is
-     never logged. Without one, Fusion says so and builds on the node.
+   - The releases are public, so no GitHub sign-in is needed. Set `FUSION_RELEASES_REPO` (owner/name)
+     to use another repository's releases; when it is private, Fusion uses a GitHub token from this
+     computer: `GH_TOKEN` or `GITHUB_TOKEN`, else the GitHub CLI's (`gh auth login` once). The token goes
+     only to GitHub and is never logged.
    - Released Linux builds use the CPU. Set **Device** to *CUDA (NVIDIA)* to skip the release and build
      with CUDA on the node instead.
 2. **A build you keep here.** If the `node-builds` folder in Fusion's home (`~/.config/fusion/node-builds/`
@@ -61,12 +64,19 @@ Fusion gets a matching Fusion onto the node in one of three ways, trying them in
    - The first build takes 10 to 30 minutes. The build folder is kept, so **Update** rebuilds only what
      changed.
 
-**Update** on a node works the same way: the latest release, or a kept build, or a rebuild on the node.
+**Update** on a node works the same way: the newest release, or a kept build, or a rebuild on the node.
 
 What Fusion downloads for this: the release build from GitHub (1), and for a build on the node only Rust
 (from rustup.rs), the system's build tools (from its package manager), CMake from Kitware when the node's
 is too old, the crates `Cargo.lock` pins, and the sherpa-onnx libraries the build fetches. Fusion copies
 its own source only to the node you're setting up, over the same SSH connection.
+
+## Nodes on the mesh
+
+When this machine runs the mesh (Settings › Mesh), a node joins it by itself the first time the two talk, and from then
+on they reach each other at their mesh addresses first (10.73.x.y), then at the private addresses you gave. Revoking the
+node in Settings › Mesh takes it off again. See [The mesh](mesh.md#your-other-fusion-machines-join-by-themselves).
+Nodes are never dialled at a public address for a sandbox; the mesh keeps it private even across the internet.
 
 ## Agents
 

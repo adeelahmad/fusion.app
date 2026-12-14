@@ -32,6 +32,12 @@ import {api, del, post, put, qs, useApi} from '../api';
 import {ago, duration, size} from '../format';
 import {navigate} from '../router';
 import {Empty, ErrorNote, Facts, Page, PageHeader, Section} from '../components/Page';
+import {RunOnPicker, type SandboxSettings} from '../components/RunOn';
+import {Switch} from '@react-spectrum/s2/Switch';
+
+/** `path` asked of the machine picked at the top (`here`, or `node:<id>`: that node's Fusion answers, ADR-100). */
+const onMachine = (path: string, machine: string) =>
+  machine && machine !== 'here' ? `${path}${path.includes('?') ? '&' : '?'}node=${encodeURIComponent(machine)}` : path;
 
 export interface SandboxVm {
   name: string;
@@ -76,7 +82,9 @@ export interface SandboxesView {
     images?: Category; sandboxes?: Category; snapshots?: Category; volumes?: Category};
   pulls: {image: string; state: 'pulling' | 'done' | 'failed'; message: string; at: number}[];
   errors?: string[];
-  cleanup?: {keep_days: number; default_keep_days: number; last: null | {at: number; removed: string[]; error?: string}};
+  cleanup?: SandboxSettings & {last: null | {at: number; removed: string[]; error?: string}};
+  /** the node this view is of, when not this machine */
+  node?: string;
 }
 
 const BY: Record<string, string> = {chat: 'Chat', flow: 'Workflow', tool: 'Tool', other: 'Not Fusion'};
@@ -115,8 +123,8 @@ function StartedBy({s}: {s: SandboxVm}) {
   );
 }
 
-function Logs({name, onClose}: {name: string; onClose: () => void}) {
-  let res = useApi<{entries: {at: number; source: string; text: string}[]}>(`/api/sandboxes/${encodeURIComponent(name)}/logs${qs({tail: 500})}`);
+function Logs({name, machine, onClose}: {name: string; machine: string; onClose: () => void}) {
+  let res = useApi<{entries: {at: number; source: string; text: string}[]}>(onMachine(`/api/sandboxes/${encodeURIComponent(name)}/logs${qs({tail: 500})}`, machine));
   let text = (res.data?.entries || []).map(e => e.text).join('');
   return (
     <Dialog size="XL" isDismissible>
@@ -216,7 +224,7 @@ function SandboxTable({view, act, busy, onLogs}: {view: SandboxesView; act: (s: 
   );
 }
 
-function ImageTable({view, reload}: {view: SandboxesView; reload: () => void}) {
+function ImageTable({view, machine, reload}: {view: SandboxesView; machine: string; reload: () => void}) {
   let [ref, setRef] = useState('');
   let [busy, setBusy] = useState<Record<string, boolean>>({});
   let [sort, setSort] = useState<SortDescriptor>({column: 'size', direction: 'descending'});
@@ -233,7 +241,7 @@ function ImageTable({view, reload}: {view: SandboxesView; reload: () => void}) {
       return;
     }
     try {
-      await post('/api/sandboxes/images/pull', {image});
+      await post(onMachine('/api/sandboxes/images/pull', machine), {image});
       ToastQueue.info(`Pulling ${image}…`, {timeout: 3000});
       setRef('');
       reload();
@@ -244,7 +252,7 @@ function ImageTable({view, reload}: {view: SandboxesView; reload: () => void}) {
   let remove = async (i: SandboxImage) => {
     setBusy(b => ({...b, [i.reference]: true}));
     try {
-      await post('/api/sandboxes/images/remove', {image: i.reference});
+      await post(onMachine('/api/sandboxes/images/remove', machine), {image: i.reference});
       ToastQueue.positive(`Removed ${i.reference}${i.size_bytes ? `, ${size(i.size_bytes)} freed` : ''}. Pull it again any time.`, {timeout: 5000});
     } catch (e: any) {
       ToastQueue.negative(e.message);
@@ -370,8 +378,62 @@ function DiskPanel({view, cleaning, cleanUp, reload}: {view: SandboxesView; clea
   );
 }
 
+/** Where sandboxes run by default, whether this machine runs them for other Fusions, and a check of any machine. */
+function WherePanel({view, reload}: {view: SandboxesView; reload: () => void}) {
+  let c = view.cleanup;
+  let [checkOn, setCheckOn] = useState('');
+  let [checking, setChecking] = useState(false);
+  let [result, setResult] = useState<null | {ok: boolean; about: string; seconds: number; stdout: string; stderr: string}>(null);
+  if (!c) {
+    return null;
+  }
+  let save = async (body: Record<string, unknown>, said: string) => {
+    try {
+      await put('/api/sandboxes/settings', body);
+      ToastQueue.positive(said, {timeout: 4000});
+    } catch (e: any) {
+      ToastQueue.negative(e.message);
+    } finally {
+      reload();
+    }
+  };
+  let check = async () => {
+    setChecking(true);
+    setResult(null);
+    try {
+      setResult(await post('/api/sandboxes/check', {place: checkOn}));
+    } catch (e: any) {
+      ToastQueue.negative(e.message);
+    } finally {
+      setChecking(false);
+    }
+  };
+  let name = (place: string) => c?.machines.find(m => m.place === place)?.name ?? place;
+  return (
+    <div className={style({display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 720})}>
+      <RunOnPicker label="Run sandboxes on" noDefault value={c.place || 'here'}
+        description="Where the chat's shell, workflow commands, OpenRefine, Label Studio and training run unless you pick another machine for one of them. A node is reached over the mesh or your private network, never the internet."
+        onChange={p => save({place: p}, `Sandboxes now run on ${name(p || 'here')} unless you pick another machine.`)} />
+      <Switch isSelected={c.serve_nodes} onChange={v => save({serve_nodes: v}, v ? 'Other Fusions you added as nodes may run sandboxes here.' : 'This machine no longer runs sandboxes for other Fusions.')}>
+        Run sandboxes for other Fusions that use this machine as a node
+      </Switch>
+      <div className={row}>
+        <RunOnPicker label="Check a machine" value={checkOn} onChange={setCheckOn} />
+        <Button variant="secondary" isPending={checking} onPress={check} styles={style({alignSelf: 'end'})}><PlayIcon /><Text>Check</Text></Button>
+      </div>
+      {result && (
+        <InlineAlert variant={result.ok ? 'positive' : 'negative'}>
+          <Heading>{result.ok ? `It works: ${result.about}` : `It didn't work: ${result.about}`}</Heading>
+          <Content>{`Took ${result.seconds.toFixed(1)} s. ${(result.ok ? result.stdout : result.stderr || result.stdout).trim().slice(0, 600)}`}</Content>
+        </InlineAlert>
+      )}
+    </div>
+  );
+}
+
 export default function SandboxesPage() {
-  let res = useApi<SandboxesView>('/api/sandboxes');
+  let [machine, setMachine] = useState('here');
+  let res = useApi<SandboxesView>(onMachine('/api/sandboxes', machine));
   let [busy, setBusy] = useState<Record<string, string>>({});
   let [logs, setLogs] = useState<string | null>(null);
   let [cleaning, setCleaning] = useState(false);
@@ -386,12 +448,13 @@ export default function SandboxesPage() {
   let act = async (s: SandboxVm, verb: 'stop' | 'start' | 'restart' | 'delete') => {
     setBusy(b => ({...b, [s.name]: verb}));
     let path = `/api/sandboxes/${encodeURIComponent(s.name)}`;
+    let on = (p: string) => onMachine(p, machine);
     try {
       if (verb === 'delete') {
-        await del(path);
+        await del(on(path));
         ToastQueue.positive(`Removed ${s.name}${s.disk_bytes ? `, ${size(s.disk_bytes)} freed` : ''}. It's made again when next needed.`, {timeout: 5000});
       } else {
-        await api(`${path}/${verb}`, {method: 'POST', body: {}});
+        await api(on(`${path}/${verb}`), {method: 'POST', body: {}});
         ToastQueue.positive(`${s.name}: ${verb === 'stop' ? 'stopped' : verb === 'start' ? 'started' : 'restarted'}`, {timeout: 3000});
       }
     } catch (e: any) {
@@ -409,7 +472,7 @@ export default function SandboxesPage() {
   let cleanUp = async () => {
     setCleaning(true);
     try {
-      let r = await post<{removed: string[]; images_removed: number; freed_bytes: number | null}>('/api/sandboxes/prune', {sandboxes: true, images: true});
+      let r = await post<{removed: string[]; images_removed: number; freed_bytes: number | null}>(onMachine('/api/sandboxes/prune', machine), {sandboxes: true, images: true});
       ToastQueue.positive(`Removed ${r.removed.length} sandbox${r.removed.length === 1 ? '' : 'es'} and ${r.images_removed} image${r.images_removed === 1 ? '' : 's'}${r.freed_bytes ? `: ${size(r.freed_bytes)} freed` : ''}.`, {timeout: 6000});
     } catch (e: any) {
       ToastQueue.negative(e.message);
@@ -424,8 +487,11 @@ export default function SandboxesPage() {
     <Page width="full">
       <PageHeader title="Sandboxes"
         description="The VMs Fusion runs commands and tools in: the chat's shell, workflow commands, the agent's shell, Label Studio, OpenRefine and fine-tuning. Nothing here touches your files; a removed sandbox or image comes back by itself when it's next needed."
-        actions={view?.available ? (
+        actions={view?.available || (view?.cleanup?.machines.length ?? 0) > 1 ? (
           <div className={row}>
+            {(view?.cleanup?.machines.length ?? 0) > 1 && (
+              <RunOnPicker label="" noDefault value={machine} onChange={m => setMachine(m || 'here')} />
+            )}
             {d?.total_bytes != null && <Text>{`${size(d.total_bytes)} used${d.free_bytes != null ? ` · ${size(d.free_bytes)} free` : ''}`}</Text>}
             <Button variant="secondary" isPending={cleaning} onPress={cleanUp}><BrushIcon /><Text>Clean up</Text></Button>
           </div>
@@ -442,15 +508,17 @@ export default function SandboxesPage() {
               <Tab id="sandboxes">{`Sandboxes (${view.sandboxes.length})`}</Tab>
               <Tab id="images">{`Images (${view.images.length})`}</Tab>
               <Tab id="disk">Disk</Tab>
+              <Tab id="where">Where they run</Tab>
             </TabList>
             <TabPanel id="sandboxes"><SandboxTable view={view} act={act} busy={busy} onLogs={setLogs} /></TabPanel>
-            <TabPanel id="images"><ImageTable view={view} reload={res.reload} /></TabPanel>
+            <TabPanel id="images"><ImageTable view={view} machine={machine} reload={res.reload} /></TabPanel>
             <TabPanel id="disk"><DiskPanel view={view} cleaning={cleaning} cleanUp={cleanUp} reload={res.reload} /></TabPanel>
+            <TabPanel id="where"><WherePanel view={view} reload={res.reload} /></TabPanel>
           </Tabs>
         </Section>
       )}
       <DialogContainer onDismiss={() => setLogs(null)}>
-        {logs && <Logs name={logs} onClose={() => setLogs(null)} />}
+        {logs && <Logs name={logs} machine={machine} onClose={() => setLogs(null)} />}
       </DialogContainer>
     </Page>
   );

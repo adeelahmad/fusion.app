@@ -6,7 +6,7 @@
 //!
 //! - stdin: the [`Job`]; stdout: a [`Reply`]: `{"outputs": {...}, "facts": {...}, "files":
 //!   [{"path": "<in work>", "kind": "thumb"}], "resources": [...], "metadata": {"set": {"rating": 4}, "remove":
-//!   ["draft"], "tag": ["invoice"], "untag": ["inbox"]}}` (metadata: the resource's own, ADR-066), or `{"error": "...", "retry": true}`,
+//!   ["draft"], "tag": ["invoice"], "untag": ["inbox"]}}` (metadata: the resource's own, ADR-066), or `{"error": "...", "retry": true}` (with `"retry_after_s"`: rate limited),
 //!   or (a long remote job, P6) `{"pending": true, "checkpoint": {...}, "retry_after_s": 30}`: the engine
 //!   keeps the checkpoint, calls again after the wait with it in the job's `checkpoint`, and doesn't count
 //!   a failed try; past the node's longest wait (a day unless set) the item fails.
@@ -204,11 +204,11 @@ pub fn failure(f: ExecFailure) -> StepError {
                 .as_ref()
                 .and_then(|r| r.error.clone())
                 .unwrap_or_else(|| format!("it exited with {shown}"));
-            let e = if reply.as_ref().and_then(|r| r.retry) == Some(true) {
-                StepError::transient(message)
-            } else {
-                StepError::permanent(message)
-            };
+            let e = failed(
+                message,
+                reply.as_ref().and_then(|r| r.retry),
+                reply.as_ref().and_then(|r| r.retry_after_s),
+            );
             e.with_kind(format!("exit {shown}")).with_detail(stderr)
         }
         ExecFailure::BadReply(why) => {
@@ -217,6 +217,16 @@ pub fn failure(f: ExecFailure) -> StepError {
         }
         ExecFailure::Io(why) => StepError::transient(why).with_kind("io"),
         ExecFailure::Cancelled => StepError::cancelled(),
+    }
+}
+
+/// A reply's error: permanent, transient with `retry`, or rate limited with `retry` and `retry_after_s` (an
+/// API asked to slow down: the engine waits that long, ADR-108).
+fn failed(message: String, retry: Option<bool>, retry_after_s: Option<u64>) -> StepError {
+    match (retry, retry_after_s) {
+        (Some(true), Some(s)) => StepError::rate_limited(s.max(1), message),
+        (Some(true), None) => StepError::transient(message),
+        _ => StepError::permanent(message),
     }
 }
 
@@ -258,11 +268,7 @@ pub fn outputs_with(
     params: &Value,
 ) -> Result<StepOutputs, StepError> {
     if let Some(error) = reply.error {
-        return Err(if reply.retry == Some(true) {
-            StepError::transient(error)
-        } else {
-            StepError::permanent(error)
-        });
+        return Err(failed(error, reply.retry, reply.retry_after_s));
     }
     let stray: Vec<&str> = reply
         .outputs
@@ -523,6 +529,14 @@ mod tests {
         assert_eq!(
             outputs(r, &spec, &work).unwrap_err().class,
             FailureClass::Transient
+        );
+        let r: Reply = serde_json::from_value(
+            json!({"error": "slow down", "retry": true, "retry_after_s": 7}),
+        )
+        .unwrap();
+        assert_eq!(
+            outputs(r, &spec, &work).unwrap_err().class,
+            FailureClass::RateLimited { retry_after_s: 7 }
         );
     }
 }

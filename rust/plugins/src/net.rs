@@ -15,7 +15,8 @@
 //!
 //! Large files move without passing through the module (ADR-041): `"body_file": "/work/<path>"` sends a file
 //! of its work folder as the body (streamed, with its length), and `"save_to": "/work/<path>"` streams a 2xx
-//! answer's body into a file there (the reply then says `"saved": <bytes>` instead of the body). A call that
+//! answer's body into a file there (the reply then says `"saved": <bytes>` instead of the body). `body_file` may
+//! also name the item's own file, `/input/<name>` (read only), so a node can send it without copying it first. A call that
 //! moves a file may take up to 6 hours and 64 GiB. `"body_range": [offset, length]` with `body_file` sends only
 //! that part of the file (one part of a multipart upload).
 
@@ -108,8 +109,13 @@ pub fn check_url(allowed: &[String], url: &str) -> Result<(), String> {
 }
 
 /// One call, made for a module whose plugin declares `allowed`; `work` is its work folder (for `body_file`
-/// and `save_to`; None refuses them).
-pub fn call(allowed: &[String], work: Option<&Path>, request: &[u8]) -> Value {
+/// and `save_to`; None refuses them), `input` the folder it sees as `/input` (`body_file` only).
+pub fn call(
+    allowed: &[String],
+    work: Option<&Path>,
+    input: Option<&Path>,
+    request: &[u8],
+) -> Value {
     let req: Req = match serde_json::from_slice(request) {
         Ok(r) => r,
         Err(e) => return json!({"status": 0, "error": format!("the request isn't JSON: {e}")}),
@@ -128,10 +134,17 @@ pub fn call(allowed: &[String], work: Option<&Path>, request: &[u8]) -> Value {
             },
         }
     };
-    let (body_file, save_to) = match (
-        file_of(&req.body_file, "body_file"),
-        file_of(&req.save_to, "save_to"),
-    ) {
+    let from_input = |g: &Option<String>| -> Option<PathBuf> {
+        let rel = g.as_deref()?.strip_prefix("/input/")?;
+        let p = Path::new(rel);
+        let plain = !rel.is_empty() && p.components().all(|c| matches!(c, Component::Normal(_)));
+        plain.then(|| input.map(|i| i.join(p))).flatten()
+    };
+    let body_from = match from_input(&req.body_file) {
+        Some(p) => Ok(Some(p)),
+        None => file_of(&req.body_file, "body_file"),
+    };
+    let (body_file, save_to) = match (body_from, file_of(&req.save_to, "save_to")) {
         (Ok(a), Ok(b)) => (a, b),
         (Err(e), _) | (_, Err(e)) => return e,
     };

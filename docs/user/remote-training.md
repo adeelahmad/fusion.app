@@ -7,7 +7,8 @@ leaves your computer until you press "Train on …" for one of them.
 
 ## Set it up once
 
-1. From Fusion's folder, run `make plugins`, then restart Fusion. (It builds the plugins and links them.)
+1. Nothing to install: the plugins come built into Fusion's releases and show in Settings › Plugins. (Built from
+   source? Run `make plugins` in Fusion's folder, then restart Fusion: it builds them into `fusion`.)
 2. Settings › Plugins, then the plugin you want:
    - **RunPod:** an API key (RunPod › Settings › API Keys, with pods and network volumes), an S3 API key and its
      secret (RunPod › Settings › S3 API Keys), a data center that has the S3 API (EU-RO-1 by default), the GPU type

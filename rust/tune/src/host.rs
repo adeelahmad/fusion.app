@@ -52,16 +52,59 @@ fn set(state: &str, message: impl Into<String>) {
 
 /// Whether this build can run Label Studio itself.
 pub fn available() -> bool {
-    cfg!(feature = "sandbox")
+    fusion_sandbox::any()
+}
+
+/// Label Studio's VM: its image's own server, its data kept where it runs, its port at 127.0.0.1 here.
+pub fn plan(setup: &crate::labelstudio::Setup, data: &Path) -> fusion_sandbox::Plan {
+    use fusion_sandbox::{Mount, Net, Plan, Publish};
+    Plan {
+        name: NAME.into(),
+        image: Some(IMAGE.into()),
+        cpus: 2,
+        memory_mb: 2048,
+        user: Some("root".into()),
+        labels: vec![
+            ("fusion.by".into(), "tool".into()),
+            (
+                "fusion.what".into(),
+                "Label Studio (embedding fine-tuning)".into(),
+            ),
+        ],
+        net: Net::Ingress,
+        ports: vec![Publish {
+            guest: 8080,
+            host: setup.port,
+        }],
+        mounts: vec![Mount::staying(data, "/label-studio/data")],
+        env: vec![
+            ("LABEL_STUDIO_USERNAME".into(), setup.email.clone()),
+            ("LABEL_STUDIO_PASSWORD".into(), setup.password.clone()),
+            ("LABEL_STUDIO_USER_TOKEN".into(), setup.token.clone()),
+            ("LABEL_STUDIO_ENABLE_LEGACY_API_TOKEN".into(), "true".into()),
+            (
+                "LABEL_STUDIO_DISABLE_SIGNUP_WITHOUT_LINK".into(),
+                "true".into(),
+            ),
+            (
+                "LABEL_STUDIO_BASE_DATA_DIR".into(),
+                "/label-studio/data".into(),
+            ),
+        ],
+        replace: true,
+        ..Plan::default()
+    }
 }
 
 /// Starts the VM in the background (a no-op while it starts or runs); [`state`] follows it.
 pub fn start(home: &Path) -> fusion_config::Result<State> {
-    if !available() {
+    let place = fusion_sandbox::Place::parse(&crate::labelstudio::setup(home).run_on);
+    if let Err(e) = fusion_sandbox::exec_for(&place) {
         return Err(fusion_config::PyError::new(
             "ValueError",
-            "this build of Fusion can't run Label Studio itself (it's built without the sandbox): give the address \
-             and token of a Label Studio you run instead",
+            format!(
+                "Label Studio can't run in a sandbox ({e}): give the address and token of a Label Studio you run instead"
+            ),
         ));
     }
     let now = state();
@@ -100,13 +143,14 @@ pub fn stop() -> State {
 
 static STOP: Mutex<Option<std::sync::mpsc::Sender<()>>> = Mutex::new(None);
 
-#[cfg(not(feature = "sandbox"))]
-fn run(_setup: crate::labelstudio::Setup, _data: std::path::PathBuf) {
-    set("failed", "this build has no sandbox");
-}
-
-#[cfg(feature = "sandbox")]
 fn run(setup: crate::labelstudio::Setup, data: std::path::PathBuf) {
+    let exec = match fusion_sandbox::exec_for(&fusion_sandbox::Place::parse(&setup.run_on)) {
+        Ok(e) => e,
+        Err(e) => {
+            set("failed", e);
+            return;
+        }
+    };
     let rt = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -117,80 +161,46 @@ fn run(setup: crate::labelstudio::Setup, data: std::path::PathBuf) {
             return;
         }
     };
-    // the VM's memory from Fusion's memory limit (ADR-053), held while Label Studio runs
-    let _room = match fusion_memory::admit(
-        "Label Studio (a VM)",
-        2048 * fusion_memory::MIB,
-        std::time::Duration::ZERO,
-    ) {
-        Ok(r) => r,
-        Err(e) => {
-            set("failed", e.to_string());
-            return;
-        }
-    };
     let (tx, rx) = std::sync::mpsc::channel::<()>();
     *STOP.lock().unwrap_or_else(PoisonError::into_inner) = Some(tx);
+    let plan = plan(&setup, &data);
     let outcome = rt.block_on(async move {
-        let config =
-            microsandbox::config::config().map_err(|e| format!("the sandbox's settings: {e}"))?;
-        microsandbox::setup::ensure_runtime(
-            &config,
-            microsandbox::setup::InstallOptions::default(),
-        )
-        .await
-        .map_err(|e| format!("the sandbox's runtime couldn't be set up: {e}"))?;
-        let mut policy = microsandbox::NetworkPolicy::none();
-        policy.default_ingress = microsandbox::NetworkAction::allow();
-        let sb = microsandbox::sandbox::Sandbox::builder(NAME)
-            .image(IMAGE)
-            .cpus(2)
-            .memory(2048u32)
-            .label("fusion.by", "tool")
-            .label("fusion.what", "Label Studio (embedding fine-tuning)")
-            .user("root")
-            .port(setup.port, 8080)
-            .network(move |n| n.policy(policy))
-            .volume("/label-studio/data", move |v| v.bind(data))
-            .env("LABEL_STUDIO_USERNAME", setup.email.clone())
-            .env("LABEL_STUDIO_PASSWORD", setup.password.clone())
-            .env("LABEL_STUDIO_USER_TOKEN", setup.token.clone())
-            .env("LABEL_STUDIO_ENABLE_LEGACY_API_TOKEN", "true")
-            .env("LABEL_STUDIO_DISABLE_SIGNUP_WITHOUT_LINK", "true")
-            .env("LABEL_STUDIO_BASE_DATA_DIR", "/label-studio/data")
-            .replace()
-            .create()
-            .await
-            .map_err(|e| format!("Label Studio's VM couldn't start: {e}"))?;
+        // its image's own server; the VM takes its memory from Fusion's limit where it runs (ADR-053)
+        let mut server = exec.run(&plan, "", std::time::Duration::from_secs(365 * 24 * 3600));
         // it answers once its server is up (a minute or two the first time: it sets its database up)
         let client = crate::labelstudio::Client::new(&setup.url, &setup.token);
+        let started = std::time::Instant::now();
         let mut up = false;
-        for _ in 0..240 {
-            if rx.try_recv().is_ok() {
-                let _ = sb.stop().await;
-                return Ok(false);
+        let ended = loop {
+            tokio::select! {
+                o = &mut server => break Some(o),
+                () = tokio::time::sleep(std::time::Duration::from_millis(1000)) => {
+                    if rx.try_recv().is_ok() {
+                        break None;
+                    }
+                    if !up {
+                        if client.alive() {
+                            up = true;
+                            set("running", setup.url.clone());
+                        } else if started.elapsed() > std::time::Duration::from_secs(900) {
+                            let _ = exec.stop(NAME).await;
+                            return Err("Label Studio started but didn't answer within 15 minutes".to_string());
+                        }
+                    }
+                }
             }
-            if client.alive() {
-                up = true;
-                break;
+        };
+        match ended {
+            None => {
+                drop(server);
+                let _ = exec.stop(NAME).await;
+                Ok(true)
             }
-            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            Some(Ok(_)) => Err("Label Studio's VM stopped by itself".to_string()),
+            Some(Err(e)) => Err(format!("Label Studio's VM couldn't start: {e}")),
         }
-        if !up {
-            let _ = sb.stop().await;
-            return Err("Label Studio started but didn't answer within 8 minutes".to_string());
-        }
-        set("running", setup.url.clone());
-        // kept until stopped (or Fusion quits, which ends the VM with it)
-        loop {
-            if rx.try_recv().is_ok() {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        }
-        let _ = sb.stop().await;
-        Ok(true)
     });
+    *STOP.lock().unwrap_or_else(PoisonError::into_inner) = None;
     match outcome {
         Ok(_) => set("stopped", ""),
         Err(e) => {

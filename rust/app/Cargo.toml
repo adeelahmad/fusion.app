@@ -33,6 +33,8 @@ fusion-mcp = { path = "../mcp" }
 # the Telegram bot (rust/app/src/telegram.rs), and the computer's name it says it's on
 fusion-telegram = { path = "../telegram" }
 fusion-nodes = { path = "../nodes" }
+# where sandboxes run: here or on a node (ADR-100)
+fusion-sandbox = { path = "../sandbox" }
 fusion-ml = { path = "../ml" }
 # the built-in picture captioner, BLIP on candle (ADR-070)
 fusion-candle = { path = "../candle-models" }
@@ -87,7 +89,7 @@ parity = []
 # whisper.cpp on NVIDIA GPUs (needs the CUDA toolkit's nvcc where it's built): a Linux GPU node is built
 # with it on the node itself (rust/nodes/src/crossbuild.rs)
 cuda = ["fusion-pipeline/cuda"]
-sandbox = ["fusion-ask/sandbox", "fusion-tune/sandbox", "fusion-refine/sandbox", "dep:microsandbox"]
+sandbox = ["fusion-ask/sandbox", "fusion-tune/sandbox", "fusion-refine/sandbox", "fusion-nodes/sandbox", "fusion-sandbox/sandbox", "dep:microsandbox"]
 
 # whisper.cpp on the GPU on Macs (Metal), as the original's whisper-cli is built there (ADR-019)
 [target.'cfg(target_os = "macos")'.dependencies]

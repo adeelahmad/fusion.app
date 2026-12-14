@@ -29,4 +29,5 @@ model if you pick one.
 
 ![Sources and models](../screenshots/brochure/asksources.jpg)
 
-Ask needs a model: set one in **Settings › AI** first.
+Ask needs a model. With nothing set up it uses Fusion's own small model (it downloads once, 1.1 GB, on the
+first question); for better answers set a larger one in **Settings › AI**.

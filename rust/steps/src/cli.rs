@@ -28,12 +28,13 @@ pub const GUEST_OUT: &str = "/work/out";
 pub const MAX_TEXT: usize = 1 << 20;
 
 pub fn steps() -> Vec<Arc<dyn Step>> {
-    vec![Arc::new(Cli::new(sandbox::default_exec()))]
+    vec![Arc::new(Cli::new(None))]
 }
 
-/// `exec.cli`: a program run in the sandbox.
+/// `exec.cli`: a program run in the sandbox, on this machine or a node (`run_on`, ADR-100).
 pub struct Cli {
     spec: StepSpec,
+    /// A fixed runner (tests); None: the one for the node's `run_on`.
     exec: Option<Arc<dyn Exec>>,
 }
 
@@ -77,7 +78,9 @@ impl Cli {
                     "fail_on_error": {"type": "boolean", "default": false, "title": "Stop the flow when it fails",
                                       "description": "Off: a failed command goes out on `failed` and the flow carries on."},
                     "image": {"type": "string", "default": sandbox::IMAGE, "title": "Image",
-                              "description": "The Linux image the VM runs (fetched on first use)."}
+                              "description": "The Linux image the VM runs (fetched on first use)."},
+                    "run_on": {"type": "string", "default": "", "title": "Run on", "format": "sandbox-place",
+                               "description": "Where the VM runs: empty for Settings › Sandboxes' choice, `here`, or `node:<id>`. On a node it gets the resource's file and sends back what the program wrote, over a private network or the mesh only."}
                 },
                 "required": ["command"]
             }));
@@ -235,18 +238,11 @@ fn plan_for(
     let mut mounts = Vec::new();
     let mut guest_file = None;
     if let (Some(dir), Some(name)) = (file.and_then(Path::parent), file.and_then(Path::file_name)) {
-        mounts.push(Mount {
-            host: dir.to_path_buf(),
-            guest: GUEST_IN.into(),
-            write: false,
-        });
+        // the file's folder, but only the file goes to a node
+        mounts.push(Mount::read(dir, GUEST_IN).only(vec![name.to_string_lossy().into_owned()]));
         guest_file = Some(format!("{GUEST_IN}/{}", name.to_string_lossy()));
     }
-    mounts.push(Mount {
-        host: out.to_path_buf(),
-        guest: GUEST_OUT.into(),
-        write: true,
-    });
+    mounts.push(Mount::write(out, GUEST_OUT));
     let key = mounts
         .iter()
         .map(|m| format!("{}={}:{}", m.guest, m.host.display(), m.write))
@@ -257,11 +253,12 @@ fn plan_for(
         Plan {
             name: name_for(&key),
             mounts,
-            bridge: bridge.to_path_buf(),
+            bridge: Some(bridge.to_path_buf()),
             image,
             labels,
             // one VM per file and settings: removed after its command, so they don't pile up on disk
             remove_after: true,
+            ..Plan::default()
         },
         guest_file,
     )
@@ -278,7 +275,7 @@ impl Step for Cli {
     }
 
     fn ready(&self, _env: &StepEnv) -> Readiness {
-        if self.exec.is_some() {
+        if self.exec.is_some() || fusion_sandbox::any() {
             Readiness::Ready
         } else {
             Readiness::Blocked("sandbox".into())
@@ -286,11 +283,17 @@ impl Step for Cli {
     }
 
     async fn run(&self, ctx: StepCtx<'_>, inputs: Inputs) -> Result<StepOutputs, StepError> {
-        let Some(exec) = self.exec.clone() else {
-            return Err(StepError::blocked(
-                "sandbox",
-                "this build runs programs only in a sandbox, and it has none (build with --features sandbox)",
-            ));
+        let place = fusion_sandbox::Place::parse(
+            ctx.params
+                .get("run_on")
+                .and_then(Value::as_str)
+                .unwrap_or(""),
+        );
+        let exec = match self.exec.clone() {
+            Some(e) => e,
+            None => fusion_sandbox::exec_for(&place).map_err(|e| {
+                StepError::blocked("sandbox", format!("the program can't run: {e}"))
+            })?,
         };
         let template = ctx
             .params
@@ -468,6 +471,7 @@ mod tests {
         assert_eq!(guest.as_deref(), Some("/work/in/a b.wav"));
         assert_eq!(plan.mounts.len(), 2);
         assert!(!plan.mounts[0].write && plan.mounts[1].write);
+        assert_eq!(plan.mounts[0].only, vec!["a b.wav".to_string()]);
         let (again, _) = plan_for(
             Some(Path::new("/data/rec/a b.wav")),
             Path::new("/home/x/out"),

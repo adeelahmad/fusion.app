@@ -1,9 +1,9 @@
 # Fusion's RunPod compute plugin (ADR-041): trains a job folder (a speech fine-tune) on a RunPod GPU pod.
-# Build: make (or cargo build --release --target wasm32-wasip1, then copy the .wasm here as train.wasm).
+# Build: make plugins-wasm (built into fusion by its next build), or cargo build --release --target wasm32-wasip1, then copy the .wasm here as train.wasm.
 id: runpod
 name: RunPod
 version: 0.2.0
-fusion: ">=2.17"
+fusion: ">=0.1"  # the public releases start at 0.1.0, this repository at 2.x: both take it
 description: >-
   Trains on a RunPod GPU. Fusion uploads the job to a network volume made for it, starts a pod that trains and
   writes the result back, downloads the result, then removes the pod and the volume.

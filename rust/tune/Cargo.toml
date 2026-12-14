@@ -39,12 +39,13 @@ getrandom = "0.3"
 # a job packed for a compute plugin, and its result unpacked (ADR-041); both already in the binary
 tar = { version = "0.4", default-features = false }
 flate2 = "1"
-# Label Studio in a microVM (ADR-031's runtime): only in builds with the sandbox
-microsandbox = { version = "0.8.4", optional = true, default-features = false, features = ["local", "net", "download-binaries"] }
-tokio = { version = "1", optional = true, features = ["rt", "time"] }
+# Label Studio, speech training and plugin jobs wait on tokio timers and selects
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+# Label Studio's and speech training's VMs, here or on a node (ADR-100)
+fusion-sandbox = { path = "../sandbox" }
 
 [features]
-sandbox = ["dep:microsandbox", "dep:tokio"]
+sandbox = ["fusion-sandbox/sandbox"]
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

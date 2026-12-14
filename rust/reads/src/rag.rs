@@ -51,7 +51,10 @@ pub fn embedder_id(cfg: &Settings) -> Result<String> {
     if kind == "auto" {
         let usable = (matches!(provider.as_str(), "ollama" | "lmstudio")
             && !client.base_url.is_empty())
-            || (matches!(provider.as_str(), "openai" | "openrouter") && !client.key.is_empty())
+            || (matches!(provider.as_str(), "openai" | "openrouter")
+                && !client.key.is_empty()
+                // Fusion's own model (AI not set up) makes no embeddings: the built-in ones do
+                && client.provider != crate::llm::BUILTIN)
             || (provider == "custom" && !client.base_url.is_empty() && !embed_model.is_empty());
         kind = if usable {
             "ai".into()

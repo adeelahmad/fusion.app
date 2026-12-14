@@ -28,6 +28,19 @@ If your server's certificate isn't from a public authority (a self-signed one, a
 the account its certificate as a PEM file ("Certificate file"). Fusion then trusts exactly that certificate, as well
 as the usual ones. Without it, Fusion refuses the server: it never connects to one it can't check.
 
+## When the connection drops
+
+Gmail, other servers and home routers close a connection that has sat quiet for a while, and a Mac that slept wakes
+with a dead one. Fusion keeps the connection alive with TCP keepalive, and when one that was working closes anyway it
+logs in again at once (and once more 5 seconds later if the network isn't back yet). The account stays **Watching**,
+the log has one info line (`the connection closed (...); logging in again`), and nothing is missed: progress is kept
+on disk. Only when it can't log in again does the account show **Can't reach it; trying again**, with a warning in
+the log, waiting 5 seconds, then twice as long each time, up to 5 minutes.
+
+If an account keeps showing that, its error says why. Check the server and port (Gmail: `imap.gmail.com`, 993,
+TLS), that IMAP is on for the account (Gmail: Settings › Forwarding and POP/IMAP), and that the app password is
+current, then **Check** on the account.
+
 ## For agents
 
 `/api/mail` lists the accounts; `POST /api/mail/accounts` adds one (`host`, `port`, `tls`: `implicit`, `starttls` or

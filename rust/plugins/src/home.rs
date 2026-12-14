@@ -3,6 +3,9 @@
 //! - Found in `<home>/plugins/<id>/` (folders starting with `.` are skipped: `.staging`, `.prev`,
 //!   `.trash`) and in the folders `plugins.json` links (`fusion plugin link <dir>`); a second plugin with
 //!   an id already taken is refused.
+//! - Then the plugins that come built into Fusion (the compute plugins), which Fusion unpacks into
+//!   `<home>/plugins/.bundled/<id>/` ([`unpack_bundled`]): one of them is skipped, without a complaint,
+//!   when a plugin of the same id is installed or linked, so your own copy wins.
 //! - `<home>/plugins.json`: `{"links": [dir...], "allow_programs": [id...], "settings": {id: {...}}}`;
 //!   none of it by default.
 //! - `<home>/plugin-secrets.json` (owner-only): `{id: {key: value}}` for settings of type `secret`, kept in the
@@ -51,6 +54,66 @@ pub struct Config {
 /// The plugins' secrets file, under the home (one of the vault's files, ADR-042).
 pub const SECRETS: &str = "plugin-secrets.json";
 
+/// The folder in `plugins/` that holds the plugins built into Fusion.
+pub const BUNDLED: &str = ".bundled";
+
+/// One plugin built into Fusion: its folder's id and its files (name, bytes), plugin.yml among them.
+pub type BundledPlugin<'a> = (&'a str, &'a [(&'a str, &'a [u8])]);
+
+/// A plugin built into Fusion written to `<home>/plugins/.bundled/<id>/`, unless the copy there already
+/// holds these very files (`<id>.sha256` beside it says which). Ok(true) when it was (re)written. The new
+/// copy is written aside and renamed into place, so a run cut short never leaves half a plugin.
+pub fn unpack_bundled(home: &Home, plugin: BundledPlugin<'_>) -> Result<bool, String> {
+    use sha2::{Digest, Sha256};
+    let (id, files) = plugin;
+    let plain = |n: &str| {
+        !n.is_empty()
+            && !n.starts_with('.')
+            && n.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+    };
+    if !plain(id) {
+        return Err(format!(
+            "a built-in plugin's name `{id}` isn't a plain folder name"
+        ));
+    }
+    if let Some((bad, _)) = files.iter().find(|(n, _)| !plain(n)) {
+        return Err(format!(
+            "the built-in plugin `{id}` has a file `{bad}` with a path in its name"
+        ));
+    }
+    let mut h = Sha256::new();
+    for (name, bytes) in files {
+        h.update(name.as_bytes());
+        h.update([0]);
+        h.update((bytes.len() as u64).to_le_bytes());
+        h.update(bytes);
+    }
+    let sum = format!("{:x}", h.finalize());
+    let root = home.bundled_dir();
+    let dir = root.join(id);
+    let sum_file = root.join(format!("{id}.sha256"));
+    if dir.is_dir() && std::fs::read_to_string(&sum_file).is_ok_and(|s| s.trim() == sum) {
+        return Ok(false);
+    }
+    let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
+    let new = root.join(format!(".{id}.new"));
+    if new.exists() {
+        std::fs::remove_dir_all(&new).map_err(|e| err(&new, e))?;
+    }
+    std::fs::create_dir_all(&new).map_err(|e| err(&new, e))?;
+    for (name, bytes) in files {
+        let f = new.join(name);
+        std::fs::write(&f, bytes).map_err(|e| err(&f, e))?;
+    }
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| err(&dir, e))?;
+    }
+    std::fs::rename(&new, &dir).map_err(|e| err(&dir, e))?;
+    std::fs::write(&sum_file, format!("{sum}\n")).map_err(|e| err(&sum_file, e))?;
+    Ok(true)
+}
+
 /// Where a home keeps its plugins.
 #[derive(Clone, Debug)]
 pub struct Home {
@@ -64,6 +127,11 @@ impl Home {
 
     pub fn plugins_dir(&self) -> PathBuf {
         self.root.join("plugins")
+    }
+
+    /// Where the plugins built into Fusion are unpacked.
+    pub fn bundled_dir(&self) -> PathBuf {
+        self.plugins_dir().join(BUNDLED)
     }
 
     pub fn config_file(&self) -> PathBuf {
@@ -185,18 +253,26 @@ impl Home {
         std::fs::rename(&tmp, &file).map_err(|e| format!("{}: {e}", file.display()))
     }
 
-    /// The folders to look in: each in `plugins/`, then each link.
-    fn folders(&self, c: &Config) -> Vec<PathBuf> {
-        let mut out: Vec<PathBuf> = std::fs::read_dir(self.plugins_dir())
+    /// The folders to look in: each in `plugins/`, then each link, then each built-in one (marked true).
+    fn folders(&self, c: &Config) -> Vec<(PathBuf, bool)> {
+        let sub = |dir: PathBuf| {
+            let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect();
+            out.sort();
+            out
+        };
+        let mut out: Vec<(PathBuf, bool)> = sub(self.plugins_dir())
             .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
-            .map(|e| e.path())
-            .filter(|p| p.is_dir())
+            .map(|p| (p, false))
             .collect();
-        out.sort();
-        out.extend(c.links.iter().map(PathBuf::from));
+        out.extend(c.links.iter().map(|l| (PathBuf::from(l), false)));
+        out.extend(sub(self.bundled_dir()).into_iter().map(|p| (p, true)));
         out
     }
 }
@@ -420,8 +496,10 @@ impl Plugins {
         });
         let mut loaded: Vec<Plugin> = Vec::new();
         let mut refused = Vec::new();
-        for dir in home.folders(&config) {
+        for (dir, bundled) in home.folders(&config) {
             match check(&dir, version) {
+                // a built-in plugin gives way to your own copy of it
+                Ok(p) if bundled && loaded.iter().any(|q| q.id == p.id) => {}
                 Ok(p) if loaded.iter().any(|q| q.id == p.id) => {
                     refused.push((dir, format!("the id `{}` is taken by another plugin", p.id)))
                 }

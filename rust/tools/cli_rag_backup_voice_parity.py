@@ -65,7 +65,7 @@ ORT = ort_library()
 def env_for():
     e = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_", "WFT_"))}
     e.update(PYTTS_HOME=str(HOME), COLUMNS="80", PYTHONPATH=":".join(x for x in (str(ROOT), PYLIB) if x), PYTTS_PYTHON="python3.11",
-             LANG="C.UTF-8", TZ="UTC", PYTTS_FRONT_DOOR="0", ORT_DYLIB_PATH=ORT, HF_HUB_OFFLINE="1",
+             LANG="C.UTF-8", TZ="UTC", PYTTS_FRONT_DOOR="0", FUSION_BUILTIN_AI="0", ORT_DYLIB_PATH=ORT, HF_HUB_OFFLINE="1",
              PYTTS_RCLONE=str(SCRATCH / "bin" / "rclone"),
              TMPDIR=os.environ.get("TMPDIR", str(SCRATCH)))
     return e

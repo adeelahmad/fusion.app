@@ -818,6 +818,12 @@ pub fn router() -> Router<Original> {
             post(route_123).fallback(original::proxy),
         )
         .route(
+            "/api/usage-stats",
+            get(route_usage_stats)
+                .put(route_usage_stats_set)
+                .fallback(original::proxy),
+        )
+        .route(
             "/api/demo",
             get(route_demo)
                 .post(route_demo_load)
@@ -1023,6 +1029,10 @@ pub fn router() -> Router<Original> {
             post(route_sandboxes_prune).fallback(original::proxy),
         )
         .route(
+            "/api/sandboxes/check",
+            post(route_sandboxes_check).fallback(original::proxy),
+        )
+        .route(
             "/api/sandboxes/settings",
             get(route_sandboxes_settings)
                 .put(route_sandboxes_settings_set)
@@ -1192,6 +1202,13 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/mesh/reset",
             post(route_mesh).fallback(original::proxy),
+        )
+        .route(
+            "/api/mesh/phone",
+            get(route_mesh)
+                .post(route_mesh)
+                .delete(route_mesh)
+                .fallback(original::proxy),
         )
         .route("/api/page-blobs", get(route_172).fallback(original::proxy))
         .route(
@@ -6448,6 +6465,20 @@ async fn route_refine_back(State(original): State<Original>, req: Request) -> Re
     .await
 }
 
+async fn route_usage_stats(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/usage-stats", HashMap::new(), req).await
+}
+
+async fn route_usage_stats_set(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/usage-stats", HashMap::new(), req).await
+}
+
 async fn route_demo(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -6583,6 +6614,13 @@ async fn route_sandboxes_settings(State(original): State<Original>, req: Request
         return original::proxy(State(original), req).await;
     }
     fusion_reads::handle("GET /api/sandboxes/settings", HashMap::new(), req).await
+}
+
+async fn route_sandboxes_check(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/sandboxes/check", HashMap::new(), req).await
 }
 
 async fn route_sandboxes_settings_set(State(original): State<Original>, req: Request) -> Response {

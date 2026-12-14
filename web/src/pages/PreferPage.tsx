@@ -26,6 +26,7 @@ import {plural} from '../format';
 import {navigate} from '../router';
 import {Empty, ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
 import '../datasets/datasets.css';
+import {NeedsAI} from '../components/SetUpAI';
 
 type Model = {id: string; label: string; provider: string; model: string; local: boolean; problem: string};
 type Job = {id: number; what: string; state: 'running' | 'done' | 'failed'; done: number; total: number; error: string; result: any};
@@ -89,7 +90,7 @@ function Generate({status, reload}: {status: Status; reload: () => void}) {
     <Section title="Make questions" label="Make" attn="medium"
       description="Pick a topic: each model reads what your archive says about it and writes questions it answers; then each model answers them from the same passages.">
       {!usable.length && (
-        <p className="fu-muted">No model can be used yet: set one up in <a href="/settings" onClick={e => { e.preventDefault(); navigate('/settings'); }}>Settings › AI</a>, and add more in Settings › Ask › Models.</p>
+        <NeedsAI>No model can be used yet. Set one up, and add more in Settings › Ask › Models.</NeedsAI>
       )}
       <div style={{display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start'}}>
         <div style={{flex: '2 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8}}>

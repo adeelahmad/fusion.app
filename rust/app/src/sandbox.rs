@@ -6,6 +6,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use fusion_ask::sandbox::{Plan, default_exec};
+
+/// The check's script and what it must print.
+pub const CHECK_SCRIPT: &str = "uname -a && cat /etc/alpine-release && echo sandbox-ok";
 use fusion_config::env::Env;
 use fusion_config::settings::Paths;
 
@@ -83,17 +86,7 @@ fn check() -> ExitCode {
             return ExitCode::from(1);
         }
     }
-    let plan = Plan {
-        name: "fusion-sandbox-check".into(),
-        mounts: Vec::new(),
-        bridge,
-        image: None,
-        labels: vec![
-            ("fusion.by".into(), "tool".into()),
-            ("fusion.what".into(), "fusion sandbox check".into()),
-        ],
-        remove_after: false,
-    };
+    let plan = check_plan(Some(bridge));
     let rt = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -108,7 +101,7 @@ fn check() -> ExitCode {
         "Starting the sandbox (the first time sets up its runtime and fetches Alpine; give it a minute)…"
     );
     let started = std::time::Instant::now();
-    let script = "uname -a && cat /etc/alpine-release && echo sandbox-ok";
+    let script = CHECK_SCRIPT;
     match rt.block_on(exec.run(&plan, script, Duration::from_secs(300))) {
         Ok(out) if out.code == 0 && out.stdout.contains("sandbox-ok") => {
             print!("{}", out.stdout);
@@ -130,5 +123,18 @@ fn check() -> ExitCode {
             eprintln!("The sandbox didn't start: {e}");
             ExitCode::from(1)
         }
+    }
+}
+
+/// The check's VM (also the Sandboxes page's "Check" on a machine, ADR-100).
+pub fn check_plan(bridge: Option<std::path::PathBuf>) -> Plan {
+    Plan {
+        name: "fusion-sandbox-check".into(),
+        bridge,
+        labels: vec![
+            ("fusion.by".into(), "tool".into()),
+            ("fusion.what".into(), "fusion sandbox check".into()),
+        ],
+        ..Plan::default()
     }
 }

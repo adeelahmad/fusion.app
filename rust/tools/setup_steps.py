@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Write docs/setup-steps.md: the fewest atomic steps from nothing to using each feature, on a Mac and on Linux.
 
-An atomic step is one click, one command, one typed value or one wait. Counting starts at the v0.1.0 release
-(github.com/adeelahmad/fusion.app/releases/tag/v0.1.0) on a computer with nothing of Fusion's on it. Shared setup
+An atomic step is one click, one command, one typed value or one wait. Counting starts at a release on a computer
+with nothing of Fusion's on it: the next release (master as it is now), with v0.1.0's counts beside it (BLOCKS holds
+v0.1.0's blocks, NEXT what changed since). Shared setup
 is a block, counted once: the base install, then each block a feature needs (demo, a watched folder, an AI key, the
 sandbox, ...), then the feature's own steps. A step marked (?) was worked out from the code and docs but not run.
 
@@ -13,6 +14,7 @@ Every built row (status d or m) of docs/features/features.json needs exactly one
 feature without one fails --check.
 """
 
+import copy
 import json
 import sys
 from pathlib import Path
@@ -26,8 +28,8 @@ PRIVATE = "adeelahmad/" "Fusion"  # the private repository (split so the public 
 # ---- the base: from nothing to Fusion's first screen ----
 
 BASE_MAC = [
-    "Open the v0.1.0 release page",
-    "Click `Fusion-0.1.0-macOS-ARM64.dmg`",
+    "Open the release page",
+    "Click `Fusion-<version>-macOS-ARM64.dmg`",
     "Wait for the download",
     "Double-click the DMG",
     "Drag Fusion onto Applications",
@@ -39,7 +41,7 @@ BASE_MAC = [
 BASE_MAC_NO_TERMINAL = 12  # steps 6-7 become: double-click, Done, System Settings, Privacy & Security, Open Anyway twice, password
 
 BASE_LINUX = [
-    "Open the v0.1.0 release page",
+    "Open the release page",
     "Click `fusion-Linux-X64.tar.gz`",
     "Wait for the download",
     "Open a terminal",
@@ -88,6 +90,12 @@ BLOCKS = {
         name="An AI model (Settings › AI)",
         mac=["Press Cmd+, (Ctrl+, on Linux)", "Open **AI**", "Pick the provider", "Paste the API key",
              "Pick the model", "Save"],
+        prereq="a provider account and key (or Ollama on this computer: about 5 more steps to install it and pull a model)",
+    ),
+    "setupai": dict(
+        name="An AI model, from the Set up AI button",
+        mac=["Click **Set up AI** (shown wherever AI is needed)", "Pick the provider (a model is picked for you)",
+             "Paste the API key", "Click **Save**"],
         prereq="a provider account and key (or Ollama on this computer: about 5 more steps to install it and pull a model)",
     ),
     "faces": dict(
@@ -142,12 +150,11 @@ BLOCKS = {
     ),
     "mesh": dict(
         name="The mesh, with one phone",
-        mac=["Press Cmd+, (Ctrl+,)", "Open **Mesh**", "Turn on **Take part in the mesh**",
-             "On the phone, open the app store", "Search Mobile Nebula", "Install it", "Open it, add a site",
-             "Name it Fusion", "Certificate › **Share public key**", "Send the key to the computer",
-             "In Fusion, type the device's name", "Paste the key", "Click **Add device**",
-             "Phone: Certificate › QR Code", "Scan the certificate code", "Phone: CA › QR Code", "Scan the CA code",
-             "Hosts: add 10.73.0.1 as the lighthouse", "Type the address Fusion shows", "Save", "Turn the site on"],
+        mac=["Press Cmd+, (Ctrl+,)", "Open **Mesh**", "Click **Add a phone** (turns the mesh on, shows one QR)",
+             "Scan the QR with the phone's camera", "Tap **Get Mobile Nebula**", "Install it (0.8.1 or newer)" + Q,
+             "Tap **Download Fusion site** (iOS asks Download once)" + Q, "Open Mobile Nebula, tap +" + Q,
+             "Tap **From file**" + Q, "Pick fusion.yml" + Q, "Type a name (Fusion); the import leaves it empty" + Q,
+             "Save" + Q, "Turn the site on" + Q, "Allow the VPN" + Q],
         prereq="a phone; for use away from home, a forwarded UDP port (4242)",
     ),
     "node": dict(
@@ -159,10 +166,10 @@ BLOCKS = {
     ),
     "labelstudio": dict(
         name="Label Studio",
-        mac=["Open **Data › Datasets**", "Open a dataset", "Open **Finish and use**", "Click **Open in Label Studio**",
-             "Pick a template", "Start it", "Wait (355 MB image, about 1.5 GB unpacked)",
-             "Label, then bring the answers back"],
-        prereq="about 2 GB free",
+        mac=["Open **Data › Datasets**", "Open a dataset", "Click **Open in Label Studio** (top of the dataset)",
+             "Wait (the first time: 355 MB image, about 1.5 GB unpacked)",
+             "Label, then close the tab (Fusion signed you in, and brings the answers back)"],
+        prereq="about 2 GB free; the demo ships a dataset to open",
     ),
     "openrefine": dict(
         name="OpenRefine",
@@ -187,6 +194,36 @@ BLOCKS = {
 }
 for b in BLOCKS.values():
     b.setdefault("linux", b["mac"])
+
+# ---- what changed after v0.1.0 (the next release) ----
+NEXT = copy.deepcopy(BLOCKS)
+NEXT["sandbox"].update(
+    linux=["`sudo usermod -aG kvm $USER` (where /dev/kvm is not already yours)" + Q, "Log out and back in" + Q,
+           "Wait, the first time, for the sandbox runtime and the tool's image to download" + Q],
+    src=False,
+    prereq="Mac: Apple silicon. Linux: KVM (most PCs have it; most cloud VMs don't)",
+)
+NEXT["plugins"].update(
+    name="Compute plugins (built in)", mac=[], linux=[], src=False,
+    prereq="none: they come built into the release and show in Settings › Plugins",
+)
+NEXT["ai"].update(
+    name="An AI model (Fusion's own, or Settings › AI)",
+    mac=["Wait for the first answer: Fusion's own model (Qwen2.5-1.5B, 1.1 GB) downloads once" + Q],
+    prereq="none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama)",
+)
+NEXT["ai"]["linux"] = NEXT["ai"]["mac"]
+NEXT["node"].update(
+    prereq="SSH to the other machine. The release build is copied (Linux needs glibc 2.39, Ubuntu 24.04+); "
+           "otherwise Fusion builds there, which needs passwordless sudo",
+)
+# notes that changed (feature entry -> note)
+NEXT_NOTES = {
+    "Add a Linux GPU machine from the Mac": "With CUDA Fusion builds on the node. Without it, the newest release "
+    "at adeelahmad/fusion.app (pre-releases included) is copied instead: no build, no sudo; it needs glibc 2.39 "
+    "(Ubuntu 24.04+).",
+    "Train on a rented GPU: RunPod and AWS SageMaker": "The compute plugins come built into the release.",
+}
 
 # ---- every built feature: (text found in its feature line, blocks, own steps, notes) ----
 # own steps: a list (both systems) or {"mac": [...], "linux": [...]}; None on one system = not available there.
@@ -256,11 +293,13 @@ F = [
     ("Shadow runs, A/B variants", ["demo"], ["Open **Workflows**", "Open a workflow", "Add a variant", "Save", "Open **Compare**"], ""),
     ("Heard events at GET /api/events/heard", [], ["`curl` the route with the token"], "For agents."),
     ("Human approval node (flow.approve)", ["demo"], ["Open **Workflows**", "Copy a workflow", "Drag in **Approve**", "Connect it", "Save", "Click **Run**", "Open **Workflows › Approvals**", "Click **Approve**"], "Telegram buttons: add the Telegram block."),
-    ("AI agent node (agent.run)", ["demo", "ai", "sandbox"], ["Open **Workflows**", "Copy a workflow", "Drag in **AI agent**", "Type its objective", "Pick its tools", "Save", "Click **Run**"], ""),
+    ("AI agent node (agent.run)", ["demo", "setupai", "sandbox"], ["Open **Workflows**", "Click **Run…** on **Ask an AI agent**", "Click **Run**"], "Without the sandbox (or KVM on Linux) the agent still runs, without its shell tool. Your own workflow around the node: copy one, drag in **AI agent**, type its objective, save (4 more)."),
+    ("Ask an AI agent: a built-in workflow", ["demo", "setupai", "sandbox"], ["Open **Workflows**", "Click **Run…** on **Ask an AI agent**", "Click **Run**"], "Without the sandbox the agent runs without its shell tool."),
     ("Model as judge (llm.judge)", ["demo", "ai"], ["Open **Workflows**", "Open 'Entities, judged'", "Click **Run**"], ""),
     ("AI spend ledger and budgets", ["demo", "ai"], ["Press Cmd+, (Ctrl+,)", "Open **AI budgets**", "Set a monthly budget", "Save"], ""),
     ("WebAssembly plugins in the binary", [], ["`fusion plugin list`"], "The DMG's `fusion` needs its full path."),
     ("Plugins call out through the host", [], ["Press Cmd+, (Ctrl+,)", "Open **Plugins**", "Pick one from the index", "Approve it"], ""),
+    ("AWS steps for workflows", ["folder", "plugins"], ["Press Cmd+, (Ctrl+,)", "Open **Plugins › AWS**", "Paste the access key id", "Paste the secret", "Save", "Open **Workflows**", "Click **New**" + Q, "Add **Put in S3**" + Q, "Type the bucket" + Q, "Run it on a file" + Q], "Tried against an AWS emulator only. A role to assume or a region other than us-east-1 is one more step each."),
     ("Python node: CPython 3.12 for WASI", ["demo"], ["Open **Workflows**", "Copy a workflow", "Drag in **Python**", "Type the code", "Approve the code", "Save", "Click **Run**"], "CPython for WASI downloads once, pinned."),
     ("microsandbox VMs for tools", ["sandbox"], ["Open **Workflows › Sandboxes**"], ""),
     ("Whole answers, continue where it stopped", ["demo", "ai"], ["Open **Find › Ask**", "Type a question", "Press Return"], ""),
@@ -328,7 +367,7 @@ F = [
     ("Knowledge editor: BlockSuite", ["demo"], ["Open a recording", "Open **Notes**", "Type /"], ""),
     ("Visual whiteboards:", ["demo"], ["Open a notes page", "Switch to the whiteboard"], ""),
     ("Connected notes: @ links people", ["demo"], ["Open a notes page", "Type @ and a name"], ""),
-    ("Datasets v1: Work and tech Q&A", ["folder", "ai"], ["Open **Data › Datasets**", "Open 'Work and tech Q&A'", "Click **Run**", "Wait", "Keep or drop rows", "Click **Freeze**", "Click **Export JSONL**"], ""),
+    ("Datasets v1: Work and tech Q&A", ["demo", "ai"], ["Open **Data › Datasets**", "Click **New dataset**", "Type what it teaches", "Click **Make it**", "Click **Make 10 examples**", "Wait", "Click **Keep the good ones**", "Open **Finish and use**", "Click **Finish version 1**", "Click **Finish it** (a finished version never changes)", "Click **Export JSONL**"], "From your own recordings instead: the built-in Work and tech Q&A flow, which now uses every speaker's lines until Fusion knows your voice."),
     ("Screen-text datasets for vision models", ["capture"], ["Open **Data › Datasets**", "Make one from screen frames", "Click **Run**"], ""),
     ("Action datasets for computer-use models", ["capture", "ai"], ["Open **Data › Datasets**", "Make one from steps on screen", "Click **Run**"], ""),
     ("Speech dataset: tick lines in Search", ["folder"], ["Search", "Tick lines", "Click **Add to speech dataset**", "Check their words"], ""),
@@ -344,6 +383,7 @@ F = [
     ("Fine-tune the embedding model", ["demo"], ["Open **Fine-tune**", "Answer pairs (repeat)", "Click **Train**", "Wait", "Click **Use it**"], "Trained inside Fusion: no sandbox, no GPU."),
     ("Same or not? page: judge face, voice", ["demo"], ["Open **People › Same or not?**", "Answer pairs (repeat)", "Click **Train**", "Click **Use it**"], "The demo already has 100 answers."),
     ("Label Studio labelling (in a VM or your own)", ["demo", "sandbox", "labelstudio"], [], "Publishing to Hugging Face also needs a token (Settings, 3 steps)."),
+    ("Open in Label Studio in one click", ["demo", "sandbox", "labelstudio"], [], "Fusion signs you in when it was opened on 127.0.0.1 or localhost."),
     ("Whisper LoRA on your corrected and picked lines", ["folder", "sandbox"], ["Tick lines in Search (speech dataset)", "Open **Fine-tune › Speech**", "Click **Train**", "Wait" + Q, "Click **Switch**"], "Trains in a VM on the CPU here: slow. Or choose a rented GPU (plugins)."),
     ("Train on a rented GPU: RunPod and AWS SageMaker", ["folder", "plugins"], ["Press Cmd+, (Ctrl+,)", "Open **Plugins › RunPod**", "Paste the API key", "Paste the S3 key", "Paste the S3 secret", "Save", "Open **Fine-tune › Speech**", "Click **Train on RunPod**", "Confirm the price", "Wait"], "The release has no plugins: they are built from source with `make plugins`."),
     ("Lambda Labs and Azure ML GPU training plugins", ["folder", "ai", "plugins"], ["Press Cmd+, (Ctrl+,)", "Open **Plugins › OpenAI-compatible**", "Paste the base URL and key", "Save", "Open **Fine-tune › Chat model**", "Pick a frozen dataset", "Click **Start**", "Wait"], "Lambda and Azure take more keys (see docs/user/remote-training.md)."),
@@ -381,20 +421,21 @@ def match(rows):
     return out, errors
 
 
-def steps_for(entry, os_):
-    """(total, [(block name, steps)]) or None when the feature can't be had on this system."""
+def steps_for(entry, os_, B=None):
+    """(total, [(block name, steps)]) or None when the feature can't be had on this system. B: the blocks (NEXT)."""
+    B = NEXT if B is None else B
     _, blocks, own, _ = entry
     own_os = own.get(os_) if isinstance(own, dict) else own
     if own_os is None:
         return None
-    src = os_ == "linux" and any(BLOCKS[b].get("src") for b in blocks)
+    src = os_ == "linux" and any(B[b].get("src") for b in blocks)
     base = ("Base (from source)", SRC_LINUX) if src else ("Base", BASE_MAC if os_ == "mac" else BASE_LINUX)
     parts = [base]
     for b in blocks:
-        s = BLOCKS[b][os_]
+        s = B[b][os_]
         if s is None:
             return None
-        parts.append((BLOCKS[b]["name"], s))
+        parts.append((B[b]["name"], s))
     parts.append(("Its own steps", own_os))
     return sum(len(s) for _, s in parts), parts
 
@@ -422,12 +463,24 @@ def esc(s):
 
 
 def prereqs(entry):
-    ps = [BLOCKS[b]["prereq"] for b in entry[1] if BLOCKS[b]["prereq"]]
+    ps = [NEXT[b]["prereq"] for b in entry[1] if NEXT[b]["prereq"]]
     return "; ".join(ps) or "none"
 
 
 def blocks_label(entry):
-    return ", ".join(BLOCKS[b]["name"] for b in entry[1]) or "none"
+    return ", ".join(NEXT[b]["name"] for b in entry[1]) or "none"
+
+
+def note(entry):
+    for k, v in NEXT_NOTES.items():
+        if entry[0].startswith(k):
+            return v
+    return entry[3]
+
+
+def stats(counted, i):
+    xs = sorted(c[i][0] for c in counted if c[i])
+    return xs[len(xs) // 2], min(xs), max(xs)
 
 
 def render():
@@ -439,6 +492,7 @@ def render():
     internal = [(a, r, e) for a, r, e in built if e[3] == I]
     planned = [r for _, r in rows if r["status"] not in ("d", "m", "w")]
     counted = [(a, r, e, steps_for(e, "mac"), steps_for(e, "linux")) for a, r, e in user]
+    before = [(a, r, e, steps_for(e, "mac", BLOCKS), steps_for(e, "linux", BLOCKS)) for a, r, e in user]
 
     L = []
     w = L.append
@@ -447,15 +501,17 @@ def render():
     w("<!-- written by rust/tools/setup_steps.py from docs/features/features.json; edit the script, not this file -->")
     w("")
     w("How many atomic steps it takes to go from a computer with nothing of Fusion's on it to using each feature end to "
-      "end. An **atomic step** is one click, one command, one typed value or one wait. Counting starts at the "
-      "[v0.1.0 release](https://github.com/adeelahmad/fusion.app/releases/tag/v0.1.0): the DMG on a Mac (Apple silicon, "
-      "macOS 13.4 or later), the tarball on Linux (x86-64).")
+      "end. An **atomic step** is one click, one command, one typed value or one wait. Counting starts at the next "
+      "[release](https://github.com/adeelahmad/fusion.app/releases) after v0.1.0 (master as it is now): the DMG on a "
+      "Mac (Apple silicon, macOS 13.4 or later), the tarball on Linux (x86-64). How it was in "
+      "[v0.1.0](https://github.com/adeelahmad/fusion.app/releases/tag/v0.1.0) is under **Since v0.1.0**.")
     w("")
     w("- Shared setup is counted once, as **blocks**: the base install, then each block a feature needs, then its own steps.")
     w("- Each cell reads **total (base + extra)**. `?` means at least one step was worked out from the code and docs "
       "but not run on a real machine. `n/a` means the feature can't be had on that system.")
     w("- The fewest steps are counted: the demo when it shows the feature, the Terminal way past Gatekeeper on the Mac "
-      f"(without Terminal the Mac base is {BASE_MAC_NO_TERMINAL} steps), a remote AI key rather than installing Ollama.")
+      f"(without Terminal the Mac base is {BASE_MAC_NO_TERMINAL} steps), Fusion's own small AI model rather than a "
+      "provider's key.")
     w("- Not counted: making accounts and keys at other services (listed under prerequisites), and labelling or "
       "answering, which you repeat as often as you like (counted once).")
     w("- The base and the blocks were worked out from the code (the release workflow, the desktop shell, the server's "
@@ -469,26 +525,27 @@ def render():
         xs = [(r[0], c) for r, c in xs if r is not None]
         return sorted(xs, key=lambda t: -t[0])[:n]
 
-    macs = [c[3][0] for c in counted if c[3]]
-    lins = [c[4][0] for c in counted if c[4]]
+    (mm, mn, mx), (lm, ln, lx) = stats(counted, 3), stats(counted, 4)
+    (bmm, bmn, bmx), (blm, bln, blx) = stats(before, 3), stats(before, 4)
+    srcn = sum(1 for c in before if c[4] and c[4][1][0][0].startswith("Base (from"))
     w("## In short")
     w("")
     w(f"- {len(counted)} built features a person uses ({len(internal)} more rows are build, CI or research work with nothing to set up; "
-      f"{len(planned)} are planned and not in v0.1.0).")
+      f"{len(planned)} are planned and not built yet).")
     w(f"- **Base install:** {len(BASE_MAC)} steps on a Mac, {len(BASE_LINUX)} on Linux.")
-    w(f"- **Median from nothing to a feature:** {sorted(macs)[len(macs)//2]} steps on a Mac, {sorted(lins)[len(lins)//2]} on Linux. "
-      f"Fewest: {min(macs)} and {min(lins)}. Most: {max(macs)} and {max(lins)}.")
-    srcn = sum(1 for c in counted if c[4] and c[4][1][0][0].startswith("Base (from"))
-    w(f"- **The biggest jump is the sandbox on Linux:** the Linux tarball is built without it, so {srcn} features "
-      f"(Label Studio, OpenRefine, Run a command, the AI agent, Ask's shell, Whisper fine-tuning, compute plugins) need "
-      f"Fusion built from source: {len(SRC_LINUX)} steps instead of {len(BASE_LINUX)}, and a long build.")
-    w(f"- **The biggest jump on the Mac is the compute plugins:** the release has none built, so training on a rented GPU "
-      f"needs a source checkout, Xcode's tools, Homebrew and Rust ({len(BLOCKS['plugins']['mac'])} steps) before any key is typed.")
+    w(f"- **Median from nothing to a feature:** {mm} steps on a Mac, {lm} on Linux (v0.1.0: {bmm} and {blm}). "
+      f"Fewest: {mn} and {ln}. Most: {mx} and {lx} (v0.1.0: {bmx} and {blx}).")
+    w(f"- **No source build for anything on Linux any more:** the tarball has the sandbox, so the {srcn} features that "
+      f"needed Fusion built from source ({len(SRC_LINUX)} steps instead of {len(BASE_LINUX)}, and a long build) now need "
+      f"at most {len(NEXT['sandbox']['linux'])} more steps (KVM access, then a first download).")
+    w(f"- **Compute plugins and AI need no setup:** the plugins are built into the release ({len(BLOCKS['plugins']['mac'])} "
+      f"steps fewer on a Mac), and AI features use Fusion's own small model when nothing is set up "
+      f"({len(BLOCKS['ai']['mac'])} steps and a key become one wait for a 1.1 GB download).")
     w("")
 
     w("## The base install")
     w("")
-    w("| # | Mac (DMG) | Linux (tarball) | Linux from source (for the sandbox) |")
+    w("| # | Mac (DMG) | Linux (tarball) | Linux from source (v0.1.0's way to the sandbox) |")
     w("|---|---|---|---|")
     for i in range(max(len(BASE_MAC), len(BASE_LINUX), len(SRC_LINUX))):
         g = lambda xs: esc(xs[i]) if i < len(xs) else ""
@@ -502,7 +559,7 @@ def render():
     w("")
     w("| Block | Mac | Linux | Steps | Prerequisites |")
     w("|---|---|---|---|---|")
-    for b in BLOCKS.values():
+    for b in NEXT.values():
         mac = "n/a" if b["mac"] is None else str(len(b["mac"]))
         lin = "n/a" if b["linux"] is None else str(len(b["linux"]))
         if b.get("src"):
@@ -526,7 +583,7 @@ def render():
         ownt = ("Own steps: " + "; ".join(own) + ". ") if own else ""
         need = blocks_label(e)
         pre = ("Blocks: " + need + "." if need != "none" else "None.") + (" " + prereqs(e) + "." if prereqs(e) != "none" else "")
-        w(f"| {esc(short(r['feature']))} | {cell(m)} | {cell(l)} | {esc(pre)} | {esc(ownt + e[3])} |")
+        w(f"| {esc(short(r['feature']))} | {cell(m)} | {cell(l)} | {esc(pre)} | {esc(ownt + note(e))} |")
         nxt = counted.index((a, r, e, m, l)) + 1
         if nxt == len(counted) or counted[nxt][0] != a:
             w("")
@@ -544,6 +601,20 @@ def render():
             w(f"| {esc(short(c[1]['feature']))} | {cell(c[3])} | {cell(c[4])} | {esc(blocks_label(c[2]))} |")
     w("")
 
+    w("## Since v0.1.0")
+    w("")
+    w("| Change | Mac | Linux |")
+    w("|---|---|---|")
+    for k in ("sandbox", "plugins", "ai"):
+        o, n = BLOCKS[k], NEXT[k]
+        lo = f"{len(o['linux'])} + {len(SRC_LINUX) - len(BASE_LINUX)} for the source base" if o.get("src") else str(len(o["linux"]))
+        w(f"| {esc(n['name'])} | {len(o['mac'])} → {len(n['mac'])} | {lo} → {len(n['linux'])} |")
+    w(f"| Median, every feature | {bmm} → {mm} | {blm} → {lm} |")
+    w(f"| Most, any feature | {bmx} → {mx} | {blx} → {lx} |")
+    w("")
+    for s in DONE:
+        w(f"- {s}")
+    w("")
     w("## Steps that could go")
     w("")
     for s in SUGGESTIONS:
@@ -557,43 +628,48 @@ def render():
     w("## Not counted")
     w("")
     w(f"- {len(internal)} rows with nothing for a user to set up: " + "; ".join(r["feature"].split(":")[0].split(",")[0] for _, r, _ in internal) + ".")
-    w(f"- {len(planned)} planned or idea rows: not in v0.1.0 ([the feature list](FEATURES.md)).")
+    w(f"- {len(planned)} planned or idea rows: not built yet ([the feature list](FEATURES.md)).")
     w("")
     return "\n".join(L)
 
 
+DONE = [
+    "**The Linux tarball has the sandbox** (desktop.yml builds it with `--features sandbox`, as the Mac job does): Label "
+    "Studio, OpenRefine, Run a command, the AI agent, Ask's shell and Whisper fine-tuning need no source build. The "
+    "microsandbox runtime downloads on first use (`ensure_runtime`).",
+    "**The compute plugins are built in**: release builds run `make plugins-wasm` first and fusion carries the .wasm "
+    "files, unpacking them into its home's `plugins/.bundled/` on start (your own copy of one wins). Their "
+    "`fusion: \">=2.17\"` range, which refused the public 0.1.0, is now `>=0.1`.",
+    "**A starter local model**: with nothing set up in Settings › AI (or the provider `fusion` picked), AI calls go to "
+    "Fusion's own Qwen2.5-1.5B-Instruct (Apache-2.0, q4_k_m, 1.1 GB) on candle, downloaded on first use and pinned by "
+    "revision, size and SHA-256, served on 127.0.0.1 with a random key in the OpenAI chat format. Embeddings stay "
+    "the built-in ones.",
+    "**Nodes find builds where the releases are**: adeelahmad/fusion.app (public, no sign-in), the newest release "
+    "that has the node's build, pre-releases included.",
+]
+
 SUGGESTIONS = [
-    "**Build the Linux tarball with the sandbox** (`--features sandbox` in desktop.yml's Linux job, as the Mac job does). "
-    f"That alone takes {len(SRC_LINUX) - len(BASE_LINUX)} steps and a 15-30 minute build off every sandbox feature on Linux; "
-    "Fusion already downloads the microsandbox runtime on first use (`ensure_runtime`).",
-    "**Ship the compute plugins built** (the .wasm files in the release, linked on first start) instead of `make plugins`: "
-    f"removes {len(BLOCKS['plugins']['mac'])} steps on a Mac and {len(BLOCKS['plugins']['linux'])} on Linux, and the need for a source checkout.",
     "**Notarise the DMG** (an Apple Developer ID): removes 2 steps (Terminal and the xattr line), or 5 for people who "
     "use System Settings, and the scariest moment of the install.",
     "**A Linux package or AppImage that opens the browser by itself**: `./fusion serve --open` and the unpack command "
     "become one double-click.",
-    "**A starter local model**: AI features all need Settings › AI (6 steps plus a key). A small local model fetched "
-    "on first use, as Whisper is, would make the AI block 0 steps for Ask, summaries and making data.",
     "**Put `fusion` on PATH from the desktop app** (a menu item, like VS Code's \"Install 'code' command\"): docs say "
     "`fusion sandbox check`, `fusion doctor`, `fusion plugin ...`, but a DMG install has no `fusion` command.",
-    f"**Find nodes' builds where the release is**: v0.1.0 asks {PRIVATE} (private) for `releases/latest`, which "
-    "skips pre-releases, so adding a Linux node always builds there and needs passwordless sudo. Point it at "
-    "fusion.app and include pre-releases: removes the build wait and the sudo requirement.",
+    "**A Linux build for older systems** (built on an older glibc, or static): the release needs glibc 2.39, so "
+    "Ubuntu 22.04 and Debian 12 must build from source, and a node on them builds there.",
     "**Telegram in one step**: a Telegram login link that makes the pairing link at once after the token is saved "
     "(Make a link + Open + Start are 3 steps).",
-    "**Mesh by QR only**: generating the phone's key in Fusion (already possible) and putting the lighthouse in the "
-    "QR code would cut the phone side from about 18 steps to about 6.",
     "**Screen capture on Wayland** (PipeWire portal): today Linux needs an Xorg session, 3 extra steps and a "
     "session most distributions no longer default to.",
 ]
 
 FOUND = [
-    "The Linux release tarball has no sandbox (desktop.yml builds it without `--features sandbox`), but docs "
-    "(sandbox.md) only say `make FEATURES=sandbox` and don't say the release lacks it.",
+    "v0.1.0's Linux release tarball has no sandbox (desktop.yml built it without `--features sandbox`), but docs "
+    "(sandbox.md) only say `make FEATURES=sandbox` and don't say the release lacks it (fixed after v0.1.0).",
     "README's Linux line said `./fusion ui` (the web app alone, by the guide); the release notes say `./fusion serve`, "
     "which starts the API and the web app and prints the signed-in link. The README now says `./fusion serve --open`.",
     f"docs/install-macos.md and the README link to github.com/{PRIVATE}/releases (private); the public "
-    f"copies are rewritten to fusion.app, but `rust/nodes/src/releases.rs` in v0.1.0 still names {PRIVATE}.",
+    f"copies are rewritten to fusion.app, but `rust/nodes/src/releases.rs` in v0.1.0 still names {PRIVATE} (fixed after v0.1.0).",
     "The Linux build needs glibc 2.39 (Ubuntu 24.04 or newer); older distributions must build from source.",
     "Ubuntu's own Node.js (18) is older than the web build allows (20-22), so a Linux source build needs nvm or NodeSource.",
     "The desktop app starts `fusion serve` without `--watch`, but adding a folder starts watching by itself "

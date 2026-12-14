@@ -65,6 +65,10 @@ pub struct Setup {
     /// The VM's memory (MiB); 0: [`MEMORY_MB`].
     #[serde(default)]
     pub memory_mb: u32,
+    /// Where the VM runs: "" (Settings › Sandboxes), `here` or `node:<id>` (ADR-100). On a node its workspace
+    /// stays there and Fusion reaches it here at `127.0.0.1:<port>` over the nodes' link.
+    #[serde(default)]
+    pub run_on: String,
 }
 
 impl Setup {
@@ -287,20 +291,47 @@ fn set(state: &str, message: impl Into<String>) {
     });
 }
 
-/// Whether this build can run OpenRefine itself.
+/// Whether OpenRefine can run in a sandbox (here, or on a node).
 pub fn available() -> bool {
-    cfg!(feature = "sandbox")
+    fusion_sandbox::any()
+}
+
+/// OpenRefine's VM: the release read-only, its workspace kept where it runs, its port at 127.0.0.1 here.
+pub fn plan(dist: &Path, work: &Path, setup: &Setup) -> fusion_sandbox::Plan {
+    use fusion_sandbox::{Mount, Net, Plan, Publish};
+    Plan {
+        name: NAME.into(),
+        image: Some(IMAGE.into()),
+        cpus: 2,
+        memory_mb: setup.memory(),
+        user: Some("root".into()),
+        labels: vec![
+            ("fusion.by".into(), "tool".into()),
+            ("fusion.what".into(), "OpenRefine (dataset refining)".into()),
+        ],
+        net: Net::Ingress,
+        ports: vec![Publish {
+            guest: GUEST_PORT,
+            host: setup.port,
+        }],
+        mounts: vec![
+            Mount::read(dist, "/opt/openrefine"),
+            Mount::staying(work, "/data"),
+        ],
+        workdir: Some("/data".into()),
+        replace: true,
+        ..Plan::default()
+    }
 }
 
 /// Starts the VM in the background (a no-op while it starts or runs); [`state`] follows it. The release downloads
 /// first when it isn't there.
 pub fn start(home: &Path) -> Result<State, String> {
-    if !available() {
-        return Err(
-            "this build of Fusion can't run OpenRefine itself (it's built without the sandbox): give the address of \
-             an OpenRefine you run instead"
-                .into(),
-        );
+    let place = fusion_sandbox::Place::parse(&setup(home).run_on);
+    if let Err(e) = fusion_sandbox::exec_for(&place) {
+        return Err(format!(
+            "OpenRefine can't run in a sandbox ({e}): give the address of an OpenRefine you run instead"
+        ));
     }
     let now = state();
     if now.state == "starting" || now.state == "running" {
@@ -342,13 +373,15 @@ pub fn stop() -> State {
     state()
 }
 
-#[cfg(not(feature = "sandbox"))]
-fn run(_home: PathBuf, _setup: Setup, _work: PathBuf) {
-    set("failed", "this build has no sandbox");
-}
-
-#[cfg(feature = "sandbox")]
 fn run(home: PathBuf, setup: Setup, work: PathBuf) {
+    let place = fusion_sandbox::Place::parse(&setup.run_on);
+    let exec = match fusion_sandbox::exec_for(&place) {
+        Ok(e) => e,
+        Err(e) => {
+            set("failed", e);
+            return;
+        }
+    };
     let dist = match fetch(&home, RELEASE_URL) {
         Ok(d) => d,
         Err(e) => {
@@ -367,58 +400,26 @@ fn run(home: PathBuf, setup: Setup, work: PathBuf) {
         }
     };
     let memory = setup.memory();
-    // the VM's memory from Fusion's memory limit (ADR-053), held while OpenRefine runs
-    let _room = match fusion_memory::admit(
-        "OpenRefine (a VM)",
-        u64::from(memory) * fusion_memory::MIB,
-        Duration::ZERO,
-    ) {
-        Ok(r) => r,
-        Err(e) => {
-            set("failed", e.to_string());
-            return;
-        }
-    };
     let (tx, rx) = std::sync::mpsc::channel::<()>();
     *STOP.lock().unwrap_or_else(PoisonError::into_inner) = Some(tx);
     let url = format!("http://127.0.0.1:{}", setup.port);
+    let log_at = if fusion_sandbox::resolve(&place).is_remote() {
+        "openrefine.log in the node's sandbox-remote/keep folder"
+    } else {
+        "refine/workspace/openrefine.log"
+    };
+    let plan = plan(&dist, &work, &setup);
     let outcome = rt.block_on(async move {
-        let config =
-            microsandbox::config::config().map_err(|e| format!("the sandbox's settings: {e}"))?;
-        microsandbox::setup::ensure_runtime(
-            &config,
-            microsandbox::setup::InstallOptions::default(),
-        )
-        .await
-        .map_err(|e| format!("the sandbox's runtime couldn't be set up: {e}"))?;
-        let mut policy = microsandbox::NetworkPolicy::none();
-        policy.default_ingress = microsandbox::NetworkAction::allow();
-        let sb = microsandbox::sandbox::Sandbox::builder(NAME)
-            .image(IMAGE)
-            .cpus(2)
-            .memory(memory)
-            .label("fusion.by", "tool")
-            .label("fusion.what", "OpenRefine (dataset refining)")
-            .user("root")
-            .port(setup.port, GUEST_PORT)
-            .network(move |n| n.policy(policy))
-            .volume("/opt/openrefine", move |v| v.bind(dist).readonly())
-            .volume("/data", move |v| v.bind(work))
-            .replace()
-            .create()
-            .await
-            .map_err(|e| format!("OpenRefine's VM couldn't start: {e}"))?;
-        let shell = sb.shell_with(command(memory), |e| {
-            e.cwd("/data").timeout(Duration::from_secs(365 * 24 * 3600))
-        });
-        tokio::pin!(shell);
+        // the VM takes its memory from Fusion's memory limit where it runs (ADR-053)
+        let script = command(memory);
+        let mut shell = exec.run(&plan, &script, Duration::from_secs(365 * 24 * 3600));
         let client = crate::client::Client::new(&url);
         let started = std::time::Instant::now();
         let mut up = false;
         let ended = loop {
             tokio::select! {
                 o = &mut shell => break Some(o),
-                _ = tokio::time::sleep(Duration::from_millis(1000)) => {
+                () = tokio::time::sleep(Duration::from_millis(1000)) => {
                     if rx.try_recv().is_ok() {
                         break None;
                     }
@@ -432,24 +433,25 @@ fn run(home: PathBuf, setup: Setup, work: PathBuf) {
                                     needs: Some(crate::steps::NEED.to_string()),
                                 });
                             }
-                        } else if started.elapsed() > Duration::from_secs(600) {
-                            let _ = sb.stop().await;
-                            return Err("OpenRefine started but didn't answer within 10 minutes (see \
-                                        refine/workspace/openrefine.log)".to_string());
+                        } else if started.elapsed() > Duration::from_secs(900) {
+                            let _ = exec.stop(NAME).await;
+                            return Err(format!("OpenRefine started but didn't answer within 15 minutes (see {log_at})"));
                         }
                     }
                 }
             }
         };
-        let _ = sb.stop().await;
         match ended {
-            None => Ok(()),
-            Some(o) => {
-                let code = o.map(|o| o.status().code).unwrap_or(-1);
-                Err(format!(
-                    "OpenRefine stopped by itself (exit {code}; see refine/workspace/openrefine.log)"
-                ))
+            None => {
+                drop(shell);
+                let _ = exec.stop(NAME).await;
+                Ok(())
             }
+            Some(Ok(o)) => Err(format!(
+                "OpenRefine stopped by itself (exit {}; see {log_at})",
+                o.code
+            )),
+            Some(Err(e)) => Err(format!("OpenRefine's VM: {e}")),
         }
     });
     *STOP.lock().unwrap_or_else(PoisonError::into_inner) = None;

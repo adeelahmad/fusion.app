@@ -1936,6 +1936,7 @@ dependencies = [
  "fusion-catalogue",
  "fusion-config",
  "fusion-reads",
+ "fusion-sandbox",
  "fusion-spend",
  "futures-util",
  "grep-matcher",
@@ -2152,11 +2153,14 @@ dependencies = [
  "fusion-catalogue",
  "fusion-config",
  "fusion-reads",
+ "fusion-sandbox",
  "futures-util",
  "getrandom 0.3.4",
  "nix 0.29.0",
  "num-traits",
  "pycompat",
+ "serde",
+ "serde_json",
  "sha1 0.10.7",
  "sha2 0.10.9",
  "snow",
@@ -2255,6 +2259,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-sandbox"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tokio",
+]
+
+[[package]]
 name = "fusion-server"
 version = "0.1.0"
 dependencies = [
@@ -2312,6 +2327,7 @@ dependencies = [
  "fusion-pipeline",
  "fusion-reads",
  "fusion-resources",
+ "fusion-sandbox",
  "fusion-server",
  "fusion-spend",
  "fusion-vision",

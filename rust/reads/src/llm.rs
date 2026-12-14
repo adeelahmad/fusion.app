@@ -31,9 +31,50 @@ pub const PRESETS: [(&str, &str, &[&str]); 7] = [
     ("lmstudio", "http://localhost:1234/v1", &[]),
     ("custom", "", &[]),
 ];
-pub const LOCAL: [&str; 2] = ["ollama", "lmstudio"];
+pub const LOCAL: [&str; 3] = ["ollama", "lmstudio", BUILTIN];
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 const RETRY_STATUS: [u16; 12] = [408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529];
+
+/// Fusion's own model (a small chat model it runs itself, on this computer): the provider's name in Settings › AI.
+pub const BUILTIN: &str = "fusion";
+/// The model it runs (fusion-candle's chat::MODEL).
+pub const BUILTIN_MODEL: &str = "qwen2.5-1.5b-instruct";
+
+/// Starts (once) the loopback server that answers for Fusion's own model: its base URL and the key it takes.
+pub type BuiltinServer = fn() -> Result<(String, String), String>;
+static BUILTIN_SERVER: std::sync::OnceLock<BuiltinServer> = std::sync::OnceLock::new();
+
+/// The binary hands over how its own model is reached; without it, the `fusion` provider isn't there.
+pub fn set_builtin(f: BuiltinServer) {
+    let _ = BUILTIN_SERVER.set(f);
+}
+
+/// Whether Fusion's own model can be used here: the binary has it, and FUSION_BUILTIN_AI isn't 0 (tests, CI).
+pub fn builtin_available() -> bool {
+    BUILTIN_SERVER.get().is_some()
+        && std::env::var("FUSION_BUILTIN_AI").map_or(true, |v| v.trim() != "0")
+}
+
+/// Whether these settings mean Fusion's own model: it was picked, or AI isn't set up at all (no provider other
+/// than the default OpenAI, no server address and no key anywhere), so AI features work with nothing to set up.
+pub fn uses_builtin(provider: &str, base_url: &str, key: &str) -> bool {
+    if !builtin_available() {
+        return false;
+    }
+    let p = pycompat::lower(pycompat::strip(provider));
+    p == BUILTIN
+        || ((p.is_empty() || p == "openai")
+            && pycompat::strip(base_url).is_empty()
+            && api_key("openai", key).is_empty())
+}
+
+/// Fusion's own model's base URL and key, its server started on first use.
+pub fn builtin_server() -> Result<(String, String), String> {
+    match BUILTIN_SERVER.get() {
+        Some(start) if builtin_available() => start(),
+        _ => Err("Fusion's own model isn't in this build (or FUSION_BUILTIN_AI is 0)".into()),
+    }
+}
 
 pub fn provider_names() -> Vec<String> {
     PRESETS.iter().map(|p| p.0.to_string()).collect()
@@ -556,6 +597,29 @@ impl Client {
         max_tokens: i64,
         reasoning: &str,
     ) -> Result<Client, LlmError> {
+        if uses_builtin(provider, base_url, key) {
+            let (base, key) = builtin_server().map_err(LlmError::new)?;
+            let model = if pycompat::lower(pycompat::strip(provider)) == BUILTIN
+                && !model.trim().is_empty()
+            {
+                model.trim()
+            } else {
+                BUILTIN_MODEL
+            };
+            let mut c = Client::new(
+                "lmstudio",
+                &base,
+                model,
+                &key,
+                api_version,
+                timeout,
+                temperature,
+                max_tokens,
+                reasoning,
+            )?;
+            c.provider = BUILTIN.to_string();
+            return Ok(c);
+        }
         let given = provider;
         let provider = if provider.is_empty() {
             "openai".to_string()

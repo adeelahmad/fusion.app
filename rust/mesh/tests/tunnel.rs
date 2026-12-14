@@ -6,8 +6,8 @@
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use fusion_mesh::api;
@@ -17,6 +17,9 @@ use fusion_mesh::tunnel::crypto::{Cipher, Sealer};
 use fusion_mesh::tunnel::wire::{self, Header, Meta, Payload};
 use fusion_mesh::tunnel::{Config, Node};
 use serde_json::{Value, json};
+
+/// The real-nebula tests share the tun device's address range, so they take turns.
+static REAL: Mutex<()> = Mutex::new(());
 
 fn home() -> tempfile::TempDir {
     let base =
@@ -230,6 +233,9 @@ fn a_revoked_device_is_refused() {
 /// The real nebula, in a TUN device of its own, reaches a TCP server on loopback through this machine.
 #[test]
 fn real_nebula_reaches_fusion_through_the_tunnel() {
+    let _turn = REAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let Ok(bin) = std::env::var("FUSION_NEBULA_BIN") else {
         eprintln!("FUSION_NEBULA_BIN isn't set: the tunnel against the real nebula is skipped");
         return;
@@ -323,4 +329,190 @@ fn real_nebula_reaches_fusion_through_the_tunnel() {
             "ping 10.73.0.1 through the tunnel failed; nebula's log:\n{log}"
         );
     }
+}
+
+/// One ICMP echo to `to` over a raw socket (needs root), answered within two seconds.
+fn icmp_echo(to: Ipv4Addr) -> std::io::Result<()> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    // SOCK_RAW (3 on Linux, the only system this test runs on)
+    let s = Socket::new(Domain::IPV4, Type::from(3), Some(Protocol::ICMPV4))?;
+    s.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let mut p = vec![8u8, 0, 0, 0, 0x12, 0x34, 0, 1];
+    p.extend_from_slice(b"fusion relay");
+    let sum = |b: &[u8]| {
+        let mut x: u32 = 0;
+        for c in b.chunks(2) {
+            x += u32::from(u16::from_be_bytes([c[0], *c.get(1).unwrap_or(&0)]));
+        }
+        while x > 0xffff {
+            x = (x & 0xffff) + (x >> 16);
+        }
+        !(x as u16)
+    };
+    let c = sum(&p).to_be_bytes();
+    p[2] = c[0];
+    p[3] = c[1];
+    s.send_to(&p, &SocketAddr::from((to, 0)).into())?;
+    let start = std::time::Instant::now();
+    while start.elapsed() < Duration::from_secs(2) {
+        let mut buf = [std::mem::MaybeUninit::<u8>::uninit(); 1500];
+        let (n, from) = s.recv_from(&mut buf)?;
+        // SAFETY: recv_from initialised the first n bytes
+        let b: Vec<u8> = buf[..n]
+            .iter()
+            .map(|x| unsafe { x.assume_init() })
+            .collect();
+        let ihl = usize::from(b[0] & 0x0f) * 4;
+        if from.as_socket_ipv4().map(|a| *a.ip()) == Some(to)
+            && b.len() > ihl + 6
+            && b[ihl] == 0
+            && b[ihl + 4..ihl + 6] == [0x12, 0x34]
+        {
+            return Ok(());
+        }
+    }
+    Err(std::io::ErrorKind::TimedOut.into())
+}
+
+/// An iptables rule, removed when dropped.
+struct Rule(Vec<String>);
+
+impl Rule {
+    fn add(args: &[String]) -> Option<Rule> {
+        let mut a = vec!["-I".to_string()];
+        a.extend_from_slice(args);
+        let ok = std::process::Command::new("iptables")
+            .args(&a)
+            .status()
+            .is_ok_and(|s| s.success());
+        ok.then(|| Rule(args.to_vec()))
+    }
+}
+
+impl Drop for Rule {
+    fn drop(&mut self) {
+        let mut a = vec!["-D".to_string()];
+        a.extend_from_slice(&self.0);
+        let _ = std::process::Command::new("iptables").args(&a).status();
+    }
+}
+
+/// Two real nebulas that can't reach each other directly (their UDP between each other is dropped) reach each
+/// other through Fusion as their relay (ADR-102): a ping from one to the other's mesh address is answered.
+#[test]
+fn real_nebulas_reach_each_other_through_fusion_as_relay() {
+    let _turn = REAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Ok(bin) = std::env::var("FUSION_NEBULA_BIN") else {
+        eprintln!("FUSION_NEBULA_BIN isn't set: relaying for the real nebula is skipped");
+        return;
+    };
+    if std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/net/tun")
+        .is_err()
+    {
+        eprintln!("no usable /dev/net/tun (run as root): relaying for the real nebula is skipped");
+        return;
+    }
+    let free = || {
+        UdpSocket::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port()
+    };
+    let h = home();
+    let (hub, pa, pb) = (free(), free(), free());
+    call(
+        h.path(),
+        "PUT /api/mesh",
+        None,
+        json!({"enabled": true, "port": hub, "public_addresses": [format!("127.0.0.1:{hub}")]}),
+    );
+    let add = |name: &str| {
+        call(
+            h.path(),
+            "POST /api/mesh/devices",
+            None,
+            json!({"name": name, "kind": "laptop"}),
+        )
+    };
+    let (a, b) = (add("Laptop A"), add("Laptop B"));
+    assert_eq!(b["device"]["address"], "10.73.0.3");
+    // no direct path between the two
+    let drop_ab = |from: u16, to: u16| {
+        Rule::add(&[
+            "INPUT".into(),
+            "-p".into(),
+            "udp".into(),
+            "--sport".into(),
+            from.to_string(),
+            "--dport".into(),
+            to.to_string(),
+            "-j".into(),
+            "DROP".into(),
+        ])
+    };
+    let (Some(_r1), Some(_r2)) = (drop_ab(pa, pb), drop_ab(pb, pa)) else {
+        eprintln!("iptables can't be used here: relaying for the real nebula is skipped");
+        return;
+    };
+    let cfg = Config::load(h.path()).unwrap().unwrap();
+    let on = run(Node::bind(cfg, Vec::new()).unwrap());
+    // A in a TUN device of its own; B with no TUN (nebula answers pings itself then)
+    let write = |j: &Value, port: u16, tun: &str, file: &str| {
+        let c = j["config"]
+            .as_str()
+            .unwrap()
+            .replace("  port: 0\n", &format!("  port: {port}\n"))
+            .replace("tun:\n  dev: fusion-mesh\n", tun)
+            + "logging:\n  level: debug\n";
+        let f = h.path().join(file);
+        std::fs::write(&f, c).unwrap();
+        f
+    };
+    let fa = write(&a, pa, "tun:\n  dev: fmrelay0\n", "a.yml");
+    let fb = write(&b, pb, "tun:\n  disabled: true\n  dev: fmrelay1\n", "b.yml");
+    let start = |f: &Path, log: &str| {
+        let log = std::fs::File::create(h.path().join(log)).unwrap();
+        std::process::Command::new(Path::new(&bin).join("nebula"))
+            .arg("-config")
+            .arg(f)
+            .stdout(log.try_clone().unwrap())
+            .stderr(log)
+            .spawn()
+            .unwrap()
+    };
+    let mut nb = start(&fb, "b.log");
+    let mut na = start(&fa, "a.log");
+    let mut ok = false;
+    let mut tried = String::new();
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(500));
+        match icmp_echo(Ipv4Addr::new(10, 73, 0, 3)) {
+            Ok(()) => {
+                ok = true;
+                break;
+            }
+            Err(e) => tried = e.to_string(),
+        }
+    }
+    let _ = na.kill();
+    let _ = nb.kill();
+    let _ = na.wait();
+    let _ = nb.wait();
+    on.store(false, Ordering::Relaxed);
+    let la = std::fs::read_to_string(h.path().join("a.log")).unwrap_or_default();
+    let lb = std::fs::read_to_string(h.path().join("b.log")).unwrap_or_default();
+    assert!(
+        ok,
+        "B didn't answer through the relay ({tried}).\nA's log:\n{la}\nB's log:\n{lb}"
+    );
+    assert!(
+        la.contains("via relay") && la.contains("(relayed)"),
+        "A reached B without the relay (was the direct path dropped?)\n{la}"
+    );
 }

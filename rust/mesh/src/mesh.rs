@@ -149,6 +149,9 @@ pub struct Settings {
     /// Where devices outside the home reach this machine: `host:port` (a public address, a forwarded port or a
     /// relay). Empty: the address it's reached at on the home network.
     pub public_addresses: Vec<String>,
+    /// Fusion manages the mesh by itself (ADR-102): each compute node joins as a Fusion machine when it connects,
+    /// and gets renewed certificates. Off: nodes join only when added by hand here.
+    pub auto_nodes: bool,
 }
 
 impl Default for Settings {
@@ -157,8 +160,38 @@ impl Default for Settings {
             enabled: false,
             port: DEFAULT_PORT,
             public_addresses: Vec::new(),
+            auto_nodes: true,
         }
     }
+}
+
+/// A lighthouse a member asks where others are: its mesh address and where it's reached (`host:port`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Lighthouse {
+    pub address: String,
+    pub at: Vec<String>,
+}
+
+/// This machine as a member of another Fusion's mesh (a compute node), ADR-102: the hub signed its certificate.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Member {
+    /// The hub's name, as shown.
+    pub hub: String,
+    pub network: String,
+    /// The mesh CA's certificates (public), PEM.
+    pub ca: String,
+    /// This machine's certificates and address.
+    pub certs: Pair,
+    pub address: String,
+    pub lighthouses: Vec<Lighthouse>,
+    pub blocklist: Vec<String>,
+    pub joined: i64,
+    /// The hub's id on the nodes link, kept by this machine when it joins (never taken from the hub's answer):
+    /// only that node may renew this machine's membership or tell it to leave. Empty in memberships made before
+    /// it was kept.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub hub_node: String,
 }
 
 /// `mesh.json`.
@@ -170,6 +203,9 @@ pub struct State {
     pub settings: Settings,
     pub ca: Option<Ca>,
     pub devices: Vec<Device>,
+    /// This machine in another Fusion's mesh, when it's a node of one (and runs no CA of its own).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub member: Option<Member>,
 }
 
 impl Default for State {
@@ -180,6 +216,7 @@ impl Default for State {
             settings: Settings::default(),
             ca: None,
             devices: Vec::new(),
+            member: None,
         }
     }
 }
@@ -458,7 +495,8 @@ pub fn host_key_from_pem(text: &str) -> Done<([u8; 32], [u8; 32])> {
 /// Turn the mesh on or off. On makes the CA and this machine's certificate the first time.
 pub fn enable(home: &Path, on: bool, now: i64) -> Done<State> {
     change(home, |s| {
-        if on {
+        // a member of another Fusion's mesh turns its tunnel on and off without a CA of its own
+        if on && s.member.is_none() {
             ensure_ca(home, s, now)?;
             ensure_this(home, s, now)?;
         }
@@ -704,6 +742,150 @@ pub fn reset(home: &Path) -> Done<()> {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(Problem::server(e.to_string())),
         _ => Ok(()),
     }
+}
+
+/// Whether nodes join this machine's mesh by themselves (Settings › Mesh, on by default).
+pub fn set_auto_nodes(home: &Path, on: bool) -> Done<()> {
+    change(home, |s| {
+        s.settings.auto_nodes = on;
+        Ok(())
+    })
+}
+
+/// This machine's public key (hex) to be signed into another Fusion's mesh, made the first time (ADR-102). A machine
+/// that runs its own mesh can't join another.
+pub fn member_key(home: &Path) -> Done<String> {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let s = load(home)?;
+    if s.ca.is_some() {
+        return Err(Problem::bad(
+            "this machine runs its own mesh, so it can't join another; reset its mesh first",
+        ));
+    }
+    let public = match secret(home, HOST_KEY)? {
+        Some(t) => host_key_from_pem(&t)?.1,
+        None => {
+            let (private, public) = cert::x25519_keypair()?;
+            keep_secret(
+                home,
+                HOST_KEY,
+                &cert::pem(cert::X25519_PRIVATE_BANNER, &private),
+            )?;
+            public
+        }
+    };
+    Ok(hex::encode(public))
+}
+
+/// Joins (or renews this machine in) another Fusion's mesh: checks the certificate is for this machine's key and
+/// signed by the CA given, then keeps it and turns the tunnel on.
+pub fn join(home: &Path, m: Member, now: i64) -> Done<()> {
+    let key = secret(home, HOST_KEY)?
+        .ok_or_else(|| Problem::bad("this machine has no mesh key yet; ask for it first"))?;
+    let (_, public) = host_key_from_pem(&key)?;
+    let mine = Certificate::from_pem_all(&m.certs.pem())?;
+    let cas = Certificate::from_pem_all(&m.ca)?;
+    if mine.is_empty() || cas.is_empty() {
+        return Err(Problem::bad("the hub sent no certificates"));
+    }
+    for c in &mine {
+        if c.public_key != public {
+            return Err(Problem::bad("the certificate isn't for this machine's key"));
+        }
+        let signed = cas.iter().any(|ca| {
+            ca.version == c.version
+                && ca.fingerprint().is_ok_and(|f| f == c.details.issuer)
+                && c.check_signature(&ca.public_key)
+        });
+        if !signed {
+            return Err(Problem::bad(
+                "the certificate isn't signed by the mesh's CA",
+            ));
+        }
+        if c.expired(now) {
+            return Err(Problem::bad("the certificate has expired"));
+        }
+    }
+    Prefix::parse(&m.network)?;
+    change(home, |s| {
+        if s.ca.is_some() {
+            return Err(Problem::bad(
+                "this machine runs its own mesh, so it can't join another",
+            ));
+        }
+        s.network = m.network.clone();
+        s.member = Some(m);
+        s.settings.enabled = true;
+        Ok(())
+    })
+}
+
+/// Leaves another Fusion's mesh (the hub revoked this machine, or the owner asked).
+pub fn leave(home: &Path) -> Done<()> {
+    change(home, |s| {
+        if s.member.take().is_some() && s.ca.is_none() {
+            s.settings.enabled = false;
+        }
+        Ok(())
+    })
+}
+
+/// The hub's side of a node joining (ADR-102): signs `public_key` as a Fusion machine named `name` (or renews the
+/// one already signed for it) and answers what the node keeps. `at` are where the node reaches this machine's
+/// lighthouse; the node adds the address it sees this machine at.
+pub fn sign_member(
+    home: &Path,
+    name: &str,
+    public_key: &str,
+    at: Vec<String>,
+    now: i64,
+) -> Done<Member> {
+    let s = load(home)?;
+    if !s.settings.enabled {
+        return Err(Problem::bad("the mesh is off"));
+    }
+    let key = hex::encode(cert::parse_host_public_key(public_key)?);
+    let known = s.devices.iter().find(|d| d.public_key == key).cloned();
+    let d = match known {
+        Some(d) if d.revoked.is_some() => {
+            return Err(Problem::bad(format!(
+                "{:?} was revoked from the mesh",
+                d.name
+            )));
+        }
+        Some(d) => {
+            let life = (d.certs.not_after - d.certs.not_before).max(1);
+            if d.certs.not_after - now < life / 3 {
+                renew(home, &d.id, now)?
+            } else {
+                d
+            }
+        }
+        None => add_device(home, name, "fusion", Some(public_key), now)?.device,
+    };
+    let s = load(home)?;
+    let this = s.device(THIS)?;
+    let ca =
+        s.ca.as_ref()
+            .ok_or_else(|| Problem::server("the mesh has no CA yet"))?;
+    Ok(Member {
+        hub: this.name.clone(),
+        network: s.network.clone(),
+        ca: ca.certs.pem(),
+        certs: d.certs.clone(),
+        address: d.address.clone(),
+        lighthouses: vec![Lighthouse {
+            address: this.address.clone(),
+            at: if s.settings.public_addresses.is_empty() {
+                at
+            } else {
+                s.settings.public_addresses.clone()
+            },
+        }],
+        blocklist: s.blocklist(),
+        joined: now,
+        hub_node: String::new(),
+    })
 }
 
 /// This machine's private key, for the tunnel and for a config written for it.

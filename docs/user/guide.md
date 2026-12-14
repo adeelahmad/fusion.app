@@ -769,6 +769,19 @@ claimed, what the run is doing with each of its workers, and any error. Each run
 (the traceback, and what ffmpeg or whisper said) and the lines of the run's log about it; **Try again** (one,
 or all) puts them first in the queue, or runs them straight away when nothing is watching.
 
+**Invalid source files** are recordings whose own file is broken: it can't be decoded (damaged, cut short, a bad
+container, no codec parameters) or it holds 0 bytes. They are kept apart from real failures, which are runs that
+went wrong on a good file. The Dashboard shows them in grey with their own count, leaves them out of the
+Transcribed share ("N invalid source files left out") and never counts them as failed; a run's line says "N invalid
+source files". Watched folders › **Failed and invalid files** lists them (Show: Failed in processing, Invalid source
+files, or Both; the Dashboard's grey part opens it on the invalid ones) with the same actions: **Check their sound**
+looks at each file again and moves a failed recording whose file turns out to be broken to invalid, **Try again**
+runs them again (a run of a repaired file puts it right), **Archive** packs them to a remote, and **Delete** removes
+them from their folders after two confirmations. In Search they are Status: Invalid source file (`f.kind=invalid`),
+left out of lists unless asked for, like failed ones. Recordings that failed before this came in are sorted the
+same way the first time the catalogue opens: a failed one whose error says the file can't be decoded, or whose file
+held 0 bytes, becomes invalid. One that failed because of this computer (no permission, a disk error) stays failed.
+
 A folder inside another watched folder is looked at once, with its own settings. `watch_skip` folders
 (`~/Library`, `~/.Trash`, `node_modules/` by default) and Fusion's own folders are never looked in. A file whose
 name is too long for its outputs' names (a whole sentence as a name) gets shortened output names. The API

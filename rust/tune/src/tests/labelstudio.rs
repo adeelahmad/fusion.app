@@ -14,6 +14,7 @@ use crate::labelstudio::{self, Client};
 use crate::store::Label;
 
 const TOKEN: &str = "test-token-0123456789";
+const PASSWORD: &str = "pa55w0rd";
 
 #[derive(Default)]
 struct Ls {
@@ -41,7 +42,7 @@ fn stand_in() -> (String, Arc<Mutex<Ls>>) {
                 parts.next().unwrap_or("").to_string(),
                 parts.next().unwrap_or("").to_string(),
             );
-            let (mut len, mut auth) = (0usize, String::new());
+            let (mut len, mut auth, mut cookie) = (0usize, String::new(), String::new());
             loop {
                 let mut h = String::new();
                 if r.read_line(&mut h).is_err() || h.trim().is_empty() {
@@ -51,6 +52,7 @@ fn stand_in() -> (String, Arc<Mutex<Ls>>) {
                 match k.trim().to_ascii_lowercase().as_str() {
                     "content-length" => len = v.trim().parse().unwrap_or(0),
                     "authorization" => auth = v.trim().to_string(),
+                    "cookie" => cookie = v.trim().to_string(),
                     _ => {}
                 }
             }
@@ -64,6 +66,26 @@ fn stand_in() -> (String, Arc<Mutex<Ls>>) {
                     .unwrap_or("")
                     .to_string()
             };
+            if path == "/user/login/" {
+                // Django's login form: a CSRF cookie from the page, then the form posted with it
+                let form = String::from_utf8_lossy(&body).to_string();
+                let good = cookie == "csrftoken=c5rf"
+                    && form.contains("csrfmiddlewaretoken=c5rf")
+                    && form.contains("email=owner%40fusion.local")
+                    && form.contains(&format!("password={PASSWORD}"));
+                let head = match (method.as_str(), good) {
+                    ("GET", _) => "200 OK\r\nSet-Cookie: csrftoken=c5rf; Path=/; SameSite=Lax",
+                    ("POST", true) => {
+                        "302 Found\r\nLocation: /projects/\r\nSet-Cookie: sessionid=s3ss10n; HttpOnly; Path=/; SameSite=Lax"
+                    }
+                    _ => "200 OK",
+                };
+                let _ = write!(
+                    c,
+                    "HTTP/1.1 {head}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                continue;
+            }
             let mut s = st.lock().unwrap();
             let (status, out) = if path == "/health" {
                 (200, json!({"status": "UP"}))
@@ -265,6 +287,20 @@ fn an_export_reads_the_newest_answer_of_each_task() {
         labelstudio::parse_export(&export),
         vec![(3, Label::NotSimilar, 7), (5, Label::Skipped, 10)]
     );
+}
+
+/// Fusion signs in to Label Studio's web pages as a browser would, to hand the session to the owner's browser; a wrong
+/// password gives an error, not a session.
+#[test]
+fn fusion_signs_in_to_label_studio_for_the_owner() {
+    let (url, _) = stand_in();
+    let c = Client::new(&url, TOKEN);
+    assert_eq!(
+        c.sign_in("owner@fusion.local", PASSWORD).unwrap(),
+        "s3ss10n"
+    );
+    let e = c.sign_in("owner@fusion.local", "wrong").unwrap_err();
+    assert!(e.message.contains("sign in by hand"), "{}", e.message);
 }
 
 /// Against a real Label Studio, when one is named (`docker run -p 8099:8080 -e LABEL_STUDIO_USER_TOKEN=...

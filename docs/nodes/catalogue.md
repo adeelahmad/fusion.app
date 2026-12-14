@@ -2,7 +2,7 @@
 
 All 173 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
 
-## The 33 built-in workflows
+## The 34 built-in workflows
 
 Ready-made workflows (Workflows page): copy one to change it.
 
@@ -41,6 +41,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Eval set: questions with known answers from documents | `dataset-doc-eval` | 8 | manual |
 | Dataset: distil a topic (no documents) | `dataset-distill` | 6 | manual |
 | Dataset: questions and answers about pictures | `dataset-image-qa` | 5 | manual |
+| Ask an AI agent | `ask-agent` | 1 | manual |
 
 
 ## budget
@@ -155,7 +156,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 |---|---|
 | **Screen actions** `data.actions` | Makes examples for computer-use models from a recording whose steps you reviewed (Infer actions, then each step checked on the video's page): the screen before a step and the session's task as the prompt, the actions taken as the answer (JSON). Label the session's task first; typed text is masked, and a step whose text had anything masked is left out. |
 | **Screen frames** `data.frames` | Makes examples for vision models from a video's keyframes (a screen recording, a meeting's slides): each is a picture of the screen, a prompt, and the text read on it (Read text, OCR) as the answer, with personal details in the text masked. A frame whose text had anything masked is left out, since the picture still shows it; frames with little text are left out too. |
-| **Your voice** `data.select` | A recording's transcript, each line marked with who said it as a role: `me` for your own voices (the voices named with your names in Settings › Graph › Your own names, or the names listed here), `other 1`, `other 2`... for the rest, never by name. Recordings where you say fewer lines than the least asked go no further. |
+| **Your voice** `data.select` | A recording's transcript, each line marked with who said it as a role: `me` for your own voices (the voices named with your names in Settings › Graph › Your own names, or the names listed here), `other 1`, `other 2`... for the rest, never by name. Until Fusion knows which voice is yours, every speaker's lines count as yours (the item's trace says so). Recordings where you say fewer lines than the least asked go no further. |
 
 ## datasets/split
 

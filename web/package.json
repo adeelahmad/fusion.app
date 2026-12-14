@@ -1,7 +1,7 @@
 {
   "name": "fusion-ui",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "description": "Fusion's web app (React Spectrum 2). Built into web/dist, embedded in the fusion binary and served by `fusion ui`.",

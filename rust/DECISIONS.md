@@ -2550,6 +2550,18 @@ against nebula built from source: `rust/tools/mesh_interop.sh` runs `tests/tunne
 TUN device of its own carries 26 KB of TCP through Fusion's tunnel and back. Not yet: relaying (`Control`
 messages are ignored, so devices fall back to direct paths), this machine starting handshakes, IPv6.
 
+**Amended 2026-12-14 (add a phone with one QR).** Settings › Mesh › **Add a phone** joins a phone with one QR code.
+The QR holds a link, `http://<home-network address>:<port>/join/<token>`, to a small listener Fusion opens on all
+interfaces on a random port only while the link is live (the web app stays on 127.0.0.1). The page offers Mobile
+Nebula (0.8.1 or newer, for Add site › From file) and `fusion.yml`. The phone's key is now made on the computer, at
+download, and sent once over the home network inside `fusion.yml` (certificate, CA, private key, lighthouse,
+inline); Fusion doesn't keep it. The link works once and for 10 minutes, with a 128-bit random token; then, or on
+Cancel or a new link, the listener closes. This trades some of the "key never leaves the phone" property for 14
+steps instead of 21: someone on the same Wi-Fi who sees the traffic or the QR in those 10 minutes could take the key
+first. The old public-key path stays, under the device form, for anyone who wants the key to stay on the phone. API:
+`POST`, `GET` and `DELETE /api/mesh/phone`. Built against Mobile Nebula's source (PR #352); not yet tried on a real
+phone.
+
 ## ADR-078: Every video looked at by itself; lookalikes, nearby and Find duplicates over pictures and frames
 
 **Date:** 2026-12-07. **Status:** accepted (the owner asked for upscaling faces and frames, keyframes, objects, face
@@ -3418,6 +3430,38 @@ things have no such clue. The design adds an AI rung, a nightly realign, and a d
 by design when homes/kinds change, and are kept until then. Refine later: guesses from meaning (embeddings), flow runs
 and emails' own day on the day page, a week view, goals, buttons on a home that run a workflow.
 
+## ADR-100: A sandbox runs where its placement says: this machine or a compute node, over private routes only
+
+**Status:** accepted, 2026-12-13 (asked by the owner: "when running any sandbox allow choosing node ... use the
+private ip and nebula based traffic"; the owner approved the saved names below on 2026-12-13).
+
+**Context:** six tools start microVMs (the chat's shell, `exec.cli`, `agent.run`, OpenRefine, Label Studio, speech
+training), each with its own copy of the microsandbox code, all on this machine. Compute nodes (Noise link, ADR on
+nodes) already run flows; the Nebula tunnel (ADR-080, PR 80) gives nodes mesh addresses.
+
+**Decision:**
+- **One abstraction, a placement.** New crate `fusion-sandbox` (`rust/sandbox`): `Place` (`""` the default, `here`,
+  `node:<id>`), `Plan` (image, mounts, CPUs, memory, user, env, network, published ports, bridge), and the `Exec`
+  trait. `exec_for(&Place)` gives the runner; `local()` is the one microVM runner, `Remote` (registered by the nodes
+  crate) runs on a node. Every tool goes through it; a new caller adds a `run_on` and nothing else.
+- **Kept names (the one-way door):** the param `run_on` (format `sandbox-place`) on `exec.cli` and `agent.run`; the
+  chat setting `sandbox_on`; `run_on` in OpenRefine's and Label Studio's setup files and speech training's options;
+  `place` and `serve_nodes` in `<home>/sandboxes.json`. Values are the text above; empty means the default.
+- **Remote runs** use the existing nodes link (Noise, request/response plus new byte streams `{"s", "d"|"end"}`):
+  `sandbox.hello/have/put/run/rpc/ports/connect/get/done/stop/manage`. Folders go as tars cached by fingerprint;
+  only changed files of writable folders come back; `staying` folders live on the node (`keep/`). The chat's tools
+  are relayed back as the bridge's rpc files. Published ports are forwarded as streams to `127.0.0.1` on the host,
+  never opened on the node's network.
+- **Private routes only:** a node is dialled only at mesh addresses (Settings › Mesh, preferred) or private ones
+  (RFC 1918, 100.64/10, ULA, link-local, loopback); a host name must resolve to such addresses only. Otherwise the
+  node is shown as unable to run sandboxes, with the reason.
+- **A node opts in:** it runs sandboxes for others when its build has them and `serve_nodes` is on (default on).
+- `data.python` is unchanged: it runs in Fusion's built-in Python, not a VM.
+
+**Consequences:** callers lost their own microVM code (one runner, one memory admission). A remote run costs a
+first upload of the folder; cached after. Refine later: dialling over Fusion's own userspace mesh tunnel and node
+members initiating handshakes (next PR), relays and IPv6 underlay, streaming logs from a node's VM live.
+
 ## ADR-101: DBpedia through one of the owner's nodes, answered from that node's own services
 
 **Status:** accepted, 2026-12-13 (the owner: "do allow running it via a node (and microsandbox on node)", after
@@ -3454,6 +3498,46 @@ node must be x86-64. The "Run any sandbox on a chosen node" work (ADR-100) may m
 abstraction later, keeping the digest, memory, mount and first-start-only egress. Refine later: a DBpedia Lookup VM
 (needs an index built from the Databus), other Spotlight languages, the label dump fetched onto the node from the UI.
 
+## ADR-102: Fusion runs the mesh: nodes join by themselves, Fusion relays, handshakes both ways, IPv6 underlay
+
+**Status:** accepted, 2026-12-13 (asked by the owner: "build it", including relaying, Fusion-to-Fusion handshakes and
+IPv6; "a self managed by fusion app but allow management by user as well"). The `mesh.json` additions are optional
+fields with defaults, so older files read the same.
+
+**Context:** ADR-080 made Fusion a Nebula CA with a responder-only tunnel (part 2) at 10.73.0.1. Compute nodes are
+reached over the Noise nodes link at addresses typed by hand; ADR-100 sends sandboxes to them over private routes,
+mesh first, but nothing put a node on the mesh, the tunnel couldn't start a handshake, and Nebula clients behind
+strict NATs had no relay.
+
+**Decision:**
+- **Members.** A machine without its own CA can be a *member* of another Fusion's mesh: `mesh.json` gains `member`
+  (hub name, network, CA PEM, its certificates and address, lighthouses `{address, at}`, revoked list, joined) and
+  `settings.auto_nodes` (default true). Its key is made the first time (`member_key`); `join` checks the certificate
+  is for that key and signed by the CA given. A member's tunnel reports to the hub as its lighthouse and doesn't
+  relay.
+- **Fusion manages it, the person can override.** The nodes link's hello carries `info.mesh` (hub, auto, network,
+  address, UDP port, certificate fingerprints, revoked count, CA mark). After a hello the hub enrols a linked node
+  that isn't on a mesh (`mesh.key` → sign as kind `fusion` → `mesh.join`), renews it when a third of its life is left
+  or the revoked list changed, and sends `mesh.leave` to a revoked one; a node reaching a hub asks itself
+  (`mesh.enrol`). `auto_nodes` off on the hub: nodes join only by hand; off on a node (set by **Leave**): it doesn't
+  rejoin. A revoked node is never re-signed until restored; a node on one hub's mesh refuses another's CA.
+- **Handshakes both ways** (Noise IX initiator), with retries; packets for a peer with no tunnel wait (64) while one
+  starts; when both start at once the lower mesh address's handshake wins.
+- **Relays** as Nebula's `relay_manager`: the hub answers `CreateRelayRequest`/`Response` and forwards
+  `Message/Relay` packets; its lighthouse replies name itself as relay (fields 5 and 7). Checked with two real
+  nebula 1.10 clients whose direct path was dropped.
+- **IPv6 underlay:** one dual-stack UDP socket; IPv4 peers are sent to as mapped addresses. Addresses inside the
+  mesh stay IPv4.
+- **Dialling over the mesh from inside Fusion** without a TUN device: `tunnel::dial(vpn, port)` gives a loopback
+  TCP stream carried by the userspace stack. The nodes link (and so sandboxes on nodes) tries a peer's mesh
+  address first whenever this machine's tunnel reaches it; the tunnel also serves the nodes port at the mesh
+  address. The link's own Noise authentication is unchanged.
+
+**Consequences:** adding a node in Nodes is enough to put it on the mesh; traffic between Fusion machines no longer
+depends on their private addresses staying the same. The hub is a single lighthouse and relay (a second hub is not
+supported). Refine later: IPv6 inside the mesh, a member's lighthouse address learned when the hub moves, relays by
+members.
+
 ## ADR-103: The learning loop: corrections → a frozen dataset version → an adapter judged against the model in use → used only when better, with roll back and a budget
 
 **Date:** 2026-12-13 · **Status:** accepted (unit LL; the owner's second review asked for one complete,
@@ -3487,3 +3571,351 @@ held-out evaluation, Use it), but nothing joined them, so "Fusion learns from yo
 (embedding adapters) are not in the loop yet: they train from their own pages and the Learning page links there.
 Refine later: those two loops, on a node or a rented GPU within the AI budget; a trigger kind for "N new rows" so
 the thread can become a flow trigger; the demo seeder wired into the demo home's loader.
+
+## ADR-104: Invalid source files: a stored result kind `invalid`, apart from `failed`
+
+**Date:** 2026-12-14 · **Status:** accepted (the owner asked for it and confirmed the stored name `invalid` on
+2026-12-14)
+
+**Context:** on the owner's archive most recordings counted as failed were corrupt source files (no codec
+parameters, no moov atom, 0 bytes). The Dashboard showed them as a red share of "failed", which made Fusion look
+unreliable when the runs had done nothing wrong. Failed files (triage, Watch) already told "Unreadable" and "0 bytes"
+apart, but only as a reason worked out on the page, never as what the catalogue keeps.
+
+**Decision:**
+- A new `results.kind`, **`invalid`** (label "Invalid source file"), for a run stopped by the file itself: the file is
+  there and this computer may read it, and it holds 0 bytes or ffmpeg's or the pipeline's readers say it can't be
+  decoded (the words in `fusion_catalogue::invalid::WORDS`, the list triage's "Unreadable" already used). Words that
+  blame this computer (permission denied, operation not permitted, input/output error, an iCloud file still
+  downloading, no such file) keep it `failed`. Status lines read `invalid source file: <what was said>`; the error
+  (traceback) is kept as for a failure.
+- Written at decode time by the pipeline (`batch/files.rs`, `invalid_source`). A run's summary gets an `invalid`
+  count only when it had one (`not_run` subtracts it), so runs with none read as before.
+- **Forward-only reclassification** as the catalogue opens (`Store::open`, beside CLASS_FILL): `failed` rows whose
+  status or error carries a decode word, or whose catalogued size is 0, become `invalid` (the status's `FAILED: `
+  becomes `invalid source file: `). It reads first and writes only when a row is waiting, touches only `failed` rows,
+  and nothing turns `invalid` back into `failed` except a new run of that file. No meta marker (store parity records
+  the meta table). Tested on a copy of the fixture catalogue.
+- Failed files (`/api/triage`) list both kinds, each item with its `kind`, `kind=failed|invalid` filters, the listing
+  gives `invalid` and `kinds` counts; Check their sound moves a failed recording whose file it proves broken to
+  `invalid`. Try again by ids takes either; by folder or all it takes failed ones unless `kind` says `invalid` or
+  `all`. The watcher doesn't take unchanged `invalid` files again by itself, as for `failed`. Search leaves them out
+  unless a Status is chosen (`f.kind=invalid`). `/api/failed` stays failures only, with an `invalid` count when there
+  are some; the run's dashboard outcomes get `invalid` when a run had any.
+- The Dashboard shows them grey ("Invalid source files", opening Watch on them), leaves them out of the Transcribed
+  share, and never counts them as failed.
+
+**Consequences:** `invalid` is a stored name that saved searches and the API carry: a one-way door. Python's pytts
+never writes it; parity cases don't change (the fixture has no failed rows, and every new key appears only when
+non-zero). Notifications for failures don't fire for invalid sources. Refine later: a re-check that probes all
+invalid files on a schedule and returns repaired ones to the queue by themselves.
+
+## ADR-105: Fusion's own chat model (provider `fusion`), compute plugins built into the binary, nodes' builds from the public releases
+
+**Date:** 2026-12-14 · **Status:** accepted (the owner kept the provider name `fusion` and the `plugins/.bundled/`
+folder, both one-way doors, on 2026-12-14)
+
+**Context:** the setup-steps count (docs/setup-steps.md) found the highest friction in four places: every AI feature
+needed Settings › AI and a provider's key (6 steps), the compute plugins only came from `make plugins` in a source
+checkout (14 steps on a Mac), the Linux tarball had no sandbox (a source build for 11 features), and nodes asked the
+private repository's `releases/latest`, which skips pre-releases, so a Linux node always built Fusion there.
+
+**Decision:**
+- **Fusion's own chat model.** fusion-candle's `chat` (Qwen2.5-1.5B-Instruct, Apache-2.0, Qwen's q4_k_m GGUF, 1.1 GB,
+  and its tokenizer), downloaded on first use and pinned by revision, size and SHA-256 like every model. The binary
+  serves it on 127.0.0.1 (a port the system picks, a random key per run) in the OpenAI chat format, streamed or not,
+  tool calls in Qwen2.5's `<tool_call>` form turned into OpenAI's. fusion-reads holds the hook
+  (`llm::set_builtin`), so the three AI clients (reads, ask, steps) reach it as they reach LM Studio, unchanged.
+  It's used when the provider is `fusion`, and when AI isn't set up at all (provider unset or `openai`, no server
+  address, no key in settings or the environment); any provider or key set switches it off. The model loads on the
+  first reply; while it downloads, requests get 503 with Retry-After, which the clients wait on. One reply at a time.
+  It makes no embeddings (`embed_provider: auto` keeps the built-in MiniLM when it's in use). Its calls cost nothing
+  in AI spend (a local server). `FUSION_BUILTIN_AI=0` turns it off (CI, and the parity tools, which compare with
+  the Python original that has none). Not in the settings table's provider choices (recorded parity cases keep
+  them); the web pages add `fusion` to their lists.
+- **Compute plugins built in.** `make plugins-wasm` builds the five compute plugins as WebAssembly beside their
+  plugin.yml; rust/app's build.rs embeds every `rust/plugins/compute/<id>/` that has its .wasm, and each read of
+  the plugins unpacks them into `<home>/plugins/.bundled/<id>/` first (written aside and renamed; `<id>.sha256`
+  says which files, so it's rewritten only when they change). Built-in plugins are read after your own and your
+  links, and give way, silently, to a plugin of the same id. `make` (all) and the release builds run it; a
+  plain `cargo build` without the .wasm files builds a fusion with none. Their `fusion:` range is `>=0.1` (it was
+  `>=2.17`, which refused the public 0.1.0).
+- **The Linux tarball with the sandbox** (desktop.yml), as the Mac's: the microVM runtime downloads on first use.
+- **Nodes' builds from adeelahmad/fusion.app**, the newest release that has the platform's build (drafts skipped,
+  pre-releases taken, the 30 newest looked at), no token for it (a token only when `FUSION_RELEASES_REPO` names
+  another repository).
+
+**Consequences:** a fresh install answers AI questions with no setup, slowly and plainly (a 1.5B model on the CPU or
+Metal, 8k tokens); Ask's longer research still wants a larger model, and the docs say so. The binary grows by the
+plugins' .wasm (a few MB). `fusion` as a provider and `.bundled` as a folder are names that flows, settings and homes
+carry. Notarisation (an Apple Developer ID) stays out of scope.
+
+## ADR-106: The serverless track: companies run their Step Functions and Lambda code on their own machines, apart from the personal app
+
+**Date:** 2026-12-14 · **Status:** proposed (the owner chose "full serverless track" on 2026-12-14; the names below
+are this ADR's picks and are fixed when the owner merges it)
+
+**Context:** the owner asked why Amazon States Language (ASL) support was rated low value and said companies and
+people want to go serverless: they should be able to bring their Step Functions and Lambda code to Fusion and run it
+on their own machines and mesh. The scoping (14 Dec, `/mnt/project-files/asl-aws-scope/`, artifact
+TsTQMFPXBFLfRW946PZWdN) sized it: ASL as one interpreter node ~25-35 thread-days, AWS plugin core ~20-25, AWS
+machines as mesh nodes +7-10. Fusion's rules say "one person and their own data" and "no extra services", which a
+company's serverless platform breaks, so the track needs its own rules, and the names that saved flows, ASL
+definitions and plugin manifests will carry need fixing before four threads build on them.
+
+**Decision:**
+
+1. **A separate track.** "The serverless track" is the work that lets a company or person run their ASL state
+   machines and Lambda-compatible functions on machines they own (this one, their compute nodes, the Nebula mesh,
+   their own cloud accounts). It is built in five units: (1) this ADR; (2) the `aws` plugin; (3) `flow.states`;
+   (4) Lambda-compatible functions in microsandbox (AWS's runtime images and its Runtime Interface Emulator);
+   (5) EC2/Fargate GPU machines as mesh nodes. Each later unit writes its own ADR for its own one-way doors.
+2. **It never touches the personal app.**
+   - Off until turned on (a setting, or using one of its nodes or pages by hand). Nothing it adds runs in a built-in
+     or automatic flow, and no built-in flow changes.
+   - It reads and writes none of the owner's catalogue rows, people, recordings or derived files unless a user's own
+     flow hands them to it. Its own state lives in flows.db (runs, as every flow does) and its own files in its own folders
+     (`<home>/functions/`, `<home>/flows/states/`); no new catalogue extension without a later ADR.
+   - Every personal-app gate stays green and unchanged (cli_parity, flow_default_parity, flows_e2e, pages_sweep,
+     the store and settings gates); a unit of this track that changes a recorded case is wrong.
+   - Its code sits in its own crates, plugin and pages (a `Serverless` menu entry only when turned on).
+3. **An exception, for this track only, to two rules:**
+   - "One person and their own data": the track may serve a company's people and its programs (callers of a
+     function, starters of an execution), with their own tokens. The personal app's wording and sign-in stay as they
+     are.
+   - "No extra services": the track may keep long-lived things running (warm function sandboxes, an endpoint that
+     takes invocations and execution starts). It still adds no outside database, queue or server program: state in
+     flows.db and files, functions in microsandbox VMs Fusion starts, one binary. AWS's runtime images download on
+     first use pinned by digest, as OpenRefine's do (ADR-056); Fusion itself still needs no runtime.
+   Every other rule holds for the track: local first (AWS's own services only through the `aws` plugin), one binary,
+   forward-only migrations, one-way doors by ADR, no new trait inference.
+4. **`flow.states`** (label "State machine", role `control`) is the one node that runs an ASL definition, kept
+   exactly as written: param `definition` (the ASL JSON object inline, so a saved flow carries it) or `file` (an
+   `.asl.json` in `<home>/flows/states/`). Input port `input`; output ports `output`, `error`, `cause`, `status`.
+   Fusion's flow format 1 is not replaced and the engine stays a DAG: cycles, Catch and the JSON document live
+   inside the node, checkpointed after each transition in the item's checkpoint as `{state, document, context,
+   attempts}`. A failed Fusion step is `States.TaskFailed` with the step's error kind as the cause's kind; a timeout
+   is `States.Timeout`.
+5. **Task resources.** In a `Resource`:
+   - `fusion:step:<kind>` runs that Fusion step kind (any registered kind, plugins too), for example
+     `fusion:step:image.ocr` or `fusion:step:plugin.aws.s3_get`. `Parameters` fields named after the step's input
+     ports feed those ports, the rest are its params; the Task's result is the step's outputs by port name.
+   - `fusion:flow:<flow id>` runs a saved flow, handed the input as its Loop input value (as `flow.for_each` does).
+   - `fusion:function:<name>` runs a local Lambda-compatible function (unit 4).
+   - The `fusion:` prefix is Fusion's; any other `fusion:<what>:` form needs a new ADR.
+   - `arn:aws:states:::<service>:<action>` (with `.sync` and `.waitForTaskToken`) runs the matching `plugin.aws.*`
+     node; unit 3 keeps the table, built from the node ids below.
+   - A Lambda resource (`arn:aws:states:::lambda:invoke` with `FunctionName`, or a function ARN) runs the local
+     function of that name when one exists, and real AWS Lambda only when none is and the `aws` plugin
+     is set up. Local first.
+   - A resource that maps to nothing is refused when the definition is checked, naming it, never at run time.
+6. **One `aws` plugin.** The SageMaker plugin (`rust/plugins/compute/aws`, id `aws`) grows into it: id stays `aws`,
+   its name becomes "AWS", keys and region are set once, `plugin.aws.train` keeps its name and params. Node kinds are
+   `plugin.aws.<id>` (the manifest rule `plugin.<plugin>.<id>`), ids `<service>_<action>` in snake_case:
+   `s3_get`, `s3_put`, `s3_list`, `s3_delete`, `s3_presign`, `dynamodb_get`, `dynamodb_put`, `dynamodb_query`,
+   `lambda_invoke`, `sqs_send`, `sqs_receive`, `sqs_delete`, `sns_publish`, `events_put`, `sfn_start`,
+   `sfn_describe`, `batch_submit`, `ecs_run_task`, `ec2_run`, `ec2_terminate`, `sagemaker_process`,
+   `sagemaker_transform`. A node's params are the snake_case of AWS's own request fields (`Bucket` → `bucket`,
+   `FunctionName` → `function_name`); a node id not listed here is added by the unit that builds it and recorded in
+   its ADR, using the same rule. The exception is a node that fills a cross-provider compute group, which keeps
+   that group's shared id in every provider plugin: `train` (group `compute/train`) and `machine` (group
+   `compute/machine`, so `plugin.aws.machine`).
+8. **Rented machines** (unit 5): such machines join as a sandbox place `pool:<id>` (ADR-100's placement), pools are
+   kept in `<home>/pools.json`, and a provider plugin starts them through its `compute/machine` node. GPU EC2
+   instances (g5, g6) have no KVM, so sandboxes there need nested-virtualisation instance types or `.metal`; GPU work
+   on them runs as native steps.
+
+7. **Local functions** (unit 4): node `function.invoke`; a function is a folder `<home>/functions/<name>/` holding
+   `function.json` (fields `runtime`, `handler`, `memory_mb`, `timeout_s`, `env`, `net` (`none` or a list of https
+   hosts), `run_on`) and `code/`. Runtime ids are AWS's own (`python3.12`, `python3.13`, `nodejs20.x`, `nodejs22.x`,
+   `provided.al2023`, `java21`, `ruby3.3`), each pinned to a `public.ecr.aws/lambda` image by digest. A function's
+   failure keeps Lambda's `errorType` as the step's error kind. Page Workflows › Functions; CLI
+   `fusion functions ls|add|invoke|rm`.
+
+**Consequences:** the names above (`flow.states` with its params and ports, the `fusion:step:`, `fusion:flow:` and
+`fusion:function:` resources, `plugin.aws.<id>` and its param rule, `function.invoke` and `function.json`, `pool:<id>`, `pools.json`, `compute/machine`) are one-way doors once flows are saved with them. The project's working rules, MEMORY.md and the
+plan carry the track's exception, scoped to the track. The personal app's behaviour and the owner's data are the
+test: any change to them from this track is a bug. Not decided here: an HTTP invoke address for functions
+(unit 4's ADR), JSONata (unit 3, phase 2), auto-scaling on the mesh (unit 5).
+
+## ADR-107: Anonymous usage statistics: opt-in, off by default, a fixed set of fields to GA4
+
+**Date:** 2026-12-14 · **Status:** accepted (the owner asked for anonymous install and version counts with a
+first-run question on 2026-12-14; this supersedes the 2026-12-03 "no usage telemetry" exclusion)
+
+**Context:** the owner wants to know how many installs there are, which versions and systems they run, and which
+parts of the app get used. Fusion is local first and its docs promised no trackers, so trust is the cost to manage:
+the answer must be the user's, and what leaves must be small, fixed and inspectable.
+
+**Decision:**
+- **Off until the user says yes.** The web app asks once, on first run, in a banner under the header (*Send
+  anonymous statistics* / *No thanks*); ignoring it leaves it off. A computer that never opens the web app is never
+  asked. Settings › Privacy and `fusion usage-stats on|off|status|preview` change the answer.
+  `FUSION_NO_USAGE_STATS=1` or `DO_NOT_TRACK=1` forces it off whatever was chosen.
+- **What is sent, at most daily** (and on an update): a random 128-bit install id made on yes and thrown away on no;
+  `app_version`, `os` (family), `arch`; events `fusion_install`, `fusion_update` (`from_version`), `fusion_active`,
+  and `fusion_feature` (`feature`, `uses`), where `feature` is the first word after `/api/` of a non-GET request
+  when it's in the fixed `FEATURES` list, else `other`. Nothing else: no paths, names, text, people or settings.
+  Tests pin the payload's fields. The exact next send is shown in Settings and by `fusion usage-stats preview`.
+- **Where:** Google Analytics 4 through its Measurement Protocol, the same Google account as the website's GTM, so
+  no new service to run. The measurement id and API secret are compile-time (`option_env!`) from the release
+  workflow's secrets `FUSION_GA_MEASUREMENT_ID` / `FUSION_GA_API_SECRET`, overridable at run time by the same
+  variables. A build without them never asks and can't send. The secret is extractable from a binary; the worst a
+  holder can do is send fake counts to the project's property, which is accepted (no user data is reachable with it).
+- **Quiet when offline:** a background thread looks once an hour; a failed send says nothing and keeps the counts on
+  disk. The choice and counts live in `<install home>/usage-stats.json`, shared by every namespace.
+
+**Consequences:** the event and parameter names are what reports and saved explorations carry, and the opt-in
+default is a promise in the privacy docs: both are one-way doors. Changing what is sent needs a new ADR and the
+docs updated in the same change. No crash reporting or update check is added. Refine later: a CLI first-run question
+for headless installs (still default no), and a self-hosted collector if GA4 is ever unwanted.
+
+## ADR-108: The AWS layer for plugins: every operation from AWS's own models, snake_case params, AWS errors as Fusion's classes
+
+**Date:** 2026-12-14 · **Status:** proposed (unit 2 of the serverless track, ADR-106; the owner merges it)
+
+**Context:** ADR-106 grows the SageMaker plugin into one `aws` plugin with some 20 nodes over a dozen services, and
+`flow.states` must run `arn:aws:states:::<service>:<action>` Tasks with their `Parameters` as written. Each service
+speaks one of AWS's protocols (JSON 1.0/1.1, REST-JSON, REST-XML, Query, EC2 Query), and hand-writing each call
+drifts from AWS. The owner pointed at aws-sdk-rust's Smithy models (`aws-models/`). The SDK itself (tokio, hyper)
+doesn't build for `wasm32-wasip1` and plugin nodes have no sockets (ADR-037): calls go through the host's
+`fusion.http`. The engine only knew transient or permanent from a plugin, so a throttled AWS call retried at once.
+
+**Decision:**
+
+1. **`fusion_compute_kit::aws`** (in `rust/plugins/compute/kit`, beside SigV4) is the one AWS layer for plugin nodes:
+   `Aws::from_job(job)` builds a client from the plugin's settings, `Aws::call(model, Operation, params, extra)`
+   sends any known operation in its service's protocol and answers JSON; `json`, `rest_json`, `query` and `s3` stay
+   for calls outside the table. A small XML reader of its own (no crate) reads Query and S3 answers.
+2. **Operations come from AWS's Smithy models, generated, pinned.** `rust/tools/aws_models/`: `ops.txt` lists the
+   operations Fusion uses (one line each), `fetch.sh` downloads those models from awslabs/aws-sdk-rust at a pinned
+   commit and checks `SHA256SUMS`, `gen.py` (development only, `python3 -I`) writes
+   `kit/src/aws/model.rs`: for each operation its method, URI and status, and for every shape it reaches each
+   member's snake_case name, wire names and HTTP location. No docs, no validation, no types per shape: the table
+   is ~480 shapes for 38 operations, and only the plugins that call `Aws::call` link it. A new operation is one line
+   and a regenerate; the build needs neither the models nor Python.
+3. **Names.** Params are the snake_case of AWS's member names, as aws-sdk-rust names them (`QueueUrl` → `queue_url`,
+   `ETag` → `e_tag`), at every level. AWS's own names are taken too, in any letter case, so a Step Functions
+   `Parameters` block works as written. Answers are snake_case. A param the operation doesn't take is refused
+   with the list it does take. Blobs inside JSON bodies are base64 (as AWS takes them); a payload (an S3 object, a
+   Lambda event) is sent as given, or streamed from the work folder with `extra.body_file`, and saved with
+   `extra.save_to` (ADR-041's host keys).
+4. **Settings the `aws` plugin's nodes read** (one-way doors, kept in `plugins.json`): `access_key_id`,
+   `secret_access_key` and `session_token` (secrets), `region`, `endpoint` (every service to one address: LocalStack,
+   moto), `<service>_endpoint` (one service elsewhere, keyed by the model name or endpoint prefix: `s3_endpoint`,
+   `sqs_endpoint`, `sagemaker_endpoint`), `assume_role_arn`, `external_id`, `role_session_name` (STS AssumeRole
+   before every job; its keys last an hour).
+5. **Errors.** AWS's error code is read from any protocol (JSON `__type`, `x-amzn-errortype`, S3 and Query XML, EC2's
+   `<Errors>`, or the status alone) and classed: throttling codes and HTTP 429 → rate limited (AWS's `Retry-After`,
+   else 10 s); 5xx and AWS's internal errors, or no answer → transient; the rest → permanent, with a hint in words
+   (which key to check, "the bucket is in another region", "check its IAM policy"). `Fault::reply()` is the node's
+   reply.
+6. **The plugin contract gains rate limiting:** an error reply with `"retry": true` and `"retry_after_s": N` is
+   `rate_limited` with that wait (`rust/flow/src/contract.rs`); without `retry_after_s` it stays transient. Old
+   plugins are unchanged.
+7. **Tests use emulators, never an account:** unit tests with the kit's stand-in network, and
+   `rust/tools/aws_emulator_e2e.sh` runs `kit/tests/emulator.rs` against moto 5.2.7 on this computer (STS, S3, SQS,
+   SNS, EventBridge, Step Functions, DynamoDB, EC2, Lambda and Batch errors).
+
+**Consequences:** later units of the track build nodes as a param check plus one `Aws::call`; `flow.states` can hand
+`Parameters` straight through. The setting names above and the snake_case rule are fixed once flows are saved.
+Not done here: XML request bodies (S3 DeleteObjects, PutBucket*), event streams, presigned URLs (stage 2's
+`s3_presign` signs locally), the SageMaker training node's move onto the layer (it keeps its own calls until the
+rented-machines thread's changes to that plugin land).
+
+## ADR-110: The built-in `ask-agent` flow, and Fusion signing in to its own Label Studio for the owner
+
+**Date:** 2026-12-14. **Status:** accepted (owner's ask: cut setup steps, thread "Cut Label Studio, datasets and agent setup steps").
+
+**Context.** The Fable recount counted 21-26 steps to try the AI agent node and 27-33 to label a dataset in Label Studio. Building a workflow around the agent, typing a Label Studio login and picking a template were most of them.
+
+**Decision.**
+- A built-in flow with id `ask-agent` ("Ask an AI agent"): one `agent.run` with a sample objective, manual trigger only, tools at the node's default. The id joins `fusion_steps::builtin::RESERVED`, so a flow of the owner's can no longer be saved under it. Its id is carried by saved runs, so it is kept from now on.
+- `POST /api/refine/labelstudio/open` signs in to Fusion's own Label Studio (the VM's login Fusion made) through its Django login form and answers with `Set-Cookie: sessionid=…; Path=/; HttpOnly; SameSite=Lax`. Cookies don't tell ports apart, so the browser sends it to Label Studio on its own port of the same host. Only when Fusion was opened on `127.0.0.1` or `localhost` (the project's address is given on the same host name), never for a Label Studio at the owner's own address, and never from another computer. On any failure the project opens as before and the login is shown.
+
+**Consequences.** Any other app on 127.0.0.1 that reads a cookie named `sessionid` sees Label Studio's session (it is the owner's own machine; the session only opens Fusion's own Label Studio, whose login Fusion already shows). Checked against a stand-in that answers as Django does, not yet against Label Studio 1.23.2 itself.
+
+## ADR-111: The aws plugin's first service nodes: S3 and Lambda, and item files sent from /input
+
+**Date:** 2026-12-14 · **Status:** proposed (unit 2 of the serverless track, ADR-106, stage 2; the owner merges it)
+
+**Context:** ADR-106 fixed the `aws` plugin's node names (`plugin.aws.<service>_<action>`) and ADR-108 built the layer
+they call. A node that uploads the item it runs on had to copy the item's file into its work folder first, because
+the host's `fusion.http` only sent `body_file` from `/work`; a 4 GB video would be copied before every upload.
+
+**Decision:**
+
+1. **Six nodes, one module.** `plugin.aws.s3_get` (role source, group `aws/s3`: the object comes in as a new item, a
+   child of the run's item, with `facts.s3`), `s3_put` (output), `s3_list` (query), `s3_delete` (output),
+   `s3_presign` (query; signed here, nothing sent) and `lambda_invoke` (output, group `aws/serverless`). The one
+   `train.wasm` answers every node by the job's kind; `plugin.aws.train` is unchanged.
+2. **Params** are the snake_case of AWS's request fields (ADR-108): `bucket`, `key`, `version_id`, `content_type`,
+   `storage_class`, `server_side_encryption`, `ssekms_key_id`, `metadata`, `tagging`, `prefix`, `delimiter`,
+   `start_after`, `max_keys`, `function_name`, `qualifier`, `invocation_type`, `log_type`, `payload`,
+   `client_context`. Fusion's own are few and plain: `kind` (s3_get), `method` and `expires_in` (s3_presign). An
+   input port of the same name (`key`, `prefix`, `text`, `json`, `payload`) wins over the param. `s3_put`'s key may
+   use `{name} {stem} {ext} {id} {kind} {digest} {date}`.
+3. **Outputs:** s3_get `object`; s3_put `object` (bucket, key, e_tag, version_id, url); s3_list `objects`, `keys`,
+   `prefixes`, `more`; s3_delete `deleted`; s3_presign `url`, `expires`; lambda_invoke `result`, `status`, `log`,
+   `version`. A Lambda function error is the node's error ("the function X failed: type: message", the log tail in
+   the hint); one that timed out is transient.
+4. **Network:** `*.amazonaws.com`, `*.amazonaws.com.cn`, and `localhost`/`127.0.0.1` for an emulator set as the
+   `endpoint` (plain http stays allowed to those two only). New settings: `endpoint`, `assume_role_arn`,
+   `external_id` (ADR-108 4). The plugin is now named "AWS", version 0.3.0.
+5. **Host change (all plugins):** `fusion.http`'s `body_file` may name `/input/<name>`, the item's own file, read in
+   place from the input folder (only plain path parts; no `..`). `/work` is unchanged. A plugin without an input
+   folder gets the same refusal as before.
+6. **S3 links** are SigV4 in the query string (`Aws::presign`, kit), 1 s to 7 days, path-style on an `endpoint`;
+   `us-east-1` S3 uses the global `s3.amazonaws.com` host.
+
+**Consequences:** the node names, params and output names above are fixed once flows are saved. Tests: unit tests
+with the kit's stand-in network, the moto e2e (now with a presigned GET), and the plugins crate loads every node in
+its group. Not done: S3 as a source of new items (needs runs without an item, the `flow.states` unit's ADR), SQS,
+SNS, EventBridge, Step Functions, Batch/ECS, EC2, SageMaker processing and DynamoDB nodes.
+
+**Amended 2026-12-14 (stage 3): queues, topics and buses.** Five more nodes in group `aws/messaging`, same rules
+(names fixed once flows are saved): `plugin.aws.sqs_send` (output; params `queue_url` or `queue_name`,
+`queue_owner_aws_account_id`, `message_body`, `message_attributes`, `delay_seconds`, `message_group_id`,
+`message_deduplication_id`; output `message`), `sqs_receive` (query; the queue, `max_number_of_messages` 1-10,
+`wait_time_seconds` 0-20, `visibility_timeout`, Fusion's own `delete`; outputs `messages`, `bodies`,
+`receipt_handles`, `count`, `queue_url`), `sqs_delete` (output; the queue, `receipt_handle`; output `deleted`),
+`sns_publish` (output; `topic_arn`, `target_arn` or `phone_number`, `message`, `subject`, `message_structure`,
+`message_attributes`, the FIFO ids; output `message`) and `events_put` (output; one entry: `source` default
+`fusion`, `detail_type` default `Fusion item`, `detail`, `event_bus_name`, `resources`; output `event`). The wired
+`body` input is the message or detail; with nothing set the item's own details (`{"resource": ...}`) are sent.
+Plain message attributes (`{"k": "v"}`, `{"k": 3}`) become SQS/SNS String/Number attributes; AWS's own form passes
+as it is. EventBridge's failed entry is the node's error (throttling and internal failures retried). The plugin is
+version 0.4.0. An SQS queue as a trigger waits on runs without an item, like S3 as a source.
+
+**Amended 2026-12-14 (stage 4): Step Functions, DynamoDB, Batch and ECS.** Seven more nodes (plugin 0.5.0):
+`plugin.aws.sfn_start` (output, group `aws/serverless`; `state_machine_arn`, `input`, `name` with the `{id}`-style
+fields, `trace_header`, Fusion's `wait`; outputs `execution_arn`, `status`, `output`, `start_date`, `stop_date`,
+`error`, `cause`) and `sfn_describe` (query; `execution_arn`; same outputs); `dynamodb_get` (query, group
+`aws/dynamodb`; `table_name`, `key`, `consistent_read`, `projection_expression`, `expression_attribute_names`;
+outputs `item`, `found`), `dynamodb_put` (output; `table_name`, `item`, `condition_expression`, the expression
+names and values; output `written`) and `dynamodb_query` (query; `table_name`, `key_condition_expression`,
+`index_name`, `filter_expression`, `projection_expression`, the expression names and values,
+`scan_index_forward`, `consistent_read`, `limit` up to 1000; outputs `items`, `count`, `more`); `batch_submit`
+(output, group `aws/containers`; `job_queue`, `job_definition`, `job_name` default `fusion-{id}`, `parameters`,
+`container_overrides`, `array_properties`, `retry_strategy`, `timeout`, `tags`, `wait`) and `ecs_run_task` (output;
+`cluster`, `task_definition`, `launch_type` default `FARGATE`, `capacity_provider_strategy`, `count` 1-10,
+`network_configuration`, `overrides`, `platform_version`, `started_by`, `tags`, `wait`). DynamoDB items, keys and
+expression values are plain JSON both ways (DynamoDB's typed form is taken as it is); big numbers stay text.
+`wait` uses the plugin contract's `pending` with a checkpoint (`execution_arn`, `job_id`, `task_arns`), polled every
+15 s (Step Functions) or 30 s (Batch, ECS). A failed execution or job, or a container exiting non-zero, is the node's
+error; ECS with no room (`RESOURCE:*`) is transient. Cancelling a run does not stop the work on AWS (no stop hook
+for plugins yet). Batch/ECS running time isn't metered into spend yet (ADR-110's meters are host-side).
+
+**Amended 2026-12-14 (stage 5): SageMaker processing and batch transform.** `plugin.aws.sagemaker_process`
+(output, group `aws/sagemaker`; `image_uri`, `role_arn` (else the plugin's `role_arn` setting),
+`processing_job_name`, `container_entrypoint`, `container_arguments`, `environment`, `inputs` and `outputs` as
+`[{"name", "s3_uri", "local_path"}]` (AWS's own form kept), `instance_type` default `ml.m5.xlarge`,
+`instance_count`, `volume_size_in_gb` 30, `max_runtime_in_seconds` 3600, `network_config`, `tags`, Fusion's
+`unique` and `wait`; outputs `job_name`, `job_arn`, `status`, `outputs`, `started`, `ended`) and
+`sagemaker_transform` (output; `model_name`, `s3_uri`, `s3_data_type`, `content_type`, `split_type`,
+`compression_type`, `s3_output_path`, `accept`, `assemble_with`, `transform_job_name`, `instance_type` default
+`ml.m5.large`, `instance_count`, `max_payload_in_mb`, `max_concurrent_transforms`, `batch_strategy`,
+`environment`, `data_processing`, `tags`, `unique`, `wait`; outputs `job_name`, `job_arn`, `status`,
+`s3_output_path`, `started`, `ended`). Job names are the template filled, letters/digits/`-` only, with the Unix
+time added unless `unique` is false (names are unique per account); polled every 60 s. Plugin 0.6.0. With this the
+ADR-106 node list is built except `ec2_run`/`ec2_terminate` (the rented-machines pools, ADR-109) and S3 as a source.

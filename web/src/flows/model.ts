@@ -917,7 +917,7 @@ export function laneWords(lane: string): string {
   return lane;
 }
 
-const MODEL_PROVIDERS = ['openai', 'azure', 'anthropic', 'openrouter', 'ollama', 'lmstudio', 'custom'];
+const MODEL_PROVIDERS = ['fusion', 'openai', 'azure', 'anthropic', 'openrouter', 'ollama', 'lmstudio', 'custom'];
 
 /** The server a blocked item waits for when it isn't answering at all (`<server>:down`, ADR-029), else null. */
 export function downServer(it: Pick<ItemInfo, 'failure' | 'state'>): string | null {

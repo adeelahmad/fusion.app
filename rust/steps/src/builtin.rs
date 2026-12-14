@@ -210,6 +210,9 @@ pub const DATASET_DOC_EVAL: &str = "dataset-doc-eval";
 pub const DATASET_DISTILL: &str = "dataset-distill";
 /// Questions and answers about pictures (a PDF's pages: fusion-documents' `dataset-pdf-qa`).
 pub const DATASET_IMAGE_QA: &str = "dataset-image-qa";
+/// The AI agent ready to run: each recording or document it runs over read and summed up, with the archive as its
+/// tools; by hand.
+pub const ASK_AGENT: &str = "ask-agent";
 /// Their datasets.
 pub const DOC_QA_DATASET: &str = "doc-qa";
 pub const DOC_DIALOGUE_DATASET: &str = "doc-dialogue";
@@ -217,7 +220,7 @@ pub const DOC_EVAL_DATASET: &str = "doc-eval";
 pub const DISTILL_DATASET: &str = "distilled";
 pub const IMAGE_QA_DATASET: &str = "image-qa";
 /// Ids no user flow can have: the built-in flows', and the routes' own words under `/api/flows/`.
-pub const RESERVED: [&str; 41] = [
+pub const RESERVED: [&str; 42] = [
     TRANSCRIPTION,
     DATASET_WORK_TECH,
     VIDEO_FRAMES,
@@ -251,6 +254,7 @@ pub const RESERVED: [&str; 41] = [
     DATASET_DOC_EVAL,
     DATASET_DISTILL,
     DATASET_IMAGE_QA,
+    ASK_AGENT,
     "runs",
     "steps",
     "types",
@@ -867,6 +871,30 @@ pub fn entities_check_json() -> Value {
         ],
         "layout": {"nodes": {"entities": {"x": 0, "y": 0}, "judge": {"x": 260, "y": 0}, "doubtful": {"x": 520, "y": 0},
                              "agent": {"x": 780, "y": -80}, "result": {"x": 1040, "y": 0}}}
+    })
+}
+
+/// `ask-agent` ("Ask an AI agent"): the AI agent node ready to run, with nothing to set. Over each recording, video,
+/// document, email or web page it runs on, the agent (Settings › AI's model) reads it, checks names against the
+/// archive and the knowledge graph, and answers with a summary, topic tags and the people and things in it, each with
+/// a confidence; the items go into search and the resource's page. Its tools are the node's default (all five; the
+/// shell drops out by itself where the sandbox can't start). Run by hand: copy it to change the objective.
+pub fn ask_agent_json() -> Value {
+    json!({
+        "format": 1,
+        "id": ASK_AGENT,
+        "version": 1,
+        "title": "Ask an AI agent",
+        "enabled": true,
+        "triggers": ["manual"],
+        "takes": {"op": "kind", "any": ["audio", "video", "document", "email", "webpage"]},
+        "nodes": [
+            {"id": "agent", "step": "agent.run", "title": "AI agent",
+             "params": {"objective": "Say what this is about: who takes part, the main topics, and any decisions or things to follow up. Check names against the archive and the knowledge graph when it helps. Give tags for its topics, and items for the people, places and things in it, each with a confidence.",
+                        "max_turns": 8, "minutes": 5}}
+        ],
+        "edges": [],
+        "layout": {"nodes": {"agent": {"x": 0, "y": 0}}}
     })
 }
 
@@ -1501,6 +1529,7 @@ pub fn flows() -> Result<Vec<Flow>, Vec<Problem>> {
         Flow::from_json(&doc_eval_json().to_string())?,
         Flow::from_json(&distill_json().to_string())?,
         Flow::from_json(&image_qa_json().to_string())?,
+        Flow::from_json(&ask_agent_json().to_string())?,
     ])
 }
 
@@ -1538,6 +1567,7 @@ pub fn is_builtin(id: &str) -> bool {
         || id == DATASET_DOC_EVAL
         || id == DATASET_DISTILL
         || id == DATASET_IMAGE_QA
+        || id == ASK_AGENT
 }
 
 /// Who runs a built-in flow by itself (`watcher`), for the API; None: it runs when it's started.

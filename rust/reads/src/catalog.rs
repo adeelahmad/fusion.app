@@ -760,9 +760,12 @@ impl Query {
         {
             conds.push(crate::audioclass::not_music("m.id"));
         }
-        // failed ones only when asked for (Status: failed)
+        // failed ones and invalid source files only when asked for (Status: failed / invalid)
         if skip != "kind" && self.filter("kind").is_empty() {
-            conds.push(format!("({STATUS}) != 'failed'"));
+            conds.push(format!(
+                "({STATUS}) NOT IN ('failed', '{}')",
+                fusion_catalogue::invalid::KIND
+            ));
         }
         for (name, values) in &self.filters {
             if name == skip || values.is_empty() {
@@ -2108,7 +2111,7 @@ pub fn dashboard(st: &Store) -> Result<Py> {
             }
         };
         let reused = n("reused")?;
-        let outcomes = dict([
+        let mut outcomes = dict([
             ("transcribed", int((n("ok")? - reused).max(0))),
             ("reused", int(reused)),
             ("skipped", int(n("skipped")?)),
@@ -2118,6 +2121,13 @@ pub fn dashboard(st: &Store) -> Result<Py> {
             ("not_run", int(n("not_run")?)),
             ("failed", int(n("failed")?)),
         ]);
+        // invalid source files (ADR-104): their own outcome, never a failure; only when a run had any
+        let invalid = n(fusion_catalogue::invalid::KIND)?;
+        if invalid > 0
+            && let Py::Dict(o) = &mut outcomes
+        {
+            o.insert(s(fusion_catalogue::invalid::KIND), int(invalid));
+        }
         runs.push(dict([
             ("id", col(&r, 0)),
             ("started", col(&r, 1)),

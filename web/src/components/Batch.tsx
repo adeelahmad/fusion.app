@@ -27,6 +27,7 @@ import {collectionsChanged} from '../App';
 import {Prep, PrepOptions} from './PrepOptions';
 import {ErrorNote} from './Page';
 import {FieldInput} from '../pages/file/Details';
+import {NeedsAI} from './SetUpAI';
 
 /** Recordings to act on: some ids, a whole search (every match, not just a page) or a collection - those two
  * less any `except` (picked all, then a few left out). */
@@ -308,7 +309,7 @@ function GraphDialog({target, count, onDone}: {target: Target; count: number; on
                 </span>
               </Radio>
             </RadioGroup>
-            {noAi && <p className={style({font: 'body-sm', color: 'negative'})}>AI isn’t set up: Settings › AI.</p>}
+            {noAi && <NeedsAI tone="negative">AI isn’t set up yet.</NeedsAI>}
             <BackgroundNote />
           </Content>
           <ButtonGroup>

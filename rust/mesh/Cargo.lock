@@ -886,6 +886,7 @@ dependencies = [
  "sha2 0.10.9",
  "smoltcp",
  "snow",
+ "socket2",
  "tempfile",
  "x25519-dalek",
 ]

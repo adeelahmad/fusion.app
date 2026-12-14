@@ -657,7 +657,7 @@
    [
     "🤖",
     "AI agents",
-    "Give an AI agent an objective and the tools you pick, with a sandboxed shell and limits on turns, time and tokens.",
+    "Give an AI agent an objective and the tools you pick, with a sandboxed shell and limits on turns, time and tokens. A built-in Ask an AI agent workflow runs in three clicks once AI is set up.",
     "u"
    ],
    [
@@ -713,6 +713,12 @@
     "Run any program",
     "Use a command-line tool as a step, safely inside a sandbox.",
     "v"
+   ],
+   [
+    "☁️",
+    "AWS steps",
+    "S3 files, Lambda functions, SQS, SNS and EventBridge, Step Functions, DynamoDB, Batch and Fargate container jobs, and SageMaker processing as workflow steps, with your own AWS keys or a role.",
+    "x"
    ],
    [
     "✨",
@@ -798,7 +804,7 @@
    [
     "🧹",
     "Clean with OpenRefine and Label Studio",
-    "Open any dataset in OpenRefine or Label Studio and bring the changes back as a new version.",
+    "Open any dataset in Label Studio in one click, already signed in, or in OpenRefine, and bring the changes back as a new version.",
     "u"
    ],
    [

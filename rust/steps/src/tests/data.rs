@@ -176,8 +176,8 @@ fn select_topics_and_window() -> Result<()> {
         ))
         .map_err(|e| fail(e.message))?;
     assert!(none.values.is_empty());
-    // a voice nobody has: blocked, saying what to do
-    let e = rt
+    // a voice nobody has: not blocked; every speaker's lines count as yours (the trace says so)
+    let all = rt
         .block_on(run_step(
             &*select,
             &env,
@@ -186,12 +186,11 @@ fn select_topics_and_window() -> Result<()> {
             Values::new(),
             &Kept::default(),
         ))
-        .err()
-        .ok_or_else(|| fail("a missing voice went through"))?;
-    assert!(
-        matches!(e.class, FailureClass::Blocked { .. }) && e.message.contains("People page"),
-        "{e:?}"
-    );
+        .map_err(|e| fail(e.message))?;
+    let all: Selection =
+        serde_json::from_value(all.values["selection"].clone()).map_err(|e| fail(e.to_string()))?;
+    assert_eq!((all.me_lines, all.lines.len(), all.others), (36, 36, 0));
+    assert!(all.lines.iter().all(|l| l.who == "me"));
 
     // topics by keywords: the budget meeting is work and tech, the launch planning isn't; the topic is proposed
     let topics = step("data.topics")?;

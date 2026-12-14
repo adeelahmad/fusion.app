@@ -3,6 +3,7 @@
 // many, press Make. Advanced (More options): the model (Settings › AI's, local first, or an Ask endpoint, priced in
 // AI spend), how varied, whether it's told about your workflows, and the exact instructions, editable. Nothing goes in
 // the dataset until you keep it: kept examples are added at once, as made by Make more with that model.
+import {NeedsAI} from '../components/SetUpAI';
 import {useEffect, useState} from 'react';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {post, useApi} from '../api';
@@ -113,10 +114,10 @@ export default function Builder({slug, advanced, onChanged}: {slug: string; adva
           {busy ? 'Making…' : `Make ${count} examples`}
         </Btn>
       </div>
-      {m && (
+      {m?.problem && <NeedsAI tone="negative">{`The model can't be reached: ${m.problem}. Set up AI, or pick another model in More options.`}</NeedsAI>}
+      {m && !m.problem && (
         <span className="fu-muted">
-          {m.problem ? `The model can't be reached: ${m.problem}. Fix it in Settings › AI, or pick another in More options.`
-            : m.local ? `Made with ${m.model || 'your model'} on this computer: nothing leaves it and it costs nothing.`
+          {m.local ? `Made with ${m.model || 'your model'} on this computer: nothing leaves it and it costs nothing.`
               : `Made with ${m.model} at ${m.provider}: it costs money and counts in AI spend and your budgets.`}
         </span>
       )}

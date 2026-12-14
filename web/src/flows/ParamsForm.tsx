@@ -13,6 +13,7 @@ import {TextArea} from '@react-spectrum/s2/TextArea';
 import {TextField} from '@react-spectrum/s2/TextField';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {useApi} from '../api';
+import {RunOnPicker} from '../components/RunOn';
 import {FlowSummary, JsonSchema} from './model';
 
 type Params = Record<string, unknown>;
@@ -104,6 +105,10 @@ function ParamField({name, schema: s, value, required, readOnly, onChange}: {
         formatOptions={t === 'integer' ? {maximumFractionDigits: 0, useGrouping: false} : {maximumFractionDigits: 6, useGrouping: false}}
         onChange={v => onChange(Number.isNaN(v) ? undefined : v)} />
     );
+  } else if (t === 'string' && s.format === 'sandbox-place') {
+    // where a sandbox runs: this computer or a compute node (ADR-100)
+    field = <RunOnPicker label={label} description={description} isDisabled={readOnly}
+      value={typeof value === 'string' ? value : ''} onChange={v => onChange(v === '' ? undefined : v)} />;
   } else if (t === 'string') {
     let long = s.format === 'textarea' || (s.maxLength ?? 0) > 160;
     let Field = long ? TextArea : TextField;

@@ -27,6 +27,7 @@ import {McpSettings} from '../components/McpSettings';
 import {TelegramSettings} from '../components/TelegramSettings';
 import {MEMORY_ID, MemoryCard} from '../components/MemorySettings';
 import {SPEND_ID, SpendCard} from '../components/SpendSettings';
+import {PRIVACY_ID, PrivacyCard} from '../components/UsageStats';
 import {CaptureSettings} from '../components/CaptureSettings';
 import {MailSettings} from '../components/MailSettings';
 import {MeshSettings} from '../components/MeshSettings';
@@ -88,6 +89,13 @@ const MESH_ID = 'mesh-settings';
 
 const same = (a: any, b: any) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const OWN_PANEL = new Set(['stopwords_add', 'stopwords_keep', 'stopwords_use', 'wordcloud_stopwords']);  // edited in their own panel
+// the model picked for you per provider when none is set (Set up AI): a capable, not dear one; change it as you like
+const AI_MODELS: Record<string, string> = {
+  openai: 'gpt-5-mini',
+  anthropic: 'claude-sonnet-5-5',
+  openrouter: 'openai/gpt-5-mini',
+  ollama: 'qwen3:8b'
+};
 const anchor = (group: string) => 'settings-' + group.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 function show(v: any): string {
@@ -125,11 +133,31 @@ export default function SettingsPage() {
   let [onlyChanged, setOnlyChanged] = useState(false);
   let [busy, setBusy] = useState('');
   let [test, setTest] = useState<{ok: boolean; text: string} | null>(null);
+  // /settings?section=ai (the Set up AI buttons): straight to AI, a model already picked for the provider, the key
+  // field focused, so it's paste and Save
+  let [setUp] = useState(() => {
+    let p = new URLSearchParams(window.location.search);
+    return p.get('section') === 'ai' || window.location.hash === '#ai';
+  });
   useEffect(() => {
     if (res.data) {
-      setS(res.data.settings);
+      let now = res.data.settings;
+      let model = AI_MODELS[String(now.ai_provider || '')];
+      setS(setUp && !now.ai_model && model ? {...now, ai_model: model} : now);
     }
-  }, [res.data]);
+  }, [res.data, setUp]);
+  let loaded = !!res.data;
+  useEffect(() => {
+    if (!loaded || !setUp) {
+      return;
+    }
+    let el = document.getElementById(anchor('AI'));
+    if (el) {
+      window.scrollTo({top: window.scrollY + el.getBoundingClientRect().top - 80});
+      let field = document.getElementById(res.data?.settings.ai_api_key ? 'setting-ai_provider' : 'setting-ai_api_key');
+      field?.focus();
+    }
+  }, [loaded, setUp]);  // eslint-disable-line react-hooks/exhaustive-deps
   let data = res.data;
   if (!data) {
     return res.error ? <Page><ErrorNote error={res.error} onRetry={res.reload} /></Page> : <Loading />;
@@ -137,7 +165,13 @@ export default function SettingsPage() {
   let orig = data.settings;
   let changed = Object.keys(s).filter(k => k in orig && k !== 'ai_api_key' && k !== 'ai_key_from_env' && !same(s[k], orig[k]));
   let dirty = changed.length > 0 || key.trim() !== '';
-  let set = (k: string) => (v: any) => setS(x => ({...x, [k]: v}));
+  let set = (k: string) => (v: any) => setS(x => {
+    // a new provider: its usual model too, unless a model of your own is typed
+    if (k === 'ai_provider' && (!x.ai_model || Object.values(AI_MODELS).includes(x.ai_model))) {
+      return {...x, ai_provider: v, ai_model: AI_MODELS[String(v)] ?? x.ai_model};
+    }
+    return {...x, [k]: v};
+  });
   let labelOf = (k: string) => data!.schema.find(x => x.key === k)?.label || k;
 
   let save = async () => {
@@ -232,6 +266,7 @@ export default function SettingsPage() {
           {showFields && <button type="button" onClick={() => jump(FIELDS_ID)} className={navItem}><span>Fields</span></button>}
           <button type="button" onClick={() => jump(SPEND_ID)} className={navItem}><span>AI spend</span></button>
           <button type="button" onClick={() => jump(MEMORY_ID)} className={navItem}><span>Memory</span></button>
+          <button type="button" onClick={() => jump(PRIVACY_ID)} className={navItem}><span>Privacy</span></button>
           <button type="button" onClick={() => navigate('/settings/music')} className={navItem}><span>Music</span></button>
           <button type="button" onClick={() => navigate('/settings/notifications')} className={navItem}><span>Notifications</span></button>
           <button type="button" onClick={() => navigate('/settings/plugins')} className={navItem}><span>Plugins</span></button>
@@ -249,6 +284,7 @@ export default function SettingsPage() {
           {!onlyChanged && !words.length && <SettingsStoreCard />}
           {!onlyChanged && (!words.length || words.every(w => 'ai spend budget cost price tokens paid free month usd'.includes(w))) && <SpendCard />}
           {!onlyChanged && (!words.length || 'memory'.includes(q.trim().toLowerCase())) && <MemoryCard />}
+          {!onlyChanged && (!words.length || words.every(w => 'privacy usage statistics analytics telemetry anonymous tracking'.includes(w))) && <PrivacyCard />}
           {!groups.length && (
             <span className={style({font: 'body', color: 'neutral-subdued'})}>
               {onlyChanged && !words.length ? 'Everything is as it comes: no setting is changed from its default.' : `No setting matches “${q}”.`}
@@ -431,10 +467,13 @@ function Control({st, value, onChange, id, isDisabled, apiKey, onApiKey, keySave
   }
   if (st.choices?.length) {
     let numeric = typeof st.choices[0] === 'number';
+    // Fusion's own model (a small one it runs itself): what AI uses when nothing else is set up
+    let choices = st.key === 'ai_provider' && !st.choices.includes('fusion') ? ['fusion', ...st.choices] : st.choices;
+    let shown = (c: any) => st.key === 'ai_provider' && c === 'fusion' ? 'fusion (Fusion’s own model, on this computer)' : String(c);
     return (
       <Picker {...labelled} value={value == null ? null : String(value)} isDisabled={isDisabled} styles={full}
         onChange={k => onChange(numeric ? Number(k) : String(k))}>
-        {st.choices.map(c => <PickerItem key={String(c)} id={String(c)}>{String(c)}</PickerItem>)}
+        {choices.map(c => <PickerItem key={String(c)} id={String(c)}>{shown(c)}</PickerItem>)}
       </Picker>
     );
   }

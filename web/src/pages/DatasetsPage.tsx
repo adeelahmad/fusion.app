@@ -1,7 +1,7 @@
 // Datasets: examples to teach a model, made from your own recordings or written, brought in or generated. Left, every
 // dataset; right, the one picked: its Examples (read as words, never as JSON: keep, fix or throw out each), Make more
 // (write one, bring a file, or make them), and Finish and use (finish a version, download it, train on it). Simple by
-// default; Advanced (the switch top right, remembered) adds the table, filters, stats, raw text and the History.
+// default (with Open in Label Studio in each dataset's header); Advanced (the switch top right, remembered) adds the table, filters, stats, raw text and the History.
 // Topics and Fine-tune are this page's other tabs.
 import {useEffect, useRef, useState} from 'react';
 import {Button} from '@react-spectrum/s2/Button';
@@ -29,6 +29,7 @@ import Examples from '../datasets/Examples';
 import MakeMore from '../datasets/MakeMore';
 import Finish, {HistoryTab} from '../datasets/Finish';
 import TuneTab from '../datasets/TuneTab';
+import {StudioButton} from '../datasets/RefineTab';
 import TopicsCloud, {runHref} from '../datasets/Topics';
 import '../flows/flows.css';
 import '../datasets/datasets.css';
@@ -221,6 +222,14 @@ function DatasetView({id, advanced}: {id: string; advanced: boolean}) {
           </span>
           {d.description && <div className="fu-muted" style={{marginTop: 4, maxWidth: '75ch'}}>{d.description}</div>}
         </div>
+        {v && c && (c.kept > 0 || c.review > 0) && (
+          <div className="fu-row" style={{gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end'}}>
+            <StudioButton slug={d.slug} version={v.version} onBack={b => {
+              changed();
+              setParams({v: String(b.version.version), tab: null});
+            }} />
+          </div>
+        )}
         {v && c && c.kept > 0 && (
           <Button variant="secondary" onPress={() => download(`/api/datasets/${enc(d.slug)}/versions/${v.version}/jsonl?state=kept`, `${d.slug}-v${v.version}.jsonl`)}>
             <Download /><Text>Download</Text>
@@ -309,7 +318,7 @@ function FirstDataset({b}: {b: BuiltinDataset}) {
         </div>
       </div>
       <ol className="fu-muted" style={{margin: 0, paddingInlineStart: 20, lineHeight: 1.6}}>
-        <li>Your lines in each recording (your voice: Settings › Graph › Your own names, and the People page).</li>
+        <li>Your lines in each recording (your voice: Settings › Graph › Your own names, and the People page). Until Fusion knows your voice, everyone’s lines are used, so it works on the demo too.</li>
         <li>Only recordings about work and technology (the topic “Work and tech”: change its words on the Topics tab).</li>
         <li>Cut into passages, with names, e-mail addresses, phone and card numbers and addresses masked before anything else sees them.</li>
         <li>A model writes questions and answers from each passage, and scores them; the weak ones are left out.</li>

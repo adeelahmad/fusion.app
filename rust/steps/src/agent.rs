@@ -123,6 +123,8 @@ impl Agent {
                         "instructions": {"type": "string", "default": "", "title": "Instructions",
                                          "description": "How it should work (empty: look at the evidence, say how sure it is, never invent)."},
                         "tools": tools_param(),
+                        "run_on": {"type": "string", "default": "", "title": "Shell runs on", "format": "sandbox-place",
+                                   "description": "Where the shell's VM runs: empty for Settings › Sandboxes' choice, `here`, or `node:<id>` (only the resource's file goes there, over a private network or the mesh)."},
                         "endpoint": {"type": "string", "default": "", "title": "Model endpoint",
                                      "description": "Empty or main: Settings › AI (local by default); else one of Settings › Ask › Models' endpoints, such as a frontier model."},
                         "model": {"type": "string", "default": "", "title": "Model",
@@ -440,6 +442,12 @@ impl Step for Agent {
             ],
             work,
             exec: None,
+            place: fusion_sandbox::Place::parse(&text(ctx.params, "run_on")),
+            only: file
+                .as_deref()
+                .and_then(std::path::Path::file_name)
+                .map(|n| vec![n.to_string_lossy().into_owned()])
+                .unwrap_or_default(),
         };
         let state: State = ctx
             .checkpoint

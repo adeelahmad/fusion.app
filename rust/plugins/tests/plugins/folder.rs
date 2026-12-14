@@ -205,3 +205,48 @@ fn a_home_finds_its_plugins_and_its_links_and_refuses_a_taken_id() {
     assert!(home.unlink("dev", V).unwrap());
     assert_eq!(Plugins::load(home, V).loaded.len(), 1);
 }
+
+#[test]
+fn built_in_plugins_unpack_once_and_give_way_to_your_own_copy() {
+    let root = scratch("bundled");
+    let home = Home::new(root.join("home"));
+    let wasm = answering("{}");
+    let files: Vec<(&str, &[u8])> = vec![("plugin.yml", GOOD.as_bytes()), ("tag.wasm", &wasm)];
+
+    // first start: written; next start: the same files, left alone
+    assert_eq!(
+        fusion_plugins::unpack_bundled(&home, ("labels", &files)),
+        Ok(true)
+    );
+    assert_eq!(
+        fusion_plugins::unpack_bundled(&home, ("labels", &files)),
+        Ok(false)
+    );
+    let ps = Plugins::load(home.clone(), V);
+    assert_eq!(ps.loaded.len(), 1);
+    assert_eq!(ps.loaded[0].id, "labels");
+    assert!(ps.loaded[0].dir.starts_with(home.bundled_dir()));
+    assert!(ps.refused.is_empty(), "{:?}", ps.refused);
+
+    // a newer Fusion's copy replaces it
+    let newer = GOOD.replace("version: 0.1.0", "version: 0.2.0");
+    let files2: Vec<(&str, &[u8])> = vec![("plugin.yml", newer.as_bytes()), ("tag.wasm", &wasm)];
+    assert_eq!(
+        fusion_plugins::unpack_bundled(&home, ("labels", &files2)),
+        Ok(true)
+    );
+    assert_eq!(Plugins::load(home.clone(), V).loaded[0].version, "0.2.0");
+
+    // your own copy (linked) wins, and the built-in one isn't reported as refused
+    let mine = folder(&root, "mine", GOOD, &[("tag.wasm", answering("{}"))]);
+    home.link(&mine, V).unwrap();
+    let ps = Plugins::load(home.clone(), V);
+    assert_eq!(ps.loaded.len(), 1);
+    assert_eq!(ps.loaded[0].version, "0.1.0");
+    assert!(ps.refused.is_empty(), "{:?}", ps.refused);
+
+    // names with paths in them are refused
+    let bad: Vec<(&str, &[u8])> = vec![("../x", b"")];
+    assert!(fusion_plugins::unpack_bundled(&home, ("labels", &bad)).is_err());
+    assert!(fusion_plugins::unpack_bundled(&home, ("../up", &files)).is_err());
+}

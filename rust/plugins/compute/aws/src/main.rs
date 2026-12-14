@@ -7,9 +7,19 @@
 //!   from the bucket;
 //! - stop: the training job stopped, its upload deleted.
 
+//!
+//! The same module answers the plugin's service nodes (`plugin.aws.s3_get`, `lambda_invoke`...; nodes.rs), by
+//! the job's `kind`.
+
 mod node;
+mod nodes;
 
 fn main() {
     let job = fusion_compute_kit::job::read();
-    fusion_compute_kit::job::write(&node::answer(&job));
+    let reply = if nodes::IDS.contains(&nodes::id(&job)) {
+        nodes::answer(&job)
+    } else {
+        node::answer(&job)
+    };
+    fusion_compute_kit::job::write(&reply);
 }

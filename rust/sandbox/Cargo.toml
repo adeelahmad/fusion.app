@@ -1,0 +1,30 @@
+[package]
+name = "fusion-sandbox"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's sandboxes (ADR-031, ADR-100): microVMs on this machine or on one of the owner's nodes, one plan for all"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time", "process", "io-util"] }
+# the microVM (Apache-2.0), only with --features sandbox
+microsandbox = { version = "0.8.4", optional = true, default-features = false, features = ["local", "net", "download-binaries"] }
+# Fusion's memory limit (ADR-053): a VM takes its memory from it
+fusion-memory = { path = "../memory", optional = true }
+
+[features]
+sandbox = ["dep:microsandbox", "dep:fusion-memory"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time", "process"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

@@ -3,6 +3,7 @@
 import {createContext, lazy, ReactNode, Suspense, useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {Provider} from '@react-spectrum/s2/Provider';
 import {PausedBanner, PauseControl} from './components/Pause';
+import {UsageConsent} from './components/UsageStats';
 import {Text} from '@react-spectrum/s2/Text';
 import {ToastContainer} from '@react-spectrum/s2/Toast';
 import {ActionMenu} from '@react-spectrum/s2/ActionMenu';
@@ -445,6 +446,7 @@ function Shell() {
       }}>Skip to the page</a>
       <TopBar pathname={pathname} onAppearance={() => setLooking(true)} side={side.open} onSide={side.toggle} />
       <PausedBanner />
+      <UsageConsent />
       <div className="fu-body">
         {side.open && (
           <div className="fu-sidewrap">

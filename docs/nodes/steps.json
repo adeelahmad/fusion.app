@@ -390,7 +390,7 @@
    "title": "Your voice",
    "group": "datasets/select",
    "role": "dataset",
-   "doc": "A recording's transcript, each line marked with who said it as a role: `me` for your own voices (the voices named with your names in Settings › Graph › Your own names, or the names listed here), `other 1`, `other 2`... for the rest, never by name. Recordings where you say fewer lines than the least asked go no further."
+   "doc": "A recording's transcript, each line marked with who said it as a role: `me` for your own voices (the voices named with your names in Settings › Graph › Your own names, or the names listed here), `other 1`, `other 2`... for the rest, never by name. Until Fusion knows which voice is yours, every speaker's lines count as yours (the item's trace says so). Recordings where you say fewer lines than the least asked go no further."
   },
   {
    "kind": "data.split",

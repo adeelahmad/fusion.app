@@ -61,6 +61,8 @@ struct State {
     network: Arc<Vec<String>>,
     /// Its work folder on this computer (for `body_file` and `save_to`, ADR-041), when it has one.
     work: Option<PathBuf>,
+    /// The item's file's folder (`/input`), which `body_file` may also send from (read only).
+    input: Option<PathBuf>,
     last: Vec<u8>,
     calls: u32,
 }
@@ -91,7 +93,12 @@ fn add_net(linker: &mut Linker<State>) -> wasmtime::Result<()> {
             let reply = if state.calls > crate::net::MAX_CALLS {
                 serde_json::json!({"status": 0, "error": "too many calls in one job"})
             } else {
-                crate::net::call(&state.network, state.work.as_deref(), &req)
+                crate::net::call(
+                    &state.network,
+                    state.work.as_deref(),
+                    state.input.as_deref(),
+                    &req,
+                )
             };
             state.last = serde_json::to_vec(&reply).unwrap_or_default();
             i32::try_from(state.last.len()).unwrap_or(-1)
@@ -269,6 +276,10 @@ pub(crate) async fn run_sandboxed(
             .iter()
             .find(|(_, guest, write)| guest == "/work" && *write)
             .map(|(host, _, _)| host.clone());
+        let input = dirs
+            .iter()
+            .find(|(_, guest, _)| guest == "/input")
+            .map(|(host, _, _)| host.clone());
         let state = State {
             wasi: b.build_p1(),
             limits: StoreLimitsBuilder::new()
@@ -279,6 +290,7 @@ pub(crate) async fn run_sandboxed(
                 .build(),
             network,
             work,
+            input,
             last: Vec::new(),
             calls: 0,
         };

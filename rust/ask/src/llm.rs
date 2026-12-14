@@ -19,7 +19,7 @@ use crate::retry::{Failure, Policy, retry_after, short, with_retries};
 use crate::web::WebHit;
 
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
-const LOCAL: [&str; 2] = ["ollama", "lmstudio"];
+const LOCAL: [&str; 3] = ["ollama", "lmstudio", fusion_reads::llm::BUILTIN];
 
 /// Where a model is reached, with its key and the AI settings that shape each call.
 #[derive(Debug, Clone, Serialize)]
@@ -82,10 +82,29 @@ impl Endpoint {
         key: &str,
     ) -> Endpoint {
         let provider = provider.trim().to_lowercase();
-        let base = if base_url.trim().is_empty() {
+        // Fusion's own model: its server, on this computer, started on first use
+        let (own_base, own_key) =
+            if provider == fusion_reads::llm::BUILTIN && base_url.trim().is_empty() {
+                fusion_reads::llm::builtin_server().unwrap_or_default()
+            } else {
+                (String::new(), String::new())
+            };
+        let base = if !own_base.is_empty() {
+            own_base.as_str()
+        } else if base_url.trim().is_empty() {
             preset(&provider)
         } else {
             base_url
+        };
+        let key = if own_key.is_empty() {
+            key
+        } else {
+            own_key.as_str()
+        };
+        let model = if provider == fusion_reads::llm::BUILTIN && model.trim().is_empty() {
+            fusion_reads::llm::BUILTIN_MODEL
+        } else {
+            model
         };
         Endpoint {
             id: id.into(),

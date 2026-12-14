@@ -306,7 +306,7 @@ function RunView({run}: {run: string}) {
           {canResume
             ? <Button variant="accent" aria-label="Resume this run" isPending={busy === 'resume'} onPress={() => act('resume')}><Play /><Text>Resume</Text></Button>
             : <Button variant="secondary" aria-label="Pause this run" isDisabled={!canPause} isPending={busy === 'pause'} onPress={() => act('pause')}><Pause /><Text>Pause</Text></Button>}
-          <Button variant="secondary" aria-label="Cancel this run" isDisabled={!canCancel} isPending={busy === 'cancel'} onPress={() => setCancelling(true)}><StopProcessing /><Text>Cancel run</Text></Button>
+          <Button variant="secondary" isDisabled={!canCancel} isPending={busy === 'cancel'} onPress={() => setCancelling(true)}><StopProcessing /><Text>Cancel run</Text></Button>
           <Button variant="secondary" isDisabled={!canRetry} isPending={busy === 'retry'} onPress={() => act('retry')}>
             <Refresh /><Text>{again ? `Retry (${again.toLocaleString()})` : 'Retry'}</Text>
           </Button>
@@ -409,7 +409,7 @@ function RunView({run}: {run: string}) {
               <colgroup><col style={{width: 44}} /><col style={{width: 76}} /><col style={{width: '17%'}} /><col style={{width: '24%'}} /><col />
                 <col style={{width: 60}} /><col style={{width: 104}} /><col style={{width: 196}} /></colgroup>
               <thead><tr>
-                <th><span className="fu-mono" aria-label="Choose">✓</span></th><th>Item</th><th>Step</th><th>Resource</th><th>State, and why</th><th>Tries</th><th>Changed, took</th><th />
+                <th><span className="fu-mono" aria-label="Choose">✓</span></th><th>Item</th><th>Step</th><th>Resource</th><th>State, and why</th><th>Tries</th><th>Changed, took</th><th><span className="fu-sr-only">Actions</span></th>
               </tr></thead>
               <tbody>
                 {shown.map(it => {

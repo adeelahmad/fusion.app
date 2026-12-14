@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 155 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not in v0.1.0).
+- 156 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not in v0.1.0).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 10 steps on a Mac, 11 on Linux. Fewest: 4 and 4. Most: 36 and 37.
 - **The biggest jump is the sandbox on Linux:** the Linux tarball is built without it, so 11 features (Label Studio, OpenRefine, Run a command, the AI agent, Ask's shell, Whisper fine-tuning, compute plugins) need Fusion built from source: 15 steps instead of 4, and a long build.
@@ -92,6 +92,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Homes, the PARA way | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Library › Homes**; Open **Needs a home**; Pick a home for one.  |
 | Kinds of things (the ontology) | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Library › Kinds**; Open **Needs a kind**; Pick a kind for one.  |
 | AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed… | 16 (4+12) ? | 16 (4+12) ? | Blocks: Demo data, An AI model (Settings › AI). a provider account and key (or Ollama on this computer: about 5 more steps to install it and pull a model). | Own steps: Open **Library › Homes**; Click **Ask AI to guess**; Wait; Press **File** on a guess.  |
+| Accessible app, website and docs (WCAG 2.2 AA) | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do. Text size: Appearance › Text size. |
 | A stopping server waits at most 10 s for open connections | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do. |
 | Stable Mac signing (the Keychain asks once, not every build) and the web app built with a… | 4 (4+0) ? | 4 (4+0) ? | None. | Only for builds made on the Mac (`make signing` once); the DMG is ad-hoc signed. |
 | Top bar groups pages into menus so nothing overlaps | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do. |

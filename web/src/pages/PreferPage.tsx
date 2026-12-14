@@ -95,9 +95,9 @@ function Generate({status, reload}: {status: Status; reload: () => void}) {
         <div style={{flex: '2 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8}}>
           <SearchField label="Topic" autoFocus value={q} onChange={setQ} placeholder="A thing, a place, an event… or your own words"
             onSubmit={() => (topic ? go(topic.ref) : typed && go(`w:${typed}`))} />
-          <div role="listbox" aria-label="Topics" style={{display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 200, overflow: 'auto'}}>
+          <div role="group" aria-label="Topics" style={{display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 200, overflow: 'auto'}}>
             {(topics || []).map(t => (
-              <ActionButton key={t.ref} size="S" isQuiet={topic?.ref !== t.ref} onPress={() => setTopic(t)} aria-selected={topic?.ref === t.ref}>
+              <ActionButton key={t.ref} size="S" isQuiet={topic?.ref !== t.ref} onPress={() => setTopic(t)} aria-pressed={topic?.ref === t.ref}>
                 <Text>{t.topic.length > 60 ? `${t.topic.slice(0, 60)}…` : t.topic}{t.prompts ? ` · ${t.picked}/${t.prompts}` : ''}</Text>
               </ActionButton>
             ))}

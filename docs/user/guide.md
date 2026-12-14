@@ -239,7 +239,7 @@ asks for your attention in three degrees: the one main thing on it is a lifted w
 transcript, the folders, the archive's numbers), what supports it an outlined card, the rest sits on the page.
 **Appearance** (the account menu): light, dark or as the system; an accent colour - nine to pick or your own -
 that every button, switch, checkbox, link, selection and focus ring takes (darkened when white text on it
-wouldn't read 4.5:1, which it says); text size (small to larger: everything scales); comfortable or compact
+wouldn't read 4.5:1, which it says); text size (small to largest, 150%: everything scales; see [Accessibility](../ACCESSIBILITY.md)); comfortable or compact
 spacing; and the **attention map**, which outlines each part by the attention it asks (solid, dashed, dotted)
 with a key. It's kept in this browser.
 

@@ -50,6 +50,7 @@ extra_css:
 extra_javascript:
   - assets/mermaid.min.js
   - assets/diagrams.js
+  - assets/a11y.js
 
 markdown_extensions:
   - admonition
@@ -95,6 +96,7 @@ nav:
   - Get started:
       - Quick start: get-started/index.md
       - Install on a Mac: install-macos.md
+      - Install with one line: install.md
       - Fewest steps to each feature: setup-steps.md
       - The full guide: user/guide.md
       - Getting around: user/getting-around.md
@@ -136,6 +138,7 @@ nav:
       - Privacy: PRIVACY.md
       - Security scan: security/scan.md
       - Website analytics: analytics.md
+      - Usage statistics (opt-in): usage-stats.md
       - Reporting a vulnerability: SECURITY.md
   - Extend:
       - Overview: extend/index.md
@@ -187,6 +190,7 @@ nav:
           - Benchmarks: user/benchmarks.md
           - The arena: user/arena.md
           - AI spend and budgets: user/ai-budgets.md
+          - Costs: user/costs.md
       - Sources:
           - Email (IMAP): user/email.md
       - Machines and access:
@@ -209,6 +213,8 @@ nav:
   - Reference:
       - Every feature: FEATURES.md
       - Style guide: STYLE_GUIDE.md
+      - Accessibility: ACCESSIBILITY.md
+      - Content guide: CONTENT_GUIDE.md
       - Writing these docs: writing-docs.md
       - Graph parity: graph-parity.md
       - The demo video script: demo-video.md

@@ -161,7 +161,7 @@ function LoopCard({loop, reload}: {loop: Loop; reload: () => void}) {
         </div>
         {history.data?.runs && (
           <table className="fu-table">
-            <thead><tr><th>When</th><th>How it ended</th><th>Corrections</th><th>Version</th><th>Model as it is</th><th>In use</th><th>New</th><th>Gain</th><th /></tr></thead>
+            <thead><tr><th>When</th><th>How it ended</th><th>Corrections</th><th>Version</th><th>Model as it is</th><th>In use</th><th>New</th><th>Gain</th><th><span className="fu-sr-only">Actions</span></th></tr></thead>
             <tbody>
               {history.data.runs.map(r => (
                 <tr key={r.id} title={r.note ?? ''}>

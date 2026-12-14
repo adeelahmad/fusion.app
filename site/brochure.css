@@ -112,7 +112,7 @@ tr{break-inside:avoid}tr.gh{break-after:avoid}tr.gh th{padding:16px 0 6px}.tile{
 .arch-fig{margin:18px 0 0;color:var(--ink)}
 .arch-fig svg{width:100%;height:auto;max-width:960px;display:block;margin:0 auto}
 .mcp-caps .tools{display:flex;flex-wrap:wrap;gap:6px}
-.mcp-caps code{background:#fff;border:1px solid var(--rule);border-radius:6px;padding:1px 6px;font-size:13px;color:var(--ink)}
+.mcp-caps code{background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:1px 6px;font-size:13px;color:var(--ink)}
 .steps li,.prompts li{margin:8px 0;line-height:1.5}
 @media print{.arch{break-inside:avoid}}
 .arch h2,.infra h2,.usage h2{font-size:clamp(28px,4vw,42px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;font-weight:900}

@@ -246,6 +246,7 @@ Private by default, one app, running on your own hardware.
 - **Share bundles** (Coming soon): Email yourself results, or publish a bundle filtered by privacy.
 - **Your data, your terms** (Coming soon): Package and license de-identified data, with your consent and control.
 - **Every model, listed** (Built): What each built-in model is for, its size, its licence and when it downloads; each one pinned and checked before use.
+- **Accessible to everyone** (Built): Works by keyboard and screen reader, with clear contrast in light and dark and text up to 150%. Checked on every page.
 
 ## Technical catalogue
 
@@ -279,6 +280,7 @@ Private by default, one app, running on your own hardware.
 - Kinds of things (the ontology): Person, Organisation, Place, Project, Event and your own kinds, nested; typed links between things (works on, member of, attended…) checked against their kinds; Needs a kind with DBpedia and name guesses; Undo; /api/kinds, MCP list_kinds and get_kind
 - AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed until you press), links offered from the graph (From the graph), and Library › Day: one day's recordings, files, people heard, things filed and notes, with Back and Next; /api/day, MCP get_day
 - Branding kit: Fusion's name, mark, icons and colours in one place for the web app, the desktop shell, the README and link previews
+- Accessible app, website and docs (WCAG 2.2 AA): every control by keyboard with a visible focus ring, Esc closes overlays and focus goes back, focus moves to each new page, 4.5:1 text contrast in light and dark, never colour alone, text size up to Largest (150%), checked on every page by axe (rust/tools/a11y_check.py)
 - A stopping server waits at most 10 s for open connections
 - Stable Mac signing (the Keychain asks once, not every build) and the web app built with a supported Node
 - Top bar groups pages into menus so nothing overlaps

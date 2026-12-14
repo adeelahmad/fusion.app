@@ -93,6 +93,7 @@ export function AppearanceDialog() {
                   <SegmentedControlItem id="default">Default</SegmentedControlItem>
                   <SegmentedControlItem id="large">Large</SegmentedControlItem>
                   <SegmentedControlItem id="larger">Larger</SegmentedControlItem>
+                  <SegmentedControlItem id="largest">Largest</SegmentedControlItem>
                 </SegmentedControl>
               </section>
               <section>

@@ -135,6 +135,7 @@ export function Columns({data, height = 200, valueLabel, slot = 0, format = tick
                 onFocus={() => setHover(i)}
                 onBlur={() => setHover(null)}
                 tabIndex={0}
+                role="img"
                 aria-label={`${d.label}: ${format(d.value)} ${valueLabel}`}>
                 <rect x={left + i * band} y={8} width={band} height={plotH} fill="transparent" />
                 {d.value > 0 && <path d={columnPath(x, y(0), y(d.value), bw)} fill={pal.slot(slot)} opacity={hover === null || hover === i ? 1 : 0.55} />}
@@ -280,7 +281,7 @@ export function Diverging({data, height = 200, valueLabel, min = -1, max = 1}: {
           {data.map((d, i) => {
             let x = left + i * band + (band - bw) / 2;
             return (
-              <g key={d.label} tabIndex={0} aria-label={`${d.label}: ${fmt(d.value)}`}
+              <g key={d.label} tabIndex={0} role="img" aria-label={`${d.label}: ${fmt(d.value)}`}
                 onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}>
                 <rect x={left + i * band} y={8} width={band} height={plotH} fill="transparent" />
                 {Math.abs(d.value) > 0.0005 && <path d={columnPath(x, y(0), y(d.value), bw)} fill={d.value > 0 ? colors.pos : colors.neg} opacity={hover === null || hover === i ? 1 : 0.55} />}

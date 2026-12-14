@@ -255,7 +255,7 @@ jobs:
 
       # Keeping the binary is a convenience, not a gate: when the account's artifact storage is full ("Artifact
       # storage quota has been hit", 2026-12-10) the build and tests above still decide the run.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os != 'Windows'
         continue-on-error: true
         with:
@@ -263,7 +263,7 @@ jobs:
           path: fusion-${{ runner.os }}-${{ runner.arch }}.tar.gz
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'Windows'
         continue-on-error: true
         with:

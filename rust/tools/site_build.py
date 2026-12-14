@@ -34,7 +34,7 @@ tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,va
 @media print{.see{padding-top:0;padding-bottom:6px}thead small{display:none}thead th{font-size:11px!important}tr.f th{padding:5px 6px 5px 0!important}.see+header{padding-top:10px}.stats{margin-bottom:10px}.see h2{font-size:24px}.shots{gap:10px}.shot figcaption{font-size:11px}.shot figcaption b{font-size:12.5px}.headline{font-size:29px;margin-bottom:10px}.what{font-size:12.5px;margin-bottom:8px}.hero-top{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px}.bigloop{padding:10%}.hero .kicker{margin-top:14px}.loop{margin-top:10px}.loop li{padding:10px 9px}.loop p{margin-bottom:6px}.pillars{margin-top:8px}.eyebrow{font-size:14px}.verbs{font-size:14px}.status span{font-size:11px;padding:3px 9px}.legend2 div{font-size:11px}.count-note{font-size:11px}.legend2{margin-bottom:10px}}
 '''
 css=css.replace('/* VOICE work: a public product page, plain and friendly','/* VOICE work: an investor and early-user brochure, plain and friendly',1)
-css+=extra+'.cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.btn{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--fa);color:#fff}.btn.alt{background:var(--soft);color:var(--ink)}@media print{.cta{display:none}}.topnav{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:flex-end;max-width:1180px;margin:0 auto;padding:16px max(5vw,16px) 0;font-weight:600;font-size:15px}.topnav a{color:var(--ink);text-decoration:none}.topnav a:hover{color:var(--fa)}.count-note a,.foot a{color:var(--fa)}@media print{.topnav{display:none}}'
+css+=extra+'.cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.btn{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--fa);color:#fff}.btn.alt{background:var(--soft);color:var(--ink)}@media print{.cta{display:none}}.topnav{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:flex-end;max-width:1180px;margin:0 auto;padding:16px max(5vw,16px) 0;font-weight:600;font-size:15px}.topnav a{color:var(--ink);text-decoration:none}.topnav a:hover{color:var(--fa)}.count-note a,.foot a{color:var(--fa)}.footnav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;font-weight:600}@media print{.topnav{display:none}}'
 S=[('v','Verified','Used for real'),('u','Built','Tested, not yet verified'),('x','Experimental','Needs real accounts or hardware'),('s','Coming soon','On the roadmap')]
 LAB={k:n for k,n,_ in S}
 rows=[r for g in G for r in g['rows']]
@@ -109,7 +109,7 @@ def shot(k):
     """A screenshot's served name carries its content hash, so a changed or re-sent picture is never a stale cached copy."""
     h=hashlib.sha256(open(f'docs/screenshots/brochure/{k}.jpg','rb').read()).hexdigest()[:10]
     return f'screenshots/brochure/{k}-{h}.jpg'
-fig=''.join(f'<figure class="shot"><img src="{shot(k)}" alt="{e(t)}: {e(d)}" loading="eager"><figcaption><b>{e(t)}</b>{e(d)}</figcaption></figure>' for k,t,d in shots if os.path.exists(f'docs/screenshots/brochure/{k}.jpg'))
+fig=''.join(f'<figure class="shot"><img src="{shot(k)}" alt="{e(t)}: {e(d)}" width="1480" height="1125" loading="lazy" decoding="async"><figcaption><b>{e(t)}</b>{e(d)}</figcaption></figure>' for k,t,d in shots if os.path.exists(f'docs/screenshots/brochure/{k}.jpg'))
 # the scroll tour: chapters in order, each with its screens (name, zoom point x% y%, zoom). site/tour.js animates it.
 LOGO={k:'data:image/svg+xml;base64,'+__import__('base64').b64encode(open(f'docs/logos/{k}.svg','rb').read()).decode() for k in ('openrefine','label-studio')}
 TOUR=[("capture","1 · Capture","Everything comes in by itself.",
@@ -154,7 +154,7 @@ TILES={"workflows":[[0,0,100,7.1],[4,10,66,15],[3,26,57,12.5],[4.4,41,91.2,13.4]
 def logos_html(lg):
     """Logos of tools Fusion works with: whole, on a light chip, beside their names (docs/logos/README.md)."""
     if not lg: return ''
-    return '<p class="tc-logos">Works with '+''.join(f'<span class="logo"><img src="{LOGO[k]}" alt="{e(n_)}" height="22">{"" if k=="label-studio" else f"<span>{e(n_)}</span>"}</span>' for k,n_ in lg)+'</p>'
+    return '<p class="tc-logos">Works with '+''.join(f'<span class="logo"><img src="{LOGO[k]}" alt="{e(n_)} logo" height="22" width="{88 if k=="label-studio" else 22}">{"" if k=="label-studio" else f"<span>{e(n_)}</span>"}</span>' for k,n_ in lg)+'</p>'
 def tour_html():
     """The tour section: a plain list of chapters that site/tour.js turns into a pinned, scroll-driven stage."""
     SHOT={a:(b,c) for a,b,c in shots}
@@ -190,11 +190,12 @@ DESC=("Fusion is a platform for building AI that learns from your life, on infra
 CAT_TITLE="Fusion: technical catalogue of every feature"
 CAT_DESC=("Every Fusion feature by area, with user journeys, marked verified, built, planned or idea. "
           "Fusion is open-source personal AI infrastructure that runs on your own computer.")
-def head(title, desc, path):
+def head(title, desc, path, ld=None):
     """The <head> both pages share: Tag Manager, title, description, canonical URL, icons, Open Graph, Twitter card,
     and JSON-LD describing Fusion as a SoftwareApplication."""
     url=f"{DOMAIN}/{path}"
-    ld=json.dumps({"@context":"https://schema.org","@type":"SoftwareApplication","name":"Fusion",
+    up="../"*path.count("/")
+    ld=json.dumps(ld,ensure_ascii=False) if ld else json.dumps({"@context":"https://schema.org","@type":"SoftwareApplication","name":"Fusion",
         "applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.1.0",
         "description":DESC,"url":DOMAIN+"/","downloadUrl":f"{REPO}/releases","codeRepository":REPO,
         "license":"https://opensource.org/licenses/MIT","isAccessibleForFree":True,
@@ -206,13 +207,14 @@ def head(title, desc, path):
 <title>{e(title)}</title>
 <meta name="description" content="{e(desc)}">
 <link rel="canonical" href="{url}">
+<meta name="keywords" content="{e(KEYWORDS)}">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#3B63FB">
-<link rel="icon" href="favicon.ico" sizes="32x32">
-<link rel="icon" href="brand/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="brand/icon-180.png">
-<link rel="manifest" href="site.webmanifest">
-<link rel="alternate" type="text/plain" title="Fusion for LLMs" href="llms.txt">
+<link rel="icon" href="{up}favicon.ico" sizes="32x32">
+<link rel="icon" href="{up}brand/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{up}brand/icon-180.png">
+<link rel="manifest" href="{up}site.webmanifest">
+<link rel="alternate" type="text/plain" title="Fusion for LLMs" href="{up}llms.txt">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Fusion">
 <meta property="og:title" content="{e(title)}">
@@ -227,7 +229,217 @@ def head(title, desc, path):
 <meta name="twitter:description" content="{e(desc)}">
 <meta name="twitter:image" content="{DOMAIN}/brand/opengraph-light.png">
 <script type="application/ld+json">{ld}</script>'''
-nav=f'''<nav class="topnav" aria-label="Site"><a href="{REPO}/releases">Download</a><a href="{REPO}">Source on GitHub</a><a href="catalogue.html">Technical catalogue</a><a href="{REPO}/blob/master/PRIVACY.md">Privacy</a></nav>'''
+# ---- the docs, as pages on the site (search engines can't read GitHub's file pages) ----
+KEYWORDS=("personal AI infrastructure, local-first AI, private AI, transcription, speaker identification, face recognition, "
+          "knowledge graph, personal knowledge management, dataset curation, fine-tuning, training data, local LLM, "
+          "MCP server, open source, macOS, Linux")
+# (source, served path, section); a link to any of these from another doc becomes a link on the site
+DOC_SECTIONS=[("start","Start"),("guide","User guide"),("flows","Workflows and nodes"),("trust","Privacy and security")]
+DOCS=([("docs/install-macos.md","docs/install-macos.html","start"),("docs/user/guide.md","docs/user/guide.html","start"),
+       ("docs/user/getting-around.md","docs/user/getting-around.html","start"),("docs/releases.md","docs/releases.html","start"),
+       ("CONTRIBUTING.md","contributing.html","start")]
+      +[(f"docs/user/{f}",f"docs/user/{f[:-3]}.html","guide") for f in sorted(os.listdir('docs/user')) if f.endswith('.md') and f not in ('guide.md','getting-around.md')]
+      +[(f"docs/{f}.md",f"docs/{f}.html","flows") for f in ('workflows','hooks-and-triggers','approvals','flow-control','search-by-meaning','search-metadata-tags')]
+      +[(f"docs/nodes/{f}",f"docs/nodes/{f[:-3]}.html","flows") for f in sorted(os.listdir('docs/nodes')) if f.endswith('.md')]
+      +[("PRIVACY.md","privacy.html","trust"),("docs/network.md","docs/network.html","trust"),("docs/threat-model.md","docs/threat-model.html","trust"),
+        ("SECURITY.md","security.html","trust"),("docs/security/scan.md","docs/security/scan.html","trust")])
+DOCS=[d for d in DOCS if os.path.exists(d[0])]
+SERVED={src:out for src,out,_ in DOCS}
+def rel(target, out):
+    """target (a served path) as a link from the page served at out."""
+    return os.path.relpath(target, os.path.dirname(out) or '.').replace(os.sep,'/')
+def slug(t):
+    """GitHub's heading anchors, so links like guide.md#the-knowledge-graph keep working."""
+    t=re.sub(r'<[^>]+>','',t).strip().lower()
+    return re.sub(r'[^\w\- ]','',t).replace(' ','-')
+def link_to(href, src, out):
+    """A Markdown link target in the doc at src, as the page served at out writes it."""
+    if re.match(r'^[a-z]+:|^#',href): return href
+    path,_,frag=href.partition('#')
+    tgt=os.path.normpath(os.path.join(os.path.dirname(src),path))
+    f='#'+frag if frag else ''
+    if tgt in SERVED: return rel(SERVED[tgt],out)+f
+    if tgt=='README.md': return rel('index.html',out)
+    if tgt=='docs/FEATURES.md': return rel('catalogue.html',out)+'#features'
+    if tgt.startswith('docs/screenshots/brochure/') and tgt.endswith('.jpg') and os.path.exists(tgt):
+        return rel(shot(os.path.basename(tgt)[:-4]),out)
+    if os.path.exists(tgt): return f"{REPO}/{'tree' if os.path.isdir(tgt) else 'blob'}/master/{tgt}"+f
+    return href
+def inline(t, src, out):
+    """Inline Markdown: code, images, links, bold, italic, autolinks. Everything else is escaped."""
+    keep=[]
+    def k(x):
+        keep.append(x); return f'\x00{len(keep)-1}\x00'
+    t=re.sub(r'(`+)(.+?)\1',lambda m:k('<code>'+e(m.group(2).strip())+'</code>'),t)
+    def img(m):
+        a,h=m.group(1),link_to(m.group(2),src,out)
+        size=' width="1480" height="1125"' if 'screenshots/brochure/' in h else ''
+        return k(f'<img src="{e(h)}" alt="{e(a)}"{size} loading="lazy" decoding="async">')
+    t=re.sub(r'!\[([^\]]*)\]\(([^)\s]+)\)',img,t)
+    t=re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)',lambda m:k(f'<a href="{e(link_to(m.group(2),src,out))}">')+m.group(1)+k('</a>'),t)
+    t=re.sub(r'<(https?://[^>\s]+)>',lambda m:k(f'<a href="{e(m.group(1))}">{e(m.group(1))}</a>'),t)
+    t=e(t,quote=False)
+    t=re.sub(r'\*\*(.+?)\*\*',r'<strong>\1</strong>',t)
+    t=re.sub(r'(?<![\w*])\*(?![\s*])(.+?)(?<![\s*])\*(?![\w*])',r'<em>\1</em>',t)
+    t=re.sub(r'(?<!\w)_(?![\s_])(.+?)(?<![\s_])_(?!\w)',r'<em>\1</em>',t)
+    while '\x00' in t:
+        t=re.sub(r'\x00(\d+)\x00',lambda m:keep[int(m.group(1))],t)
+    return t
+LIST=re.compile(r'^(\s*)([-*+]|\d+[.)])\s+(.*)$')
+def md(text, src, out, ids=None):
+    """A small Markdown renderer for our own docs: headings, paragraphs, nested lists, code, tables, quotes, rules."""
+    L=text.split('\n'); i=0; h=[]; buf=[]
+    ids={} if ids is None else ids
+    def hid(t):
+        b=slug(t); n_=ids.get(b,0); ids[b]=n_+1
+        return b if n_==0 else f'{b}-{n_}'
+    def para():
+        if buf: h.append('<p>'+inline(' '.join(x.strip() for x in buf),src,out)+'</p>'); buf.clear()
+    def lists(items):
+        res=[]; stack=[]
+        for ind,ordered,txt in items:
+            while stack and ind<stack[-1][0]:
+                res.append('</li></'+stack.pop()[1]+'>')
+            if not stack or ind>stack[-1][0]:
+                tag='ol' if ordered else 'ul'; stack.append((ind,tag)); res.append(f'<{tag}><li>')
+            else:
+                res.append('</li><li>')
+            res.append(inline(txt,src,out))
+        while stack: res.append('</li></'+stack.pop()[1]+'>')
+        return ''.join(res)
+    while i<len(L):
+        l=L[i]
+        if re.match(r'^\s*```',l):
+            para(); ind=len(l)-len(l.lstrip()); lang=l.strip()[3:].strip(); i+=1; code=[]
+            while i<len(L) and not re.match(r'^\s*```',L[i]):
+                code.append(L[i][ind:] if L[i][:ind].strip()=='' else L[i]); i+=1
+            i+=1
+            cls=f' class="language-{e(lang)}"' if lang else ''
+            h.append(f'<pre><code{cls}>'+e('\n'.join(code))+'</code></pre>'); continue
+        m=re.match(r'^(#{1,6})\s+(.*?)\s*#*\s*$',l)
+        if m:
+            para(); n_=len(m.group(1)); t=m.group(2)
+            h.append(f'<h{n_} id="{hid(t)}">{inline(t,src,out)}</h{n_}>'); i+=1; continue
+        if re.match(r'^\s*([-*_])(\s*\1){2,}\s*$',l):
+            para(); h.append('<hr>'); i+=1; continue
+        if l.lstrip().startswith('|') and i+1<len(L) and re.match(r'^\s*\|?\s*:?-{2,}',L[i+1]):
+            para()
+            cells=lambda r:[c.strip().replace('\\|','|') for c in re.split(r'(?<!\\)\|',r.strip().strip('|'))]
+            hd=cells(l); i+=2; rows=[]
+            while i<len(L) and L[i].lstrip().startswith('|'):
+                rows.append(cells(L[i])); i+=1
+            h.append('<div class="tbl"><table><thead><tr>'+''.join(f'<th>{inline(c,src,out)}</th>' for c in hd)+'</tr></thead><tbody>'
+                     +''.join('<tr>'+''.join(f'<td>{inline(c,src,out)}</td>' for c in r)+'</tr>' for r in rows)+'</tbody></table></div>'); continue
+        if l.startswith('>'):
+            para(); q=[]
+            while i<len(L) and L[i].startswith('>'):
+                q.append(L[i][1:].lstrip()); i+=1
+            h.append('<blockquote>'+md('\n'.join(q),src,out,ids)+'</blockquote>'); continue
+        if LIST.match(l):
+            para(); items=[]
+            while i<len(L):
+                m=LIST.match(L[i])
+                if m:
+                    items.append([len(m.group(1)),m.group(2)[0].isdigit(),m.group(3)]); i+=1; continue
+                if L[i].strip() and L[i].startswith(' ') and not re.match(r'^\s*```',L[i]):
+                    items[-1][2]+=' '+L[i].strip(); i+=1; continue
+                if not L[i].strip() and i+1<len(L) and LIST.match(L[i+1]):
+                    i+=1; continue
+                break
+            h.append(lists(items)); continue
+        if re.match(r'^\s*<!--',l):
+            para()
+            while i<len(L) and '-->' not in L[i]: i+=1
+            i+=1; continue
+        if not l.strip():
+            para(); i+=1; continue
+        buf.append(l); i+=1
+    para()
+    return '\n'.join(h)
+DOC_CSS=""":root{color-scheme:light dark;--bg:light-dark(#fff,#121417);--ink:light-dark(#1f1f1f,#e8eaed);--mute:light-dark(#5f6368,#9aa0a6);--rule:light-dark(#e3e5e8,#2c3036);--soft:light-dark(#f6f8fc,#1b1e23);--fa:light-dark(#3B63FB,#7d9bff)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Figtree,system-ui,sans-serif}
+a{color:var(--fa)}.topnav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;max-width:1180px;margin:0 auto;padding:16px max(5vw,16px);font-weight:600;font-size:15px}.topnav a{color:var(--ink);text-decoration:none}.topnav a:hover{color:var(--fa)}.topnav .home{margin-right:auto;font-weight:900;font-size:20px;letter-spacing:-.02em}
+.doc{max-width:860px;margin:0 auto;padding:8px max(5vw,16px) 40px}.crumbs{font-size:14px;color:var(--mute);margin:0 0 6px}.crumbs a{color:var(--mute)}
+h1{font-size:clamp(30px,4.4vw,42px);line-height:1.1;letter-spacing:-.02em;margin:.2em 0 .5em}h2{font-size:26px;margin:1.6em 0 .4em;letter-spacing:-.01em}h3{font-size:20px;margin:1.4em 0 .3em}h4,h5,h6{font-size:17px;margin:1.2em 0 .3em}
+code{font:.88em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);padding:.1em .35em;border-radius:5px}pre{background:var(--soft);padding:14px 16px;border-radius:10px;overflow-x:auto;line-height:1.45}pre code{background:none;padding:0}
+.tbl{overflow-x:auto}table{border-collapse:collapse;font-size:15px;margin:1em 0}th,td{border:1px solid var(--rule);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--soft)}
+blockquote{margin:1em 0;padding:4px 16px;border-left:4px solid var(--fa);background:var(--soft);border-radius:0 8px 8px 0}img{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--rule)}hr{border:0;border-top:1px solid var(--rule);margin:2em 0}
+.sec{columns:2 20em;gap:32px}.sec section{break-inside:avoid;margin-bottom:18px}.sec h2{font-size:21px;margin:.4em 0}.sec ul{margin:0;padding-left:1.1em}.sec li{margin:.35em 0}.sec li span{display:block;color:var(--mute);font-size:14.5px;line-height:1.45}
+.foot{max-width:1180px;margin:0 auto;padding:28px max(5vw,16px) 40px;border-top:1px solid var(--rule);font-size:14.5px;color:var(--mute)}.foot nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:10px}.foot a{color:var(--ink)}"""
+def first_para(text):
+    """The first plain paragraph, as a meta description of at most about 155 characters."""
+    for blk in re.split(r'\n\s*\n',re.sub(r'```.*?```','',text,flags=re.S)):
+        b=blk.strip()
+        if b and not b.startswith(('#','|','>','- ','* ','<','!','1.')):
+            t=re.sub(r'\s+',' ',re.sub(r'[`*]','',re.sub(r'\[([^\]]+)\]\([^)]*\)',r'\1',b)))
+            return t if len(t)<=158 else t[:155].rsplit(' ',1)[0]+'…'
+    return ''
+def doc_meta(src):
+    text=open(src).read()
+    m=re.search(r'^#\s+(.+)$',text,re.M)
+    t=re.sub(r'[`*]','',m.group(1)).strip() if m else os.path.basename(src)[:-3]
+    return text,t,first_para(text) or f"{t}: part of the Fusion documentation."
+def site_nav(out):
+    r=lambda t: rel(t,out)
+    return (f'<nav class="topnav" aria-label="Site"><a class="home" href="{r("index.html")}">Fusion</a><a href="{r("docs/index.html")}">Docs</a>'
+            f'<a href="{r("docs/install-macos.html")}">Install</a><a href="{r("catalogue.html")}">Catalogue</a><a href="{r("privacy.html")}">Privacy</a>'
+            f'<a href="{REPO}/releases">Download</a><a href="{REPO}">GitHub</a></nav>')
+FOOT_LINKS=[("docs/index.html","Documentation"),("docs/user/guide.html","User guide"),("docs/install-macos.html","Install on a Mac"),
+            ("catalogue.html","Technical catalogue"),("privacy.html","Privacy"),("docs/network.html","Network connections"),
+            ("docs/threat-model.html","Threat model"),("security.html","Security"),("contributing.html","Contributing")]
+def foot_links(out):
+    return ''.join(f'<a href="{rel(p,out)}">{e(n_)}</a>' for p,n_ in FOOT_LINKS)
+def site_foot(out):
+    return (f'<footer class="foot"><nav aria-label="More">{foot_links(out)}<a href="{REPO}">Source on GitHub</a></nav>'
+            '<p>Fusion is MIT licensed. This website uses Google Tag Manager to count visits; the Fusion app itself has no trackers or analytics.</p></footer>')
+def doc_page(src,out,sec):
+    text,t,d=doc_meta(src)
+    ld={"@context":"https://schema.org","@graph":[
+        {"@type":"TechArticle","headline":t,"description":d,"url":f"{DOMAIN}/{out}","inLanguage":"en",
+         "isPartOf":{"@type":"WebSite","name":"Fusion","url":DOMAIN+"/"},"about":{"@type":"SoftwareApplication","name":"Fusion"}},
+        {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Fusion","item":DOMAIN+"/"},
+         {"@type":"ListItem","position":2,"name":"Docs","item":f"{DOMAIN}/docs/index.html"},
+         {"@type":"ListItem","position":3,"name":t,"item":f"{DOMAIN}/{out}"}]}]}
+    return f'''<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+{head(f"{t} · Fusion docs", d, out, ld)}
+<style>{DOC_CSS}</style></head><body>
+{site_nav(out)}
+<main class="doc"><p class="crumbs"><a href="{rel("docs/index.html",out)}">Docs</a> &rsaquo; {e(dict(DOC_SECTIONS)[sec])}</p>
+{md(text,src,out)}
+<p class="crumbs" style="margin-top:2em">Source: <a href="{REPO}/blob/master/{src}">{e(src)} on GitHub</a></p></main>
+{site_foot(out)}
+</body></html>'''
+def docs_index():
+    out="docs/index.html"
+    def item(s,o):
+        _,t,d=doc_meta(s)
+        return f'<li><a href="{rel(o,out)}">{e(t)}</a><span>{e(d)}</span></li>'
+    secs=''.join(f'<section><h2>{e(n_)}</h2><ul>'+''.join(item(s,o) for s,o,k in DOCS if k==key)+'</ul></section>' for key,n_ in DOC_SECTIONS)
+    t="Fusion documentation"
+    d="Install Fusion, learn every page of the app, compose workflows, and read how Fusion keeps your data private: every Fusion guide in one place."
+    ld={"@context":"https://schema.org","@type":"CollectionPage","name":t,"description":d,"url":f"{DOMAIN}/{out}"}
+    return f'''<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+{head(t, d, out, ld)}
+<style>{DOC_CSS}</style></head><body>
+{site_nav(out)}
+<main class="doc" style="max-width:1100px"><h1>{t}</h1><p>{d} New here? Start with <a href="install-macos.html">installing on a Mac</a> and <a href="user/getting-around.html">getting around the app</a>.</p>
+<div class="sec">{secs}</div></main>
+{site_foot(out)}
+</body></html>'''
+def docs_pages():
+    pages={"docs/index.html":docs_index()}
+    for s,o,k in DOCS: pages[o]=doc_page(s,o,k)
+    return pages
+def sitemap():
+    def u(loc,pr,extra=''):
+        return f'  <url><loc>{DOMAIN}/{loc}</loc><changefreq>weekly</changefreq><priority>{pr}</priority>{extra}</url>'
+    imgs=''.join(f'\n    <image:image><image:loc>{DOMAIN}/{shot(k)}</image:loc></image:image>' for k,_,_ in shots if os.path.exists(f'docs/screenshots/brochure/{k}.jpg'))
+    lines=[u('','1.0',imgs+'\n  '),u('catalogue.html','0.7'),u('docs/index.html','0.8')]+[u(o,'0.6') for _,o,_ in DOCS]+[u('llms-full.txt','0.3')]
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+            'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'+'\n'.join(lines)+'\n</urlset>\n')
+nav=f'''<nav class="topnav" aria-label="Site"><a href="{REPO}/releases">Download</a><a href="{REPO}">Source on GitHub</a><a href="docs/index.html">Docs</a><a href="docs/install-macos.html">Install</a><a href="catalogue.html">Technical catalogue</a><a href="privacy.html">Privacy</a></nav>'''
 hero=hero.replace('{CTA}',f'<p class="cta"><a class="btn" href="{REPO}/releases">Download for Mac or Linux</a><a class="btn alt" href="#areas">Everything it can do</a></p>')
 page=f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -258,6 +470,7 @@ page=f'''<!DOCTYPE html>
 <p class="empty" id="none" hidden>No feature matches that search.</p>
 </main>
 <footer class="band foot">
+<nav class="footnav" aria-label="More">{foot_links("index.html")}</nav>
 <p>Everything runs on your own computer by default. Face recognition and screen recording are off until you turn them on, and cloud AI is used only if you choose it. Fusion is a public alpha: read what's verified before relying on a feature, and keep backups. This website uses Google Tag Manager to count visits; the Fusion app itself has no trackers or analytics. Fusion is MIT licensed and made in the open at <a href="{REPO}">GitHub</a>.</p>
 </footer>
 <script>
@@ -273,6 +486,8 @@ tb.hidden=!v;any+=v}}none.hidden=!!any}})}}
 cat=open('site/catalogue.html').read()
 a=cat.index('<meta charset="utf-8">')+len('<meta charset="utf-8">'); b=cat.index('<style>')
 catalogue=cat[:a]+"\n"+head(CAT_TITLE, CAT_DESC, "catalogue.html")+"\n"+cat[b:]
+for src,o in SERVED.items():
+    catalogue=re.sub(r'https://github\.com/adeelahmad/[\w.]+/blob/master/'+re.escape(src)+r'(?=["#])',o,catalogue)
 # what search engines and language models read
 cat_rows=json.load(open('docs/features/features.json'))['areas']
 LABEL={'v':'Verified','u':'Built','x':'Experimental','s':'Coming soon'}
@@ -290,7 +505,14 @@ for area in cat_rows:
     full.append(f"### {area['area']}\n")
     full+= [f"- {r['feature']}" for r in area['rows']]
     full.append("")
-outputs={'site/index.html':page,'site/catalogue.html':catalogue,'site/llms-full.txt':"\n".join(full).rstrip()+"\n"}
+outputs={'site/index.html':page,'site/catalogue.html':catalogue,'site/llms-full.txt':"\n".join(full).rstrip()+"\n",'site/sitemap.xml':sitemap()}
+# the docs pages are written at deploy time only (pages.yml: --docs _site); --check renders them to catch errors
+docs=docs_pages()
+if '--docs' in sys.argv:
+    dest=sys.argv[sys.argv.index('--docs')+1]
+    for k,v in docs.items():
+        os.makedirs(os.path.join(dest,os.path.dirname(k)),exist_ok=True); open(os.path.join(dest,k),'w').write(v)
+    print(len(docs),'docs pages in',dest); sys.exit(0)
 stale=[k for k,v in outputs.items() if not os.path.exists(k) or open(k).read()!=v]
 if '--check' in sys.argv:
     if stale:

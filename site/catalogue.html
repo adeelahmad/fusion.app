@@ -13,6 +13,7 @@
 <title>Fusion: technical catalogue of every feature</title>
 <meta name="description" content="Every Fusion feature by area, with user journeys, marked verified, built, planned or idea. Fusion is open-source personal AI infrastructure that runs on your own computer.">
 <link rel="canonical" href="https://fusion.app.adeelahmad.net/catalogue.html">
+<meta name="keywords" content="personal AI infrastructure, local-first AI, private AI, transcription, speaker identification, face recognition, knowledge graph, personal knowledge management, dataset curation, fine-tuning, training data, local LLM, MCP server, open source, macOS, Linux">
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#3B63FB">
 <link rel="icon" href="favicon.ico" sizes="32x32">
@@ -118,7 +119,7 @@ footer{margin:64px 0 40px;color:var(--ink2);font-size:14px;text-align:center}
 </div>
 
 <h2>Install</h2>
-<p><b>Mac (Apple Silicon):</b> download the DMG from <a href="https://github.com/adeelahmad/fusion.app/releases">Releases</a>. The alpha isn't notarised by Apple yet, so the first time, use <i>System Settings › Privacy &amp; Security › Open Anyway</i> (<a href="https://github.com/adeelahmad/fusion.app/blob/master/docs/install-macos.md">why</a>). <b>Linux (x86-64):</b> the tarball on the same page. <b>From source:</b></p>
+<p><b>Mac (Apple Silicon):</b> download the DMG from <a href="https://github.com/adeelahmad/fusion.app/releases">Releases</a>. The alpha isn't notarised by Apple yet, so the first time, use <i>System Settings › Privacy &amp; Security › Open Anyway</i> (<a href="docs/install-macos.html">why</a>). <b>Linux (x86-64):</b> the tarball on the same page. <b>From source:</b></p>
 <pre>git clone https://github.com/adeelahmad/fusion.app.git fusion &amp;&amp; cd fusion
 make &amp;&amp; make run      # then open http://127.0.0.1:8765</pre>
 
@@ -126,7 +127,7 @@ make &amp;&amp; make run      # then open http://127.0.0.1:8765</pre>
 <div class="grid">
   <div class="card"><h3>Local first</h3><p>Files, transcripts, faces, voiceprints, the graph and datasets stay in Fusion's folder. Built-in nodes run local models; cloud AI only if you add it.</p></div>
   <div class="card"><h3>You decide</h3><p>Face recognition, screen and microphone capture, bots, tunnels and cloud training are off until you turn them on. Secrets live in the OS keychain.</p></div>
-  <div class="card"><h3>Checked, not promised</h3><p>Every network connection is <a href="https://github.com/adeelahmad/fusion.app/blob/master/docs/network.md">listed</a>; read the <a href="https://github.com/adeelahmad/fusion.app/blob/master/PRIVACY.md">privacy notes</a>, the <a href="https://github.com/adeelahmad/fusion.app/blob/master/docs/threat-model.md">threat model</a> and the <a href="https://github.com/adeelahmad/fusion.app/blob/master/docs/security/scan.md">latest scan</a>.</p></div>
+  <div class="card"><h3>Checked, not promised</h3><p>Every network connection is <a href="docs/network.html">listed</a>; read the <a href="privacy.html">privacy notes</a>, the <a href="docs/threat-model.html">threat model</a> and the <a href="docs/security/scan.html">latest scan</a>.</p></div>
 </div>
 
 <h2 id="features">Every feature, and how sure we are</h2>

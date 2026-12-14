@@ -2582,7 +2582,9 @@ mod tests {
             clean_destination(&pycompat::json_loads(r#"{"target": ""}"#).unwrap(), true).is_err()
         );
         assert!(is_remote("gdrive:pytts") && !is_remote("C:\\x") && !is_remote("/a:b"));
-        assert_eq!(normal("/a//b/./c/"), "/a/b/c");
+        // the platform's own separators, as Python's os.path.normpath gives them
+        let want = if cfg!(windows) { r"\a\b\c" } else { "/a/b/c" };
+        assert_eq!(normal("/a//b/./c/"), want);
     }
 
     #[test]

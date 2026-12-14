@@ -230,6 +230,7 @@ F = [
     ("CI: Windows links the C runtime statically", [], [], I),
     ("Built-in demo:", ["demo"], [], ""),
     ("Mac DMG with the fusion program inside", [], {"mac": [], "linux": None}, "This is the Mac base install."),
+    ("One-line install and update for Mac and Linux", [], [], "This is the base install (docs/install.md)."),
     ("Models page (docs/models.md)", [], [], "A docs page; `fusion doctor` lists the same (needs the full path on a DMG install)."),
     ("Work spread over nodes", ["folder", "node"], [], ""),
     ("Flow engine in the app", ["folder"], [], "Nothing more to do: every run uses it."),

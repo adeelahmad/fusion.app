@@ -59,7 +59,8 @@ the app: open **System Settings › Privacy & Security** and press **Open Anyway
 [docs/install-macos.md](docs/install-macos.md) explains why.
 
 **Linux (x86-64)**: download `fusion-Linux-X64.tar.gz` from [Releases](https://github.com/adeelahmad/fusion.app/releases),
-check it against its `.sha256`, unpack it and run `./fusion ui`.
+check it against its `.sha256`, unpack it and run `./fusion serve --open` (it opens the app in your browser, signed in). How many steps each
+feature takes from nothing, on a Mac and on Linux: [docs/setup-steps.md](docs/setup-steps.md).
 
 **From source** (Mac or Linux):
 

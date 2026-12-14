@@ -1,0 +1,1 @@
+- **Screens for Settings › Costs and rented machines** in `docs/user/costs.md` (invented demo data), also on the website's screens and tour.

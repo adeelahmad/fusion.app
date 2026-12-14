@@ -1,4 +1,4 @@
-# Homebrew cask for Fusion.app (docs/install.md#homebrew). scripts/brew.sh rewrites version and sha256 on each release.
+# Homebrew cask for Fusion.app (docs/install.md#homebrew). scripts/brew.sh updates version and sha256 per release.
 #   brew tap adeelahmad/fusion https://github.com/adeelahmad/fusion.app
 #   brew install --cask adeelahmad/fusion/fusion
 cask "fusion" do
@@ -7,7 +7,7 @@ cask "fusion" do
 
   url "https://github.com/adeelahmad/fusion.app/releases/download/v#{version}/Fusion-#{version}-macOS-ARM64.dmg"
   name "Fusion"
-  desc "Local-first archive of your recordings, documents and pictures, with people at the hub"
+  desc "Local-first archive of your recordings, documents and pictures"
   homepage "https://fusion.app.adeelahmad.net/"
 
   livecheck do

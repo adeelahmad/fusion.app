@@ -1,9 +1,9 @@
 # Homebrew formula for the fusion command line, Mac (Apple silicon) and Linux (x86-64, glibc 2.39 or newer).
-# The Mac app is the cask (Casks/fusion.rb). scripts/brew.sh rewrites version and sha256 on each release.
+# The Mac app is the cask (Casks/fusion.rb). scripts/brew.sh updates version and sha256 per release.
 #   brew tap adeelahmad/fusion https://github.com/adeelahmad/fusion.app
 #   brew install adeelahmad/fusion/fusion
 class Fusion < Formula
-  desc "Local-first archive of your recordings, documents and pictures, with people at the hub"
+  desc "Local-first archive of your recordings, documents and pictures"
   homepage "https://fusion.app.adeelahmad.net/"
   version "0.1.0"
   license "MIT"
@@ -21,10 +21,6 @@ class Fusion < Formula
     end
   end
 
-  livecheck do
-    url "https://github.com/adeelahmad/fusion.app/releases"
-    regex(%r{/releases/tag/v?(\d+(?:\.\d+)+)}i)
-  end
 
   def install
     # fusion loads its bundled libraries from its own folder, so they stay together in libexec

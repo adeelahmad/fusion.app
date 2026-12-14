@@ -114,7 +114,9 @@ shots=[("player","Recording player","Waveform with who spoke when, chapters, a s
 ("phone","Add a phone","One QR: the phone gets Mobile Nebula and a one-time link to its Fusion site, then joins your mesh."),
 ("aws","AWS steps","S3, Lambda, SQS, SNS, Step Functions, DynamoDB, Batch, ECS and SageMaker as steps on the canvas, run against your own AWS account."),
 ("states","State machine","AWS Step Functions definitions run as one node: Choice, Wait, Parallel, Map, Retry and Catch, with Fusion steps and workflows as Tasks."),
-("privacy","Privacy","Anonymous usage statistics stay off unless you say yes, and the card shows exactly what the next send would be.")]
+("privacy","Privacy","Anonymous usage statistics stay off unless you say yes, and the card shows exactly what the next send would be."),
+("costs","Costs","Everything that costs money is estimated first and checked against your budgets. Rented machines and training wait for your OK."),
+("pools","Rented machines","A pool rents machines from your cloud account when work waits, and stops them when they have nothing to do.")]
 import hashlib
 def shot(k):
     """A screenshot's served name carries its content hash, so a changed or re-sent picture is never a stale cached copy."""
@@ -150,7 +152,7 @@ TOUR=[("capture","1 · Capture","Everything comes in by itself.",
  ("automate","7 · Automate","Compose what happens, safely.",
   "Every workflow is steps connected on a canvas, with loops, approvals, budgets and AI steps. Tools run in microVM sandboxes, on this computer or another of yours.",
   ["No code needed","Sandboxed tools and agents","Run on your other machines"],
-  [("canvas",33,62,1.6),("aws",45,55,1.5),("states",50,45,1.5),("sandboxes",40,40,1.5),("nodes",35,45,1.6)],[]),
+  [("canvas",33,62,1.6),("aws",45,55,1.5),("states",50,45,1.5),("costs",62,42,1.5),("sandboxes",40,40,1.5),("nodes",35,45,1.6)],[]),
  ("curate","8 · Curate","Turn what you know into datasets.",
   "Pick topics from your library and generate examples from them. Read each one as a plain sentence: keep it, fix it or throw it out. Clean it further in OpenRefine or label it in Label Studio: Fusion starts them for you and brings the changes back.",
   ["Examples you can read and fix","OpenRefine and Label Studio, set up for you","Versions you can export"],
@@ -167,7 +169,7 @@ TOUR=[("capture","1 · Capture","Everything comes in by itself.",
  ("reach","11 · Scale and reach","One application, multiple machines.",
   "Spread the work over machines you own: for example, a NAS takes recordings in, your Mac runs the models, a GPU server transcribes and trains. They talk over the Nebula network Fusion runs itself. A Cloudflare tunnel lets AI assistants reach the MCP server, and only it.",
   ["Distributed computing over your own machines (works today)","A private Nebula mesh Fusion runs itself (works today)","Auto-scaling by workload and budget (coming soon)"],
-  [("nodes",35,45,1.6),("mesh",50,40,1.6),("phone",50,55,1.6),("remote",50,40,1.6)],[])]
+  [("nodes",35,45,1.6),("mesh",50,40,1.6),("phone",50,55,1.6),("pools",45,50,1.5),("remote",50,40,1.6)],[])]
 # the parts of a screen that come together at the start of the tour, as [x, y, w, h] in % of the picture
 TILES={"workflows":[[0,0,100,7.1],[4,10,66,15],[3,26,57,12.5],[4.4,41,91.2,13.4],[4.4,55.6,91.2,12.1],[4.4,69,91.2,15.2],[4.4,85.4,91.2,12]]}
 def logos_html(lg):

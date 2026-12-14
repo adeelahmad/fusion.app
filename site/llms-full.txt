@@ -155,7 +155,7 @@ Automate anything on a visual canvas, no code needed.
 - **Traces and dashboard** (Built): Step logs, a run timeline, events and bulk re-runs.
 - **A/B tests** (Built): Try a variant beside the real run, score both and compare.
 - **Human approval** (Verified): A workflow can stop and ask you. Approve or reject in the app or on Telegram.
-- **AI spend and budgets** (Verified): Every AI call priced, with budgets per month, workflow, run and file.
+- **AI and cloud costs** (Verified): Every AI call and cloud use priced before it runs, held to your budgets, and paid machines started only with your OK.
 - **Run any program** (Verified): Use a command-line tool as a step, safely inside a sandbox.
 - **More workflow tools** (Coming soon): Hook time limits, group approvals, a condition builder and tool picker on the canvas.
 
@@ -328,7 +328,7 @@ Private by default, one app, running on your own hardware.
 - hook.wait time limit, fusion hooks CLI, per-hook rate limits
 - Quorum approvals, desktop notification actions
 - Condition builder and tool-picker widgets on the canvas
-- Budget tracking for plugin HTTP calls
+- Costs as one layer: every external use (AWS operations, plugins' paid calls out, rented machines, remote training, routers' billed calls) estimated before it runs, your OK asked for machines, training and anything over $1, the real cost written, machines metered by the hour and stopped at the cap
 
 ### Plugins and sandbox
 

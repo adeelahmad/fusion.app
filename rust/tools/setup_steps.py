@@ -256,6 +256,7 @@ F = [
     ("AI agent node (agent.run)", ["demo", "ai", "sandbox"], ["Open **Workflows**", "Copy a workflow", "Drag in **AI agent**", "Type its objective", "Pick its tools", "Save", "Click **Run**"], ""),
     ("Model as judge (llm.judge)", ["demo", "ai"], ["Open **Workflows**", "Open 'Entities, judged'", "Click **Run**"], ""),
     ("AI spend ledger and budgets", ["demo", "ai"], ["Press Cmd+, (Ctrl+,)", "Open **AI budgets**", "Set a monthly budget", "Save"], ""),
+    ("Costs as one layer", ["demo"], ["Press Cmd+, (Ctrl+,)", "Open **Costs**", "Click **Yes** on what waits"], "Something must ask first: a training run or a rented machine (their own blocks)."),
     ("WebAssembly plugins in the binary", [], ["`fusion plugin list`"], "The DMG's `fusion` needs its full path."),
     ("Plugins call out through the host", [], ["Press Cmd+, (Ctrl+,)", "Open **Plugins**", "Pick one from the index", "Approve it"], ""),
     ("Python node: CPython 3.12 for WASI", ["demo"], ["Open **Workflows**", "Copy a workflow", "Drag in **Python**", "Type the code", "Approve the code", "Save", "Click **Run**"], "CPython for WASI downloads once, pinned."),

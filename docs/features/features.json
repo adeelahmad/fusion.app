@@ -351,6 +351,14 @@
      "verified": false
     },
     {
+     "status": "m",
+     "feature": "Homebrew tap in the fusion.app repository: a cask for Fusion.app (with `fusion` on PATH, quarantine cleared) and a formula for the command line on Mac and Linux (with `brew services`), pointed at each release by a pull request the Desktop workflow opens",
+     "where": "Casks/fusion.rb · Formula/fusion.rb · scripts/brew.sh · docs/install.md",
+     "gap": "Not yet installed with a real brew; Ruby syntax and the version rewrite checked only.",
+     "journey": "brew tap adeelahmad/fusion https://github.com/adeelahmad/fusion.app › brew install --cask adeelahmad/fusion/fusion › Fusion.app in Applications and fusion on PATH › brew upgrade after the next release",
+     "verified": false
+    },
+    {
      "status": "d",
      "feature": "Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained",
      "where": "docs/models.md · fusion doctor",

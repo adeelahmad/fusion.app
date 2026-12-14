@@ -981,7 +981,7 @@
    [
     "⌨️",
     "Install with one line",
-    "Paste one line in Terminal on a Mac or Linux: it fetches the newest release, checks it, installs it without a password and opens Fusion. Paste it again to update.",
+    "Paste one line in Terminal on a Mac or Linux: it fetches the newest release, checks it, installs it without a password and opens Fusion. Paste it again to update, or use Homebrew.",
     "u"
    ],
    [

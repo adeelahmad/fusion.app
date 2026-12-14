@@ -5,9 +5,9 @@
 Fusion is a public alpha. This is the whole catalogue: what is built, what is planned, and how honest each
 claim is. Back to the [README](../README.md).
 
-🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵
+🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵
 
-🟢 Verified **79** · 🟡 Built, not yet verified **82** · 🔵 Planned **36** · 🟣 Idea **2**
+🟢 Verified **79** · 🟡 Built, not yet verified **83** · 🔵 Planned **36** · 🟣 Idea **2**
 
 - **🟢 Verified**: built, and used for real by a person on a real device (the maintainer's Mac in daily use),
   with real accounts where it needs one.
@@ -25,7 +25,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Platform and core
 
-42 of 48 built, 25 verified
+43 of 49 built, 25 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -73,6 +73,7 @@ before pull request numbering began. The same list with search and filters is on
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)<details><summary>User journey</summary>Start Fusion with nothing in it → the Dashboard shows Welcome → press Explore the demo → Fusion restarts on the Demo namespace → search, people and the graph show the invented meetings → switch back to Main and your own data is untouched</details> | second-review PR |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clippy with the sandbox feature, an unsigned DMG with READ ME FIRST)<details><summary>User journey</summary>Run Actions → Desktop with a tag → the release gets the DMG, a Mac tarball and a Linux tarball with checksums → open the DMG, drag Fusion to Applications, Open Anyway once → Fusion starts its own bundled fusion</details><br><sub>Ad-hoc signed, not notarised.</sub> | second-review PR |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | One-line install and update for Mac and Linux (site/install.sh): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh &#124; sh` finds the newest release (pre-releases too), checks its SHA-256, installs without sudo and opens Fusion; an optional folder becomes a watched folder<details><summary>User journey</summary>Open the website → copy the install line → paste it in Terminal → Fusion opens (Mac: Fusion.app in Applications; Linux: the browser tab, signed in, and an apps-menu entry) → paste it again later to update</details><br><sub>Linux run against a stand-in release only; not yet run on a real Mac.</sub> | site/install.sh · docs/install.md |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Homebrew tap in the fusion.app repository: a cask for Fusion.app (with `fusion` on PATH, quarantine cleared) and a formula for the command line on Mac and Linux (with `brew services`), pointed at each release by a pull request the Desktop workflow opens<details><summary>User journey</summary>brew tap adeelahmad/fusion https://github.com/adeelahmad/fusion.app → brew install --cask adeelahmad/fusion/fusion → Fusion.app in Applications and fusion on PATH → brew upgrade after the next release</details><br><sub>Not yet installed with a real brew; Ruby syntax and the version rewrite checked only.</sub> | Casks/fusion.rb · Formula/fusion.rb · scripts/brew.sh · docs/install.md |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained<details><summary>User journey</summary>Open the site → Models → read what each model does, its size and licence → fusion doctor lists the same with licences</details> | docs/models.md · fusion doctor |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Work spread over nodes: watched recordings are shared, each claimed once; a slower node waits node_defer_minutes for a faster free one (weight: GPU 10, Apple silicon 5, CPU 1, or node_weight); Send to sends a folder's recordings to a node<details><summary>User journey</summary>Add a GPU node → both watch the same recordings → the GPU node takes them first → a busy node is skipped → each is transcribed once</details> | Settings › Nodes, Watched folders › Send to |
 | 🔵&nbsp;Planned | Coming soon: real auto-scaling, starting more machines (own first, then cloud within budget) as the queue grows |  |

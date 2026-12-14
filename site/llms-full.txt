@@ -215,7 +215,7 @@ Make new things from what you know.
 Private by default, one app, running on your own hardware.
 
 - **One app, nothing to install** (Verified): A single download for Mac and Linux. Everything it needs comes on first use, checked against its checksum.
-- **Install with one line** (Built): Paste one line in Terminal on a Mac or Linux: it fetches the newest release, checks it, installs it without a password and opens Fusion. Paste it again to update.
+- **Install with one line** (Built): Paste one line in Terminal on a Mac or Linux: it fetches the newest release, checks it, installs it without a password and opens Fusion. Paste it again to update, or use Homebrew.
 - **Local first** (Verified): Your data and models stay on your computer, with cloud AI only if you choose it.
 - **Secrets in your keychain** (Built): Passwords and keys live in your system's secure store.
 - **Crash-safe** (Verified): Nothing is lost or written twice after a crash.
@@ -295,6 +295,7 @@ Private by default, one app, running on your own hardware.
 - Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)
 - Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clippy with the sandbox feature, an unsigned DMG with READ ME FIRST)
 - One-line install and update for Mac and Linux (site/install.sh): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release (pre-releases too), checks its SHA-256, installs without sudo and opens Fusion; an optional folder becomes a watched folder
+- Homebrew tap in the fusion.app repository: a cask for Fusion.app (with `fusion` on PATH, quarantine cleared) and a formula for the command line on Mac and Linux (with `brew services`), pointed at each release by a pull request the Desktop workflow opens
 - Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained
 - Work spread over nodes: watched recordings are shared, each claimed once; a slower node waits node_defer_minutes for a faster free one (weight: GPU 10, Apple silicon 5, CPU 1, or node_weight); Send to sends a folder's recordings to a node
 - Coming soon: real auto-scaling, starting more machines (own first, then cloud within budget) as the queue grows

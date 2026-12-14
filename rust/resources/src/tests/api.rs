@@ -106,7 +106,10 @@ fn before_the_extension_recordings_are_resources_and_nothing_is_made() -> Result
     let kinds = &answers[3].1;
     assert_eq!(get(&list(kinds, "kinds")[0], "count"), &int(6));
     assert_eq!(get(get(kinds, "extension"), "version"), &int(0));
-    assert_eq!(get(get(kinds, "extension"), "latest"), &int(7));
+    assert_eq!(
+        get(get(kinds, "extension"), "latest"),
+        &int(crate::schema::SCHEMA.latest())
+    );
     // search: nothing (transcripts are /api/search's)
     assert_eq!(list(&answers[4].1, "hits").len(), 0);
     assert_eq!(get(&answers[4].1, "fts"), &Py::Bool(false));
@@ -318,7 +321,10 @@ fn resources_their_facts_derivatives_files_text_and_parts() -> Result<()> {
     assert_eq!(count("mailbox"), Some(int(1)));
     assert_eq!(count("email"), Some(int(0)));
     assert_eq!(get(&kinds, "parts"), &int(1));
-    assert_eq!(get(get(&kinds, "extension"), "version"), &int(7));
+    assert_eq!(
+        get(get(&kinds, "extension"), "version"),
+        &int(crate::schema::SCHEMA.latest())
+    );
     assert_eq!(get(get(&kinds, "extension"), "fts"), &Py::Bool(true));
     // one resource: canonical columns from its facts, what's derived, text, collections
     let one = ok(

@@ -364,6 +364,8 @@ F = [
     ("A person's page suggests 'Looks like them'", ["demo"], ["Open **People**", "Open a person", "Click **It's them**"], ""),
     ("Text read off photos searchable by meaning", ["folder"], ["Search for words in a photo", "Click **Show where**"], ""),
     ("Document nodes: doc.meta", ["folder"], ["Open a document"], "A folder with documents."),
+    ("Documents, emails and web pages read like transcripts", ["folder"], ["Open **Library › Files**", "Open a document"], "A folder with documents."),
+    ("A language on every file and recording", ["folder"], ["Open **Library › Files**", "Click **All files**", "Pick a **Language**"], ""),
     ("Search by meaning over documents, emails and OCR text", ["folder"], ["Search", "Pick **By meaning**"], "MiniLM downloads on first use."),
     ("Watched email accounts over IMAP", ["email"], [], ""),
     ("Kinds of file and flows per watched folder", ["folder"], ["Edit the folder", "Pick kinds and flows", "Save"], ""),

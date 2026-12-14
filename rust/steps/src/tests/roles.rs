@@ -134,6 +134,8 @@ fn every_built_in_step_has_its_role() {
         ("transcript.speakers", Extract),
         ("text.keywords", Extract),
         ("text.links", Extract),
+        ("text.names", Extract),
+        ("lang.detect", Extract),
         ("text.clean", Derive),
         ("text.sentiment", Extract),
         ("text.entities", Extract),

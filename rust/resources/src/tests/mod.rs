@@ -5,6 +5,7 @@
 mod api;
 mod cascade;
 mod engine;
+mod language;
 mod results;
 mod salvage;
 mod schema;

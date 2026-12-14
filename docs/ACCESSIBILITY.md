@@ -129,6 +129,8 @@ Rules:
 6. **Live updates.** Toasts, progress and "Saved" use a live region (React Spectrum's `ToastQueue`, or
    `aria-live="polite"`), so a screen reader hears them without moving focus.
 7. **Links make sense on their own.** "Open the run" rather than "here".
+8. **Language of parts (3.1.2).** Text in another language than the page carries `lang` with its BCP-47 tag (a
+   document's blocks in the reader, a transcript's lines), so a screen reader reads Urdu as Urdu.
 
 ## The check
 

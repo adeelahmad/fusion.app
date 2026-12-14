@@ -7,7 +7,7 @@ claim is. Back to the [README](../README.md).
 
 🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵
 
-🟢 Verified **79** · 🟡 Built, not yet verified **105** · 🔵 Planned **35** · 🟣 Idea **2**
+🟢 Verified **79** · 🟡 Built, not yet verified **107** · 🔵 Planned **35** · 🟣 Idea **2**
 
 - **🟢 Verified**: built, and used for real by a person on a real device (the maintainer's Mac in daily use),
   with real accounts where it needs one.
@@ -219,12 +219,14 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Documents, email and web
 
-8 of 11 built, 1 verified
+10 of 13 built, 1 verified
 
 | Status | Feature | Where |
 |---|---|---|
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Document nodes: doc.meta, doc.text, doc.render, doc.ocr, doc.split, doc.to_pdf (PDF/A via anytopdf-rs); PDF, DOCX, PPTX, XLSX/ODS, ODT/ODP, MD, HTML, EPUB, TXT<details><summary>User journeys (3)</summary><b>Drop documents in:</b> Add a documents folder → each is read (scans OCR'd), split and indexed by words and meaning → open one: pages, text, details<br><br><b>Make a searchable PDF:</b> Workflows → add 'Make a searchable PDF/A' → Run on scans → a PDF/A with selectable text beside each<br><br><b>Into a dataset:</b> Make data → 'Questions and answers from documents' → Run on them</details><br><sub>Runs by itself on new documents; searchable by words and by meaning. Not tried on the Mac with real files.</sub> | PR 50 (P13, ADR-072) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Search by meaning over documents, emails and OCR text (text.embed in the document, email and video flows), older files caught up in the background, Ask and MCP search_meaning<details><summary>User journey</summary>You do nothing → documents, emails and on-screen text are indexed by meaning → Ask or MCP search_meaning finds them by what they mean</details><br><sub>Runs by itself with the local model; with a paid provider, build it in Settings › Ask. Photos' OCR text is included since PR 90. Not tried on the Mac with real files.</sub> | PR 67 (ADR-075) |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Documents, emails and web pages read like transcripts: the resource page shows the text by page with Find, names highlighted and linked, and the people, mentioned, graph, ask, tags, notes, language, datasets and analysis panels (no player); the names they say go into the graph (text.names); Ask and MCP read_document<details><summary>User journey</summary>Open Files → a PDF → read it page by page like a transcript → Find a word → click a highlighted name → its person or topic page opens → ask about the document in the side panel</details><br><sub>Tested on fixtures and invented text. Not tried on the Mac with real files.</sub> | ADR-121 (branch claude/project-thread-bk8m3n) |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | A language on every file and recording (BCP-47: en, ur, ur-Latn for Roman Urdu, pa-Arab...), its own and the ones it was translated into; found locally (lang.detect) when nothing says it, older files caught up in the background; Files filters by language; GET /api/languages, MCP list_languages and list_files<details><summary>User journey</summary>You do nothing → each file gets a language → Files → All files → Language → Urdu (Latin script) → only those files show</details><br><sub>Detection is a guess on short or mixed text; set the language by hand to correct it. Not tried on the Mac with real files.</sub> | ADR-121 (branch claude/project-thread-bk8m3n) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Settings › Email accounts<details><summary>User journeys (2)</summary><b>Add a mailbox:</b> Settings → Email accounts → address, server and app password → Check → new mail arrives like files → people and text found<br><br><b>Search mail:</b> Search → words or meaning → emails show with sender and date</details><br><sub>Its flow runs by itself, but never tried with a real mailbox.</sub> | PR 40 (P14 part 1, ADR-058) |
 | 🟢&nbsp;Verified | Kinds of file and flows per watched folder (and per mailbox)<details><summary>User journey</summary>Watched folder → Kinds of file and flows → tick what it takes in and which flows run → the same for a mailbox</details> | PR 42 (ADR-060) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Email Inbox: only relevant mail comes in (a PDF, document, recording, video or photo attached, someone you know, or a name from your graph); newsletters and everyday mail held back, dimmed, readable and taken in by hand<details><summary>User journey</summary>Library → Inbox → relevant mail listed with why it came in → All shows the held-back mail dimmed → open one → Take it in</details><br><sub>Tried with invented mail and a scripted IMAP server only; not yet on the owner's own mailbox.</sub> | ADR-122 |

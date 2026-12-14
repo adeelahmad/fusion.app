@@ -302,7 +302,7 @@ fn the_flows_api_end_to_end() -> Result<()> {
     assert_eq!(one["flow"]["nodes"].as_array().map(Vec::len), Some(7));
     assert_eq!(one["live"]["watching"], json!(true));
     let steps = get(&api, "GET /api/flows/steps", &[], &[])?;
-    assert_eq!(steps["steps"].as_array().map(Vec::len), Some(162));
+    assert_eq!(steps["steps"].as_array().map(Vec::len), Some(164));
     let types = get(&api, "GET /api/flows/types", &[], &[])?;
     assert_eq!(types["types"].as_array().map(Vec::len), Some(35));
     for route in [

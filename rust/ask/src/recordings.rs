@@ -288,6 +288,74 @@ impl Recordings {
         Ok((out.join("\n"), (id, name)))
     }
 
+    /// A document's, an email's or a web page's text (ADR-121), from a page on, a part at a time: its name, kind,
+    /// language and the names it says first, then its text with each page marked `[x12 p.3]`.
+    pub fn read_document(&self, id: i64, page: i64, max_chars: usize) -> Result<String, String> {
+        let there = self.rows(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'resource_text'",
+            &[],
+        )?;
+        if there.is_empty() {
+            return Err("no documents have been read yet".into());
+        }
+        let Some(r) = self
+            .rows(
+                "SELECT id, kind, COALESCE(title, name) AS name, language, pages FROM resources WHERE id = ? \
+                 AND media_id IS NULL",
+                &[int(id)],
+            )?
+            .into_iter()
+            .next()
+        else {
+            return Err(format!("no file x{id} (a recording is read with read_recording)"));
+        };
+        let lang = match opt_str(&r, "language") {
+            l if l.is_empty() => "language not known yet".to_string(),
+            l => format!("in {} ({l})", fusion_reads::lang::name(&l)),
+        };
+        let mut out = vec![format!(
+            "x{id} {} · {} · {lang}",
+            opt_str(&r, "name"),
+            opt_str(&r, "kind")
+        )];
+        let names = self
+            .rows(
+                "SELECT entity_key, MIN(entity_type) AS type, MIN(quote) AS quote, COUNT(*) AS said FROM \
+                 kg_resource_evidence WHERE resource_id = ? GROUP BY entity_key ORDER BY said DESC LIMIT 20",
+                &[int(id)],
+            )
+            .unwrap_or_default();
+        if !names.is_empty() {
+            let said: Vec<String> = names
+                .iter()
+                .map(|n| format!("{} ({})", opt_str(n, "quote"), opt_str(n, "type")))
+                .collect();
+            out.push(format!("names it says: {}", said.join(", ")));
+        }
+        let limit = max_chars.clamp(500, 12_000);
+        let mut used = 0;
+        let mut any = false;
+        for t in self.rows(
+            "SELECT COALESCE(page, 0) AS page, text FROM resource_text WHERE resource_id = ? AND kind IN \
+             ('subject', 'page', 'body', 'cell', 'ocr') AND COALESCE(page, 0) >= ? ORDER BY COALESCE(page, 0), id",
+            &[int(id), int(page.max(0))],
+        )? {
+            let p = crate::recordings::seconds(at(&t, "page")) as i64;
+            let line = format!("[x{id} p.{p}] {}", opt_str(&t, "text"));
+            if used + line.len() > limit && any {
+                out.push(format!("… continues at page {p} (read_document file=x{id} page={p})"));
+                break;
+            }
+            used += line.len() + 1;
+            any = true;
+            out.push(line);
+        }
+        if !any {
+            out.push("no text read in it (from that page on)".into());
+        }
+        Ok(out.join("\n"))
+    }
+
     /// Facts about one recording: date, length, speakers, the AI notes saved for it.
     pub fn info(&self, id: i64) -> Result<(String, (i64, String)), String> {
         let Some(m) = self.media_of(id)? else {

@@ -49,6 +49,7 @@ pub mod homes_api;
 pub mod iiif;
 pub mod jobs;
 pub mod jobs_api;
+pub mod lang;
 pub mod library_api;
 pub mod limit;
 pub mod lines;

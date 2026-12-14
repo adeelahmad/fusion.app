@@ -70,6 +70,8 @@ Your photo library, understood on your own computer.
 Everything you read and write, searchable in one place.
 
 - **Every document format** (Built): PDF, Word, PowerPoint, Excel, OpenDocument, Markdown, HTML, EPUB and text, with scans read by OCR.
+- **Read like a transcript** (Built): Open a document, email or web page and read it page by page, with Find, the names it says highlighted and linked, and the same panels as a recording.
+- **A language on every file** (Built): Each file and recording knows its own language and its translations, found on your computer, Roman Urdu included. Filter Files by language.
 - **Searchable PDFs** (Built): Turn scans into archival PDF/A files with selectable text.
 - **Search by meaning** (Built): Find documents, emails and on-screen text by what they mean, and older files catch up in the background.
 - **Your mailboxes** (Built): Watch email accounts over IMAP. Mail worth keeping arrives like any file, with its people and text found.
@@ -434,6 +436,8 @@ Private by default, one app, running on your own hardware.
 
 - Document nodes: doc.meta, doc.text, doc.render, doc.ocr, doc.split, doc.to_pdf (PDF/A via anytopdf-rs); PDF, DOCX, PPTX, XLSX/ODS, ODT/ODP, MD, HTML, EPUB, TXT
 - Search by meaning over documents, emails and OCR text (text.embed in the document, email and video flows), older files caught up in the background, Ask and MCP search_meaning
+- Documents, emails and web pages read like transcripts: the resource page shows the text by page with Find, names highlighted and linked, and the people, mentioned, graph, ask, tags, notes, language, datasets and analysis panels (no player); the names they say go into the graph (text.names); Ask and MCP read_document
+- A language on every file and recording (BCP-47: en, ur, ur-Latn for Roman Urdu, pa-Arab...), its own and the ones it was translated into; found locally (lang.detect) when nothing says it, older files caught up in the background; Files filters by language; GET /api/languages, MCP list_languages and list_files
 - Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Settings › Email accounts
 - Kinds of file and flows per watched folder (and per mailbox)
 - Email Inbox: only relevant mail comes in (a PDF, document, recording, video or photo attached, someone you know, or a name from your graph); newsletters and everyday mail held back, dimmed, readable and taken in by hand

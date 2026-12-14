@@ -25,6 +25,7 @@ recordings). With several namespaces (Work, Home), the recordings' tools take a 
 | Sound and voices | `search_sounds`, `list_speakers` |
 | People and days | `get_person`, `get_dossier` (a topic, person or place as its page shows it), `get_day` |
 | Recordings | `list_recordings`, `read_recording`, `recording_info`, `find_duplicates` |
+| Documents, email and files | `read_document` (a file's text by page, its language and the names it says), `list_files` (by kind or language), `list_languages` |
 | How things are organised | `list_collections`, `list_namespaces`, `list_kinds`, `get_kind`, `list_homes`, `get_home`, `resource_info` |
 | Your Ask conversations | `list_chats`, `export_chat` (as OpenAI chat messages, JSON Lines rows or Markdown) |
 | Infrastructure and learning | `mesh_status` (your private network), `job_status` (a background job), `learning_status` (the learning loops) |

@@ -112,6 +112,8 @@ The meanings of Fusion's own nouns are in the [glossary](concepts/glossary.md).
 | Settings › AI | Settings > AI, Settings / AI |
 | main model (Settings › AI's), cheap model (the second, small one for bulk work: Settings › AI › Cheap model) | bulk model, mini model, budget model, secondary LLM |
 | macOS (the system), Mac (the computer), Linux, Windows | OS X, Macintosh |
+| language, in words ("Urdu (Latin script)"); the tag (`ur-Latn`) beside it or in technical docs | locale, lang code (in the app) |
+| Roman Urdu (in prose) | roman-urdu, Urdu-Latin |
 
 ## Grammar and mechanics
 

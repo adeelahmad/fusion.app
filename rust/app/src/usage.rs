@@ -66,6 +66,7 @@ pub const FEATURES: &[&str] = &[
     "homes",
     "hooks",
     "kinds",
+    "languages",
     "learn",
     "mail",
     "makedata",

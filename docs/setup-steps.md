@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 177 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
+- 179 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 11 steps on a Mac, 11 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 20 and 20 (v0.1.0: 41 and 37).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 17 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -227,6 +227,8 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 |---|---|---|---|---|
 | Document nodes | 9 (4+5) ? | 9 (4+5) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a document. A folder with documents. |
 | Search by meaning over documents, emails and OCR text (text.embed in the document, email… | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Search; Pick **By meaning**. MiniLM downloads on first use. |
+| Documents, emails and web pages read like transcripts | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Library › Files**; Open a document. A folder with documents. |
+| A language on every file and recording (BCP-47: en, ur, ur-Latn for Roman Urdu,… | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Library › Files**; Click **All files**; Pick a **Language**.  |
 | Watched email accounts over IMAP | 11 (4+7) ? | 11 (4+7) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. |  |
 | Kinds of file and flows per watched folder (and per mailbox) | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Edit the folder; Pick kinds and flows; Save.  |
 | Email Inbox | 12 (4+8) ? | 12 (4+8) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Own steps: Open **Library › Inbox**.  |

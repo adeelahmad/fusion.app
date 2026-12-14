@@ -167,6 +167,8 @@ nav:
           - Faces and Datasets tabs: user/recording-faces-datasets.md
           - Facts and questions: user/facts-and-questions.md
           - Emotion and sentiment: user/mood.md
+      - Documents:
+          - A document's page, and languages: user/documents.md
       - People and the graph:
           - A person's voices and faces: user/people.md
           - Faces: user/faces.md

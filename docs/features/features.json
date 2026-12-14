@@ -1197,6 +1197,22 @@
     },
     {
      "status": "d",
+     "feature": "Documents, emails and web pages read like transcripts: the resource page shows the text by page with Find, names highlighted and linked, and the people, mentioned, graph, ask, tags, notes, language, datasets and analysis panels (no player); the names they say go into the graph (text.names); Ask and MCP read_document",
+     "where": "ADR-121 (branch claude/project-thread-bk8m3n)",
+     "gap": "Tested on fixtures and invented text. Not tried on the Mac with real files.",
+     "journey": "Open Files › a PDF › read it page by page like a transcript › Find a word › click a highlighted name › its person or topic page opens › ask about the document in the side panel",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "A language on every file and recording (BCP-47: en, ur, ur-Latn for Roman Urdu, pa-Arab...), its own and the ones it was translated into; found locally (lang.detect) when nothing says it, older files caught up in the background; Files filters by language; GET /api/languages, MCP list_languages and list_files",
+     "where": "ADR-121 (branch claude/project-thread-bk8m3n)",
+     "gap": "Detection is a guess on short or mixed text; set the language by hand to correct it. Not tried on the Mac with real files.",
+     "journey": "You do nothing › each file gets a language › Files › All files › Language › Urdu (Latin script) › only those files show",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Settings › Email accounts",
      "where": "PR 40 (P14 part 1, ADR-058)",
      "gap": "Its flow runs by itself, but never tried with a real mailbox.",

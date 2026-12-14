@@ -1517,6 +1517,22 @@ pub fn router() -> Router<Original> {
             get(route_resources_datasets).fallback(original::proxy),
         )
         .route(
+            "/api/resources/{id}/reader",
+            get(route_resources_reader).fallback(original::proxy),
+        )
+        .route(
+            "/api/resources/names",
+            post(route_resources_names).fallback(original::proxy),
+        )
+        .route(
+            "/api/languages",
+            get(route_languages).fallback(original::proxy),
+        )
+        .route(
+            "/api/languages/detect",
+            post(route_languages_detect).fallback(original::proxy),
+        )
+        .route(
             "/api/resources/{id}",
             get(route_307).fallback(original::proxy),
         )
@@ -6269,6 +6285,39 @@ async fn route_resources_datasets(State(original): State<Original>, req: Request
         req,
     )
     .await
+}
+
+async fn route_resources_reader(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/resources/{id}/reader",
+        path_params("/api/resources/{id}/reader", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_resources_names(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/resources/names", HashMap::new(), req).await
+}
+
+async fn route_languages(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/languages", HashMap::new(), req).await
+}
+
+async fn route_languages_detect(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/languages/detect", HashMap::new(), req).await
 }
 
 async fn route_resources_analysis(State(original): State<Original>, req: Request) -> Response {

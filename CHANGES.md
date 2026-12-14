@@ -2,7 +2,7 @@
 
 Fusion 0.3.0, the third public alpha. Facts, questions and new kinds of datasets from what you already have, email
 that only brings in what's worth keeping, Fusion's details written into your archived files, a cheap model for bulk
-work, and a better screen recorder on the Mac.
+work, documents that read like transcripts with a language on every file, and a better screen recorder on the Mac.
 
 ## Datasets and search
 
@@ -19,6 +19,14 @@ work, and a better screen recorder on the Mac.
 - **Export Ask conversations** as OpenAI chat messages JSON, JSON Lines, Markdown, HTML or PDF, and **Make a
   collection** of the recordings, documents and pictures the AI read (`fusion chats`, MCP `list_chats`,
   `export_chat`).
+
+## Documents and languages
+
+- **Documents read like transcripts, and a language on every file.** A PDF, a scan, an email or a web page opens
+  like a recording's page without the player: text by page with Find, names highlighted and linked, and the people,
+  graph, ask, tags, notes, language and datasets panels beside it. Every file and recording has a language (its own
+  and its translations), found on this computer when nothing else says it, Roman Urdu included; Files filters by it,
+  and Ask and the MCP server can read documents and list files by language. Docs: `docs/user/documents.md`.
 
 ## People and email
 

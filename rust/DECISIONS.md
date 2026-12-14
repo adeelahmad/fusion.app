@@ -4464,3 +4464,39 @@ A message restored from a backup carries the `X-Fusion-…` headers, so its chec
 it still reads as the same email. Writing Fusion's metadata into other archived files (XMP in PDFs, pictures and
 video) is a separate unit. The rules can miss relevant plain-text mail from people not yet linked; All and Held back
 in the Inbox show it, and taking it in (or linking the sender on People) fixes that sender from then on.
+
+## ADR-121: A language on every resource (BCP-47), and documents read like transcripts
+Status: accepted (2026-12-14; the owner asked for documents "displayed exactly as we display transcripts" with no
+player, and "a standard first class attribute on every resource called language", native and translated, filled in by
+language detection everywhere).
+Context: resources already had a `language` column (fusion-resources v1), filled from whatever a source said
+(`English`, `en_US`, `roman-urdu`) or left empty. Recordings keep the Python app's labels in `results.language`
+(`english`, `roman-urdu`, `urdu`, `mixed`) for parity. Documents, email and web pages opened as a plain details page;
+the names they say never reached the graph (`kg_resource_evidence`, v5, was never written).
+Decision:
+- **`language` is a BCP-47 tag** (`en`, `ur`, `ur-Latn`, `pa-Arab`, `en-GB`; `mul` for several languages): language
+  lowercase (ISO 639-1 where it has one, else 639-3), script Titlecase, region uppercase. It is the resource's own
+  (native) language. Any label Fusion knows (`English`, `roman-urdu`, `farsi`, `mixed`) becomes a tag when the
+  canonical columns are recomputed; facts keep what the source said.
+- **`translations`** (new column, fusion-resources step 8) is a JSON list of tags the resource has been translated
+  into, the union of every source's `translations` fact, its own language left out. A recording with a translation
+  counts as translated into `en`.
+- Recordings keep their labels in `results.language` (parity); reads map them to tags (`roman-urdu` → `ur-Latn`).
+- **Detection is local**: `whatlang` 0.18 (MIT, pure Rust) over the first 20,000 characters, plus a Roman Urdu word
+  list it can't tell from English. Kept as a `derived` fact (`language`, `language_by`) by producer `lang.detect@1`,
+  so a user's, an embedded or a sidecar language always wins. Too little text (under 20 letters): no language.
+- New nodes `lang.detect` and `text.names` (app-only) run in the `document` (v4) and `email` (v4) flows; a backfill
+  pass in the app does the same for files read before this, a few hundred at a time.
+- **Names into the graph**: `text.names` reads a document's text with the transcript rules and writes
+  `kg_resource_evidence` (origin `rules`, offsets in characters), producer `graph.document@1`. Graph tidy keeps an
+  entity that a document evidences.
+- Routes: `GET /api/resources/{id}/reader` (the text in blocks by page, names marked with UTF-16 offsets, the names
+  it says), `POST /api/resources/names`, `GET /api/languages` (each tag with its English name and counts),
+  `POST /api/languages/detect`; `language=` filters on `/api/resources` and `/api/resources/search` (RFC 4647 basic
+  filtering: `ur` takes `ur-Latn`). Ask's `read_document`; MCP `read_document`, `list_files`, `list_languages`.
+- The resource page shows a document, an email or a web page like a recording's page with no player: the reader
+  (pages, find, names highlighted, `lang` attributes) beside the people, mentioned, graph, ask, tags, notes,
+  language, datasets and analysis panels.
+Consequences: the tag format, the `translations` column, the step and producer names and the routes are one-way doors.
+Detection is a guess: short or mixed text may be wrong, and the owner can set a language (a `user` fact) that
+overrides it. No new trait is inferred from people; language is about text.

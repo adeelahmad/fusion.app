@@ -1,4 +1,4 @@
-//! The `fusion_resources` catalogue extension (ADR-025; research/fusion-plan-2026-12-02.md §3): its steps v1 to v7,
+//! The `fusion_resources` catalogue extension (ADR-025; research/fusion-plan-2026-12-02.md §3): its steps v1 to v8,
 //! column for column as the plan writes them. Made by [`ensure`] the first time a writer needs it, never as the
 //! catalogue opens; readers use [`here`], which creates nothing.
 
@@ -173,6 +173,15 @@ CREATE TABLE IF NOT EXISTS resource_people (
 CREATE INDEX IF NOT EXISTS resource_people_voice ON resource_people(voice_id);
 "#;
 
+/// v8 (ADR-121): every resource's language as a BCP-47 tag (the `language` column v1 made, now always a tag) and the
+/// languages it has been translated into (`translations`, a JSON list of tags, added below); a lookup by language.
+const V8: &str = r#"
+CREATE INDEX IF NOT EXISTS resources_language ON resources(language);
+"#;
+
+/// The step that brought languages (a constant: the step numbers of threads working at once are settled at merge).
+pub const LANGUAGE_STEP: i64 = 8;
+
 pub const STEPS: &[Step] = &[
     Step {
         version: 1,
@@ -209,10 +218,15 @@ pub const STEPS: &[Step] = &[
         sql: V7,
         tolerate: false,
     },
+    Step {
+        version: LANGUAGE_STEP,
+        sql: V8,
+        tolerate: false,
+    },
 ];
 
-/// Columns added to these tables later: (version, table, column, declaration). None yet.
-pub const COLUMNS: &[Column] = &[];
+/// Columns added to these tables later: (version, table, column, declaration).
+pub const COLUMNS: &[Column] = &[(LANGUAGE_STEP, "resources", "translations", "TEXT")];
 
 pub const SCHEMA: Schema = Schema {
     key: KEY,
@@ -248,7 +262,7 @@ fn ensure_for_salvage(st: &Store) -> Result<()> {
     ensure(st).map(|_| ())
 }
 
-/// The catalogue brought up to v7 (writers call this before they write): its version. A v3 that SQLite can't make
+/// The catalogue brought up to the newest step (writers call this before they write): its version. A v3 that SQLite can't make
 /// (no FTS5) is noted as `meta(FTS_KEY)='off'` and said once in the log.
 pub fn ensure(st: &Store) -> Result<i64> {
     let done = SCHEMA.ensure(st)?;

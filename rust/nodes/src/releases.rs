@@ -250,7 +250,7 @@ pub fn sha256_of(path: &Path) -> std::io::Result<String> {
 }
 
 /// The checksum the release publishes for `asset`, from its digest or its checksum file.
-fn expected_sum(asset: &Asset, token: Option<&str>) -> std::result::Result<String, String> {
+pub fn expected_sum(asset: &Asset, token: Option<&str>) -> std::result::Result<String, String> {
     if let Some(s) = &asset.sha256 {
         return Ok(s.clone());
     }

@@ -30,8 +30,12 @@ fusion-server = { path = "../server" }
 fusion-ask = { path = "../ask" }
 # where a sandbox runs (ADR-100)
 fusion-sandbox = { path = "../sandbox" }
+# function.invoke: Lambda handlers in sandboxes (ADR-106, ADR-114)
+fusion-functions = { path = "../functions" }
 # AI budgets (ADR-065): the ledger, the prices and the budgets the budget.* nodes read
 fusion-spend = { path = "../spend" }
+# flow.states (ADR-106): the Amazon States Language interpreter it hosts
+fusion-states = { path = "../states" }
 # math.expr: expressions over a node's inputs (11.3 is the last MIT release; 12 and later are AGPL)
 evalexpr = "=11.3.1"
 # today's date for math.expr and the budgets

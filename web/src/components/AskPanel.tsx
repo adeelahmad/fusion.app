@@ -762,7 +762,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                   setValue(new PromptFieldValue([]));
                   ask(q);
                 }}>
-                <PromptTokenField placeholder={problem || (choice?.depth === 'collect' ? 'Describe the recordings to collect, e.g. every talk about the product launch in Lahore' : placeholder || 'Ask about your recordings, the web or your files')} pixelLoader={choice?.depth === 'quick' ? comment : mag} />
+                <PromptTokenField placeholder={problem || (choice?.depth === 'collect' ? 'Describe the recordings to collect, such as every talk about the product launch in Lahore' : placeholder || 'Ask about your recordings, the web or your files')} pixelLoader={choice?.depth === 'quick' ? comment : mag} />
                 <PromptFieldToolbar>
                   <input ref={picker} type="file" multiple hidden onChange={e => {
                     attach(e.currentTarget.files);

@@ -18,6 +18,8 @@ authority (kept with your other secrets) and gives this machine the address 10.7
 
 This is the quick way. It needs the phone and this computer on the same home network.
 
+![Settings › Mesh after Add a phone: one QR that works once, for ten minutes, and the three steps on the phone](../screenshots/brochure/phone.jpg)
+
 1. Settings › Mesh › **Add a phone**. This turns the mesh on if it is off, names the phone (Phone, Phone 2, ...; rename
    it later) and shows one QR code with its link.
 2. Scan the QR with the phone's camera. A small page opens on the phone.

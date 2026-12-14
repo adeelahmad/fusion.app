@@ -93,3 +93,13 @@ A fine-tune on a rented GPU (RunPod, AWS SageMaker) is counted here too, under t
 starts, Fusion checks that the most it may cost (its hourly price times its "Stop after this many hours") fits this
 month's budget; when it ends, however it ends, what it cost is written down. See
 [Training on a rented GPU](remote-training.md).
+
+Other things that cost money (AWS, plugins' paid calls out, rented machines, remote training) are covered by the
+same budgets and ask for your OK: see [Costs](costs.md).
+
+## Rented machines
+
+Machines that Fusion rents for a pool are counted here too, under the source "machines", with the pool as the node.
+Before a machine starts, Fusion checks that the most it may cost fits your budgets. That is its hourly price times
+the pool's "Stop after" hours. Each machine is then metered by the hour in Settings › Costs, and stopped when a
+budget or its grant's cap is reached. See [Rented machines](rented-machines.md).

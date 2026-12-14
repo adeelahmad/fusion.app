@@ -30,6 +30,8 @@ things in, understand them, connect them, learn from the corrections, and go rou
 
 **Voice:** plain English that says what happened and what to do next. No hype, no
 superlatives, no claims a test doesn't back.
+The words themselves (voice and tone, the word list, capitals, punctuation, numbers, dates and times) are in the
+[content guide](CONTENT_GUIDE.md).
 
 ### Honest status in marketing
 

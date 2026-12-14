@@ -464,6 +464,41 @@ pub(crate) async fn run_sub(
     target: &str,
     input: Option<Value>,
 ) -> Result<Map<String, Value>, StepError> {
+    let n = run_nested(ctx, target, input, &ctx.cancel).await?;
+    if n.state != "done" {
+        let why = n
+            .error
+            .unwrap_or_else(|| format!("its run ended {}", n.state));
+        return Err(StepError::permanent(format!("'{target}': {why}")).with_kind("flow"));
+    }
+    if !n.failed.is_empty() {
+        return Err(StepError::permanent(format!(
+            "'{target}': {} of its steps failed (run {})",
+            n.failed.len(),
+            n.run.as_str()
+        ))
+        .with_kind("flow"));
+    }
+    Ok(n.values)
+}
+
+/// A nested run that ended: its id, how it ended, what its nodes put out and which failed.
+pub(crate) struct Nested {
+    pub run: RunId,
+    /// The run's end state (`done`, `failed`, `cancelled`).
+    pub state: String,
+    pub error: Option<String>,
+    pub values: Map<String, Value>,
+    pub failed: Vec<String>,
+}
+
+/// Starts `target` as a nested run on this resource and waits for it to end, however it ends; `cancel` cancels it.
+pub(crate) async fn run_nested(
+    ctx: &StepCtx<'_>,
+    target: &str,
+    input: Option<Value>,
+    cancel: &tokio_util::sync::CancellationToken,
+) -> Result<Nested, StepError> {
     let target = target.to_string();
     let runner = fusion_flow::runner()
         .ok_or_else(|| StepError::blocked("runner", "the flow runner isn't running here"))?;
@@ -510,7 +545,7 @@ pub(crate) async fn run_sub(
     let mut wait = Duration::from_millis(20);
     let info = loop {
         tokio::select! {
-            () = ctx.cancel.cancelled() => {
+            () = cancel.cancelled() => {
                 let (r, c) = (runner.clone(), child.clone());
                 let _ = blocking(move || r.cancel(&c)).await;
                 return Err(StepError::cancelled());
@@ -528,26 +563,20 @@ pub(crate) async fn run_sub(
         }
     };
     let mut values = child_values(&runner, &child, resource).await?;
-    if info.state != "done" {
-        let why = info
-            .error
-            .unwrap_or_else(|| format!("its run ended {}", info.state));
-        return Err(StepError::permanent(format!("'{target}': {why}")).with_kind("flow"));
-    }
-    if let Some(failed) = values
-        .get("@failed")
-        .and_then(Value::as_array)
-        .filter(|a| !a.is_empty())
-    {
-        return Err(StepError::permanent(format!(
-            "'{target}': {} of its steps failed (run {})",
-            failed.len(),
-            child.as_str()
-        ))
-        .with_kind("flow"));
-    }
-    values.remove("@failed");
-    Ok(values)
+    let failed = values
+        .remove("@failed")
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect();
+    Ok(Nested {
+        run: child,
+        state: info.state,
+        error: info.error,
+        values,
+        failed,
+    })
 }
 
 /// What each node of the child run put out for the resource; the nodes that failed under `@failed`.

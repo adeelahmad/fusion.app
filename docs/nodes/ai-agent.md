@@ -12,6 +12,8 @@ or weren't sure. Both are built (ADR-064).
 2. Open **Workflows** and click **Run…** on **Ask an AI agent**.
 3. Click **Run**.
 
+![The built-in Ask an AI agent workflow: one AI agent node, read-only, with Run… and Make a copy](../screenshots/brochure/askagent.jpg)
+
 The built-in flow `ask-agent` is one *AI agent* node with a ready objective: for each recording, video,
 document, email or web page it runs over, the agent says who takes part, the main topics and any decisions or
 things to follow up, checks names against the archive and the knowledge graph, and answers with tags and items

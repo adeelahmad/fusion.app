@@ -3341,6 +3341,7 @@ dependencies = [
  "fusion-datasets",
  "fusion-documents",
  "fusion-flow",
+ "fusion-functions",
  "fusion-images",
  "fusion-mail",
  "fusion-mcp",
@@ -3354,6 +3355,7 @@ dependencies = [
  "fusion-refine",
  "fusion-resources",
  "fusion-sandbox",
+ "fusion-scale",
  "fusion-server",
  "fusion-spend",
  "fusion-steps",
@@ -3570,6 +3572,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-functions"
+version = "0.1.0"
+dependencies = [
+ "fusion-sandbox",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "zip",
+]
+
+[[package]]
 name = "fusion-images"
 version = "0.1.0"
 dependencies = [
@@ -3709,6 +3723,7 @@ dependencies = [
  "fusion-mesh",
  "fusion-reads",
  "fusion-sandbox",
+ "fusion-scale",
  "futures-util",
  "getrandom 0.3.4",
  "nix 0.29.0",
@@ -3883,6 +3898,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-scale"
+version = "0.1.0"
+dependencies = [
+ "fusion-sandbox",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "fusion-server"
 version = "0.1.0"
 dependencies = [
@@ -3921,6 +3946,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-states"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "fastrand",
+ "futures-util",
+ "md-5 0.10.6",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "tokio",
+ "tokio-util",
+ "uuid",
+]
+
+[[package]]
 name = "fusion-steps"
 version = "0.1.0"
 dependencies = [
@@ -3935,6 +3978,7 @@ dependencies = [
  "fusion-config",
  "fusion-datasets",
  "fusion-flow",
+ "fusion-functions",
  "fusion-images",
  "fusion-ml",
  "fusion-pipeline",
@@ -3943,6 +3987,7 @@ dependencies = [
  "fusion-sandbox",
  "fusion-server",
  "fusion-spend",
+ "fusion-states",
  "fusion-vision",
  "getrandom 0.3.4",
  "hmac 0.12.1",

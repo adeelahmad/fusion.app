@@ -26,11 +26,11 @@ use std::time::{Duration, Instant};
 use fusion_catalogue::Store;
 use fusion_catalogue::store::Db;
 use fusion_config::{PyError, Result};
-use fusion_flow::MemoKey;
 use fusion_flow::predicate::{Fact, FactSource, Predicate, ResourceView};
 use fusion_flow::step::RunId;
 use fusion_flow::step::{MetaChange, StepOutputs, Values};
 use fusion_flow::store::{Commit, Committed, Feed, Landed, OutputStore, Page, Resources, Scope};
+use fusion_flow::{MemoKey, NO_RESOURCE};
 use fusion_reads::db;
 use pycompat::Py;
 use serde::{Deserialize, Serialize};
@@ -366,7 +366,7 @@ impl CatalogueOutputs {
         let files: Vec<Option<&PathBuf>> = outputs
             .derivatives
             .iter()
-            .map(|d| d.file.as_ref())
+            .map(|d| d.file.as_ref().filter(|_| c.resource != NO_RESOURCE))
             .chain(outputs.children.iter().map(|ch| ch.path.as_ref()))
             .collect();
         let split = outputs.derivatives.len();
@@ -506,7 +506,9 @@ impl CatalogueOutputs {
         added: &mut Vec<metadata::Added>,
     ) -> Result<Vec<i64>> {
         let rid = c.resource;
-        if !exists(db, rid)? {
+        // a run with no resource (ADR-113): what it says of the resource has nowhere to go; what it finds is kept
+        let none = rid == NO_RESOURCE;
+        if !none && !exists(db, rid)? {
             return Ok(Vec::new()); // (forgotten while its step ran: nothing to keep)
         }
         let producer = producer_of(c);
@@ -514,7 +516,7 @@ impl CatalogueOutputs {
         let now = fusion_catalogue::clock::time();
         // derivatives, then their parents (by their keys in these outputs)
         let mut made: Vec<(String, String, i64)> = Vec::new();
-        for (i, d) in outputs.derivatives.iter().enumerate() {
+        for (i, d) in outputs.derivatives.iter().enumerate().filter(|_| !none) {
             let stored = files.derivatives.get(i).and_then(Option::as_ref);
             let mut nd = NewDerivative::new(rid, &d.kind, &d.key, &producer);
             nd.t0 = d.t0;
@@ -558,7 +560,7 @@ impl CatalogueOutputs {
             parts: parts.iter().map(|p| p.as_str().to_string()).collect(),
             ..Kept::default()
         };
-        for f in &outputs.facts {
+        for f in outputs.facts.iter().filter(|_| !none) {
             let source = fact_source_name(f.source);
             model::write_facts_in(
                 db,
@@ -574,7 +576,7 @@ impl CatalogueOutputs {
                 confidence: f.confidence,
             });
         }
-        if let Some(m) = outputs.meta.as_ref().filter(|m| !m.is_empty()) {
+        if let Some(m) = outputs.meta.as_ref().filter(|m| !none && !m.is_empty()) {
             added.extend(metadata::change_in(
                 db,
                 rid,
@@ -583,7 +585,7 @@ impl CatalogueOutputs {
             )?);
             kept.meta = Some(m.clone());
         }
-        for t in &outputs.texts {
+        for t in outputs.texts.iter().filter(|_| !none) {
             let id = model::add_text_in(
                 db,
                 &NewText {
@@ -603,7 +605,10 @@ impl CatalogueOutputs {
             let stored = files.children.get(i).and_then(Option::as_ref);
             let kind = Kind::parse(&ch.kind).unwrap_or(Kind::Other);
             let part = ch.part.clone().unwrap_or_else(|| format!("found:{i}"));
-            let cid = model::add_part_in(db, rid, &part, kind, ch.name.as_deref())?;
+            let cid = match none {
+                true => model::add_found_in(db, &part, kind, ch.name.as_deref())?,
+                false => model::add_part_in(db, rid, &part, kind, ch.name.as_deref())?,
+            };
             let (digest, size) = stored.as_ref().map_or((None, None), |f| {
                 (Some(f.digest.clone()), i64::try_from(f.size).ok())
             });
@@ -679,7 +684,11 @@ impl CatalogueOutputs {
                 ],
             )?;
         }
-        if let Some(key) = c.memo.as_ref().filter(|k| memo::is_key(k.as_str())) {
+        if let Some(key) = c
+            .memo
+            .as_ref()
+            .filter(|k| !none && memo::is_key(k.as_str()))
+        {
             let outputs = serde_json::to_value(&kept).map_err(|e| value_error(e.to_string()))?;
             db.execute(
                 "INSERT INTO flow_memo(key, step, version, inputs, shard, outputs, at) VALUES (?, ?, ?, ?, ?, ?, ?) \
@@ -1472,8 +1481,8 @@ impl CatalogueResources {
                         Some(&resources as &dyn Fn(i64, usize) -> Result<Vec<i64>>),
                     )
                 }
-                // (the engine pages these itself)
-                Scope::Ids { .. } => Ok(Page {
+                // (the engine pages these itself; a run with no resource has its one item from the engine too)
+                Scope::Ids { .. } | Scope::None => Ok(Page {
                     ids: Vec::new(),
                     cursor: cursor.cloned(),
                     done: true,

@@ -90,6 +90,7 @@ Add `--json` for the same answers as the API. The API (signed in, as every route
 | `POST /api/sandboxes/images/pull` `{image}` | pulled in the background; `pulls` on the list says how it went |
 | `POST /api/sandboxes/images/remove` `{image, force?}` | 409 while a VM uses it |
 | `POST /api/sandboxes/prune` `{sandboxes?, images?}` | `{removed, images_removed, freed_bytes}` |
+| `GET`/`PUT /api/sandboxes/pools` `{pools}`; `POST /api/sandboxes/pools/{id}/stop`, `…/check` | the pools of rented machines, their machines and log; stop every machine of a pool now; check the provider plugin's settings ([Rented machines](rented-machines.md)) |
 | `GET`/`PUT /api/sandboxes/settings` `{keep_days?, place?, serve_nodes?}` | the automatic clean-up (0: never, up to 365) and its last check; where sandboxes run (`here` or `node:<id>`), the `machines` they can run on, and whether this machine runs them for other Fusions |
 | `POST /api/sandboxes/check` `{place?}` | boots a VM where `place` says and runs `uname`: `{ok, about, seconds, stdout, stderr}` |
 
@@ -110,6 +111,8 @@ Every tool that starts a sandbox can run it on this computer or on one of your c
   open here at the same `127.0.0.1` address as before.
 - **Speech training:** *Train in a VM on* (Datasets › Speech). `where: node:<id>` in the API says the same.
 - **Default:** Sandboxes › *Where they run* › *Run sandboxes on*. Each tool's *Default* follows it.
+- **A pool of rented machines:** pick `pool:<id>` in any of these to run on a machine Fusion rents for that pool and
+  stops when it's idle. See [Rented machines](rented-machines.md).
 
 What happens when one runs on a node:
 

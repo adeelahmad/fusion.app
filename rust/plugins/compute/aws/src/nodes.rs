@@ -1,10 +1,12 @@
-//! The `aws` plugin's service nodes (ADR-106, ADR-111): `plugin.aws.<service>_<action>`, each a param check and
+//! The `aws` plugin's service nodes (ADR-106, ADR-109, ADR-111): `plugin.aws.<service>_<action>`, each a param check and
 //! one or two calls of the shared AWS layer (`fusion_compute_kit::aws`, ADR-108). The job's `kind` says which.
 
 mod dynamodb;
 mod jobs;
 mod lambda;
+pub mod machine;
 mod messaging;
+mod meter;
 mod s3;
 mod sagemaker;
 mod sfn;
@@ -13,8 +15,9 @@ use fusion_compute_kit::aws::{Aws, Fault};
 use serde_json::{Value, json};
 
 /// The node ids this module answers (the rest of `plugin.aws.*` is `train`, in node.rs).
-pub const IDS: [&str; 20] = [
+pub const IDS: [&str; 22] = [
     "s3_get",
+    "s3_import",
     "s3_put",
     "s3_list",
     "s3_delete",
@@ -34,6 +37,7 @@ pub const IDS: [&str; 20] = [
     "ecs_run_task",
     "sagemaker_process",
     "sagemaker_transform",
+    "machine",
 ];
 
 /// The node's id from the job's kind (`plugin.aws.s3_get` → `s3_get`).
@@ -51,6 +55,7 @@ pub fn answer(job: &Value) -> Value {
     };
     let r = match id {
         "s3_get" => s3::get(&aws, job),
+        "s3_import" => s3::import(&aws, job),
         "s3_put" => s3::put(&aws, job),
         "s3_list" => s3::list(&aws, job),
         "s3_delete" => s3::delete(&aws, job),
@@ -70,6 +75,7 @@ pub fn answer(job: &Value) -> Value {
         "ecs_run_task" => jobs::ecs_run_task(&aws, job),
         "sagemaker_process" => sagemaker::process(&aws, job),
         "sagemaker_transform" => sagemaker::transform(&aws, job),
+        "machine" => machine::answer(&aws, job),
         other => Err(Fault::setup(
             "AWS",
             format!("this plugin has no node `{other}`"),

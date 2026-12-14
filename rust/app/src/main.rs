@@ -32,6 +32,8 @@ mod ui;
 )]
 mod units;
 mod usage;
+// Workflows › Functions and `fusion functions`: Lambda handlers in sandboxes (ADR-106, ADR-114)
+mod functions;
 
 use std::process::ExitCode;
 
@@ -166,8 +168,17 @@ fn main() -> ExitCode {
     fusion_tune::speech::remote::set_plugins(plugin::compute_call, plugin::compute_list);
     // and what training there costs, checked against and written to the AI spend ledger (ADR-065)
     fusion_tune::speech::remote::set_spend(plugin::training_check, plugin::training_record);
+    // the cost layer (ADR-112) in front of plugins' calls out: priced hosts and AWS operations asked for and counted
+    fusion_plugins::net::set_meter(std::sync::Arc::new(plugin::CallOutCost));
+    // and behind plugin nodes' replies: jobs that run by the hour elsewhere (SageMaker, Batch, ECS) metered
+    fusion_flow::contract::set_cost_hook(plugin::plugin_cost);
     // chat models fine-tuned through a fine-tuning plugin (OpenAI-compatible; ADR-041 amended 2026-12-07)
     fusion_tune::chat::set_list(plugin::finetune_list);
+    // rented machines (ADR-109): started through a `compute/machine` plugin, metered by the cost layer (ADR-112)
+    {
+        let (call, spend) = plugin::machine_hooks();
+        fusion_scale::set_hooks(call, Some(spend));
+    }
     // Fusion's memory limit (ADR-053): what the owner set, or what the app gave this run
     memory::start();
     // the picture nodes' models (faces, ADR-048) on this binary's ONNX Runtime
@@ -244,6 +255,10 @@ fn main() -> ExitCode {
     // fusion demo load [--use]: invented meetings in a Demo namespace, to try Fusion with
     if words.first().is_some_and(|w| w == "demo") {
         return demo::command(&words[1..]);
+    }
+    // fusion functions ls|add|show|invoke|stop|rm: Lambda handlers in sandboxes (ADR-106, ADR-114)
+    if words.first().is_some_and(|w| w == "functions") {
+        return functions::command(&words[1..]);
     }
     // fusion usage-stats [status|preview|on|off]: anonymous usage statistics, off unless turned on (ADR-107)
     if words.first().is_some_and(|w| w == "usage-stats") {
@@ -827,10 +842,14 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(demo::route);
     // anonymous usage statistics (`/api/usage-stats`, ADR-107): the first-run question and Settings › Privacy
     fusion_reads::api::add_handler(usage::route);
+    // the serverless track's functions (`/api/functions…`, ADR-106, ADR-114)
+    fusion_reads::api::add_handler(functions::route);
     dbpedia_node::install(fusion_reads::api::home(&api));
     fusion_reads::api::add_handler(fusion_steps::lookalike::route);
     // a person's approval in a flow (`/api/approvals…`): the Approvals page, Telegram's buttons, agents
     fusion_reads::api::add_handler(fusion_steps::approve::route);
+    // a pool of rented machines that asks before each start asks through the cost layer's grants (ADR-109, ADR-112)
+    fusion_scale::set_grants(plugin::machine_grants());
     // a recording's steps on screen (`/api/resources/{id}/actions`, `/task`, ADR-055): the task label and their review
     fusion_reads::api::add_handler(fusion_steps::actions::route);
     // AI spend (`/api/spend…`, ADR-065): the ledger every model call is written to, the prices and the budgets

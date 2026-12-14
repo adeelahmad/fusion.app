@@ -206,9 +206,6 @@ jobs:
           Install notes: docs/install-macos.md. Privacy: PRIVACY.md.
           EOF
           sed -i 's/^          //' notes.md
-          # what's new: this version's section of CHANGES.md, when it has one
-          awk -v h="# $v " 'index($0,h)==1{f=1;next} /^# /{f=0} f' ../CHANGES.md > new.md
-          if [ -s new.md ]; then printf '\n## What'"'"'s new\n' >> notes.md; sed 's/^## /### /' new.md >> notes.md; fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Fusion $v (public alpha)" --prerelease --notes-file notes.md \
             Fusion-*.dmg Fusion-*.dmg.sha256 fusion-*.tar.gz fusion-*.tar.gz.sha256 SHA256SUMS

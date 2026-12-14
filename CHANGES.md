@@ -1,7 +1,7 @@
 # 0.2.0 (2026-12-14)
 
 Fusion 0.2.0, the second public alpha. Less to set up, sandboxes anywhere, a private mesh you can add a phone to,
-and the first steps that call AWS. Items marked *(experimental)* are built and covered by tests but have not yet
+and the first steps that call AWS, plus a one-line installer and costs you approve first. Items marked *(experimental)* are built and covered by tests but have not yet
 been run against real accounts or devices.
 
 ## Less to set up
@@ -60,10 +60,30 @@ been run against real accounts or devices.
   architecture, threat model, nodes, flows, plugins, API and MCP), an MCP page, phone layouts, and visit and
   download counting on the website only (docs/analytics.md).
 
-## Not in this release
+## Install, costs and rented machines
 
-Still in progress: a one-line installer (`install.sh`), rented GPU machines, the State machine node (`flow.states`),
-a cost layer for cloud calls, and the smaller fine-tuning cuts.
+- **One-line install for Mac and Linux**: `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the
+  newest release, checks its SHA-256, installs without sudo and updates Fusion when run again (docs/install.md).
+- **Costs are one layer for everything that can charge you** (ADR-112): AWS calls, paid plugin calls, rented
+  machines, remote training and billed router calls are estimated first, held to your budgets and recorded with what
+  they really cost. Rented machines, training and anything over $1 ask for your OK in Settings › Costs.
+- **Rented machines that start when work waits** *(experimental)* (ADR-109): a pool in Settings › Sandboxes rents a
+  machine only when work waits and your grant allows it, joins it to your mesh without your catalogue, and stops it
+  when idle or at the cap. Spot machines are supported. Off until you make a pool.
+
+## Serverless track *(experimental: tested against recorded AWS answers and local sandboxes, not live accounts)*
+
+- **State machine node** (`flow.states`) runs Amazon States Language definitions as AWS writes them, with Tasks that
+  run Fusion steps, saved workflows and functions.
+- **Functions** run AWS Lambda handlers unchanged in sandboxes made from AWS's runtime images, warm between runs
+  (Workflows › Functions, `fusion functions`, ADR-114).
+- **S3 as a source** and queues as triggers; schedules can run once with no item, and workflows can run without a
+  resource (ADR-113).
+- Batch, ECS and SageMaker jobs are priced before they start, metered while they run and stopped at your budget.
+
+## Writing
+
+- A content guide (docs/CONTENT_GUIDE.md) sets Fusion's voice and words; times in the app show on the 24-hour clock.
 
 # 0.1.0 (2026-12-13)
 

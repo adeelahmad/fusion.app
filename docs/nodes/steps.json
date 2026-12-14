@@ -137,12 +137,28 @@
    "doc": "Waits, then passes its value on: for a while (`for`: 30s, 5m, 2h, 1d) or until a time (`until`, 2026-12-08T09:00:00Z, or the `until` input). The wait takes no place in any lane and survives a restart."
   },
   {
+   "kind": "flow.states",
+   "version": 1,
+   "title": "State machine",
+   "group": "control",
+   "role": "control",
+   "doc": "Runs an Amazon States Language state machine (AWS Step Functions' format, JSONPath) as it is written: Pass, Task, Choice, Wait, Succeed, Fail, Parallel and Map, with Retry, Catch, variables and the intrinsic functions. Tasks run Fusion steps (fusion:step:<kind>), flows (fusion:flow:<id>) and functions. Its place is kept after every state, so a stopped run takes up where it was. Paste the definition, or name an .asl.json file in flows/states."
+  },
+  {
    "kind": "flow.wait_event",
    "version": 1,
    "title": "Wait for an event",
    "group": "control",
    "role": "control",
    "doc": "Waits for an event (tag.added, media.transcribed, or any name sent to POST /api/events or by a webhook) about this resource (`match`: resource), or any event of the name (`match`: any), whose data passes the `if` test, for up to `timeout` (7d by default). Puts out the event, or null with `timed_out` true when the time is up. Only events after the wait starts count."
+  },
+  {
+   "kind": "function.invoke",
+   "version": 1,
+   "title": "Run a function",
+   "group": "control",
+   "role": "output",
+   "doc": "Runs one of your functions (Workflows › Functions): an AWS Lambda handler, unchanged, in a sandbox made from AWS's own image for its runtime. The input is the event; `result` is what the handler returned. The first run starts the sandbox; it stays warm for the next ones. A handler's error stops the flow with Lambda's error type, or goes out on `failed` when \"Stop the flow when it fails\" is off."
   },
   {
    "kind": "hook.wait",

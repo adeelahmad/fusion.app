@@ -1,0 +1,477 @@
+//! Whole state machines run over a made-up host, the cases taken from AWS's Step Functions guide (each state's page,
+//! input and output processing, error handling).
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use fusion_states::run::{Execution, Host, Options, Outcome, Stop, TaskCall, TaskFault};
+use fusion_states::{AslError, parse};
+use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
+
+#[derive(Default)]
+struct Fake {
+    calls: Mutex<BTreeMap<String, u64>>,
+    saved: Mutex<Option<Value>>,
+    saves: Mutex<u64>,
+    /// cancelled when a `block` task starts (to stop the run there)
+    on_block: Option<CancellationToken>,
+}
+
+impl Fake {
+    fn calls(&self, state: &str) -> u64 {
+        self.calls
+            .lock()
+            .map(|c| c.get(state).copied().unwrap_or(0))
+            .unwrap_or(0)
+    }
+}
+
+#[async_trait::async_trait]
+impl Host for Fake {
+    async fn task(&self, call: TaskCall, cancel: CancellationToken) -> Result<Value, TaskFault> {
+        let n = {
+            let mut c = self.calls.lock().map_err(|_| TaskFault::Cancelled)?;
+            let e = c.entry(call.state.clone()).or_insert(0);
+            *e += 1;
+            *e
+        };
+        let i = &call.input;
+        match call.resource.as_str() {
+            "fusion:step:echo" => Ok(i.clone()),
+            "fusion:step:add" => Ok(json!(
+                i["a"].as_i64().unwrap_or(0) + i["b"].as_i64().unwrap_or(0)
+            )),
+            "fusion:step:fail" => Err(TaskFault::Error(AslError::new(
+                i["error"].as_str().unwrap_or("Boom"),
+                i["cause"].as_str().unwrap_or("it broke"),
+            ))),
+            "fusion:step:flaky" => {
+                if n <= i["times"].as_u64().unwrap_or(1) {
+                    Err(TaskFault::Error(AslError::new("Flaky", format!("try {n}"))))
+                } else {
+                    Ok(json!({"tries": n}))
+                }
+            }
+            "fusion:step:slow" => {
+                tokio::select! {
+                    () = cancel.cancelled() => Err(TaskFault::Cancelled),
+                    () = tokio::time::sleep(Duration::from_secs_f64(i["s"].as_f64().unwrap_or(1.0))) => Ok(json!("slept")),
+                }
+            }
+            "fusion:step:block" => {
+                if let Some(t) = &self.on_block {
+                    t.cancel();
+                }
+                cancel.cancelled().await;
+                Err(TaskFault::Cancelled)
+            }
+            other => Err(TaskFault::Error(AslError::new(
+                "Unknown",
+                other.to_string(),
+            ))),
+        }
+    }
+
+    fn save(&self, state: &Value) -> Result<(), String> {
+        *self.saved.lock().map_err(|e| e.to_string())? = Some(state.clone());
+        *self.saves.lock().map_err(|e| e.to_string())? += 1;
+        Ok(())
+    }
+}
+
+fn ok(_: &str) -> Result<(), String> {
+    Ok(())
+}
+
+async fn run_with(host: &Fake, def: Value, input: Value, opts: Options) -> Result<Outcome, Stop> {
+    let m = parse(&def, &ok).map_err(|e| Stop::Save(e.join("; ")))?;
+    Execution::new(&m, host, input, None, opts)
+        .run(CancellationToken::new())
+        .await
+}
+
+async fn run(def: Value, input: Value) -> Result<Outcome, Stop> {
+    run_with(&Fake::default(), def, input, Options::default()).await
+}
+
+fn succeeded(o: Result<Outcome, Stop>) -> Value {
+    match o {
+        Ok(Outcome::Succeeded(v)) => v,
+        other => panic!("expected success, got {other:?}"),
+    }
+}
+
+fn failed(o: Result<Outcome, Stop>) -> AslError {
+    match o {
+        Ok(Outcome::Failed(e)) => e,
+        other => panic!("expected failure, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn pass_with_result_and_result_path() {
+    // the Pass state page's example
+    let out = succeeded(
+        run(
+            json!({"StartAt": "No-op", "States": {"No-op": {"Type": "Pass",
+                "Result": {"x-datum": 0.381018, "y-datum": 622.2269926397355},
+                "ResultPath": "$.coords", "Next": "End"}, "End": {"Type": "Succeed"}}}),
+            json!({"georefOf": "Home"}),
+        )
+        .await,
+    );
+    assert_eq!(
+        out,
+        json!({"georefOf": "Home", "coords": {"x-datum": 0.381018, "y-datum": 622.2269926397355}})
+    );
+}
+
+#[tokio::test]
+async fn task_input_and_output_processing() {
+    // InputPath -> Parameters -> task -> ResultSelector -> ResultPath -> OutputPath
+    let out = succeeded(
+        run(
+            json!({"StartAt": "Add", "States": {"Add": {"Type": "Task", "Resource": "fusion:step:echo",
+                "InputPath": "$.numbers",
+                "Parameters": {"a.$": "$.val1", "b.$": "$.val2", "who.$": "$$.State.Name", "n.$": "States.ArrayLength($.all)"},
+                "ResultSelector": {"sum.$": "States.MathAdd($.a, $.b)", "who.$": "$.who", "n.$": "$.n"},
+                "ResultPath": "$.result", "OutputPath": "$.result", "End": true}}}),
+            json!({"comment": "x", "numbers": {"val1": 3, "val2": 4, "all": [1, 2]}}),
+        )
+        .await,
+    );
+    assert_eq!(out, json!({"sum": 7, "who": "Add", "n": 2}));
+    // ResultPath null keeps the input; InputPath null hands {}
+    let out = succeeded(
+        run(
+            json!({"StartAt": "T", "States": {"T": {"Type": "Task", "Resource": "fusion:step:echo",
+                "InputPath": null, "ResultPath": null, "End": true}}}),
+            json!({"keep": 1}),
+        )
+        .await,
+    );
+    assert_eq!(out, json!({"keep": 1}));
+}
+
+#[tokio::test]
+async fn choice_routes_and_fails_when_nothing_matches() {
+    let def = |default: bool| {
+        let mut d = json!({"StartAt": "C", "States": {
+            "C": {"Type": "Choice", "Choices": [
+                {"Variable": "$.n", "NumericLessThan": 0, "Next": "Neg"},
+                {"And": [{"Variable": "$.n", "NumericGreaterThanEquals": 10}, {"Variable": "$.kind", "StringEquals": "big"}], "Next": "Big"}]},
+            "Neg": {"Type": "Pass", "Result": "negative", "End": true},
+            "Big": {"Type": "Pass", "Result": "big", "End": true},
+            "Other": {"Type": "Pass", "Result": "other", "End": true}}});
+        if default {
+            d["States"]["C"]["Default"] = json!("Other");
+        }
+        d
+    };
+    assert_eq!(
+        succeeded(run(def(true), json!({"n": -1})).await),
+        json!("negative")
+    );
+    assert_eq!(
+        succeeded(run(def(true), json!({"n": 12, "kind": "big"})).await),
+        json!("big")
+    );
+    assert_eq!(
+        succeeded(run(def(true), json!({"n": 5})).await),
+        json!("other")
+    );
+    let mut no_default = def(false);
+    no_default["States"]["Other"]["Type"] = json!("Pass");
+    // "Other" can't be reached without the Default, so leave it out
+    if let Some(o) = no_default["States"].as_object_mut() {
+        o.remove("Other");
+    }
+    assert_eq!(
+        failed(run(no_default, json!({"n": 5})).await).error,
+        "States.NoChoiceMatched"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn retry_backs_off_then_succeeds_and_gives_up() {
+    let def = |times: u64, attempts: u64| {
+        json!({"StartAt": "T", "States": {"T": {"Type": "Task", "Resource": "fusion:step:flaky",
+            "Parameters": {"times": times},
+            "Retry": [{"ErrorEquals": ["Other"], "MaxAttempts": 9},
+                      {"ErrorEquals": ["States.ALL"], "IntervalSeconds": 1, "BackoffRate": 2.0, "MaxAttempts": attempts}],
+            "End": true}}})
+    };
+    let host = Fake::default();
+    let started = tokio::time::Instant::now();
+    let out = succeeded(run_with(&host, def(2, 3), json!({}), Options::default()).await);
+    assert_eq!(out, json!({"tries": 3}));
+    // waits of 1 s then 2 s
+    assert_eq!(started.elapsed().as_secs(), 3);
+    let host = Fake::default();
+    let e = failed(run_with(&host, def(5, 2), json!({}), Options::default()).await);
+    assert_eq!((e.error.as_str(), host.calls("T")), ("Flaky", 3));
+}
+
+#[tokio::test]
+async fn catch_routes_the_error_and_keeps_the_input() {
+    let out = succeeded(
+        run(
+            json!({"StartAt": "T", "States": {
+                "T": {"Type": "Task", "Resource": "fusion:step:fail", "Parameters": {"error": "CustomError", "cause": "nope"},
+                      "Catch": [{"ErrorEquals": ["Other"], "Next": "Wrong"},
+                                {"ErrorEquals": ["CustomError"], "ResultPath": "$.error", "Next": "Recover",
+                                 "Assign": {"lastError.$": "$.Error"}}],
+                      "End": true},
+                "Wrong": {"Type": "Fail", "Error": "Wrong"},
+                "Recover": {"Type": "Pass", "Parameters": {"input.$": "$", "seen.$": "$lastError"}, "End": true}}}),
+            json!({"order": 7}),
+        )
+        .await,
+    );
+    assert_eq!(
+        out,
+        json!({"input": {"order": 7, "error": {"Error": "CustomError", "Cause": "nope"}}, "seen": "CustomError"})
+    );
+}
+
+#[tokio::test]
+async fn a_loop_polls_until_done() {
+    // a cycle, which fusion-flow's DAG can't have: count up with a variable until 5
+    let out = succeeded(
+        run(
+            json!({"StartAt": "Init", "States": {
+                "Init": {"Type": "Pass", "Assign": {"i": 0}, "Next": "Check"},
+                "Check": {"Type": "Choice", "Choices": [{"Variable": "$i", "NumericGreaterThanEquals": 5, "Next": "Done"}],
+                          "Default": "Step"},
+                "Step": {"Type": "Task", "Resource": "fusion:step:add", "Parameters": {"a.$": "$i", "b": 1},
+                         "Assign": {"i.$": "$"}, "Next": "Check"},
+                "Done": {"Type": "Pass", "Parameters": {"count.$": "$i"}, "End": true}}}),
+            json!({}),
+        )
+        .await,
+    );
+    assert_eq!(out, json!({"count": 5}));
+}
+
+#[tokio::test]
+async fn parallel_gives_each_branch_s_output_in_order() {
+    let branch = |r: Value| json!({"StartAt": "P", "States": {"P": {"Type": "Pass", "Result": r, "End": true}}});
+    let out = succeeded(
+        run(
+            json!({"StartAt": "Par", "States": {"Par": {"Type": "Parallel", "Branches": [
+                {"StartAt": "Add", "States": {"Add": {"Type": "Task", "Resource": "fusion:step:add",
+                    "Parameters": {"a.$": "$[0]", "b.$": "$[1]"}, "End": true}}},
+                branch(json!("b")), branch(json!({"c": 1}))], "End": true}}}),
+            json!([3, 2]),
+        )
+        .await,
+    );
+    assert_eq!(out, json!([5, "b", {"c": 1}]));
+    let out = succeeded(
+        run(
+            json!({"StartAt": "Par", "States": {"Par": {"Type": "Parallel", "Branches": [
+                {"StartAt": "Add", "States": {"Add": {"Type": "Task", "Resource": "fusion:step:add",
+                    "Parameters": {"a.$": "$.x", "b.$": "$.y"}, "End": true}}},
+                branch(json!("b"))], "End": true}}}),
+            json!({"x": 3, "y": 2}),
+        )
+        .await,
+    );
+    assert_eq!(out, json!([5, "b"]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_branch_stops_the_others_and_is_caught() {
+    let host = Fake::default();
+    let out = succeeded(
+        run_with(
+            &host,
+            json!({"StartAt": "Par", "States": {
+                "Par": {"Type": "Parallel", "Branches": [
+                    {"StartAt": "Slow", "States": {"Slow": {"Type": "Task", "Resource": "fusion:step:slow",
+                        "Parameters": {"s": 3600}, "Next": "After"}, "After": {"Type": "Pass", "End": true}}},
+                    {"StartAt": "Bad", "States": {"Bad": {"Type": "Fail", "Error": "Branch.Broke", "Cause": "b2"}}}],
+                    "Catch": [{"ErrorEquals": ["States.ALL"], "Next": "Handled"}], "End": true},
+                "Handled": {"Type": "Pass", "End": true}}}),
+            json!({}),
+            Options::default(),
+        )
+        .await,
+    );
+    assert_eq!(out, json!({"Error": "Branch.Broke", "Cause": "b2"}));
+}
+
+#[tokio::test]
+async fn map_runs_each_item_with_its_index() {
+    let out = succeeded(
+        run(
+            json!({"StartAt": "M", "States": {"M": {"Type": "Map", "ItemsPath": "$.detail.shipped",
+                "ItemSelector": {"parcel.$": "$$.Map.Item.Value", "index.$": "$$.Map.Item.Index",
+                                 "courier.$": "$.delivery-partner"},
+                "MaxConcurrency": 2,
+                "ItemProcessor": {"ProcessorConfig": {"Mode": "INLINE"}, "StartAt": "Ship", "States": {
+                    "Ship": {"Type": "Task", "Resource": "fusion:step:echo",
+                             "ResultSelector": {"id.$": "$.parcel.id", "i.$": "$.index", "by.$": "$.courier"}, "End": true}}},
+                "ResultPath": "$.shipped", "OutputPath": "$.shipped", "End": true}}}),
+            json!({"delivery-partner": "UQS", "detail": {"shipped": [{"id": "a"}, {"id": "b"}, {"id": "c"}]}}),
+        )
+        .await,
+    );
+    assert_eq!(
+        out,
+        json!([{"id": "a", "i": 0, "by": "UQS"}, {"id": "b", "i": 1, "by": "UQS"}, {"id": "c", "i": 2, "by": "UQS"}])
+    );
+    let e = failed(
+        run(
+            json!({"StartAt": "M", "States": {"M": {"Type": "Map", "ItemProcessor": {"StartAt": "P", "States": {
+                "P": {"Type": "Pass", "End": true}}}, "End": true}}}),
+            json!({"not": "a list"}),
+        )
+        .await,
+    );
+    assert_eq!(e.error, "States.Runtime");
+}
+
+#[tokio::test(start_paused = true)]
+async fn timeouts_are_states_timeout() {
+    let e = failed(
+        run(
+            json!({"StartAt": "T", "States": {"T": {"Type": "Task", "Resource": "fusion:step:slow",
+                "Parameters": {"s": 100}, "TimeoutSeconds": 5, "End": true}}}),
+            json!({}),
+        )
+        .await,
+    );
+    assert_eq!(e.error, "States.Timeout");
+    // the timeout isn't States.TaskFailed: the catch below doesn't take it, the next one does
+    let out = succeeded(
+        run(
+            json!({"StartAt": "T", "States": {
+                "T": {"Type": "Task", "Resource": "fusion:step:slow", "Parameters": {"s": 100}, "TimeoutSecondsPath": "$.t",
+                      "Catch": [{"ErrorEquals": ["States.TaskFailed"], "Next": "Wrong"},
+                                {"ErrorEquals": ["States.Timeout"], "Next": "Late"}], "End": true},
+                "Wrong": {"Type": "Succeed"}, "Late": {"Type": "Pass", "Result": "late", "End": true}}}),
+            json!({"t": 2}),
+        )
+        .await,
+    );
+    assert_eq!(out, json!("late"));
+    let e = failed(
+        run(
+            json!({"TimeoutSeconds": 10, "StartAt": "W", "States": {"W": {"Type": "Wait", "Seconds": 60, "End": true}}}),
+            json!({}),
+        )
+        .await,
+    );
+    assert_eq!(e.error, "States.Timeout");
+}
+
+#[tokio::test(start_paused = true)]
+async fn wait_then_go_on() {
+    let started = tokio::time::Instant::now();
+    let out = succeeded(
+        run(
+            json!({"StartAt": "W", "States": {"W": {"Type": "Wait", "SecondsPath": "$.s", "Next": "P"},
+                "P": {"Type": "Pass", "End": true}}}),
+            json!({"s": 30}),
+        )
+        .await,
+    );
+    assert_eq!(out, json!({"s": 30}));
+    assert!(started.elapsed() >= Duration::from_secs(30));
+}
+
+#[tokio::test]
+async fn fail_takes_its_error_from_the_input() {
+    let e = failed(
+        run(
+            json!({"StartAt": "F", "States": {"F": {"Type": "Fail", "ErrorPath": "$.code",
+                "CausePath": "States.Format('order {} failed', $.id)"}}}),
+            json!({"code": "Order.Failed", "id": 42}),
+        )
+        .await,
+    );
+    assert_eq!(e, AslError::new("Order.Failed", "order 42 failed"));
+}
+
+#[tokio::test]
+async fn an_endless_loop_stops_at_the_transition_cap() {
+    let opts = Options {
+        max_transitions: 50,
+        ..Options::default()
+    };
+    let e = failed(
+        run_with(
+            &Fake::default(),
+            json!({"StartAt": "A", "States": {"A": {"Type": "Pass", "Next": "B"},
+                "B": {"Type": "Choice", "Choices": [{"Variable": "$.never", "IsPresent": true, "Next": "End"}], "Default": "A"},
+                "End": {"Type": "Succeed"}}}),
+            json!({}),
+            opts,
+        )
+        .await,
+    );
+    assert_eq!(e.error, "States.Runtime");
+    assert!(e.cause.contains("more than 50 transitions"));
+}
+
+#[tokio::test]
+async fn a_stopped_run_takes_up_where_it_was() {
+    let def = json!({"StartAt": "First", "States": {
+        "First": {"Type": "Task", "Resource": "fusion:step:add", "Parameters": {"a": 1, "b": 2}, "ResultPath": "$.sum", "Next": "Both"},
+        "Both": {"Type": "Parallel", "Branches": [
+            {"StartAt": "Quick", "States": {"Quick": {"Type": "Task", "Resource": "fusion:step:echo", "Parameters": {"q": 1}, "End": true}}},
+            {"StartAt": "Hold", "States": {"Hold": {"Type": "Task", "Resource": "fusion:step:block", "Next": "Then"},
+                                           "Then": {"Type": "Pass", "Result": "then", "End": true}}}],
+            "ResultPath": "$.both", "Next": "Last"},
+        "Last": {"Type": "Pass", "End": true}}});
+    let m = parse(&def, &ok).unwrap_or_else(|e| panic!("{e:?}"));
+    let stop = CancellationToken::new();
+    let first = Fake {
+        on_block: Some(stop.clone()),
+        ..Fake::default()
+    };
+    let r = Execution::new(&m, &first, json!({"in": true}), None, Options::default())
+        .run(stop)
+        .await;
+    assert_eq!(r, Err(Stop::Cancelled));
+    let saved = first
+        .saved
+        .lock()
+        .ok()
+        .and_then(|s| s.clone())
+        .unwrap_or_default();
+    assert_eq!(saved["frames"][""]["state"], json!("Both"));
+    assert_eq!(saved["frames"][""]["document"]["sum"], json!(3));
+    assert_eq!(first.calls("First"), 1);
+    // taken up again: First isn't run again; Hold now resolves to a different resource on this host
+    let m2 = parse(
+        &def.to_string()
+            .replace("fusion:step:block", "fusion:step:echo")
+            .parse::<Value>()
+            .unwrap_or_default(),
+        &ok,
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    let second = Fake::default();
+    let out = succeeded(
+        Execution::new(&m2, &second, json!({}), Some(saved), Options::default())
+            .run(CancellationToken::new())
+            .await,
+    );
+    assert_eq!(second.calls("First"), 0);
+    assert_eq!(
+        out,
+        json!({"in": true, "sum": 3, "both": [{"q": 1}, "then"]})
+    );
+    assert!(
+        *second
+            .saves
+            .lock()
+            .map_err(|e| e.to_string())
+            .unwrap_or_else(|e| panic!("{e}"))
+            > 0
+    );
+}

@@ -30,6 +30,7 @@ import Contrast from '@react-spectrum/s2/icons/Contrast';
 import LockIcon from '@react-spectrum/s2/icons/Lock';
 import DuplicateIcon from '@react-spectrum/s2/icons/Duplicate';
 import SandboxesIcon from '@react-spectrum/s2/icons/Layers';
+import FunctionsIcon from '@react-spectrum/s2/icons/Code';
 import FlowsIcon from '@react-spectrum/s2/icons/Prototyping';
 import DataIcon from '@react-spectrum/s2/icons/Data';
 import FilesIcon from '@react-spectrum/s2/icons/FileText';
@@ -53,6 +54,7 @@ import {CollectionsSidebar} from './components/CollectionsSidebar';
 import {NamespaceSwitcher} from './components/NamespaceSwitcher';
 import {NotificationBell} from './notify/NotificationBell';
 import {JobsButton} from './components/BackgroundJobs';
+import {CostsButton} from './components/CostsSettings';
 import {usePopups} from './notify/notes';
 import {MiniPlayer, PlayerProvider} from './player';
 import {Loading} from './components/Page';
@@ -102,6 +104,7 @@ const ScenesPage = lazy(() => import('./pages/ScenesPage'));
 const SystemPage = lazy(() => import('./pages/SystemPage'));
 const StoragePage = lazy(() => import('./pages/StoragePage'));
 const SandboxesPage = lazy(() => import('./pages/SandboxesPage'));
+const FunctionsPage = lazy(() => import('./pages/FunctionsPage'));
 const NodesPage = lazy(() => import('./pages/NodesPage'));
 const FlowsPage = lazy(() => import('./pages/FlowsPage'));
 const WorkflowPage = lazy(() => import('./pages/WorkflowPage'));
@@ -227,6 +230,7 @@ const NAV_GROUPS: {label: string; places: Place[]}[] = [
   {label: 'Workflows', places: [
     {href: '/workflows', label: 'Workflows', icon: FlowsIcon},
     {href: '/approvals', label: 'Approvals', icon: ApprovalsIcon},
+    {href: '/functions', label: 'Functions', icon: FunctionsIcon},
     {href: '/nodes', label: 'Nodes', icon: NodesIcon},
     {href: '/sandboxes', label: 'Sandboxes', icon: SandboxesIcon},
     {href: '/system', label: 'System', icon: BugIcon}
@@ -362,6 +366,7 @@ function TopBar({pathname, onAppearance, side, onSide}: {pathname: string; onApp
         </MenuTrigger>
         <PauseControl collapsed={narrow} />
         <JobsButton />
+        <CostsButton />
         <NotificationBell />
         <a href="/settings" className="fu-iconbtn fu-settingsbtn" aria-label="Settings" title="Settings"
           aria-current={current === '/settings' ? 'page' : undefined} onClick={e => go(e, '/settings')}><SettingsIcon /></a>
@@ -606,6 +611,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/sandboxes') {
     return <SandboxesPage />;
+  }
+  if (pathname === '/functions') {
+    return <FunctionsPage />;
   }
   if (pathname === '/system') {
     return <SystemPage />;

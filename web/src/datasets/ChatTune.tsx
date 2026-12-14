@@ -234,9 +234,9 @@ function EvalsSection({e, reload}: {e: Evals; reload: () => void}) {
               placeholder={forSet[0]?.model || 'newest fine-tuned from this dataset'}
               description={forSet.length > 1 ? `Others: ${forSet.slice(1, 4).map(t => t.model).join(', ')}` : undefined} />
             <TextField label="Fine-tuned model's provider" value={provider} onChange={setProvider} placeholder="same as the base's"
-              description="e.g. openai" styles={style({width: 200})} />
+              description="For example, openai" styles={style({width: 200})} />
             <TextField label="Fine-tuned model's server" value={server} onChange={setServer} placeholder="same as the base's"
-              description="e.g. your Azure OpenAI v1 address" styles={style({width: 260})} />
+              description="For example, your Azure OpenAI v1 address" styles={style({width: 260})} />
             <TextField label="Base model" value={base} onChange={setBase} placeholder="Settings › AI's" styles={style({width: 220})} />
             <NumberField label="Rows" value={rows} onChange={v => setRows(Number.isFinite(v) ? v : 50)} minValue={1} maxValue={5000} styles={style({width: 100})} />
             <Switch isSelected={judge} onChange={setJudge}>Judge with a model</Switch>

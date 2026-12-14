@@ -20,7 +20,7 @@ use std::sync::Arc;
 use fusion_reads::api::{Api, Reply, Request};
 use serde_json::{Map, Value, json};
 
-pub const ROUTES: [&str; 12] = [
+pub const ROUTES: [&str; 16] = [
     "GET /api/sandboxes",
     "GET /api/sandboxes/{name}/logs",
     "POST /api/sandboxes/{name}/stop",
@@ -33,6 +33,10 @@ pub const ROUTES: [&str; 12] = [
     "GET /api/sandboxes/settings",
     "PUT /api/sandboxes/settings",
     "POST /api/sandboxes/check",
+    "GET /api/sandboxes/pools",
+    "PUT /api/sandboxes/pools",
+    "POST /api/sandboxes/pools/{id}/stop",
+    "POST /api/sandboxes/pools/{id}/check",
 ];
 
 /// How long a stopped VM of Fusion's may sit idle before the automatic clean-up removes it (0: never).
@@ -310,7 +314,68 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
     }))
 }
 
+fn pool_id(req: &Request) -> Done<String> {
+    req.params
+        .get("id")
+        .filter(|n| !n.is_empty())
+        .cloned()
+        .ok_or_else(|| Failure::new(400, "which pool? (its id)"))
+}
+
+/// Settings › Sandboxes › Rented machines (ADR-109): the pools, their machines and log.
+fn pools(home: &Path, route: &str, req: &Request) -> Done<Value> {
+    match route {
+        "GET /api/sandboxes/pools" => Ok(match fusion_scale::running() {
+            Some(s) => {
+                let mut v = s.status();
+                v["on"] = json!(true);
+                v
+            }
+            None => {
+                let pools =
+                    fusion_scale::pool::load_pools(home).map_err(|e| Failure::new(500, e))?;
+                let list: Vec<Value> = pools
+                    .iter()
+                    .map(|p| json!({"pool": p, "machines": [], "waiting": 0}))
+                    .collect();
+                json!({"on": false, "pools": list, "log": []})
+            }
+        }),
+        "PUT /api/sandboxes/pools" => {
+            let b = body(req)?;
+            let list = b
+                .get("pools")
+                .cloned()
+                .ok_or_else(|| Failure::new(400, "pools: the list of pools"))?;
+            let pools: Vec<fusion_scale::Pool> = serde_json::from_value(list)
+                .map_err(|e| Failure::new(400, format!("pools: {e}")))?;
+            fusion_scale::pool::save_pools(home, &pools).map_err(|e| Failure::new(400, e))?;
+            let started = fusion_scale::start_if_pools();
+            Ok(json!({"ok": true, "on": started.is_some()}))
+        }
+        "POST /api/sandboxes/pools/{id}/stop" => {
+            let id = pool_id(req)?;
+            let s = fusion_scale::running()
+                .ok_or_else(|| Failure::new(409, "no rented machines are running"))?;
+            let n = fusion_scale::global::wait(async move { s.stop_all(&id).await }).unwrap_or(0);
+            Ok(json!({"stopped": n}))
+        }
+        "POST /api/sandboxes/pools/{id}/check" => {
+            let id = pool_id(req)?;
+            let s = fusion_scale::start_if_pools()
+                .ok_or_else(|| Failure::new(409, "make a pool first"))?;
+            fusion_scale::global::wait(async move { s.check(&id).await })
+                .unwrap_or_else(|| Err("the check couldn't run".into()))
+                .map_err(|e| Failure::new(502, e))
+        }
+        _ => Err(Failure::new(404, "no such page")),
+    }
+}
+
 fn answer(home: &Path, route: &str, req: &Request) -> Done<Value> {
+    if route.contains("/api/sandboxes/pools") {
+        return pools(home, route, req);
+    }
     match route {
         "GET /api/sandboxes/settings" => return Ok(settings(home)),
         "PUT /api/sandboxes/settings" => {
@@ -324,12 +389,17 @@ fn answer(home: &Path, route: &str, req: &Request) -> Done<Value> {
             }
             if let Some(place) = b.get("place") {
                 let place = fusion_sandbox::Place::parse(place.as_str().unwrap_or(""));
-                if let fusion_sandbox::Place::Node(id) = &place {
+                if let fusion_sandbox::Place::Node(id) | fusion_sandbox::Place::Pool(id) = &place {
                     let known = fusion_sandbox::machines()
                         .iter()
                         .any(|m| m.place == place.text());
                     if !known {
-                        return Err(Failure::new(400, format!("place: there's no node {id}")));
+                        let what = if matches!(place, fusion_sandbox::Place::Pool(_)) {
+                            "pool"
+                        } else {
+                            "node"
+                        };
+                        return Err(Failure::new(400, format!("place: there's no {what} {id}")));
                     }
                 }
                 fusion_sandbox::set_default_place(home, &place)

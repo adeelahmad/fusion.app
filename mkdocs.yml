@@ -94,6 +94,7 @@ nav:
   - Home: index.md
   - Get started:
       - Quick start: get-started/index.md
+      - Install with one line: install.md
       - Install on a Mac: install-macos.md
       - Fewest steps to each feature: setup-steps.md
       - The full guide: user/guide.md
@@ -188,6 +189,7 @@ nav:
           - Benchmarks: user/benchmarks.md
           - The arena: user/arena.md
           - AI spend and budgets: user/ai-budgets.md
+          - Costs: user/costs.md
       - Sources:
           - Email (IMAP): user/email.md
       - Machines and access:
@@ -195,6 +197,7 @@ nav:
           - The mesh: user/mesh.md
           - Remote access: user/remote-access.md
           - The sandbox: user/sandbox.md
+          - Functions (Lambda handlers): user/functions.md
           - AI assistants (MCP): user/mcp.md
           - Connecting ChatGPT (OAuth): user/mcp-oauth.md
   - Nodes:
@@ -207,10 +210,12 @@ nav:
       - Loops: nodes/loops.md
       - Dataset-making nodes: nodes/make-data.md
       - Pictures: nodes/pictures.md
+      - State machines (Step Functions): nodes/state-machines.md
       - Video workflows: nodes/video-workflows.md
   - Reference:
       - Every feature: FEATURES.md
       - Style guide: STYLE_GUIDE.md
+      - Content guide: CONTENT_GUIDE.md
       - Writing these docs: writing-docs.md
       - Graph parity: graph-parity.md
       - The demo video script: demo-video.md

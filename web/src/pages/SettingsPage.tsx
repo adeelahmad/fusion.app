@@ -27,6 +27,7 @@ import {McpSettings} from '../components/McpSettings';
 import {TelegramSettings} from '../components/TelegramSettings';
 import {MEMORY_ID, MemoryCard} from '../components/MemorySettings';
 import {SPEND_ID, SpendCard} from '../components/SpendSettings';
+import {COSTS_ID, CostsCard} from '../components/CostsSettings';
 import {PRIVACY_ID, PrivacyCard} from '../components/UsageStats';
 import {CaptureSettings} from '../components/CaptureSettings';
 import {MailSettings} from '../components/MailSettings';
@@ -264,6 +265,7 @@ export default function SettingsPage() {
             );
           })}
           {showFields && <button type="button" onClick={() => jump(FIELDS_ID)} className={navItem}><span>Fields</span></button>}
+          <button type="button" onClick={() => jump(COSTS_ID)} className={navItem}><span>Costs</span></button>
           <button type="button" onClick={() => jump(SPEND_ID)} className={navItem}><span>AI spend</span></button>
           <button type="button" onClick={() => jump(MEMORY_ID)} className={navItem}><span>Memory</span></button>
           <button type="button" onClick={() => jump(PRIVACY_ID)} className={navItem}><span>Privacy</span></button>
@@ -282,6 +284,7 @@ export default function SettingsPage() {
           {!onlyChanged && !words.length && <MusicCard />}
           {!onlyChanged && !words.length && <SecretsCard />}
           {!onlyChanged && !words.length && <SettingsStoreCard />}
+          {!onlyChanged && (!words.length || words.every(w => 'costs grant ok approve machines training aws budget usd price'.includes(w))) && <CostsCard />}
           {!onlyChanged && (!words.length || words.every(w => 'ai spend budget cost price tokens paid free month usd'.includes(w))) && <SpendCard />}
           {!onlyChanged && (!words.length || 'memory'.includes(q.trim().toLowerCase())) && <MemoryCard />}
           {!onlyChanged && (!words.length || words.every(w => 'privacy usage statistics analytics telemetry anonymous tracking'.includes(w))) && <PrivacyCard />}

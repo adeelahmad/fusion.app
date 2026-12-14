@@ -1025,3 +1025,106 @@ fn a_parent_another_step_made_is_found_by_kind_and_key() -> Result<()> {
     );
     Ok(())
 }
+
+/// A run with no resource (ADR-113): what its step found becomes a resource of its own, found again by its part the
+/// next time; what it said of resource 0 (derivatives, facts, text) is dropped, and nothing is memoized.
+#[test]
+fn a_run_with_no_resource_keeps_what_it_found_at_the_top() -> Result<()> {
+    let h = super::fixture("engine-no-resource")?;
+    let (st, out) = outputs_for(&h)?;
+    let work = h.dir.0.join("work/r-test/9");
+    std::fs::create_dir_all(&work).map_err(os)?;
+    std::fs::write(work.join("object.txt"), b"hello").map_err(os)?;
+    std::fs::write(work.join("thumb.png"), b"png").map_err(os)?;
+    let outputs = || StepOutputs {
+        values: BTreeMap::from([("count".to_string(), json!(1))]),
+        derivatives: vec![NewDerivative {
+            kind: "frame".into(),
+            key: "t=1".into(),
+            file: Some("thumb.png".into()),
+            ..NewDerivative::default()
+        }],
+        facts: vec![NewFacts {
+            source: FactSource::Derived,
+            data: json!({"title": "nowhere"}),
+            confidence: None,
+        }],
+        texts: vec![NewText {
+            kind: "ocr".into(),
+            text: "nowhere".into(),
+            ..NewText::default()
+        }],
+        children: vec![NewResource {
+            kind: "document".into(),
+            part: Some("s3://bucket/notes/object.txt".into()),
+            path: Some("object.txt".into()),
+            name: Some("object.txt".into()),
+            mime: Some("text/plain".into()),
+            facts: None,
+        }],
+        ..StepOutputs::default()
+    };
+    let key = key_of("none");
+    let children = out
+        .commit(&[ran(0, 9, Some(key.clone()), work.clone(), outputs())])
+        .map_err(fail)?;
+    assert_eq!(children.len(), 1);
+    assert_eq!(children[0].len(), 1);
+    let found = children[0][0];
+    assert!(found > 0);
+    assert_eq!(
+        scalar(
+            &st,
+            "SELECT origin || ':' || kind || ':' || COALESCE(parent_id, 'top') FROM resources WHERE id = ?",
+            &[int(found)]
+        )?,
+        s("imported:document:top")
+    );
+    // its file is its content
+    assert_eq!(
+        n(
+            &st,
+            "SELECT COUNT(*) FROM derivatives WHERE resource_id = ? AND kind = 'content' AND file IS NOT NULL",
+            &[int(found)]
+        )?,
+        1
+    );
+    // nothing about resource 0, no memo
+    for table in ["derivatives", "resource_facts", "resource_text"] {
+        assert_eq!(
+            n(
+                &st,
+                &format!("SELECT COUNT(*) FROM {table} WHERE resource_id = 0"),
+                &[]
+            )?,
+            0,
+            "{table}"
+        );
+    }
+    assert_eq!(
+        n(
+            &st,
+            "SELECT COUNT(*) FROM flow_memo WHERE key = ?",
+            &[s(key.as_str())]
+        )?,
+        0
+    );
+    // the next run finds the same object again
+    let work2 = h.dir.0.join("work/r-test/10");
+    std::fs::create_dir_all(&work2).map_err(os)?;
+    std::fs::write(work2.join("object.txt"), b"hello").map_err(os)?;
+    std::fs::write(work2.join("thumb.png"), b"png").map_err(os)?;
+    let again = out
+        .commit(&[ran(0, 10, None, work2, outputs())])
+        .map_err(fail)?;
+    assert_eq!(again, vec![vec![found]]);
+    assert_eq!(
+        n(
+            &st,
+            "SELECT COUNT(*) FROM resources WHERE part = 's3://bucket/notes/object.txt'",
+            &[]
+        )?,
+        1
+    );
+    Ok(())
+}

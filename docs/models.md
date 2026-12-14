@@ -109,6 +109,8 @@ Summaries, Ask, the AI steps in workflows, *Make data* and *Better answer?* use 
 AI**: OpenAI, Azure, Anthropic, OpenRouter, Ollama, LM Studio, or any OpenAI-compatible server (custom base URL).
 Transcripts are sent to that provider when you use it, so pick a local one to keep everything on your computer.
 
+![Settings › AI › Provider, with fusion (Fusion’s own model, on this computer) at the top of the list](screenshots/brochure/ownmodel.jpg)
+
 **Fusion's own model (provider `fusion`).** With nothing set up there, AI features still work: they use a small
 chat model Fusion runs itself, on your computer, with nothing to install.
 
@@ -129,6 +131,11 @@ chat model Fusion runs itself, on your computer, with nothing to install.
   ready and a model already picked for the provider: `gpt-5-mini` (OpenAI), `claude-sonnet-5-5` (Anthropic),
   `openai/gpt-5-mini` (OpenRouter) or `qwen3:8b` (Ollama). Paste the key and click **Save**; change the model as
   you like. Picking another provider swaps in its model unless you typed one of your own.
+
+  ![Better answer? with no model yet: the Set up AI button beside the message](screenshots/brochure/setupai.jpg)
+
+  ![After Set up AI: Settings › AI with gpt-5-mini already picked for OpenAI, waiting for the key and Save](screenshots/brochure/setupaimodel.jpg)
+
 - **More models.** **Settings › Ask › Models** adds more endpoints. Ask can then answer with several models, and
   *Better answer?* and the Playground can compare them.
 - **Embeddings.** Collection indexes use your AI provider's embeddings when it has them, else the local MiniLM

@@ -43,6 +43,14 @@ fn take(args: &mut Vec<String>, name: &str) -> Option<String> {
 pub fn command(words: &[String]) -> ExitCode {
     let mut args: Vec<String> = words.to_vec();
     let yes = args.iter().any(|a| a == "--yes" || a == "-y");
+    // the owner's OK for its cost, given here (ADR-112)
+    if yes {
+        fusion_spend::cost::confirm(
+            fusion_spend::Kind::Training,
+            "training:*",
+            "command line (--yes)",
+        );
+    }
     args.retain(|a| a != "--yes" && a != "-y");
     let minutes = take(&mut args, "--minutes");
     let gpu = take(&mut args, "--gpu");
@@ -214,6 +222,10 @@ fn run_trial(
     if !yes && !ask("Start it?") {
         println!("Nothing started.");
         return ExitCode::SUCCESS;
+    }
+    // a yes to the figure above is the owner's OK for its cost (ADR-112)
+    if !yes {
+        fusion_spend::cost::confirm(fusion_spend::Kind::Training, "training:*", "command line");
     }
     let model = match model {
         Some(m) => PathBuf::from(m),

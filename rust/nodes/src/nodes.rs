@@ -39,7 +39,7 @@ fn d(pairs: Vec<(&str, Py)>) -> Dict {
     out
 }
 
-fn get<'a>(d: &'a Dict, k: &str) -> &'a Py {
+pub(crate) fn get<'a>(d: &'a Dict, k: &str) -> &'a Py {
     d.get_str(k).unwrap_or(&Py::None)
 }
 
@@ -639,6 +639,13 @@ impl NodeService {
     ) -> Result<Dict> {
         let t = get(&msg, "t").clone();
         let t = t.str_value().unwrap_or_default();
+        if crate::rented::is_rented(peer_id) && !crate::rented::allows(t) {
+            // a rented machine never reads or writes the catalogue (ADR-107)
+            return Err(PyError::new(
+                "PermissionError",
+                format!("a rented machine can't ask for {t}"),
+            ));
+        }
         let control = lock(&self.control).clone();
         match t {
             "hello" => {
@@ -985,7 +992,10 @@ impl NodeService {
             }
             let session = self.run_session(ch, pid);
             let mut hello = Dict::new();
-            let tried = self.exchange(&session, pid, &name, &addr, &mut hello).await;
+            let rented = crate::rented::row_is_rented(p);
+            let tried = self
+                .exchange(&session, pid, &name, &addr, &mut hello, rented)
+                .await;
             session.close().await;
             match tried {
                 Ok(out) => return Ok(out),
@@ -1071,6 +1081,7 @@ impl NodeService {
         name: &str,
         addr: &str,
         hello: &mut Dict,
+        rented: bool,
     ) -> Result<Dict> {
         *hello = session.request(d(vec![("t", s("hello"))]), 30.0).await?;
         crate::meshlink::after_hello(
@@ -1081,6 +1092,12 @@ impl NodeService {
             get(hello, "info"),
         )
         .await;
+        if rented {
+            // a rented machine (ADR-107): its hello and the mesh, never the catalogue
+            let info = get(hello, "info").clone();
+            self.seen(pid, "online", "", Some(&info), true).await?;
+            return Ok(d(vec![("address", s(addr)), ("rented", Py::Bool(true))]));
+        }
         let (st, me) = (self.store.clone(), self.ident.id.clone());
         blocking(move || r::publish(&st, &me, 5000, None)).await?;
         let mut notes = Vec::new();

@@ -381,6 +381,8 @@ pub async fn start(api: Arc<Api>, host: &str, port: u16, watch: bool) -> Arc<Run
     let nodes = NodesApi::new(api.clone(), Some(control), log, on_event);
     // sandboxes on nodes (ADR-100): the chat's shell, exec.cli, OpenRefine… can run on one
     fusion_nodes::sandboxes::install(&nodes, &fusion_reads::api::home(&api));
+    // pools of rented machines (ADR-107): off until a pool is made in Settings › Sandboxes
+    fusion_nodes::rented::install(&nodes, &fusion_reads::api::home(&api));
     // DBpedia's questions reach a node over the node link (ADR-101)
     fusion_reads::dbpedia::set_via(nodes.dbpedia_via());
     let storage = StorageMore::new(api.clone(), Some(nodes.clone()));

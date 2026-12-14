@@ -108,9 +108,99 @@ pub fn check_url(allowed: &[String], url: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// What a call out is after, as the cost layer prices it (ADR-112): `aws:<service>:<operation>` for AWS's APIs
+/// (`aws:s3:PutObject`, `aws:sqs:SendMessage`, `aws:lambda:Invoke`), else `http:<host>`.
+pub fn service_of(method: &str, url: &str, headers: &Map<String, Value>) -> String {
+    let Ok(uri) = url.parse::<ureq::http::Uri>() else {
+        return format!("http:{url}");
+    };
+    let host = uri.host().unwrap_or("").to_ascii_lowercase();
+    let Some(base) = host.strip_suffix(".amazonaws.com") else {
+        return format!("http:{host}");
+    };
+    // `sqs.eu-west-1`, `bucket.s3.eu-west-1`, `s3`, `lambda.us-east-1`
+    let parts: Vec<&str> = base.split('.').collect();
+    let svc = if parts.iter().any(|p| *p == "s3" || p.starts_with("s3-")) {
+        "s3".to_string()
+    } else {
+        parts.first().copied().unwrap_or("aws").to_string()
+    };
+    let header = |k: &str| {
+        headers
+            .iter()
+            .find(|(h, _)| h.eq_ignore_ascii_case(k))
+            .and_then(|(_, v)| v.as_str())
+    };
+    let query = uri.query().unwrap_or("");
+    let has = |k: &str| {
+        query
+            .split('&')
+            .any(|q| q == k || q.starts_with(&format!("{k}=")))
+    };
+    let path = uri.path();
+    let m = method.to_ascii_uppercase();
+    let op = if let Some(t) = header("x-amz-target") {
+        // `AmazonSQS.SendMessage`, `DynamoDB_20120810.PutItem`, `AWSStepFunctions.StartExecution`
+        t.rsplit('.').next().unwrap_or(t).to_string()
+    } else if svc == "s3" {
+        let key_in_path = parts.len() > 1 && !parts[0].starts_with("s3");
+        let has_key = if key_in_path {
+            !path.trim_matches('/').is_empty()
+        } else {
+            path.trim_matches('/').contains('/')
+        };
+        match m.as_str() {
+            "PUT" if has("partNumber") => "UploadPart",
+            "PUT" if header("x-amz-copy-source").is_some() => "CopyObject",
+            "PUT" if has_key => "PutObject",
+            "PUT" => "CreateBucket",
+            "POST" if has("uploads") => "CreateMultipartUpload",
+            "POST" if has("uploadId") => "CompleteMultipartUpload",
+            "POST" if has("delete") => "DeleteObjects",
+            "GET" if has_key => "GetObject",
+            "GET" => "ListObjectsV2",
+            "HEAD" => "HeadObject",
+            "DELETE" => "DeleteObject",
+            _ => "Other",
+        }
+        .to_string()
+    } else if svc == "lambda" && path.ends_with("/invocations") {
+        "Invoke".to_string()
+    } else if let Some(a) = query.split('&').find_map(|q| q.strip_prefix("Action=")) {
+        a.to_string()
+    } else {
+        m
+    };
+    format!("aws:{svc}:{op}")
+}
+
+/// What the app asks before a call out and writes after it (ADR-112): the cost layer. `before` answers why not
+/// (the call is refused with it) or what to do once the answer's status is known.
+pub trait Meter: Send + Sync {
+    fn before(&self, plugin: &str, service: &str) -> Result<Box<dyn FnOnce(u16) + Send>, String>;
+}
+
+static METER: std::sync::RwLock<Option<std::sync::Arc<dyn Meter>>> = std::sync::RwLock::new(None);
+
+/// Puts the cost layer in front of every plugin's call out (the app does it at start).
+pub fn set_meter(m: std::sync::Arc<dyn Meter>) {
+    *METER.write().unwrap_or_else(|e| e.into_inner()) = Some(m);
+}
+
 /// One call, made for a module whose plugin declares `allowed`; `work` is its work folder (for `body_file`
 /// and `save_to`; None refuses them), `input` the folder it sees as `/input` (`body_file` only).
 pub fn call(
+    allowed: &[String],
+    work: Option<&Path>,
+    input: Option<&Path>,
+    request: &[u8],
+) -> Value {
+    call_for("", allowed, work, input, request)
+}
+
+/// [`call`] for the plugin `plugin`: priced calls are asked for and written down by the cost layer ([`Meter`]).
+pub fn call_for(
+    plugin: &str,
     allowed: &[String],
     work: Option<&Path>,
     input: Option<&Path>,
@@ -123,6 +213,22 @@ pub fn call(
     if let Err(why) = check_url(allowed, &req.url) {
         return refused(why);
     }
+    let meter = METER.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let done = match meter {
+        Some(m) => match m.before(plugin, &service_of(&req.method, &req.url, &req.headers)) {
+            Ok(d) => Some(d),
+            Err(why) => return json!({"status": 0, "error": why, "refused": true, "cost": true}),
+        },
+        None => None,
+    };
+    let out = exchange(req, work, input);
+    if let Some(d) = done {
+        d(out["status"].as_u64().unwrap_or(0) as u16);
+    }
+    out
+}
+
+fn exchange(req: Req, work: Option<&Path>, input: Option<&Path>) -> Value {
     let file_of = |g: &Option<String>, what: &str| -> Result<Option<PathBuf>, Value> {
         match g {
             None => Ok(None),
@@ -278,5 +384,58 @@ fn save(body: impl Read, to: &Path, status: u16, headers: Map<String, Value>, ur
             let _ = std::fs::remove_file(&part);
             json!({"status": 0, "error": e})
         }
+    }
+}
+
+#[cfg(test)]
+mod service_tests {
+    use super::*;
+
+    fn h(pairs: &[(&str, &str)]) -> Map<String, Value> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), Value::String(v.to_string())))
+            .collect()
+    }
+
+    #[test]
+    fn calls_out_are_named_for_the_cost_layer() {
+        let none = Map::new();
+        assert_eq!(
+            service_of("PUT", "https://b.s3.eu-west-1.amazonaws.com/a/b.tar", &none),
+            "aws:s3:PutObject"
+        );
+        assert_eq!(
+            service_of(
+                "PUT",
+                "https://s3.eu-west-1.amazonaws.com/bucket/key?partNumber=2&uploadId=x",
+                &none
+            ),
+            "aws:s3:UploadPart"
+        );
+        assert_eq!(
+            service_of("GET", "https://b.s3.amazonaws.com/?list-type=2", &none),
+            "aws:s3:ListObjectsV2"
+        );
+        assert_eq!(
+            service_of(
+                "POST",
+                "https://sqs.us-east-1.amazonaws.com/",
+                &h(&[("X-Amz-Target", "AmazonSQS.SendMessage")])
+            ),
+            "aws:sqs:SendMessage"
+        );
+        assert_eq!(
+            service_of(
+                "POST",
+                "https://lambda.us-east-1.amazonaws.com/2015-03-31/functions/f/invocations",
+                &none
+            ),
+            "aws:lambda:Invoke"
+        );
+        assert_eq!(
+            service_of("POST", "https://api.deepgram.com/v1/listen", &none),
+            "http:api.deepgram.com"
+        );
     }
 }

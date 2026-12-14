@@ -597,6 +597,7 @@ fn batch_submit_names_the_job_and_waits_for_it() {
         json!({}),
         json!({"id": 3, "name": "a b.wav"}),
     );
+    j["checkpoint"] = json!({"quoted": true});
     let r = answer(&j);
     assert_eq!(r["checkpoint"]["job_id"], "j1", "{r}");
     let s = sent(&log, 0);
@@ -632,6 +633,7 @@ fn ecs_run_task_defaults_to_fargate_and_reads_exit_codes() {
         json!({}),
         json!({}),
     );
+    j["checkpoint"] = json!({"quoted": true, "usd_per_hour": 0.05});
     let r = answer(&j);
     assert_eq!(r["pending"], true, "{r}");
     let s = sent(&log, 0);
@@ -648,12 +650,14 @@ fn ecs_run_task_defaults_to_fargate_and_reads_exit_codes() {
 #[test]
 fn ecs_run_task_with_no_room_is_tried_again() {
     standin(|_| reply(json!({"tasks": [], "failures": [{"reason": "RESOURCE:MEMORY"}]})));
-    let r = answer(&job(
+    let mut j = job(
         "ecs_run_task",
         json!({"task_definition": "td"}),
         json!({}),
         json!({}),
-    ));
+    );
+    j["checkpoint"] = json!({"quoted": true, "usd_per_hour": 0.05});
+    let r = answer(&j);
     assert!(
         r["error"].as_str().unwrap().contains("RESOURCE:MEMORY"),
         "{r}"
@@ -684,6 +688,7 @@ fn sagemaker_process_builds_the_job_and_waits() {
         json!({}),
         json!({"id": 2, "name": "a.csv"}),
     );
+    j["checkpoint"] = json!({"quoted": true});
     let r = answer(&j);
     assert_eq!(r["pending"], true, "{r}");
     let c = sent(&log, 0);
@@ -748,6 +753,7 @@ fn sagemaker_transform_fails_with_the_reason() {
         json!({"s3_uri": "s3://b/i"}),
         json!({"id": 1}),
     );
+    j["checkpoint"] = json!({"quoted": true});
     let r = answer(&j);
     let c = sent(&log, 0);
     assert_eq!(
@@ -759,4 +765,369 @@ fn sagemaker_transform_fails_with_the_reason() {
     j["checkpoint"] = r["checkpoint"].clone();
     let r = answer(&j);
     assert!(r["error"].as_str().unwrap().contains("bad input"), "{r}");
+}
+
+#[test]
+fn s3_times_and_events_are_read() {
+    use super::s3::{event_objects, modified_s};
+    assert_eq!(modified_s("1970-01-02T00:00:01.000Z"), Some(86_401));
+    assert_eq!(modified_s("2026-12-14T04:00:00.000Z"), Some(1_797_220_800));
+    assert_eq!(modified_s("nope"), None);
+    let record = json!({"Records": [{"s3": {"bucket": {"name": "b"},
+        "object": {"key": "in/a+b%C3%A9.wav", "versionId": "v1"}}}]});
+    assert_eq!(
+        event_objects(&record),
+        [(
+            "b".to_string(),
+            "in/a bé.wav".to_string(),
+            Some("v1".to_string())
+        )]
+    );
+    // an SQS body holding an SNS message holding the event
+    let sns = json!({"Type": "Notification", "Message": record.to_string()}).to_string();
+    assert_eq!(event_objects(&json!([sns])).len(), 1);
+    let eb = json!({"detail-type": "Object Created",
+        "detail": {"bucket": {"name": "b"}, "object": {"key": "x y.png"}}});
+    assert_eq!(event_objects(&eb)[0].1, "x y.png");
+    assert!(event_objects(&json!("not json")).is_empty());
+}
+
+#[test]
+fn s3_get_brings_in_every_object_an_event_names() {
+    let log = standin(|req| {
+        if req["url"].as_str().unwrap_or("").contains("gone") {
+            json!({"status": 404, "headers": {}, "body": "<Error><Code>NoSuchKey</Code></Error>"})
+        } else {
+            json!({"status": 200, "saved": 3, "headers": {"content-length": "3"}})
+        }
+    });
+    let event = json!({"Records": [
+        {"s3": {"bucket": {"name": "b"}, "object": {"key": "a/x.wav"}}},
+        {"s3": {"bucket": {"name": "b"}, "object": {"key": "b/x.wav"}}},
+        {"s3": {"bucket": {"name": "b"}, "object": {"key": "gone.wav"}}}]});
+    let r = answer(&job(
+        "s3_get",
+        json!({}),
+        json!({"event": event}),
+        json!({"id": 0, "kind": "none"}),
+    ));
+    assert_eq!(r["outputs"]["count"], 2, "{r}");
+    let res = r["resources"].as_array().unwrap();
+    assert_eq!(res[0]["part"], "s3://b/a/x.wav");
+    assert_eq!(res[0]["path"], "x.wav");
+    assert_eq!(res[1]["path"], "x-2.wav", "same last part, another file");
+    assert_eq!(log.borrow()[1]["save_to"], "/work/x-2.wav");
+}
+
+#[test]
+fn s3_import_skips_old_objects_and_folders() {
+    let now = fusion_compute_kit::job::now() as u64;
+    let fresh = {
+        // an ISO time for now, built back from seconds
+        let days = now / 86_400;
+        let (y, m, d) = civil(days as i64);
+        format!("{y:04}-{m:02}-{d:02}T00:00:00.000Z")
+    };
+    let list = format!(
+        "<ListBucketResult><IsTruncated>false</IsTruncated>\
+         <Contents><Key>in/</Key><LastModified>{fresh}</LastModified></Contents>\
+         <Contents><Key>in/new.mp4</Key><LastModified>{fresh}</LastModified></Contents>\
+         <Contents><Key>in/old.mp4</Key><LastModified>2001-01-01T00:00:00.000Z</LastModified></Contents>\
+         </ListBucketResult>"
+    );
+    let log = standin(move |req| {
+        if req["url"].as_str().unwrap_or("").contains("list-type=2") {
+            json!({"status": 200, "headers": {}, "body": list})
+        } else {
+            json!({"status": 200, "saved": 1, "headers": {}})
+        }
+    });
+    let r = answer(&job(
+        "s3_import",
+        json!({"bucket": "b", "prefix": "in/", "newer_than_s": 3 * 86_400}),
+        json!({}),
+        json!({"id": 0, "kind": "none"}),
+    ));
+    assert_eq!(r["outputs"]["count"], 1, "{r}");
+    assert_eq!(r["resources"][0]["part"], "s3://b/in/new.mp4");
+    assert_eq!(r["resources"][0]["kind"], "video");
+    assert_eq!(log.borrow().len(), 2, "one list, one download");
+}
+
+/// (year, month, day) from days since 1970.
+fn civil(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
+}
+
+#[test]
+fn sqs_delete_takes_a_list_of_handles() {
+    let log = standin(|_| json!({"status": 200, "headers": {}, "body": "{}"}));
+    let r = answer(&job(
+        "sqs_delete",
+        json!({"queue_url": "https://q"}),
+        json!({"receipt_handles": ["h1", "h2"]}),
+        json!({"id": 0, "kind": "none"}),
+    ));
+    assert_eq!(r["outputs"]["deleted"]["count"], 2, "{r}");
+    assert_eq!(sent(&log, 1)["ReceiptHandle"], "h2");
+}
+
+fn machine(params: Value, extra: Value) -> Value {
+    let mut j = job("machine", params, json!({}), json!({}));
+    j["settings"]["machine_image"] = json!("ami-1");
+    j["settings"]["machine_security_group"] = json!("sg-1");
+    j["settings"]["machine_subnet"] = json!("subnet-1");
+    j["settings"]["machine_usd_per_hour"] = json!(0.21);
+    if let (Some(s), Some(e)) = (j["settings"].as_object_mut(), extra.as_object()) {
+        s.extend(e.clone());
+    }
+    j
+}
+
+fn ec2_ok(xml: &str) -> Value {
+    json!({"status": 200, "headers": {"content-type": "text/xml"}, "body": xml})
+}
+
+fn form(log: &Log, i: usize) -> String {
+    log.borrow()[i]["body"].as_str().unwrap_or("").to_string()
+}
+
+#[test]
+fn machine_quote_is_the_owners_price_and_says_where_to_set_it() {
+    let r = answer(&machine(
+        json!({"action": "quote", "spot": true}),
+        json!({}),
+    ));
+    assert_eq!(r["outputs"]["usd_per_hour"], 0.21, "{r}");
+    assert!(
+        r["outputs"]["what"]
+            .as_str()
+            .unwrap()
+            .contains("m8i.xlarge (spot) in eu-west-1")
+    );
+    let r = answer(&machine(
+        json!({"action": "quote"}),
+        json!({"machine_usd_per_hour": 0}),
+    ));
+    assert!(
+        r["error"]
+            .as_str()
+            .unwrap()
+            .contains("Settings › Plugins › AWS"),
+        "{r}"
+    );
+}
+
+#[test]
+fn machine_launch_starts_one_tagged_instance_that_ends_itself() {
+    let log = standin(|_| {
+        ec2_ok(
+            "<RunInstancesResponse><instancesSet><item><instanceId>i-0abc</instanceId></item></instancesSet></RunInstancesResponse>",
+        )
+    });
+    let r = answer(&machine(
+        json!({"action": "launch", "pool": "cpu", "name": "fusion-cpu-1", "user_data": "#!/bin/sh\necho hi\n",
+               "machine_type": "c8i.large", "spot": true}),
+        json!({}),
+    ));
+    assert_eq!(r["outputs"]["id"], "i-0abc", "{r}");
+    let f = form(&log, 0);
+    for want in [
+        "Action=RunInstances",
+        "ImageId=ami-1",
+        "InstanceType=c8i.large",
+        "MinCount=1",
+        "MaxCount=1",
+        "InstanceInitiatedShutdownBehavior=terminate",
+        "CpuOptions.NestedVirtualization=enabled",
+        "SecurityGroupId.1=sg-1",
+        "SubnetId=subnet-1",
+        "TagSpecification.1.ResourceType=instance",
+        "TagSpecification.1.Tag.1.Key=fusion%3Apool",
+        "TagSpecification.1.Tag.1.Value=cpu",
+        "InstanceMarketOptions.MarketType=spot",
+        "InstanceMarketOptions.SpotOptions.InstanceInterruptionBehavior=terminate",
+        "InstanceMarketOptions.SpotOptions.MaxPrice=0.2100",
+        // base64 of the user data
+        "UserData=IyEvYmluL3NoCmVjaG8gaGkK",
+    ] {
+        assert!(f.contains(want), "{want} in {f}");
+    }
+}
+
+#[test]
+fn machine_list_reads_the_pools_instances_and_spots_taken_back() {
+    let log = standin(|_| {
+        ec2_ok(
+            "<DescribeInstancesResponse><reservationSet><item><instancesSet>\
+             <item><instanceId>i-1</instanceId><instanceState><name>running</name></instanceState>\
+             <ipAddress>198.51.100.7</ipAddress><tagSet><item><key>Name</key><value>fusion-cpu-1</value></item></tagSet></item>\
+             <item><instanceId>i-2</instanceId><instanceState><name>terminated</name></instanceState>\
+             <stateReason><code>Server.SpotInstanceTermination</code><message>x</message></stateReason></item>\
+             <item><instanceId>i-3</instanceId><instanceState><name>shutting-down</name></instanceState></item>\
+             </instancesSet></item></reservationSet></DescribeInstancesResponse>",
+        )
+    });
+    let r = answer(&machine(
+        json!({"action": "list", "pool": "cpu"}),
+        json!({}),
+    ));
+    let m = r["outputs"]["machines"].as_array().unwrap();
+    assert_eq!(m.len(), 3, "{r}");
+    assert_eq!(m[0]["id"], "i-1");
+    assert_eq!(m[0]["name"], "fusion-cpu-1");
+    assert_eq!(m[0]["state"], "running");
+    assert_eq!(m[0]["address"], "198.51.100.7");
+    assert_eq!(m[1]["state"], "interrupted");
+    assert_eq!(m[2]["state"], "stopping");
+    let f = form(&log, 0);
+    assert!(f.contains("Filter.1.Name=tag%3Afusion%3Apool"), "{f}");
+    assert!(f.contains("Filter.1.Value.1=cpu"), "{f}");
+}
+
+#[test]
+fn machine_terminate_of_one_already_gone_is_fine() {
+    standin(
+        |_| json!({"status": 400, "headers": {}, "body": "<Response><Errors><Error><Code>InvalidInstanceID.NotFound</Code><Message>gone</Message></Error></Errors></Response>"}),
+    );
+    let r = answer(&machine(
+        json!({"action": "terminate", "id": "i-9"}),
+        json!({}),
+    ));
+    assert_eq!(r["outputs"]["ok"], true, "{r}");
+}
+
+#[test]
+fn base64_matches_the_standard() {
+    use super::machine::base64;
+    assert_eq!(base64(b""), "");
+    assert_eq!(base64(b"f"), "Zg==");
+    assert_eq!(base64(b"fo"), "Zm8=");
+    assert_eq!(base64(b"foo"), "Zm9v");
+    assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+}
+
+#[test]
+fn sagemaker_process_quotes_starts_meters_and_stops_when_told() {
+    let log = standin(|req| {
+        if target(req).ends_with("CreateProcessingJob") {
+            reply(json!({"ProcessingJobArn": "arn:p"}))
+        } else if target(req).ends_with("StopProcessingJob") {
+            reply(json!({}))
+        } else {
+            reply(json!({"ProcessingJobStatus": "InProgress"}))
+        }
+    });
+    let mut j = job(
+        "sagemaker_process",
+        json!({"image_uri": "x", "role_arn": "arn:role", "wait": true, "instance_count": 2,
+               "max_runtime_in_seconds": 7200}),
+        json!({}),
+        json!({"id": 2}),
+    );
+    // 1. the quote: nothing started, nothing called
+    let r = answer(&j);
+    assert!(log.borrow().is_empty(), "{:?}", log.borrow());
+    assert_eq!(r["pending"], true, "{r}");
+    let m = &r["meter"];
+    assert_eq!(m["service"], "aws:sagemaker:ml.m5.xlarge", "{r}");
+    assert_eq!(m["running"], false);
+    assert!(
+        (m["usd_per_hour"].as_f64().unwrap() - 0.46).abs() < 1e-9,
+        "{m}"
+    );
+    assert_eq!(m["hours"], 2.0);
+    let name = r["checkpoint"]["name"].as_str().unwrap().to_string();
+    // 2. called again: the quoted job starts, under the quoted name, and is metered
+    j["checkpoint"] = r["checkpoint"].clone();
+    let r = answer(&j);
+    assert_eq!(sent(&log, 0)["ProcessingJobName"], name.as_str());
+    assert_eq!(r["meter"]["running"], true, "{r}");
+    assert_eq!(r["meter"]["key"], "processing");
+    // 3. a poll while it runs: still metered
+    j["checkpoint"] = r["checkpoint"].clone();
+    let r = answer(&j);
+    assert_eq!(r["meter"]["running"], true, "{r}");
+    // 4. the cost layer says stop: the job is stopped and the node fails, saying why
+    let mut c = r["checkpoint"].clone();
+    c["fusion_stop"] = json!("the OK's cap of $5 is reached");
+    j["checkpoint"] = c;
+    let r = answer(&j);
+    assert!(target(log.borrow().last().unwrap()).ends_with("StopProcessingJob"));
+    assert_eq!(sent(&log, 2)["ProcessingJobName"], name.as_str());
+    let e = r["error"].as_str().unwrap();
+    assert!(e.contains("cap of $5"), "{r}");
+    assert_ne!(r["retry"], true);
+}
+
+#[test]
+fn ecs_run_task_prices_fargate_from_the_task_definition_and_books_an_unwaited_task() {
+    let log = standin(|req| {
+        if target(req).ends_with("DescribeTaskDefinition") {
+            reply(json!({"taskDefinition": {"cpu": "1024", "memory": "2048"}}))
+        } else {
+            reply(json!({"tasks": [{"taskArn": "arn:t1"}], "failures": []}))
+        }
+    });
+    let mut j = job(
+        "ecs_run_task",
+        json!({"task_definition": "td:1", "cluster": "c", "count": 2, "hours": 3}),
+        json!({}),
+        json!({}),
+    );
+    let r = answer(&j);
+    let m = &r["meter"];
+    assert_eq!(m["service"], "aws:ecs:c", "{r}");
+    let rate = (0.040_48 + 2.0 * 0.004_445) * 2.0;
+    assert!(
+        (m["usd_per_hour"].as_f64().unwrap() - rate).abs() < 1e-9,
+        "{m}"
+    );
+    assert_eq!(m["hours"], 3.0);
+    // the price found is kept: starting doesn't look the definition up again
+    j["checkpoint"] = r["checkpoint"].clone();
+    let r = answer(&j);
+    assert_eq!(log.borrow().len(), 2);
+    assert_eq!(r["outputs"]["task_arns"][0], "arn:t1", "{r}");
+    // not waited for: booked at its quote
+    assert!(
+        (r["cost"].as_f64().unwrap() - rate * 3.0).abs() < 1e-5,
+        "{r}"
+    );
+}
+
+#[test]
+fn batch_submit_terminates_the_job_when_told() {
+    let log = standin(|_| reply(json!({})));
+    let mut j = job(
+        "batch_submit",
+        json!({"job_queue": "q", "job_definition": "d", "wait": true, "usd_per_hour": 0.5,
+               "timeout": {"attempt_duration_seconds": 1800}}),
+        json!({}),
+        json!({"id": 1}),
+    );
+    let r = answer(&j);
+    assert_eq!(r["meter"]["service"], "aws:batch:q", "{r}");
+    assert_eq!(r["meter"]["usd_per_hour"], 0.5);
+    assert_eq!(r["meter"]["hours"], 0.5);
+    j["checkpoint"] = json!({"job_id": "j1", "fusion_stop": "the AWS budget is spent"});
+    let r = answer(&j);
+    let s = sent(&log, 0);
+    assert_eq!(s["jobId"], "j1", "{s}");
+    assert!(s["reason"].as_str().unwrap().contains("budget"));
+    assert!(
+        r["error"]
+            .as_str()
+            .unwrap()
+            .contains("the AWS budget is spent"),
+        "{r}"
+    );
 }

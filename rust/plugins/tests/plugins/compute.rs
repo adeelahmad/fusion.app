@@ -382,7 +382,14 @@ fn every_compute_plugin_builds_checks_and_loads() {
     let s3: Vec<&str> = s3.iter().map(|(_, n)| n.as_str()).collect();
     assert_eq!(
         s3,
-        ["s3_delete", "s3_get", "s3_list", "s3_presign", "s3_put"]
+        [
+            "s3_delete",
+            "s3_get",
+            "s3_import",
+            "s3_list",
+            "s3_presign",
+            "s3_put"
+        ]
     );
     let group = |g: &str| {
         let mut n: Vec<String> = plugins.in_group(g).into_iter().map(|(_, n)| n).collect();

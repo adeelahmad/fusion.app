@@ -34,6 +34,7 @@ import {navigate} from '../router';
 import {Empty, ErrorNote, Facts, Page, PageHeader, Section} from '../components/Page';
 import {RunOnPicker, type SandboxSettings} from '../components/RunOn';
 import {Switch} from '@react-spectrum/s2/Switch';
+import {RentedMachines} from './RentedMachines';
 
 /** `path` asked of the machine picked at the top (`here`, or `node:<id>`: that node's Fusion answers, ADR-100). */
 const onMachine = (path: string, machine: string) =>
@@ -509,11 +510,13 @@ export default function SandboxesPage() {
               <Tab id="images">{`Images (${view.images.length})`}</Tab>
               <Tab id="disk">Disk</Tab>
               <Tab id="where">Where they run</Tab>
+              <Tab id="rented">Rented machines</Tab>
             </TabList>
             <TabPanel id="sandboxes"><SandboxTable view={view} act={act} busy={busy} onLogs={setLogs} /></TabPanel>
             <TabPanel id="images"><ImageTable view={view} machine={machine} reload={res.reload} /></TabPanel>
             <TabPanel id="disk"><DiskPanel view={view} cleaning={cleaning} cleanUp={cleanUp} reload={res.reload} /></TabPanel>
             <TabPanel id="where"><WherePanel view={view} reload={res.reload} /></TabPanel>
+            <TabPanel id="rented"><RentedMachines /></TabPanel>
           </Tabs>
         </Section>
       )}

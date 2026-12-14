@@ -27,28 +27,31 @@ PRIVATE = "adeelahmad/" "Fusion"  # the private repository (split so the public 
 
 # ---- the base: from nothing to Fusion's first screen ----
 
+# site/install.sh (docs/install.md): finds the newest release, checks its SHA-256, installs without sudo, opens Fusion.
+INSTALL_LINE = "`curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh`"
 BASE_MAC = [
-    "Open the release page",
-    "Click `Fusion-<version>-macOS-ARM64.dmg`",
-    "Wait for the download",
-    "Double-click the DMG",
-    "Drag Fusion onto Applications",
+    "Open fusion.app.adeelahmad.net and copy the install line",
     "Open Terminal (Cmd+Space, Terminal)",
-    "Paste `xattr -dr com.apple.quarantine /Applications/Fusion.app`, press Return",
-    "Double-click Fusion in Applications",
-    "Wait for the first start (the small starting window, then the app)",
+    f"Paste {INSTALL_LINE}, press Return",
+    "Wait while it downloads, checks and opens Fusion (the small starting window, then the app)" + Q,
 ]
-BASE_MAC_NO_TERMINAL = 12  # steps 6-7 become: double-click, Done, System Settings, Privacy & Security, Open Anyway twice, password
+# by hand from the DMG, without Terminal: release page, click the DMG, wait, open it, drag, double-click, Done,
+# System Settings, Privacy & Security, Open Anyway twice, password (the DMG is quarantined; curl's download isn't)
+BASE_MAC_NO_TERMINAL = 12
 
 BASE_LINUX = [
-    "Open the release page",
-    "Click `fusion-Linux-X64.tar.gz`",
-    "Wait for the download",
+    "Open fusion.app.adeelahmad.net and copy the install line",
     "Open a terminal",
-    "`cd ~/Downloads && tar xzf fusion-Linux-X64.tar.gz`",
-    "`./fusion serve --open`",
-    "Wait for the browser tab (the link's token signs it in)",
+    f"Paste {INSTALL_LINE} (or `wget -qO- … | sh`), press Return",
+    "Wait while it downloads, checks and opens the browser tab (the link's token signs it in)" + Q,
 ]
+
+# v0.1.0's base, by hand from the DMG or the tarball (for the "Since v0.1.0" numbers)
+BASE_MAC_V010 = ["Open the release page", "Click the DMG", "Wait for the download", "Double-click the DMG",
+                 "Drag Fusion onto Applications", "Open Terminal", "Paste the xattr line", "Double-click Fusion",
+                 "Wait for the first start"]
+BASE_LINUX_V010 = ["Open the release page", "Click the tarball", "Wait for the download", "Open a terminal",
+                   "`tar xzf`", "`./fusion serve --open`", "Wait for the browser tab"]
 
 # The Linux tarball is built without the sandbox (.github/workflows/desktop.yml: `cargo build --release` with no
 # --features), so anything that runs in a microVM needs Fusion built from source on Linux, replacing BASE_LINUX.
@@ -271,6 +274,7 @@ F = [
     ("CI: Windows links the C runtime statically", [], [], I),
     ("Built-in demo:", ["demo"], [], ""),
     ("Mac DMG with the fusion program inside", [], {"mac": [], "linux": None}, "This is the Mac base install."),
+    ("One-line install and update for Mac and Linux", [], [], "This is the base install (docs/install.md)."),
     ("Models page (docs/models.md)", [], [], "A docs page; `fusion doctor` lists the same (needs the full path on a DMG install)."),
     ("Work spread over nodes", ["folder", "node"], [], ""),
     ("Flow engine in the app", ["folder"], [], "Nothing more to do: every run uses it."),
@@ -282,9 +286,11 @@ F = [
     ("Atomic audio nodes:", ["folder"], ["Open **Workflows**", "Open `transcription-steps`", "Click **Run**"], ""),
     ("Control flow: if / else", ["demo"], ["Open **Workflows**", "Copy a workflow", "Drag in an If node", "Connect it", "Save", "Click **Run**"], ""),
     ("Run a program (exec.cli)", ["demo", "sandbox"], ["Open **Workflows**", "Copy a workflow", "Drag in **Run a command**", "Type the command", "Connect it", "Save", "Click **Run**"], ""),
+    ("Functions: AWS Lambda handlers", ["sandbox"], ["Open **Workflows › Functions**", "Click **New function**", "Type a name", "Pick a runtime", "Click **Make it**", "Click **Run**", "Wait, the first time, for the runtime's image (a few hundred MB)" + Q], ""),
     ("More small nodes (PR 88)", ["demo"], ["Open **Workflows**", "Copy a workflow", "Drag in the node", "Connect it", "Save", "Click **Run**"], ""),
     ("Body pose (ViTPose)", ["folder"], ["Open **Workflows**", "Open `bodies-and-gaze`", "Click **Run**"], "Folder of pictures; models (vitpose, gaze, slimsam) download in the wait."),
     ("Sound search (CLAP)", ["folder"], ["Open **Find › Search**", "Pick **Moments**", "Type a sound (applause)"], "CLAP (160 MB) downloads on first use."),
+    ("State machines: run AWS Step Functions", ["demo"], ["Open **Workflows**", "Copy a workflow", "Drag in **State machine**", "Paste the definition", "Save", "Click **Run**"], ""),
     ("Loop nodes: For each and Repeat", ["demo"], ["Open **Workflows**", "Copy a workflow", "Drag in **For each**", "Pick its body flow", "Connect it", "Save", "Click **Run**"], ""),
     ("Workflows page: workflows, runs, webhooks tabs", ["demo"], ["Open **Workflows**"], ""),
     ("Webhooks: start or resume runs", ["demo"], ["Open **Workflows › Webhooks**", "Click **New webhook**", "Pick the workflow", "Copy its URL", "Call it (curl)"], "From outside this computer: add the tunnel block."),
@@ -297,8 +303,11 @@ F = [
     ("Ask an AI agent: a built-in workflow", ["demo", "setupai", "sandbox"], ["Open **Workflows**", "Click **Run…** on **Ask an AI agent**", "Click **Run**"], "Without the sandbox the agent runs without its shell tool."),
     ("Model as judge (llm.judge)", ["demo", "ai"], ["Open **Workflows**", "Open 'Entities, judged'", "Click **Run**"], ""),
     ("AI spend ledger and budgets", ["demo", "ai"], ["Press Cmd+, (Ctrl+,)", "Open **AI budgets**", "Set a monthly budget", "Save"], ""),
+    ("Costs as one layer", ["demo"], ["Press Cmd+, (Ctrl+,)", "Open **Costs**", "Click **Yes** on what waits"], "Something must ask first: a training run or a rented machine (their own blocks)."),
     ("WebAssembly plugins in the binary", [], ["`fusion plugin list`"], "The DMG's `fusion` needs its full path."),
     ("Plugins call out through the host", [], ["Press Cmd+, (Ctrl+,)", "Open **Plugins**", "Pick one from the index", "Approve it"], ""),
+    ("Rented machine pools", ["plugins"], ["Press Cmd+, (Ctrl+,)", "Open **Plugins › AWS**", "Paste the access key id", "Paste the secret", "Type the image (AMI id)" + Q, "Type the security group" + Q, "Type the price an hour" + Q, "Save", "Open **Sandboxes › Rented machines**", "Click **Add a pool**", "Click **Save**", "Run a sandbox on the pool" + Q, "Approve the start" + Q], "Making the security group and picking the image happen in AWS's console (about 8 more steps there). Tried with a pretend provider only."),
+    ("Spot GPUs for training on RunPod", ["folder", "plugins"], ["Press Cmd+, (Ctrl+,)", "Open **Plugins › RunPod**", "Paste the API key", "Paste the S3 key", "Paste the S3 secret", "Turn **spot** on", "Save", "Open **Fine-tune › Speech**", "Click **Train on RunPod**", "Confirm the price", "Wait"], "Tried against a stand-in RunPod only."),
     ("AWS steps for workflows", ["folder", "plugins"], ["Press Cmd+, (Ctrl+,)", "Open **Plugins › AWS**", "Paste the access key id", "Paste the secret", "Save", "Open **Workflows**", "Click **New**" + Q, "Add **Put in S3**" + Q, "Type the bucket" + Q, "Run it on a file" + Q], "Tried against an AWS emulator only. A role to assume or a region other than us-east-1 is one more step each."),
     ("Python node: CPython 3.12 for WASI", ["demo"], ["Open **Workflows**", "Copy a workflow", "Drag in **Python**", "Type the code", "Approve the code", "Save", "Click **Run**"], "CPython for WASI downloads once, pinned."),
     ("microsandbox VMs for tools", ["sandbox"], ["Open **Workflows › Sandboxes**"], ""),
@@ -429,7 +438,9 @@ def steps_for(entry, os_, B=None):
     if own_os is None:
         return None
     src = os_ == "linux" and any(B[b].get("src") for b in blocks)
-    base = ("Base (from source)", SRC_LINUX) if src else ("Base", BASE_MAC if os_ == "mac" else BASE_LINUX)
+    old = B is BLOCKS
+    bm, bl = (BASE_MAC_V010, BASE_LINUX_V010) if old else (BASE_MAC, BASE_LINUX)
+    base = ("Base (from source)", SRC_LINUX) if src else ("Base", bm if os_ == "mac" else bl)
     parts = [base]
     for b in blocks:
         s = B[b][os_]
@@ -501,17 +512,18 @@ def render():
     w("<!-- written by rust/tools/setup_steps.py from docs/features/features.json; edit the script, not this file -->")
     w("")
     w("How many atomic steps it takes to go from a computer with nothing of Fusion's on it to using each feature end to "
-      "end. An **atomic step** is one click, one command, one typed value or one wait. Counting starts at the next "
-      "[release](https://github.com/adeelahmad/fusion.app/releases) after v0.1.0 (master as it is now): the DMG on a "
-      "Mac (Apple silicon, macOS 13.4 or later), the tarball on Linux (x86-64). How it was in "
+      "end. An **atomic step** is one click, one command, one typed value or one wait. Counting starts at the "
+      "install line on the website ([Installing Fusion](install.md)), which installs the newest "
+      "[release](https://github.com/adeelahmad/fusion.app/releases) (master as it is now) on a Mac (Apple silicon, "
+      "macOS 13.4 or later) or Linux (x86-64, glibc 2.39 or newer). How it was in "
       "[v0.1.0](https://github.com/adeelahmad/fusion.app/releases/tag/v0.1.0) is under **Since v0.1.0**.")
     w("")
     w("- Shared setup is counted once, as **blocks**: the base install, then each block a feature needs, then its own steps.")
     w("- Each cell reads **total (base + extra)**. `?` means at least one step was worked out from the code and docs "
       "but not run on a real machine. `n/a` means the feature can't be had on that system.")
-    w("- The fewest steps are counted: the demo when it shows the feature, the Terminal way past Gatekeeper on the Mac "
-      f"(without Terminal the Mac base is {BASE_MAC_NO_TERMINAL} steps), Fusion's own small AI model rather than a "
-      "provider's key.")
+    w("- The fewest steps are counted: the demo when it shows the feature, the install line on the Mac "
+      f"(by hand from the DMG without Terminal the Mac base is {BASE_MAC_NO_TERMINAL} steps), Fusion's own small AI "
+      "model rather than a provider's key.")
     w("- Not counted: making accounts and keys at other services (listed under prerequisites), and labelling or "
       "answering, which you repeat as often as you like (counted once).")
     w("- The base and the blocks were worked out from the code (the release workflow, the desktop shell, the server's "
@@ -545,7 +557,7 @@ def render():
 
     w("## The base install")
     w("")
-    w("| # | Mac (DMG) | Linux (tarball) | Linux from source (v0.1.0's way to the sandbox) |")
+    w("| # | Mac (install line) | Linux (install line) | Linux from source (v0.1.0's way to the sandbox) |")
     w("|---|---|---|---|")
     for i in range(max(len(BASE_MAC), len(BASE_LINUX), len(SRC_LINUX))):
         g = lambda xs: esc(xs[i]) if i < len(xs) else ""
@@ -609,6 +621,7 @@ def render():
         o, n = BLOCKS[k], NEXT[k]
         lo = f"{len(o['linux'])} + {len(SRC_LINUX) - len(BASE_LINUX)} for the source base" if o.get("src") else str(len(o["linux"]))
         w(f"| {esc(n['name'])} | {len(o['mac'])} → {len(n['mac'])} | {lo} → {len(n['linux'])} |")
+    w(f"| Base install (the install line) | {len(BASE_MAC_V010)} → {len(BASE_MAC)} | {len(BASE_LINUX_V010)} → {len(BASE_LINUX)} |")
     w(f"| Median, every feature | {bmm} → {mm} | {blm} → {lm} |")
     w(f"| Most, any feature | {bmx} → {mx} | {blx} → {lx} |")
     w("")
@@ -634,6 +647,10 @@ def render():
 
 
 DONE = [
+    "**One install line** (site/install.sh, [Installing Fusion](install.md)): `curl -fsSL "
+    "https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release, checks its SHA-256, installs without "
+    "sudo, links `fusion` into ~/.local/bin and opens Fusion; run again, it updates. The Mac base drops from 9 steps to "
+    "4 (a curl download isn't quarantined, so no xattr or Open Anyway) and Linux from 7 to 4.",
     "**The Linux tarball has the sandbox** (desktop.yml builds it with `--features sandbox`, as the Mac job does): Label "
     "Studio, OpenRefine, Run a command, the AI agent, Ask's shell and Whisper fine-tuning need no source build. The "
     "microsandbox runtime downloads on first use (`ensure_runtime`).",
@@ -651,8 +668,6 @@ DONE = [
 SUGGESTIONS = [
     "**Notarise the DMG** (an Apple Developer ID): removes 2 steps (Terminal and the xattr line), or 5 for people who "
     "use System Settings, and the scariest moment of the install.",
-    "**A Linux package or AppImage that opens the browser by itself**: `./fusion serve --open` and the unpack command "
-    "become one double-click.",
     "**Put `fusion` on PATH from the desktop app** (a menu item, like VS Code's \"Install 'code' command\"): docs say "
     "`fusion sandbox check`, `fusion doctor`, `fusion plugin ...`, but a DMG install has no `fusion` command.",
     "**A Linux build for older systems** (built on an older glibc, or static): the release needs glibc 2.39, so "

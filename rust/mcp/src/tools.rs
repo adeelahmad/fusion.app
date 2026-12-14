@@ -1174,7 +1174,9 @@ impl Tools {
     ) -> Result<CallToolResult, ErrorData> {
         let r = a.resource.trim();
         if r.is_empty() {
-            return Ok(failed("like which picture? (resource, e.g. x12)"));
+            return Ok(failed(
+                "Say which picture to match, by its resource id, such as x12.",
+            ));
         }
         let by = match a.by.as_deref().map(str::trim) {
             None | Some("" | "looks") => "looks",
@@ -1213,7 +1215,9 @@ impl Tools {
     ) -> Result<CallToolResult, ErrorData> {
         let r = a.resource.trim();
         if r.is_empty() {
-            return Ok(failed("near which picture? (resource, e.g. x12)"));
+            return Ok(failed(
+                "Say which picture to start from, by its resource id, such as x12.",
+            ));
         }
         let mut query = vec![("resource".to_string(), r.to_string())];
         if let Some(k) = a

@@ -103,6 +103,8 @@ examples. **Download** (top right) gives the kept examples of the version shown 
 
 ![Finish and use, with Open in OpenRefine and Open in Label Studio](../screenshots/brochure/refine.jpg)
 
+![A dataset with Open in Label Studio at the top (invented example rows)](../screenshots/brochure/lsbutton.jpg)
+
 **Open in Label Studio** is at the top of every dataset, next to **Download**. One click opens the version shown on
 the *Keep or drop, fix the answer* screen, and Fusion signs you in to Label Studio itself, so there is no login. For
 another screen (labels of your own, or Label Studio's XML), use **⋯ › Another labelling screen…** beside it. Fusion

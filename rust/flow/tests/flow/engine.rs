@@ -2025,3 +2025,61 @@ async fn tags_start_flows_hooks_name_their_runs_and_items_wake() {
     ));
     runner.stop(Duration::from_secs(1)).await;
 }
+
+/// A run with no resource (ADR-113): one item for resource 0 with the `none` view, whatever the catalogue holds; a
+/// flow that takes only some kinds takes none of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_run_with_no_resource() {
+    let a = Fake::new(Fake::spec("a", Class::Io), Behave::Echo);
+    let rig = Rig::start("no-resource", std::slice::from_ref(&a), |_| {});
+    rig.put(one_node("lone", "a", json!({})));
+    rig.res.add(view(1, "audio", Some("a1")));
+    let opts = fusion_flow::RunOptions {
+        input: Some(json!({"value": {"bucket": "b", "key": "k"}})),
+        ..Default::default()
+    };
+    let run = rig.runner.start_run("lone", Scope::None, opts).unwrap();
+    until(10.0, "the run to end", || rig.info(&run).state == "done").await;
+    assert_eq!(rig.info(&run).counts["a"], json!({"done": 1}));
+    let seen = a.seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert_eq!(seen[0].0, fusion_flow::NO_RESOURCE);
+    let commits = rig.store.commits.lock().unwrap().clone();
+    assert!(commits.iter().all(|c| c.resource == 0), "{commits:?}");
+    // the scope as saved and read back
+    assert_eq!(
+        serde_json::to_value(Scope::None).unwrap(),
+        json!({"by": "none"})
+    );
+    // a flow over audio only: nothing to do
+    let mut picky = one_node("picky", "a", json!({}));
+    picky["takes"] = json!({"op": "kind", "any": ["audio"]});
+    rig.put(picky);
+    let run = rig.run("picky", Scope::None);
+    until(10.0, "the picky run to end", || {
+        rig.info(&run).state == "done"
+    })
+    .await;
+    assert_eq!(a.calls(), 1);
+    rig.runner.stop(Duration::from_secs(1)).await;
+}
+
+/// A schedule written `every <n> none` starts runs with no resource (ADR-113): an S3 import or a queue poll, not
+/// one item per resource of the catalogue.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_schedule_with_no_resource() {
+    let a = Fake::new(Fake::spec("a", Class::Io), Behave::Echo);
+    let rig = Rig::start("schedule-none", std::slice::from_ref(&a), |_| {});
+    rig.res.add(view(1, "audio", Some("a1")));
+    rig.res.add(view(2, "audio", Some("a2")));
+    let mut f = one_node("poll", "a", json!({}));
+    f["triggers"] = json!(["schedule:every 1s none"]);
+    rig.put(f);
+    until(15.0, "a scheduled run", || a.calls() >= 1).await;
+    let seen = a.seen.lock().unwrap().clone();
+    assert!(
+        seen.iter().all(|s| s.0 == fusion_flow::NO_RESOURCE),
+        "only the no-resource item: {seen:?}"
+    );
+    rig.runner.stop(Duration::from_secs(1)).await;
+}

@@ -163,6 +163,15 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
 
+      # State machines (ADR-106): the Amazon States Language interpreter (rust/states is its own workspace), cases from
+      # AWS's Step Functions guide, resuming from a saved place
+      - name: Tests (states)
+        run: |
+          cargo clippy --release --locked --manifest-path rust/states/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path rust/states/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
+
       # Fine-tuning's own tests (rust/tune is its own workspace; ADR-034): the adapter learning on invented vectors
       # and the whole loop on a fixture copy. Linux only, reusing the app's build folder.
       - name: Tests (fusion-tune)

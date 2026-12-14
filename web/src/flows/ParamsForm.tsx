@@ -105,6 +105,9 @@ function ParamField({name, schema: s, value, required, readOnly, onChange}: {
         formatOptions={t === 'integer' ? {maximumFractionDigits: 0, useGrouping: false} : {maximumFractionDigits: 6, useGrouping: false}}
         onChange={v => onChange(Number.isNaN(v) ? undefined : v)} />
     );
+  } else if (s.format === 'json') {
+    // any JSON, shown and edited on many lines (a state machine's definition); JSON saved as text is shown as JSON
+    field = <JsonField label={label} description={description} readOnly={readOnly} value={asJson(value)} onChange={onChange} />;
   } else if (t === 'string' && s.format === 'sandbox-place') {
     // where a sandbox runs: this computer or a compute node (ADR-100)
     field = <RunOnPicker label={label} description={description} isDisabled={readOnly}
@@ -181,6 +184,18 @@ function ListField({label, description, value, numbers, readOnly, onChange}: {
         onChange(!parts.length ? undefined : numbers ? parts.map(Number).filter(n => !Number.isNaN(n)) : parts);
       }} />
   );
+}
+
+/** A value saved as JSON text, as the JSON it holds; anything else as it is. */
+function asJson(value: unknown): unknown {
+  if (typeof value !== 'string') {
+    return value;
+  }
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
 }
 
 function JsonField({label, description, value, readOnly, onChange}: {

@@ -246,6 +246,8 @@ pub struct Reply {
     pub tool_calls: Vec<ToolCall>,
     pub input_tokens: u64,
     pub output_tokens: u64,
+    /// What the provider billed for it, when it says (OpenRouter's `usage.cost`, USD; ADR-112).
+    pub billed_usd: Option<f64>,
     pub model: String,
     pub finish: String,
     pub thought: String,
@@ -364,7 +366,10 @@ impl Client {
                     fusion_spend::estimate_tokens(r.content.chars().count()),
                 )
             };
-            fusion_spend::record(&scope, &target, i, o, ticket);
+            match r.billed_usd {
+                Some(b) => fusion_spend::record_billed(&scope, &target, i, o, b, ticket),
+                None => fusion_spend::record(&scope, &target, i, o, ticket),
+            }
         }
         out
     }
@@ -944,6 +949,10 @@ fn read_openai_doc(ep: &Endpoint, doc: &Value) -> Result<(Reply, String), Failur
                 .get("completion_tokens")
                 .and_then(Value::as_u64)
                 .unwrap_or(0),
+            billed_usd: usage
+                .get("cost")
+                .and_then(Value::as_f64)
+                .filter(|c| c.is_finite() && *c >= 0.0),
             model: doc
                 .get("model")
                 .and_then(Value::as_str)
@@ -1027,6 +1036,7 @@ async fn read_openai_stream(
     let mut thought = String::new();
     let mut calls: Vec<(u64, String, String, String)> = Vec::new(); // index, id, name, args
     let (mut finish, mut model, mut input, mut output) = (String::new(), ep.model.clone(), 0, 0);
+    let mut billed: Option<f64> = None;
     let mut shown = ThinkFilter::default();
     let mut done = false;
     while let Some(line) = lines.next().await? {
@@ -1060,6 +1070,11 @@ async fn read_openai_stream(
             model = m.to_string();
         }
         if let Some(u) = ev.get("usage").filter(|u| u.is_object()) {
+            billed = u
+                .get("cost")
+                .and_then(Value::as_f64)
+                .filter(|c| c.is_finite() && *c >= 0.0)
+                .or(billed);
             input = u
                 .get("prompt_tokens")
                 .and_then(Value::as_u64)
@@ -1140,6 +1155,7 @@ async fn read_openai_stream(
     }
     Ok((
         Reply {
+            billed_usd: billed,
             content: strip_think(&parts),
             tool_calls: calls
                 .into_iter()

@@ -24,7 +24,7 @@ interface Row {key: string; group: string; label: string; detail?: string; href:
 const PAGES: [string, string][] = [
   ['Search', '/search'], ['Collections', '/collections'], ['People', '/people'], ['Graph', '/graph'], ['Graph: same thing?', '/graph?tab=same'],
   ['Graph: groups', '/graph?tab=groups'], ['Graph: claims', '/graph?tab=claims'], ['Graph: history and snapshots', '/graph?tab=history'],
-  ['Ask', '/ask'], ['Dashboard', '/dashboard'], ['Watched folders', '/watch'], ['Storage', '/storage'], ['Sandboxes', '/sandboxes'], ['Nodes', '/nodes'],
+  ['Ask', '/ask'], ['Dashboard', '/dashboard'], ['Watched folders', '/watch'], ['Storage', '/storage'], ['Sandboxes', '/sandboxes'], ['Functions', '/functions'], ['Nodes', '/nodes'],
   ['Settings', '/settings'], ['System', '/system']
 ];
 

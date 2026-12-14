@@ -111,7 +111,11 @@ shots=[("player","Recording player","Waveform with who spoke when, chapters, a s
 ("samevoice","Same or not?","Two voices, faces or pictures, judged blind with one key: your answers become training data."),
 ("learning","Learning","Your corrections train a new model, scored on held-out answers against the one in use."),
 ("remote","Remote access","A Cloudflare quick tunnel or your own domain, for the AI-app connection only."),
-("mesh","Mesh","A private network for your phones, laptops and other Fusion machines, Nebula compatible.")]
+("mesh","Mesh","A private network for your phones, laptops and other Fusion machines, Nebula compatible."),
+("phone","Add a phone","One QR: the phone gets Mobile Nebula and a one-time link to its Fusion site, then joins your mesh."),
+("aws","AWS steps","S3, Lambda, SQS, SNS, Step Functions, DynamoDB, Batch, ECS and SageMaker as steps on the canvas, run against your own AWS account."),
+("states","State machine","AWS Step Functions definitions run as one node: Choice, Wait, Parallel, Map, Retry and Catch, with Fusion steps and workflows as Tasks."),
+("privacy","Privacy","Anonymous usage statistics stay off unless you say yes, and the card shows exactly what the next send would be.")]
 import hashlib
 def shot(k):
     """A screenshot's served name carries its content hash, so a changed or re-sent picture is never a stale cached copy."""
@@ -147,7 +151,7 @@ TOUR=[("capture","1 · Capture","Everything comes in by itself.",
  ("automate","7 · Automate","Compose what happens, safely.",
   "Every workflow is steps connected on a canvas, with loops, approvals, budgets and AI steps. Tools run in microVM sandboxes, on this computer or another of yours.",
   ["No code needed","Sandboxed tools and agents","Run on your other machines"],
-  [("canvas",33,62,1.6),("sandboxes",40,40,1.5),("nodes",35,45,1.6)],[]),
+  [("canvas",33,62,1.6),("aws",45,55,1.5),("states",50,45,1.5),("sandboxes",40,40,1.5),("nodes",35,45,1.6)],[]),
  ("curate","8 · Curate","Turn what you know into datasets.",
   "Pick topics from your library and generate examples from them. Read each one as a plain sentence: keep it, fix it or throw it out. Clean it further in OpenRefine or label it in Label Studio: Fusion starts them for you and brings the changes back.",
   ["Examples you can read and fix","OpenRefine and Label Studio, set up for you","Versions you can export"],
@@ -164,7 +168,7 @@ TOUR=[("capture","1 · Capture","Everything comes in by itself.",
  ("reach","11 · Scale and reach","One application, multiple machines.",
   "Spread the work over machines you own: for example, a NAS takes recordings in, your Mac runs the models, a GPU server transcribes and trains. They talk over the Nebula network Fusion runs itself. A Cloudflare tunnel lets AI assistants reach the MCP server, and only it.",
   ["Distributed computing over your own machines (works today)","A private Nebula mesh Fusion runs itself (works today)","Auto-scaling by workload and budget (coming soon)"],
-  [("nodes",35,45,1.6),("mesh",50,40,1.6),("remote",50,40,1.6)],[])]
+  [("nodes",35,45,1.6),("mesh",50,40,1.6),("phone",50,55,1.6),("remote",50,40,1.6)],[])]
 # the parts of a screen that come together at the start of the tour, as [x, y, w, h] in % of the picture
 TILES={"workflows":[[0,0,100,7.1],[4,10,66,15],[3,26,57,12.5],[4.4,41,91.2,13.4],[4.4,55.6,91.2,12.1],[4.4,69,91.2,15.2],[4.4,85.4,91.2,12]]}
 def logos_html(lg):
@@ -248,7 +252,7 @@ legend=''.join(f'<div><b><span class="k" style="background:var(--s{k})"></span>{
 ('u','Built','Built and covered by automated tests, often end to end with real models, but not yet used for real.'),
 ('x','Experimental','Built, but never run for real, because it needs real accounts, rented GPUs or a trained model.'),
 ('s','Coming soon','Planned. Timing may change.')])
-REPO="https://github.com/adeelahmad/Fusion"
+REPO="https://github.com/adeelahmad/fusion.app"
 GTM=open('site/gtm.html').read().strip()
 TRACK=open('site/track.js').read().strip()  # analytics events, docs/analytics.md
 DOMAIN="https://fusion.app.adeelahmad.net"
@@ -265,7 +269,7 @@ def head(title, desc, path, ld=None):
     url=f"{DOMAIN}/{path}"
     up="../"*path.count("/")
     ld=json.dumps(ld,ensure_ascii=False) if ld else json.dumps({"@context":"https://schema.org","@type":"SoftwareApplication","name":"Fusion",
-        "applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.1.0",
+        "applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.2.0",
         "description":DESC,"url":DOMAIN+"/","downloadUrl":f"{REPO}/releases","codeRepository":REPO,
         "license":"https://opensource.org/licenses/MIT","isAccessibleForFree":True,
         "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
@@ -305,7 +309,7 @@ KEYWORDS=("personal AI infrastructure, local-first AI, private AI, transcription
           "MCP server, open source, macOS, Linux")
 # (source, served path, section); a link to any of these from another doc becomes a link on the site
 DOC_SECTIONS=[("start","Start"),("guide","User guide"),("flows","Workflows and nodes"),("trust","Privacy and security")]
-DOCS=([("docs/install-macos.md","docs/install-macos.html","start"),("docs/setup-steps.md","docs/setup-steps.html","start"),("docs/user/guide.md","docs/user/guide.html","start"),
+DOCS=([("docs/install.md","docs/install.html","start"),("docs/install-macos.md","docs/install-macos.html","start"),("docs/setup-steps.md","docs/setup-steps.html","start"),("docs/user/guide.md","docs/user/guide.html","start"),
        ("docs/user/getting-around.md","docs/user/getting-around.html","start"),("docs/releases.md","docs/releases.html","start"),("docs/models.md","docs/models.html","start"),
        ("CONTRIBUTING.md","contributing.html","start")]
       +[(f"docs/user/{f}",f"docs/user/{f[:-3]}.html","guide") for f in sorted(os.listdir('docs/user')) if f.endswith('.md') and f not in ('guide.md','getting-around.md')]
@@ -510,7 +514,10 @@ def sitemap():
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
             'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'+'\n'.join(lines)+'\n</urlset>\n')
 nav=f'''<nav class="topnav" aria-label="Site"><a href="{REPO}/releases">Download</a><a href="{REPO}">Source on GitHub</a><a href="docs/index.html">Docs</a><a href="mcp.html">AI assistants (MCP)</a><a href="docs/models.html">Models</a><a href="catalogue.html">Technical catalogue</a><a href="privacy.html">Privacy</a></nav>'''
-hero=hero.replace('{CTA}',f'<p class="cta"><a class="btn" href="{REPO}/releases">Download for Mac or Linux</a><a class="btn alt" href="#areas">Everything it can do</a></p>')
+INSTALL=f"curl -fsSL {DOMAIN}/install.sh | sh"
+install_line=(f'<p class="install-line">Or paste this in Terminal (Mac) or a terminal (Linux): <code>{INSTALL}</code> '
+              f'<a href="docs/install.html">what it does</a></p>')
+hero=hero.replace('{CTA}',f'<p class="cta"><a class="btn" href="{REPO}/releases">Download for Mac or Linux</a><a class="btn alt" href="#areas">Everything it can do</a></p>'+install_line)
 page=f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 {head(TITLE, DESC, "")}

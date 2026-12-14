@@ -565,6 +565,15 @@ fn prompt_chars(messages: &[Py], tools: Option<&[Py]>) -> usize {
     n(messages) + tools.map_or(0, n)
 }
 
+/// What the provider billed for a call, when its `usage` says (OpenRouter's `cost`, in USD; ADR-112).
+pub fn usage_cost(usage: &Py) -> Option<f64> {
+    match crate::py::get_or_none(usage, "cost") {
+        Py::Float(f) if f.is_finite() && *f >= 0.0 => Some(*f),
+        v @ Py::Int(_) => crate::db::i(v).filter(|n| *n >= 0).map(|n| n as f64),
+        _ => None,
+    }
+}
+
 /// The tokens an answer's `usage` says it took (prompt, completion): OpenAI's `prompt_tokens` and
 /// `completion_tokens`, Anthropic's `input_tokens` (with its cache's) and `output_tokens`. None when it
 /// says neither.
@@ -1156,7 +1165,14 @@ impl Client {
                             fusion_spend::estimate_tokens(r.content.chars().count()),
                         ),
                     };
-                    fusion_spend::record(&scope, &target, i, o, ticket);
+                    // a router that bills each call says what it charged (OpenRouter's `usage.cost`, USD):
+                    // the bill is written, not the table's estimate (ADR-112)
+                    match usage_cost(&r.usage) {
+                        Some(billed) => {
+                            fusion_spend::record_billed(&scope, &target, i, o, billed, ticket)
+                        }
+                        None => fusion_spend::record(&scope, &target, i, o, ticket),
+                    }
                 }
                 Err(e) => me.last_error = Some(e.clone()),
             }

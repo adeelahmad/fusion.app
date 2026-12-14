@@ -5,10 +5,15 @@ and systems they run, and which parts of the app get used. **It is off unless yo
 asks once, under the header: *Send anonymous statistics* or *No thanks*. Ignoring the question leaves it off. A
 computer that only runs Fusion from the command line is never asked, so it stays off.
 
+![The first-run question under the header: Send anonymous statistics or No thanks](screenshots/brochure/consent.jpg)
+
 ## Change your answer
 
 - **Settings › Privacy:** the *Send anonymous usage statistics* switch. The card also shows exactly what the next send
   would be.
+
+  ![Settings › Privacy, off, with the next send shown in full](screenshots/brochure/privacy.jpg)
+
 - **Command line:**
 
   ```sh

@@ -178,11 +178,19 @@
      "journey": "(Planned) A second Mac or a server joins your mesh › it relays for devices behind tough NATs › it picks up work from the same queue"
     },
     {
+     "status": "d",
+     "feature": "Rented machine pools: sandboxes that wait start cloud machines (EC2 through plugin.aws.machine, on demand or spot), which join the mesh and stop when idle or after their hours; each start needs your grant (asked on the Approvals page and in Telegram, or allowed until a date) and fits your AI budgets; a spot machine taken back is replaced and its run tried again",
+     "where": "PR 162 (SL5, ADR-109)",
+     "gap": "Tested with a pretend provider and a stand-in AWS only, never a real account. Your own idle machines aren't tried first yet. Fusion's own GPU steps don't run on rented machines yet (sandboxes only, which need KVM: C8i, M8i, R8i). Private builds need a download link for the machines.",
+     "journey": "Settings › Plugins › AWS › image, security group, price › Settings › Sandboxes › Rented machines › Add a pool (asks me each time, spot or not) › Save › a sandbox on pool:<id> waits › approve the start › it runs on the rented machine › idle machines stop",
+     "verified": false
+    },
+    {
      "status": "l",
-     "feature": "Auto-scaling: budget- and queue-aware, user's own machines first, cloud machines through provider plugins",
+     "feature": "Auto-scaling, rest: your own machines first, then rented; Fusion's own GPU steps on rented GPU machines (RunPod, Lambda)",
      "where": "plan",
      "gap": "",
-     "journey": "(Planned) Set a budget › a long queue starts extra machines (yours first, then cloud through a plugin) › they stop when the queue is empty"
+     "journey": "(Planned) A long queue starts work on your idle nodes first, then on a rented pool › GPU steps go to a rented GPU › everything stops when the queue is empty"
     },
     {
      "status": "d",
@@ -343,6 +351,14 @@
      "verified": false
     },
     {
+     "status": "m",
+     "feature": "One-line install and update for Mac and Linux (site/install.sh): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release (pre-releases too), checks its SHA-256, installs without sudo and opens Fusion; an optional folder becomes a watched folder",
+     "where": "site/install.sh · docs/install.md",
+     "gap": "Linux run against a stand-in release only; not yet run on a real Mac.",
+     "journey": "Open the website › copy the install line › paste it in Terminal › Fusion opens (Mac: Fusion.app in Applications; Linux: the browser tab, signed in, and an apps-menu entry) › paste it again later to update",
+     "verified": false
+    },
+    {
      "status": "d",
      "feature": "Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained",
      "where": "docs/models.md · fusion doctor",
@@ -485,6 +501,14 @@
     },
     {
      "status": "d",
+     "feature": "State machines: run AWS Step Functions (Amazon States Language) definitions as written, one node (flow.states): every state but Distributed Map, Retry/Catch, JSONPath, all 18 intrinsic functions; Tasks run Fusion steps, workflows and functions; the place is kept after every state",
+     "where": "Serverless track SL3 stage 1 (ADR-106)",
+     "gap": "Built 14 Dec, tested in the cloud only; no JSONata, Distributed Map or .waitForTaskToken yet; runs inside a workflow on a file, not on its own.",
+     "journey": "Open Workflows › copy a workflow › drag in State machine › paste the definition (or name a file in flows/states) › point Task resources at fusion:step:<kind> or fusion:flow:<id> › Run",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Workflows page: workflows, runs, webhooks tabs; per-workflow page; Steps table; item inspector with Retry and Replay from here",
      "where": "PR 44, 62 (ADR-062)",
      "gap": "The Runs tab answered 404 until PR 62.",
@@ -593,11 +617,11 @@
      "journey": "(Planned) Build an If condition by picking from lists instead of typing › pick an agent's tools with a widget"
     },
     {
-     "status": "l",
-     "feature": "Budget tracking for plugin HTTP calls",
-     "where": "PR 47 later",
-     "gap": "",
-     "journey": "(Planned) A plugin's web calls count against your budget too"
+     "status": "d",
+     "feature": "Costs as one layer: every external use (AWS operations, plugins' paid calls out, rented machines, remote training, routers' billed calls) estimated before it runs, your OK asked for machines, training and anything over $1, the real cost written, machines metered by the hour and stopped at the cap",
+     "where": "ADR-112",
+     "gap": "Not yet run against real AWS, RunPod or Lambda accounts; rented machines and the fine-tune price box move onto it in their own PRs.",
+     "journey": "Start a training run or a rented machine › 'Waiting for your OK' appears in the header › Settings › Costs › Yes (up to an amount) › it starts › its cost shows by kind and service, machines by the hour"
     }
    ]
   },
@@ -622,9 +646,9 @@
     },
     {
      "status": "d",
-     "feature": "AWS steps for workflows: get, put, list, delete and share (presign) S3 objects, invoke Lambda functions, SQS, SNS and EventBridge messages, Step Functions executions, DynamoDB items and queries, AWS Batch jobs, ECS (Fargate) tasks and SageMaker processing and batch transform jobs, waited for when asked (plugin.aws.*), on one AWS layer generated from AWS's own models (any operation, an assumed role, AWS errors as retry or fix-it)",
-     "where": "PR 160, 165, 166, 167 and stage 5 (ADR-108, ADR-111)",
-     "gap": "Tested against an AWS emulator (moto) and stand-in answers only, never a real AWS account. S3 as a source and an SQS queue as a trigger wait on runs without an item (flow.states). Cancelling a run doesn't stop a Batch job, ECS task, SageMaker job or execution on AWS, and their running time isn't counted in spend yet.",
+     "feature": "AWS steps for workflows: S3 as a source (import a prefix, or every object an S3 event names, on a schedule with no item), get, put, list, delete and share (presign) S3 objects, invoke Lambda functions, SQS, SNS and EventBridge messages, Step Functions executions, DynamoDB items and queries, AWS Batch jobs, ECS (Fargate) tasks and SageMaker processing and batch transform jobs, waited for when asked (plugin.aws.*), on one AWS layer generated from AWS's own models (any operation, an assumed role, AWS errors as retry or fix-it)",
+     "where": "PR 160, 165-168, 173 and stage 7 (ADR-108, ADR-111, ADR-112, ADR-113)",
+     "gap": "Tested against an AWS emulator (moto) and stand-in answers only, never a real AWS account. Cancelling a run doesn't stop a Batch job, ECS task, SageMaker job or execution on AWS, but Batch, ECS and SageMaker jobs are quoted, metered and stopped at the owner's cap by the cost layer (stage 7).",
      "journey": "Settings › Plugins › AWS › keys and region (or a role) › Workflows › add an S3 or Lambda step › set the bucket and key or the function › run it on a file › the object, link or answer comes back",
      "verified": false
     },
@@ -642,6 +666,14 @@
      "where": "PR 3, 10, 35, 43, 68",
      "gap": "In the default Mac build since PR 68. Verified there: VM boot, Run a program, OpenRefine. Not yet: Label Studio (about 1.5 GB image, disk is tight), chat shell, agent shell.",
      "journey": "Start Label Studio, OpenRefine, a chat shell or Run a program › Fusion boots a small VM with only that job's files › no internet unless allowed",
+     "verified": false
+    },
+    {
+     "status": "m",
+     "feature": "Functions: AWS Lambda handlers run unchanged in sandboxes from AWS's own runtime images (Python, Node.js, Java, Ruby, custom), warm between runs, Lambda's error types kept; Workflows › Functions, the Run a function node, fusion functions",
+     "where": "serverless track unit 4 (ADR-106, ADR-114)",
+     "gap": "Tested end to end against AWS's emulator built from source; the real images in a microVM need the Mac (no KVM in the cloud). Not yet: an invoke address for outside callers, several sandboxes per function, layers.",
+     "journey": "Workflows › Functions › New function (or upload your Lambda .zip) › type a test event › Run › see what it returned, its logs and time › use it in a workflow with Run a function, or from a Step Functions file by name",
      "verified": false
     },
     {
@@ -1483,6 +1515,14 @@
     },
     {
      "status": "d",
+     "feature": "Spot GPUs for training on RunPod: an interruptible pod at your bid (or RunPod's lowest); when RunPod takes it back, another starts on the same volume and training resumes from its last epoch (at most 6 times)",
+     "where": "PR 162 (ADR-041 amended, ADR-109)",
+     "gap": "Tested against a stand-in RunPod only. Spot pods use RunPod's GraphQL API, which RunPod retires in early 2027. The trainer's resume hasn't been run on a GPU yet. Lambda has no spot.",
+     "journey": "Settings › Plugins › RunPod › turn on spot (and a bid, or RunPod's lowest) › Fine-tune › Speech › Train on RunPod › the price is the bid › if the pod is taken back, a new one resumes from its checkpoint",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Lambda Labs and Azure ML GPU training plugins; OpenAI-compatible chat fine-tuning with a custom base URL (Azure OpenAI and others); Fine-tune › Chat model and Evals pages",
      "where": "PR 72 (ADR-041)",
      "gap": "None tried with real accounts. OpenAI's own self-serve fine-tuning stops taking new jobs on 15 Dec.",
@@ -1506,10 +1546,10 @@
     },
     {
      "status": "l",
-     "feature": "Local LLM fine-tuning (LoRA on your own Q&A datasets, e.g. Unsloth in a VM)",
+     "feature": "Local LLM fine-tuning (LoRA on your own Q&A datasets, such as Unsloth in a VM)",
      "where": "roadmap",
      "gap": "Remote chat-model fine-tuning through OpenAI-compatible APIs is built (PR 72).",
-     "journey": "(Planned) Fine-tune a chat model on your Mac or a GPU box (e.g. Unsloth in a VM)"
+     "journey": "(Planned) Fine-tune a chat model on your Mac or a GPU box (such as Unsloth in a VM)"
     },
     {
      "status": "l",
@@ -2418,6 +2458,14 @@
     {
      "title": "Process files with your own container",
      "steps": "Settings › Plugins › AWS › keys and the SageMaker role › Workflows › add Run a SageMaker processing job › your ECR image › inputs and outputs as S3 locations › Wait for it › run › the output locations come back"
+    },
+    {
+     "title": "Bring a bucket's new files in",
+     "steps": "Settings › Plugins › AWS › keys › Workflows › New › add Import from S3 › bucket and prefix › Only newer than 600 › trigger schedule:every 5m none › new objects come in as files every five minutes"
+    },
+    {
+     "title": "S3 events through a queue",
+     "steps": "In AWS: bucket notifications to an SQS queue › Workflows › Receive from an SQS queue › Get from S3 (event from bodies) › Delete an SQS message (receipt_handles) › trigger schedule:every 1m none › each new object comes in once"
     }
    ]
   }

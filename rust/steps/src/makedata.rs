@@ -1379,7 +1379,7 @@ impl Distill {
                 .remote("llm:main")
                 .params(params_with_prompts(
                     json!({
-                        "topic": {"type": "string", "minLength": 1, "title": "Topic", "description": "The field, e.g. \"Kubernetes operations\""},
+                        "topic": {"type": "string", "minLength": 1, "title": "Topic", "description": "The field, such as \"Kubernetes operations\""},
                         "dataset": {"type": "string", "minLength": 1, "title": "Dataset"},
                         "depth": {"type": "integer", "minimum": 1, "maximum": 3, "default": 2, "title": "Levels"},
                         "breadth": {"type": "integer", "minimum": 2, "maximum": 10, "default": 4, "title": "Sub-topics per area"},
@@ -1831,7 +1831,7 @@ impl ImageQa {
                     json!({
                         "dataset": {"type": "string", "minLength": 1, "title": "Dataset"},
                         "per_picture": {"type": "integer", "minimum": 1, "maximum": 20, "default": 4, "title": "Pairs per picture at most"},
-                        "focus": {"type": "string", "default": "", "title": "Focus on", "description": "e.g. \"the charts and their numbers\""},
+                        "focus": {"type": "string", "default": "", "title": "Focus on", "description": "For example, \"the charts and their numbers\""},
                         "max_pictures": {"type": "integer", "minimum": 1, "maximum": 2000, "default": 50, "title": "Pictures (pages) at most"}
                     }),
                     &["dataset"],

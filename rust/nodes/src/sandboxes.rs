@@ -298,6 +298,8 @@ impl sb::Remote for Remote {
         let mesh = mesh_network(&self.home);
         self.peers()
             .iter()
+            // rented machines are picked through their pool (`pool:<id>`, ADR-107)
+            .filter(|p| !crate::rented::row_is_rented(p))
             .map(|p| {
                 let info = match p.get_str("info") {
                     Some(Py::Dict(i)) => i.clone(),

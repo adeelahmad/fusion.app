@@ -132,6 +132,22 @@ pub fn sqs_receive(aws: &Aws, job: &Value) -> Result<Value, Fault> {
 pub fn sqs_delete(aws: &Aws, job: &Value) -> Result<Value, Fault> {
     let what = "SQS delete";
     let url = queue(aws, job, what)?;
+    // several at once: the `receipt_handles` Receive from an SQS queue gives, once the work on them is done
+    if let Some(list) = job["inputs"]["receipt_handles"].as_array() {
+        let mut done = Vec::new();
+        for h in list.iter().filter_map(Value::as_str) {
+            aws.call(
+                "sqs",
+                "DeleteMessage",
+                &json!({"queue_url": url, "receipt_handle": h}),
+                json!({}),
+            )?;
+            done.push(h);
+        }
+        return Ok(outputs(
+            json!({"deleted": {"queue_url": url, "receipt_handles": done, "count": done.len()}}),
+        ));
+    }
     let handle = need(job, "receipt_handle", what)?;
     aws.call(
         "sqs",

@@ -1,10 +1,12 @@
 //! `sagemaker_process`, `sagemaker_transform`: a SageMaker processing job (your container over S3 inputs) and a
-//! batch transform (a SageMaker model over S3 data), started and (when asked) waited for.
+//! batch transform (a SageMaker model over S3 data), started and (when asked) waited for. Both bill by the hour:
+//! each quotes first and starts only when called again, is metered while waited for, and is stopped when the cost
+//! layer says so (ADR-112).
 
 use fusion_compute_kit::aws::{Aws, Fault};
-use fusion_compute_kit::job::pending;
 use serde_json::{Value, json};
 
+use super::meter::{self, Meter};
 use super::{fill, need, outputs, pass, text, value};
 
 /// How often a waited-for job is looked at, in seconds.
@@ -27,6 +29,42 @@ fn job_name(job: &Value, key: &str) -> String {
     let name = name.trim_matches('-').to_string();
     let start = name.len().saturating_sub(63);
     name[start..].trim_start_matches('-').to_string()
+}
+
+/// The meter of `count` instances of `instance` for `hours`.
+fn sagemaker_meter(
+    job: &Value,
+    key: &str,
+    instance: &str,
+    count: u64,
+    hours: f64,
+    what: &str,
+) -> Meter {
+    Meter {
+        key: key.into(),
+        service: format!("aws:sagemaker:{instance}"),
+        usd_per_hour: meter::price(
+            job,
+            meter::sagemaker_price(instance).map(|p| p * count as f64),
+        ),
+        hours,
+        what: format!(
+            "{what} on {count} × {instance}{}",
+            if meter::sagemaker_price(instance).is_none() && meter::price(job, None) == 0.0 {
+                " (price unknown: set Price per hour)"
+            } else {
+                ""
+            }
+        ),
+    }
+}
+
+/// The name the quote picked, so the job started on the next call is the one quoted.
+fn quoted_name(job: &Value, key: &str) -> String {
+    match job["checkpoint"]["name"].as_str() {
+        Some(n) if !n.is_empty() => n.to_string(),
+        _ => job_name(job, key),
+    }
 }
 
 /// The execution role: the param, else the plugin's setting (the one training uses).
@@ -102,12 +140,41 @@ fn processing_outputs(list: &Value) -> Value {
 
 pub fn process(aws: &Aws, job: &Value) -> Result<Value, Fault> {
     let what = "SageMaker processing";
+    let instance = match text(job, "instance_type") {
+        "" => "ml.m5.xlarge",
+        t => t,
+    };
+    let count = job["params"]["instance_count"].as_u64().unwrap_or(1).max(1);
+    let max_s = job["params"]["max_runtime_in_seconds"]
+        .as_u64()
+        .unwrap_or(3600)
+        .clamp(1, 432_000);
+    let m = sagemaker_meter(
+        job,
+        "processing",
+        instance,
+        count,
+        meter::hours(job, max_s as f64 / 3600.0),
+        "SageMaker processing",
+    );
     if let Some(name) = job["checkpoint"]["processing_job_name"].as_str() {
-        return process_check(aws, name, what);
+        if let Some(why) = meter::stop_asked(job) {
+            aws.call(
+                "sagemaker",
+                "StopProcessingJob",
+                &json!({"processing_job_name": name}),
+                json!({}),
+            )?;
+            return Err(meter::stopped(what, &format!("the job {name}"), why));
+        }
+        return process_check(aws, name, what, &m);
     }
     let image = need(job, "image_uri", what)?;
     let role = role(job, what)?;
-    let name = job_name(job, "processing_job_name");
+    let name = quoted_name(job, "processing_job_name");
+    if meter::first(job) {
+        return Ok(m.quote(json!({"name": name})));
+    }
     let mut app = json!({"image_uri": image});
     pass(
         job,
@@ -119,12 +186,12 @@ pub fn process(aws: &Aws, job: &Value) -> Result<Value, Fault> {
         "role_arn": role,
         "app_specification": app,
         "processing_resources": {"cluster_config": {
-            "instance_type": match text(job, "instance_type") { "" => "ml.m5.xlarge", t => t },
-            "instance_count": job["params"]["instance_count"].as_u64().unwrap_or(1).max(1),
+            "instance_type": instance,
+            "instance_count": count,
             "volume_size_in_gb": job["params"]["volume_size_in_gb"].as_u64().unwrap_or(30).max(1),
         }},
         "stopping_condition": {
-            "max_runtime_in_seconds": job["params"]["max_runtime_in_seconds"].as_u64().unwrap_or(3600).clamp(1, 432_000),
+            "max_runtime_in_seconds": max_s,
         },
     });
     if let Some(i) = value(job, "inputs").filter(Value::is_array) {
@@ -136,14 +203,17 @@ pub fn process(aws: &Aws, job: &Value) -> Result<Value, Fault> {
     pass(job, &["environment", "network_config", "tags"], &mut p);
     let a = aws.call("sagemaker", "CreateProcessingJob", &p, json!({}))?;
     if job["params"]["wait"] == true {
-        return Ok(pending(json!({"processing_job_name": name}), POLL_S));
+        return Ok(m.running(json!({"processing_job_name": name}), POLL_S));
     }
-    Ok(outputs(json!({
-        "job_name": name, "job_arn": a["processing_job_arn"], "status": "InProgress",
-    })))
+    Ok(meter::booked(
+        outputs(json!({
+            "job_name": name, "job_arn": a["processing_job_arn"], "status": "InProgress",
+        })),
+        &m,
+    ))
 }
 
-fn process_check(aws: &Aws, name: &str, what: &str) -> Result<Value, Fault> {
+fn process_check(aws: &Aws, name: &str, what: &str, m: &Meter) -> Result<Value, Fault> {
     let d = aws.call(
         "sagemaker",
         "DescribeProcessingJob",
@@ -165,7 +235,7 @@ fn process_check(aws: &Aws, name: &str, what: &str) -> Result<Value, Fault> {
             })))
         }
         "Failed" | "Stopped" => Err(ended(what, name, status, &d)),
-        _ => Ok(pending(json!({"processing_job_name": name}), POLL_S)),
+        _ => Ok(m.running(json!({"processing_job_name": name}), POLL_S)),
     }
 }
 
@@ -185,13 +255,38 @@ fn ended(what: &str, name: &str, status: &str, d: &Value) -> Fault {
 
 pub fn transform(aws: &Aws, job: &Value) -> Result<Value, Fault> {
     let what = "SageMaker batch transform";
+    let instance = match text(job, "instance_type") {
+        "" => "ml.m5.large",
+        t => t,
+    };
+    let count = job["params"]["instance_count"].as_u64().unwrap_or(1).max(1);
+    let m = sagemaker_meter(
+        job,
+        "transform",
+        instance,
+        count,
+        meter::hours(job, 1.0),
+        "SageMaker batch transform",
+    );
     if let Some(name) = job["checkpoint"]["transform_job_name"].as_str() {
-        return transform_check(aws, name, what);
+        if let Some(why) = meter::stop_asked(job) {
+            aws.call(
+                "sagemaker",
+                "StopTransformJob",
+                &json!({"transform_job_name": name}),
+                json!({}),
+            )?;
+            return Err(meter::stopped(what, &format!("the job {name}"), why));
+        }
+        return transform_check(aws, name, what, &m);
     }
     let model = need(job, "model_name", what)?;
     let input = need(job, "s3_uri", what)?;
     let output = need(job, "s3_output_path", what)?;
-    let name = job_name(job, "transform_job_name");
+    let name = quoted_name(job, "transform_job_name");
+    if meter::first(job) {
+        return Ok(m.quote(json!({"name": name})));
+    }
     let mut source = json!({"s3_uri": input, "s3_data_type": "S3Prefix"});
     pass(job, &["s3_data_type"], &mut source);
     let mut t_in = json!({"data_source": {"s3_data_source": source}});
@@ -208,8 +303,8 @@ pub fn transform(aws: &Aws, job: &Value) -> Result<Value, Fault> {
         "transform_input": t_in,
         "transform_output": t_out,
         "transform_resources": {
-            "instance_type": match text(job, "instance_type") { "" => "ml.m5.large", t => t },
-            "instance_count": job["params"]["instance_count"].as_u64().unwrap_or(1).max(1),
+            "instance_type": instance,
+            "instance_count": count,
         },
     });
     pass(
@@ -226,15 +321,18 @@ pub fn transform(aws: &Aws, job: &Value) -> Result<Value, Fault> {
     );
     let a = aws.call("sagemaker", "CreateTransformJob", &p, json!({}))?;
     if job["params"]["wait"] == true {
-        return Ok(pending(json!({"transform_job_name": name}), POLL_S));
+        return Ok(m.running(json!({"transform_job_name": name}), POLL_S));
     }
-    Ok(outputs(json!({
-        "job_name": name, "job_arn": a["transform_job_arn"], "status": "InProgress",
-        "s3_output_path": output,
-    })))
+    Ok(meter::booked(
+        outputs(json!({
+            "job_name": name, "job_arn": a["transform_job_arn"], "status": "InProgress",
+            "s3_output_path": output,
+        })),
+        &m,
+    ))
 }
 
-fn transform_check(aws: &Aws, name: &str, what: &str) -> Result<Value, Fault> {
+fn transform_check(aws: &Aws, name: &str, what: &str, m: &Meter) -> Result<Value, Fault> {
     let d = aws.call(
         "sagemaker",
         "DescribeTransformJob",
@@ -249,6 +347,6 @@ fn transform_check(aws: &Aws, name: &str, what: &str) -> Result<Value, Fault> {
             "started": d["transform_start_time"], "ended": d["transform_end_time"],
         }))),
         "Failed" | "Stopped" => Err(ended(what, name, status, &d)),
-        _ => Ok(pending(json!({"transform_job_name": name}), POLL_S)),
+        _ => Ok(m.running(json!({"transform_job_name": name}), POLL_S)),
     }
 }

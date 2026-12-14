@@ -15,6 +15,7 @@ import {TextArea} from '@react-spectrum/s2/TextArea';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {post, put, useApi} from '../api';
+import {timeOfDay} from '../format';
 
 interface CaptureSettingsView {
   on: boolean;
@@ -43,7 +44,7 @@ function statusText(c: CaptureView): {variant: 'positive' | 'notice' | 'negative
     case 'recording':
       return {variant: 'positive', text: `Recording${c.files ? ` (${c.files} file${c.files === 1 ? '' : 's'} so far)` : ''}`};
     case 'paused':
-      return {variant: 'notice', text: s.until ? `Paused until ${new Date(s.until * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}` : 'Paused until you resume'};
+      return {variant: 'notice', text: s.until ? `Paused until ${timeOfDay(s.until)}` : 'Paused until you resume'};
     case 'excluded':
       return {variant: 'notice', text: `Not recording while ${s.because} is in front`};
     case 'failed':

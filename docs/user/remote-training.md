@@ -12,7 +12,11 @@ leaves your computer until you press "Train on …" for one of them.
 2. Settings › Plugins, then the plugin you want:
    - **RunPod:** an API key (RunPod › Settings › API Keys, with pods and network volumes), an S3 API key and its
      secret (RunPod › Settings › S3 API Keys), a data center that has the S3 API (EU-RO-1 by default), the GPU type
-     (an RTX 4090 by default) and Secure or Community cloud.
+     (an RTX 4090 by default) and Secure or Community cloud. Turn on **spot** to rent an interruptible pod at a bid
+     (yours, or RunPod's lowest bid now when you leave it at 0): it costs less, but RunPod can take it back. When it
+     does, Fusion removes that pod and starts another on the same network volume, and training goes on from the last
+     finished epoch (the trainer keeps its state on the volume after each one). After 6 such restarts the run gives
+     up and says so. Spot pods go through RunPod's GraphQL API, which RunPod plans to retire in early 2027.
    - **AWS SageMaker:** an access key and secret, the region, an S3 bucket in that region, a SageMaker execution
      role that can read and write that bucket, and the instance type (`ml.g5.xlarge` by default). Turn on spot
      capacity to pay less (the job may wait for a machine).
@@ -84,7 +88,8 @@ provider too, even after Fusion restarted. Transcription switches to the new mod
 
 ## What it costs, and your budget
 
-- **Before a run:** Fusion asks the plugin its hourly price. RunPod's comes from RunPod's own catalog. AWS's comes
+- **Before a run:** Fusion asks the plugin its hourly price. RunPod's comes from RunPod's own catalog (with spot,
+  it's your bid, the most the pod may cost; marked "about"). AWS's comes
   from your "Price per hour" setting, or else from Fusion's table of us-east-1 list prices (marked "about": other
   regions cost a little more). Lambda's comes from Lambda's own price list. Azure's comes from your "Price per hour"
   setting, or else from Azure's public price list for that VM size in your region (Linux, pay as you go; marked
@@ -122,6 +127,9 @@ The same is on the API:
 ## If something goes wrong
 
 - **"maybe no RTX 4090 is free in EU-RO-1 now":** pick another GPU type or data center in the plugin's settings.
+- **RunPod spot: "no other could start yet":** no spot pod of that type is free at your bid. Fusion keeps the volume
+  and tries again every few minutes; raise the bid, or turn spot off for this run.
+- **RunPod spot: "taken back 6 times":** train again without spot, or with a higher bid.
 - **SageMaker says the image doesn't exist:** set a current PyTorch training image in the plugin's settings (AWS
   lists them on its Deep Learning Containers page). The default is
   `pytorch-training:2.10.0-gpu-py313-cu130-ubuntu22.04-sagemaker`.

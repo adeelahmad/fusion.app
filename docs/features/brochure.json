@@ -649,6 +649,12 @@
     "v"
    ],
    [
+    "🧩",
+    "AWS Step Functions",
+    "Run Step Functions state machines as written, on your own machines: Tasks call Fusion steps, workflows and functions.",
+    "u"
+   ],
+   [
     "🤖",
     "AI steps",
     "Prompt a model with earlier steps' results, map and reduce, and have a model judge answers.",
@@ -704,8 +710,8 @@
    ],
    [
     "💰",
-    "AI spend and budgets",
-    "Every AI call priced, with budgets per month, workflow, run and file.",
+    "AI and cloud costs",
+    "Every AI call and cloud use priced before it runs, held to your budgets, and paid machines started only with your OK.",
     "v"
    ],
    [
@@ -715,9 +721,15 @@
     "v"
    ],
    [
+    "λ",
+    "Your Lambda functions, locally",
+    "Run AWS Lambda handlers unchanged on your own machines, in AWS's own runtime images, from a workflow or a Step Functions file.",
+    "u"
+   ],
+   [
     "☁️",
     "AWS steps",
-    "S3 files, Lambda functions, SQS, SNS and EventBridge, Step Functions, DynamoDB, Batch and Fargate container jobs, and SageMaker processing as workflow steps, with your own AWS keys or a role.",
+    "S3 files, Lambda functions, SQS, SNS and EventBridge, Step Functions, DynamoDB, Batch and Fargate container jobs, and SageMaker processing as workflow steps, with your own AWS keys or a role. Jobs that bill by the hour are priced first and stopped at your budget.",
     "x"
    ],
    [
@@ -903,7 +915,7 @@
    [
     "☁️",
     "Rented GPUs",
-    "Train on RunPod, AWS, Lambda or Azure, priced up front and held to your budget.",
+    "Train on RunPod (spot pods too, resuming when taken back), AWS, Lambda or Azure, priced up front and held to your budget.",
     "x"
    ],
    [
@@ -983,6 +995,12 @@
     "One app, nothing to install",
     "A single download for Mac and Linux. Everything it needs comes on first use, checked against its checksum.",
     "v"
+   ],
+   [
+    "⌨️",
+    "Install with one line",
+    "Paste one line in Terminal on a Mac or Linux: it fetches the newest release, checks it, installs it without a password and opens Fusion. Paste it again to update.",
+    "u"
    ],
    [
     "🏠",

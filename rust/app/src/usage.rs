@@ -58,6 +58,7 @@ pub const FEATURES: &[&str] = &[
     "faces",
     "files",
     "flows",
+    "functions",
     "graph",
     "homes",
     "hooks",

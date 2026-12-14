@@ -105,7 +105,7 @@ export default function BenchPage() {
                 {list.data.benchmarks.map(b => <PickerItem key={b.slug} id={b.slug}>{b.title}</PickerItem>)}
               </Picker>
             )}
-            <TextField label="New benchmark" value={title} onChange={setTitle} placeholder="e.g. Support agent" autoFocus={!list.data.benchmarks.length} />
+            <TextField label="New benchmark" value={title} onChange={setTitle} placeholder="Such as Support agent" autoFocus={!list.data.benchmarks.length} />
             <Button type="submit" variant="secondary" isPending={busy === 'create'} isDisabled={!title.trim()}><Text>Make</Text></Button>
           </form>
         } />
@@ -351,7 +351,7 @@ function UseSection({slug, x, act, busy, job}: Acts) {
           <PickerItem id="all">All</PickerItem>
         </Picker>
         <TextField label="Model to test" value={model} onChange={setModel} placeholder={x.bench.agent_model.model || 'the agent model'} styles={style({width: 220})} />
-        <TextField label="Label" value={label} onChange={setLabel} placeholder="e.g. prompt v2" styles={style({width: 160})} />
+        <TextField label="Label" value={label} onChange={setLabel} placeholder="Such as prompt v2" styles={style({width: 160})} />
         <Button variant="accent" isPending={busy === 'run'} onPress={() => job('run', {portion, label, model: model.trim() ? {model: model.trim()} : {}})}><Text>Run</Text></Button>
       </div>
       {x.runs.length > 0 && (

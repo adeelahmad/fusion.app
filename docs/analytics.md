@@ -20,10 +20,10 @@ no names, no email addresses, nothing typed except feature-list searches.
 | `search` | Someone searches the feature list (home page or catalogue), sent once they stop typing | `search_term`, `search_where` (`home` or `catalogue`) |
 | `copy_command` | A command is copied (install, clone, MCP set-up) | `command` (first line, at most 100 characters), `section` |
 | `scroll_depth` | The page is scrolled to 25, 50, 75 and 100% | `percent_scrolled`, `page_type` (`home`, `catalogue`, `mcp`, `doc`) |
-| `tour_chapter` | A chapter of the scroll tour comes on screen, once per chapter | `chapter` (e.g. `capture`, `learn`), `chapter_label`, `chapters_seen`, `chapters_total` |
+| `tour_chapter` | A chapter of the scroll tour comes on screen, once per chapter | `chapter` (such as `capture` or `learn`), `chapter_label`, `chapters_seen`, `chapters_total` |
 | `doc_view` | A documentation page is opened | `doc_title`, `doc_path` |
 
-`section` is the part of the page the link is in (its `id` or label, e.g. `tour-learn`, `Site`, `footer`).
+`section` is the part of the page the link is in (its `id` or label, such as `tour-learn`, `Site` or `footer`).
 
 ## Set up Google Analytics (once, in Tag Manager)
 
@@ -52,7 +52,7 @@ When a user says yes (ADR-107), the app sends `fusion_install`, `fusion_update` 
 and `fusion_feature` (`feature`, `uses`) events, each with `app_version`, `os` and `arch`, and those three as user
 properties too. To see them:
 
-1. In Google Analytics, **Admin › Data streams › Add stream › Web** (any URL, e.g. the website's), or use the
+1. In Google Analytics, **Admin › Data streams › Add stream › Web** (any URL, such as the website's), or use the
    website's stream. Note its measurement id (`G-…`).
 2. In that stream, **Measurement Protocol API secrets › Create**.
 3. Add both as Actions secrets on the repository that builds releases: `FUSION_GA_MEASUREMENT_ID` and

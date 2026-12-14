@@ -16,6 +16,8 @@ fusion-reads = { path = "../reads" }
 fusion-sandbox = { path = "../sandbox" }
 # the mesh managed by Fusion (ADR-102): nodes join the hub's mesh, the link dials over it first
 fusion-mesh = { path = "../mesh" }
+# rented machines that join as nodes (ADR-107): the pools keeper is told how a machine becomes a node here
+fusion-scale = { path = "../scale" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 snow = "0.10"

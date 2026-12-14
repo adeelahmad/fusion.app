@@ -10,7 +10,11 @@
 //!   remote side in with [`set_remote`].
 //! - **Default**: what Settings › Sandboxes says (`<home>/sandboxes.json`, `place`; this machine unless changed).
 //!
-//! A saved flow or setting carries a place as text: `""` (the default), `here`, or `node:<node id>` ([`Place`]).
+//! - **In a pool** (ADR-107, the serverless track): any machine of a pool of rented machines that Fusion starts when
+//!   work waits and stops when it's idle (`fusion-scale`); the run goes to one that has room, as to a node.
+//!
+//! A saved flow or setting carries a place as text: `""` (the default), `here`, `node:<node id>` or `pool:<pool id>`
+//! ([`Place`]).
 
 pub mod route;
 pub mod sync;
@@ -40,6 +44,8 @@ pub enum Place {
     Here,
     /// One of the owner's nodes (its id, as in Nodes).
     Node(String),
+    /// Any machine of a pool of rented machines (its id, as in `pools.json`; ADR-107).
+    Pool(String),
 }
 
 impl Place {
@@ -49,6 +55,7 @@ impl Place {
         match t {
             "" | "default" => Place::Default,
             "here" | "this" | "local" => Place::Here,
+            _ if t.starts_with("pool:") => Place::Pool(t["pool:".len()..].trim().to_string()),
             _ => Place::Node(t.strip_prefix("node:").unwrap_or(t).trim().to_string()),
         }
     }
@@ -59,11 +66,12 @@ impl Place {
             Place::Default => String::new(),
             Place::Here => "here".into(),
             Place::Node(id) => format!("node:{id}"),
+            Place::Pool(id) => format!("pool:{id}"),
         }
     }
 
     pub fn is_remote(&self) -> bool {
-        matches!(self, Place::Node(_))
+        matches!(self, Place::Node(_) | Place::Pool(_))
     }
 }
 
@@ -280,6 +288,131 @@ pub trait Remote: Send + Sync {
     fn manage(&self, node: &str, verb: &str, name: &str, tail: usize) -> Result<Value, String>;
 }
 
+/// A machine of a pool, held for one run: the node it is. Dropping it gives the room back (and starts the pool's
+/// idle clock when it was the last run there).
+pub struct Lease {
+    pub node: String,
+    pub guard: Box<dyn Send + Sync>,
+}
+
+pub type LeaseFuture<'a> = Pin<Box<dyn Future<Output = Result<Lease, String>> + Send + 'a>>;
+
+/// The other side of [`Place::Pool`]: the pools of rented machines (`fusion-scale`).
+pub trait Pools: Send + Sync {
+    /// A machine of the pool with room for one more run, started first when none has (it waits while one boots
+    /// and joins). `what` says what the run is, for the pool's log.
+    fn acquire<'a>(&'a self, pool: &'a str, what: &'a str) -> LeaseFuture<'a>;
+    /// The pools, for pickers (`pool:<id>`).
+    fn machines(&self) -> Vec<Machine>;
+    /// After a run on `node` failed: whether its machine was taken back by the provider (a spot machine
+    /// interrupted), so the run may be tried again on another. The pools look at the provider first.
+    fn lost<'a>(&'a self, node: &'a str) -> LostFuture<'a> {
+        let _ = node;
+        Box::pin(async { false })
+    }
+}
+
+pub type LostFuture<'a> = Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
+
+/// How many times a run on a pool is tried when its machine is taken back (spot) under it.
+pub const POOL_TRIES: u32 = 3;
+
+fn pools_cell() -> &'static RwLock<Option<Arc<dyn Pools>>> {
+    static P: OnceLock<RwLock<Option<Arc<dyn Pools>>>> = OnceLock::new();
+    P.get_or_init(|| RwLock::new(None))
+}
+
+/// The pools' side, put in when Fusion starts (only when the serverless track is turned on).
+pub fn set_pools(p: Option<Arc<dyn Pools>>) {
+    if let Ok(mut g) = pools_cell().write() {
+        *g = p;
+    }
+}
+
+pub fn pools() -> Option<Arc<dyn Pools>> {
+    pools_cell().read().ok().and_then(|g| g.clone())
+}
+
+/// Runs a plan on a machine of a pool: takes one ([`Pools::acquire`]), runs there as on a node, gives it back.
+pub struct PoolExec {
+    pub pool: String,
+}
+
+/// Which node a pool's service VM (by name) went to, so a stop reaches it.
+fn pool_runs() -> &'static std::sync::Mutex<std::collections::HashMap<String, String>> {
+    static R: OnceLock<std::sync::Mutex<std::collections::HashMap<String, String>>> =
+        OnceLock::new();
+    R.get_or_init(Default::default)
+}
+
+impl Exec for PoolExec {
+    fn run<'a>(&'a self, plan: &'a Plan, script: &'a str, timeout: Duration) -> ExecFuture<'a> {
+        Box::pin(async move {
+            let pools = pools().ok_or_else(|| {
+                format!(
+                    "the pool {} can't be used: rented machines are off in this Fusion (Settings › Sandboxes › \
+                     Rented machines)",
+                    self.pool
+                )
+            })?;
+            let remote = remote().ok_or("sandboxes on nodes aren't available in this process")?;
+            let mut tries = 0;
+            loop {
+                tries += 1;
+                let lease = pools.acquire(&self.pool, &plan.what()).await?;
+                let exec = remote.exec(&lease.node)?;
+                if let Ok(mut m) = pool_runs().lock() {
+                    m.insert(plan.name.clone(), lease.node.clone());
+                }
+                let out = exec.run(plan, script, timeout).await;
+                if let Ok(mut m) = pool_runs().lock() {
+                    m.remove(&plan.name);
+                }
+                let node = lease.node.clone();
+                drop(lease);
+                match out {
+                    // the machine was taken back under the run (spot): once more on another
+                    Err(e) if tries < POOL_TRIES && pools.lost(&node).await => {
+                        eprintln!(
+                            "sandbox {}: the pool {}'s machine was taken back by its provider ({e}); trying again \
+                             on another ({} of {POOL_TRIES})",
+                            plan.name,
+                            self.pool,
+                            tries + 1
+                        );
+                    }
+                    Err(e) if pools.lost(&node).await => {
+                        break Err(format!(
+                            "{e} (the pool {}'s machine was taken back by its provider {tries} times; use a pool \
+                             without spot for this)",
+                            self.pool
+                        ));
+                    }
+                    other => break other,
+                }
+            }
+        })
+    }
+
+    fn stop<'a>(&'a self, name: &'a str) -> DoneFuture<'a> {
+        Box::pin(async move {
+            let node = pool_runs().lock().ok().and_then(|m| m.get(name).cloned());
+            match (node, remote()) {
+                (Some(node), Some(r)) => r.exec(&node)?.stop(name).await,
+                _ => Ok(()),
+            }
+        })
+    }
+
+    fn about(&self) -> String {
+        format!("a sandbox on a rented machine of the pool {}", self.pool)
+    }
+
+    fn place(&self) -> Place {
+        Place::Pool(self.pool.clone())
+    }
+}
+
 /// This machine's Sandboxes page (the app puts it in): `overview`, `logs`, `stop`, `start`, `restart`, `rm`,
 /// `images`, `df`, `prune`; so a node can show and manage its VMs for the machine that asks.
 pub trait Manager: Send + Sync {
@@ -401,6 +534,7 @@ pub fn exec_for(place: &Place) -> Result<Arc<dyn Exec>, String> {
             Some(r) => r.exec(&id),
             None => Err("sandboxes on nodes aren't available in this process".into()),
         },
+        Place::Pool(id) => Ok(Arc::new(PoolExec { pool: id })),
         _ => local().ok_or_else(|| {
             "this machine's Fusion was built without the sandbox (build it with --features sandbox); a node's \
              sandbox can run it instead: pick one under Settings › Sandboxes"
@@ -423,6 +557,9 @@ pub fn machines() -> Vec<Machine> {
     }];
     if let Some(r) = remote() {
         out.extend(r.machines());
+    }
+    if let Some(p) = pools() {
+        out.extend(p.machines());
     }
     out
 }
@@ -476,7 +613,14 @@ mod tests {
         assert_eq!(Place::parse("here"), Place::Here);
         assert_eq!(Place::parse("node:abc"), Place::Node("abc".into()));
         assert_eq!(Place::parse("abc"), Place::Node("abc".into()));
-        for p in [Place::Default, Place::Here, Place::Node("x1".into())] {
+        assert_eq!(Place::parse("pool:gpu"), Place::Pool("gpu".into()));
+        assert!(Place::Pool("gpu".into()).is_remote());
+        for p in [
+            Place::Default,
+            Place::Here,
+            Place::Node("x1".into()),
+            Place::Pool("gpu".into()),
+        ] {
             assert_eq!(Place::parse(&p.text()), p);
             let j = serde_json::to_string(&p).unwrap_or_default();
             assert_eq!(serde_json::from_str::<Place>(&j).ok(), Some(p));

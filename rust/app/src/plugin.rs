@@ -763,33 +763,336 @@ fn training_scope(run: &str) -> fusion_spend::Scope {
     }
 }
 
-/// Whether a training run that may cost `usd` fits the AI budgets (ADR-065): Ok, or which budget and what it has
-/// left. With no ledger (not installed yet), Ok.
-pub fn training_check(run: &str, _plugin: &str, usd: f64) -> Result<(), String> {
+fn training_use(plugin: &str, usd: f64) -> fusion_spend::Use {
+    fusion_spend::Use::new(fusion_spend::Kind::Training, &format!("training:{plugin}"))
+        .what(&format!("a training run on {plugin}"))
+        .usd(usd)
+}
+
+/// Whether a training run that may cost `usd` may start (the cost layer, ADR-112): the AI budgets must hold, and the
+/// owner's OK is asked for (Settings › Costs) unless a yes covers it. Ok, or why not in words. With no ledger (not
+/// installed yet), Ok.
+pub fn training_check(run: &str, plugin: &str, usd: f64) -> Result<(), String> {
     let Some(spend) = fusion_spend::get() else {
         return Ok(());
     };
-    match spend.would_cross(&training_scope(run), usd) {
-        None => Ok(()),
-        Some(over) => {
-            let which = match over.budget.as_str() {
-                "month" => "this month's AI budget".to_string(),
-                b => format!("the {b} AI budget"),
-            };
-            Err(format!(
-                "{which} ({}) has {} left",
-                fusion_spend::usd(over.limit),
-                fusion_spend::usd((over.limit - over.spent).max(0.0))
-            ))
+    let scope = training_scope(run);
+    // an unpriced run (f64::MAX) only asks whether any budget is set
+    if !usd.is_finite() || usd >= f64::MAX / 2.0 {
+        return match spend.would_cross(&scope, usd) {
+            None => Ok(()),
+            Some(over) => Err(over.message()),
+        };
+    }
+    let u = training_use(plugin, usd);
+    // a yes given where the price was shown (`fusion_spend::cost::confirm`: the command line, a price box) is the
+    // grant; else it waits in Settings › Costs
+    spend.ask(&scope, &u).map(|_| ()).map_err(|h| h.message())
+}
+
+/// Writes what a training run on a compute plugin cost to the ledger (kind `training`).
+pub fn training_record(run: &str, plugin: &str, what: &str, usd: f64) {
+    if let Some(spend) = fusion_spend::get() {
+        let u = training_use(plugin, usd).what(what);
+        spend.record_cost(&training_scope(run), &u, None);
+    }
+}
+
+/// The cost layer in front of every plugin's call out through `fusion.http` (ADR-112): a priced host or AWS
+/// operation is asked for first (budgets, and the owner's OK above the threshold) and written down after; free ones
+/// pass unrecorded.
+pub struct CallOutCost;
+
+impl fusion_plugins::net::Meter for CallOutCost {
+    fn before(&self, plugin: &str, service: &str) -> Result<Box<dyn FnOnce(u16) + Send>, String> {
+        let kind = if service.starts_with("aws:") {
+            fusion_spend::Kind::Aws
+        } else {
+            fusion_spend::Kind::Http
+        };
+        let u = fusion_spend::Use::new(kind, service)
+            .what(&format!("{service} for {plugin}"))
+            .quantity(1.0, "request");
+        let scope = fusion_spend::current().unwrap_or_else(|| fusion_spend::Scope {
+            source: "plugin".into(),
+            node: plugin.to_string(),
+            ..fusion_spend::Scope::default()
+        });
+        match fusion_spend::cost::ask(&scope, &u) {
+            Ok(Some(go)) if go.estimate.usd > 0.0 => Ok(Box::new(move |status: u16| {
+                // a call that never reached the host costs nothing
+                if status != 0 {
+                    fusion_spend::cost::record_cost(&scope, &u, Some(go));
+                }
+            })),
+            Ok(_) => Ok(Box::new(|_| {})),
+            Err(h) => Err(h.message()),
         }
     }
 }
 
-/// Writes what a training run on a compute plugin cost to the AI spend ledger.
-pub fn training_record(run: &str, plugin: &str, what: &str, usd: f64) {
-    if let Some(spend) = fusion_spend::get() {
-        let t = fusion_spend::Target::new(&format!("plugin:{plugin}"), plugin, "", what);
-        spend.record_usd(&training_scope(run), &t, usd);
+/// The kind of use a service name is (`aws:…` an AWS operation, `machine:…`, `training:…`, else a plugin's own).
+fn kind_of(service: &str) -> fusion_spend::Kind {
+    match fusion_spend::cost::provider_of(service) {
+        "aws" => fusion_spend::Kind::Aws,
+        "machine" => fusion_spend::Kind::Machine,
+        "training" => fusion_spend::Kind::Training,
+        "http" => fusion_spend::Kind::Http,
+        _ => fusion_spend::Kind::Plugin,
+    }
+}
+
+type Running = std::sync::Mutex<std::collections::HashMap<String, (i64, Option<fusion_spend::Go>)>>;
+
+/// The meters of plugin jobs running now, and the OKs given to quotes not started yet, by run/item/node/key.
+static PLUGIN_METERS: std::sync::LazyLock<Running> = std::sync::LazyLock::new(Default::default);
+
+/// The cost layer behind plugin nodes' replies (ADR-112): a reply's `meter` is a job of its own that runs by the
+/// hour (SageMaker, Batch, ECS): quoted (`running: false`) it is asked for (budgets, the owner's OK); running it is
+/// metered, and told to stop at the OK's cap or a budget; its `cost` when done is written as its bill.
+pub fn plugin_cost(n: &fusion_flow::contract::CostNote<'_>) -> fusion_flow::contract::CostVerdict {
+    use fusion_flow::contract::CostVerdict;
+    let Some(spend) = fusion_spend::get() else {
+        return CostVerdict::Go;
+    };
+    let scope = fusion_spend::Scope {
+        source: "plugin".into(),
+        run: n.run.to_string(),
+        node: n.node.to_string(),
+        item: n.item,
+        resource: n.resource,
+        ..fusion_spend::Scope::default()
+    };
+    let m = n.meter.cloned().unwrap_or(Value::Null);
+    let service = m["service"]
+        .as_str()
+        .map_or_else(|| format!("plugin:{}", n.kind), str::to_string);
+    let key = format!(
+        "{}/{}/{}/{}",
+        n.run,
+        n.item,
+        n.node,
+        m["key"].as_str().unwrap_or("")
+    );
+    let rate = m["usd_per_hour"].as_f64().unwrap_or(0.0).max(0.0);
+    let what = m["what"]
+        .as_str()
+        .map_or_else(|| format!("{service} for {}", n.kind), str::to_string);
+    let u = fusion_spend::Use::new(kind_of(&service), &service)
+        .what(&what)
+        .quantity(m["hours"].as_f64().unwrap_or(1.0).max(0.0), "hour")
+        .at(rate);
+    let mut running = PLUGIN_METERS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut verdict = CostVerdict::Go;
+    if n.meter.is_some() {
+        let started = running.get(&key).is_some_and(|(id, _)| *id > 0);
+        if m["running"] == false && !started && !n.finished {
+            // a quote: the budgets and the owner's OK before it starts
+            if !running.contains_key(&key) {
+                match spend.ask(&scope, &u) {
+                    Ok(go) => {
+                        running.insert(key.clone(), (0, Some(go)));
+                    }
+                    Err(h) if h.waits() => {
+                        return CostVerdict::Wait {
+                            needs: h.needs().into(),
+                            why: h.message(),
+                        };
+                    }
+                    Err(h) => return CostVerdict::Refuse(h.message()),
+                }
+            }
+        } else if !started && !n.finished {
+            // running with no quote first: metered all the same (its cost is real)
+            let go = running.remove(&key).and_then(|(_, g)| g);
+            let id = spend.meter_start(&scope, &u, rate, go);
+            running.insert(key.clone(), (id, None));
+        } else if started && !n.finished && m["running"] != false {
+            let id = running.get(&key).map_or(0, |(id, _)| *id);
+            if let Some(why) = spend.meter_tick(id).stop {
+                verdict = CostVerdict::Stop(why);
+            }
+        }
+    }
+    let prefix = format!("{}/{}/{}/", n.run, n.item, n.node);
+    if n.finished {
+        // the job is over: every meter of this item stops
+        let ids: Vec<i64> = running
+            .iter()
+            .filter(|(k, (id, _))| k.starts_with(&prefix) && *id > 0)
+            .map(|(_, (id, _))| *id)
+            .collect();
+        let mut metered = 0.0;
+        for id in ids {
+            metered += spend.meter_stop(id).total_usd;
+        }
+        running.retain(|k, _| !k.starts_with(&prefix));
+        // the meter already wrote its estimate: the bill adds only what it came to beyond that
+        if let Some(c) = n.cost.filter(|c| *c > metered + 1e-9) {
+            spend.record_cost(&scope, &u.clone().usd(c - metered), None);
+        }
+    } else if m["running"] == false {
+        let id = running.get(&key).map_or(0, |(id, _)| *id);
+        if id > 0 {
+            spend.meter_stop(id);
+            running.remove(&key);
+        }
+    }
+    verdict
+}
+
+/// The cost layer's scope for a pool's machines (ADR-112): source `machines`, the pool as its node.
+fn pool_scope(pool: &str) -> fusion_spend::Scope {
+    fusion_spend::Scope {
+        source: "machines".into(),
+        node: pool.to_string(),
+        ..fusion_spend::Scope::default()
+    }
+}
+
+/// The service a pool's machines are, for the cost layer (`machine:aws:m8i.xlarge`).
+fn pool_service(p: &fusion_scale::Pool) -> String {
+    let what = if p.machine_type.is_empty() {
+        "default"
+    } else {
+        p.machine_type.as_str()
+    };
+    format!("machine:{}:{what}", p.plugin)
+}
+
+/// The OKs the cost layer gave to starts not made yet, by pool: the next machine's meter runs on it (its cap).
+static MACHINE_GOS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<String, fusion_spend::Go>>,
+> = std::sync::LazyLock::new(Default::default);
+
+fn machine_go(pool: &str) -> Option<fusion_spend::Go> {
+    MACHINE_GOS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(pool)
+}
+
+fn keep_machine_go(pool: &str, go: fusion_spend::Go) {
+    MACHINE_GOS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(pool.to_string(), go);
+}
+
+/// What rented machines (ADR-109) need from the app: a plugin's `compute/machine` node called off the async
+/// runtime, and the cost layer (ADR-112): the budgets before a start, then a meter per machine (its grant's cap and
+/// the budgets can stop it; its cost written by the hour).
+pub fn machine_hooks() -> (fusion_scale::cloud::Call, fusion_scale::Spend) {
+    let call: fusion_scale::cloud::Call =
+        Arc::new(|plugin: String, node: String, params: Value| {
+            Box::pin(async move {
+                let work = home().root.join("pools").join("work");
+                std::fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
+                let what = format!("{plugin}.{node}");
+                tokio::task::spawn_blocking(move || {
+                    compute_call(&plugin, &node, params, None, &work)
+                })
+                .await
+                .map_err(|e| format!("{what} stopped: {e}"))?
+            })
+        });
+    let spend = fusion_scale::Spend {
+        check: Arc::new(|pool: &str, usd: f64| {
+            let Some(spend) = fusion_spend::get() else {
+                return Ok(());
+            };
+            match spend.would_cross(&pool_scope(pool), usd) {
+                None => Ok(()),
+                Some(over) => Err(over.message()),
+            }
+        }),
+        record: Arc::new(|pool: &str, what: &str, usd: f64| {
+            if let Some(spend) = fusion_spend::get() {
+                let u =
+                    fusion_spend::Use::new(fusion_spend::Kind::Machine, &format!("machine:{pool}"))
+                        .what(what)
+                        .usd(usd);
+                spend.record_cost(&pool_scope(pool), &u, None);
+            }
+        }),
+        meter: Some(fusion_scale::Meters {
+            start: Arc::new(|p: &fusion_scale::Pool, m: &fusion_scale::Machine| {
+                let go = machine_go(&p.id);
+                let Some(spend) = fusion_spend::get() else {
+                    return 0;
+                };
+                let u = fusion_spend::Use::new(fusion_spend::Kind::Machine, &pool_service(p))
+                    .what(&format!(
+                        "rented machine {} ({}) for {}",
+                        m.name,
+                        m.id,
+                        p.label()
+                    ))
+                    .quantity(p.max_hours, "hour")
+                    .at(m.usd_per_hour);
+                spend.meter_start(&pool_scope(&p.id), &u, m.usd_per_hour, go)
+            }),
+            tick: Arc::new(|id: i64| fusion_spend::get().and_then(|s| s.meter_tick(id).stop)),
+            stop: Arc::new(|id: i64| {
+                fusion_spend::get().map_or(0.0, |s| s.meter_stop(id).total_usd)
+            }),
+        }),
+    };
+    (call, spend)
+}
+
+/// How a pool that asks before each start asks the owner (ADR-109 on ADR-112): the cost layer's grant (Settings ›
+/// Costs), read back by its id; a yes gives the OK the machine's meter runs on.
+pub fn machine_grants() -> fusion_scale::Grants {
+    fusion_scale::Grants {
+        ask: Arc::new(|pool: &fusion_scale::Pool, what: &str, usd: f64| {
+            let spend = fusion_spend::get().ok_or_else(|| {
+                "the cost layer isn't running, so nothing can ask you".to_string()
+            })?;
+            let hours = if pool.max_hours > 0.0 {
+                pool.max_hours
+            } else {
+                1.0
+            };
+            let u = fusion_spend::Use::new(fusion_spend::Kind::Machine, &pool_service(pool))
+                .what(what)
+                .quantity(hours, "hour")
+                .at(usd / hours);
+            match spend.ask(&pool_scope(&pool.id), &u) {
+                // a yes already covers it
+                Ok(go) => {
+                    keep_machine_go(&pool.id, go);
+                    Ok("yes".into())
+                }
+                Err(fusion_spend::Hold::Grant(g)) if g.state == "waiting" => Ok(g.id.to_string()),
+                Err(h) => Err(h.message()),
+            }
+        }),
+        answer: Arc::new(|id: &str| {
+            if id == "yes" {
+                return Some(true);
+            }
+            let id: i64 = id.parse().ok()?;
+            let spend = fusion_spend::get()?;
+            // gone from the book: treated as a no, so nothing starts unasked
+            let Some(g) = spend.grant(id) else {
+                return Some(false);
+            };
+            match g.state.as_str() {
+                "waiting" => None,
+                "yes" => {
+                    // the OK this yes gives, for the machine's meter (its cap)
+                    let u = fusion_spend::Use::new(g.kind, &g.service)
+                        .what(&g.what)
+                        .usd(g.usd);
+                    if let Ok(go) = spend.ask(&g.scope, &u) {
+                        keep_machine_go(&g.scope.node, go);
+                    }
+                    Some(true)
+                }
+                _ => Some(false),
+            }
+        }),
     }
 }
 

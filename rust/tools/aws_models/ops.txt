@@ -26,6 +26,7 @@ batch TerminateJob
 ecs RunTask
 ecs DescribeTasks
 ecs StopTask
+ecs DescribeTaskDefinition
 cloudwatch-logs GetLogEvents
 ec2 RunInstances
 ec2 DescribeInstances

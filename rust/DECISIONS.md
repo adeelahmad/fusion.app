@@ -3823,6 +3823,84 @@ Not done here: XML request bodies (S3 DeleteObjects, PutBucket*), event streams,
 `s3_presign` signs locally), the SageMaker training node's move onto the layer (it keeps its own calls until the
 rented-machines thread's changes to that plugin land).
 
+## ADR-109: Rented machines: pools that start when work waits, join as nodes, and stop when idle
+
+**Date:** 2026-12-14 · **Status:** proposed (serverless track unit SL5, ADR-106 §8; the names below are ADR-106's)
+
+**Context:** ADR-106 made "EC2/Fargate GPU machines as mesh nodes" unit 5 of the serverless track and fixed its
+names (`pool:<id>`, `<home>/pools.json`, `compute/machine`, `plugin.aws.machine`). The website's "auto-scaling,
+coming soon" line is this. Two facts shaped it: EC2's GPU types (g5, g6) have no KVM (nested virtualization is
+C8i/M8i/R8i and a few more; .metal types have KVM), and Fargate has neither GPUs nor KVM, so a microVM on a rented
+machine needs a nested-virtualization or .metal type, and GPU work there needs Fusion's own native steps on that node
+(a later unit). Rented machines also must never get the owner's data beyond what a sandbox is handed.
+
+**Decision:**
+1. **One crate, `rust/scale` (fusion-scale),** holds pools, the provider contract, the keeper and the start-up
+   script; `rust/nodes/src/rented.rs` is the nodes side; `fusion-sandbox` gets `Place::Pool` and a `Pools` trait.
+   No new service, queue or database: the keeper is a task in the running Fusion, its state two JSON files.
+2. **Off until a pool is made.** With no `<home>/pools.json` (and no machine left in `<home>/pools-state.json`)
+   nothing starts and nothing is rented. No built-in flow uses `pool:<id>`.
+3. **Demand is sandboxes waiting.** A sandbox for `pool:<id>` takes room on a joined machine (`slots` each); when
+   none has room it waits, and the keeper starts machines up to `max` (`min` are kept running). A machine with no
+   runs for `idle_minutes` stops (never under `min`); every machine stops after `max_hours`, busy or not, and turns
+   itself off after that long even if Fusion is gone (`shutdown -h` in its script; the plugin sets terminate on
+   shutdown). One that hasn't joined within `boot_minutes` is stopped. After a restart Fusion keeps the machines it
+   knows and stops any other machine tagged with one of its pools.
+4. **Budget first.** Before a start, the price (`quote`) × `max_hours` must fit the AI budgets (ADR-065, source
+   `machines`, the pool as node); what a machine cost is written to the ledger when it's gone.
+5. **The provider contract** (`compute/machine`, node id `machine` in every provider plugin, as `train` is):
+   `params.action` `quote`, `check`, `launch {pool, name, machine_type, user_data, ports, max_hours}` → `{id}`,
+   `list {pool}` → `{machines: [{id, name, state, address}]}`, `terminate {id}`.
+6. **Joining:** Fusion makes the machine's nodes-link key before it starts and trusts it as a peer with
+   `options.rented: {pool}`; the start-up script downloads the Fusion build (https, SHA-256 checked before it runs),
+   writes the key, runs `fusion node init --trust-pubkey <this machine's>` and `fusion serve`. Fusion dials it at its
+   public address (Noise, both keys pinned), it joins the mesh by itself (ADR-102), and sandboxes reach it over the
+   mesh only (ADR-100). It's "ready" when it's on the mesh and says it runs sandboxes.
+7. **No catalogue on rented machines.** A sync with a rented peer is the hello and the mesh only; its requests other
+   than `hello`, `mesh.*` and `sandbox.*` are refused. When it stops, its key is forgotten and its mesh certificate
+   revoked.
+8. **Saved names** (one-way doors, ADR-106's): `pool:<id>`; `pools.json` `{pools: [{id, name, plugin, node,
+   machine_type, min, max, slots, idle_minutes, max_hours, boot_minutes, binary_url, binary_sha256, enabled}]}`;
+   the peer option `rented`; the machine name `fusion-<pool>-<n>` and the provider tag `fusion:pool`.
+
+**Consequences:** the API is `GET/PUT /api/sandboxes/pools`, `POST /api/sandboxes/pools/{id}/stop|check`; the page is
+Settings › Sandboxes › Rented machines. The key in the start-up data is readable to whoever can read instance user
+data in the owner's account; it is made for one machine and revoked when it stops. While Fusion's releases are
+private, a pool needs a build address the machine can download (an S3 link). Not built here: the EC2 node
+(`plugin.aws.machine`, next, on ADR-108's AWS layer), GPU work as native steps on a rented node, Fargate (no KVM, no
+GPU), spot capacity. Tested with a pretend provider (`fusion_scale::Fake`), never a real account.
+
+**Amended 2026-12-14 (the owner: no AWS GPUs; GPUs from spot and neoclouds, only on need, with the owner's grant and
+inside budgets).**
+- **Grant (one-way door: pool fields `grant` = `ask` | `standing`, `grant_until`; `spot`; state `asks`,
+  `interrupted`).** A pool starts a machine only with the owner's grant. `ask` (the default) makes an approval
+  request per start (`fusion_steps::approve::request`: item 0, no flow waits on it; the Approvals page, a
+  notification, Telegram's buttons) and starts once it is approved; a rejection fails the waiting runs, which wait for
+  an answer up to a day. `standing` needs none until `grant_until` (0: open-ended). The keeper takes the hook as
+  `fusion_scale::Grants {ask, answer}` so the cost layer (ADR-112) can replace it without touching the keeper.
+- **Spot.** `spot` is passed to the plugin on every call; a provider lists a machine it took back as `interrupted`.
+  The keeper writes its cost, counts it, and marks its node lost; `fusion_sandbox::Pools::lost(node)` (it looks at the
+  provider first) lets `PoolExec` try a run whose machine was taken back again on another, up to
+  `POOL_TRIES` = 3 in all. A run that failed for another reason is never retried.
+- **EC2 node built:** `plugin.aws.machine` in the aws plugin (one wasm answers every node): RunInstances with
+  `CpuOptions.NestedVirtualization=enabled`, shutdown behaviour terminate, tags `fusion:pool` and `Name`, IMDSv2,
+  spot as one-time with terminate on interruption and the owner's price as `MaxPrice`; the price is the owner's
+  setting (`machine_usd_per_hour`), never a guess. List maps `Server.SpotInstance*` state reasons to `interrupted`.
+- **On the cost layer (ADR-112, same day).** The app's hooks now use it: `Grants.ask` is `Spend::ask` for a
+  `Kind::Machine` use (`machine:<plugin>:<type>`, scope source `machines`, the pool as node), so a pool that asks
+  waits on a grant in Settings › Costs (not the Approvals page); a yes gives a `Go` kept for the next start.
+  `fusion_scale::Spend.meter` (`Meters {start, tick, stop}`) starts a meter per machine (`Machine.meter`, kept in
+  `pools-state.json`, additive), ticks it every round and stops the machine when the meter says so (grant cap or a
+  budget), and stops the meter when the machine is gone; `record` stays for providers run with no meters. The
+  budget check before a start stays `would_cross` (a standing grant skips the grant, not the budgets).
+- **GPUs: training, not pools.** AWS GPU types stay out (the owner). GPU work is training through the compute
+  plugins, which the owner starts (pressing Train is the grant): RunPod gains spot (`spot`, `bid_usd_per_hour`), an
+  interruptible pod through RunPod's GraphQL `podRentInterruptable` (the REST API v2 has no spot; GraphQL is retired
+  early 2027, so this moves when v2 gains it), on the run's network volume; a pod that ends without a result is
+  replaced on the same volume up to 6 times, and the trainer (`train.py`) keeps its state in `FUSION_CHECKPOINT_DIR`
+  after each epoch and resumes from it. Lambda has no spot. Fusion's own GPU steps on rented machines need a way to
+  send a step to a node that has no catalogue: not built.
+
 ## ADR-110: The built-in `ask-agent` flow, and Fusion signing in to its own Label Studio for the owner
 
 **Date:** 2026-12-14. **Status:** accepted (owner's ask: cut setup steps, thread "Cut Label Studio, datasets and agent setup steps").
@@ -3904,7 +3982,7 @@ expression values are plain JSON both ways (DynamoDB's typed form is taken as it
 `wait` uses the plugin contract's `pending` with a checkpoint (`execution_arn`, `job_id`, `task_arns`), polled every
 15 s (Step Functions) or 30 s (Batch, ECS). A failed execution or job, or a container exiting non-zero, is the node's
 error; ECS with no room (`RESOURCE:*`) is transient. Cancelling a run does not stop the work on AWS (no stop hook
-for plugins yet). Batch/ECS running time isn't metered into spend yet (ADR-110's meters are host-side).
+for plugins yet). Batch/ECS running time isn't metered into spend yet (ADR-112's meters are host-side).
 
 **Amended 2026-12-14 (stage 5): SageMaker processing and batch transform.** `plugin.aws.sagemaker_process`
 (output, group `aws/sagemaker`; `image_uri`, `role_arn` (else the plugin's `role_arn` setting),
@@ -3919,3 +3997,163 @@ for plugins yet). Batch/ECS running time isn't metered into spend yet (ADR-110's
 `s3_output_path`, `started`, `ended`). Job names are the template filled, letters/digits/`-` only, with the Unix
 time added unless `unique` is false (names are unique per account); polled every 60 s. Plugin 0.6.0. With this the
 ADR-106 node list is built except `ec2_run`/`ec2_terminate` (the rented-machines pools, ADR-109) and S3 as a source.
+
+**Amended 2026-12-14 (stage 6): S3 as a source and a queue as a trigger, on runs with no resource (ADR-113).**
+`plugin.aws.s3_import` (source, group `aws/s3`; `bucket`, `prefix`, `start_after`, `newer_than_s`, `max_objects`
+1-1000, `kind`; outputs `objects`, `count`, `more`) brings every object under a prefix in as resources. `s3_get`
+gains an `event` input (S3 event notifications: `Records[].s3`, an SNS envelope's `Message`, an SQS body as text,
+EventBridge's `detail`, or lists of them; keys URL-decoded) and the outputs `objects` and `count`; an object deleted
+since its event is skipped. Every resource the S3 nodes bring in carries `part` `s3://bucket/key` (`?versionId=` for
+a version), so in a run with no resource it is found again and not added twice. `sqs_delete` takes a
+`receipt_handles` list. Plugin 0.7.0.
+
+**Amended 2026-12-14 (stage 7): the jobs that bill by the hour follow ADR-112's meter contract.** `batch_submit`,
+`ecs_run_task`, `sagemaker_process` and `sagemaker_transform` first reply `pending` with a quote,
+`meter {key, service, usd_per_hour, hours, what, running: false}` (services `aws:batch:<queue>`,
+`aws:ecs:<cluster>`, `aws:sagemaker:<instance type>`; keys `batch`, `ecs`, `processing`, `transform`), and start
+only when called again with that checkpoint (`quoted: true`, plus the SageMaker job's name so the job started is the
+one quoted, or the ECS price found). While waited for, every poll carries the meter with `running: true`; the host
+meters it (`meter_start`/`meter_tick`/`meter_stop` in plugin_cost). A checkpoint with `fusion_stop` makes the node
+stop the job (`TerminateJob`, `StopTask` for each task, `StopProcessingJob`, `StopTransformJob`) and fail with the
+why. A job not waited for is booked at its quote as the reply's `cost`, since Fusion can't see it end. Prices: the
+node's `usd_per_hour` (the whole job's), else SageMaker list prices for CPU instances (us-east-1) and the train
+node's GPU table times the instance count, else Fargate's per vCPU and GB hour for the overrides' or the task
+definition's CPU and memory (`ecs DescribeTaskDefinition` added to the generated operations) times the count, else
+0 (Batch, ECS on EC2: the compute isn't known). `hours`: the node's, else the Batch timeout or SageMaker's
+`max_runtime_in_seconds`, else 1. Plugin 0.9.0. Not changed: the train node (it has its own price confirm), and
+cancelling a run still doesn't stop the job on AWS (only the cost layer's stop does).
+
+## ADR-112: Costs as one layer: estimate, budgets, the owner's OK, the real cost, for every external use
+
+**Date:** 2026-12-14 · **Status:** accepted (the owner asked to make cost "a first-class citizen" for every external
+usage, the way their Lense app does it, on 2026-12-14). Extends ADR-065.
+
+**Context:** ADR-065 priced and budgeted model calls only. External usage is growing at once: the AWS plugin
+(ADR-108), rented machines and GPU clouds (ADR-109), remote fine-tuning (ADR-041), Bedrock. Each was about to grow its
+own budget check (`would_cross` hooks in three places) and none asked the owner before starting something that
+bills by the hour. Lense does it in one place: an activity ledger with prices per unit (tokens, time, minutes,
+characters), budgets per resource with `on_over: ask`, estimates before a run, held runs the owner decides, and a
+meter in the top bar.
+
+**Decision:**
+- **One layer, in `fusion_spend` (`rust/spend/src/cost.rs`).** A use is `Use { kind, service, what, quantity,
+  unit, usd_per_unit?, usd? }`. Kinds: `model`, `http`, `aws`, `machine`, `training`, `plugin`, `storage`. Services
+  are named `<provider>:<service>:<what>`: `aws:s3:PutObject`, `machine:runpod:A40`, `training:lambda`,
+  `http:<host>`. Every caller does the same four steps: `estimate_cost`, `ask` (returns `Go` with a ticket held
+  against the budgets, or `Hold::Over` / `Hold::Grant`), `record_cost` (the bill when known), and for things that
+  bill by time `meter_start` / `meter_tick` / `meter_stop`, where a tick writes the hours since the last and says
+  stop at the grant's cap or a budget.
+- **Prices:** the caller's own (a quote or a bill) first; else `services` in `<home>/prices.json` (per `request`,
+  `hour`, `gb`, `minute`, `character`, `*` patterns, longest match); else `SERVICE_DEFAULTS` (common AWS prices,
+  dated 2026-12-14, estimates); else nothing counted.
+- **Budgets:** ADR-065's month, workflow month, run and item hold every kind; `kinds` in `budgets.json` adds a
+  month cap per kind.
+- **Grants (the owner's OK):** `grants` in `budgets.json`: `always` (default `machine`, `training`), `above_usd`
+  (default 1.0, one use costing more asks), `hours` (a yes lasts 24 h). A grant is a row in `spend.db` (`waiting`,
+  `yes`, `no`, cap, spent); asking again reuses the waiting one; a yes covers the same kind, service and workflow up
+  to its cap until it runs out. Model calls never ask (ADR-065's guard is enough). A yes given where the price was
+  shown (`fusion_spend::cost::confirm`: the command line's `--yes` or "Start it?", a price box's `confirmed: true`)
+  is the grant, used once within ten minutes. Flow steps wait on capability `grant` (or `budget`) through
+  `fusion_steps::budget::held`, and answering wakes them.
+- **Plugins' calls out:** every `fusion.http` call is named (`fusion_plugins::net::service_of`, from the host and
+  AWS's `X-Amz-Target`/path/query) and passed to a `Meter` the app installs: priced calls are asked for and
+  written; free ones pass unrecorded. A refusal answers the module `{"status": 0, "refused": true, "cost": true}`.
+- **Billed model calls:** when an answer's `usage.cost` is present (OpenRouter), both LLM clients write that bill
+  (`record_billed`, not estimated) instead of the table's price.
+- **Ledger schema 2 (forward only):** `calls` gains `kind`, `service`, `what`, `quantity`, `unit`, `grant_id`
+  (added when missing; old rows are `model`); new tables `grants` and `meters`.
+- **Shown:** `GET /api/spend` adds `kinds`, `services`, `waiting`, `meters`, `grant_rules`; routes `GET
+  /api/spend/grants`, `POST /api/spend/grants/{id}`, `POST /api/spend/cost`, `GET /api/spend/meters`; Settings ›
+  Costs and a header button while anything waits.
+
+**Consequences:** the kind names, the service naming, the `grants`/`kinds` keys in `budgets.json` and the ledger's
+new columns are one-way doors (saved files and plugins' expectations carry them): the owner to confirm. Rented
+machines (ADR-109) and the fine-tune price box move from their own `would_cross` hooks onto `ask`/`meter_*` in
+their PRs. Not yet: prices fetched from providers' pricing APIs, a live spot price, S3 transfer-out by bytes (the
+`gb` unit is there; the call site doesn't count bytes yet), a plugin reply's own `cost` on any node (compute
+plugins' `facts.usd` already counts), the assistant deciding a grant (Lense's `on_over: assistant`).
+
+- **Plugin jobs billed by the hour (amended same day):** a plugin step's reply may carry `meter` (`{key, service, usd_per_hour, hours, what, running}`). fusion-flow hands it to the app's cost hook: `running: false` is a quote, asked for before the job starts (the item waits on `grant`/`budget`); `running: true` is metered; at the OK's cap or a budget the engine puts `fusion_stop` into the next checkpoint and the plugin stops its job. The final reply's `cost` adds only what the bill came to beyond the meter. The field names are part of the plugin reply contract.
+
+## ADR-113: Runs with no resource: scope `none`, one item for resource 0, what it finds kept at the top
+
+**2026-12-14. Status: accepted (serverless track, ADR-106; needed by S3 as a source and the SQS trigger, and by
+`flow.states` executions started from outside).**
+
+Every run so far was over resources from the catalogue: an item per resource per node. A Step Functions execution, a
+queue message or a bucket listing isn't about any resource the catalogue has, so it had nothing to run on.
+
+**Decision.**
+
+- A run's scope may be `{"by": "none"}` (`fusion_flow::Scope::None`; the saved form of a run's scope gains this
+  value). The run has one resource, id 0 (`fusion_flow::NO_RESOURCE`), which no catalogue row has. The engine sees it
+  as the view `{"id": 0, "kind": "none"}` (the runner wraps the app's `Resources` so every app gets this without a
+  change). A flow whose `takes` asks for a kind takes nothing from such a run.
+- What the run works on comes in its input (`RunOptions.input`, read by `flow.input` nodes): `POST
+  /api/flows/{id}/runs` with `"scope": {"by": "none"}, "input": ...`, or a hook with scope `none`, whose payload
+  (less `scope`) becomes the input's `value`.
+- Commits for resource 0: derivatives, facts, text and metadata about the resource are dropped (there's nothing to
+  put them on), and nothing is memoized (no content to key on). Resources the steps find (`children` in
+  `StepOutputs`, `resources` in a plugin's reply) become resources of their own: no parent, origin `imported`, found
+  again by their `part` (the step's name for them, such as `s3://bucket/key`) so a second run doesn't add them twice.
+  Their file, when given, is their content. Made things (`made`) are kept as before.
+
+**Why one item for a pretend resource, not runs without items.** Items are how the engine schedules, retries,
+checkpoints, leases and shows work; a run without them would need a second path through all of that. Id 0 keeps
+one path; the only places that know about it are the wrapper in the runner and the commit in the catalogue.
+
+**Not changed.** Every saved flow, scope and hook keeps working as before; the personal app's built-in flows never
+start such a run. The run's page shows the item under resource 0 (no resource page to open).
+
+**Amended 2026-12-14 (the owner OK'd it on a card): schedules with no resource.** A schedule trigger may end in
+` none`: `schedule:every 5m none` starts a run with scope `none` each time, instead of over everything the flow
+takes (`fusion_flow::schedule_without_resource`). Saved flows without it are unchanged. It is how an S3 import or a
+queue poll (ADR-111, stage 6) runs on its own.
+
+## ADR-114: Local functions: Lambda handlers in AWS's own runtime images, one warm sandbox per function, Lambda's errors kept
+
+**Date:** 2026-12-14 · **Status:** proposed (unit 4 of the serverless track, ADR-106; names below are fixed when the
+owner merges it)
+
+**Context:** ADR-106 fixed `function.invoke`, `fusion:function:<name>`, `<home>/functions/<name>/function.json` +
+`code/` and the AWS runtime ids, and left this unit the rest: how a handler actually runs, what `function.json` holds
+beyond the ADR's fields, the error names a flow sees, the sandbox's lifetime, and the API.
+
+**Decision:**
+
+1. **AWS's own images, AWS's own emulator.** A function runs in a fusion-sandbox `Plan` (ADR-100, so `run_on` works:
+   here or a node) from `public.ecr.aws/lambda/<runtime>` pinned by its multi-platform index digest
+   (`rust/functions/src/runtimes.rs`; a new image is a digest change there). The sandbox runs
+   `/usr/local/bin/aws-lambda-rie --runtime-interface-emulator-address 0.0.0.0:8080 <bootstrap>` with `_HANDLER`
+   set: `<bootstrap>` is the image's `/var/runtime/bootstrap`, or the function's own `/var/task/bootstrap` for
+   `provided.al2023`, exactly what the images' `/lambda-entrypoint.sh` does. The code folder is mounted read-only at
+   `/var/task`; port 8080 is published at `127.0.0.1:<free port>`; Fusion POSTs the event to the emulator's
+   `/2015-03-31/functions/function/invocations`. Nothing of AWS's is rebuilt or vendored.
+2. **`function.json`** holds ADR-106's fields plus `description` and `idle_s` (seconds a warm sandbox waits; 0 means
+   300). `net` is `"none"` or a JSON list of HTTPS hosts (`["api.example.com"]`): none still lets the sandbox answer
+   its port (fusion-sandbox `Net::Ingress`), a list is `Net::Https`. Limits as Lambda's: memory 128-10240 MB (the VM
+   gets at least 256; 2 CPUs from 1769 MB), timeout 1-900 s. Lambda's reserved variable names are refused in `env`.
+   Each function's printed output goes to `<home>/functions/<name>/logs/invocations.log` (this machine only).
+3. **One warm sandbox per function** (`fusion-fn-<name>`, labels `fusion.by=function`, `fusion.function=<name>`).
+   Started by the first invocation, kept while used, stopped after `idle_s` idle, replaced when `function.json` or a
+   code file changes (a digest of both) and after a timeout or a sandbox failure. One invocation at a time per
+   sandbox, as one Lambda execution environment; no concurrency setting yet. The sandboxes live on the functions'
+   own small runtime so they outlast the run or request that started them.
+4. **Errors are Lambda's.** A handler's error comes back as `{errorType, errorMessage, stackTrace}` and becomes a
+   permanent step error with kind = `errorType` (flow.states' Retry/Catch match it). The emulator's own outcomes keep
+   their names: `Runtime.ExitError` (crash), `Sandbox.Timedout` (over the time limit). Fusion adds
+   `Lambda.ServiceException` (the sandbox couldn't run it: no sandbox, the image or VM failed; transient, so the
+   engine tries again) and `Lambda.ResourceNotFoundException` (no such function).
+5. **API and CLI.** `GET /api/functions`, `GET|PUT|DELETE /api/functions/{name}` (PUT takes the settings and
+   `files: {path: text|null}`), `PUT /api/functions/{name}/code` (a .zip body; paths outside the folder refused),
+   `POST /api/functions/{name}/invoke` (the event; `{ok, result|error, logs, duration_ms, cold}`), `POST
+   /api/functions/{name}/stop`. CLI `fusion functions ls|add|show|invoke|stop|rm`. Page Workflows › Functions.
+
+**Not decided here:** a Lambda-compatible invoke address for outside callers (`POST /2015-03-31/functions/{name}/
+invocations` with its own tokens, so AWS SDKs and `aws lambda invoke --endpoint-url` work); several sandboxes per
+function (concurrency); layers; container-image functions; asynchronous invocation (`Event`). Each comes with its
+own ADR or amendment.
+
+**Consequences:** the names in 2-5 (fields, error names, routes, VM name) are one-way doors once flows and scripts
+use them. Tested end to end against AWS's emulator built from its source (`FUSION_TEST_RIE`), with a shell custom
+runtime; the real images in a real microVM need a machine with KVM or the Mac.

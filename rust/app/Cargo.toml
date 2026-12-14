@@ -35,6 +35,8 @@ fusion-telegram = { path = "../telegram" }
 fusion-nodes = { path = "../nodes" }
 # where sandboxes run: here or on a node (ADR-100)
 fusion-sandbox = { path = "../sandbox" }
+# pools of rented machines (ADR-107)
+fusion-scale = { path = "../scale" }
 fusion-ml = { path = "../ml" }
 # the built-in picture captioner, BLIP on candle (ADR-070)
 fusion-candle = { path = "../candle-models" }
@@ -52,6 +54,8 @@ tar = "0.4"
 # Fusion's plugins (plan P6, ADR-038): WebAssembly nodes run in the binary, outside programs once allowed
 fusion-plugins = { path = "../plugins" }
 fusion-steps = { path = "../steps" }
+# the serverless track's functions: Lambda handlers in sandboxes (ADR-106, ADR-114)
+fusion-functions = { path = "../functions" }
 # AI spend and budgets (ADR-065): the ledger every model call is written to
 fusion-spend = { path = "../spend" }
 fusion-images = { path = "../images" }

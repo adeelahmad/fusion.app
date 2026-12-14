@@ -44,7 +44,7 @@ flowchart LR
 
 6. A short "See also" list at the end, with relative links to the `.md` files.
 
-Wording follows the [style guide](STYLE_GUIDE.md): plain English, short sentences, say what happens and what to do.
+Wording follows the [content guide](CONTENT_GUIDE.md): plain English, short sentences, say what happens and what to do.
 Use invented data only (Sara, Omar, "Team meeting"), never real recordings, names or keys.
 
 ## Diagrams
@@ -86,5 +86,6 @@ script into `_site/docs` on the public repository.
 
 ## See also
 
+- [Content guide](CONTENT_GUIDE.md)
 - [Style guide](STYLE_GUIDE.md)
 - [Contributing](../CONTRIBUTING.md)

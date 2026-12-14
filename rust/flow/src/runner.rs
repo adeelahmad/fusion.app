@@ -631,6 +631,8 @@ impl Runner {
         cat: Catalog,
         host: Arc<dyn Host>,
     ) -> Result<Arc<Runner>, String> {
+        let mut cfg = cfg;
+        cfg.resources = Arc::new(crate::store::WithNone(cfg.resources.clone()));
         let lock = lock_file(&cfg.db)?;
         let conn = db::open(&cfg.db)?;
         let reader = db::open(&cfg.db)?;

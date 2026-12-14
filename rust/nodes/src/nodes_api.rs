@@ -78,6 +78,12 @@ impl NodesApi {
         })
     }
 
+    /// This machine's nodes-link public key and name (what a rented machine trusts, ADR-107).
+    pub fn me(&self) -> Result<(String, String)> {
+        let ctx = self.ctx()?;
+        Ok((nodes::identity(&ctx)?.pubkey(), ctx.node_name()))
+    }
+
     fn store(&self) -> Result<Arc<Store>> {
         self.api.store()
     }

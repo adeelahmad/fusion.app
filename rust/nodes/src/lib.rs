@@ -11,6 +11,7 @@ pub mod nodes;
 pub mod nodes_api;
 pub mod peer;
 pub mod releases;
+pub mod rented;
 pub mod replicate;
 pub mod sandboxes;
 pub mod sends;

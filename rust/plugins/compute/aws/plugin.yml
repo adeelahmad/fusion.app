@@ -1,19 +1,21 @@
-# Fusion's AWS plugin (ADR-041, ADR-106, ADR-111): trains a job folder as an Amazon SageMaker training job, and
+# Fusion's AWS plugin (ADR-041, ADR-106, ADR-109, ADR-111): trains a job folder as an Amazon SageMaker training job, and
 # its service nodes (plugin.aws.s3_get, lambda_invoke, sqs_send...) call AWS through the shared layer (ADR-108).
 # Build: make plugins-wasm (built into fusion by its next build), or cargo build --release --target wasm32-wasip1,
 # then copy the .wasm here as train.wasm (one module answers every node, by the job's kind).
 id: aws
 name: AWS
-version: 0.6.0
+version: 0.9.0
 fusion: ">=0.1"  # the public releases start at 0.1.0, this repository at 2.x: both take it
 description: >-
-  AWS from your flows: get, put, list and delete S3 objects, presign links, invoke Lambda functions, send and
+  AWS from your flows: import from S3 (S3 as a source), get, put, list and delete S3 objects, presign links, invoke Lambda functions, send and
   receive SQS messages, publish to SNS, put EventBridge events, start Step Functions executions, read and write
   DynamoDB items, run AWS Batch jobs and ECS (Fargate) tasks, and SageMaker processing and batch transform jobs;
   and train on
   an AWS GPU as a SageMaker training job (Fusion uploads the job to your S3 bucket, SageMaker runs it on one
   instance and stops it when it ends, or after the hours you set, Fusion downloads the result and deletes both from
-  the bucket). Every node sends something to your AWS account only when a flow you built runs it.
+  the bucket). It can also rent EC2 machines for a pool (Settings › Sandboxes › Rented machines), started only with
+  your grant and inside your AI budgets. Every node sends something to your AWS account only when a flow you built
+  runs it, or a pool you made starts a machine.
 permissions:
   # localhost: an AWS emulator (LocalStack, moto, MinIO) set as "AWS address"; nothing else there is called
   network: ["*.amazonaws.com", "*.amazonaws.com.cn", "localhost", "127.0.0.1"]
@@ -34,6 +36,12 @@ settings:
   endpoint: {type: string, default: "", label: "AWS address for every service (an emulator such as http://localhost:4566; left empty: AWS's)"}
   assume_role_arn: {type: string, default: "", label: "Role to assume (arn:aws:iam::<account>:role/<name>; left empty: use the keys as they are)"}
   external_id: {type: string, default: "", label: "External id the role asks for (if any)"}
+  machine_type: {type: string, default: m8i.xlarge, label: "Rented machines: instance type (one with nested virtualization: C8i, M8i, R8i)"}
+  machine_image: {type: string, default: "", label: "Rented machines: image (an Ubuntu 24.04 AMI id in the region)"}
+  machine_security_group: {type: string, default: "", label: "Rented machines: security group (lets in TCP 8790 and UDP 4242 only)"}
+  machine_subnet: {type: string, default: "", label: "Rented machines: subnet (left empty: the default VPC's)"}
+  machine_usd_per_hour: {type: number, default: 0, label: "Rented machines: price an hour in USD (from AWS's EC2 pricing page; with spot, the most it may cost)"}
+  ec2_endpoint: {type: string, default: "", label: "EC2 address (left empty: AWS's)"}
 nodes:
   - id: train
     role: make
@@ -49,18 +57,42 @@ nodes:
     group: aws/s3
     title: Get from S3
     doc: >-
-      Downloads one S3 object and brings it into Fusion as a new file (a child of the item it ran on), with its S3
-      details as facts. IAM: s3:GetObject on the object.
+      Downloads one S3 object, or every object an S3 event wired to "event" names (from Receive from an SQS queue,
+      SNS or EventBridge), and brings each into Fusion as a new file with its S3 details as facts: a child of the
+      item it ran on, or, in a run with no item, a file of its own, found again by its s3:// address so it isn't
+      added twice. An object deleted since its event is skipped. IAM: s3:GetObject on the objects.
     wasm: train.wasm
-    inputs: {key: {type: Text, optional: true, doc: "the object's key (else the param)"}}
-    outputs: {object: Json}
+    inputs: {key: {type: Text, optional: true, doc: "the object's key (else the param)"}, event: {type: Json, optional: true, doc: "S3 event notifications (instead of bucket and key)"}}
+    outputs: {object: Json, objects: Json, count: Json}
+    params:
+      type: object
+      properties:
+        bucket: {type: string, title: Bucket}
+        key: {type: string, title: Key}
+        version_id: {type: string, title: Version}
+        kind: {type: string, title: "Kind of file (left empty: from its extension)"}
+    timeout_s: 21600
+  - id: s3_import
+    role: source
+    group: aws/s3
+    title: Import from S3
+    doc: >-
+      S3 as a source: brings every object under a prefix into Fusion as files of their own (up to the most you set),
+      each found again by its s3:// address so a second run doesn't add it twice. Run it on a schedule with no item,
+      and set "Only newer than" to the schedule's interval and a little, so it doesn't download old objects again.
+      IAM: s3:ListBucket on the bucket, s3:GetObject on the objects.
+    wasm: train.wasm
+    inputs: {prefix: {type: Text, optional: true, doc: "else the param"}}
+    outputs: {objects: Json, count: Json, more: Json}
     params:
       type: object
       required: [bucket]
       properties:
         bucket: {type: string, title: Bucket}
-        key: {type: string, title: Key}
-        version_id: {type: string, title: Version}
+        prefix: {type: string, title: Prefix}
+        start_after: {type: string, title: "Start after this key"}
+        newer_than_s: {type: integer, title: "Only newer than (seconds; 0: all)", default: 0, minimum: 0}
+        max_objects: {type: integer, title: "At most", default: 100, minimum: 1, maximum: 1000}
         kind: {type: string, title: "Kind of file (left empty: from its extension)"}
     timeout_s: 21600
   - id: s3_put
@@ -214,9 +246,12 @@ nodes:
     role: output
     group: aws/messaging
     title: Delete an SQS message
-    doc: "Deletes a message you received, by its receipt handle, so it doesn't come back. IAM: sqs:DeleteMessage."
+    doc: >-
+      Deletes messages you received, by their receipt handles (one, or the list Receive from an SQS queue gives
+      wired to "receipt_handles"), so they don't come back. Put it after the steps that work on them. IAM:
+      sqs:DeleteMessage.
     wasm: train.wasm
-    inputs: {receipt_handle: {type: Text, optional: true, doc: "else the param"}, queue_url: {type: Text, optional: true}}
+    inputs: {receipt_handle: {type: Text, optional: true, doc: "else the param"}, receipt_handles: {type: Json, optional: true, doc: "several at once"}, queue_url: {type: Text, optional: true}}
     outputs: {deleted: Json}
     params:
       type: object
@@ -377,7 +412,10 @@ nodes:
       Submits a job to a Batch queue with your job definition and parameters. With "Wait for it" the node waits
       until the job ends; a failed job fails the node with Batch's reason and its log stream. Cancelling the run
       doesn't stop the job: give the job definition or the node a timeout. What leaves: the parameters and
-      overrides. IAM: batch:SubmitJob (and batch:DescribeJobs to wait).
+      overrides. Batch doesn't say what its compute costs: set "Price per hour" so budgets can count it.
+      It bills by the hour, so Fusion asks your budgets (and, when they say so, you) before it starts, meters it
+      while it waits, and stops it at your cap. IAM: batch:SubmitJob (and batch:DescribeJobs,
+      batch:TerminateJob to wait).
     wasm: train.wasm
     inputs: {parameters: {type: Json, optional: true, doc: "else the param"}}
     outputs: {job_id: Text, job_arn: Text, job_name: Text, status: Text, exit_code: Json, log_stream: Json, started_at: Json, stopped_at: Json}
@@ -394,6 +432,8 @@ nodes:
         retry_strategy: {type: object, title: "Retries"}
         timeout: {type: object, title: "Timeout ({\"attemptDurationSeconds\": n})"}
         tags: {type: object, title: Tags}
+        usd_per_hour: {type: number, title: "Price per hour (USD, all of it; left empty: unknown)", minimum: 0}
+        hours: {type: number, title: "Hours it may run (for the quote; left empty: the timeout, else 1)", minimum: 0}
         wait: {type: boolean, title: "Wait for it", default: false}
     timeout_s: 120
   - id: ecs_run_task
@@ -403,8 +443,11 @@ nodes:
     doc: >-
       Runs a task from your task definition on ECS, on Fargate unless you set otherwise (Fargate needs the network:
       subnets and security groups). With "Wait for it" the node waits until it stops; a container that ends with a
-      code other than 0 fails the node. Cancelling the run doesn't stop the task. What leaves: the overrides. IAM:
-      ecs:RunTask, iam:PassRole for its roles (and ecs:DescribeTasks to wait).
+      code other than 0 fails the node. Cancelling the run doesn't stop the task. What leaves: the overrides.
+      On Fargate its price comes from the task's CPU and memory; on EC2 set "Price per hour".
+      It bills by the hour, so Fusion asks your budgets (and, when they say so, you) before it starts, meters it
+      while it waits, and stops it at your cap. IAM: ecs:RunTask,
+      ecs:DescribeTaskDefinition, iam:PassRole for its roles (and ecs:DescribeTasks, ecs:StopTask to wait).
     wasm: train.wasm
     outputs: {task_arns: Json, status: Text, cluster: Text, exit_codes: Json, stopped_reason: Json}
     params:
@@ -421,6 +464,8 @@ nodes:
         platform_version: {type: string, title: "Platform version"}
         started_by: {type: string, title: "Started by"}
         tags: {type: array, title: Tags}
+        usd_per_hour: {type: number, title: "Price per hour (USD, all of it; left empty: Fargate's list price, else unknown)", minimum: 0}
+        hours: {type: number, title: "Hours it may run (for the quote; left empty: 1)", minimum: 0}
         wait: {type: boolean, title: "Wait for it", default: false}
     timeout_s: 120
   - id: sagemaker_process
@@ -431,8 +476,10 @@ nodes:
       Runs your container image as a SageMaker processing job: S3 inputs copied in under /opt/ml/processing/input,
       what it writes under /opt/ml/processing/output copied back to S3. With "Wait for it" the node waits until the
       job ends and gives the output locations; a failed or stopped job fails the node with SageMaker's reason.
-      Cancelling the run doesn't stop the job: set "Stop after". What leaves: the arguments and environment. IAM:
-      sagemaker:CreateProcessingJob, iam:PassRole for the role (and sagemaker:DescribeProcessingJob to wait).
+      Cancelling the run doesn't stop the job: set "Stop after". What leaves: the arguments and environment.
+      It bills by the hour, so Fusion asks your budgets (and, when they say so, you) before it starts, meters it
+      while it waits, and stops it at your cap. IAM: sagemaker:CreateProcessingJob,
+      iam:PassRole for the role (and sagemaker:DescribeProcessingJob, sagemaker:StopProcessingJob to wait).
     wasm: train.wasm
     inputs: {inputs: {type: Json, optional: true, doc: "the S3 inputs (else the param)"}}
     outputs: {job_name: Text, job_arn: Json, status: Text, outputs: Json, started: Json, ended: Json}
@@ -455,6 +502,8 @@ nodes:
         network_config: {type: object, title: "Network"}
         tags: {type: array, title: Tags}
         unique: {type: boolean, title: "Add the time to the name", default: true}
+        usd_per_hour: {type: number, title: "Price per hour (USD, all of it; left empty: the list price for CPU instances)", minimum: 0}
+        hours: {type: number, title: "Hours it may run (for the quote; left empty: Stop after)", minimum: 0}
         wait: {type: boolean, title: "Wait for it", default: false}
     timeout_s: 120
   - id: sagemaker_transform
@@ -464,8 +513,11 @@ nodes:
     doc: >-
       Runs a SageMaker model over every file under an S3 prefix and writes its answers to another, as a batch
       transform job. With "Wait for it" the node waits until it ends; a failed or stopped job fails the node with
-      SageMaker's reason. Cancelling the run doesn't stop the job. IAM: sagemaker:CreateTransformJob (and
-      sagemaker:DescribeTransformJob to wait); the model's role reads and writes the buckets.
+      SageMaker's reason. Cancelling the run doesn't stop the job.
+      It bills by the hour, so Fusion asks your budgets (and, when they say so, you) before it starts, meters it
+      while it waits, and stops it at your cap. IAM: sagemaker:CreateTransformJob (and
+      sagemaker:DescribeTransformJob, sagemaker:StopTransformJob to wait); the model's role reads and writes the
+      buckets.
     wasm: train.wasm
     inputs: {s3_uri: {type: Text, optional: true, doc: "the input prefix (else the param)"}}
     outputs: {job_name: Text, job_arn: Json, status: Text, s3_output_path: Json, started: Json, ended: Json}
@@ -492,5 +544,18 @@ nodes:
         data_processing: {type: object, title: "Data processing (filters, join)"}
         tags: {type: array, title: Tags}
         unique: {type: boolean, title: "Add the time to the name", default: true}
+        usd_per_hour: {type: number, title: "Price per hour (USD, all of it; left empty: the list price for CPU instances)", minimum: 0}
+        hours: {type: number, title: "Hours it may run (for the quote; left empty: 1)", minimum: 0}
         wait: {type: boolean, title: "Wait for it", default: false}
+    timeout_s: 120
+  - id: machine
+    role: make
+    group: compute/machine
+    title: Rent an EC2 machine (for a pool)
+    doc: >-
+      What a pool of rented machines calls (ADR-109): the price, a check of the settings, and starting, listing and
+      stopping EC2 instances tagged with the pool, on demand or spot. A flow doesn't use it. IAM: ec2:RunInstances,
+      ec2:DescribeInstances, ec2:TerminateInstances, ec2:CreateTags.
+    wasm: train.wasm
+    outputs: {result: Json}
     timeout_s: 120

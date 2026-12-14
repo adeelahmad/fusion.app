@@ -223,8 +223,9 @@ impl Select {
                 .doc(
                     "A recording's transcript, each line marked with who said it as a role: `me` for your own voices \
                      (the voices named with your names in Settings › Graph › Your own names, or the names listed here), \
-                     `other 1`, `other 2`... for the rest, never by name. Recordings where you say fewer lines than \
-                     the least asked go no further.",
+                     `other 1`, `other 2`... for the rest, never by name. Until Fusion knows which voice is yours, every \
+                     speaker's lines count as yours (the item's trace says so). Recordings where you say fewer lines \
+                     than the least asked go no further.",
                 )
                 .group("datasets/select")
                 .role(Role::Dataset)
@@ -266,32 +267,38 @@ impl Step for Select {
         if names.is_empty() {
             names = source::owner_names(&*app.api.cfg().map_err(|e| py_failure(&e))?);
         }
+        // Until Fusion knows which voice is yours (no own names, or no voice named with them), every speaker's lines
+        // count as yours, so a first run makes rows instead of stopping; the item's trace says so and how to narrow it.
+        let mut everyone = None;
         let voices = if anyone {
             Vec::new()
         } else {
-            if names.is_empty() {
-                return Err(StepError::blocked(
-                    "owner",
-                    "Fusion doesn't know which voice is yours: put your name in Settings › Graph › Your own names, \
-                     and name your voice the same on the People page",
-                )
-                .with_kind("no owner"));
-            }
-            let v = source::owner_voices(&st, &names).map_err(|e| py_failure(&e))?;
+            let v = if names.is_empty() {
+                Vec::new()
+            } else {
+                source::owner_voices(&st, &names).map_err(|e| py_failure(&e))?
+            };
             if v.is_empty() {
-                return Err(StepError::blocked(
-                    "owner",
+                everyone = Some(if names.is_empty() {
+                    "Fusion doesn't know which voice is yours yet, so every speaker's lines were used. To use only \
+                     yours, put your name in Settings › Graph › Your own names and name your voice the same on the \
+                     People page"
+                        .to_string()
+                } else {
                     format!(
-                        "no voice is named {}: name your own voice so on the People page (or list your voices' names \
-                         in this step)",
+                        "no voice is named {}, so every speaker's lines were used. To use only yours, name your own \
+                         voice so on the People page (or list your voices' names in this step)",
                         names.join(" or ")
-                    ),
-                )
-                .with_kind("no owner voice"));
+                    )
+                });
             }
             v
         };
-        let sel = source::lines(&st, media, &voices).map_err(|e| py_failure(&e))?;
+        let mut sel = source::lines(&st, media, &voices).map_err(|e| py_failure(&e))?;
+        if let Some(why) = &everyone {
+            sel = every_line_mine(sel);
+            ctx.log("warn", why, json!({"kind": "no owner voice"}));
+        }
         let least = int_param(ctx.params, "min_lines", 3).max(1) as usize;
         let enough = if anyone {
             sel.lines.len() >= least
@@ -303,6 +310,16 @@ impl Step for Select {
         }
         Ok(StepOutputs::default().value("selection", to_value(&sel)))
     }
+}
+
+/// A selection with every line marked `me`: used while the owner's voice isn't known.
+fn every_line_mine(mut sel: Selection) -> Selection {
+    for l in &mut sel.lines {
+        l.who = "me".to_string();
+    }
+    sel.me_lines = sel.lines.len();
+    sel.others = 0;
+    sel
 }
 
 // ------------------------------------------------------------------------------------------------ data.topics

@@ -1,13 +1,14 @@
 //! Fusion's released builds on GitHub: what a node of another platform gets by default. Node setup asks
-//! GitHub for the latest release, takes its build for the node's platform (`fusion-Linux-X64.tar.gz`, the
-//! name CI gives it, see [`crossbuild::artifact_name`]), checks it against the release's SHA-256, keeps
-//! it in `<home>/node-builds/releases/<tag>/` and copies that to the node. Building there from source
-//! (crossbuild.rs) is only the fallback, when there's no release, no build for that platform, no
-//! checksum, or GitHub can't be reached.
+//! GitHub for the newest release that has a build for the node's platform (`fusion-Linux-X64.tar.gz`, the
+//! name CI gives it, see [`crossbuild::artifact_name`]), pre-releases included (every public alpha is
+//! one), checks it against the release's SHA-256, keeps it in `<home>/node-builds/releases/<tag>/` and
+//! copies that to the node. Building there from source (crossbuild.rs) is only the fallback, when there's
+//! no release, no build for that platform, no checksum, or GitHub can't be reached.
 //!
-//! The repository is private, so the request carries a GitHub token when one is found: `GH_TOKEN` or
-//! `GITHUB_TOKEN`, else what `gh auth token` prints (the GitHub CLI the owner is signed in to). The
-//! token is sent only to api.github.com and never logged.
+//! The releases come from the public repository, so no sign-in is needed. When `FUSION_RELEASES_REPO`
+//! names another (a private one), the request carries a GitHub token when one is found: `GH_TOKEN` or
+//! `GITHUB_TOKEN`, else what `gh auth token` prints (the GitHub CLI the owner is signed in to). The token
+//! is sent only to api.github.com and never logged.
 
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -18,8 +19,11 @@ use sha2::{Digest as _, Sha256};
 
 use crate::crossbuild;
 
-/// The repository whose releases nodes get; `FUSION_RELEASES_REPO` (owner/name) changes it.
-pub const REPO: &str = "adeelahmad/Fusion";
+/// The repository whose releases nodes get (public); `FUSION_RELEASES_REPO` (owner/name) changes it.
+pub const REPO: &str = "adeelahmad/fusion.app";
+
+/// How many of the newest releases are looked through for one with the platform's build.
+const LOOK_BACK: usize = 30;
 
 /// A release's build for one platform, with the checksum it was published with.
 #[derive(Debug, Clone, PartialEq)]
@@ -158,10 +162,13 @@ fn get(
         req = req.header("Authorization", &format!("Bearer {t}"));
     }
     req.call().map_err(|e| match e {
-        ureq::Error::StatusCode(404) if token.is_none() => {
-            "GitHub said not found: the repository is private and no GitHub token was found here \
-             (sign in with `gh auth login`, or set GH_TOKEN)"
-                .to_string()
+        ureq::Error::StatusCode(404) if token.is_none() => format!(
+            "GitHub said not found: {} has no releases, or is private and no GitHub token was found \
+             here (sign in with `gh auth login`, or set GH_TOKEN)",
+            repo()
+        ),
+        ureq::Error::StatusCode(403) | ureq::Error::StatusCode(429) if token.is_none() => {
+            "GitHub is limiting requests from this address for now; try again in an hour".to_string()
         }
         ureq::Error::StatusCode(404) => "GitHub has no release yet".to_string(),
         ureq::Error::StatusCode(401) | ureq::Error::StatusCode(403) => {
@@ -179,18 +186,52 @@ fn repo() -> String {
         .unwrap_or_else(|| REPO.to_string())
 }
 
-/// The latest release's build for `os`/`arch`, as published (not yet downloaded).
+/// The newest release in GitHub's list (newest first) that has `name`: drafts skipped, pre-releases
+/// taken.
+pub fn newest(releases: &Py, name: &str) -> std::result::Result<Asset, String> {
+    let Py::List(list) = releases else {
+        return Err("GitHub's answer isn't a list of releases".to_string());
+    };
+    let published = list
+        .iter()
+        .filter(|r| !matches!(field(r, "draft"), Some(Py::Bool(true))));
+    let mut seen = 0;
+    for r in published {
+        seen += 1;
+        if let Some(a) = pick(r, name) {
+            return Ok(a);
+        }
+    }
+    if seen == 0 {
+        Err("GitHub has no release yet".to_string())
+    } else {
+        Err(format!("none of the {seen} newest releases has {name}"))
+    }
+}
+
+/// The newest release's build for `os`/`arch`, as published (not yet downloaded).
 pub fn latest(os: &str, arch: &str, token: Option<&str>) -> std::result::Result<Asset, String> {
-    let url = format!("https://api.github.com/repos/{}/releases/latest", repo());
+    let url = format!(
+        "https://api.github.com/repos/{}/releases?per_page={LOOK_BACK}",
+        repo()
+    );
     let body = get(&url, token, "application/vnd.github+json")?
         .into_body()
         .read_to_string()
         .map_err(|e| format!("GitHub's answer couldn't be read ({e})"))?;
-    let release =
+    let releases =
         pycompat::json_loads(&body).map_err(|e| format!("GitHub's answer isn't JSON ({e})"))?;
-    let name = crossbuild::artifact_name(os, arch);
-    let tag = text(&release, "tag_name").unwrap_or_default();
-    pick(&release, &name).ok_or_else(|| format!("the latest release ({tag}) has no {name}"))
+    newest(&releases, &crossbuild::artifact_name(os, arch))
+}
+
+/// The token for the releases' repository: none for the public one, so a stale sign-in can't get in
+/// the way.
+fn token_for_repo() -> Option<String> {
+    if repo().eq_ignore_ascii_case(REPO) {
+        None
+    } else {
+        token()
+    }
 }
 
 /// The hex SHA-256 of a file.
@@ -209,7 +250,7 @@ pub fn sha256_of(path: &Path) -> std::io::Result<String> {
 }
 
 /// The checksum the release publishes for `asset`, from its digest or its checksum file.
-fn expected_sum(asset: &Asset, token: Option<&str>) -> std::result::Result<String, String> {
+pub fn expected_sum(asset: &Asset, token: Option<&str>) -> std::result::Result<String, String> {
     if let Some(s) = &asset.sha256 {
         return Ok(s.clone());
     }
@@ -234,7 +275,7 @@ pub fn fetch(
     arch: &str,
     log: &dyn Fn(&str),
 ) -> std::result::Result<(PathBuf, String), String> {
-    let token = token();
+    let token = token_for_repo();
     let asset = latest(os, arch, token.as_deref())?;
     let want = expected_sum(&asset, token.as_deref())?;
     let safe_tag: String = asset
@@ -384,6 +425,43 @@ mod tests {
                 .map(|s| s.0),
             Some("https://api/8".to_string())
         );
+    }
+
+    #[test]
+    fn takes_the_newest_release_with_the_build_pre_releases_too() {
+        let list = pycompat::json_loads(
+            r#"[
+              {"tag_name": "v0.3.0", "draft": true, "prerelease": false,
+               "assets": [{"name": "fusion-Linux-X64.tar.gz", "url": "https://api/draft"}]},
+              {"tag_name": "v0.2.0", "draft": false, "prerelease": true,
+               "assets": [{"name": "fusion-macOS-ARM64.tar.gz", "url": "https://api/mac"}]},
+              {"tag_name": "v0.1.1", "draft": false, "prerelease": true,
+               "assets": [{"name": "fusion-Linux-X64.tar.gz", "url": "https://api/011"}]},
+              {"tag_name": "v0.1.0", "draft": false, "prerelease": false,
+               "assets": [{"name": "fusion-Linux-X64.tar.gz", "url": "https://api/010"}]}
+            ]"#,
+        )
+        .unwrap_or(Py::None);
+        let a = newest(&list, "fusion-Linux-X64.tar.gz");
+        assert_eq!(
+            a.as_ref().map(|a| (a.tag.as_str(), a.url.as_str())),
+            Ok(("v0.1.1", "https://api/011"))
+        );
+        assert_eq!(
+            newest(&list, "fusion-macOS-ARM64.tar.gz").map(|a| a.tag),
+            Ok("v0.2.0".to_string())
+        );
+        assert_eq!(
+            newest(&list, "fusion-Linux-ARM64.tar.gz").map(|a| a.tag),
+            Err("none of the 3 newest releases has fusion-Linux-ARM64.tar.gz".to_string())
+        );
+        let none = pycompat::json_loads("[]").unwrap_or(Py::None);
+        assert!(newest(&none, "x").is_err_and(|e| e.contains("no release yet")));
+    }
+
+    #[test]
+    fn the_public_repository_needs_no_sign_in() {
+        assert_eq!(REPO, "adeelahmad/fusion.app");
     }
 
     #[test]

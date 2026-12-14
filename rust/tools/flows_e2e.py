@@ -267,7 +267,7 @@ def builtin_part(page, base, app):
     page.mouse.up()
     check(place() == before, f"a drag leaves its step where it was in the flow ({before})")
     page.get_by_role("button", name="Make a copy").first.click()
-    page.wait_for_url(re.compile(r"/flows/transcription-copy$"), timeout=20000)
+    page.wait_for_url(re.compile(r"/(flows|workflows)/transcription-copy(/edit)?$"), timeout=20000)
     page.locator("aside[aria-label='Steps you can add']").wait_for(timeout=20000)
     status, c = app.api("GET", "/api/flows/transcription-copy")
     f = c.get("flow") or {}

@@ -78,6 +78,12 @@ impl NodesApi {
         })
     }
 
+    /// This machine's nodes-link public key and name (what a rented machine trusts, ADR-107).
+    pub fn me(&self) -> Result<(String, String)> {
+        let ctx = self.ctx()?;
+        Ok((nodes::identity(&ctx)?.pubkey(), ctx.node_name()))
+    }
+
     fn store(&self) -> Result<Arc<Store>> {
         self.api.store()
     }
@@ -190,6 +196,11 @@ impl NodesApi {
     /// The service, when there is one (the System page's status).
     pub async fn running(&self) -> Option<Arc<NodeService>> {
         self.service.lock().await.clone()
+    }
+
+    /// The nodes now (from any thread).
+    pub fn peers_now(&self) -> Result<Vec<Dict>> {
+        nodes::peers(&*self.store()?)
     }
 
     async fn peers(&self) -> Result<Vec<Dict>> {

@@ -58,7 +58,8 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
 }
 
 /// The providers a node may name (fusion-reads' llm.rs presets).
-pub const PROVIDERS: [&str; 7] = [
+pub const PROVIDERS: [&str; 8] = [
+    "fusion",
     "openai",
     "azure",
     "anthropic",

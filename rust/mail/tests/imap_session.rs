@@ -1,8 +1,8 @@
 //! Drives the real IMAP transport against a small scripted server on loopback.
 use anyhow::Result;
 use fusion_mail::imap::{
-    Credential, Delivery, ImapConfig, MessageSink, SpooledMessage, TlsMode, WatchOptions, Watcher,
-    connect,
+    Credential, Delivery, ImapConfig, Mailbox, MessageSink, SpooledMessage, TlsMode, WatchOptions,
+    Watcher, connect, is_dropped,
 };
 use std::time::Duration;
 
@@ -139,4 +139,87 @@ fn xoauth2_token_file_is_read_on_each_connection() {
     assert!(connect(&cfg).is_err());
     std::fs::write(&file, format!("{TOKEN}\n")).unwrap();
     assert!(connect(&cfg).is_ok());
+}
+
+/// A TLS server (a self-signed certificate the account trusts by its certificate file), like imap.gmail.com:993.
+fn tls_server(shared: Shared, dir: &std::path::Path) -> (u16, std::path::PathBuf) {
+    use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+    use std::sync::Arc;
+    let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+    let pem = dir.join("server.pem");
+    std::fs::write(&pem, cert.cert.pem()).unwrap();
+    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der()));
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let tls = Arc::new(
+        rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert.cert.der().clone()], key)
+            .unwrap(),
+    );
+    let upgrade: fake_server::Upgrade = Arc::new(move |tcp| {
+        let conn = rustls::ServerConnection::new(tls.clone()).unwrap();
+        Box::new(rustls::StreamOwned::new(conn, tcp))
+    });
+    (
+        fake_server::serve_with(shared, fake_server::Security::Implicit(upgrade)),
+        pem,
+    )
+}
+
+/// The owner's log (2026-12-14): `select mailbox "INBOX": peer closed connection without sending TLS close_notify`.
+/// Gmail hung up on the connection while Fusion waited; it's told apart from a refusal, so the account logs in again
+/// at once and quietly, and the new connection works.
+#[test]
+fn a_server_hanging_up_over_tls_is_a_dropped_connection_and_the_next_login_works() {
+    let shared = Shared::default();
+    shared.lock().unwrap().messages.insert(1, message("one"));
+    let dir = tempfile::tempdir().unwrap();
+    let (port, pem) = tls_server(shared.clone(), dir.path());
+    let mut cfg = config(port, TlsMode::Implicit);
+    cfg.ca_file = Some(pem);
+
+    let mut mailbox = connect(&cfg).unwrap();
+    mailbox.status().unwrap();
+    shared.lock().unwrap().drop_on = Some("SELECT".into());
+    let err = mailbox.status().unwrap_err();
+    let text = format!("{err:#}");
+    assert!(text.contains("select mailbox \"INBOX\""), "{text}");
+    assert!(text.contains("close_notify"), "{text}");
+    assert!(is_dropped(&err), "{text}");
+    drop(mailbox);
+
+    let mut again = connect(&cfg).unwrap();
+    assert_eq!(again.status().unwrap().uid_validity, 42);
+}
+
+/// A server that closes the connection while Fusion sits in IDLE: a dropped connection too.
+#[test]
+fn a_server_hanging_up_during_idle_is_a_dropped_connection() {
+    let shared = Shared::default();
+    shared.lock().unwrap().idle = true;
+    let port = serve(shared.clone());
+    let mut mailbox = connect(&config(port, TlsMode::None)).unwrap();
+    assert!(mailbox.has_idle());
+    mailbox.status().unwrap();
+    // an ordinary IDLE that times out, then DONE
+    mailbox.wait(Duration::from_millis(300)).unwrap();
+    mailbox.status().unwrap();
+    shared.lock().unwrap().drop_on = Some("IDLE".into());
+    let err = mailbox.wait(Duration::from_secs(5)).unwrap_err();
+    assert!(is_dropped(&err), "{err:#}");
+}
+
+/// A refusal is not a dropped connection: it's warned about and waits, as before.
+#[test]
+fn a_refusal_is_not_a_dropped_connection() {
+    let port = serve(Shared::default());
+    let mut cfg = config(port, TlsMode::None);
+    cfg.credential = Credential::Password("nope".into());
+    let err = connect(&cfg).err().unwrap();
+    assert!(!is_dropped(&err), "{err:#}");
+    cfg.port = 1;
+    let refused = connect(&cfg).err().unwrap();
+    assert!(!is_dropped(&refused), "{refused:#}");
 }

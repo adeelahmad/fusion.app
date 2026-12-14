@@ -14,6 +14,7 @@ pub mod clock;
 pub mod console;
 pub mod dbcare;
 pub mod extend;
+pub mod invalid;
 pub mod people;
 pub mod pyre;
 pub mod schema;

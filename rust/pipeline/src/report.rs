@@ -557,6 +557,10 @@ mod live {
             counts += &format!("  {} {}", style("voices only").blue(), c("voices"));
         }
         counts += &format!("  {} {}", style("failed").red(), c("failed"));
+        let invalid = c(fusion_catalogue::invalid::KIND);
+        if invalid > 0 {
+            counts += &format!("  {} {}", style("invalid source").dim(), invalid);
+        }
         let frac = if st.audio_total > 0.0 {
             (st.done_effective() / st.audio_total).min(1.0)
         } else {

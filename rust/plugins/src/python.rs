@@ -657,6 +657,7 @@ impl PythonExec {
                 timeout: caps.timeout,
                 fuel: Some(caps.fuel),
                 network: Arc::new(Vec::new()),
+                plugin: Arc::from("python"),
             },
             cancel,
         )

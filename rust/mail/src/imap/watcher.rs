@@ -295,22 +295,25 @@ impl Watcher {
         report.vanished.push(uid);
     }
 
-    /// Watch until an unrecoverable error. Connection failures are retried with
-    /// exponential backoff; state, spool and sink setup errors end the loop.
+    /// Watch until an unrecoverable error. Connection failures are retried as [`Reconnect`] says; state, spool and
+    /// sink setup errors end the loop.
     pub fn run(
         &self,
         connect: &mut dyn FnMut() -> Result<Box<dyn Mailbox>>,
         sink: &mut dyn MessageSink,
         interval: Duration,
     ) -> Result<()> {
-        const MAX_BACKOFF: Duration = Duration::from_secs(300);
-        let mut backoff = Duration::from_secs(5);
+        let mut retry = Reconnect::new();
         loop {
+            let mut worked = false;
             let result: Result<()> = connect().and_then(|mut mailbox| {
-                self.log(&format!("watching {:?} on {}", self.mailbox, self.host));
+                if !retry.is_quiet() {
+                    self.log(&format!("watching {:?} on {}", self.mailbox, self.host));
+                }
                 loop {
                     self.poll_once(mailbox.as_mut(), sink)?;
-                    backoff = Duration::from_secs(5);
+                    worked = true;
+                    retry.worked();
                     mailbox.wait(interval)?;
                 }
             });
@@ -318,11 +321,98 @@ impl Watcher {
                 if is_local_error(&e) {
                     return Err(e);
                 }
-                self.log(&format!("{e:#}; reconnecting in {}s", backoff.as_secs()));
-                std::thread::sleep(backoff);
-                backoff = (backoff * 2).min(MAX_BACKOFF);
+                match retry.failed(worked && super::is_dropped(&e)) {
+                    Retry::Quiet(wait) => {
+                        self.log(&format!("{e:#}; logging in again"));
+                        std::thread::sleep(wait);
+                    }
+                    Retry::Loud(wait) => {
+                        self.log(&format!("{e:#}; reconnecting in {}s", wait.as_secs()));
+                        std::thread::sleep(wait);
+                    }
+                }
             }
         }
+    }
+}
+
+/// What to do after a watched connection fails, by [`Reconnect::failed`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Retry {
+    /// Log in again after this long, saying so quietly (info): the connection was working and the server or the
+    /// network closed it, which is ordinary.
+    Quiet(Duration),
+    /// Log in again after this long and warn: it can't connect.
+    Loud(Duration),
+}
+
+/// When to log in again after a watched mailbox's connection fails (2026-12-14). A connection that was working and
+/// then dropped (Gmail and home routers close connections that sit in IDLE; a computer that slept wakes with a dead
+/// one) is opened again at once, and once more 5 s later if the network isn't back yet, both quietly. Anything else
+/// waits 5 s, then twice as long each time up to 5 minutes, with a warning each time. A drop within a minute of the
+/// last quiet one is no longer ordinary and counts as a failure, so a server that hangs up at once never makes a busy
+/// loop.
+#[derive(Debug)]
+pub struct Reconnect {
+    backoff: Duration,
+    quiet: u32,
+    last_quiet: Option<std::time::Instant>,
+}
+
+impl Default for Reconnect {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Reconnect {
+    pub const FIRST: Duration = Duration::from_secs(5);
+    pub const MAX: Duration = Duration::from_secs(300);
+    /// How soon after a quiet reconnect another drop counts as a failure.
+    pub const CALM: Duration = Duration::from_secs(60);
+
+    pub fn new() -> Self {
+        Reconnect {
+            backoff: Self::FIRST,
+            quiet: 0,
+            last_quiet: None,
+        }
+    }
+
+    /// A pass went through: the next failure starts again from the shortest wait.
+    pub fn worked(&mut self) {
+        self.backoff = Self::FIRST;
+        self.quiet = 0;
+    }
+
+    /// Whether the current attempt is a quiet one (say nothing about connecting again).
+    pub fn is_quiet(&self) -> bool {
+        self.last_quiet.is_some_and(|t| t.elapsed() < Self::CALM)
+    }
+
+    /// The connection failed; `dropped` when it had been working and the error says the connection is gone
+    /// ([`super::is_dropped`]).
+    pub fn failed(&mut self, dropped: bool) -> Retry {
+        self.failed_at(dropped, std::time::Instant::now())
+    }
+
+    fn failed_at(&mut self, dropped: bool, now: std::time::Instant) -> Retry {
+        let calm = self
+            .last_quiet
+            .is_none_or(|t| now.saturating_duration_since(t) >= Self::CALM);
+        if dropped && calm {
+            self.quiet = 1;
+            self.last_quiet = Some(now);
+            return Retry::Quiet(Duration::ZERO);
+        }
+        if self.quiet > 0 && !dropped {
+            self.quiet -= 1;
+            return Retry::Quiet(Self::FIRST);
+        }
+        self.quiet = 0;
+        let wait = self.backoff;
+        self.backoff = (wait * 2).min(Self::MAX);
+        Retry::Loud(wait)
     }
 }
 
@@ -474,6 +564,38 @@ mod tests {
                 quiet: true,
             },
         )
+    }
+
+    #[test]
+    fn a_dropped_connection_is_opened_again_quietly_then_backs_off() {
+        use std::time::Instant;
+        let t0 = Instant::now();
+        let mut r = Reconnect::new();
+        // working, then the server hangs up: at once, quietly
+        assert_eq!(r.failed_at(true, t0), Retry::Quiet(Duration::ZERO));
+        // the network isn't back yet: once more 5 s later, still quietly
+        assert_eq!(r.failed_at(false, t0), Retry::Quiet(Reconnect::FIRST));
+        // still down: warnings, 5 s, 10 s, 20 s ...
+        assert_eq!(r.failed_at(false, t0), Retry::Loud(Duration::from_secs(5)));
+        assert_eq!(r.failed_at(false, t0), Retry::Loud(Duration::from_secs(10)));
+        assert_eq!(r.failed_at(false, t0), Retry::Loud(Duration::from_secs(20)));
+        // back: the next drop, minutes later, is quiet again and the backoff starts over
+        r.worked();
+        let later = t0 + Duration::from_secs(300);
+        assert_eq!(r.failed_at(true, later), Retry::Quiet(Duration::ZERO));
+        r.worked();
+        // a server that hangs up again within a minute: no busy loop, it waits and warns
+        let soon = later + Duration::from_secs(2);
+        assert_eq!(r.failed_at(true, soon), Retry::Loud(Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn backoff_stops_at_five_minutes_and_refusals_are_never_quiet() {
+        let mut r = Reconnect::new();
+        let waits: Vec<Retry> = (0..9).map(|_| r.failed(false)).collect();
+        assert_eq!(waits[0], Retry::Loud(Duration::from_secs(5)));
+        assert_eq!(waits[6], Retry::Loud(Duration::from_secs(300)));
+        assert_eq!(waits[8], Retry::Loud(Duration::from_secs(300)));
     }
 
     #[test]

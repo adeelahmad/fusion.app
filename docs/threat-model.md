@@ -119,6 +119,7 @@ and [what it does not](security/threat-model/not-provided.md).
 | Plugins and code | WebAssembly sandbox, approved Python, allowed programs only | Plugin host tests; **not verified on real hardware:** VM isolation of Label Studio and the agent's shell on the Mac |
 | Secrets, cloud, downloads, dependencies | OS secret store, budgets, SHA-256 pins, scans | Vault, spend-guard and pin tests; the [scan report](security/scan.md) |
 | Your other machines (ADR-100, ADR-101, ADR-102) | Noise with pinned keys; private routes only; Fusion as the mesh's CA with revocation | Route, wire and mesh unit tests; **not verified:** two physical machines |
+| Adding a phone by one QR (ADR-080, amended) | One-time 128-bit link, 10 minutes, key made at download and not kept, listener closes after use; on an untrusted network keep the key on the phone | `rust/mesh/src/phone.rs` tests; **not verified:** a real phone |
 | Backups | AES-256-GCM, content-addressed chunks, key locked by passphrase (scrypt) and recovery key | Byte-for-byte parity with the original app's format; **not verified:** a full restore of a real archive on a new machine |
 
 Every row in full, with its limits and the code that enforces it: [what Fusion provides](security/threat-model/provided-properties.md).

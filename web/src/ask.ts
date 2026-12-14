@@ -90,6 +90,8 @@ export interface AskOptions {
   limits: {steps: [number, number]; minutes: [number, number]; pages: [number, number]};
   /** conversations get a shell (a microVM bound to their own folders) */
   sandbox?: boolean;
+  /** the machines a shell can run on: this one and the compute nodes (ADR-100) */
+  machines?: {place: string; name: string; ready: boolean; note: string}[];
   settings_problem?: string | null;
 }
 
@@ -112,6 +114,8 @@ export interface AskChoice {
   dirs?: string[];
   /** the shell may change this conversation's own folders (read only unless allowed) */
   sandbox_write?: boolean;
+  /** where the shell runs: '' (the default in Settings › Sandboxes), 'here' or 'node:<id>' (ADR-100) */
+  sandbox_on?: string;
   /** the AI may fix transcripts and the knowledge graph in this conversation (off unless allowed) */
   fixes?: boolean;
 }

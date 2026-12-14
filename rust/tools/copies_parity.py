@@ -80,7 +80,7 @@ def make_home(which: str) -> Path:
 
 def env_for(home: Path) -> dict:
     e = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_", "WFT_"))}
-    e.update(PYTTS_FRONT_DOOR="0", PYTTS_HOME=str(home), PYTTS_RCLONE=str(ROOT / "tests" / "bin" / "rclone"), PYTHONPATH=str(ROOT),
+    e.update(PYTTS_FRONT_DOOR="0", FUSION_BUILTIN_AI="0", PYTTS_HOME=str(home), PYTTS_RCLONE=str(ROOT / "tests" / "bin" / "rclone"), PYTHONPATH=str(ROOT),
              PYTTS_PYTHON=sys.executable, LANG="C.UTF-8", TZ="UTC")
     e["PATH"] = f"{ROOT / 'tests' / 'bin'}:{e.get('PATH', '')}"
     return e

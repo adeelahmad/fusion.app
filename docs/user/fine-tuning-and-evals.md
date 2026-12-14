@@ -6,7 +6,8 @@ fine-tune helped. Nothing leaves your computer until you press **Fine-tune**.
 
 ## Set it up once
 
-1. From Fusion's folder, run `make plugins`, then restart Fusion.
+1. Nothing to install: the plugin comes built into Fusion's releases. (Built from source? Run `make plugins` in
+   Fusion's folder, then restart Fusion.)
 2. Settings › Plugins › **OpenAI-compatible fine-tuning**:
    - **API key** (kept in your system's secret store).
    - **Server**: `https://api.openai.com/v1` by default. Any server with the same API works, for example an Azure

@@ -78,6 +78,58 @@ impl Responding {
     }
 }
 
+/// This machine's first Noise IX message to a peer, waiting for its answer.
+pub struct Initiating {
+    state: snow::HandshakeState,
+    /// The first message's bytes (what follows the header).
+    pub msg: Vec<u8>,
+}
+
+/// Starts a handshake: writes the first IX message carrying `payload`.
+pub fn initiate(cipher: Cipher, private_key: &[u8; 32], payload: &[u8]) -> Option<Initiating> {
+    let params = cipher.noise_params().parse().ok()?;
+    let mut state = snow::Builder::new(params)
+        .local_private_key(private_key)
+        .ok()?
+        .build_initiator()
+        .ok()?;
+    let mut msg = vec![0u8; payload.len() + 256];
+    let n = state.write_message(payload, &mut msg).ok()?;
+    msg.truncate(n);
+    Some(Initiating { state, msg })
+}
+
+/// The peer's answer, read: its static key, what it sent, and the keys for what follows.
+pub struct Finished {
+    pub peer_static: [u8; 32],
+    pub payload: Vec<u8>,
+    /// Encrypts what we send.
+    pub send: Sealer,
+    /// Decrypts what the peer sends.
+    pub receive: Sealer,
+}
+
+impl Initiating {
+    /// Reads the responder's answer (`msg`: what follows the header).
+    pub fn finish(mut self, cipher: Cipher, msg: &[u8]) -> Option<Finished> {
+        let mut payload = vec![0u8; msg.len()];
+        let n = self.state.read_message(msg, &mut payload).ok()?;
+        payload.truncate(n);
+        if !self.state.is_handshake_finished() {
+            return None;
+        }
+        let peer_static = <[u8; 32]>::try_from(self.state.get_remote_static()?).ok()?;
+        // (initiator -> responder, responder -> initiator)
+        let (k1, k2) = self.state.dangerously_get_raw_split();
+        Some(Finished {
+            peer_static,
+            payload,
+            send: Sealer::new(cipher, &k1)?,
+            receive: Sealer::new(cipher, &k2)?,
+        })
+    }
+}
+
 /// One direction's AEAD.
 pub enum Sealer {
     Aes(Box<Aes256Gcm>),

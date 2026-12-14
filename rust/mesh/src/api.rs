@@ -12,6 +12,9 @@
 //! - `PUT /api/mesh/devices/{id}`: `{name}`, `{revoked: true|false}` (false is the undo) or `{renew: true}`.
 //! - `DELETE /api/mesh/devices/{id}`: forget a revoked device whose certificate has expired.
 //! - `POST /api/mesh/reset`: throw the mesh away (only while it's off).
+//! - `POST /api/mesh/phone`: `{name}` (optional): Add a phone in one QR ([`crate::phone`]): turns the mesh on, opens
+//!   a one-time join link for 10 minutes. `GET` says how it's going (waiting, joined, expired, cancelled); `DELETE`
+//!   stops it.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -22,8 +25,9 @@ use serde_json::{Map, Value, json};
 
 use crate::enroll;
 use crate::mesh::{self, Device, Done, KINDS, Problem, State, THIS};
+use crate::phone;
 
-pub const ROUTES: [&str; 7] = [
+pub const ROUTES: [&str; 10] = [
     "GET /api/mesh",
     "PUT /api/mesh",
     "POST /api/mesh/devices",
@@ -31,6 +35,9 @@ pub const ROUTES: [&str; 7] = [
     "PUT /api/mesh/devices/{id}",
     "DELETE /api/mesh/devices/{id}",
     "POST /api/mesh/reset",
+    "GET /api/mesh/phone",
+    "POST /api/mesh/phone",
+    "DELETE /api/mesh/phone",
 ];
 
 /// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
@@ -112,6 +119,15 @@ pub fn status(s: &State, seen: Option<&str>, now: i64) -> Value {
         "blocklist": s.blocklist(),
         "lighthouses": enroll::lighthouse_addresses(s, seen),
         "kinds": KINDS,
+        // ADR-102: nodes join by themselves unless turned off; this machine as a member of another Fusion's mesh
+        "auto_nodes": s.settings.auto_nodes,
+        "member": s.member.as_ref().map(|m| json!({
+            "hub": m.hub,
+            "address": m.address,
+            "joined": m.joined,
+            "not_after": m.certs.not_after,
+            "lighthouses": m.lighthouses,
+        })),
         "tunnel": crate::tunnel::status(),
     })
 }
@@ -196,6 +212,17 @@ pub fn answer(home: &Path, route: &str, req: &Request, now: i64) -> Done<Value> 
             if port.is_some() || public.is_some() || network.is_some() {
                 mesh::set(home, port, public, network)?;
             }
+            if let Some(on) = b.get("auto_nodes") {
+                let on = on
+                    .as_bool()
+                    .ok_or_else(|| Problem::bad("auto_nodes: true or false"))?;
+                mesh::set_auto_nodes(home, on)?;
+            }
+            if b.get("leave").and_then(Value::as_bool) == Some(true) {
+                mesh::leave(home)?;
+                // left by hand: it doesn't join again by itself until turned back on
+                mesh::set_auto_nodes(home, false)?;
+            }
             if let Some(on) = b.get("enabled") {
                 let on = on
                     .as_bool()
@@ -254,6 +281,12 @@ pub fn answer(home: &Path, route: &str, req: &Request, now: i64) -> Done<Value> 
             mesh::remove(home, &id, now)?;
             Ok(status(&mesh::load(home)?, seen, now))
         }
+        "GET /api/mesh/phone" => phone::status(now),
+        "POST /api/mesh/phone" => {
+            let b = body(req)?;
+            phone::start(home, b.get("name").and_then(Value::as_str), now)
+        }
+        "DELETE /api/mesh/phone" => phone::cancel(now),
         "POST /api/mesh/reset" => {
             mesh::reset(home)?;
             Ok(status(&mesh::load(home)?, seen, now))

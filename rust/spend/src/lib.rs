@@ -18,6 +18,7 @@
 //! [`current`]); without one a call counts as the chat's.
 
 pub mod budgets;
+pub mod cost;
 pub mod prices;
 
 use std::collections::HashMap;
@@ -32,7 +33,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use budgets::{Budgets, FlowBudget, Limits, OnOver};
-pub use prices::{EndpointPrice, ModelPrice, Price, Prices, Target};
+pub use cost::{Estimate, Go, Grant, GrantRules, Hold, Kind, Tick, Use};
+pub use prices::{EndpointPrice, ModelPrice, Price, Prices, ServicePrice, Target};
 
 /// Where a call is made from.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -203,16 +205,19 @@ pub struct State {
     pub on_over: OnOver,
 }
 
-struct Hold {
+struct Held {
     scope: Scope,
     usd: f64,
+    /// Set for a use asked through the cost layer (ADR-112): its kind, and the grant it runs on.
+    kind: Option<Kind>,
+    grant: Option<i64>,
 }
 
 /// The ledger, the prices and the budgets of one home.
 pub struct Spend {
     home: PathBuf,
     db: Mutex<Connection>,
-    held: Mutex<HashMap<u64, Hold>>,
+    held: Mutex<HashMap<u64, Held>>,
     next: AtomicU64,
 }
 
@@ -239,8 +244,34 @@ CREATE TABLE IF NOT EXISTS calls (
 );
 CREATE INDEX IF NOT EXISTS calls_month ON calls (month, flow);
 CREATE INDEX IF NOT EXISTS calls_run ON calls (run, resource);
-PRAGMA user_version = 1;
 ";
+
+/// The ledger's schema now: 1 (ADR-065's calls), 2 (ADR-112: every call's kind and service, grants, meters).
+pub const SCHEMA_VERSION: i64 = 2;
+
+/// Brings a ledger forward to [`SCHEMA_VERSION`] (never back): columns are added only when missing, so a ledger
+/// half-way through is finished.
+fn migrate(c: &Connection) -> rusqlite::Result<()> {
+    c.execute_batch(SCHEMA)?;
+    let have: Vec<String> = {
+        let mut stmt = c.prepare("PRAGMA table_info(calls)")?;
+        stmt.query_map([], |r| r.get::<_, String>(1))?
+            .filter_map(Result::ok)
+            .collect()
+    };
+    for (col, ty) in cost::CALL_COLUMNS {
+        if !have.iter().any(|h| h == col) {
+            c.execute_batch(&format!("ALTER TABLE calls ADD COLUMN {col} {ty}"))?;
+        }
+    }
+    c.execute_batch(cost::SCHEMA_V2)?;
+    c.execute_batch("CREATE INDEX IF NOT EXISTS calls_kind ON calls (month, kind, service)")?;
+    let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if v < SCHEMA_VERSION {
+        c.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))?;
+    }
+    Ok(())
+}
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -291,8 +322,7 @@ impl Spend {
             Connection::open(&path).map_err(|e| format!("can't open {}: {e}", path.display()))?;
         c.busy_timeout(std::time::Duration::from_secs(5))
             .map_err(|e| e.to_string())?;
-        c.execute_batch(SCHEMA)
-            .map_err(|e| format!("can't set up {}: {e}", path.display()))?;
+        migrate(&c).map_err(|e| format!("can't set up {}: {e}", path.display()))?;
         Ok(Arc::new(Spend {
             home: home.to_path_buf(),
             db: Mutex::new(c),
@@ -481,9 +511,11 @@ impl Spend {
         if need > 0.0 {
             lock(&self.held).insert(
                 id,
-                Hold {
+                Held {
                     scope: scope.clone(),
                     usd: need,
+                    kind: Some(Kind::Model),
+                    grant: None,
                 },
             );
         }
@@ -514,7 +546,43 @@ impl Spend {
             .unwrap_or_else(|| self.price(t));
         drop(ticket);
         let usd = price.usd(tokens_in, tokens_out);
-        self.write(scope, t, tokens_in, tokens_out, usd, &price)
+        self.write_row(
+            scope,
+            t,
+            (tokens_in, tokens_out),
+            usd,
+            price.paid,
+            price.estimated,
+            None,
+        )
+    }
+
+    /// Writes a model call whose cost the provider billed (OpenRouter's `usage.cost`): its tokens, and the bill as
+    /// its cost, not an estimate.
+    pub fn record_billed(
+        &self,
+        scope: &Scope,
+        t: &Target,
+        tokens_in: u64,
+        tokens_out: u64,
+        billed_usd: f64,
+        ticket: Option<Ticket>,
+    ) -> Entry {
+        drop(ticket);
+        let usd = if billed_usd.is_finite() {
+            billed_usd.max(0.0)
+        } else {
+            0.0
+        };
+        self.write_row(
+            scope,
+            t,
+            (tokens_in, tokens_out),
+            usd,
+            usd > 0.0,
+            false,
+            None,
+        )
     }
 
     /// Writes a cost the caller knows in USD (remote training, a plugin's reply).
@@ -526,25 +594,52 @@ impl Spend {
             from: "reported".into(),
             estimated: false,
         };
-        self.write(scope, t, 0, 0, usd.max(0.0), &price)
+        let kind = match scope.source.as_str() {
+            "training" => Kind::Training,
+            "machines" => Kind::Machine,
+            _ => Kind::Plugin,
+        };
+        let u = Use::new(kind, &t.model).what(&t.model);
+        self.write_row(
+            scope,
+            t,
+            (0, 0),
+            usd.max(0.0),
+            price.paid,
+            false,
+            Some((&u, 0)),
+        )
     }
 
-    fn write(
+    #[expect(clippy::too_many_arguments, reason = "one row's columns")]
+    fn write_row(
         &self,
         scope: &Scope,
         t: &Target,
-        tin: u64,
-        tout: u64,
+        (tin, tout): (u64, u64),
         usd: f64,
-        price: &Price,
+        paid: bool,
+        estimated: bool,
+        cost: Option<(&Use, i64)>,
     ) -> Entry {
         let at = now_secs();
         let now = Local::now();
+        let (kind, service, what, quantity, unit, grant) = match cost {
+            Some((u, g)) => (
+                u.kind.as_str(),
+                u.service.as_str(),
+                u.what.as_str(),
+                u.quantity,
+                u.unit.as_str(),
+                g,
+            ),
+            None => ("model", t.model.as_str(), "", 0.0, "", 0),
+        };
         let c = lock(&self.db);
         let r = c.execute(
             "INSERT INTO calls (at, month, day, source, flow, run, node, item, resource, endpoint, provider, model, \
-             tokens_in, tokens_out, usd, paid, estimated) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, \
-             ?13, ?14, ?15, ?16, ?17)",
+             tokens_in, tokens_out, usd, paid, estimated, kind, service, what, quantity, unit, grant_id) VALUES (?1, \
+             ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
             params![
                 at,
                 now.format("%Y-%m").to_string(),
@@ -561,8 +656,14 @@ impl Spend {
                 tin as i64,
                 tout as i64,
                 usd,
-                price.paid as i64,
-                price.estimated as i64,
+                paid as i64,
+                estimated as i64,
+                kind,
+                service,
+                what,
+                quantity,
+                unit,
+                grant,
             ],
         );
         if let Err(e) = &r {
@@ -576,8 +677,8 @@ impl Spend {
             tokens_in: tin,
             tokens_out: tout,
             usd,
-            paid: price.paid,
-            estimated: price.estimated,
+            paid,
+            estimated,
         }
     }
 
@@ -656,7 +757,7 @@ impl Spend {
             let limits = budgets.limits(&id, true);
             f["limits"] = json!(limits);
         }
-        json!({
+        let mut out = json!({
             "month": month,
             "total": total,
             "flows": flows,
@@ -676,7 +777,11 @@ impl Spend {
             ),
             "budgets": budgets,
             "state": self.state(&Scope::chat()),
-        })
+        });
+        if let (Some(o), Value::Object(c)) = (out.as_object_mut(), self.cost_report(&month)) {
+            o.extend(c);
+        }
+        out
     }
 
     /// One run's spend, by node and by resource, with its last calls.
@@ -731,7 +836,7 @@ impl Spend {
     pub fn calls(&self, limit: u32) -> Vec<Value> {
         self.rows(
             "SELECT id, at, source, flow, run, node, resource, endpoint, provider, model, tokens_in, tokens_out, usd, \
-             paid, estimated FROM calls ORDER BY id DESC LIMIT ?1",
+             paid, estimated, kind, service, what, quantity, unit, grant_id FROM calls ORDER BY id DESC LIMIT ?1",
             &[&limit],
             &[
                 "id",
@@ -749,6 +854,12 @@ impl Spend {
                 "usd",
                 "paid",
                 "estimated",
+                "kind",
+                "service",
+                "what",
+                "quantity",
+                "unit",
+                "grant",
             ],
         )
     }
@@ -792,6 +903,20 @@ pub fn guard(
 pub fn record(scope: &Scope, t: &Target, tokens_in: u64, tokens_out: u64, ticket: Option<Ticket>) {
     if let Some(s) = get() {
         s.record(scope, t, tokens_in, tokens_out, ticket);
+    }
+}
+
+/// Records a billed model call with this process's ledger (no ledger: nothing).
+pub fn record_billed(
+    scope: &Scope,
+    t: &Target,
+    tokens_in: u64,
+    tokens_out: u64,
+    billed_usd: f64,
+    ticket: Option<Ticket>,
+) {
+    if let Some(s) = get() {
+        s.record_billed(scope, t, tokens_in, tokens_out, billed_usd, ticket);
     }
 }
 

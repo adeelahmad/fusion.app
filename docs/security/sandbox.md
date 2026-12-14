@@ -96,7 +96,7 @@ flowchart TB
 ## Running on a node
 
 A sandbox can run on one of your other Fusion machines (ADR-100): set *Run on* on the node, or the default in
-Settings › Sandboxes. The folders go as tars over the Noise node link, cached by fingerprint; only changed files of
+Workflows › Sandboxes › Where they run. The folders go as tars over the Noise node link, cached by fingerprint; only changed files of
 writable folders come back. A node is dialled only at a mesh address or a private one (RFC 1918, 100.64/10, ULA,
 link-local, loopback); a host name must resolve only to such addresses (`rust/sandbox/src/route.rs`). A node runs
 sandboxes for others only while *Run sandboxes for other Fusions* is on; with it off, others see only its list.

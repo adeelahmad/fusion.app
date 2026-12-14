@@ -1,1 +1,0 @@
-- New page `docs/setup-steps.md` (also on the site): the fewest atomic steps from nothing to each feature on a Mac and on Linux, counted from the v0.1.0 release, with the highest-friction features and the steps that could go; written by `rust/tools/setup_steps.py` from the feature list. The README's Linux line now says `./fusion serve --open`.

@@ -1,9 +1,9 @@
 # Fusion's Azure compute plugin (ADR-041): trains a job folder (a speech fine-tune) as an Azure Machine Learning job.
-# Build: make plugins (or cargo build --release --target wasm32-wasip1, then copy the .wasm here as train.wasm).
+# Build: make plugins-wasm (built into fusion by its next build), or cargo build --release --target wasm32-wasip1, then copy the .wasm here as train.wasm.
 id: azure
 name: Azure Machine Learning
 version: 0.1.0
-fusion: ">=2.17"
+fusion: ">=0.1"  # the public releases start at 0.1.0, this repository at 2.x: both take it
 description: >-
   Trains on an Azure GPU as an Azure Machine Learning command job: Fusion uploads the job to your workspace's
   datastore, Azure ML runs it on one machine (serverless, or your compute cluster) and stops it when it ends (or

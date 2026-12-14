@@ -270,7 +270,7 @@ def head(title, desc, path, ld=None):
     url=f"{DOMAIN}/{path}"
     up="../"*path.count("/")
     ld=json.dumps(ld,ensure_ascii=False) if ld else json.dumps({"@context":"https://schema.org","@type":"SoftwareApplication","name":"Fusion",
-        "applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.1.0",
+        "applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.2.0",
         "description":DESC,"url":DOMAIN+"/","downloadUrl":f"{REPO}/releases","codeRepository":REPO,
         "license":"https://opensource.org/licenses/MIT","isAccessibleForFree":True,
         "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},

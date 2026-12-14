@@ -31,7 +31,7 @@ use crate::control::{Event, key_of};
 use crate::db;
 use crate::error::{FailureClass, FlowError, Problem, StepError};
 use crate::events::Coalescer;
-use crate::flow::{Budget, Flow, Plan, PlanNode, Trigger, parse_every};
+use crate::flow::{Budget, Flow, Plan, PlanNode, Trigger, parse_every, schedule_without_resource};
 use crate::memo::MemoKey;
 use crate::predicate::{FactSource, Predicate, ResourceView, Router};
 use crate::retry::down_wait;
@@ -3231,11 +3231,17 @@ impl Sched {
                 .values()
                 .any(|r| r.flow == flow && matches!(r.trigger, Trigger::Schedule(_)));
             if now >= last + every && !going {
+                // `every 5m none`: once with no resource (ADR-113), as an S3 import or a queue poll wants
+                let scope = if schedule_without_resource(&spec) {
+                    Scope::None
+                } else {
+                    Scope::All
+                };
                 let trigger = Trigger::Schedule(spec);
                 if let Err(p) = self.new_run(
                     &flow,
                     trigger,
-                    Some(Scope::All),
+                    Some(scope),
                     None,
                     priority::LIVE,
                     now,

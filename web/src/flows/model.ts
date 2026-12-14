@@ -808,13 +808,15 @@ const EVERY_UNITS: Record<string, [string, string]> = {s: ['second', 'seconds'],
 
 /** `every 6h` → "Every 6 hours". */
 export function everyWords(spec: string): string {
-  let m = /^\s*every\s*(\d+)\s*([smhd])\s*$/.exec(spec);
+  let m = /^\s*every\s*(\d+)\s*([smhd])\s*(none)?\s*$/.exec(spec);
   if (!m) {
     return spec;
   }
   let n = Number(m[1]);
   let [one, many] = EVERY_UNITS[m[2]];
-  return n === 1 ? `Every ${one}` : `Every ${n} ${many}`;
+  let every = n === 1 ? `Every ${one}` : `Every ${n} ${many}`;
+  // `every 5m none`: once with no item each time (ADR-113)
+  return m[3] ? `${every}, with no item` : every;
 }
 
 export function triggerWords(t: string, stepName?: (kind: string) => string): string {
@@ -918,7 +920,7 @@ export function laneWords(lane: string): string {
   return lane;
 }
 
-const MODEL_PROVIDERS = ['openai', 'azure', 'anthropic', 'openrouter', 'ollama', 'lmstudio', 'custom'];
+const MODEL_PROVIDERS = ['fusion', 'openai', 'azure', 'anthropic', 'openrouter', 'ollama', 'lmstudio', 'custom'];
 
 /** The server a blocked item waits for when it isn't answering at all (`<server>:down`, ADR-029), else null. */
 export function downServer(it: Pick<ItemInfo, 'failure' | 'state'>): string | null {

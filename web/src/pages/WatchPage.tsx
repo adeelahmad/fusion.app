@@ -403,7 +403,9 @@ function FolderProgress({p, folder, onChanged}: {p: NonNullable<Folder['progress
 function FailedSection() {
   let f = useApi<any>('/api/failed?limit=1');
   let at = useRef<HTMLDivElement>(null);
-  let some = !!f.data?.total;
+  let some = !!f.data?.total || !!f.data?.invalid;
+  // the Dashboard's "Invalid source files" links here (?show=invalid#failed)
+  let show = new URLSearchParams(window.location.search).get('show') || undefined;
   useEffect(() => {  // System > Failed links here (#failed)
     if (some && window.location.hash === '#failed') {
       at.current?.scrollIntoView({block: 'start'});
@@ -414,8 +416,8 @@ function FailedSection() {
   }
   return (
     <div id="failed" ref={at}>
-      <Section title="Failed" description="Recordings whose last run failed, grouped by why. Pick one to see why it failed and what its file is now; check their sound, try them again, archive them as they are to a remote, or delete them from their folders.">
-        <FailedFiles onChanged={f.reload} />
+      <Section title="Failed and invalid files" description="Recordings whose last run failed, grouped by why, and invalid source files: files that can't be decoded or hold 0 bytes, kept apart because the file is broken, not Fusion. Pick one to see what its file is now; check their sound, try them again, archive them as they are to a remote, or delete them from their folders.">
+        <FailedFiles onChanged={f.reload} kind={show} />
       </Section>
     </div>
   );

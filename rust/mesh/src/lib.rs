@@ -16,4 +16,5 @@ pub mod cert;
 pub mod cli;
 pub mod enroll;
 pub mod mesh;
+pub mod phone;
 pub mod tunnel;

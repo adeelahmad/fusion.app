@@ -462,6 +462,15 @@ async fn open(host: &str, port: i64) -> Result<TcpStream> {
     let Ok(port) = u16::try_from(port) else {
         return Err(PyError::new("OverflowError", "port must be 0-65535."));
     };
+    // a machine on the mesh: through this machine's tunnel (ADR-102)
+    if let Ok(ip) = host.parse::<std::net::Ipv4Addr>()
+        && fusion_mesh::tunnel::reaches(ip)
+    {
+        let at = SocketAddr::from((ip, port));
+        return crate::meshlink::dial(ip, port, std::time::Duration::from_secs(8))
+            .await
+            .map_err(|e| connect_error(&e, &at));
+    }
     let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host, port))
         .await
         .map_err(|e| {
@@ -564,6 +573,9 @@ impl Event {
 }
 
 type Pending = Arc<StdMutex<HashMap<i64, oneshot::Sender<Option<Dict>>>>>;
+/// A stream's pieces as they come (None: it ended).
+pub type StreamRx = tokio::sync::mpsc::UnboundedReceiver<Option<Vec<u8>>>;
+type Streams = Arc<StdMutex<HashMap<i64, tokio::sync::mpsc::UnboundedSender<Option<Vec<u8>>>>>>;
 
 /// A running channel: requests from the other side go to the handler; `request()` sends ours and
 /// waits for the answer.
@@ -576,6 +588,10 @@ pub struct Session {
     pub closed: Arc<Event>,
     /// The last request sent (what a timeout was waiting for).
     pub last_asked: StdMutex<String>,
+    /// Byte streams over this session (ADR-100: a sandbox's port reached from another node): `{"s": id, "d":
+    /// base64}` pieces and `{"s": id, "end": true}`, alongside the requests. Older nodes ignore them.
+    streams: Streams,
+    stream_ids: AtomicI64,
 }
 
 fn int_of(v: &Py) -> Option<i64> {
@@ -587,10 +603,31 @@ fn int_of(v: &Py) -> Option<i64> {
     }
 }
 
-fn finish(pending: &Pending, closed: &Event) {
+fn finish(pending: &Pending, closed: &Event, streams: &Streams) {
     closed.set();
     for (_, tx) in lock(pending).drain() {
         let _ = tx.send(None);
+    }
+    for (_, tx) in lock(streams).drain() {
+        let _ = tx.send(None);
+    }
+}
+
+fn stream_piece(streams: &Streams, msg: &Dict, id: i64) {
+    let ended = msg.get_str("end").is_some_and(Py::truthy);
+    let data = msg
+        .get_str("d")
+        .and_then(Py::str_value)
+        .and_then(|t| base64::Engine::decode(&base64::engine::general_purpose::STANDARD, t).ok());
+    let mut g = lock(streams);
+    if let Some(tx) = g.get(&id) {
+        if let Some(b) = data {
+            let _ = tx.send(Some(b));
+        }
+        if ended {
+            let _ = tx.send(None);
+            g.remove(&id);
+        }
     }
 }
 
@@ -604,20 +641,25 @@ impl Session {
             task: StdMutex::new(None),
             closed: Arc::default(),
             last_asked: StdMutex::new(String::new()),
+            streams: Arc::default(),
+            stream_ids: AtomicI64::new(1),
         })
     }
 
     /// The reading loop started.
     pub fn start(self: &Arc<Self>) -> Arc<Self> {
-        let (ch, handler, pending, closed) = (
+        let (ch, handler, pending, closed, streams) = (
             self.ch.clone(),
             self.handler.clone(),
             self.pending.clone(),
             self.closed.clone(),
+            self.streams.clone(),
         );
         let task = tokio::spawn(async move {
             while let Ok(Py::Dict(msg)) = ch.recv().await {
-                if let Some(re) = msg.get_str("re") {
+                if let Some(id) = msg.get_str("s").and_then(int_of) {
+                    stream_piece(&streams, &msg, id);
+                } else if let Some(re) = msg.get_str("re") {
                     let tx = int_of(re).and_then(|id| lock(&pending).remove(&id));
                     if let Some(tx) = tx {
                         let _ = tx.send(Some(msg));
@@ -638,7 +680,7 @@ impl Session {
                     });
                 }
             }
-            finish(&pending, &closed);
+            finish(&pending, &closed, &streams);
         });
         *lock(&self.task) = Some(task);
         self.clone()
@@ -684,7 +726,46 @@ impl Session {
             let _ = t.await;
         }
         self.ch.drop_reader().await;
-        finish(&self.pending, &self.closed);
+        finish(&self.pending, &self.closed, &self.streams);
+    }
+
+    /// A new stream id (only the side that asks opens streams).
+    pub fn new_stream_id(&self) -> i64 {
+        self.stream_ids.fetch_add(2, Ordering::SeqCst)
+    }
+
+    /// Receive stream `id`'s pieces from now on.
+    pub fn open_stream(&self, id: i64) -> StreamRx {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        lock(&self.streams).insert(id, tx);
+        rx
+    }
+
+    /// Stop receiving stream `id`.
+    pub fn forget_stream(&self, id: i64) {
+        lock(&self.streams).remove(&id);
+    }
+
+    /// A piece of stream `id` to the other side.
+    pub async fn stream_send(&self, id: i64, data: &[u8]) -> Result<()> {
+        let mut d = Dict::new();
+        d.insert(Py::Str("s".into()), Py::Int(id.into()));
+        d.insert(
+            Py::Str("d".into()),
+            Py::Str(base64::Engine::encode(
+                &base64::engine::general_purpose::STANDARD,
+                data,
+            )),
+        );
+        self.ch.send(&Py::Dict(d)).await
+    }
+
+    /// Stream `id` ended on this side.
+    pub async fn stream_end(&self, id: i64) -> Result<()> {
+        let mut d = Dict::new();
+        d.insert(Py::Str("s".into()), Py::Int(id.into()));
+        d.insert(Py::Str("end".into()), Py::Bool(true));
+        self.ch.send(&Py::Dict(d)).await
     }
 }
 

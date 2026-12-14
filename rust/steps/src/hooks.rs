@@ -25,7 +25,9 @@ use std::sync::{Arc, Mutex};
 
 use fusion_config::{PyError, Result};
 use fusion_flow::step::{Class, Inputs, Role, Step, StepCtx, StepOutputs, StepSpec};
-use fusion_flow::{ItemFilter, ItemState, Port, PortType, RunId, RunOptions, Runner, StepError};
+use fusion_flow::{
+    ItemFilter, ItemState, Port, PortType, RunId, RunOptions, Runner, Scope, StepError,
+};
 use fusion_reads::api::{Api, Reply, Request};
 use fusion_resources::model::py_of_json;
 use hmac::{Hmac, Mac};
@@ -607,8 +609,18 @@ fn run_hook(api: &Arc<Api>, home: &Path, hook: &Hook, payload: &Value) -> Result
                 _ => hook.scope.clone().unwrap_or(json!({"by": "all"})),
             };
             let scope = crate::api::scope_of(api, Some(&scope_v))?;
+            // a run with no resource (ADR-113) works on what was sent: the payload is its input's value
+            let input = match scope {
+                Scope::None => {
+                    let mut sent = given.clone();
+                    sent.remove("scope");
+                    Some(json!({"value": Value::Object(sent)}))
+                }
+                _ => None,
+            };
             let opts = RunOptions {
                 hook: Some(hook.id.clone()),
+                input,
                 ..RunOptions::default()
             };
             match runner.start_run(&hook.flow, scope, opts) {

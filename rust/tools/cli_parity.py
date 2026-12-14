@@ -46,7 +46,7 @@ RUST = built(ROOT / "rust" / "app" / "target" / "release")
 def env_for():
     e = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_", "WFT_"))}
     e.update(PYTTS_HOME=str(HOME), PYTTS_RCLONE=str(RCLONE), COLUMNS="80", PYTHONPATH=str(ROOT),
-             PYTTS_PYTHON=sys.executable, LANG="C.UTF-8", TZ="UTC", PYTTS_FRONT_DOOR="0")
+             PYTTS_PYTHON=sys.executable, LANG="C.UTF-8", TZ="UTC", PYTTS_FRONT_DOOR="0", FUSION_BUILTIN_AI="0")
     return e
 
 

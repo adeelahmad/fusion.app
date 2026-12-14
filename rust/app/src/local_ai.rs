@@ -1,0 +1,533 @@
+//! Fusion's own model (the `fusion` AI provider): a small chat model it runs itself, so the AI features work with
+//! nothing set up. fusion-candle's chat model (Qwen2.5-1.5B-Instruct, 1.1 GB, downloaded once on first use, pinned by
+//! revision, size and SHA-256) answers on a server of its own that only this computer can reach: 127.0.0.1, a port
+//! the system picks, a key made at random for this run. It speaks the OpenAI chat API (`GET /v1/models`, `POST
+//! /v1/chat/completions`, streamed or not, tool calls as Qwen2.5 writes them), so every AI client Fusion has talks
+//! to it as to Ollama or LM Studio, with nothing of their own changed.
+//!
+//! - The server starts the first time AI is asked for ([`server`]); the model loads the first time a reply is.
+//! - While its files download (once) a request is answered 503 with Retry-After, which the clients wait on.
+//! - One reply at a time: the model is held behind a lock.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use fusion_candle::chat::{self, ChatModel, Finish, Sample};
+use serde_json::{Value, json};
+
+/// The model's files are kept here (tests point it elsewhere first).
+pub static CACHE: OnceLock<PathBuf> = OnceLock::new();
+
+/// The server's address and key, once started (or why it couldn't start).
+static SERVER: OnceLock<Result<(String, String), String>> = OnceLock::new();
+
+/// The model as it stands: not yet asked for, downloading and loading, loaded, or failed (why).
+enum Held {
+    Idle,
+    Loading,
+    Ready(Box<ChatModel>),
+    Failed(String),
+}
+
+static MODEL: Mutex<Held> = Mutex::new(Held::Idle);
+
+fn cache() -> PathBuf {
+    CACHE
+        .get_or_init(|| fusion_pipeline::work::cache_dir().join("chat"))
+        .clone()
+}
+
+/// The server's base URL and key, started on first use (a thread of its own, its own small runtime).
+pub fn server() -> Result<(String, String), String> {
+    SERVER.get_or_init(start).clone()
+}
+
+fn start() -> Result<(String, String), String> {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .map_err(|e| format!("Fusion's own model couldn't get a port on this computer: {e}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| format!("Fusion's own model's port couldn't be read: {e}"))?
+        .port();
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| format!("Fusion's own model's port: {e}"))?;
+    let key = random_key();
+    let app = router(Arc::new(key.clone()));
+    std::thread::Builder::new()
+        .name("fusion-own-model".into())
+        .spawn(move || {
+            let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+            else {
+                eprintln!("fusion: Fusion's own model's server couldn't start a runtime");
+                return;
+            };
+            rt.block_on(async move {
+                let Ok(l) = tokio::net::TcpListener::from_std(listener) else {
+                    eprintln!("fusion: Fusion's own model's server couldn't take its port");
+                    return;
+                };
+                if let Err(e) = axum::serve(l, app).await {
+                    eprintln!("fusion: Fusion's own model's server stopped: {e}");
+                }
+            });
+        })
+        .map_err(|e| format!("Fusion's own model's server couldn't start: {e}"))?;
+    Ok((format!("http://127.0.0.1:{port}/v1"), key))
+}
+
+fn random_key() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut out = String::from("fusion-");
+    for i in 0..4u64 {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u64(i);
+        h.write_u128(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default(),
+        );
+        h.write_u32(std::process::id());
+        out.push_str(&format!("{:016x}", h.finish()));
+    }
+    out
+}
+
+fn router(key: Arc<String>) -> Router {
+    Router::new()
+        .route("/v1/models", get(models))
+        .route("/v1/chat/completions", post(completions))
+        .with_state(key)
+}
+
+fn error(status: StatusCode, message: &str) -> Response {
+    let kind = if status == StatusCode::UNAUTHORIZED {
+        "invalid_api_key"
+    } else if status == StatusCode::SERVICE_UNAVAILABLE {
+        "model_loading"
+    } else {
+        "invalid_request_error"
+    };
+    (
+        status,
+        [(header::CONTENT_TYPE, "application/json")],
+        json!({"error": {"message": message, "type": kind}}).to_string(),
+    )
+        .into_response()
+}
+
+fn signed_in(key: &str, headers: &HeaderMap) -> bool {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .is_some_and(|k| k.trim() == key)
+}
+
+async fn models(State(key): State<Arc<String>>, headers: HeaderMap) -> Response {
+    if !signed_in(&key, &headers) {
+        return error(StatusCode::UNAUTHORIZED, "wrong key");
+    }
+    let body = json!({"object": "list", "data": [{
+        "id": chat::MODEL, "object": "model", "owned_by": "fusion",
+        "context_length": chat::CONTEXT, "max_model_len": chat::CONTEXT,
+    }]});
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+/// The model, loaded: Ok(true) when it's ready, Ok(false) while it downloads or loads (started here when it hadn't
+/// been), Err when it can't be had.
+fn ensure_loaded() -> Result<bool, String> {
+    let mut held = match MODEL.try_lock() {
+        Ok(h) => h,
+        // busy making a reply, so it's loaded: this one waits its turn off the server's threads
+        Err(std::sync::TryLockError::WouldBlock) => return Ok(true),
+        Err(std::sync::TryLockError::Poisoned(_)) => {
+            return Err("Fusion's own model broke on an earlier reply; restart Fusion".to_string());
+        }
+    };
+    match &*held {
+        Held::Ready(_) => return Ok(true),
+        Held::Loading => return Ok(false),
+        Held::Failed(why) => {
+            let why = why.clone();
+            // tried again on the next request: a download cut short can finish later
+            *held = Held::Idle;
+            return Err(why);
+        }
+        Held::Idle => {}
+    }
+    *held = Held::Loading;
+    drop(held);
+    std::thread::spawn(|| {
+        let log = |line: &str| eprintln!("fusion: Fusion's own model: {line}");
+        let got = chat::fetch(&cache(), &log).and_then(|(w, t)| {
+            let device = fusion_candle::pick_device("auto", true);
+            ChatModel::load(&w, &t, &device)
+        });
+        if let Ok(mut held) = MODEL.lock() {
+            *held = match got {
+                Ok(m) => Held::Ready(Box::new(m)),
+                Err(e) => Held::Failed(format!("Fusion's own model couldn't be had: {}", e.0)),
+            };
+        }
+    });
+    Ok(false)
+}
+
+/// What a request asks for.
+struct Asked {
+    prompt: String,
+    sample: Sample,
+    stream: bool,
+    usage: bool,
+    tools: bool,
+}
+
+fn asked(body: &Value) -> Result<Asked, String> {
+    let messages = body
+        .get("messages")
+        .and_then(Value::as_array)
+        .filter(|m| !m.is_empty())
+        .ok_or("`messages` must be a list of messages")?;
+    let tools: Vec<Value> = body
+        .get("tools")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let tools = if body.get("tool_choice").and_then(Value::as_str) == Some("none") {
+        Vec::new()
+    } else {
+        tools
+    };
+    let num = |k: &str| body.get(k).and_then(Value::as_f64);
+    let max = ["max_completion_tokens", "max_tokens"]
+        .iter()
+        .find_map(|k| num(k))
+        .map(|n| n.max(1.0) as usize)
+        .unwrap_or(1024);
+    let d = Sample::default();
+    Ok(Asked {
+        prompt: chat::render(messages, &tools),
+        sample: Sample {
+            temperature: num("temperature").unwrap_or(d.temperature),
+            top_p: num("top_p").unwrap_or(d.top_p),
+            max_tokens: max,
+            seed: num("seed").map(|s| s as u64).unwrap_or(d.seed),
+        },
+        stream: body.get("stream").and_then(Value::as_bool).unwrap_or(false),
+        usage: body
+            .pointer("/stream_options/include_usage")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        tools: !tools.is_empty(),
+    })
+}
+
+fn finish_reason(f: Finish, calls: bool) -> &'static str {
+    if calls {
+        "tool_calls"
+    } else if f == Finish::Length {
+        "length"
+    } else {
+        "stop"
+    }
+}
+
+fn calls_json(calls: &[(String, Value)], id: &str) -> Vec<Value> {
+    calls
+        .iter()
+        .enumerate()
+        .map(|(i, (name, args))| {
+            json!({"index": i, "id": format!("call_{id}_{i}"), "type": "function",
+                   "function": {"name": name, "arguments": args.to_string()}})
+        })
+        .collect()
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default()
+}
+
+async fn completions(
+    State(key): State<Arc<String>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    if !signed_in(&key, &headers) {
+        return error(StatusCode::UNAUTHORIZED, "wrong key");
+    }
+    let body: Value = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(e) => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                &format!("the request isn't JSON: {e}"),
+            );
+        }
+    };
+    let a = match asked(&body) {
+        Ok(a) => a,
+        Err(e) => return error(StatusCode::BAD_REQUEST, &e),
+    };
+    match ensure_loaded() {
+        Ok(true) => {}
+        Ok(false) => {
+            let mut r = error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Fusion's own model is getting ready (the first time it downloads, 1.1 GB, once); \
+                 Fusion tries again by itself",
+            );
+            r.headers_mut()
+                .insert(header::RETRY_AFTER, header::HeaderValue::from_static("20"));
+            return r;
+        }
+        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    }
+    let id = format!("{:x}", now() ^ u64::from(std::process::id()));
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let stream = a.stream;
+    let usage = a.usage;
+    let tools = a.tools;
+    let created = now();
+    let chunk_id = id.clone();
+    let work = tokio::task::spawn_blocking(move || {
+        let mut held = MODEL.lock().map_err(|_| {
+            "Fusion's own model broke on an earlier reply; restart Fusion".to_string()
+        })?;
+        let Held::Ready(model) = &mut *held else {
+            return Err("Fusion's own model isn't loaded".to_string());
+        };
+        let chunk = |delta: Value, finish: Value| {
+            json!({"id": format!("chatcmpl-{chunk_id}"), "object": "chat.completion.chunk", "created": created,
+                   "model": chat::MODEL, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]})
+        };
+        if stream {
+            let _ = tx.send(chunk(
+                json!({"role": "assistant", "content": ""}),
+                Value::Null,
+            ));
+        }
+        let mut piece = |p: &str| {
+            // with tools the words wait for the end: a call is only known once it's written
+            if stream && !tools {
+                return tx.send(chunk(json!({"content": p}), Value::Null)).is_ok();
+            }
+            !tx.is_closed()
+        };
+        let reply = model
+            .generate(&a.prompt, &a.sample, &mut piece)
+            .map_err(|e| e.0)?;
+        Ok(reply)
+    });
+    if stream {
+        let rx = Arc::new(tokio::sync::Mutex::new(rx));
+        let out = async_stream(rx, work, id, created, usage, tools);
+        return Response::builder()
+            .header(header::CONTENT_TYPE, "text/event-stream")
+            .header(header::CACHE_CONTROL, "no-cache")
+            .body(Body::from_stream(out))
+            .unwrap_or_else(|_| {
+                error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "the reply couldn't be sent",
+                )
+            });
+    }
+    // kept open while the reply is made: a closed channel means the caller went away
+    let _listening = rx;
+    let reply = match work.await {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) => return error(StatusCode::BAD_REQUEST, &e),
+        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    };
+    let (text, calls) = if tools {
+        chat::tool_calls(&reply.text)
+    } else {
+        (reply.text.clone(), Vec::new())
+    };
+    let mut message = json!({"role": "assistant", "content": if text.is_empty() && !calls.is_empty() { Value::Null } else { Value::String(text) }});
+    if !calls.is_empty() {
+        message["tool_calls"] = Value::Array(calls_json(&calls, &id));
+    }
+    let body = json!({
+        "id": format!("chatcmpl-{id}"), "object": "chat.completion", "created": created, "model": chat::MODEL,
+        "choices": [{"index": 0, "message": message, "finish_reason": finish_reason(reply.finish, !calls.is_empty())}],
+        "usage": {"prompt_tokens": reply.prompt_tokens, "completion_tokens": reply.completion_tokens,
+                  "total_tokens": reply.prompt_tokens + reply.completion_tokens},
+    });
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+type Work = tokio::task::JoinHandle<Result<chat::Reply, String>>;
+
+/// The streamed reply as server-sent events: the pieces as they come, then (with tools) the words and calls, the
+/// finish, the usage when asked for, and `[DONE]`.
+fn async_stream(
+    rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<Value>>>,
+    work: Work,
+    id: String,
+    created: u64,
+    usage: bool,
+    tools: bool,
+) -> impl futures_util::Stream<Item = Result<String, std::io::Error>> {
+    enum Step {
+        Pieces,
+        End,
+        Done,
+    }
+    let state = (rx, Some(work), Step::Pieces);
+    futures_util::stream::unfold(state, move |(rx, mut work, step)| {
+        let id = id.clone();
+        async move {
+            match step {
+                Step::Pieces => {
+                    let next = rx.lock().await.recv().await;
+                    match next {
+                        Some(v) => Some((Ok(format!("data: {v}\n\n")), (rx, work, Step::Pieces))),
+                        None => Some((Ok(String::new()), (rx, work, Step::End))),
+                    }
+                }
+                Step::End => {
+                    let got = match work.take() {
+                        Some(w) => w.await.map_err(|e| e.to_string()).and_then(|r| r),
+                        None => Err("the reply ended early".into()),
+                    };
+                    let mut out = String::new();
+                    let chunk = |delta: Value, finish: Value| {
+                        json!({"id": format!("chatcmpl-{id}"), "object": "chat.completion.chunk", "created": created,
+                               "model": chat::MODEL, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]})
+                    };
+                    match got {
+                        Ok(reply) => {
+                            let (text, calls) = if tools {
+                                chat::tool_calls(&reply.text)
+                            } else {
+                                (String::new(), Vec::new())
+                            };
+                            if tools {
+                                let mut delta = json!({"content": text});
+                                if !calls.is_empty() {
+                                    delta["tool_calls"] = Value::Array(calls_json(&calls, &id));
+                                }
+                                out.push_str(&format!("data: {}\n\n", chunk(delta, Value::Null)));
+                            }
+                            let fin = finish_reason(reply.finish, !calls.is_empty());
+                            out.push_str(&format!("data: {}\n\n", chunk(json!({}), json!(fin))));
+                            if usage {
+                                let u = json!({"id": format!("chatcmpl-{id}"), "object": "chat.completion.chunk",
+                                    "created": created, "model": chat::MODEL, "choices": [],
+                                    "usage": {"prompt_tokens": reply.prompt_tokens,
+                                              "completion_tokens": reply.completion_tokens,
+                                              "total_tokens": reply.prompt_tokens + reply.completion_tokens}});
+                                out.push_str(&format!("data: {u}\n\n"));
+                            }
+                        }
+                        Err(e) => {
+                            let err = json!({"error": {"message": e, "type": "server_error"}});
+                            out.push_str(&format!("data: {err}\n\n"));
+                        }
+                    }
+                    out.push_str("data: [DONE]\n\n");
+                    Some((Ok(out), (rx, work, Step::Done)))
+                }
+                Step::Done => None,
+            }
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_request_read() {
+        let a = asked(&json!({
+            "model": "x", "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 50,
+            "temperature": 0, "stream": true, "stream_options": {"include_usage": true},
+            "tools": [{"type": "function", "function": {"name": "f"}}]
+        }));
+        let Ok(a) = a else { panic!("not read") };
+        assert_eq!(a.sample.max_tokens, 50);
+        assert_eq!(a.sample.temperature, 0.0);
+        assert!(a.stream && a.usage && a.tools);
+        assert!(a.prompt.ends_with("<|im_start|>assistant\n"));
+        assert!(asked(&json!({"messages": []})).is_err());
+        let Ok(a) = asked(&json!({"messages": [{"role": "user", "content": "Hi"}],
+            "tools": [{"type": "function", "function": {"name": "f"}}], "tool_choice": "none"}))
+        else {
+            panic!("not read")
+        };
+        assert!(!a.tools);
+    }
+
+    #[test]
+    fn calls_as_the_api_gives_them() {
+        let c = calls_json(&[("search".into(), json!({"q": "cats"}))], "7");
+        assert_eq!(c[0]["function"]["arguments"], "{\"q\":\"cats\"}");
+        assert_eq!(c[0]["id"], "call_7_0");
+        assert_eq!(finish_reason(Finish::Stop, true), "tool_calls");
+        assert_eq!(finish_reason(Finish::Length, false), "length");
+    }
+
+    /// The server answers only with its key, and lists the model; a reply waits for the model (503) the first time.
+    #[test]
+    fn the_server_on_this_computer() {
+        let dir = std::env::current_dir()
+            .unwrap_or_default()
+            .join("target")
+            .join("own-model-test-cache");
+        let _ = CACHE.set(dir);
+        let Ok((base, key)) = server() else {
+            panic!("no server")
+        };
+        assert!(base.starts_with("http://127.0.0.1:"));
+        let addr = base
+            .trim_start_matches("http://")
+            .trim_end_matches("/v1")
+            .to_string();
+        let get = |auth: Option<&str>| -> String {
+            use std::io::{Read as _, Write as _};
+            let Ok(mut c) = std::net::TcpStream::connect(&addr) else {
+                return String::new();
+            };
+            let auth = auth
+                .map(|k| format!("Authorization: Bearer {k}\r\n"))
+                .unwrap_or_default();
+            let _ = write!(
+                c,
+                "GET /v1/models HTTP/1.1\r\nHost: {addr}\r\n{auth}Connection: close\r\n\r\n"
+            );
+            let mut out = String::new();
+            let _ = c.read_to_string(&mut out);
+            out
+        };
+        assert!(get(None).starts_with("HTTP/1.1 401"), "{}", get(None));
+        let ok = get(Some(&key));
+        assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
+        assert!(ok.contains(chat::MODEL), "{ok}");
+        assert_eq!(fusion_reads::llm::BUILTIN_MODEL, chat::MODEL);
+    }
+}

@@ -128,7 +128,10 @@ impl Guard {
             .and_then(|v| v.to_str().ok())
             .map(host_of)
             .unwrap_or_default();
-        if self.local && !LOCAL_HOSTS.contains(&host.as_str()) {
+        if self.local
+            && !LOCAL_HOSTS.contains(&host.as_str())
+            && !fusion_mesh::tunnel::is_mesh_address(self.token_file.parent(), &host)
+        {
             return Err(Denied {
                 status: StatusCode::FORBIDDEN,
                 message: "fusion: this server only answers to localhost",
@@ -295,5 +298,34 @@ mod tests {
         assert!(g.check(&Method::GET, &wrong).is_err());
         let _ = std::fs::remove_dir_all(dir);
         Ok(())
+    }
+
+    #[test]
+    fn the_mesh_address_is_answered_as_localhost_is() {
+        let dir = std::env::temp_dir().join(format!("fusion-guard-mesh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("web.token"), "tok\n").unwrap();
+        let g = Guard::new("127.0.0.1", &dir);
+        let mut h = HeaderMap::new();
+        h.insert(header::HOST, "10.73.0.1:8765".parse().unwrap());
+        // the mesh is off: refused as any other name
+        assert_eq!(
+            g.check(&Method::GET, &h).unwrap_err().status,
+            StatusCode::FORBIDDEN
+        );
+        fusion_mesh::mesh::enable(&dir, true, 1_765_000_000).unwrap();
+        // on: past the Host check, and still asks for the token
+        assert_eq!(
+            g.check(&Method::GET, &h).unwrap_err().status,
+            StatusCode::UNAUTHORIZED
+        );
+        h.insert(header::AUTHORIZATION, "Bearer tok".parse().unwrap());
+        assert!(g.check(&Method::GET, &h).is_ok());
+        h.insert(header::HOST, "10.73.0.2:8765".parse().unwrap());
+        assert_eq!(
+            g.check(&Method::GET, &h).unwrap_err().status,
+            StatusCode::FORBIDDEN
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -65,8 +65,13 @@ pub enum Trigger {
 
 /// Seconds in `every <n><s|m|h|d>` (`every 90s`, `every 6h`).
 pub fn parse_every(spec: &str) -> Result<f64, String> {
-    let bad = || format!("`{spec}` isn't a schedule: write `every <n><s|m|h|d>` (every 6h)");
+    let bad = || {
+        format!(
+            "`{spec}` isn't a schedule: write `every <n><s|m|h|d>` (every 6h), and ` none` after it for a run with no resource"
+        )
+    };
     let rest = spec.trim().strip_prefix("every").ok_or_else(bad)?.trim();
+    let rest = rest.strip_suffix("none").map_or(rest, str::trim_end);
     let unit_at = rest.find(|c: char| !c.is_ascii_digit()).ok_or_else(bad)?;
     let (n, unit) = rest.split_at(unit_at);
     let n: f64 = n.parse().map_err(|_| bad())?;
@@ -81,6 +86,12 @@ pub fn parse_every(spec: &str) -> Result<f64, String> {
         return Err(bad());
     }
     Ok(n * mult)
+}
+
+/// Whether a schedule runs once with no resource (`every 5m none`, ADR-113) rather than over everything the flow
+/// takes.
+pub fn schedule_without_resource(spec: &str) -> bool {
+    spec.trim().ends_with(" none")
 }
 
 impl Trigger {
@@ -1213,6 +1224,10 @@ mod tests {
         assert!(parse_every("every 0m").is_err());
         assert!(parse_every("each 1h").is_err());
         assert!(parse_every("every 1w").is_err());
+        assert_eq!(parse_every("every 5m none"), Ok(300.0));
+        assert!(schedule_without_resource("every 5m none"));
+        assert!(!schedule_without_resource("every 5m"));
+        assert!(parse_every("every none").is_err());
     }
 
     #[test]

@@ -37,6 +37,7 @@ import {collectionsChanged} from '../App';
 import {Markdown} from './Markdown';
 import {useFit} from './ChatPanel';
 import {download} from '../download';
+import {RunOnPicker} from './RunOn';
 
 interface Message {
   id: string;
@@ -600,6 +601,9 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                 errorMessage={dirProblem} isInvalid={!!dirProblem} />
               <ActionButton size="S" type="submit" isDisabled={!newDir.trim()}><Add /><Text>Add</Text></ActionButton>
             </form>
+            {o.sandbox && (o.machines?.length ?? 0) > 1 && (
+              <RunOnPicker label="Run the shell on" value={choice.sandbox_on} onChange={v => change({sandbox_on: v})} />
+            )}
             {o.sandbox && (
               <Checkbox size="S" isSelected={!!choice.sandbox_write} onChange={v => change({sandbox_write: v})}>
                 Let the shell change these folders

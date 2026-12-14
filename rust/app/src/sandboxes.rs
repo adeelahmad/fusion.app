@@ -20,7 +20,7 @@ use std::sync::Arc;
 use fusion_reads::api::{Api, Reply, Request};
 use serde_json::{Map, Value, json};
 
-pub const ROUTES: [&str; 11] = [
+pub const ROUTES: [&str; 16] = [
     "GET /api/sandboxes",
     "GET /api/sandboxes/{name}/logs",
     "POST /api/sandboxes/{name}/stop",
@@ -32,6 +32,11 @@ pub const ROUTES: [&str; 11] = [
     "POST /api/sandboxes/prune",
     "GET /api/sandboxes/settings",
     "PUT /api/sandboxes/settings",
+    "POST /api/sandboxes/check",
+    "GET /api/sandboxes/pools",
+    "PUT /api/sandboxes/pools",
+    "POST /api/sandboxes/pools/{id}/stop",
+    "POST /api/sandboxes/pools/{id}/check",
 ];
 
 /// How long a stopped VM of Fusion's may sit idle before the automatic clean-up removes it (0: never).
@@ -46,10 +51,17 @@ pub fn keep_days(home: &Path) -> u64 {
         .unwrap_or(KEEP_DAYS)
 }
 
-fn set_keep_days(home: &Path, days: u64) -> Done<()> {
-    let body = serde_json::to_vec_pretty(&json!({"keep_days": days}))
-        .map_err(|e| Failure::new(500, e.to_string()))?;
-    std::fs::write(home.join("sandboxes.json"), body)
+/// Changes `<home>/sandboxes.json`, keeping its other settings (the default place, ADR-100).
+fn save_setting(home: &Path, key: &str, value: Value) -> Done<()> {
+    let p = fusion_sandbox::settings_path(home);
+    let mut v = std::fs::read(&p)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}));
+    v[key] = value;
+    let body = serde_json::to_vec_pretty(&v).map_err(|e| Failure::new(500, e.to_string()))?;
+    std::fs::write(&p, body)
         .map_err(|e| Failure::new(500, format!("couldn't save the setting: {e}")))
 }
 
@@ -77,7 +89,103 @@ pub fn idle(sandboxes: &[Value], days: u64, now: i64) -> Vec<String> {
 }
 
 fn settings(home: &Path) -> Value {
-    json!({"keep_days": keep_days(home), "default_keep_days": KEEP_DAYS, "last": vm::last_cleanup()})
+    json!({"keep_days": keep_days(home), "default_keep_days": KEEP_DAYS, "last": vm::last_cleanup(),
+           // where sandboxes run unless one says otherwise, the machines they can run on, and whether this machine
+           // runs them for other nodes (ADR-100)
+           "place": fusion_sandbox::default_place(home).text(),
+           "machines": fusion_sandbox::machines(),
+           "serve_nodes": fusion_nodes::sandboxes::serves(home)})
+}
+
+/// `POST /api/sandboxes/check` (`{place}`): boots the check VM where `place` says and runs `uname` in it (ADR-100).
+fn check(home: &Path, place: &fusion_sandbox::Place) -> Done<Value> {
+    let exec = fusion_sandbox::exec_for(place).map_err(|e| Failure::new(409, e))?;
+    let bridge = home.join("sandbox-check");
+    for d in ["bin", "rpc"] {
+        std::fs::create_dir_all(bridge.join(d)).map_err(|e| Failure::new(500, e.to_string()))?;
+    }
+    let plan = crate::sandbox::check_plan(Some(bridge));
+    let started = std::time::Instant::now();
+    let out = std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())?;
+        rt.block_on(exec.run(
+            &plan,
+            crate::sandbox::CHECK_SCRIPT,
+            std::time::Duration::from_secs(600),
+        ))
+        .map(|o| (o, exec.about()))
+    })
+    .join()
+    .map_err(|_| Failure::new(500, "the check stopped unexpectedly"))?
+    .map_err(|e| Failure::new(502, format!("the sandbox didn't start: {e}")))?;
+    let (out, about) = out;
+    let ok = out.code == 0 && out.stdout.contains("sandbox-ok");
+    Ok(
+        json!({"ok": ok, "place": fusion_sandbox::resolve(place).text(), "about": about,
+              "seconds": started.elapsed().as_secs_f64(), "code": out.code,
+              "stdout": out.stdout, "stderr": out.stderr}),
+    )
+}
+
+/// This machine's Sandboxes page for a node that asks (ADR-100).
+pub struct Manager;
+
+impl fusion_sandbox::Manager for Manager {
+    fn act(&self, verb: &str, name: &str, tail: usize) -> Result<Value, String> {
+        match verb {
+            "overview" => Ok(overview()),
+            _ => cli(verb, name, false, tail).map_err(|f| f.message),
+        }
+    }
+}
+
+/// The node a request is about (`?node=<id>`), when it isn't this machine.
+fn node_of(req: &Request) -> Option<String> {
+    req.query
+        .iter()
+        .find(|(k, _)| k == "node")
+        .map(|(_, v)| v.trim().to_string())
+        .filter(|v| !v.is_empty() && v != "here")
+        .map(|v| v.strip_prefix("node:").unwrap_or(&v).to_string())
+}
+
+/// The same request answered by a node's Fusion.
+fn on_node(node: &str, route: &str, req: &Request) -> Done<Value> {
+    let Some(remote) = fusion_sandbox::remote() else {
+        return Err(Failure::new(409, "nodes aren't running in this Fusion"));
+    };
+    let b = body(req)?;
+    let tail = req
+        .query
+        .iter()
+        .find(|(k, _)| k == "tail")
+        .and_then(|(_, v)| v.parse::<usize>().ok())
+        .map_or(200, |n| n.clamp(1, 5000));
+    let image = || {
+        b.get("image")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or_default()
+            .to_string()
+    };
+    let (verb, name) = match route {
+        "GET /api/sandboxes" => ("overview", String::new()),
+        "GET /api/sandboxes/{name}/logs" => ("logs", name_of(req)?),
+        "POST /api/sandboxes/{name}/stop" => ("stop", name_of(req)?),
+        "POST /api/sandboxes/{name}/start" => ("start", name_of(req)?),
+        "POST /api/sandboxes/{name}/restart" => ("restart", name_of(req)?),
+        "DELETE /api/sandboxes/{name}" => ("rm", name_of(req)?),
+        "POST /api/sandboxes/images/pull" => ("pull", image()),
+        "POST /api/sandboxes/images/remove" => ("rmi", image()),
+        "POST /api/sandboxes/prune" => ("prune", String::new()),
+        _ => return Err(Failure::new(404, "that isn't asked of a node")),
+    };
+    remote
+        .manage(node, verb, &name, tail)
+        .map_err(|e| Failure::new(502, e))
 }
 
 /// The automatic clean-up: an hour after Fusion starts and every hour after, Fusion's stopped VMs idle for
@@ -206,24 +314,127 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
     }))
 }
 
-fn answer(home: &Path, route: &str, req: &Request) -> Done<Value> {
+fn pool_id(req: &Request) -> Done<String> {
+    req.params
+        .get("id")
+        .filter(|n| !n.is_empty())
+        .cloned()
+        .ok_or_else(|| Failure::new(400, "which pool? (its id)"))
+}
+
+/// Settings › Sandboxes › Rented machines (ADR-109): the pools, their machines and log.
+fn pools(home: &Path, route: &str, req: &Request) -> Done<Value> {
     match route {
-        "GET /api/sandboxes" => {
-            let mut v = overview();
-            v["cleanup"] = settings(home);
-            return Ok(v);
+        "GET /api/sandboxes/pools" => Ok(match fusion_scale::running() {
+            Some(s) => {
+                let mut v = s.status();
+                v["on"] = json!(true);
+                v
+            }
+            None => {
+                let pools =
+                    fusion_scale::pool::load_pools(home).map_err(|e| Failure::new(500, e))?;
+                let list: Vec<Value> = pools
+                    .iter()
+                    .map(|p| json!({"pool": p, "machines": [], "waiting": 0}))
+                    .collect();
+                json!({"on": false, "pools": list, "log": []})
+            }
+        }),
+        "PUT /api/sandboxes/pools" => {
+            let b = body(req)?;
+            let list = b
+                .get("pools")
+                .cloned()
+                .ok_or_else(|| Failure::new(400, "pools: the list of pools"))?;
+            let pools: Vec<fusion_scale::Pool> = serde_json::from_value(list)
+                .map_err(|e| Failure::new(400, format!("pools: {e}")))?;
+            fusion_scale::pool::save_pools(home, &pools).map_err(|e| Failure::new(400, e))?;
+            let started = fusion_scale::start_if_pools();
+            Ok(json!({"ok": true, "on": started.is_some()}))
         }
+        "POST /api/sandboxes/pools/{id}/stop" => {
+            let id = pool_id(req)?;
+            let s = fusion_scale::running()
+                .ok_or_else(|| Failure::new(409, "no rented machines are running"))?;
+            let n = fusion_scale::global::wait(async move { s.stop_all(&id).await }).unwrap_or(0);
+            Ok(json!({"stopped": n}))
+        }
+        "POST /api/sandboxes/pools/{id}/check" => {
+            let id = pool_id(req)?;
+            let s = fusion_scale::start_if_pools()
+                .ok_or_else(|| Failure::new(409, "make a pool first"))?;
+            fusion_scale::global::wait(async move { s.check(&id).await })
+                .unwrap_or_else(|| Err("the check couldn't run".into()))
+                .map_err(|e| Failure::new(502, e))
+        }
+        _ => Err(Failure::new(404, "no such page")),
+    }
+}
+
+fn answer(home: &Path, route: &str, req: &Request) -> Done<Value> {
+    if route.contains("/api/sandboxes/pools") {
+        return pools(home, route, req);
+    }
+    match route {
         "GET /api/sandboxes/settings" => return Ok(settings(home)),
         "PUT /api/sandboxes/settings" => {
-            let days = body(req)?
-                .get("keep_days")
-                .and_then(Value::as_u64)
-                .filter(|d| *d <= 365)
-                .ok_or_else(|| Failure::new(400, "keep_days: 0 (never) to 365"))?;
-            set_keep_days(home, days)?;
+            let b = body(req)?;
+            if let Some(days) = b.get("keep_days") {
+                let days = days
+                    .as_u64()
+                    .filter(|d| *d <= 365)
+                    .ok_or_else(|| Failure::new(400, "keep_days: 0 (never) to 365"))?;
+                save_setting(home, "keep_days", json!(days))?;
+            }
+            if let Some(place) = b.get("place") {
+                let place = fusion_sandbox::Place::parse(place.as_str().unwrap_or(""));
+                if let fusion_sandbox::Place::Node(id) | fusion_sandbox::Place::Pool(id) = &place {
+                    let known = fusion_sandbox::machines()
+                        .iter()
+                        .any(|m| m.place == place.text());
+                    if !known {
+                        let what = if matches!(place, fusion_sandbox::Place::Pool(_)) {
+                            "pool"
+                        } else {
+                            "node"
+                        };
+                        return Err(Failure::new(400, format!("place: there's no {what} {id}")));
+                    }
+                }
+                fusion_sandbox::set_default_place(home, &place)
+                    .map_err(|e| Failure::new(500, e))?;
+            }
+            if let Some(on) = b.get("serve_nodes") {
+                let on = on
+                    .as_bool()
+                    .ok_or_else(|| Failure::new(400, "serve_nodes: true or false"))?;
+                save_setting(home, "serve_nodes", json!(on))?;
+            }
             return Ok(settings(home));
         }
+        "POST /api/sandboxes/check" => {
+            let place = body(req)?
+                .get("place")
+                .and_then(Value::as_str)
+                .map(fusion_sandbox::Place::parse)
+                .unwrap_or_default();
+            return check(home, &place);
+        }
         _ => {}
+    }
+    if let Some(node) = node_of(req) {
+        let mut v = on_node(&node, route, req)?;
+        if route == "GET /api/sandboxes" {
+            v["node"] = json!(node);
+            v["cleanup"] = settings(home);
+        }
+        return Ok(v);
+    }
+    if route == "GET /api/sandboxes" {
+        let mut v = overview();
+        v["cleanup"] = settings(home);
+        return Ok(v);
     }
     if !vm::AVAILABLE {
         return Err(Failure::new(409, NO_SANDBOX));
@@ -1059,8 +1270,14 @@ mod tests {
         let d = std::env::temp_dir().join(format!("fusion-sbx-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap_or_default();
         assert_eq!(keep_days(&d), KEEP_DAYS);
-        assert!(set_keep_days(&d, 7).is_ok());
+        assert!(fusion_sandbox::set_default_place(&d, &fusion_sandbox::Place::Here).is_ok());
+        assert!(save_setting(&d, "keep_days", json!(7)).is_ok());
         assert_eq!(keep_days(&d), 7);
+        // the other settings stay
+        assert_eq!(
+            fusion_sandbox::default_place(&d),
+            fusion_sandbox::Place::Here
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 

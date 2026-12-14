@@ -77,6 +77,15 @@ pub struct ResourceView {
 }
 
 impl ResourceView {
+    /// The view of a [`crate::Scope::None`] run's item: id [`crate::store::NO_RESOURCE`], kind `none`, nothing known.
+    pub fn none() -> ResourceView {
+        ResourceView {
+            id: crate::store::NO_RESOURCE,
+            kind: "none".to_string(),
+            ..ResourceView::default()
+        }
+    }
+
     /// What its content is known by, for memo keys: `sha256:<digest>`, else `ck:<content_key>`; None
     /// when neither is known (then its steps aren't memoized).
     pub fn content_digest(&self) -> Option<String> {

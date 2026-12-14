@@ -3,7 +3,9 @@
 # - mac: `fusion` with the sandbox (the microVM feature, as `make` builds it on Apple silicon), the Tauri
 #   Fusion.app around it, and the DMG testers download (scripts/dmg.sh: the program inside the app, signed ad-hoc,
 #   "READ ME FIRST.txt"). Kept as an artifact of every run.
-# - linux: the sandbox feature linted, and the Linux tarball.
+# - linux: the Linux tarball, with the sandbox (the microVM runtime downloads on first use, as on the Mac), so
+#   Label Studio, OpenRefine, Run a command and the agent's shell need no build from source.
+# - both: the compute plugins built as WebAssembly first (make plugins-wasm), so fusion carries them built in.
 # - release (Run workflow with a tag, e.g. v0.1.0): the tag made on this commit and a GitHub release with the DMG,
 #   both tarballs and SHA256SUMS. Not notarised: there is no Apple Developer ID (docs/install-macos.md).
 name: Desktop
@@ -72,6 +74,8 @@ jobs:
             npm --prefix web ci --include=dev
             npm --prefix web run build
           fi
+      - name: The compute plugins (WebAssembly, built into fusion)
+        run: make plugins-wasm
       - name: Lint (the app with the sandbox)
         run: cargo clippy --release --locked --features sandbox --manifest-path rust/app/Cargo.toml --all-targets -- -D warnings
       - name: Build fusion (with the sandbox)
@@ -148,10 +152,16 @@ jobs:
             npm --prefix web ci --include=dev
             npm --prefix web run build
           fi
+      - name: The compute plugins (WebAssembly, built into fusion)
+        run: make plugins-wasm
       - name: Lint (the app with the sandbox)
         run: cargo clippy --release --locked --features sandbox --manifest-path rust/app/Cargo.toml --all-targets -- -D warnings
-      - name: Build fusion
-        run: cargo build --release --locked --manifest-path rust/app/Cargo.toml
+      - name: Build fusion (with the sandbox)
+        run: cargo build --release --locked --features sandbox --manifest-path rust/app/Cargo.toml
+      - name: The compute plugins are built in
+        run: |
+          strings rust/app/target/release/fusion | grep -q 'Trains on a RunPod GPU' || {
+            echo "::error::fusion was built without its compute plugins"; exit 1; }
       - name: Pack
         run: |
           mkdir -p dist
@@ -196,6 +206,9 @@ jobs:
           Install notes: docs/install-macos.md. Privacy: PRIVACY.md.
           EOF
           sed -i 's/^          //' notes.md
+          # what's new: this version's section of CHANGES.md, when it has one
+          awk -v h="# $v " 'index($0,h)==1{f=1;next} /^# /{f=0} f' ../CHANGES.md > new.md
+          if [ -s new.md ]; then printf '\n## What'"'"'s new\n' >> notes.md; sed 's/^## /### /' new.md >> notes.md; fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Fusion $v (public alpha)" --prerelease --notes-file notes.md \
             Fusion-*.dmg Fusion-*.dmg.sha256 fusion-*.tar.gz fusion-*.tar.gz.sha256 SHA256SUMS

@@ -57,7 +57,7 @@ impl Input {
                 .doc(
                     "Starts a loop's body: what the loop handed it, the element (For each) or the last round's \
                      result (Repeat) on `value`, and its place on `index` (0 first). Run by itself, the body gets \
-                     the test value set here.",
+                     the test value set here. A run with no resource (ADR-113) gets what it was handed on `value`.",
                 )
                 .group("control")
                 .role(Role::Control)

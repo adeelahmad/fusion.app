@@ -433,13 +433,15 @@ fn clone_flow(home: &Path, runner: &Runner, req: &Request) -> Result<Reply> {
 /// A scope as the API takes it: `{by: all}`, `{by: collection, id}` (an id or a name), `{by: search, q}`, `{by: ids,
 /// ids: [x<id>, m<id>, ...]}` (recordings get their link row now).
 pub(crate) fn scope_of(api: &Arc<Api>, v: Option<&Value>) -> Result<Scope> {
-    let usage = "scope: {\"by\": \"all\"}, {\"by\": \"collection\", \"id\": ...}, {\"by\": \"search\", \"q\": ...} or \
-                 {\"by\": \"ids\", \"ids\": [\"m3\", \"x12\"]}";
+    let usage = "scope: {\"by\": \"all\"}, {\"by\": \"collection\", \"id\": ...}, {\"by\": \"search\", \"q\": ...}, \
+                 {\"by\": \"ids\", \"ids\": [\"m3\", \"x12\"]} or {\"by\": \"none\"} (no resource)";
     let Some(Value::Object(m)) = v else {
         return Err(value_error(usage));
     };
     match m.get("by").and_then(Value::as_str) {
         Some("all") => Ok(Scope::All),
+        // no resource (ADR-113): one item, with what the run is handed as its input
+        Some("none") => Ok(Scope::None),
         Some("collection") => {
             let which = match m.get("id") {
                 Some(Value::Number(n)) => Py::Str(n.to_string()),

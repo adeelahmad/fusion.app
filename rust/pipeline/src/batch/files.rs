@@ -30,6 +30,18 @@ fn io(e: std::io::Error, p: &Path) -> Stop {
     Stop::from(fusion_config::path::os_error(&e, &p.to_string_lossy()))
 }
 
+/// A run stopped by the file itself (ADR-104): it can't be decoded, or holds 0 bytes, while this computer could open
+/// it (there, a file, readable). Such a file is an invalid source, kept apart from real failures.
+fn invalid_source(src: &Path, f: &Fail) -> bool {
+    let Ok(meta) = std::fs::metadata(src) else {
+        return false;
+    };
+    if !meta.is_file() || std::fs::File::open(src).is_err() {
+        return false;
+    }
+    meta.len() == 0 || fusion_catalogue::invalid::says_invalid(&f.trace())
+}
+
 /// A file gone before it was done (moved, renamed or deleted: a copy still arriving, a temporary
 /// file): skipped, never a failure. The file it became is found on its own.
 pub(crate) fn gone(src: &Path) -> Outcome {
@@ -323,7 +335,7 @@ impl Batch {
             put("voice_model", get(&info, "voice_model"));
             put(
                 "error",
-                if o.kind == "failed" {
+                if o.kind == "failed" || o.kind == fusion_catalogue::invalid::KIND {
                     s(if o.trace.is_empty() {
                         &o.status
                     } else {
@@ -564,6 +576,20 @@ impl Batch {
                 // moved, renamed or deleted while it was read (a copy still arriving, a temporary
                 // file): not a failure; the file it became is found on its own
                 Some(gone(src))
+            }
+            Err(Stop::Failed(f)) if invalid_source(src, &f) => {
+                // the file itself is broken (can't be decoded, 0 bytes): an invalid source, not a failure (ADR-104)
+                log::warn!("{} is an invalid source file: {}", src.display(), f.text());
+                let mut o = Outcome::new(
+                    src,
+                    fusion_catalogue::invalid::KIND,
+                    format!("{}{}", fusion_catalogue::invalid::STATUS_PREFIX, f.text()),
+                )
+                .timed(now() - t0, 0.0);
+                o.trace = f.trace();
+                self.record_db(src, &o, &info, None, None, None, "run")
+                    .await;
+                Some(o)
             }
             Err(Stop::Failed(f)) => {
                 // report and keep going with the other files
@@ -1693,8 +1719,44 @@ fn drop_job(job: Rc<Job>, tmp: super::TempDir<'_>) {
 
 #[cfg(test)]
 mod tests {
-    use super::gone;
+    use super::{Fail, gone, invalid_source};
     use std::path::Path;
+
+    fn fail(message: &str) -> Fail {
+        Fail {
+            kind: "ToolError".into(),
+            message: message.into(),
+            detail: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_broken_file_is_an_invalid_source_and_a_later_step_a_failure() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("fusion-invalid-src-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let empty = dir.join("empty.m4a");
+        std::fs::write(&empty, b"")?;
+        let full = dir.join("cut.m4a");
+        std::fs::write(&full, b"not really audio")?;
+        // 0 bytes, or a decode word: the file's own fault
+        assert!(invalid_source(&empty, &fail("whatever went wrong")));
+        assert!(invalid_source(
+            &full,
+            &fail("[mov,mp4 @ 0x1] moov atom not found")
+        ));
+        // a later step, this computer's fault, or no file at all: a failure
+        assert!(!invalid_source(&full, &fail("whisper: out of memory")));
+        assert!(!invalid_source(
+            &full,
+            &fail("Error opening input: Permission denied")
+        ));
+        assert!(!invalid_source(
+            &dir.join("gone.m4a"),
+            &fail("moov atom not found")
+        ));
+        assert!(!invalid_source(&dir, &fail("moov atom not found")));
+        std::fs::remove_dir_all(&dir)
+    }
 
     #[test]
     fn a_vanished_file_is_skipped_not_failed() {

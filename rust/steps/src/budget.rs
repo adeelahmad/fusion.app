@@ -15,7 +15,10 @@
 //! month.
 //!
 //! Routes: `GET /api/spend` (a month's report), `GET /api/spend/calls`, `GET /api/spend/runs/{run}`, `GET|PUT
-//! /api/spend/budgets`, `GET|PUT /api/spend/prices`, `POST /api/spend/estimate`.
+//! /api/spend/budgets`, `GET|PUT /api/spend/prices`, `POST /api/spend/estimate`; the cost layer (ADR-112): `GET
+//! /api/spend/grants`, `POST /api/spend/grants/{id}` (the owner's yes or no), `POST /api/spend/cost` (what a use of
+//! any external service would cost, and whether it would go, wait for a budget or ask first), `GET
+//! /api/spend/meters` (machines and other things running by the hour now).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -535,7 +538,7 @@ impl Step for Expr {
 
 // ------------------------------------------------------------------------------------------------ /api/spend
 
-pub const ROUTES: [&str; 8] = [
+pub const ROUTES: [&str; 12] = [
     "GET /api/spend",
     "GET /api/spend/calls",
     "GET /api/spend/runs/{run}",
@@ -544,7 +547,31 @@ pub const ROUTES: [&str; 8] = [
     "GET /api/spend/prices",
     "PUT /api/spend/prices",
     "POST /api/spend/estimate",
+    "GET /api/spend/grants",
+    "POST /api/spend/grants/{id}",
+    "POST /api/spend/cost",
+    "GET /api/spend/meters",
 ];
+
+/// A use the cost layer held back (ADR-112), as a step's error: a flow item waits on `budget` or `grant` (and is
+/// woken when a budget is raised or the owner answers), or fails when the owner said no or `on_over` is `stop`.
+pub fn held(h: &fusion_spend::Hold) -> StepError {
+    let m = h.message();
+    if h.waits() {
+        StepError::blocked(h.needs(), m).with_kind(h.needs())
+    } else {
+        StepError::permanent(m).with_kind(h.needs())
+    }
+}
+
+/// Wakes the flow items waiting on a budget or a grant.
+pub fn wake(needs: &str) {
+    if let Some(r) = fusion_flow::runner() {
+        r.hook(fusion_flow::HookEvent::Capability {
+            needs: Some(needs.into()),
+        });
+    }
+}
 
 /// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
 pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>> {
@@ -593,12 +620,9 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             let b: Budgets = serde_json::from_value(body(req)?)
                 .map_err(|e| value_error(format!("these aren't budgets: {e}")))?;
             s.set_budgets(&b).map_err(value_error)?;
-            // items waiting on a budget look again now, not in ten minutes
-            if let Some(r) = fusion_flow::runner() {
-                r.hook(fusion_flow::HookEvent::Capability {
-                    needs: Some("budget".into()),
-                });
-            }
+            // items waiting on a budget (or a grant, whose rules may have changed) look again now, not in ten minutes
+            wake("budget");
+            wake("grant");
             ok(json!({"budgets": s.budgets()}))
         }
         "GET /api/spend/prices" => ok(prices_json(&s)),
@@ -637,6 +661,61 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                       "fits": over.is_none(), "reason": over.map(|o| o.message())}),
             )
         }
+        "GET /api/spend/grants" => {
+            let state = req.q("state").filter(|v| !v.is_empty() && *v != "all");
+            let limit = req.int_query("limit", 100)?.clamp(1, 1000) as u32;
+            ok(json!({"grants": s.grants(state, limit), "rules": s.grant_rules()}))
+        }
+        "POST /api/spend/grants/{id}" => {
+            let id: i64 = req
+                .param("id")
+                .parse()
+                .map_err(|_| value_error("a grant's id is a number"))?;
+            let b = body(req)?;
+            let yes = match b.get("answer").and_then(Value::as_str) {
+                Some("yes") => true,
+                Some("no") => false,
+                _ => return Err(value_error("say \"answer\": \"yes\" or \"no\"")),
+            };
+            let g = s
+                .decide(
+                    id,
+                    yes,
+                    b.get("cap_usd").and_then(Value::as_f64),
+                    b.get("hours").and_then(Value::as_f64),
+                    b.get("by").and_then(Value::as_str).unwrap_or("owner"),
+                    b.get("note").and_then(Value::as_str).unwrap_or(""),
+                )
+                .map_err(value_error)?;
+            wake("grant");
+            ok(json!({"grant": g}))
+        }
+        "POST /api/spend/cost" => {
+            let b = body(req)?;
+            let u: fusion_spend::Use = serde_json::from_value(b.clone()).map_err(|e| {
+                value_error(format!(
+                    "this isn't a use (kind, service, quantity, unit): {e}"
+                ))
+            })?;
+            let est = s.estimate_cost(&u);
+            let scope = Scope::flow(
+                b.get("flow").and_then(Value::as_str).unwrap_or(""),
+                "",
+                "",
+                0,
+                0,
+            );
+            let over = s.would_cross(&scope, est.usd);
+            let rules = s.grant_rules();
+            let asks = u.kind != fusion_spend::Kind::Model
+                && est.usd > 0.0
+                && (rules.always.contains(&u.kind) || rules.above_usd.is_some_and(|a| est.usd > a));
+            ok(
+                json!({"estimate": est, "fits": over.is_none(), "reason": over.map(|o| o.message()),
+                      "asks_first": asks}),
+            )
+        }
+        "GET /api/spend/meters" => ok(json!({"meters": s.meters()})),
         _ => Err(value_error("no such route")),
     }
 }

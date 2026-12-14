@@ -9,7 +9,7 @@ site_url: https://fusion.app.adeelahmad.net/docs/
 repo_url: https://github.com/adeelahmad/fusion.app
 repo_name: adeelahmad/fusion.app
 edit_uri: ""
-copyright: Fusion is open source under the MIT licence. The website counts visits; the app has no trackers.
+copyright: Fusion is open source under the MIT licence. The website counts visits; the app sends anonymous usage statistics only if you opt in.
 docs_dir: target/docs-site/src
 use_directory_urls: false  # docs/x.md is served as /docs/x.html, the URLs the brochure and search engines already know
 
@@ -95,8 +95,8 @@ nav:
   - Home: index.md
   - Get started:
       - Quick start: get-started/index.md
-      - Install on a Mac: install-macos.md
       - Install with one line: install.md
+      - Install on a Mac: install-macos.md
       - Fewest steps to each feature: setup-steps.md
       - The full guide: user/guide.md
       - Getting around: user/getting-around.md
@@ -137,8 +137,8 @@ nav:
       - Network connections: network.md
       - Privacy: PRIVACY.md
       - Security scan: security/scan.md
-      - Website analytics: analytics.md
       - Usage statistics (opt-in): usage-stats.md
+      - Website analytics: analytics.md
       - Reporting a vulnerability: SECURITY.md
   - Extend:
       - Overview: extend/index.md
@@ -197,7 +197,10 @@ nav:
           - Nodes (other computers): user/nodes.md
           - The mesh: user/mesh.md
           - Remote access: user/remote-access.md
+          - Rented machines: user/rented-machines.md
           - The sandbox: user/sandbox.md
+          - Functions (Lambda handlers): user/functions.md
+          - Rented machines: user/rented-machines.md
           - AI assistants (MCP): user/mcp.md
           - Connecting ChatGPT (OAuth): user/mcp-oauth.md
   - Nodes:
@@ -205,10 +208,12 @@ nav:
       - AI agent and judge: nodes/ai-agent.md
       - Small analysis nodes: nodes/analysis-atoms.md
       - Pose, gaze and sounds: nodes/bodies-and-sounds.md
+      - AWS: nodes/aws.md
       - Documents: nodes/documents.md
       - Loops: nodes/loops.md
       - Dataset-making nodes: nodes/make-data.md
       - Pictures: nodes/pictures.md
+      - State machines (Step Functions): nodes/state-machines.md
       - Video workflows: nodes/video-workflows.md
   - Reference:
       - Every feature: FEATURES.md

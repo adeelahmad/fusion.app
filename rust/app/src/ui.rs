@@ -178,6 +178,8 @@ pub struct Ui {
     host: String,
     dist: PathBuf,
     client: reqwest::Client,
+    /// The home, where the mesh's settings say this machine's mesh address (answered as localhost is).
+    pub home: Option<PathBuf>,
 }
 
 impl Ui {
@@ -204,6 +206,7 @@ impl Ui {
             host: host.to_string(),
             dist,
             client,
+            home: None,
         })
     }
 
@@ -263,7 +266,10 @@ async fn handle(State(ui): State<Arc<Ui>>, req: Request) -> Response {
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
         .to_string();
-    if LOCAL_HOSTS.contains(&ui.host.as_str()) && !LOCAL_HOSTS.contains(&host_name(&raw)) {
+    if LOCAL_HOSTS.contains(&ui.host.as_str())
+        && !LOCAL_HOSTS.contains(&host_name(&raw))
+        && !fusion_mesh::tunnel::is_mesh_address(ui.home.as_deref(), host_name(&raw))
+    {
         // (answered before the handler: the middleware's hardening isn't added)
         return text(
             403,

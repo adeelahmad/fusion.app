@@ -1,0 +1,25 @@
+[package]
+name = "fusion-functions"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's functions (ADR-106, ADR-114): Lambda handlers run unchanged in a sandbox, in AWS's own runtime images with the Runtime Interface Emulator"
+
+[dependencies]
+fusion-sandbox = { path = "../sandbox" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time", "net", "io-util"] }
+# a function's code from a Lambda deployment package (.zip)
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time", "net", "io-util", "process"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

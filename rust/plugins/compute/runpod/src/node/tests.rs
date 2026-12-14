@@ -411,3 +411,156 @@ fn a_call_never_runs_longer_than_the_settings_allow() {
     j["params"]["max_hours"] = json!(0.0001);
     assert_eq!(fusion_compute_kit::job::max_seconds(&j), 300);
 }
+
+/// The stand-in, plus RunPod's GraphQL: the lowest spot bid, and spot pods `spot1`, `spot2`, … (none when
+/// `no_spot`).
+fn standin_spot(pod_status: &'static str, no_spot: bool) -> Log {
+    let log: Log = Rc::default();
+    let l = log.clone();
+    let n = Rc::new(RefCell::new(0));
+    net::fake(move |req| {
+        l.borrow_mut().push(req.clone());
+        let (m, u) = (
+            req["method"].as_str().unwrap_or(""),
+            req["url"].as_str().unwrap_or(""),
+        );
+        let body: Value =
+            serde_json::from_str(req["body"].as_str().unwrap_or("null")).unwrap_or(Value::Null);
+        let q = body["query"].as_str().unwrap_or("");
+        match (m, u) {
+            ("POST", "https://api.runpod.io/graphql") if q.contains("minimumBidPrice") => reply(
+                200,
+                json!({"data": {"gpuTypes": [{"id": "x", "lowestPrice": {"minimumBidPrice": 0.21, "uninterruptablePrice": 0.69}}]}}),
+            ),
+            ("POST", "https://api.runpod.io/graphql") if q.contains("podRentInterruptable") => {
+                if no_spot {
+                    return reply(
+                        200,
+                        json!({"errors": [{"message": "There are no longer any instances available"}]}),
+                    );
+                }
+                *n.borrow_mut() += 1;
+                reply(
+                    200,
+                    json!({"data": {"podRentInterruptable": {"id": format!("spot{}", n.borrow()), "costPerHr": 0.22, "desiredStatus": "RUNNING"}}}),
+                )
+            }
+            ("POST", "https://api.runpod.io/v2/network-volumes") => {
+                reply(201, json!({"id": "vol1"}))
+            }
+            ("PUT", u) if u.ends_with("/vol1/fusion-speech-1/job.tar") => reply(200, json!({})),
+            ("GET", u) if u.ends_with("/out.tar") => reply(404, json!({})),
+            ("GET", u) if u.starts_with("https://api.runpod.io/v2/pods/") => {
+                reply(200, json!({"id": "x", "status": pod_status, "cost": 0.22}))
+            }
+            ("GET", u) if u.starts_with("https://api.runpod.io/v2/catalog/gpus/") => reply(
+                200,
+                json!({"id": "NVIDIA GeForce RTX 4090", "price": {"secure": 0.69, "community": 0.34}}),
+            ),
+            ("DELETE", _) => json!({"status": 204, "headers": {}, "body": ""}),
+            _ => reply(500, json!({"message": format!("unexpected {m} {u}")})),
+        }
+    });
+    log
+}
+
+fn spot_job(work: &str, action: &str, checkpoint: Value) -> Value {
+    let mut j = job(work, action, checkpoint);
+    j["settings"]["spot"] = json!(true);
+    j
+}
+
+#[test]
+fn spot_quotes_the_lowest_bid_and_starts_an_interruptible_pod_on_the_volume() {
+    let work = work_with_job();
+    let _log = standin_spot("RUNNING", false);
+    let q = answer(&spot_job(&work, "quote", Value::Null));
+    let usd = q["outputs"]["usd_per_hour"].as_f64().unwrap();
+    assert!(usd > 0.21 && usd < 0.23, "{q}");
+    assert_eq!(q["outputs"]["estimated"], true);
+    assert!(q["outputs"]["what"].as_str().unwrap().contains("spot"));
+
+    let log = standin_spot("RUNNING", false);
+    let r = answer(&spot_job(&work, "start", Value::Null));
+    assert_eq!(r["pending"], true, "{r}");
+    let ck = &r["checkpoint"];
+    assert_eq!(ck["pod"], "spot1");
+    assert_eq!(ck["spot"]["bid"], 0.21);
+    let log = log.borrow();
+    let rent = log
+        .iter()
+        .find(|q| {
+            q["body"]
+                .as_str()
+                .unwrap_or("")
+                .contains("podRentInterruptable")
+        })
+        .unwrap();
+    // the key goes in a header, never in the address
+    assert_eq!(rent["headers"]["authorization"], "Bearer rk");
+    assert!(!rent["url"].as_str().unwrap().contains("rk"));
+    let body: Value = serde_json::from_str(rent["body"].as_str().unwrap()).unwrap();
+    let input = &body["variables"]["input"];
+    assert_eq!(input["networkVolumeId"], "vol1");
+    assert_eq!(input["dataCenterId"], "EU-RO-1");
+    assert_eq!(input["bidPerGpu"], 0.21);
+    let args = input["dockerArgs"].as_str().unwrap();
+    assert!(args.starts_with("bash -c '"), "{args}");
+    assert!(
+        args.contains("FUSION_CHECKPOINT_DIR=/runpod-volume/fusion-speech-1/ck"),
+        "{args}"
+    );
+}
+
+#[test]
+fn a_spot_pod_taken_back_is_replaced_on_the_same_volume_until_the_limit() {
+    let work = work_with_job();
+    let ck = json!({"volume": "vol1", "pod": "spot1", "run": "fusion-speech-1", "max_s": 7200, "volume_gb": 20,
+                    "started": fusion_compute_kit::job::now(), "usd_per_hour": 0.3,
+                    "spot": {"gpu": "NVIDIA GeForce RTX 4090", "bid": 0.21, "interruptions": 0}});
+    let log = standin_spot("EXITED", false);
+    let r = answer(&spot_job(&work, "poll", ck.clone()));
+    assert_eq!(r["pending"], true, "{r}");
+    assert_eq!(r["checkpoint"]["pod"], "spot1");
+    assert_eq!(r["checkpoint"]["spot"]["interruptions"], 1);
+    assert!(
+        r["checkpoint"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("resumes from the last checkpoint")
+    );
+    // the old pod removed, the volume kept
+    let deleted: Vec<String> = log
+        .borrow()
+        .iter()
+        .filter(|q| q["method"] == "DELETE")
+        .map(|q| q["url"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(deleted, ["https://api.runpod.io/v2/pods/spot1"]);
+
+    // none free at the bid: it waits, keeping the volume, and tries again
+    let _log = standin_spot("EXITED", true);
+    let r = answer(&spot_job(&work, "poll", ck.clone()));
+    assert_eq!(r["pending"], true, "{r}");
+    assert_eq!(r["checkpoint"]["pod"], "");
+    let again = r["checkpoint"].clone();
+    let _log = standin_spot("EXITED", false);
+    let r = answer(&spot_job(&work, "poll", again));
+    assert_eq!(r["checkpoint"]["pod"], "spot1");
+    // that retry isn't counted as another interruption
+    assert_eq!(r["checkpoint"]["spot"]["interruptions"], 1);
+
+    // taken back too often: it gives up and cleans up
+    let mut worn = ck;
+    worn["spot"]["interruptions"] = json!(super::MAX_INTERRUPTIONS);
+    let log = standin_spot("EXITED", false);
+    let r = answer(&spot_job(&work, "poll", worn));
+    assert!(r["error"].as_str().unwrap().contains("taken back"), "{r}");
+    assert!(log.borrow().iter().any(|q| {
+        q["method"] == "DELETE"
+            && q["url"]
+                .as_str()
+                .unwrap()
+                .ends_with("/network-volumes/vol1")
+    }));
+}

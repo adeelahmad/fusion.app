@@ -1,1 +1,0 @@
-- **The State machine node joins the website's screens and tour.** The other new screenshots (Set up AI, Ask an AI agent, Open in Label Studio) are added for the docs pages that arrive with their mirrors.

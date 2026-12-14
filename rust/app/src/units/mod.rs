@@ -818,6 +818,29 @@ pub fn router() -> Router<Original> {
             post(route_123).fallback(original::proxy),
         )
         .route(
+            "/api/functions",
+            get(route_functions).fallback(original::proxy),
+        )
+        .route(
+            "/api/functions/{name}",
+            get(route_function_get)
+                .put(route_function_put)
+                .delete(route_function_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/functions/{name}/code",
+            put(route_function_code).fallback(original::proxy),
+        )
+        .route(
+            "/api/functions/{name}/invoke",
+            post(route_function_invoke).fallback(original::proxy),
+        )
+        .route(
+            "/api/functions/{name}/stop",
+            post(route_function_stop).fallback(original::proxy),
+        )
+        .route(
             "/api/usage-stats",
             get(route_usage_stats)
                 .put(route_usage_stats_set)
@@ -1029,6 +1052,24 @@ pub fn router() -> Router<Original> {
             post(route_sandboxes_prune).fallback(original::proxy),
         )
         .route(
+            "/api/sandboxes/check",
+            post(route_sandboxes_check).fallback(original::proxy),
+        )
+        .route(
+            "/api/sandboxes/pools",
+            get(route_sandboxes_pools)
+                .put(route_sandboxes_pools_set)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/sandboxes/pools/{id}/stop",
+            post(route_sandboxes_pools_stop).fallback(original::proxy),
+        )
+        .route(
+            "/api/sandboxes/pools/{id}/check",
+            post(route_sandboxes_pools_check).fallback(original::proxy),
+        )
+        .route(
             "/api/sandboxes/settings",
             get(route_sandboxes_settings)
                 .put(route_sandboxes_settings_set)
@@ -1198,6 +1239,13 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/mesh/reset",
             post(route_mesh).fallback(original::proxy),
+        )
+        .route(
+            "/api/mesh/phone",
+            get(route_mesh)
+                .post(route_mesh)
+                .delete(route_mesh)
+                .fallback(original::proxy),
         )
         .route("/api/page-blobs", get(route_172).fallback(original::proxy))
         .route(
@@ -1509,6 +1557,23 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/spend/estimate",
             post(route_spend_estimate).fallback(original::proxy),
+        )
+        // the cost layer (ADR-112): the owner's OKs, any external use priced, what runs by the hour
+        .route(
+            "/api/spend/grants",
+            get(route_spend_grants).fallback(original::proxy),
+        )
+        .route(
+            "/api/spend/grants/{id}",
+            post(route_spend_grant_decide).fallback(original::proxy),
+        )
+        .route(
+            "/api/spend/cost",
+            post(route_spend_cost).fallback(original::proxy),
+        )
+        .route(
+            "/api/spend/meters",
+            get(route_spend_meters).fallback(original::proxy),
         )
         .route(
             "/api/memory",
@@ -6208,6 +6273,39 @@ async fn route_spend_estimate(State(original): State<Original>, req: Request) ->
     fusion_reads::handle("POST /api/spend/estimate", HashMap::new(), req).await
 }
 
+async fn route_spend_grants(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/spend/grants", HashMap::new(), req).await
+}
+
+async fn route_spend_grant_decide(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/spend/grants/{id}",
+        path_params("/api/spend/grants/{id}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_spend_cost(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/spend/cost", HashMap::new(), req).await
+}
+
+async fn route_spend_meters(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/spend/meters", HashMap::new(), req).await
+}
+
 async fn route_spend_run(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -6454,6 +6552,85 @@ async fn route_refine_back(State(original): State<Original>, req: Request) -> Re
     .await
 }
 
+async fn route_functions(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/functions", HashMap::new(), req).await
+}
+
+async fn route_function_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/functions/{name}",
+        path_params("/api/functions/{name}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_function_put(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "PUT /api/functions/{name}",
+        path_params("/api/functions/{name}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_function_delete(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "DELETE /api/functions/{name}",
+        path_params("/api/functions/{name}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_function_code(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "PUT /api/functions/{name}/code",
+        path_params("/api/functions/{name}/code", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_function_invoke(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/functions/{name}/invoke",
+        path_params("/api/functions/{name}/invoke", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_function_stop(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/functions/{name}/stop",
+        path_params("/api/functions/{name}/stop", req.uri().path()),
+        req,
+    )
+    .await
+}
+
 async fn route_usage_stats(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -6603,6 +6780,51 @@ async fn route_sandboxes_settings(State(original): State<Original>, req: Request
         return original::proxy(State(original), req).await;
     }
     fusion_reads::handle("GET /api/sandboxes/settings", HashMap::new(), req).await
+}
+
+async fn route_sandboxes_check(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/sandboxes/check", HashMap::new(), req).await
+}
+
+async fn route_sandboxes_pools(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/sandboxes/pools", HashMap::new(), req).await
+}
+
+async fn route_sandboxes_pools_set(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/sandboxes/pools", HashMap::new(), req).await
+}
+
+async fn route_sandboxes_pools_stop(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/sandboxes/pools/{id}/stop",
+        path_params("/api/sandboxes/pools/{id}/stop", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_sandboxes_pools_check(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/sandboxes/pools/{id}/check",
+        path_params("/api/sandboxes/pools/{id}/check", req.uri().path()),
+        req,
+    )
+    .await
 }
 
 async fn route_sandboxes_settings_set(State(original): State<Original>, req: Request) -> Response {

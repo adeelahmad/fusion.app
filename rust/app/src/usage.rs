@@ -48,6 +48,7 @@ pub const FEATURES: &[&str] = &[
     "capture",
     "chunks",
     "collections",
+    "dataset-build",
     "datasets",
     "demo",
     "documents",
@@ -57,6 +58,7 @@ pub const FEATURES: &[&str] = &[
     "faces",
     "files",
     "flows",
+    "functions",
     "graph",
     "homes",
     "hooks",
@@ -568,6 +570,10 @@ mod tests {
         assert_eq!(feature_of("GET", "/api/search"), None);
         assert_eq!(feature_of("POST", "/api/flows/abc/run"), Some("flows"));
         assert_eq!(feature_of("PUT", "/api/faces?x=1"), Some("faces"));
+        assert_eq!(
+            feature_of("POST", "/api/dataset-build/make"),
+            Some("dataset-build")
+        );
         assert_eq!(
             feature_of("POST", "/api/My%20secret%20file.mp3"),
             Some("other")

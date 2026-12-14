@@ -3341,6 +3341,7 @@ dependencies = [
  "fusion-datasets",
  "fusion-documents",
  "fusion-flow",
+ "fusion-functions",
  "fusion-images",
  "fusion-mail",
  "fusion-mcp",
@@ -3353,6 +3354,8 @@ dependencies = [
  "fusion-reads",
  "fusion-refine",
  "fusion-resources",
+ "fusion-sandbox",
+ "fusion-scale",
  "fusion-server",
  "fusion-spend",
  "fusion-steps",
@@ -3384,15 +3387,14 @@ dependencies = [
  "fastrand",
  "fusion-catalogue",
  "fusion-config",
- "fusion-memory",
  "fusion-reads",
+ "fusion-sandbox",
  "fusion-spend",
  "futures-util",
  "grep-matcher",
  "grep-regex",
  "grep-searcher",
  "ignore",
- "microsandbox",
  "pycompat",
  "regex",
  "reqwest 0.12.28",
@@ -3570,6 +3572,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-functions"
+version = "0.1.0"
+dependencies = [
+ "fusion-sandbox",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "zip",
+]
+
+[[package]]
 name = "fusion-images"
 version = "0.1.0"
 dependencies = [
@@ -3606,6 +3620,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "socket2",
  "tempfile",
  "tokio",
 ]
@@ -3665,6 +3680,7 @@ dependencies = [
  "sha2 0.10.9",
  "smoltcp",
  "snow",
+ "socket2",
  "x25519-dalek 3.0.0",
 ]
 
@@ -3704,12 +3720,17 @@ dependencies = [
  "flate2",
  "fusion-catalogue",
  "fusion-config",
+ "fusion-mesh",
  "fusion-reads",
+ "fusion-sandbox",
+ "fusion-scale",
  "futures-util",
  "getrandom 0.3.4",
  "nix 0.29.0",
  "num-traits",
  "pycompat",
+ "serde",
+ "serde_json",
  "sha1 0.10.7",
  "sha2 0.10.9",
  "snow",
@@ -3831,11 +3852,11 @@ dependencies = [
  "fusion-plugins",
  "fusion-reads",
  "fusion-resources",
+ "fusion-sandbox",
  "fusion-steps",
  "fusion-tune",
  "getrandom 0.3.4",
  "log",
- "microsandbox",
  "pycompat",
  "serde",
  "serde_json",
@@ -3861,6 +3882,29 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "fusion-sandbox"
+version = "0.1.0"
+dependencies = [
+ "fusion-memory",
+ "microsandbox",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tokio",
+]
+
+[[package]]
+name = "fusion-scale"
+version = "0.1.0"
+dependencies = [
+ "fusion-sandbox",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -3902,6 +3946,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-states"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "fastrand",
+ "futures-util",
+ "md-5 0.10.6",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "tokio",
+ "tokio-util",
+ "uuid",
+]
+
+[[package]]
 name = "fusion-steps"
 version = "0.1.0"
 dependencies = [
@@ -3916,13 +3978,16 @@ dependencies = [
  "fusion-config",
  "fusion-datasets",
  "fusion-flow",
+ "fusion-functions",
  "fusion-images",
  "fusion-ml",
  "fusion-pipeline",
  "fusion-reads",
  "fusion-resources",
+ "fusion-sandbox",
  "fusion-server",
  "fusion-spend",
+ "fusion-states",
  "fusion-vision",
  "getrandom 0.3.4",
  "hmac 0.12.1",
@@ -3988,11 +4053,11 @@ dependencies = [
  "fusion-memory",
  "fusion-reads",
  "fusion-resources",
+ "fusion-sandbox",
  "fusion-spend",
  "getrandom 0.3.4",
  "half",
  "log",
- "microsandbox",
  "pycompat",
  "rusqlite",
  "serde",

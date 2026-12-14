@@ -10,7 +10,9 @@ Fusion's own sandbox; it reaches only its provider's hosts.
 | `lambda` | A Lambda GPU instance, with a filesystem made for the run (reached through the Filesystem S3 Adapter) | Cloud API key, Filesystem S3 Adapter key and secret, region (one with the adapter), instance type, an SSH key name |
 | `azure` | An Azure Machine Learning command job (serverless, or your compute cluster) | Service principal (tenant, client id, secret), subscription, resource group, workspace, datastore, VM size or cluster, price per hour (optional) |
 
-Build and link them: `make plugins` (from the repository's folder), then restart Fusion and set the keys. Then
+They come built into Fusion's releases: Fusion unpacks them into `plugins/.bundled/` in its home on start (a copy of
+your own, installed or linked, wins). Built from source, `make plugins` builds them as WebAssembly and into `fusion`;
+restart Fusion and set the keys. Then
 Datasets › Fine-tune › Speech shows "Train on …" for each one set up.
 
 What leaves your computer: the run's folder (your clips and corrected words) and your whisper model, uploaded to
@@ -27,3 +29,18 @@ Try one with real keys before your own clips go there: `fusion train-remote chec
 `fusion train-remote trial <id>` (whisper tiny on invented clips, 20 minutes at most).
 
 The contract, for writing another one: `kit/src/lib.rs` and ADR-041 in `rust/DECISIONS.md`.
+
+## AWS calls for any plugin (ADR-108)
+
+`kit/src/aws/` signs and sends any operation listed in `rust/tools/aws_models/ops.txt`, in its service's protocol:
+
+```rust
+let aws = Aws::from_job(&job).map_err(|f| f.reply())?;   // keys, region, endpoint, role to assume
+let sent = aws.call("sqs", "SendMessage", &json!({"queue_url": q, "message_body": "hi"}), json!({}));
+```
+
+Params are snake_case (or AWS's own names); answers are snake_case; errors are `Fault`s whose `reply()` is the node's
+error reply (throttling waits, AWS's trouble retries, the rest says what to check). Settings: `access_key_id`,
+`secret_access_key`, `session_token`, `region`, `endpoint` or `<service>_endpoint` (an emulator), `assume_role_arn`,
+`external_id`. Try it against moto: `sh rust/tools/aws_emulator_e2e.sh`.
+

@@ -59,8 +59,12 @@ struct State {
     limits: StoreLimits,
     /// The hosts its plugin declares, the last call's reply, and the calls made.
     network: Arc<Vec<String>>,
+    /// Its plugin's id (the cost layer writes priced calls under it, ADR-112).
+    plugin: Arc<str>,
     /// Its work folder on this computer (for `body_file` and `save_to`, ADR-041), when it has one.
     work: Option<PathBuf>,
+    /// The item's file's folder (`/input`), which `body_file` may also send from (read only).
+    input: Option<PathBuf>,
     last: Vec<u8>,
     calls: u32,
 }
@@ -91,7 +95,13 @@ fn add_net(linker: &mut Linker<State>) -> wasmtime::Result<()> {
             let reply = if state.calls > crate::net::MAX_CALLS {
                 serde_json::json!({"status": 0, "error": "too many calls in one job"})
             } else {
-                crate::net::call(&state.network, state.work.as_deref(), &req)
+                crate::net::call_for(
+                    &state.plugin,
+                    &state.network,
+                    state.work.as_deref(),
+                    state.input.as_deref(),
+                    &req,
+                )
             };
             state.last = serde_json::to_vec(&reply).unwrap_or_default();
             i32::try_from(state.last.len()).unwrap_or(-1)
@@ -215,6 +225,8 @@ pub(crate) struct Sandbox {
     /// Instructions it may run (the engine must consume fuel), None for no fuel cap.
     pub fuel: Option<u64>,
     pub network: Arc<Vec<String>>,
+    /// Whose calls out these are, for the cost layer (the job's kind: `plugin.<id>.<node>`).
+    pub plugin: Arc<str>,
 }
 
 /// How a sandboxed run went.
@@ -248,6 +260,7 @@ pub(crate) async fn run_sandboxed(
             timeout,
             fuel,
             network,
+            plugin,
         } = sb;
         let mut b = WasiCtxBuilder::new();
         b.stdin(MemoryInputPipe::new(stdin))
@@ -269,6 +282,10 @@ pub(crate) async fn run_sandboxed(
             .iter()
             .find(|(_, guest, write)| guest == "/work" && *write)
             .map(|(host, _, _)| host.clone());
+        let input = dirs
+            .iter()
+            .find(|(_, guest, _)| guest == "/input")
+            .map(|(host, _, _)| host.clone());
         let state = State {
             wasi: b.build_p1(),
             limits: StoreLimitsBuilder::new()
@@ -278,7 +295,9 @@ pub(crate) async fn run_sandboxed(
                 .memories(4)
                 .build(),
             network,
+            plugin,
             work,
+            input,
             last: Vec::new(),
             calls: 0,
         };
@@ -465,6 +484,7 @@ impl Exec for WasmExec {
                 timeout: self.timeout,
                 fuel: None,
                 network: self.network.clone(),
+                plugin: Arc::from(job.kind.as_str()),
             },
             cancel,
         )

@@ -2148,6 +2148,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-sandbox"
+version = "0.1.0"
+dependencies = [
+ "fusion-memory",
+ "microsandbox",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tokio",
+]
+
+[[package]]
 name = "fusion-spend"
 version = "0.1.0"
 dependencies = [
@@ -2174,11 +2187,11 @@ dependencies = [
  "fusion-memory",
  "fusion-reads",
  "fusion-resources",
+ "fusion-sandbox",
  "fusion-spend",
  "getrandom 0.3.4",
  "half",
  "log",
- "microsandbox",
  "pycompat",
  "rusqlite",
  "serde",

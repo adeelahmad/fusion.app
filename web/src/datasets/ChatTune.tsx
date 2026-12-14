@@ -117,8 +117,8 @@ function FineTune({e, c, reload}: {e: Evals; c: Chat; reload: () => void}) {
       </div>
       {c.places.length === 0 ? (
         <div className="fu-secdesc">
-          No fine-tuning plugin yet. Run <code>make plugins</code> in Fusion's folder and restart, then set its key and
-          server in{' '}
+          No fine-tuning plugin found. Released builds have it built in; a build from source gets it with{' '}
+          <code>make plugins</code> and a restart. Then set its key and server in{' '}
           <Button variant="secondary" size="S" onPress={() => navigate('/settings/plugins')}><Text>Settings › Plugins</Text></Button>
         </div>
       ) : e.frozen.length === 0 ? (

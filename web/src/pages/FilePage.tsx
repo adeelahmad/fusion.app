@@ -105,7 +105,7 @@ function pageLayout(width: number) {
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
 const STATUS: Record<string, [string, 'positive' | 'informative' | 'negative' | 'notice' | 'neutral']> = {
   ok: ['Transcribed', 'positive'], english: ['Transcribed (English)', 'positive'], voices: ['Voices only', 'informative'],
-  skipped: ['Skipped', 'neutral'], 'no speech': ['No speech', 'neutral'], failed: ['Failed', 'negative'], unprocessed: ['Not processed yet', 'notice']
+  skipped: ['Skipped', 'neutral'], 'no speech': ['No speech', 'neutral'], failed: ['Failed', 'negative'], invalid: ['Invalid source file', 'neutral'], unprocessed: ['Not processed yet', 'notice']
 };
 
 

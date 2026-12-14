@@ -144,7 +144,7 @@ pub const HOST_UPDATE_NOTIFICATION: u64 = 3;
 pub const HOST_PUNCH_NOTIFICATION: u64 = 5;
 pub const HOST_UPDATE_NOTIFICATION_ACK: u64 = 10;
 
-/// `NebulaMeta` with its `NebulaMetaDetails`; relays aren't served yet, so relay addresses are read past.
+/// `NebulaMeta` with its `NebulaMetaDetails`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Meta {
     pub kind: u64,
@@ -154,6 +154,10 @@ pub struct Meta {
     pub vpn_addr: Option<IpAddr>,
     pub addresses: Vec<SocketAddr>,
     pub counter: u32,
+    /// Hosts that relay for the one named (`OldRelayVpnAddrs` for v1 hosts, `RelayVpnAddrs` for v2).
+    pub relays: Vec<IpAddr>,
+    /// Which of the two the relays go in.
+    pub relays_v1: bool,
 }
 
 fn hi_lo(a: &Ipv6Addr) -> (u64, u64) {
@@ -229,8 +233,19 @@ impl Meta {
                 pb_bytes(&mut d, 4, &m);
             }
         }
+        for r in &self.relays {
+            match r {
+                IpAddr::V4(v4) if self.relays_v1 => pb_varint(&mut d, 5, u64::from(u32::from(*v4))),
+                _ => {}
+            }
+        }
         if let Some(a) = &self.vpn_addr {
             pb_bytes(&mut d, 6, &addr_message(a));
+        }
+        if !self.relays_v1 {
+            for r in &self.relays {
+                pb_bytes(&mut d, 7, &addr_message(r));
+            }
         }
         let mut out = Vec::new();
         pb_varint(&mut out, 1, self.kind);
@@ -287,7 +302,7 @@ impl Meta {
                         m.addresses.push(SocketAddr::new(from_hi_lo(hi, lo), port));
                     }
                 }
-                (6, 2) => {
+                (6 | 7, 2) => {
                     let (mut hi, mut lo) = (0u64, 0u64);
                     let mut x = Pb { b: d.bytes()? };
                     while let Some((f, w)) = x.field()? {
@@ -297,12 +312,116 @@ impl Meta {
                             _ => x.skip(w)?,
                         }
                     }
-                    m.vpn_addr = Some(from_hi_lo(hi, lo));
+                    if f == 6 {
+                        m.vpn_addr = Some(from_hi_lo(hi, lo));
+                    } else {
+                        m.relays.push(from_hi_lo(hi, lo));
+                    }
+                }
+                (5, 0) => {
+                    m.relays
+                        .push(IpAddr::V4(Ipv4Addr::from(u32_of(d.varint()?)?)));
+                    m.relays_v1 = true;
+                }
+                (5, 2) => {
+                    // packed
+                    let mut x = Pb { b: d.bytes()? };
+                    while !x.b.is_empty() {
+                        m.relays
+                            .push(IpAddr::V4(Ipv4Addr::from(u32_of(x.varint()?)?)));
+                    }
+                    m.relays_v1 = true;
                 }
                 _ => d.skip(w)?,
             }
         }
         Ok(m)
+    }
+}
+
+/// `NebulaControl.MessageType`: relays.
+pub const CREATE_RELAY_REQUEST: u64 = 1;
+pub const CREATE_RELAY_RESPONSE: u64 = 2;
+/// The `Message` subtype of a packet carried through a relay.
+pub const MESSAGE_RELAY: u8 = 1;
+
+/// `NebulaControl`: asking a host to relay, and its answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Control {
+    pub kind: u64,
+    pub initiator_relay_index: u32,
+    pub responder_relay_index: u32,
+    /// The two ends: v1 hosts name them in the old fields, v2 hosts in the new ones.
+    pub relay_to: Option<IpAddr>,
+    pub relay_from: Option<IpAddr>,
+    pub v1: bool,
+}
+
+impl Control {
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        pb_varint(&mut out, 1, self.kind);
+        pb_varint(&mut out, 2, u64::from(self.initiator_relay_index));
+        pb_varint(&mut out, 3, u64::from(self.responder_relay_index));
+        let v4 = |a: &Option<IpAddr>| match a {
+            Some(IpAddr::V4(x)) => u64::from(u32::from(*x)),
+            _ => 0,
+        };
+        if self.v1 {
+            pb_varint(&mut out, 4, v4(&self.relay_to));
+            pb_varint(&mut out, 5, v4(&self.relay_from));
+        } else {
+            if let Some(a) = &self.relay_to {
+                pb_bytes(&mut out, 6, &addr_message(a));
+            }
+            if let Some(a) = &self.relay_from {
+                pb_bytes(&mut out, 7, &addr_message(a));
+            }
+        }
+        out
+    }
+
+    pub fn decode(b: &[u8]) -> Result<Control> {
+        let mut c = Control::default();
+        let mut p = Pb { b };
+        while let Some((f, w)) = p.field()? {
+            match (f, w) {
+                (1, 0) => c.kind = p.varint()?,
+                (2, 0) => c.initiator_relay_index = u32_of(p.varint()?)?,
+                (3, 0) => c.responder_relay_index = u32_of(p.varint()?)?,
+                (4 | 5, 0) => {
+                    let a = u32_of(p.varint()?)?;
+                    if a != 0 {
+                        c.v1 = true;
+                        let a = Some(IpAddr::V4(Ipv4Addr::from(a)));
+                        if f == 4 {
+                            c.relay_to = a;
+                        } else {
+                            c.relay_from = a;
+                        }
+                    }
+                }
+                (6 | 7, 2) => {
+                    let (mut hi, mut lo) = (0u64, 0u64);
+                    let mut x = Pb { b: p.bytes()? };
+                    while let Some((g, w)) = x.field()? {
+                        match (g, w) {
+                            (1, 0) => hi = x.varint()?,
+                            (2, 0) => lo = x.varint()?,
+                            _ => x.skip(w)?,
+                        }
+                    }
+                    let a = Some(from_hi_lo(hi, lo));
+                    if f == 6 {
+                        c.relay_to = a;
+                    } else {
+                        c.relay_from = a;
+                    }
+                }
+                _ => p.skip(w)?,
+            }
+        }
+        Ok(c)
     }
 }
 
@@ -318,6 +437,40 @@ mod tests {
         assert_eq!(b[1], 1);
         assert_eq!(Header::parse(&b), Some(h));
         assert_eq!(Header::parse(&b[..15]), None);
+    }
+
+    #[test]
+    fn controls_round_trip_both_versions() {
+        let a = Some(IpAddr::V4(Ipv4Addr::new(10, 73, 0, 2)));
+        let b = Some(IpAddr::V4(Ipv4Addr::new(10, 73, 0, 3)));
+        for v1 in [true, false] {
+            let c = Control {
+                kind: CREATE_RELAY_REQUEST,
+                initiator_relay_index: 77,
+                responder_relay_index: 0,
+                relay_to: a,
+                relay_from: b,
+                v1,
+            };
+            assert_eq!(Control::decode(&c.encode()).ok(), Some(c));
+        }
+    }
+
+    #[test]
+    fn relays_in_lighthouse_replies_round_trip() {
+        for v1 in [true, false] {
+            let mut m = Meta {
+                kind: HOST_QUERY_REPLY,
+                relays: vec![IpAddr::V4(Ipv4Addr::new(10, 73, 0, 1))],
+                relays_v1: v1,
+                ..Meta::default()
+            };
+            m.set_vpn_addr(
+                IpAddr::V4(Ipv4Addr::new(10, 73, 0, 2)),
+                if v1 { 1 } else { 2 },
+            );
+            assert_eq!(Meta::decode(&m.encode()).ok(), Some(m));
+        }
     }
 
     #[test]

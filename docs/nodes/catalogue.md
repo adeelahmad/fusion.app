@@ -1,8 +1,8 @@
 # Every workflow step
 
-All 173 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
+All 175 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
 
-## The 33 built-in workflows
+## The 34 built-in workflows
 
 Ready-made workflows (Workflows page): copy one to change it.
 
@@ -41,6 +41,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Eval set: questions with known answers from documents | `dataset-doc-eval` | 8 | manual |
 | Dataset: distil a topic (no documents) | `dataset-distill` | 6 | manual |
 | Dataset: questions and answers about pictures | `dataset-image-qa` | 5 | manual |
+| Ask an AI agent | `ask-agent` | 1 | manual |
 
 
 ## budget
@@ -74,7 +75,9 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Loop result** `flow.output` | Ends a loop's body: what this element or round gives back (`value`; Repeat hands it to the next round). Anything that reaches `stop` ends the loop after this round, as a break does: connect an if's `then` to it. |
 | **Repeat (while / until loop)** `flow.repeat` | Runs the body flow again and again, each round handed the last round's result (Loop input; the first gets `value`), until the test holds on a result, the body says stop (Loop result's `stop`), or the most rounds have gone. With no test it's a "while true" loop that only a stop or the cap ends. Cancelling the run stops it. |
 | **Sleep** `flow.sleep` | Waits, then passes its value on: for a while (`for`: 30s, 5m, 2h, 1d) or until a time (`until`, 2026-12-08T09:00:00Z, or the `until` input). The wait takes no place in any lane and survives a restart. |
+| **State machine** `flow.states` | Runs an Amazon States Language state machine (AWS Step Functions' format, JSONPath) as it is written: Pass, Task, Choice, Wait, Succeed, Fail, Parallel and Map, with Retry, Catch, variables and the intrinsic functions. Tasks run Fusion steps (fusion:step:<kind>), flows (fusion:flow:<id>) and functions. Its place is kept after every state, so a stopped run takes up where it was. Paste the definition, or name an .asl.json file in flows/states. |
 | **Wait for an event** `flow.wait_event` | Waits for an event (tag.added, media.transcribed, or any name sent to POST /api/events or by a webhook) about this resource (`match`: resource), or any event of the name (`match`: any), whose data passes the `if` test, for up to `timeout` (7d by default). Puts out the event, or null with `timed_out` true when the time is up. Only events after the wait starts count. |
+| **Run a function** `function.invoke` | Runs one of your functions (Workflows › Functions): an AWS Lambda handler, unchanged, in a sandbox made from AWS's own image for its runtime. The input is the event; `result` is what the handler returned. The first run starts the sandbox; it stays warm for the next ones. A handler's error stops the flow with Lambda's error type, or goes out on `failed` when "Stop the flow when it fails" is off. |
 | **Wait for a webhook** `hook.wait` | Holds each item here until the webhook named in `hook` is called (POST /hooks/<id> with its token; make one with action "resume" on the workflow's page). Puts out what it was given on `value` and the call's JSON body on `payload`. A call can name a run, an item or a resource to let only those go on. |
 | **Maths** `math.expr` | Works out an expression over its inputs: + - * / % ^, comparisons (< <= == != >= >), && &#124;&#124; !, min(), max(), floor(), round(), if(cond, a, b), text in quotes. The inputs are `a` to `d`; a number, true/false or text is the variable itself, and an object (Estimate AI cost's `estimate`, AI budget's `state`) gives each of its fields by name too (`usd`, `remaining_month`, `days_left`). Today's date is there as `year`, `month_num`, `day_of_month`, `weekday` (1 Monday) and `hour`. A budget not set is infinite. When the result is true or false the value goes on `then` or `else`. |
 
@@ -155,7 +158,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 |---|---|
 | **Screen actions** `data.actions` | Makes examples for computer-use models from a recording whose steps you reviewed (Infer actions, then each step checked on the video's page): the screen before a step and the session's task as the prompt, the actions taken as the answer (JSON). Label the session's task first; typed text is masked, and a step whose text had anything masked is left out. |
 | **Screen frames** `data.frames` | Makes examples for vision models from a video's keyframes (a screen recording, a meeting's slides): each is a picture of the screen, a prompt, and the text read on it (Read text, OCR) as the answer, with personal details in the text masked. A frame whose text had anything masked is left out, since the picture still shows it; frames with little text are left out too. |
-| **Your voice** `data.select` | A recording's transcript, each line marked with who said it as a role: `me` for your own voices (the voices named with your names in Settings › Graph › Your own names, or the names listed here), `other 1`, `other 2`... for the rest, never by name. Recordings where you say fewer lines than the least asked go no further. |
+| **Your voice** `data.select` | A recording's transcript, each line marked with who said it as a role: `me` for your own voices (the voices named with your names in Settings › Graph › Your own names, or the names listed here), `other 1`, `other 2`... for the rest, never by name. Until Fusion knows which voice is yours, every speaker's lines count as yours (the item's trace says so). Recordings where you say fewer lines than the least asked go no further. |
 
 ## datasets/split
 

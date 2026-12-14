@@ -1803,8 +1803,9 @@ impl Watcher {
         went.map(|_| out)
     }
 
-    /// Recordings under these (local) folders whose last run failed: their size and modified time
-    /// then. One that hasn't changed since isn't taken again by itself (Retry takes it).
+    /// Recordings under these (local) folders whose last run failed, or found them invalid source files
+    /// (ADR-104): their size and modified time then. One that hasn't changed since isn't taken again by
+    /// itself (Retry takes it).
     fn failed_here(&self, dirs: &[String]) -> Result<HashMap<String, (i64, i64)>> {
         let local: Vec<&String> = dirs.iter().filter(|dd| !is_remote_like(dd)).collect();
         if local.is_empty() {
@@ -1819,7 +1820,7 @@ impl Watcher {
                 for r in db::all(
                     &store,
                     "SELECT m.path, m.size, m.mtime_ns FROM media m JOIN results r ON r.media_id = m.id \
-                     WHERE r.kind = 'failed' AND m.path LIKE ? ESCAPE '\\'",
+                     WHERE r.kind IN ('failed', 'invalid') AND m.path LIKE ? ESCAPE '\\'",
                     &[s(like)],
                 )? {
                     let size = py_int(at(&r, "size"));

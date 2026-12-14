@@ -68,5 +68,7 @@ pub use step::{
     Checkpoint, Class, FileState, Host, Inputs, MetaChange, Pause, Readiness, Role, RunId, Shard,
     Step, StepCtx, StepEnv, StepOutputs, StepSpec, Values, Writes, tag_norm,
 };
-pub use store::{Commit, Committed, Feed, Landed, OutputStore, Page, Resources, Scope};
+pub use store::{
+    Commit, Committed, Feed, Landed, NO_RESOURCE, OutputStore, Page, Resources, Scope,
+};
 pub use types::{Port, PortType};

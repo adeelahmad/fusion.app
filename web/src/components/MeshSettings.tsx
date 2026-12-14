@@ -2,8 +2,13 @@
 // other Fusion machines. "Add a device" signs the key the device made (Mobile Nebula: Share public key) and shows the
 // QR codes to scan; without a key, Fusion makes one and shows it once. Revoking a device is one click, with Undo.
 // The tunnel runs inside Fusion while the mesh is on: devices reach this machine's web app at its mesh address (the
-// status line says what it's doing and which devices are connected). Relaying and Fusion-to-Fusion links are planned.
-import {useState} from 'react';
+// status line says what it's doing and which devices are connected). Fusion runs it by itself (ADR-102): a compute
+// node joins this machine's mesh when the two link up, gets renewed certificates, and leaves when revoked; the
+// machine relays for two devices that can't reach each other directly. Joining by itself can be turned off here, and
+// a node can leave by hand.
+// "Add a phone" is one click: the mesh turns on, the phone gets a name, and one QR opens a join page on the phone over
+// the home network (once, for 10 minutes) with Mobile Nebula's store links and fusion.yml, the whole site with its key.
+import {useEffect, useState} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Button} from '@react-spectrum/s2/Button';
 import {Content} from '@react-spectrum/s2/Content';
@@ -17,7 +22,7 @@ import {Switch} from '@react-spectrum/s2/Switch';
 import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
-import {get, post, put, useApi} from '../api';
+import {del, get, post, put, useApi} from '../api';
 
 interface MeshDevice {
   id: string;
@@ -43,6 +48,8 @@ interface MeshView {
   lighthouses: string[];
   kinds: string[];
   tunnel: Tunnel;
+  auto_nodes: boolean;
+  member: {hub: string; address: string; joined: number; not_after: number; lighthouses: {address: string; at: string[]}[]} | null;
 }
 
 interface Tunnel {
@@ -51,6 +58,7 @@ interface Tunnel {
   address: string;
   served_ports: number[];
   peers: {name: string; address: string; seen_at: string; since: number; version: number}[];
+  relays?: {between: [string, string]; established: boolean}[];
 }
 
 interface Joining {
@@ -116,6 +124,80 @@ function JoinPanel({j, onClose}: {j: Joining; onClose: () => void}) {
         <Button variant="secondary" onPress={() => copy(j.ca_pem, 'CA')}>Copy CA</Button>
         <Button variant={j.device.kind === 'phone' ? 'secondary' : 'accent'} onPress={() => download('fusion-mesh.yml', j.config)}>Download Nebula config</Button>
       </div>
+    </div>
+  );
+}
+
+interface PhoneLink {
+  state: 'none' | 'waiting' | 'joined' | 'expired' | 'cancelled' | 'joining';
+  name?: string;
+  url?: string | null;
+  qr?: string | null;
+  seconds_left?: number;
+  device?: string | null;
+}
+
+function AddPhone({onJoined}: {onJoined: () => void}) {
+  let [link, setLink] = useState<PhoneLink | null>(null);
+  let [busy, setBusy] = useState(false);
+  let [left, setLeft] = useState(0);
+  let waiting = link?.state === 'waiting' || link?.state === 'joining';
+  useEffect(() => {
+    if (!waiting) {
+      return;
+    }
+    let tick = setInterval(() => setLeft(l => Math.max(0, l - 1)), 1000);
+    let poll = setInterval(() => {
+      get<PhoneLink>('/api/mesh/phone').then(l => {
+        setLink(l);
+        if (l.state === 'joined') {
+          ToastQueue.positive(`${l.name} joined the mesh`, {timeout: 5000});
+          onJoined();
+        }
+      }, () => {});
+    }, 2000);
+    return () => { clearInterval(tick); clearInterval(poll); };
+  }, [waiting]);
+  let start = async () => {
+    setBusy(true);
+    try {
+      let l = await post<PhoneLink>('/api/mesh/phone', {});
+      setLink(l);
+      setLeft(l.seconds_left ?? 600);
+      onJoined();
+    } catch (e: any) {
+      ToastQueue.negative(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  let cancel = () => del<PhoneLink>('/api/mesh/phone').then(setLink, e => ToastQueue.negative(e.message));
+  let clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  return (
+    <div className={style({display: 'flex', flexDirection: 'column', gap: 12})}>
+      <div className={style({display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap'})}>
+        <Button variant="accent" isPending={busy} onPress={start}>{waiting ? 'New link' : 'Add a phone'}</Button>
+        <span className="fu-muted">One QR: the phone gets Mobile Nebula and its Fusion site from it. Turns the mesh on if it's off.</span>
+      </div>
+      {waiting && link?.qr && (
+        <div className="fu-section" data-attn="high" style={{gap: 12}}>
+          <div className={style({display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap'})}>
+            <strong>{`Scan this with ${link.name}'s camera`}</strong>
+            <ActionButton onPress={cancel}>Cancel</ActionButton>
+          </div>
+          <div className={style({display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'center'})}>
+            <Qr svg={link.qr} label={`Works once, for ${clock} more`} />
+            <ol className={style({margin: 0, paddingStart: 20, display: 'flex', flexDirection: 'column', gap: 4, maxWidth: 420})}>
+              <li>The page that opens links to Mobile Nebula in the App Store and Google Play.</li>
+              <li>Tap Download Fusion site on it.</li>
+              <li>In Mobile Nebula: tap +, From file, pick fusion.yml, type a name (like Fusion), Save, turn it on and allow the VPN.</li>
+            </ol>
+          </div>
+          <span className="fu-muted">{`The phone must be on the same Wi-Fi as this computer. Link: ${link.url}`}</span>
+        </div>
+      )}
+      {link?.state === 'joined' && <StatusLight variant="positive">{`${link.name} joined. It's in the list below; revoke it there if it wasn't you.`}</StatusLight>}
+      {link?.state === 'expired' && <StatusLight variant="notice">The link ran out before the phone downloaded its site. Press Add a phone for a new one.</StatusLight>}
     </div>
   );
 }
@@ -212,8 +294,12 @@ function TunnelStatus({t}: {t: Tunnel}) {
         {t.peers.length
           ? `Connected: ${t.peers.map(p => `${p.name} (${p.address}, from ${p.seen_at})`).join(', ')}`
           : 'No device is connected right now.'}
-        {' '}Relaying between devices and links to other Fusion machines are planned.
       </span>
+      {!!t.relays?.length && (
+        <span className="fu-muted">
+          {`Relaying between ${t.relays.map(r => `${r.between[0]} and ${r.between[1]}${r.established ? '' : ' (starting)'}`).join(', ')}, which can't reach each other directly.`}
+        </span>
+      )}
     </div>
   );
 }
@@ -248,7 +334,24 @@ export function MeshSettings() {
         {m.ca && <span className="fu-muted">{`${m.ca.name} · network ${m.network}`}</span>}
       </div>
       <TunnelStatus t={m.tunnel} />
-      <AddDevice onAdded={j => { setJoining(j); res.reload(); }} />
+      {m.member ? (
+        <div className={style({display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap'})}>
+          <span>{`This machine is on ${m.member.hub}'s mesh as ${m.member.address}; Fusion renews its certificate by itself.`}</span>
+          <Button variant="secondary" isPending={busy} onPress={() => set({leave: true})}>Leave</Button>
+        </div>
+      ) : null}
+      <Switch isSelected={m.auto_nodes} isDisabled={busy} onChange={on => set({auto_nodes: on})}>
+        {m.ca ? 'Fusion machines linked in Nodes join this mesh by themselves' : "Join a linked Fusion machine's mesh by itself"}
+      </Switch>
+      {!m.member && <AddPhone onJoined={res.reload} />}
+      {!m.member && (
+        <Disclosure>
+          <DisclosureTitle>Add a device another way (the key stays on the device)</DisclosureTitle>
+          <DisclosurePanel>
+            <AddDevice onAdded={j => { setJoining(j); res.reload(); }} />
+          </DisclosurePanel>
+        </Disclosure>
+      )}
       {joining && <JoinPanel j={joining} onClose={() => setJoining(null)} />}
       {m.devices.length > 0 && (
         <div className={style({display: 'flex', flexDirection: 'column'})}>

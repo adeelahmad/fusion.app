@@ -823,9 +823,11 @@ function FlowPanel({meta, draft, readOnly, builtin, watcher, path, specs, onMeta
     setJson(JSON.stringify(shown, null, 2));
   }, [jsonOpen]);
   let setTriggers = (ts: string[]) => onMeta({...meta, triggers: ts});
-  let setSchedule = (n: number | null, unit: string) => {
+  // `every 5m none`: once with no item each time (ADR-113), for steps that fetch their own work
+  let scheduleNone = !!schedule && /\snone\s*$/.test(schedule);
+  let setSchedule = (n: number | null, unit: string, none: boolean = scheduleNone) => {
     let rest = meta.triggers.filter(t => !t.startsWith('schedule:'));
-    setTriggers(n && n > 0 ? [...rest, `schedule:every ${Math.round(n)}${unit}`] : rest);
+    setTriggers(n && n > 0 ? [...rest, `schedule:every ${Math.round(n)}${unit}${none ? ' none' : ''}`] : rest);
   };
   let applyJson = async () => {
     let parsed: FlowDef;
@@ -877,7 +879,7 @@ function FlowPanel({meta, draft, readOnly, builtin, watcher, path, specs, onMeta
               {LIVE_TRIGGERS.map(([k, label]) => <Checkbox key={k} value={k}>{label}</Checkbox>)}
             </CheckboxGroup>
             <Switch isSelected={!!schedule} isReadOnly={readOnly} onChange={on => setSchedule(on ? 6 : null, 'h')}>
-              {schedule ? `On a schedule: ${everyWords(schedule.slice(9)).toLowerCase()}, over everything it takes` : 'On a schedule'}
+              {schedule ? `On a schedule: ${everyWords(schedule.slice(9).replace(/\s+none\s*$/, '')).toLowerCase()}, ${scheduleNone ? 'once with no item' : 'over everything it takes'}` : 'On a schedule'}
             </Switch>
             {schedule && (
               <div className={style({display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap'})}>
@@ -887,6 +889,10 @@ function FlowPanel({meta, draft, readOnly, builtin, watcher, path, specs, onMeta
                   onChange={k => setSchedule(sm ? Number(sm[1]) : 6, String(k))} styles={style({width: 130})}>
                   {UNITS.map(([k, l]) => <PickerItem key={k} id={k}>{l}</PickerItem>)}
                 </Picker>
+                <Checkbox isSelected={scheduleNone} isReadOnly={readOnly}
+                  onChange={on => setSchedule(sm ? Number(sm[1]) : 6, sm?.[2] === 's' ? 'm' : sm?.[2] || 'h', on)}>
+                  Once with no item (for steps that fetch their own work, like Import from S3)
+                </Checkbox>
               </div>
             )}
             {others.length > 0 && <p className="fu-sidedoc">{others.map(t => triggerWords(t, k => plainWords(specs.get(k)?.title) || k)).join('; ')} (in the JSON).</p>}

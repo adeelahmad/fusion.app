@@ -31,6 +31,7 @@ import {JobProgress} from '../../components/bits';
 import {Markdown} from '../../components/Markdown';
 import type {Analysis} from './Insights';
 import {certainty, Matches} from './Reading';
+import {NeedsAI} from '../../components/SetUpAI';
 
 const sectionLabel = style({font: 'detail-sm', color: 'neutral-subdued', margin: 0});
 const muted = style({font: 'body-sm', color: 'neutral-subdued', margin: 0});
@@ -108,7 +109,7 @@ export function SummaryPanel({doc, onSeek, onChanged, aiReady}: {doc: FileDoc; o
           : <AIButton isDisabled={!aiReady || job.running} onPress={run}>Summarize</AIButton>}
       </div>
       <JobProgress job={job} title="Summarizing" onCancel={job.cancel} />
-      {!aiReady && !latest && <p className={muted}>Set up an AI provider in Settings to summarize recordings.</p>}
+      {!aiReady && !latest && <NeedsAI>Summarizing recordings needs AI.</NeedsAI>}
       {parsed && (
         <>
           {parsed.tldr && (

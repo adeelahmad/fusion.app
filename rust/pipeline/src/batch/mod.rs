@@ -1222,6 +1222,7 @@ impl Batch {
             - c("skipped")
             - c("no speech")
             - c("failed")
+            - c(fusion_catalogue::invalid::KIND)
             - c("english")
             - c("voices");
         let elapsed = now() - st.started;

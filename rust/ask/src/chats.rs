@@ -6,7 +6,7 @@
 use serde_json::{Map, Value, json};
 
 /// What a conversation's settings are (a question's words and its chat aren't).
-pub const KEYS: [&str; 15] = [
+pub const KEYS: [&str; 16] = [
     "endpoint",
     "model",
     "recordings",
@@ -21,6 +21,7 @@ pub const KEYS: [&str; 15] = [
     "report",
     "dirs",
     "sandbox_write",
+    "sandbox_on",
     "fixes",
 ];
 

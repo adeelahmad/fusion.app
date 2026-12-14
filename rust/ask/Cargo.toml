@@ -32,13 +32,12 @@ fastrand = "2"
 bytes = "1"
 base64 = "0.22"
 regex = "1"
-# the chat's shell: a microVM per conversation (ADR-031; Apache-2.0), only with --features sandbox
-# Fusion's memory limit (ADR-053): the shell's VM takes its memory from it
-fusion-memory = { path = "../memory", optional = true }
-microsandbox = { version = "0.8.4", optional = true, default-features = false, features = ["local", "net", "download-binaries"] }
+# the chat's shell: a microVM per conversation (ADR-031), here or on a node (ADR-100); the microVM only with
+# --features sandbox
+fusion-sandbox = { path = "../sandbox" }
 
 [features]
-sandbox = ["dep:microsandbox", "dep:fusion-memory"]
+sandbox = ["fusion-sandbox/sandbox"]
 
 [dev-dependencies]
 axum = "0.8"

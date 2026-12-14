@@ -6,7 +6,7 @@
 //!
 //! - stdin: the [`Job`]; stdout: a [`Reply`]: `{"outputs": {...}, "facts": {...}, "files":
 //!   [{"path": "<in work>", "kind": "thumb"}], "resources": [...], "metadata": {"set": {"rating": 4}, "remove":
-//!   ["draft"], "tag": ["invoice"], "untag": ["inbox"]}}` (metadata: the resource's own, ADR-066), or `{"error": "...", "retry": true}`,
+//!   ["draft"], "tag": ["invoice"], "untag": ["inbox"]}}` (metadata: the resource's own, ADR-066), or `{"error": "...", "retry": true}` (with `"retry_after_s"`: rate limited),
 //!   or (a long remote job, P6) `{"pending": true, "checkpoint": {...}, "retry_after_s": 30}`: the engine
 //!   keeps the checkpoint, calls again after the wait with it in the job's `checkpoint`, and doesn't count
 //!   a failed try; past the node's longest wait (a day unless set) the item fails.
@@ -108,6 +108,12 @@ pub struct Reply {
     pub texts: Vec<NewText>,
     #[serde(default)]
     pub cost: Option<f64>,
+    /// A job of its own running by the hour somewhere that bills (a SageMaker or Batch job, ADR-112):
+    /// `{"key", "service", "usd_per_hour", "what", "hours", "running"}`. Sent with `running: false` before it
+    /// starts, it is a quote the owner's budgets and OK are asked for; while `running`, the host meters it and, when
+    /// the OK's cap or a budget is reached, puts `"fusion_stop": "<why>"` into the checkpoint it is called with next.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meter: Option<Value>,
     #[serde(default)]
     pub error: Option<String>,
     #[serde(default)]
@@ -119,6 +125,46 @@ pub struct Reply {
     pub checkpoint: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_after_s: Option<u64>,
+}
+
+/// What a reply says it costs, handed to the app's cost layer (ADR-112).
+pub struct CostNote<'a> {
+    /// The node's kind (`plugin.aws.sagemaker_processing`).
+    pub kind: &'a str,
+    pub run: &'a str,
+    pub node: &'a str,
+    pub item: i64,
+    pub resource: i64,
+    pub meter: Option<&'a Value>,
+    /// The reply's own `cost` (USD), once it's finished.
+    pub cost: Option<f64>,
+    /// Not pending: the job is over.
+    pub finished: bool,
+}
+
+/// What the cost layer says back.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CostVerdict {
+    Go,
+    /// Tell the job to stop: put this into its next checkpoint as `fusion_stop`.
+    Stop(String),
+    /// Hold the item until `needs` (`budget`, `grant`) changes.
+    Wait {
+        needs: String,
+        why: String,
+    },
+    /// Fail the item.
+    Refuse(String),
+}
+
+/// The app's cost layer, for replies that carry `meter` or `cost`.
+pub type CostHook = fn(&CostNote<'_>) -> CostVerdict;
+
+static COST_HOOK: std::sync::RwLock<Option<CostHook>> = std::sync::RwLock::new(None);
+
+/// Puts the app's cost layer behind every exec step's replies (ADR-112).
+pub fn set_cost_hook(hook: CostHook) {
+    *COST_HOOK.write().unwrap_or_else(|e| e.into_inner()) = Some(hook);
 }
 
 /// How long a pending job is waited for when its node doesn't say: a day.
@@ -204,11 +250,11 @@ pub fn failure(f: ExecFailure) -> StepError {
                 .as_ref()
                 .and_then(|r| r.error.clone())
                 .unwrap_or_else(|| format!("it exited with {shown}"));
-            let e = if reply.as_ref().and_then(|r| r.retry) == Some(true) {
-                StepError::transient(message)
-            } else {
-                StepError::permanent(message)
-            };
+            let e = failed(
+                message,
+                reply.as_ref().and_then(|r| r.retry),
+                reply.as_ref().and_then(|r| r.retry_after_s),
+            );
             e.with_kind(format!("exit {shown}")).with_detail(stderr)
         }
         ExecFailure::BadReply(why) => {
@@ -217,6 +263,16 @@ pub fn failure(f: ExecFailure) -> StepError {
         }
         ExecFailure::Io(why) => StepError::transient(why).with_kind("io"),
         ExecFailure::Cancelled => StepError::cancelled(),
+    }
+}
+
+/// A reply's error: permanent, transient with `retry`, or rate limited with `retry` and `retry_after_s` (an
+/// API asked to slow down: the engine waits that long, ADR-108).
+fn failed(message: String, retry: Option<bool>, retry_after_s: Option<u64>) -> StepError {
+    match (retry, retry_after_s) {
+        (Some(true), Some(s)) => StepError::rate_limited(s.max(1), message),
+        (Some(true), None) => StepError::transient(message),
+        _ => StepError::permanent(message),
     }
 }
 
@@ -258,11 +314,7 @@ pub fn outputs_with(
     params: &Value,
 ) -> Result<StepOutputs, StepError> {
     if let Some(error) = reply.error {
-        return Err(if reply.retry == Some(true) {
-            StepError::transient(error)
-        } else {
-            StepError::permanent(error)
-        });
+        return Err(failed(error, reply.retry, reply.retry_after_s));
     }
     let stray: Vec<&str> = reply
         .outputs
@@ -433,7 +485,49 @@ impl<E: Exec> Step for ExecStep<E> {
 
     async fn run(&self, ctx: StepCtx<'_>, inputs: Inputs) -> Result<StepOutputs, StepError> {
         let job = self.job(&ctx, inputs);
-        match self.exec.call(&job, &ctx.cancel, ctx.progress).await {
+        let mut got = self.exec.call(&job, &ctx.cancel, ctx.progress).await;
+        if let Ok(reply) = &mut got
+            && (reply.meter.is_some() || reply.cost.is_some())
+            && let Some(hook) = *COST_HOOK.read().unwrap_or_else(|e| e.into_inner())
+        {
+            let pending = reply.pending == Some(true) && reply.error.is_none();
+            let verdict = hook(&CostNote {
+                kind: &job.kind,
+                run: &ctx.run.0,
+                node: ctx.node,
+                item: ctx.item,
+                resource: ctx.resource.id,
+                meter: reply.meter.as_ref(),
+                cost: reply.cost,
+                finished: !pending,
+            });
+            match verdict {
+                CostVerdict::Go => {}
+                CostVerdict::Stop(why) => {
+                    if pending {
+                        let mut c = match reply.checkpoint.take() {
+                            Some(Value::Object(m)) => m,
+                            Some(other) => {
+                                let mut m = serde_json::Map::new();
+                                m.insert("state".into(), other);
+                                m
+                            }
+                            None => serde_json::Map::new(),
+                        };
+                        c.insert("fusion_stop".into(), Value::String(why));
+                        reply.checkpoint = Some(Value::Object(c));
+                    }
+                }
+                CostVerdict::Wait { needs, why } => {
+                    let _ = ctx.checkpoint.save(&Value::Null);
+                    return Err(StepError::blocked(needs.clone(), why).with_kind(&needs));
+                }
+                CostVerdict::Refuse(why) => {
+                    return Err(StepError::permanent(why).with_kind("cost"));
+                }
+            }
+        }
+        match got {
             Ok(reply) if reply.pending == Some(true) && reply.error.is_none() => {
                 self.wait(&ctx, reply)
             }
@@ -523,6 +617,14 @@ mod tests {
         assert_eq!(
             outputs(r, &spec, &work).unwrap_err().class,
             FailureClass::Transient
+        );
+        let r: Reply = serde_json::from_value(
+            json!({"error": "slow down", "retry": true, "retry_after_s": 7}),
+        )
+        .unwrap();
+        assert_eq!(
+            outputs(r, &spec, &work).unwrap_err().class,
+            FailureClass::RateLimited { retry_after_s: 7 }
         );
     }
 }

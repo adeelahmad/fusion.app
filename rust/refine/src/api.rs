@@ -59,9 +59,83 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>
         return None;
     }
     Some(Ok(match answer(api, route, req) {
+        Ok(v) if route == "POST /api/refine/labelstudio/open" => signed_in(&home(api), req, v),
         Ok(v) => Reply::ok(fusion_resources::model::py_of_json(&v)),
         Err(f) => fusion_reads::api::fail(&f.message, f.status),
     }))
+}
+
+/// The host a request came to, without its port (`127.0.0.1`, `localhost`, a tunnel's name...).
+fn request_host(req: &Request) -> String {
+    let h = req.header("host").unwrap_or("").trim();
+    let h = match h.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().unwrap_or(""),
+        None => h.rsplit_once(':').map_or(h, |(name, _)| name),
+    };
+    h.to_ascii_lowercase()
+}
+
+/// Label Studio's address as the owner's browser should open it: on the host name Fusion was opened on when both are
+/// this computer (a browser keeps cookies by host name, not port, so the session Fusion hands over only reaches Label
+/// Studio on the same name), else as it is.
+fn browser_url(url: &str, req: &Request) -> String {
+    let asked = request_host(req);
+    let loopback = |h: &str| h == "127.0.0.1" || h == "localhost";
+    if let Some(rest) = url.strip_prefix("http://127.0.0.1")
+        && asked == "localhost"
+    {
+        return format!("http://localhost{rest}");
+    }
+    if let Some(rest) = url.strip_prefix("http://localhost")
+        && loopback(&asked)
+        && asked != "localhost"
+    {
+        return format!("http://{asked}{rest}");
+    }
+    url.to_string()
+}
+
+/// Opening a project in Fusion's own Label Studio: Fusion signs in to it on the owner's behalf and hands the session
+/// to the browser as a cookie (cookies don't tell ports apart, so one set by Fusion on 127.0.0.1 reaches Label Studio
+/// on its own port of 127.0.0.1), so the project opens without a login. When it can't (Label Studio at an address of
+/// the owner's, Fusion reached from another computer, the login refused), the project opens as before and Label
+/// Studio asks for the login, which Fusion shows.
+fn signed_in(h: &std::path::Path, req: &Request, mut v: Value) -> Reply {
+    use fusion_tune::labelstudio::{self as ls, Where as LsWhere};
+    let s = ls::setup(h);
+    let asked = request_host(req);
+    let here = asked == "127.0.0.1" || asked == "localhost";
+    let mut cookie = None;
+    if s.mode == LsWhere::Sandbox && !s.email.is_empty() && here {
+        match ls::Client::new(&s.url, &s.token).sign_in(&s.email, &s.password) {
+            Ok(session) => cookie = Some(session),
+            Err(e) => fusion_reads::logs::warning(&format!(
+                "Label Studio: Fusion couldn't sign you in, so it asks for the login: {}",
+                e.message
+            )),
+        }
+    }
+    if let Some(url) = v.get("url").and_then(Value::as_str).map(str::to_string) {
+        v["url"] = json!(browser_url(&url, req));
+    }
+    v["signed_in"] = json!(cookie.is_some());
+    let Some(session) = cookie else {
+        return Reply::ok(fusion_resources::model::py_of_json(&v));
+    };
+    Reply::Raw {
+        status: 200,
+        headers: vec![
+            (
+                "Content-Type".into(),
+                "application/json; charset=utf-8".into(),
+            ),
+            (
+                "Set-Cookie".into(),
+                format!("sessionid={session}; Path=/; HttpOnly; SameSite=Lax"),
+            ),
+        ],
+        body: v.to_string().into_bytes(),
+    }
 }
 
 fn home(api: &Api) -> PathBuf {
@@ -145,7 +219,7 @@ fn status(api: &Api) -> Value {
         })
         .collect();
     json!({
-        "mode": s.mode, "url": host::url(&h), "port": s.port, "memory_mb": s.memory(),
+        "mode": s.mode, "url": host::url(&h), "port": s.port, "memory_mb": s.memory(), "run_on": s.run_on,
         "state": st.state, "message": st.message, "running": running,
         "sandbox": host::available(), "openrefine": host::VERSION,
         "downloaded": host::release(&h).is_some(), "image": host::IMAGE,
@@ -169,6 +243,10 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> work::Done<Value> {
                         return Err(Failure::bad("memory_mb: 1024 to 65536"));
                     }
                     s.memory_mb = m as u32;
+                }
+                // where its VM runs (ADR-100); it moves there the next time it starts
+                if let Some(on) = b.get("run_on").and_then(Value::as_str) {
+                    s.run_on = fusion_sandbox::Place::parse(on).text();
                 }
             } else {
                 let url = b
@@ -232,7 +310,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> work::Done<Value> {
                 .split(',')
                 .map(|x| x.trim().to_string())
                 .collect();
-            Ok(studio_status(&h, &b))
+            Ok(studio_status(&h, &b, req))
         }
         "POST /api/refine/labelstudio/open" => {
             let b = body(req)?;
@@ -380,7 +458,7 @@ fn studio(h: &std::path::Path) -> work::Done<fusion_tune::labelstudio::Client> {
     Ok(ls::Client::new(&s.url, &s.token))
 }
 
-fn studio_status(h: &std::path::Path, labels: &[String]) -> Value {
+fn studio_status(h: &std::path::Path, labels: &[String], req: &Request) -> Value {
     use fusion_tune::labelstudio::{self as ls, Where as LsWhere};
     let s = ls::setup(h);
     let own = s.mode == LsWhere::Sandbox;
@@ -395,7 +473,7 @@ fn studio_status(h: &std::path::Path, labels: &[String]) -> Value {
         .map(|p| {
             json!({"project": p.project, "dataset": p.dataset, "version": p.version, "rows": p.rows.len(),
                    "template": p.template, "opened": p.opened,
-                   "url": ls::Client::new(&s.url, &s.token).project_url(p.project)})
+                   "url": browser_url(&ls::Client::new(&s.url, &s.token).project_url(p.project), req)})
         })
         .collect();
     json!({
@@ -420,4 +498,30 @@ fn publish(api: &Api, slug: &str, out: &Value) {
     let ev = json!({"type": "dataset", "dataset": slug, "what": "refined",
                     "version": out.pointer("/version/version")});
     api.publish(&fusion_resources::model::py_of_json(&ev));
+}
+
+#[cfg(test)]
+mod browser_urls {
+    use super::{Request, browser_url, request_host};
+
+    fn to(host: &str) -> Request {
+        Request {
+            headers: vec![("host".into(), host.into())],
+            ..Request::default()
+        }
+    }
+
+    #[test]
+    fn label_studio_opens_on_the_host_name_fusion_was_opened_on() {
+        let ls = "http://127.0.0.1:8099/projects/3/data";
+        assert_eq!(request_host(&to("127.0.0.1:8765")), "127.0.0.1");
+        assert_eq!(request_host(&to("[::1]:8765")), "::1");
+        assert_eq!(browser_url(ls, &to("127.0.0.1:8765")), ls);
+        assert_eq!(
+            browser_url(ls, &to("localhost:8765")),
+            "http://localhost:8099/projects/3/data"
+        );
+        // another computer (a tunnel, the mesh) can't reach it either way: left as it is
+        assert_eq!(browser_url(ls, &to("fusion.example.org")), ls);
+    }
 }

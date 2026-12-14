@@ -9,5 +9,6 @@ mod down;
 mod engine;
 mod experiments;
 mod format;
+mod meters;
 mod pending;
 mod roles;

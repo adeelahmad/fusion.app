@@ -4,7 +4,8 @@
 
 **What.** Voice, tone, the words Fusion uses for its own things, and the grammar and number rules for every button,
 toast, error, empty state, command-line message, API error, web page and doc. **Where.** This page; the look and the
-brand are in the [style guide](STYLE_GUIDE.md). **Why.** Words are the most direct way Fusion talks to the person using it.
+brand are in the [style guide](STYLE_GUIDE.md), and how a docs page is laid out is in
+[Writing these docs](writing-docs.md). **Why.** Words are the most direct way Fusion talks to the person using it.
 When the same thing is said the same way everywhere, they learn it once. **How.** Write with the three voice rules,
 pick the tone for the moment, use the words in the [word list](#words-we-use), and check the
 [rules](#grammar-and-mechanics) before you ship.
@@ -64,7 +65,7 @@ something of the person's that can't be brought back.
 ## Words we use
 
 Use one word for one thing and one verb for one action, so a button always does what the same word did elsewhere.
-The meanings of Fusion's own nouns are in `rust/GLOSSARY.md`.
+The meanings of Fusion's own nouns are in the [glossary](concepts/glossary.md).
 
 ### Actions
 
@@ -268,4 +269,5 @@ guide.
 
 - [Style guide](STYLE_GUIDE.md): the brand, colours, type and the web app's design system
 - [Accessibility](ACCESSIBILITY.md): keyboard, contrast, names and the check every page passes
-- `rust/GLOSSARY.md`: what each of Fusion's words means
+- [Writing these docs](writing-docs.md): how a docs page is laid out
+- [Glossary](concepts/glossary.md): what each of Fusion's words means

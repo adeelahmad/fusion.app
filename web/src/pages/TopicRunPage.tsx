@@ -256,7 +256,7 @@ function Generate({r, s, job, setJob, reloadModels}: {
   );
 }
 
-const PROVIDERS = ['ollama', 'lmstudio', 'openai', 'openrouter', 'anthropic', 'azure', 'custom'];
+const PROVIDERS = ['fusion', 'ollama', 'lmstudio', 'openai', 'openrouter', 'anthropic', 'azure', 'custom'];
 
 /** A model added to Settings › Ask › Models (where every page that picks models finds it). */
 function AddModel({onAdded}: {onAdded: (id: string) => void}) {

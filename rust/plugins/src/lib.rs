@@ -29,4 +29,4 @@ pub mod python;
 pub mod wasm;
 
 pub use folder::{Plugin, Setting, check};
-pub use home::{Home, Plugins};
+pub use home::{BundledPlugin, Home, Plugins, unpack_bundled};

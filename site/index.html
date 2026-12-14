@@ -215,6 +215,11 @@ tr{break-inside:avoid}tr.gh{break-after:avoid}tr.gh th{padding:16px 0 6px}.tile{
 .arch h2,.infra h2,.usage h2{font-size:clamp(28px,4vw,42px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;font-weight:900}
 .arch .kicker,.infra .kicker,.usage .kicker{font-size:15px;font-weight:700;color:var(--blue);margin:0 0 6px;text-transform:none}
 
+/* the one-line install under the hero buttons */
+.install-line{margin:.9rem 0 0;font-size:.92rem;opacity:.85}
+.install-line code{display:inline-block;font-size:.8rem;padding:.15rem .45rem;border-radius:6px;background:rgba(127,127,127,.15);user-select:all;overflow-wrap:anywhere}
+.install-line a{margin-left:.4rem}
+
 :root{--sv:light-dark(#05834E,#44C98E);--su:light-dark(#3B63FB,#5B82FF);--sx:light-dark(#b45309,#fbbf24);--ss:light-dark(#6b7280,#9ca3af)}
 .stat.v b{color:var(--sv)}.stat.u b{color:var(--su)}.stat.x b{color:var(--sx)}.stat.s b{color:var(--ss)}
 .pill{display:none;margin-top:6px;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:999px;width:max-content}
@@ -325,7 +330,7 @@ tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,va
 <p class="verbs">Capture. Understand. Connect. Learn. <span>Repeat.</span></p>
 <p class="status"><span>Public alpha</span><span>Mac and Linux today, Windows coming soon</span><span>Learning loop built in</span></p>
 <p class="why"><b>Why it exists.</b> What you know lives in your recordings, files and the corrections you make every day, and today that knowledge trains other people's models in other people's clouds. Fusion keeps it on your computer and turns it into datasets and models that are yours to keep, check and switch off.</p>
-<p class="cta"><a class="btn" href="https://github.com/adeelahmad/fusion.app/releases">Download for Mac or Linux</a><a class="btn alt" href="#areas">Everything it can do</a></p>
+<p class="cta"><a class="btn" href="https://github.com/adeelahmad/fusion.app/releases">Download for Mac or Linux</a><a class="btn alt" href="#areas">Everything it can do</a></p><p class="install-line">Or paste this in Terminal (Mac) or a terminal (Linux): <code>curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh</code> <a href="docs/install.html">what it does</a></p>
 </div>
 <div class="bigloop"><svg viewBox="-12 -6 214 108" aria-hidden="true"><path d="M 100,50 C 77,15 55,5 32,18 C -5,39 12,89 44,83 C 67,79 83,53 100,30 C 117,7 145,8 164,24 C 193,49 174,88 146,83 C 125,80 112,64 100,50" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
 <p class="kicker">The Fusion loop</p>

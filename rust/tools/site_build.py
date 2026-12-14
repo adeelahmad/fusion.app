@@ -305,7 +305,7 @@ KEYWORDS=("personal AI infrastructure, local-first AI, private AI, transcription
           "MCP server, open source, macOS, Linux")
 # (source, served path, section); a link to any of these from another doc becomes a link on the site
 DOC_SECTIONS=[("start","Start"),("guide","User guide"),("flows","Workflows and nodes"),("trust","Privacy and security")]
-DOCS=([("docs/install-macos.md","docs/install-macos.html","start"),("docs/setup-steps.md","docs/setup-steps.html","start"),("docs/user/guide.md","docs/user/guide.html","start"),
+DOCS=([("docs/install.md","docs/install.html","start"),("docs/install-macos.md","docs/install-macos.html","start"),("docs/setup-steps.md","docs/setup-steps.html","start"),("docs/user/guide.md","docs/user/guide.html","start"),
        ("docs/user/getting-around.md","docs/user/getting-around.html","start"),("docs/releases.md","docs/releases.html","start"),("docs/models.md","docs/models.html","start"),
        ("CONTRIBUTING.md","contributing.html","start")]
       +[(f"docs/user/{f}",f"docs/user/{f[:-3]}.html","guide") for f in sorted(os.listdir('docs/user')) if f.endswith('.md') and f not in ('guide.md','getting-around.md')]
@@ -510,7 +510,10 @@ def sitemap():
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
             'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'+'\n'.join(lines)+'\n</urlset>\n')
 nav=f'''<nav class="topnav" aria-label="Site"><a href="{REPO}/releases">Download</a><a href="{REPO}">Source on GitHub</a><a href="docs/index.html">Docs</a><a href="mcp.html">AI assistants (MCP)</a><a href="docs/models.html">Models</a><a href="catalogue.html">Technical catalogue</a><a href="privacy.html">Privacy</a></nav>'''
-hero=hero.replace('{CTA}',f'<p class="cta"><a class="btn" href="{REPO}/releases">Download for Mac or Linux</a><a class="btn alt" href="#areas">Everything it can do</a></p>')
+INSTALL=f"curl -fsSL {DOMAIN}/install.sh | sh"
+install_line=(f'<p class="install-line">Or paste this in Terminal (Mac) or a terminal (Linux): <code>{INSTALL}</code> '
+              f'<a href="docs/install.html">what it does</a></p>')
+hero=hero.replace('{CTA}',f'<p class="cta"><a class="btn" href="{REPO}/releases">Download for Mac or Linux</a><a class="btn alt" href="#areas">Everything it can do</a></p>'+install_line)
 page=f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 {head(TITLE, DESC, "")}

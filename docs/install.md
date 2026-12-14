@@ -1,0 +1,55 @@
+# Installing Fusion
+
+On a Mac (Apple silicon, macOS 13.4 or later) or Linux (x86-64, glibc 2.39 or newer, so Ubuntu 24.04, Debian 13,
+Fedora 40 or later), open Terminal and paste:
+
+```sh
+curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh
+```
+
+On Linux without curl, `wget -qO- https://fusion.app.adeelahmad.net/install.sh | sh` does the same. That's it: Fusion
+opens when it's done. Then pick **Explore the demo** or **Add a folder** on the Welcome screen.
+
+To watch a folder straight away, put its path after `sh -s --`:
+
+```sh
+curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh -s -- ~/Recordings
+```
+
+To update Fusion, paste the same line again.
+
+## What the script does
+
+It's [one short shell script](https://github.com/adeelahmad/fusion.app/blob/master/site/install.sh) you can read first.
+It needs no password (no sudo).
+
+1. Finds the newest release on GitHub. That includes pre-releases, which `releases/latest` skips, and the alpha is
+   one.
+2. Downloads the build for your computer and checks it against the SHA-256 published beside it. If they don't match,
+   it stops and changes nothing.
+3. **On a Mac:** opens the DMG, copies Fusion.app into /Applications (or ~/Applications when /Applications isn't
+   writable), clears the quarantine flag so macOS doesn't ask about the unnotarised app
+   ([why](install-macos.md#why-macos-asks)), links the `fusion` command into ~/.local/bin, and opens Fusion. When
+   it's updating, it quits Fusion first.
+4. **On Linux:** unpacks Fusion into ~/.local/share/fusion, links `fusion` into ~/.local/bin, adds Fusion to your
+   apps menu, and runs `fusion serve --open`, which opens Fusion in your browser, signed in. Press Ctrl+C in the
+   terminal to stop it; next time, open it from the apps menu.
+5. With a folder: adds it as a watched folder (`fusion watch --add`) before opening Fusion.
+
+It stops with a plain message, and changes nothing, on an Intel Mac, a Mac older than macOS 13.4, a Linux machine
+that isn't x86-64, glibc older than 2.39 (or none, as on Alpine), or a failed download. Those computers can
+[build Fusion from source](../README.md#download-and-install).
+
+Settings, for testing: `FUSION_VERSION=v0.1.0` installs that release, `FUSION_APPS=~/Apps` puts Fusion.app
+elsewhere on a Mac, and `FUSION_NO_START=1` installs without opening it. Put them before `sh`, as in
+`curl -fsSL … | FUSION_VERSION=v0.1.0 sh`.
+
+## Without the script
+
+- **Mac:** download the DMG from [Releases](https://github.com/adeelahmad/fusion.app/releases), open it and drag Fusion
+  to Applications. A DMG downloaded in a browser is quarantined, so the first start needs one extra step:
+  [Installing on a Mac](install-macos.md).
+- **Linux:** download `fusion-Linux-X64.tar.gz` and its `.sha256`, check it with `sha256sum -c`, unpack it and run
+  `./fusion serve --open`.
+
+How many steps each feature takes from nothing: [setup steps](setup-steps.md).

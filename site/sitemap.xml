@@ -38,6 +38,7 @@
   <url><loc>https://fusion.app.adeelahmad.net/mcp.html</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/catalogue.html</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/index.html</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/install.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/install-macos.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/setup-steps.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/guide.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>

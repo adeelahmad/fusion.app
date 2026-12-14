@@ -9,6 +9,7 @@ Fusion runs locally by default. Cloud AI providers are optional. The app has no 
 - [Overview and every feature](https://fusion.app.adeelahmad.net/): what Fusion is, the Capture, Understand, Connect, Learn, Repeat loop, and 159 features marked Verified, Built, Experimental or Coming soon
 - [All features as plain text](https://fusion.app.adeelahmad.net/llms-full.txt): the same list plus the full technical catalogue
 - [Technical catalogue](https://fusion.app.adeelahmad.net/catalogue.html): every catalogue row with user journeys
+- [Install](https://fusion.app.adeelahmad.net/docs/install.html): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` on a Mac or Linux (finds the newest release, checks its SHA-256, opens Fusion)
 - [Download](https://github.com/adeelahmad/fusion.app/releases): Mac DMG and Linux tarball with checksums
 
 ## Docs

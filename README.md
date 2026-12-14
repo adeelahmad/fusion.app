@@ -8,8 +8,8 @@
 
 # Fusion
 
-**Personal AI infrastructure. Turn your knowledge into AI models you own.** Don't just store your knowledge: make it
-intelligence that stays yours, on your own computer.
+**Knowledge transfer from humans to AI. Turn your knowledge into AI models you own.** Most AI apps help people use
+what AI knows. Fusion works the other way: it helps AI learn what you know, on machines you own.
 
 > **Public alpha (0.1.0).** Mac and Linux today; Windows coming soon. The learning loop is built in. Fusion works
 > every day for its maintainer, but it is early: expect rough edges, read [what is verified](docs/FEATURES.md)
@@ -22,6 +22,15 @@ models you own. It is one open-source program, with nothing else to install, and
 unless you choose a service that sends it.
 
 **Capture. Understand. Connect. Learn. Repeat.**
+
+**One application. Multiple machines. One private, self-managed AI infrastructure.** Spread the work over machines
+you own (works today), joined by a Nebula network Fusion runs itself (works today), with auto-scaling by workload
+and budget coming soon. A built-in Cloudflare tunnel and [MCP server](docs/user/mcp.md) (31 read-only tools, OAuth
+2.1) let ChatGPT, Claude and other assistants use your knowledge.
+
+**Used every day by its builder:** 36,116 recordings, 2,016 hours of audio (1,387 transcribed), 111,999 transcript
+lines and 268 AI notes, summaries and reports, as of December 2026. Totals only; use by other people is still to be
+proven.
 
 | | What it gives you |
 |---|---|
@@ -83,7 +92,8 @@ released.
   <img alt="A topic page: the people and quotes around a subject" src="docs/screenshots/topic.png" width="420">
 </p>
 
-More journeys, one per feature: [docs/FEATURES.md](docs/FEATURES.md). The full guide: [docs/user/guide.md](docs/user/guide.md).
+More journeys, one per feature: [docs/FEATURES.md](docs/FEATURES.md). Every model Fusion runs, with its purpose,
+size and licence: [docs/models.md](docs/models.md). The full guide: [docs/user/guide.md](docs/user/guide.md).
 
 ## A closer look
 
@@ -94,6 +104,8 @@ All screens are from the demo, with invented data.
 | <img alt="The knowledge graph in 3D" src="docs/screenshots/brochure/graph3d.jpg" width="420"><br>**[The graph in 3D, as a tree, as groups](docs/user/graph.md)**, and refined with AI from a selection. | <img alt="A recording's page" src="docs/screenshots/brochure/filetall.jpg" width="420"><br>**[A recording's page](docs/user/recording-page.md)**: chapters, player and transcript, and every tool on the right. |
 | <img alt="Ask: quick or deep research" src="docs/screenshots/brochure/askmodes.jpg" width="420"><br>**[Ask](docs/user/ask.md)**: quick answers or deep research with a report, several models, folders and the web. | <img alt="Same or not? with two voices" src="docs/screenshots/brochure/samevoice.jpg" width="420"><br>**[Same or not?](docs/user/same-or-not.md)**: judge two voices, faces or pictures blind; your answers are training data. |
 | <img alt="The Learning page" src="docs/screenshots/brochure/learning.jpg" width="420"><br>**[Learning](docs/user/learning.md)**: in the demo, 100 answers trained a faces model that scored 1.000 on held-out answers against 0.889. | <img alt="Open in Label Studio" src="docs/screenshots/brochure/labelstudio.jpg" width="420"><br>**[OpenRefine and Label Studio](docs/user/datasets.md#finish-and-use)**, started for you in a sandbox, changes back as a new draft. |
+| <img alt="The Playground" src="docs/screenshots/brochure/playground.jpg" width="420"><br>**[The arena](docs/user/arena.md)**: ask up to three models at once, judge them blind on Better answer?, and see them ranked. | <img alt="The arena leaderboard" src="docs/screenshots/brochure/leaderboard.jpg" width="420"><br>**[Leaderboard](docs/user/arena.md#leaderboard-your-picks-rank-them)**: your picks rank the models by Elo and become fine-tuning rows (demo picks are invented). |
+| <img alt="The knowledge editor" src="docs/screenshots/brochure/notes.jpg" width="420"><br>**[Knowledge workspace](docs/user/notes.md)**: a BlockSuite editor on every recording, person and topic, whiteboards, and @ / # links with backlinks. | <img alt="Mood and sounds" src="docs/screenshots/brochure/mood.jpg" width="420"><br>**[Emotion and sentiment](docs/user/mood.md)**: the tone of each line from its words, and SenseVoice's emotion estimate from the voice. |
 | <img alt="The Sandboxes page" src="docs/screenshots/brochure/sandboxes.jpg" width="420"><br>**[Sandboxes](docs/user/sandbox.md)**: the microVMs tools run in, on this computer or another of yours. | <img alt="MCP and remote access" src="docs/screenshots/brochure/remote.jpg" width="420"><br>**[Remote access](docs/user/remote-access.md)**: a Cloudflare tunnel for AI apps, and a private mesh for your devices. |
 
 OpenRefine and Label Studio are separate open-source projects (Label Studio is a trademark of HumanSignal, Inc.);

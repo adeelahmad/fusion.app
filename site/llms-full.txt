@@ -1,6 +1,6 @@
 # Fusion
 
-> Fusion is a platform for building AI that learns from your life, on infrastructure you control. It transcribes, searches and connects your recordings, videos, pictures, documents and email around people, and turns your corrections into datasets and models you own. Open source, MIT, Mac and Linux.
+> Fusion moves knowledge from people to AI: a platform for building AI that learns from your life, on infrastructure you control. It transcribes, searches and connects your recordings, videos, pictures, documents and email around people, and turns your corrections into datasets and models you own. Open source, MIT, Mac and Linux.
 
 Status: public alpha 0.1.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.
 Website: https://fusion.app.adeelahmad.net/  Source: https://github.com/adeelahmad/fusion.app  Downloads: https://github.com/adeelahmad/fusion.app/releases  Licence: MIT
@@ -16,10 +16,12 @@ Every recording transcribed, cleaned up and tied to the people speaking.
 - **Sound repair** (Verified): Removes clipping, clicks, hum, noise and echo before transcribing, set per folder.
 - **Studio-quality restore** (Verified): Turns a whole noisy recording into a clean 48 kHz FLAC.
 - **Who said what** (Verified): Voiceprints, speaker turns, known voices and voice rules put a name on every line.
-- **Line tags** (Verified): Each line is tagged for emotion, events and language as it is transcribed.
+- **Line tags** (Verified): Each line is tagged with its language and the sounds around it (laughter, music, applause) as it is transcribed.
+- **Emotion analysis** (Verified): SenseVoice estimates the emotion in each spoken line (happy, sad, angry, neutral...). It is a model's estimate from the voice, not a verified feeling.
+- **Sentiment analysis** (Verified): How positive or negative each line reads, from its words, charted through the conversation, per speaker, and per person by month with their warmest and hardest lines.
 - **Music or talk** (Verified): Tells music from speech and skips parts it has already heard.
 - **Garbled-line repair** (Verified): Fixes lines the transcriber got wrong.
-- **Translation and mentions** (Verified): Translates lines and picks out sentiment and who or what is mentioned.
+- **Translation and mentions** (Verified): Translates lines and picks out who or what is mentioned: people, places, money, dates.
 - **Sound search** (Built): Find moments that sound like applause, music, laughter or a dog barking, across every recording and video.
 - **Waveform player** (Built): See the waveform with people's faces at the moments they speak, under videos too.
 - **One person, one row** (Verified): Speakers with the same name become one person, and you can merge or unmerge people.
@@ -97,7 +99,7 @@ Find anything, then see how it all connects.
 - **Knowledge graph** (Verified): An interactive map of people, places and things, with groups, claims and snapshots.
 - **3D graph and other views** (Verified): Turn the map in 3D, or lay it out as groups, trees or a list and table. Walk from item to item, box or lasso a selection, find the path between two, export it.
 - **Refine the graph with AI** (Built): Select people and things on the map and have AI read their recordings again. Groups, claims with their own words, possible duplicates and snapshots to go back to.
-- **Notes and fields** (Verified): Rich notes pages, custom fields on everything, links, highlights, comments and collections.
+- **Fields, highlights and comments** (Verified): Custom fields on everything, links with fields, highlights, comments and collections.
 - **A page for every file** (Verified): Every file has its own page with its details, your notes and everything Fusion found.
 - **Recording page tools** (Verified): Chapters on the left, the player and transcript in the middle, and summary, speakers, mentions, look-alikes, AI chat, notes, history, files and more on the right.
 - **Recording tabs** (Verified): Each recording shows who is seen in it and every dataset made from it.
@@ -114,6 +116,14 @@ Find anything, then see how it all connects.
 - **Smarter search** (Coming soon): A 'by meaning' box on the Search page and fast search for very large archives.
 - **Richer graph** (Coming soon): Topics, keyphrases, places and categories for every kind of file.
 - **Properties and bulk tags** (Coming soon): Edit details as properties, type synonyms and tag in bulk.
+
+## Knowledge workspace
+
+Write, draw and link your own thinking next to everything Fusion found.
+
+- **Knowledge editor** (Verified): A rich editor (BlockSuite, the editor AFFiNE is built on) on every recording, person, topic, collection and name in the graph: headings, lists, quotes, code, tables, pictures and files, kept as you type.
+- **Visual whiteboards** (Built): Switch any page to an endless canvas: place notes, shapes, pictures and links side by side and arrange your thinking in space.
+- **Connected notes** (Built): Type @ for people and names, # for recordings and collections. Each page lists the pages that link to it, so notes, people and sources stay connected.
 
 ## Chat and AI apps
 
@@ -175,6 +185,7 @@ Turn your own knowledge into clean, private training data.
 
 Train small models that are truly yours, and prove they got better.
 
+- **Learning loop** (Built): Your corrections become a dataset version, a small model is trained on it and scored on held-out answers against the one in use, and you switch with one click.
 - **Better search for you** (Verified): Tune the search model on your answers, see before and after, and switch with one click.
 - **Your own speech model** (Experimental): Train the transcriber on your corrected lines, see the error rate drop, and switch back anytime.
 - **Better answer?** (Experimental): Models answer from your archive and you pick the best blind. Every pick becomes training data.
@@ -225,12 +236,15 @@ Private by default, one app, running on your own hardware.
 - **Clean navigation** (Verified): Pages grouped in menus, and pages fixed so nothing shows errors for no reason.
 - **Quick restarts** (Verified): Fusion closes within seconds when you quit or restart.
 - **Regular updates** (Verified): Versioned releases with release notes and regular security updates.
-- **Remote workers** (Coming soon): Other Fusion machines can join and share the work.
+- **Distributed computing** (Built): Spread the work over machines you own: a NAS, a Mac, a GPU server. The fastest free machine gets each recording first, a busy one is skipped, and each recording is done once.
 - **Work in the background** (Verified): Long jobs run in the background with progress and Stop, and tell you when they finish.
-- **Auto-scaling** (Coming soon): Uses your own machines first, then cloud machines within your budget.
+- **Private mesh networking** (Built): Fusion runs its own Nebula network: it issues the certificates, adds machines and phones (by QR), relays between them, and lets you edit it in Settings › Mesh. No VPN to set up, no commercial mesh provider.
+- **Sandboxes on a chosen machine** (Built): Run any sandboxed tool or training on another of your machines, over your private network only.
+- **Intelligent auto-scaling** (Coming soon): Add compute as the queue grows and within your budget: your own machines first, then cloud ones.
 - **Lighter download** (Coming soon): Fewer first-use downloads.
 - **Share bundles** (Coming soon): Email yourself results, or publish a bundle filtered by privacy.
 - **Your data, your terms** (Coming soon): Package and license de-identified data, with your consent and control.
+- **Every model, listed** (Built): What each built-in model is for, its size, its licence and when it downloads; each one pinned and checked before use.
 
 ## Technical catalogue
 
@@ -257,7 +271,7 @@ Private by default, one app, running on your own hardware.
 - Mesh part 1: Fusion is a Nebula certificate authority; phones and laptops enrolled by QR, revoke, Settings › Mesh, CLI, MCP
 - Remote access: a Cloudflare quick tunnel (one click, a new address each time) or your own Cloudflare tunnel and domain puts the MCP server, and only it, on HTTPS; the app itself never goes behind a tunnel
 - Mesh part 2: the tunnel inside Fusion (Nebula responder, lighthouse, web and API at 10.73.0.1): no NAT trouble, no public IP
-- Mesh next: relaying, Fusion-to-Fusion handshakes, IPv6; other Fusion machines join as workers and lease work per lane
+- Mesh part 3 (PR 132, 141): Fusion-to-Fusion handshakes, relays, dual-stack UDP, machines enrolled automatically over the node link, sandboxes placed on a chosen node over mesh or private addresses only
 - Auto-scaling: budget- and queue-aware, user's own machines first, cloud machines through provider plugins
 - Namespaces (Work, Home and more): kept apart in every way, each its own home; a switcher you can reorder; search across them as a facet; MCP lists them and searches one or all
 - Homes, the PARA way: projects, areas and resources, nested; one home per topic, person, dataset or collection; recordings follow their topics; Needs a home with guesses; Review of projects; Undo; /api/homes, MCP list_homes and get_home
@@ -279,6 +293,10 @@ Private by default, one app, running on your own hardware.
 - Storage leftovers: sweep orphaned offloaded copies, offload the inbox
 - Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)
 - Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clippy with the sandbox feature, an unsigned DMG with READ ME FIRST)
+- Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained
+- Work spread over nodes: watched recordings are shared, each claimed once; a slower node waits node_defer_minutes for a faster free one (weight: GPU 10, Apple silicon 5, CPU 1, or node_weight); Send to sends a folder's recordings to a node
+- Coming soon: real auto-scaling, starting more machines (own first, then cloud within budget) as the queue grows
+- Mesh next: IPv6 inside the mesh; tested on two physical machines
 
 ### Workflows and canvas
 
@@ -339,6 +357,8 @@ Private by default, one app, running on your own hardware.
 - Restore the sound of a whole file (audio.restore_file) to a 48 kHz FLAC
 - Waveform player with people at their timecodes (their face, else a letter), under the video too; offloaded files play from the store copy
 - audio.tagging, loudness, channels (two-channel calls), align; a mini player waveform
+- Emotion analysis: SenseVoice's estimate of each spoken line's emotion (happy, sad, angry, neutral...) and the sounds around it, as chips on the line and counts on the recording's Mood and sounds tab; a model's estimate, never a verified state; no new node infers emotion
+- Sentiment analysis: each line's tone from its words (VADER for English and translations, a word list for Roman Urdu), charted through the conversation and per speaker; a person's Sentiment tab by month with their warmest and hardest lines; text.sentiment node for documents, email and web pages
 
 ### Screen, meetings and video
 
@@ -409,6 +429,9 @@ Private by default, one app, running on your own hardware.
 - A 'By meaning' box on the Search page; an index for very large archives
 - Graph over every resource kind, topics and keyphrases, text.entities, places, classify
 - Type synonyms in search.graph, MCP tools for tags, bulk tagging
+- Knowledge editor: BlockSuite (the editor AFFiNE is built on) on every recording, collection, person, topic and graph name; slash menu for blocks, pictures and files dropped in, kept as you type
+- Visual whiteboards: any notes page switches to an endless canvas (BlockSuite edgeless) to arrange notes, shapes and pictures in space
+- Connected notes: @ links people and graph names, # links recordings and collections; each page lists the pages that link to it
 
 ### Datasets and evals
 

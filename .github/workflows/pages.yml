@@ -8,7 +8,7 @@ name: Pages
 on:
   push:
     branches: [master]
-    paths: [site/**, docs/**, PRIVACY.md, SECURITY.md, CONTRIBUTING.md, rust/tools/site_build.py, brand/**, .github/workflows/pages.yml]
+    paths: [site/**, docs/**, PRIVACY.md, SECURITY.md, CONTRIBUTING.md, rust/tools/site_build.py, rust/tools/models_doc.py, rust/ml/src/models.rs, rust/tools/nodes_doc.py, brand/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -33,10 +33,12 @@ jobs:
         run: |
           python3 -I rust/tools/features_doc.py --check
           python3 -I rust/tools/site_build.py --check
+          python3 -I rust/tools/models_doc.py --check
+          python3 -I rust/tools/nodes_doc.py --check
       - name: Put the site together
         run: |
           mkdir -p _site/brand _site/screenshots/brochure
-          cp site/index.html site/catalogue.html site/robots.txt site/sitemap.xml site/llms.txt site/llms-full.txt \
+          cp site/index.html site/catalogue.html site/mcp.html site/robots.txt site/sitemap.xml site/llms.txt site/llms-full.txt \
              site/site.webmanifest _site/
           cp brand/icon/favicon.ico _site/
           cp brand/icon/png/icon-180.png brand/icon/png/icon-192.png brand/icon/png/icon-512.png \

@@ -1,0 +1,278 @@
+{
+ "flows": [
+  {
+   "id": "transcription",
+   "title": "Transcription (today's pipeline)",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 7
+  },
+  {
+   "id": "dataset-work-tech",
+   "title": "Dataset: work and tech Q&A from your voice",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 11
+  },
+  {
+   "id": "video-frames",
+   "title": "Videos: keyframes, scenes, text, objects, captions and faces",
+   "triggers": [
+    "media.added",
+    "resource.added",
+    "manual"
+   ],
+   "nodes": 11
+  },
+  {
+   "id": "picture-facts",
+   "title": "Pictures: metadata, place, colours and codes",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 6
+  },
+  {
+   "id": "dataset-screen-text",
+   "title": "Dataset: screen text for vision models",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 5
+  },
+  {
+   "id": "video-actions",
+   "title": "Actions on screen (vision model)",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 3
+  },
+  {
+   "id": "dataset-screen-actions",
+   "title": "Dataset: screen actions for computer-use models",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 5
+  },
+  {
+   "id": "audio-restore",
+   "title": "Restore the sound",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 1
+  },
+  {
+   "id": "picture-restore",
+   "title": "Pictures: upscale and restore faces",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "video-frames-upscale",
+   "title": "Video frames: upscale",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "transcription-steps",
+   "title": "Transcription, step by step",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 14
+  },
+  {
+   "id": "entities-check",
+   "title": "Entities, judged, doubtful ones to an agent",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 5
+  },
+  {
+   "id": "pictures",
+   "title": "Pictures: search, objects, captions and text",
+   "triggers": [
+    "resource.added",
+    "manual"
+   ],
+   "nodes": 13
+  },
+  {
+   "id": "video-faces",
+   "title": "Faces in videos",
+   "triggers": [
+    "media.added",
+    "resource.added",
+    "manual"
+   ],
+   "nodes": 3
+  },
+  {
+   "id": "picture-faces",
+   "title": "Faces in pictures",
+   "triggers": [
+    "resource.added",
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "dataset-eval",
+   "title": "Evaluate: fine-tuned vs base model",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "bench-loop",
+   "title": "Benchmark loop: simulate, judge, improve, run",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 5
+  },
+  {
+   "id": "loop-body-example",
+   "title": "Loop body example: add 1, stop at 5",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 4
+  },
+  {
+   "id": "loop-example",
+   "title": "Loop example: repeat until, and for each",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 4
+  },
+  {
+   "id": "video-analysis",
+   "title": "Video analysis, step by step",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 8
+  },
+  {
+   "id": "text-analysis",
+   "title": "Text: key phrases, links, tone, names",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 5
+  },
+  {
+   "id": "sounds",
+   "title": "Sounds: what each recording sounds like (search)",
+   "triggers": [
+    "media.added",
+    "resource.added",
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "bodies-and-gaze",
+   "title": "Bodies, gaze and cut-outs (pictures)",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 4
+  },
+  {
+   "id": "video-bodies-and-gaze",
+   "title": "Bodies, gaze and cut-outs (videos)",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 5
+  },
+  {
+   "id": "video-by-frames",
+   "title": "Videos by frames: sample, drop repeats, describe, transcribe",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 10
+  },
+  {
+   "id": "video-by-shots",
+   "title": "Videos by shots: cut, describe, label, index, clip, transcribe",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 10
+  },
+  {
+   "id": "video-scenes",
+   "title": "Videos: scenes for scene search",
+   "triggers": [
+    "media.added",
+    "resource.added",
+    "manual"
+   ],
+   "nodes": 4
+  },
+  {
+   "id": "video-dataset",
+   "title": "Video training set: shots, scores, filter, captions, export",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 10
+  },
+  {
+   "id": "dataset-doc-qa",
+   "title": "Dataset: questions and answers from documents",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 13
+  },
+  {
+   "id": "dataset-doc-dialogue",
+   "title": "Dataset: conversations from documents",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 8
+  },
+  {
+   "id": "dataset-doc-eval",
+   "title": "Eval set: questions with known answers from documents",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 8
+  },
+  {
+   "id": "dataset-distill",
+   "title": "Dataset: distil a topic (no documents)",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 6
+  },
+  {
+   "id": "dataset-image-qa",
+   "title": "Dataset: questions and answers about pictures",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 5
+  }
+ ]
+}

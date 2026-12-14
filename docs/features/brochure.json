@@ -39,7 +39,19 @@
    [
     "🏷️",
     "Line tags",
-    "Each line is tagged for emotion, events and language as it is transcribed.",
+    "Each line is tagged with its language and the sounds around it (laughter, music, applause) as it is transcribed.",
+    "v"
+   ],
+   [
+    "🎭",
+    "Emotion analysis",
+    "SenseVoice estimates the emotion in each spoken line (happy, sad, angry, neutral...). It is a model's estimate from the voice, not a verified feeling.",
+    "v"
+   ],
+   [
+    "📈",
+    "Sentiment analysis",
+    "How positive or negative each line reads, from its words, charted through the conversation, per speaker, and per person by month with their warmest and hardest lines.",
     "v"
    ],
    [
@@ -57,7 +69,7 @@
    [
     "🌍",
     "Translation and mentions",
-    "Translates lines and picks out sentiment and who or what is mentioned.",
+    "Translates lines and picks out who or what is mentioned: people, places, money, dates.",
     "v"
    ],
    [
@@ -419,8 +431,8 @@
    ],
    [
     "📓",
-    "Notes and fields",
-    "Rich notes pages, custom fields on everything, links, highlights, comments and collections.",
+    "Fields, highlights and comments",
+    "Custom fields on everything, links with fields, highlights, comments and collections.",
     "v"
    ],
    [
@@ -518,6 +530,33 @@
     "Properties and bulk tags",
     "Edit details as properties, type synonyms and tag in bulk.",
     "s"
+   ]
+  ]
+ },
+ {
+  "id": "workspace",
+  "col": "#7c4dff",
+  "icon": "🧠",
+  "name": "Knowledge workspace",
+  "tag": "Write, draw and link your own thinking next to everything Fusion found.",
+  "rows": [
+   [
+    "✍️",
+    "Knowledge editor",
+    "A rich editor (BlockSuite, the editor AFFiNE is built on) on every recording, person, topic, collection and name in the graph: headings, lists, quotes, code, tables, pictures and files, kept as you type.",
+    "v"
+   ],
+   [
+    "🧩",
+    "Visual whiteboards",
+    "Switch any page to an endless canvas: place notes, shapes, pictures and links side by side and arrange your thinking in space.",
+    "u"
+   ],
+   [
+    "🔗",
+    "Connected notes",
+    "Type @ for people and names, # for recordings and collections. Each page lists the pages that link to it, so notes, people and sources stay connected.",
+    "u"
    ]
   ]
  },
@@ -802,6 +841,12 @@
   "tag": "Train small models that are truly yours, and prove they got better.",
   "rows": [
    [
+    "🔁",
+    "Learning loop",
+    "Your corrections become a dataset version, a small model is trained on it and scored on held-out answers against the one in use, and you switch with one click.",
+    "u"
+   ],
+   [
     "🔎",
     "Better search for you",
     "Tune the search model on your answers, see before and after, and switch with one click.",
@@ -1060,10 +1105,10 @@
     "v"
    ],
    [
-    "🤝",
-    "Remote workers",
-    "Other Fusion machines can join and share the work.",
-    "s"
+    "🖧",
+    "Distributed computing",
+    "Spread the work over machines you own: a NAS, a Mac, a GPU server. The fastest free machine gets each recording first, a busy one is skipped, and each recording is done once.",
+    "u"
    ],
    [
     "⏳",
@@ -1072,9 +1117,21 @@
     "v"
    ],
    [
+    "🕸️",
+    "Private mesh networking",
+    "Fusion runs its own Nebula network: it issues the certificates, adds machines and phones (by QR), relays between them, and lets you edit it in Settings › Mesh. No VPN to set up, no commercial mesh provider.",
+    "u"
+   ],
+   [
+    "🧭",
+    "Sandboxes on a chosen machine",
+    "Run any sandboxed tool or training on another of your machines, over your private network only.",
+    "u"
+   ],
+   [
     "📈",
-    "Auto-scaling",
-    "Uses your own machines first, then cloud machines within your budget.",
+    "Intelligent auto-scaling",
+    "Add compute as the queue grows and within your budget: your own machines first, then cloud ones.",
     "s"
    ],
    [
@@ -1094,6 +1151,12 @@
     "Your data, your terms",
     "Package and license de-identified data, with your consent and control.",
     "s"
+   ],
+   [
+    "📋",
+    "Every model, listed",
+    "What each built-in model is for, its size, its licence and when it downloads; each one pinned and checked before use.",
+    "u"
    ]
   ]
  }

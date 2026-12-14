@@ -90,3 +90,30 @@ tr{break-inside:avoid}tr.gh{break-after:avoid}tr.gh th{padding:16px 0 6px}.tile{
 .fly-result figcaption{font-size:15px;line-height:1.5;color:var(--mute)}.fly-result figcaption b{color:var(--ink)}
 @media screen and (max-width:900px){.fly-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.fly-steps li::after{display:none}.fly-result{grid-template-columns:1fr}}
 @media print{.fly{break-inside:avoid}.fly-steps{grid-template-columns:repeat(3,minmax(0,1fr))}.fly-steps li::after{display:none}.why{font-size:12px}}
+.infra .caps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:20px}
+.infra .cap{border:1px solid var(--rule);border-radius:14px;padding:18px;background:var(--soft);display:flex;flex-direction:column;gap:6px}
+.infra .cap .ic{font-size:26px}
+.infra .cap b{font-size:18px;color:var(--ink)}
+.infra .cap p{margin:0;color:var(--mute);line-height:1.5}
+.infra .st{align-self:flex-start;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px}
+.infra .st-ok{background:#e6f4ea;color:#137333}
+.infra .st-soon{background:#eef1f5;color:#5f6368}
+.usage .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
+.usage .nums div{border:1px solid var(--rule);border-radius:14px;padding:14px;background:var(--soft)}
+.usage .nums b{display:block;font-size:28px;color:var(--ink)}
+.usage .nums span{color:var(--mute)}
+@media print{.infra,.usage{break-inside:avoid}}
+.subhead{font-size:clamp(20px,2.4vw,28px);font-weight:700;margin:4px 0 14px;color:var(--blue)}
+.arch .caps,.mcp-caps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:20px}
+.arch .cap,.mcp-caps .cap{border:1px solid var(--rule);border-radius:14px;padding:18px;background:var(--soft);display:flex;flex-direction:column;gap:6px}
+.arch .cap .ic{font-size:26px}
+.arch .cap b,.mcp-caps .cap b{font-size:18px;color:var(--ink)}
+.arch .cap p,.mcp-caps .cap p{margin:0;color:var(--mute);line-height:1.5}
+.arch-fig{margin:18px 0 0;color:var(--ink)}
+.arch-fig svg{width:100%;height:auto;max-width:960px;display:block;margin:0 auto}
+.mcp-caps .tools{display:flex;flex-wrap:wrap;gap:6px}
+.mcp-caps code{background:#fff;border:1px solid var(--rule);border-radius:6px;padding:1px 6px;font-size:13px;color:var(--ink)}
+.steps li,.prompts li{margin:8px 0;line-height:1.5}
+@media print{.arch{break-inside:avoid}}
+.arch h2,.infra h2,.usage h2{font-size:clamp(28px,4vw,42px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;font-weight:900}
+.arch .kicker,.infra .kicker,.usage .kicker{font-size:15px;font-weight:700;color:var(--blue);margin:0 0 6px;text-transform:none}

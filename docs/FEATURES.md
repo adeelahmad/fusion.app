@@ -5,9 +5,9 @@
 Fusion is a public alpha. This is the whole catalogue: what is built, what is planned, and how honest each
 claim is. Back to the [README](../README.md).
 
-🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵
+🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵
 
-🟢 Verified **79** · 🟡 Built, not yet verified **73** · 🔵 Planned **35** · 🟣 Idea **2**
+🟢 Verified **79** · 🟡 Built, not yet verified **81** · 🔵 Planned **36** · 🟣 Idea **2**
 
 - **🟢 Verified**: built, and used for real by a person on a real device (the maintainer's Mac in daily use),
   with real accounts where it needs one.
@@ -25,7 +25,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Platform and core
 
-38 of 43 built, 25 verified
+41 of 47 built, 25 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -50,7 +50,7 @@ before pull request numbering began. The same list with search and filters is on
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Mesh part 1: Fusion is a Nebula certificate authority; phones and laptops enrolled by QR, revoke, Settings › Mesh, CLI, MCP<details><summary>User journeys (2)</summary><b>Enrol a phone:</b> Settings → Mesh → Add a device → scan the QR in Mobile Nebula → the phone gets a certificate → connect<br><br><b>Revoke:</b> Settings → Mesh → Revoke on a device → it can't connect any more</details><br><sub>Certificates checked against real nebula; no real phone enrolled yet.</sub> | PR 76 (ADR-080) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Remote access: a Cloudflare quick tunnel (one click, a new address each time) or your own Cloudflare tunnel and domain puts the MCP server, and only it, on HTTPS; the app itself never goes behind a tunnel<details><summary>User journey</summary>Settings → MCP and remote access → Turn on the MCP server → Quick tunnel → copy the address and token into your AI app</details> | Settings › MCP and remote access |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Mesh part 2: the tunnel inside Fusion (Nebula responder, lighthouse, web and API at 10.73.0.1): no NAT trouble, no public IP<details><summary>User journey</summary>With your phone enrolled → open Mobile Nebula → connect → open 10.73.0.1 in the browser → Fusion's web app and API from anywhere, no ports opened</details><br><sub>Tested against real nebula in the cloud; not yet from a phone or a laptop outside home.</sub> | PR 80 (ADR-080) |
-| 🔵&nbsp;Planned | Mesh next: relaying, Fusion-to-Fusion handshakes, IPv6; other Fusion machines join as workers and lease work per lane<details><summary>User journey</summary>(Planned) A second Mac or a server joins your mesh → it relays for devices behind tough NATs → it picks up work from the same queue</details> | plan |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Mesh part 3 (PR 132, 141): Fusion-to-Fusion handshakes, relays, dual-stack UDP, machines enrolled automatically over the node link, sandboxes placed on a chosen node over mesh or private addresses only<details><summary>User journey</summary>(Planned) A second Mac or a server joins your mesh → it relays for devices behind tough NATs → it picks up work from the same queue</details> | Settings › Mesh, Settings › Nodes |
 | 🔵&nbsp;Planned | Auto-scaling: budget- and queue-aware, user's own machines first, cloud machines through provider plugins<details><summary>User journey</summary>(Planned) Set a budget → a long queue starts extra machines (yours first, then cloud through a plugin) → they stop when the queue is empty</details> | plan |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Namespaces (Work, Home and more): kept apart in every way, each its own home; a switcher you can reorder; search across them as a facet; MCP lists them and searches one or all<details><summary>User journeys (4)</summary><b>Make one:</b> Click the namespace menu beside Fusion → type 'Work' → Enter → Fusion restarts on it in a few seconds → an empty space with its own sources and settings<br><br><b>Switch:</b> Namespace menu → pick Home (or Alt+1..9) → everything you see belongs to Home<br><br><b>Search across:</b> Search → Namespace filter → tick Work and Home → results from both, badged<br><br><b>Agents:</b> An AI app calls list_namespaces → then searches one or all</details><br><sub>Merged 8 Dec; switching restarts the server on the other home. Not yet used on the Mac.</sub> | PR 89 (ADR-076) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Homes, the PARA way: projects, areas and resources, nested; one home per topic, person, dataset or collection; recordings follow their topics; Needs a home with guesses; Review of projects; Undo; /api/homes, MCP list_homes and get_home<details><summary>User journey</summary>Library → Homes → add a project, area or resource → Needs a home → Put in … or pick a home → open the home → its topics, the recordings about them and the people heard</details><br><sub>Merged 13 Dec; end-to-end tested in the cloud, not yet on the Mac. Kinds (PR 119) and AI guesses with the Day page (PR 120) followed.</sub> | PR 118 (ADR-097) |
@@ -72,6 +72,10 @@ before pull request numbering began. The same list with search and filters is on
 | 🔵&nbsp;Planned | Storage leftovers: sweep orphaned offloaded copies, offload the inbox<details><summary>User journey</summary>(Planned) Offloaded copies nobody points to are swept → the node inbox can move to the store too</details> | ST later |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)<details><summary>User journey</summary>Start Fusion with nothing in it → the Dashboard shows Welcome → press Explore the demo → Fusion restarts on the Demo namespace → search, people and the graph show the invented meetings → switch back to Main and your own data is untouched</details> | second-review PR |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clippy with the sandbox feature, an unsigned DMG with READ ME FIRST)<details><summary>User journey</summary>Run Actions → Desktop with a tag → the release gets the DMG, a Mac tarball and a Linux tarball with checksums → open the DMG, drag Fusion to Applications, Open Anyway once → Fusion starts its own bundled fusion</details><br><sub>Ad-hoc signed, not notarised.</sub> | second-review PR |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained<details><summary>User journey</summary>Open the site → Models → read what each model does, its size and licence → fusion doctor lists the same with licences</details> | docs/models.md · fusion doctor |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Work spread over nodes: watched recordings are shared, each claimed once; a slower node waits node_defer_minutes for a faster free one (weight: GPU 10, Apple silicon 5, CPU 1, or node_weight); Send to sends a folder's recordings to a node<details><summary>User journey</summary>Add a GPU node → both watch the same recordings → the GPU node takes them first → a busy node is skipped → each is transcribed once</details> | Settings › Nodes, Watched folders › Send to |
+| 🔵&nbsp;Planned | Coming soon: real auto-scaling, starting more machines (own first, then cloud within budget) as the queue grows |  |
+| 🔵&nbsp;Planned | Mesh next: IPv6 inside the mesh; tested on two physical machines |  |
 
 ## Workflows and canvas
 
@@ -135,7 +139,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Audio (the original app, kept)
 
-8 of 9 built, 7 verified
+10 of 11 built, 7 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -148,6 +152,8 @@ before pull request numbering began. The same list with search and filters is on
 | 🟢&nbsp;Verified | Restore the sound of a whole file (audio.restore_file) to a 48 kHz FLAC<details><summary>User journey</summary>Workflows → 'Restore the sound' → run it on a recording → a cleaned 48 kHz FLAC sits beside it</details> | PR 39 (ADR-059) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Waveform player with people at their timecodes (their face, else a letter), under the video too; offloaded files play from the store copy<details><summary>User journey</summary>Open a recording or video → a waveform under it shows people at their times (face or letter) → click one to jump → offloaded files play from the store copy</details><br><sub>In the Mac build (it's the newest master PR there); not confirmed used.</sub> | PR 79 |
 | 🔵&nbsp;Planned | audio.tagging, loudness, channels (two-channel calls), align; a mini player waveform<details><summary>User journey</summary>(Planned) Sound tags, loudness, two-channel calls split per side, words aligned to the audio; a small waveform in the mini player</details> | P11, PR 79 later |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Emotion analysis: SenseVoice's estimate of each spoken line's emotion (happy, sad, angry, neutral...) and the sounds around it, as chips on the line and counts on the recording's Mood and sounds tab; a model's estimate, never a verified state; no new node infers emotion<details><summary>User journey</summary>Open a recording → More → Mood and sounds → Listen (downloads SenseVoice once) → each line gets its emotion and sounds → pick one to play those lines</details> | recording page › Mood and sounds; Reprocess › Listen for emotions and sounds |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Sentiment analysis: each line's tone from its words (VADER for English and translations, a word list for Roman Urdu), charted through the conversation and per speaker; a person's Sentiment tab by month with their warmest and hardest lines; text.sentiment node for documents, email and web pages<details><summary>User journey</summary>Open a recording → More → Mood and sounds → see the tone line by line and per speaker · open a person → Sentiment → by month, warmest and hardest lines</details> | recording page › Mood and sounds; person page › Sentiment; text-analysis flow |
 
 ## Screen, meetings and video
 
@@ -215,7 +221,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Search, tags and graph
 
-12 of 15 built, 6 verified
+15 of 18 built, 6 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -234,6 +240,9 @@ before pull request numbering began. The same list with search and filters is on
 | 🔵&nbsp;Planned | A 'By meaning' box on the Search page; an index for very large archives<details><summary>User journey</summary>(Planned) Search page → 'By meaning' box → fast even for millions of files</details> | PR 67 later |
 | 🔵&nbsp;Planned | Graph over every resource kind, topics and keyphrases, text.entities, places, classify<details><summary>User journey</summary>(Planned) Topics and keyphrases across every kind of file → places and entities linked in the graph</details> | P15 |
 | 🔵&nbsp;Planned | Type synonyms in search.graph, MCP tools for tags, bulk tagging<details><summary>User journey</summary>(Planned) Search the graph by type synonyms → tag from MCP → tag many files at once</details> | PR 48 later |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Knowledge editor: BlockSuite (the editor AFFiNE is built on) on every recording, collection, person, topic and graph name; slash menu for blocks, pictures and files dropped in, kept as you type<details><summary>User journey</summary>Open a person or recording → Notes → type / for a block → write → it is saved as you type</details> | /notes/&lt;thing&gt;, recording page › Notes, topic and person pages |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Visual whiteboards: any notes page switches to an endless canvas (BlockSuite edgeless) to arrange notes, shapes and pictures in space<details><summary>User journey</summary>Open a notes page → Canvas → place notes, shapes and pictures → switch back to Page any time</details> | /notes/&lt;thing&gt; › Canvas |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Connected notes: @ links people and graph names, # links recordings and collections; each page lists the pages that link to it<details><summary>User journey</summary>Type @Sar → pick Sara → the link opens her page → her page lists this one under pages that link here</details> | /notes/&lt;thing&gt; |
 
 ## Datasets and evals
 

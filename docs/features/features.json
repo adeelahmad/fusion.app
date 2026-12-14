@@ -171,9 +171,9 @@
      "verified": false
     },
     {
-     "status": "l",
-     "feature": "Mesh next: relaying, Fusion-to-Fusion handshakes, IPv6; other Fusion machines join as workers and lease work per lane",
-     "where": "plan",
+     "status": "d",
+     "feature": "Mesh part 3 (PR 132, 141): Fusion-to-Fusion handshakes, relays, dual-stack UDP, machines enrolled automatically over the node link, sandboxes placed on a chosen node over mesh or private addresses only",
+     "where": "Settings › Mesh, Settings › Nodes",
      "gap": "",
      "journey": "(Planned) A second Mac or a server joins your mesh › it relays for devices behind tough NATs › it picks up work from the same queue"
     },
@@ -340,6 +340,38 @@
      "where": "second-review PR",
      "gap": "Ad-hoc signed, not notarised.",
      "journey": "Run Actions › Desktop with a tag › the release gets the DMG, a Mac tarball and a Linux tarball with checksums › open the DMG, drag Fusion to Applications, Open Anyway once › Fusion starts its own bundled fusion",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained",
+     "where": "docs/models.md · fusion doctor",
+     "gap": "",
+     "journey": "Open the site › Models › read what each model does, its size and licence › fusion doctor lists the same with licences",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Work spread over nodes: watched recordings are shared, each claimed once; a slower node waits node_defer_minutes for a faster free one (weight: GPU 10, Apple silicon 5, CPU 1, or node_weight); Send to sends a folder's recordings to a node",
+     "where": "Settings › Nodes, Watched folders › Send to",
+     "gap": "",
+     "journey": "Add a GPU node › both watch the same recordings › the GPU node takes them first › a busy node is skipped › each is transcribed once",
+     "verified": false
+    },
+    {
+     "status": "l",
+     "feature": "Coming soon: real auto-scaling, starting more machines (own first, then cloud within budget) as the queue grows",
+     "where": "",
+     "gap": "",
+     "journey": "",
+     "verified": false
+    },
+    {
+     "status": "l",
+     "feature": "Mesh next: IPv6 inside the mesh; tested on two physical machines",
+     "where": "",
+     "gap": "",
+     "journey": "",
      "verified": false
     }
    ]
@@ -737,6 +769,22 @@
      "where": "P11, PR 79 later",
      "gap": "",
      "journey": "(Planned) Sound tags, loudness, two-channel calls split per side, words aligned to the audio; a small waveform in the mini player"
+    },
+    {
+     "status": "d",
+     "feature": "Emotion analysis: SenseVoice's estimate of each spoken line's emotion (happy, sad, angry, neutral...) and the sounds around it, as chips on the line and counts on the recording's Mood and sounds tab; a model's estimate, never a verified state; no new node infers emotion",
+     "where": "recording page › Mood and sounds; Reprocess › Listen for emotions and sounds",
+     "gap": "",
+     "journey": "Open a recording › More › Mood and sounds › Listen (downloads SenseVoice once) › each line gets its emotion and sounds › pick one to play those lines",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Sentiment analysis: each line's tone from its words (VADER for English and translations, a word list for Roman Urdu), charted through the conversation and per speaker; a person's Sentiment tab by month with their warmest and hardest lines; text.sentiment node for documents, email and web pages",
+     "where": "recording page › Mood and sounds; person page › Sentiment; text-analysis flow",
+     "gap": "",
+     "journey": "Open a recording › More › Mood and sounds › see the tone line by line and per speaker · open a person › Sentiment › by month, warmest and hardest lines",
+     "verified": false
     }
    ]
   },
@@ -1209,6 +1257,30 @@
      "where": "PR 48 later",
      "gap": "",
      "journey": "(Planned) Search the graph by type synonyms › tag from MCP › tag many files at once"
+    },
+    {
+     "status": "d",
+     "feature": "Knowledge editor: BlockSuite (the editor AFFiNE is built on) on every recording, collection, person, topic and graph name; slash menu for blocks, pictures and files dropped in, kept as you type",
+     "where": "/notes/<thing>, recording page › Notes, topic and person pages",
+     "gap": "",
+     "journey": "Open a person or recording › Notes › type / for a block › write › it is saved as you type",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Visual whiteboards: any notes page switches to an endless canvas (BlockSuite edgeless) to arrange notes, shapes and pictures in space",
+     "where": "/notes/<thing> › Canvas",
+     "gap": "",
+     "journey": "Open a notes page › Canvas › place notes, shapes and pictures › switch back to Page any time",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Connected notes: @ links people and graph names, # links recordings and collections; each page lists the pages that link to it",
+     "where": "/notes/<thing>",
+     "gap": "",
+     "journey": "Type @Sar › pick Sara › the link opens her page › her page lists this one under pages that link here",
+     "verified": false
     }
    ]
   },

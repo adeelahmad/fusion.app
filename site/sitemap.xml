@@ -4,6 +4,10 @@
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/player-e2d1622921.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/filetall-8ec2a14da4.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/filemore-3a77b8a5ce.jpg</image:loc></image:image>
+    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/mood-51b4efeb5e.jpg</image:loc></image:image>
+    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/notes-2fdc20ef7c.jpg</image:loc></image:image>
+    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/notescanvas-3a7a81a643.jpg</image:loc></image:image>
+    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/persontone-e90839f432.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graph-a18e928568.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graph3d-5553a93c44.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/graphtree-3446e7af8d.jpg</image:loc></image:image>
@@ -23,19 +27,25 @@
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/refine-18484d833d.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/labelstudio-257b351d01.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/makedata-b11c6b8723.jpg</image:loc></image:image>
+    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/playground-e06ebb360e.jpg</image:loc></image:image>
+    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/prefer-472615c977.jpg</image:loc></image:image>
+    <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/leaderboard-2141aa216a.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/samevoice-38075085f2.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/learning-bccc22f308.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/remote-cc4a5891e5.jpg</image:loc></image:image>
     <image:image><image:loc>https://fusion.app.adeelahmad.net/screenshots/brochure/mesh-d027a76659.jpg</image:loc></image:image>
   </url>
+  <url><loc>https://fusion.app.adeelahmad.net/mcp.html</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/catalogue.html</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/index.html</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/install-macos.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/guide.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/getting-around.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/releases.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/models.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/contributing.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/ai-budgets.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/user/arena.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/ask.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/background-jobs.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/benchmarks.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
@@ -52,9 +62,12 @@
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/learning.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/make-data.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/mcp-oauth.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/user/mcp.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/mesh.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/user/mood.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/namespaces.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/nodes.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/user/notes.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/notifications.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/people.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/player.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
@@ -76,6 +89,7 @@
   <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/ai-agent.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/analysis-atoms.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/bodies-and-sounds.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/catalogue.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/documents.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/loops.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/nodes/make-data.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>

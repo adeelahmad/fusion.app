@@ -2,13 +2,14 @@
 
 > Fusion is open-source personal AI infrastructure: a platform for building AI that learns from your life, on infrastructure you control. It takes in recordings, videos, pictures, documents and email; understands them with models on your own computer; connects them around the people in them; and turns your corrections into datasets and models you own. One program, MIT licensed, public alpha 0.1.0 for Mac (Apple Silicon) and Linux.
 
-Fusion runs locally by default. Cloud AI providers are optional. The app has no telemetry or trackers.
+Fusion runs locally by default. Cloud AI providers are optional. Anonymous usage statistics are opt-in and off by default.
 
 ## Start here
 
 - [Overview and every feature](https://fusion.app.adeelahmad.net/): what Fusion is, the Capture, Understand, Connect, Learn, Repeat loop, and 159 features marked Verified, Built, Experimental or Coming soon
 - [All features as plain text](https://fusion.app.adeelahmad.net/llms-full.txt): the same list plus the full technical catalogue
 - [Technical catalogue](https://fusion.app.adeelahmad.net/catalogue.html): every catalogue row with user journeys
+- [Install](https://fusion.app.adeelahmad.net/docs/install.html): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` on a Mac or Linux (finds the newest release, checks its SHA-256, opens Fusion)
 - [Download](https://github.com/adeelahmad/fusion.app/releases): Mac DMG and Linux tarball with checksums
 
 ## Docs

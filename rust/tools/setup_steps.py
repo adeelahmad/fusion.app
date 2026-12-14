@@ -25,27 +25,23 @@ PRIVATE = "adeelahmad/" "Fusion"  # the private repository (split so the public 
 
 # ---- the base: from nothing to Fusion's first screen ----
 
+# site/install.sh (docs/install.md): finds the newest release, checks its SHA-256, installs without sudo, opens Fusion.
+INSTALL_LINE = "`curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh`"
 BASE_MAC = [
-    "Open the v0.1.0 release page",
-    "Click `Fusion-0.1.0-macOS-ARM64.dmg`",
-    "Wait for the download",
-    "Double-click the DMG",
-    "Drag Fusion onto Applications",
+    "Open fusion.app.adeelahmad.net and copy the install line",
     "Open Terminal (Cmd+Space, Terminal)",
-    "Paste `xattr -dr com.apple.quarantine /Applications/Fusion.app`, press Return",
-    "Double-click Fusion in Applications",
-    "Wait for the first start (the small starting window, then the app)",
+    f"Paste {INSTALL_LINE}, press Return",
+    "Wait while it downloads, checks and opens Fusion (the small starting window, then the app)" + Q,
 ]
-BASE_MAC_NO_TERMINAL = 12  # steps 6-7 become: double-click, Done, System Settings, Privacy & Security, Open Anyway twice, password
+# by hand from the DMG, without Terminal: release page, click the DMG, wait, open it, drag, double-click, Done,
+# System Settings, Privacy & Security, Open Anyway twice, password (the DMG is quarantined; curl's download isn't)
+BASE_MAC_NO_TERMINAL = 12
 
 BASE_LINUX = [
-    "Open the v0.1.0 release page",
-    "Click `fusion-Linux-X64.tar.gz`",
-    "Wait for the download",
+    "Open fusion.app.adeelahmad.net and copy the install line",
     "Open a terminal",
-    "`cd ~/Downloads && tar xzf fusion-Linux-X64.tar.gz`",
-    "`./fusion serve --open`",
-    "Wait for the browser tab (the link's token signs it in)",
+    f"Paste {INSTALL_LINE} (or `wget -qO- … | sh`), press Return",
+    "Wait while it downloads, checks and opens the browser tab (the link's token signs it in)" + Q,
 ]
 
 # The Linux tarball is built without the sandbox (.github/workflows/desktop.yml: `cargo build --release` with no
@@ -234,6 +230,7 @@ F = [
     ("CI: Windows links the C runtime statically", [], [], I),
     ("Built-in demo:", ["demo"], [], ""),
     ("Mac DMG with the fusion program inside", [], {"mac": [], "linux": None}, "This is the Mac base install."),
+    ("One-line install and update for Mac and Linux", [], [], "This is the base install (docs/install.md)."),
     ("Models page (docs/models.md)", [], [], "A docs page; `fusion doctor` lists the same (needs the full path on a DMG install)."),
     ("Work spread over nodes", ["folder", "node"], [], ""),
     ("Flow engine in the app", ["folder"], [], "Nothing more to do: every run uses it."),
@@ -449,14 +446,15 @@ def render():
     w("")
     w("How many atomic steps it takes to go from a computer with nothing of Fusion's on it to using each feature end to "
       "end. An **atomic step** is one click, one command, one typed value or one wait. Counting starts at the "
-      "[v0.1.0 release](https://github.com/adeelahmad/fusion.app/releases/tag/v0.1.0): the DMG on a Mac (Apple silicon, "
-      "macOS 13.4 or later), the tarball on Linux (x86-64).")
+      "install line on the website ([Installing Fusion](install.md)), which installs the newest release "
+      "([v0.1.0](https://github.com/adeelahmad/fusion.app/releases/tag/v0.1.0)) on a Mac (Apple silicon, macOS 13.4 or "
+      "later) or Linux (x86-64, glibc 2.39 or newer).")
     w("")
     w("- Shared setup is counted once, as **blocks**: the base install, then each block a feature needs, then its own steps.")
     w("- Each cell reads **total (base + extra)**. `?` means at least one step was worked out from the code and docs "
       "but not run on a real machine. `n/a` means the feature can't be had on that system.")
-    w("- The fewest steps are counted: the demo when it shows the feature, the Terminal way past Gatekeeper on the Mac "
-      f"(without Terminal the Mac base is {BASE_MAC_NO_TERMINAL} steps), a remote AI key rather than installing Ollama.")
+    w("- The fewest steps are counted: the demo when it shows the feature, the install line on the Mac "
+      f"(by hand from the DMG without Terminal the Mac base is {BASE_MAC_NO_TERMINAL} steps), a remote AI key rather than installing Ollama.")
     w("- Not counted: making accounts and keys at other services (listed under prerequisites), and labelling or "
       "answering, which you repeat as often as you like (counted once).")
     w("- The base and the blocks were worked out from the code (the release workflow, the desktop shell, the server's "
@@ -489,7 +487,7 @@ def render():
 
     w("## The base install")
     w("")
-    w("| # | Mac (DMG) | Linux (tarball) | Linux from source (for the sandbox) |")
+    w("| # | Mac (install line) | Linux (install line) | Linux from source (for the sandbox) |")
     w("|---|---|---|---|")
     for i in range(max(len(BASE_MAC), len(BASE_LINUX), len(SRC_LINUX))):
         g = lambda xs: esc(xs[i]) if i < len(xs) else ""

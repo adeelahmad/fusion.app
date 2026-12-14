@@ -818,6 +818,12 @@ pub fn router() -> Router<Original> {
             post(route_123).fallback(original::proxy),
         )
         .route(
+            "/api/usage-stats",
+            get(route_usage_stats)
+                .put(route_usage_stats_set)
+                .fallback(original::proxy),
+        )
+        .route(
             "/api/demo",
             get(route_demo)
                 .post(route_demo_load)
@@ -6446,6 +6452,20 @@ async fn route_refine_back(State(original): State<Original>, req: Request) -> Re
         req,
     )
     .await
+}
+
+async fn route_usage_stats(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/usage-stats", HashMap::new(), req).await
+}
+
+async fn route_usage_stats_set(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/usage-stats", HashMap::new(), req).await
 }
 
 async fn route_demo(State(original): State<Original>, req: Request) -> Response {

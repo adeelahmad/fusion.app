@@ -52,7 +52,7 @@ the SHA-256 of each token, never the tokens themselves. Waiting requests and sig
 
 The issuer is the address the request came to: `https://<tunnel hostname>` through a tunnel, `http://127.0.0.1:<port>`
 on this computer. A request to `/mcp` without a token gets `401` with
-`WWW-Authenticate: Bearer realm="pytts", resource_metadata="<issuer>/.well-known/oauth-protected-resource/mcp",
+`WWW-Authenticate: Bearer realm="Fusion", resource_metadata="<issuer>/.well-known/oauth-protected-resource/mcp",
 scope="fusion.read"`. Every tool lists `_meta.securitySchemes` `[{"type": "oauth2", "scopes": ["fusion.read"]}]`.
 Agents on this computer answer requests and disconnect apps through the app's API: `GET /api/mcp` (`oauth.requests`,
 `oauth.apps`), `POST /api/mcp/oauth/answer {"request": id, "allow": true}`, `POST /api/mcp/oauth/disconnect {"id": id}`.

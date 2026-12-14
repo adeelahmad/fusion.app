@@ -1,0 +1,74 @@
+# 5. What Fusion provides
+
+**These are the promises: a report that breaks one is a security bug.**
+
+**What:** Every defence Fusion claims, the code that enforces it, and how it is checked, including what is not yet
+verified.
+
+**Where:** Section 5 of the [threat model](../../threat-model.md). The short version is the
+[security summary](../index.md)'s top threats.
+
+**Why:** Each row is a property a report can be measured against.
+
+**How:** Find the threat, read the defence, then the check. **Not verified** marks what tests don't yet cover.
+
+## Defences, and how each is checked
+
+<details markdown="1" open>
+<summary>The browser, the network and the tunnel (2 minutes)</summary>
+
+| Threat | Defence | Checked by |
+|---|---|---|
+| Browser pages calling the API | Listens on 127.0.0.1; every request needs the token (Bearer or the sign-in cookie); `Host` must name this machine (no DNS rebinding); changes need the `X-Fusion` header, which a cross-site form can't send. The Host check applies while bound to a localhost name. Exceptions: `POST /hooks/<id>` (its own token), reads of `/iiif/` and `/public/` (recordings marked public only), `/api/login` | Request-guard unit tests (`rust/app/src/guard.rs`); parity with the original app's guard (`rust/tools/ui_parity.py`) |
+| Network neighbours | Local-only by default; opening it (`web_host`) still needs the token; remote access goes through the Nebula mesh (certificates Fusion signs, revocable) or the tunnel, which exposes only the read-only MCP tools behind OAuth 2.1 | Mesh tested against real Nebula 1.10; MCP OAuth tested with the official MCP SDK client (`rust/tools/mcp_oauth_client`) |
+| Token guessing | 24 random bytes in `web.token` (owner-only), constant-time comparison; a wrong sign-in waits 500 ms; OAuth's typed-token form stops after 10 wrong tries in 10 minutes | Guard tests; `rust/mcp/tests/oauth_http.rs` |
+| The MCP server through the tunnel | The tunnel exposes the MCP server and nothing else of the app; 23 tools, all read-only (`read_only_hint`); one scope `fusion.read`; tokens stored as SHA-256 only; refresh reuse disconnects the app; client metadata never fetched from a private address | `the_gate_wants_the_token_and_a_known_host`, `a_remote_client_connects_with_oauth`, `private_addresses_are_not_fetched` |
+| Webhooks | One path segment, POST only; `fh_` plus 256 random bits; Bearer, `X-Fusion-Hook-Token` or GitHub's HMAC; the same 401 for an unknown hook and a wrong token; tokens in the secret store | `rust/steps/src/hooks.rs` tests; `hook_calls_bring_their_own_token` |
+| Telegram | Long polling (no port); one owner by a code valid 10 minutes; strangers get at most one short reply an hour and nothing is acted on; only the owner's button presses count; the token is checked with Telegram before it is saved and never shown back | `rust/telegram/tests/telegram_bot.rs`; `rust/tools/telegram_e2e.py` (stand-ins for the Bot API; real Telegram untested from CI) |
+
+</details>
+
+<details markdown="1">
+<summary>Content, code and AI (2 minutes)</summary>
+
+| Threat | Defence | Checked by |
+|---|---|---|
+| Hostile files | Parsers in memory-safe Rust where possible; ffmpeg runs as a separate program; sandbox tools run in a microVM | Fuzz targets for the desktop core (`desktop/fuzz`); e2e tests with generated files. **Not verified:** no fuzzing campaign over the document and image parsers yet |
+| Prompt injection from content | Ask and MCP tools over the archive are read-only; consequential actions in workflows wait for an approval node; the AI agent's shell runs inside the sandbox VM; Ask's file tools never read secret-looking files or Fusion's home | Agent and approval tests; `searches_only_inside_and_never_secrets`; `rust/tools/ask_scope_e2e.py`. **Gap:** a model can still be steered to give a wrong answer from hostile text; answers cite sources so you can check them |
+| WebAssembly plugins | wasmtime with WASI: they see their work folder, their own folder (read-only) and the item's file (read-only) only, and may call only the hosts declared in `permissions.network`, shown to you before first use; HTTPS only, no redirects followed, 30 s and 16 MiB a call, 1000 calls a job; time, memory and cancel caps; secret values blanked out of what a plugin says back | `rust/plugins/tests/plugins/run.rs`, `net.rs` |
+| Plugin programs and installs | Outside programs run only once you allow them, with an emptied environment (PATH, HOME, LANG, TMPDIR); installs wait for your approval of hosts, programs and hooks, and again when an update asks for more; hooks are off until turned on | `an_outside_program_runs_only_once_allowed`; `installing_checks_asks_keeps_the_old_one_and_uninstalls`; `hooks_become_flows_that_are_off_until_turned_on` |
+| Python node | CPython for WASI in wasmtime: `/code`, `/work`, `/input`, `/packages` only; no sockets, no environment, no secrets; caps on time, memory and instructions; runs only once its SHA-256 is approved | `rust/plugins/tests/plugins/python.rs` (the escape tests run the real runtime) |
+| Heavier tools | The chat's shell, `exec.cli`, the agent's shell, OpenRefine, Label Studio and speech training run in microVMs with their own disk, chosen folders and no network unless the tool needs it ([sandbox](../sandbox.md)) | `fusion sandbox check`; `exec.cli` and OpenRefine ran in VMs on the owner's Mac. **Not verified on real hardware:** VM isolation of Label Studio and the agent's shell on the Mac |
+| Cloud services | Off until you add them; every model call goes through the spend log and budgets; the AI sees only the passages a task needs | Spend-guard tests (`rust/spend/src/tests.rs`) |
+
+</details>
+
+<details markdown="1">
+<summary>Secrets, downloads and dependencies (1 minute)</summary>
+
+| Threat | Defence | Checked by |
+|---|---|---|
+| Secrets in files or logs | Secrets files live in the OS secret store (Keychain, Credential Manager, Secret Service) when it answers, else in owner-only files; `web.token` stays an owner-only file; logs and tests never carry real tokens; `.gitignore` excludes common credential files ([secrets](../secrets-and-keys.md)) | Vault tests (`rust/config/src/vault.rs`); gitleaks over the whole git history (see the [scan report](../scan.md)) |
+| Downloads (models, ffmpeg, tools) | Pinned versions, checked by SHA-256 (and size) before use; container images pinned by digest | Pin tests (`rust/reads/src/fetch_ffmpeg.rs`, `rust/plugins/tests/plugins/python.rs`); first-use download e2e |
+| Dependencies | `cargo audit` on every `Cargo.lock`, `npm audit`, licence check, Dependabot | [scan report](../scan.md) |
+| Backups | AES-256-GCM, content-addressed chunks, key locked by passphrase (scrypt) and recovery key | Byte-for-byte parity with the original app's format. **Not verified:** a full restore of a real archive on a new machine |
+
+</details>
+
+<details markdown="1">
+<summary>Your other machines: nodes, sandboxes on nodes, the mesh, DBpedia (2 minutes)</summary>
+
+| Threat | Defence | Checked by |
+|---|---|---|
+| A machine that isn't yours on the node link | Noise XX with each machine's static key; a key not in Nodes is dropped after the handshake | `rust/nodes/src/peer.rs` (`two_sessions_both_ways`) |
+| Sandboxes run on a node (ADR-100) | Only on your own nodes, over the Noise-encrypted node link, dialled at mesh or private addresses only (never a public one); only the folders a tool needs are sent, and only changed files of writable folders come back; a VM's ports come back to 127.0.0.1 on your computer and are never opened on the node's network; a node runs them only while *Run sandboxes for other Fusions* is on, and with it off other nodes see only its sandbox list (no logs, stopping or removing); a node stops by name only the sandboxes it started there | Route-policy and wire unit tests (`rust/sandbox/src/route.rs`, `rust/nodes/src/sandboxes.rs`). **Not verified:** a real run on a second machine |
+| The mesh run by Fusion (ADR-080, ADR-102): nodes join by themselves, Fusion relays | Only machines already linked in Nodes (Noise-authenticated keys you added) are signed, as kind *fusion*; a revoked node is never signed again until restored; a node on one hub's mesh refuses another hub's CA; a node that left by hand (or joins only by hand) refuses to be put on a mesh by another node; only the hub a node joined through can renew it or take it off the mesh; Fusion relays only between devices with valid, unrevoked certificates and can't read relayed traffic (end-to-end Noise between the two). Members don't relay | `rust/nodes/src/meshlink.rs` tests (enrol, renew, revoke, opt-out over a real node link); `rust/mesh/tests/tunnel.rs` relay test with two real nebula 1.10 clients. **Not verified:** two physical machines |
+| Mesh devices (phones, laptops) | Certificates signed by Fusion's CA for the device's own public key; revoking puts every certificate it had on the blocklist; a packet whose source isn't its certificate's address is dropped; the token is still needed | `a_revoked_device_is_refused`, `real_nebula_reaches_fusion_through_the_tunnel`; `rust/tools/mesh_interop.sh` |
+| A node answering DBpedia questions for another (ADR-101) | Only nodes you trusted can ask (Noise, pinned keys); the node answers from addresses on its own network only (loopback, private ranges, `.local`) and refuses a public one, so a misconfigured node can't leak your names to DBpedia; its Spotlight runs in a microVM published on 127.0.0.1, with no network after the model download | `fusion_reads::dbpedia` unit tests (`is_local`, refusal); `rust/tools/dbpedia_node_e2e.py` (two linked Fusions, a stand-in Spotlight). **Not verified:** the real Spotlight VM on an x86-64 node |
+
+</details>
+
+## Next
+
+- [6. What Fusion does not provide](not-provided.md)
+- [Security summary](../index.md)

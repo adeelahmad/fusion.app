@@ -149,6 +149,8 @@ TOUR=[("capture","1 · Capture","Everything comes in by itself.",
   "A Cloudflare quick tunnel or your own domain lets AI apps reach Fusion's MCP server, and only it. The mesh joins your phones, laptops and other Fusion machines on a private network.",
   ["Quick tunnel or your own domain","Nebula-compatible mesh, devices added by QR","The app itself never goes behind a tunnel"],
   [("remote",50,40,1.6),("mesh",50,40,1.6)],[])]
+# the parts of a screen that come together at the start of the tour, as [x, y, w, h] in % of the picture
+TILES={"workflows":[[0,0,100,7.1],[4,10,66,15],[3,26,57,12.5],[4.4,41,91.2,13.4],[4.4,55.6,91.2,12.1],[4.4,69,91.2,15.2],[4.4,85.4,91.2,12]]}
 def logos_html(lg):
     """Logos of tools Fusion works with: whole, on a light chip, beside their names (docs/logos/README.md)."""
     if not lg: return ''
@@ -158,7 +160,7 @@ def tour_html():
     SHOT={a:(b,c) for a,b,c in shots}
     ch=f'''<li class="tc tc-intro" id="tour-loop"><p class="tc-eye">The Fusion loop</p><h3>One recording, all the way to a model you own.</h3><p>Follow it: Fusion captures it, understands it with models on your own computer, connects it around the people in it, turns it into dataset rows you curate, and trains a small model on your corrections that is measured before it is used. Then it does it again for every new file.</p><ul class="tc-verbs"><li>Capture.</li><li>Understand.</li><li>Connect.</li><li>Learn.</li><li>Repeat.</li></ul></li>'''
     for k,eye,t,d,xs,sh,lg in TOUR:
-        ims=''.join(f'<img src="{shot(n)}" alt="{e(SHOT[n][0])}: {e(SHOT[n][1])}" data-fx="{x}" data-fy="{y}" data-z="{z}" width="1480" height="1125" loading="lazy">' for n,x,y,z in sh if os.path.exists(f'docs/screenshots/brochure/{n}.jpg'))
+        ims=''.join(f'<img src="{shot(n)}" alt="{e(SHOT[n][0])}: {e(SHOT[n][1])}" data-fx="{x}" data-fy="{y}" data-z="{z}"{f" data-tiles='{json.dumps(TILES[n],separators=(',',':'))}'" if n in TILES else ""} width="1480" height="1125" loading="lazy">' for n,x,y,z in sh if os.path.exists(f'docs/screenshots/brochure/{n}.jpg'))
         ch+=f'<li class="tc" id="tour-{k}"><div><p class="tc-eye">{eye}</p><h3>{e(t)}</h3><p>{e(d)}</p><ul>{"".join(f"<li>{e(x)}</li>" for x in xs)}</ul>{logos_html(lg)}</div><div class="tc-shots">{ims}</div></li>'
     ch+=f'''<li class="tc tc-end" id="tour-repeat"><p class="tc-eye">Repeat</p><h3>All of it, on your computer.</h3><p>One app for Mac and Linux, local models by default, and cloud AI only if you choose it. Fusion is open source and in public alpha.</p><p class="tc-cta"><a href="{REPO}/releases">Download for Mac or Linux</a><a href="#areas">Everything it can do</a></p></li>'''
     return f'''<section class="tour" id="tour" aria-labelledby="tour-h"><a class="tour-skip" href="#see">Skip the tour</a><div class="tour-head"><h2 id="tour-h">See how it works</h2><p>A walk through Fusion, screen by screen, with invented example data.</p></div><ol class="tour-ch">{ch}</ol></section>'''

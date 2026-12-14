@@ -1,0 +1,1 @@
+- Website: on phones the feature list is one card per feature (name, description, status) instead of a squeezed table, and long inline code in the docs wraps.

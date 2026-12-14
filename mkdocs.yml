@@ -1,0 +1,216 @@
+# The docs site, served at https://fusion.app.adeelahmad.net/docs/ (MkDocs Material, built only at deploy time).
+# Build it with `python3 rust/tools/docs_site.py` (stages docs/ and the theme into target/docs-site, then runs
+# `mkdocs build --strict`); pages.yml does the same into _site/docs. How to write a page: docs/writing-docs.md.
+site_name: Fusion docs
+site_description: >-
+  How Fusion works and how to use, secure and extend it: architecture, security and threat model, building nodes,
+  flows and plugins, and the full user guide. Fusion moves knowledge from people to AI, on infrastructure you own.
+site_url: https://fusion.app.adeelahmad.net/docs/
+repo_url: https://github.com/adeelahmad/fusion.app
+repo_name: adeelahmad/fusion.app
+edit_uri: ""
+copyright: Fusion is open source under the MIT licence. The website counts visits; the app has no trackers.
+docs_dir: target/docs-site/src
+use_directory_urls: false  # docs/x.md is served as /docs/x.html, the URLs the brochure and search engines already know
+
+theme:
+  name: material
+  custom_dir: target/docs-site/theme
+  logo: assets/icon.svg
+  favicon: assets/icon.svg
+  font: false  # the system stack (docs/STYLE_GUIDE.md §4); no web fonts
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+    - toc.follow
+
+extra_css:
+  - assets/fusion.css
+extra_javascript:
+  - assets/mermaid.min.js
+  - assets/diagrams.js
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - footnotes
+  - def_list
+  - pymdownx.details
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - toc:
+      permalink: true
+  - pymdownx.superfences:
+      custom_fences:
+        # class "diagram" (not "mermaid") so Material leaves it alone; assets/diagrams.js renders it in the page,
+        # where it fits the column and opens full screen to zoom
+        - name: mermaid
+          class: diagram
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: info
+    unrecognized_links: warn
+
+not_in_nav: |
+  /features/*
+  /nodes/*.json
+  /logos/*
+  /screenshots/*
+
+nav:
+  - Home: index.md
+  - Get started:
+      - Quick start: get-started/index.md
+      - Install on a Mac: install-macos.md
+      - Fewest steps to each feature: setup-steps.md
+      - The full guide: user/guide.md
+      - Getting around: user/getting-around.md
+      - Models Fusion uses: models.md
+      - Releases: releases.md
+      - Videos: videos.md
+  - Concepts:
+      - concepts/index.md
+      - Items, sources and derivatives: concepts/resources.md
+      - People are the hub: concepts/people.md
+      - Flows, nodes and runs: concepts/flows.md
+      - Datasets and the learning loop: concepts/datasets-and-learning.md
+      - Organising: concepts/organising.md
+      - Glossary: concepts/glossary.md
+  - Architecture:
+      - Overview: architecture.md
+      - Components: architecture/components.md
+      - Data and storage: architecture/data-and-storage.md
+      - One recording, step by step: architecture/one-recording.md
+      - The flow engine: architecture/flow-engine.md
+      - Several machines: architecture/multi-machine.md
+      - Repo map: architecture/repo-map.md
+  - Security:
+      - Summary: security/index.md
+      - Threat model:
+          - Overview: threat-model.md
+          - "1. Scope": security/threat-model/scope.md
+          - "2. Trust boundaries": security/trust-boundaries.md
+          - "3. Entry points": security/threat-model/entry-points.md
+          - "4. Adversaries": security/threat-model/adversaries.md
+          - "5. What Fusion provides": security/threat-model/provided-properties.md
+          - "6. What Fusion does not provide": security/threat-model/not-provided.md
+          - "7. Misuse": security/threat-model/misuse.md
+          - "8. Change conditions": security/threat-model/change-conditions.md
+          - "9. Open questions": security/threat-model/open-questions.md
+      - The sandbox: security/sandbox.md
+      - Secrets and keys: security/secrets-and-keys.md
+      - Network connections: network.md
+      - Privacy: PRIVACY.md
+      - Security scan: security/scan.md
+      - Website analytics: analytics.md
+      - Reporting a vulnerability: SECURITY.md
+  - Extend:
+      - Overview: extend/index.md
+      - Build a node: extend/build-a-node.md
+      - Node reference: extend/node-reference.md
+      - Build a flow: extend/build-a-flow.md
+      - Build a plugin: extend/build-a-plugin.md
+      - Plugin reference: extend/plugin-reference.md
+      - HTTP API and MCP: extend/api-and-mcp.md
+      - Workflows, hooks and triggers:
+          - Workflows: workflows.md
+          - Hooks and triggers: hooks-and-triggers.md
+          - Human approval: approvals.md
+          - Flow control, events and traces: flow-control.md
+  - User guide:
+      - Finding things:
+          - Search by meaning: search-by-meaning.md
+          - Search, metadata and tags: search-metadata-tags.md
+          - Ask: user/ask.md
+          - The day page: user/day.md
+          - Notifications: user/notifications.md
+          - Long actions in the background: user/background-jobs.md
+      - Recordings:
+          - A recording's page: user/recording-page.md
+          - The player: user/player.md
+          - Faces and Datasets tabs: user/recording-faces-datasets.md
+          - Emotion and sentiment: user/mood.md
+      - People and the graph:
+          - A person's voices and faces: user/people.md
+          - Faces: user/faces.md
+          - Same or not?: user/same-or-not.md
+          - Clean up names: user/clean-up-names.md
+          - Topic and person pages: user/topic-and-person-pages.md
+          - The graph: user/graph.md
+          - Notes and whiteboards: user/notes.md
+      - Organising:
+          - Namespaces: user/namespaces.md
+          - Homes: user/homes.md
+          - Kinds: user/kinds.md
+          - Topics: user/topics.md
+      - Datasets and models:
+          - Datasets: user/datasets.md
+          - Make data: user/make-data.md
+          - Teaching whisper your words: user/speech-dataset.md
+          - Learning: user/learning.md
+          - Fine-tuning and evals: user/fine-tuning-and-evals.md
+          - Training on a rented GPU: user/remote-training.md
+          - Better answer?: user/better-answer.md
+          - Benchmarks: user/benchmarks.md
+          - The arena: user/arena.md
+          - AI spend and budgets: user/ai-budgets.md
+      - Sources:
+          - Email (IMAP): user/email.md
+      - Machines and access:
+          - Nodes (other computers): user/nodes.md
+          - The mesh: user/mesh.md
+          - Remote access: user/remote-access.md
+          - The sandbox: user/sandbox.md
+          - AI assistants (MCP): user/mcp.md
+          - Connecting ChatGPT (OAuth): user/mcp-oauth.md
+  - Nodes:
+      - Every workflow step: nodes/catalogue.md
+      - AI agent and judge: nodes/ai-agent.md
+      - Small analysis nodes: nodes/analysis-atoms.md
+      - Pose, gaze and sounds: nodes/bodies-and-sounds.md
+      - Documents: nodes/documents.md
+      - Loops: nodes/loops.md
+      - Dataset-making nodes: nodes/make-data.md
+      - Pictures: nodes/pictures.md
+      - Video workflows: nodes/video-workflows.md
+  - Reference:
+      - Every feature: FEATURES.md
+      - Style guide: STYLE_GUIDE.md
+      - Writing these docs: writing-docs.md
+      - Graph parity: graph-parity.md
+      - The demo video script: demo-video.md
+      - Contributing: CONTRIBUTING.md
+      - Changes: CHANGES.md

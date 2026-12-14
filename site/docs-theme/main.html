@@ -1,0 +1,29 @@
+{#- Fusion docs theme override (rust/tools/docs_site.py copies this into the build and fills in @GTM@ and @TRACK@
+    from site/gtm.html and site/track.js, the same head the brochure uses). -#}
+{% extends "base.html" %}
+{% block extrahead %}
+@GTM@
+<script>@TRACK@</script>
+{%- set desc = page.meta.description if page and page.meta and page.meta.description else config.site_description %}
+{%- set ptitle = (page.title ~ " · Fusion docs") if page and page.title and not page.is_homepage else "Fusion documentation" %}
+<meta name="theme-color" content="#3B63FB">
+<meta name="robots" content="index,follow">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/brand/icon-180.png">
+<link rel="alternate" type="text/plain" title="Fusion for LLMs" href="/llms.txt">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Fusion">
+<meta property="og:title" content="{{ ptitle }}">
+<meta property="og:description" content="{{ desc }}">
+{%- if page and page.canonical_url %}
+<meta property="og:url" content="{{ page.canonical_url }}">
+{%- endif %}
+<meta property="og:image" content="https://fusion.app.adeelahmad.net/brand/opengraph-light.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ ptitle }}">
+<meta name="twitter:description" content="{{ desc }}">
+<meta name="twitter:image" content="https://fusion.app.adeelahmad.net/brand/opengraph-light.png">
+{% endblock %}
+{% block announce %}Fusion is in public alpha (0.1.0). Pages mark each part ✅ built, ⚙️ limited or 💡 planned. <a href="/">Back to fusion.app</a>{% endblock %}

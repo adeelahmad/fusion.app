@@ -1,0 +1,88 @@
+/* Fusion theme for the MkDocs Material docs site (mkdocs.yml, rust/tools/docs_site.py).
+   Colours are the brand tokens (brand/tokens.json, docs/STYLE_GUIDE.md §3): one blue for what acts, ink and
+   greys for text and lines, no gradients. Type is the system stack (§4); no web fonts are downloaded. */
+:root {
+  --fu-accent: #3B63FB; --fu-accent-dark: #5B82FF; --fu-ink: #131313; --fu-ink-2: #505050; --fu-line: #E1E1E1;
+  --fu-bg: #F8F8F8; --fu-surface: #FFFFFF; --fu-positive: #05834E;
+  --md-text-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --md-code-font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: #FFFFFF; --md-primary-fg-color--light: #FFFFFF; --md-primary-fg-color--dark: #F8F8F8;
+  --md-primary-bg-color: #131313; --md-primary-bg-color--light: rgba(19, 19, 19, .6);
+}
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: #3B63FB; --md-accent-fg-color--transparent: rgba(59, 99, 251, .1);
+  --md-accent-bg-color: #FFFFFF; --md-accent-bg-color--light: rgba(255, 255, 255, .7);
+}
+[data-md-color-scheme="default"] {
+  --md-default-fg-color: #131313; --md-default-fg-color--light: #505050; --md-typeset-color: #131313;
+  --md-typeset-a-color: #3B63FB; --md-code-bg-color: #F3F4F7; --md-footer-bg-color: #131313; --md-footer-bg-color--dark: #0B0B0B;
+}
+[data-md-color-scheme="slate"] {
+  --md-hue: 225;
+  --md-default-bg-color: #161616; --md-default-bg-color--light: #1F1F1F;
+  --md-default-fg-color: #F1F1F1; --md-default-fg-color--light: #B4B4B4; --md-default-fg-color--lighter: rgba(241,241,241,.5);
+  --md-default-fg-color--lightest: rgba(241,241,241,.12);
+  --md-typeset-color: #F1F1F1; --md-typeset-a-color: #8CA6FF; --md-code-bg-color: #1F1F1F;
+  --md-footer-bg-color: #0F0F0F; --md-footer-bg-color--dark: #0B0B0B;
+  --md-accent-fg-color: #5B82FF; --md-accent-fg-color--transparent: rgba(91, 130, 255, .14);
+  --md-primary-fg-color: #1F1F1F; --md-primary-fg-color--dark: #161616; --md-primary-bg-color: #F1F1F1;
+  --md-primary-bg-color--light: rgba(241,241,241,.6);
+}
+/* header: the surface colour with a thin brand-blue rule, wordmark weight from the style guide */
+.md-header { border-bottom: 1px solid var(--fu-line); box-shadow: none; }
+[data-md-color-scheme="slate"] .md-header { border-bottom-color: #363636; }
+.md-header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+  background: var(--md-accent-fg-color); transform-origin: left; transform: scaleX(.12); }
+.md-header__title { font-weight: 900; letter-spacing: -.03em; }
+.md-tabs { background-color: var(--md-primary-fg-color); color: var(--md-primary-bg-color); border-bottom: 1px solid var(--fu-line); }
+[data-md-color-scheme="slate"] .md-tabs { border-bottom-color: #363636; }
+.md-tabs__link--active, .md-tabs__item--active .md-tabs__link { color: var(--md-accent-fg-color); font-weight: 700; opacity: 1; }
+.md-search__form { background-color: rgba(19, 19, 19, .06); }
+[data-md-color-scheme="slate"] .md-search__form { background-color: rgba(255, 255, 255, .08); }
+.md-typeset h1 { font-weight: 800; letter-spacing: -.02em; color: var(--md-typeset-color); }
+.md-typeset h2, .md-typeset h3 { font-weight: 800; letter-spacing: -.01em; }
+/* the bold hook line under each title */
+.md-typeset h1 + p > strong:only-child { display: block; font-size: 1.12em; line-height: 1.45; font-weight: 700; }
+.md-typeset a { text-underline-offset: .18em; }
+.md-typeset table:not([class]) { font-size: .74rem; }
+.md-typeset table:not([class]) th { background: var(--md-accent-fg-color--transparent); font-weight: 700; }
+.md-typeset details { border-left-width: 3px; }
+.md-typeset details > summary { font-weight: 700; }
+.md-typeset code { word-break: break-word; }
+/* "start here" cards on the home page: a table with class grid-cards is not needed; plain tables are fine */
+
+/* the video placeholder: !!! video "Video coming: ..." */
+:root { --md-admonition-icon--video: url('data:image/svg+xml;charset=utf-8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4Z"/></svg>'); }
+.md-typeset .admonition.video, .md-typeset details.video { border-color: var(--md-accent-fg-color); border-style: dashed; }
+.md-typeset .video > .admonition-title, .md-typeset .video > summary { background-color: var(--md-accent-fg-color--transparent); }
+.md-typeset .video > .admonition-title::before, .md-typeset .video > summary::before {
+  background-color: var(--md-accent-fg-color); -webkit-mask-image: var(--md-admonition-icon--video); mask-image: var(--md-admonition-icon--video); }
+.md-typeset .video > .admonition-title::after { content: "Not recorded yet"; float: right; font-weight: 400; font-size: .85em; opacity: .7; }
+
+/* diagrams (diagrams.js): scaled to the column, click to open a zoomable full-screen view */
+.md-typeset figure.diagram { display: flex; flex-direction: column; width: 100%; max-width: 100%; margin: 1.5em 0 .5em; }
+.md-typeset .diagram-box { position: relative; overflow-x: auto; padding: 1rem; border: 1px solid var(--fu-line);
+  border-left: 3px solid var(--md-accent-fg-color); border-radius: 6px; background: var(--md-default-bg-color); cursor: zoom-in; }
+[data-md-color-scheme="slate"] .md-typeset .diagram-box { border-color: #363636; border-left-color: var(--md-accent-fg-color); }
+.md-typeset .diagram-box svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+.md-typeset .diagram-box.diagram-error { cursor: default; white-space: pre-wrap; font-family: var(--md-code-font-family); font-size: .7rem; }
+.md-typeset .diagram-open { align-self: flex-end; margin: 0 0 .35rem; padding: .2rem .6rem; font: inherit; font-size: .65rem;
+  font-weight: 700; color: var(--md-accent-fg-color); background: transparent; border: 1px solid currentColor; border-radius: 4px; cursor: pointer; }
+.md-typeset .diagram-open:hover, .md-typeset .diagram-open:focus-visible { color: #FFFFFF; background: var(--md-accent-fg-color); border-color: var(--md-accent-fg-color); }
+.md-typeset figure.diagram + p > em:only-child { display: block; margin-top: -.2em; color: var(--md-default-fg-color--light); font-size: .78rem; }
+html.diagram-canvas-open { overflow: hidden; }
+dialog.diagram-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0;
+  border: 0; display: flex; flex-direction: column; background: var(--md-default-bg-color, #FFFFFF); color: var(--md-default-fg-color, #131313); }
+dialog.diagram-canvas:not([open]) { display: none; }
+.diagram-toolbar { display: flex; align-items: center; gap: .5rem; padding: .5rem .75rem; border-bottom: 2px solid var(--md-accent-fg-color, #3B63FB);
+  font-family: var(--md-text-font-family); font-size: .8rem; }
+.diagram-toolbar button { min-width: 2.2rem; padding: .25rem .6rem; font: inherit; font-weight: 700; color: inherit; background: transparent;
+  border: 1px solid var(--fu-line); border-radius: 4px; cursor: pointer; }
+.diagram-toolbar button:hover, .diagram-toolbar button:focus-visible { color: #FFFFFF; background: var(--md-accent-fg-color, #3B63FB); }
+.diagram-toolbar .diagram-hint { flex: 1; opacity: .7; }
+.diagram-stage { position: relative; flex: 1; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+.diagram-stage.dragging { cursor: grabbing; }
+.diagram-stage svg { position: absolute; top: 0; left: 0; transform-origin: 0 0; max-width: none; }
+@media (max-width: 600px) { .diagram-toolbar .diagram-hint { display: none; } }

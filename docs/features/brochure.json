@@ -1177,6 +1177,18 @@
     "s"
    ],
    [
+    "📊",
+    "Anonymous statistics, only if you say yes",
+    "Fusion asks once whether to send anonymous counts (version, system, which pages are used). Off by default; you can preview exactly what is sent.",
+    "u"
+   ],
+   [
+    "🍺",
+    "Install with Homebrew",
+    "brew install for the Mac app and the fusion command, updated with each release.",
+    "s"
+   ],
+   [
     "⚙️",
     "Native settings",
     "Settings are stored the way your system expects them to be.",

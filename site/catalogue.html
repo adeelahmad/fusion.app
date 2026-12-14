@@ -194,20 +194,20 @@ make &amp;&amp; make run      # then open http://127.0.0.1:8765</pre>
 
 <h2 id="features">Every feature, and how sure we are</h2>
 <p class="counts" id="counts">Loading the feature list…</p>
-<p class="counts"><b class="st v">Verified</b>: used for real on a real device. <b class="st d">Built, not yet verified</b>: covered by automated tests only, expect rough edges. <b class="st l">Planned</b> and <b class="st i">Idea</b>: not built yet.</p>
+<p class="counts"><b class="st v">Developed and tested</b>: used for real on a real device. <b class="st d">Developed, not yet tested for real</b>: covered by automated tests only, expect rough edges. <b class="st l">Open</b>: planned, an idea, or in progress, not built yet. Every user journey carries its feature's mark.</p>
 <div class="filters">
   <input id="q" type="search" placeholder="Search features" aria-label="Search features">
   <button class="chip" data-s="all" aria-pressed="true">All</button>
-  <button class="chip" data-s="v" aria-pressed="false">Verified</button>
-  <button class="chip" data-s="d" aria-pressed="false">Built, not yet verified</button>
-  <button class="chip" data-s="l" aria-pressed="false">Planned</button>
+  <button class="chip" data-s="v" aria-pressed="false">Developed and tested</button>
+  <button class="chip" data-s="d" aria-pressed="false">Developed, not yet tested</button>
+  <button class="chip" data-s="l" aria-pressed="false">Open</button>
 </div>
 <div id="list"></div>
 
 <footer>This website uses Google Tag Manager to count visits. The Fusion app sends anonymous usage statistics only if you say yes; they are off by default. Fusion is MIT licensed. Made in the open at <a href="https://github.com/adeelahmad/fusion.app">github.com/adeelahmad/fusion.app</a>.</footer>
 </main>
 <script>
-const LABEL = {v: "Verified", d: "Built, not yet verified", l: "Planned", i: "Idea", p: "In progress"};
+const LABEL = {v: "Developed and tested", d: "Developed, not yet tested for real", l: "Open: planned", i: "Open: idea", p: "Open: in progress"};
 let DATA = null, filter = "all";
 const shown = r => ("dmw".includes(r.status) ? (r.verified ? "v" : "d") : r.status);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -219,7 +219,7 @@ function render() {
   const q = document.getElementById("q").value.toLowerCase().trim();
   const list = document.getElementById("list"); list.textContent = "";
   for (const a of DATA.areas) {
-    const rows = a.rows.filter(r => (filter === "all" || shown(r) === filter || (filter === "l" && shown(r) === "i"))
+    const rows = a.rows.filter(r => (filter === "all" || shown(r) === filter || (filter === "l" && "ip".includes(shown(r))))
       && (!q || (r.feature + " " + (r.gap || "") + " " + (r.journey || "")).toLowerCase().includes(q)));
     if (!rows.length) continue;
     list.appendChild(el("h3", "area", a.area));
@@ -229,7 +229,7 @@ function render() {
       box.appendChild(el("div", "", r.feature));
       const js = journeys(r);
       if (js.length) {
-        const d = el("details"); d.appendChild(el("summary", "", js.length > 1 ? `User journeys (${js.length})` : "User journey"));
+        const d = el("details"); d.appendChild(el("summary", "", (js.length > 1 ? `User journeys (${js.length})` : "User journey") + " · " + (LABEL[s] || s).toLowerCase()));
         for (const [t, steps] of js) d.appendChild(el("p", "", (t ? t + ": " : "") + steps.split(" › ").join(" → ")));
         box.appendChild(d);
       }
@@ -242,7 +242,7 @@ fetch("features.json").then(r => r.json()).then(d => {
   DATA = d;
   const all = d.areas.flatMap(a => a.rows), c = k => all.filter(r => shown(r) === k).length;
   document.getElementById("counts").textContent =
-    `${c("v")} verified · ${c("d")} built, not yet verified · ${c("l") + c("i")} planned or ideas`;
+    `${c("v")} developed and tested · ${c("d")} developed, not yet tested for real · ${c("l") + c("i") + c("p")} open`;
   render();
 }).catch(() => { document.getElementById("counts").textContent = "The feature list couldn't load; see docs/FEATURES.md on GitHub."; });
 document.getElementById("q").addEventListener("input", render);

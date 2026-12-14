@@ -7,7 +7,7 @@ claim is. Back to the [README](../README.md).
 
 🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵🔵
 
-🟢 Verified **79** · 🟡 Built, not yet verified **91** · 🔵 Planned **35** · 🟣 Idea **2**
+🟢 Verified **79** · 🟡 Built, not yet verified **93** · 🔵 Planned **35** · 🟣 Idea **2**
 
 - **🟢 Verified**: built, and used for real by a person on a real device (the maintainer's Mac in daily use),
   with real accounts where it needs one.
@@ -133,7 +133,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Chat (Ask)
 
-5 of 6 built, 1 verified
+7 of 8 built, 1 verified
 
 | Status | Feature | Where |
 |---|---|---|
@@ -143,6 +143,8 @@ before pull request numbering began. The same list with search and filters is on
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | A shell per conversation in a microVM, Fusion's tools as commands; fix tools for transcripts and the graph, each fix a training label<details><summary>User journey</summary>In a chat tick Shell → the AI runs Fusion's tools as commands in a VM → tick Fix → it can fix lines and graph names; each fix shows as 'Changed' and teaches Whisper</details><br><sub>Builds by default on the Mac now; the chat's bash tool not yet tried there.</sub> | PR 3 (ADR-031) |
 | 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Ask searches documents, emails and on-screen text by meaning too, citing pages<details><summary>User journey</summary>Ask about a contract or an email → the answer cites the file and page, like [x12 p.3]</details><br><sub>Not tried on the Mac with real files. Text read off photos isn't included.</sub> | PR 67 (ADR-075) |
 | 🔵&nbsp;Planned | A 'changes in this conversation' list with one-click undo<details><summary>User journey</summary>(Planned) See every change the AI made in this chat → undo any with one click</details> | PR 3 later |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Export Ask conversations: one, several or all, as JSON in the OpenAI chat messages shape (system, user, assistant with tool_calls, tool results), JSON Lines dataset rows, Markdown (reports included), HTML or PDF; a file each in a zip or all in one; also `fusion chats export` and the MCP export_chat tool<details><summary>User journey</summary>Find → Ask → Select → tick two conversations → Export → JSON (OpenAI messages) → Export → a zip with a file each</details><br><sub>Built and tested on fixtures; not yet used on the Mac</sub> | Ask › Export, Select, Export all; GET /api/ask/export (ADR-116) |
+| 🟡&nbsp;Built,&nbsp;not&nbsp;yet&nbsp;verified | Make a collection from conversations: the recordings, documents and pictures the AI opened through its tools (and, if you like, the recordings its answers cite) in a new collection; also `fusion chats collect`<details><summary>User journey</summary>Find → Ask → open a conversation → Make a collection → check the files listed → Create → Open it</details><br><sub>Built and tested on fixtures; not yet used on the Mac</sub> | Ask › Make a collection; POST /api/ask/collection (ADR-116) |
 
 ## Audio (the original app, kept)
 

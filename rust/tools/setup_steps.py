@@ -316,6 +316,8 @@ F = [
     ("Ask with Quick or Deep research", ["demo", "ai"], ["Open **Find › Ask**", "Pick **Deep research**", "Type a question", "Press Return", "Wait"], ""),
     ("Several models in Ask", ["demo", "ai"], ["Open **Find › Ask**", "Open **Sources and models**", "Add a second model", "Save"], "A local second model needs Ollama (install + pull)."),
     ("A shell per conversation in a microVM", ["demo", "ai", "sandbox"], ["Open **Find › Ask**", "Turn the shell on for the chat" + Q, "Ask for something that needs it"], ""),
+    ("Export Ask conversations", ["demo", "ai"], ["Open **Find › Ask**", "Ask a question", "Click **Export**", "Pick a format", "Click **Export**"], "Several at once: **Select** in the history, tick them (2 more)."),
+    ("Make a collection from conversations", ["demo", "ai"], ["Open **Find › Ask**", "Ask a question", "Click **Make a collection**", "Click **Create**"], ""),
     ("Ask searches documents, emails and on-screen text", ["folder", "ai"], ["Open **Find › Ask**", "Type a question", "Press Return"], "A folder with documents."),
     ("Transcription with whisper.cpp", ["folder"], [], "The default model is 3.1 GB; `turbo` (1.6 GB) is faster."),
     ("Same-named speakers become one person", ["demo"], ["Open **People**", "Pick two", "Click **Merge**"], ""),

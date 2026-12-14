@@ -26,6 +26,7 @@ recordings). With several namespaces (Work, Home), the recordings' tools take a 
 | People and days | `get_person`, `get_dossier` (a topic, person or place as its page shows it), `get_day` |
 | Recordings | `list_recordings`, `read_recording`, `recording_info`, `find_duplicates` |
 | How things are organised | `list_collections`, `list_namespaces`, `list_kinds`, `get_kind`, `list_homes`, `get_home`, `resource_info` |
+| Your Ask conversations | `list_chats`, `export_chat` (as OpenAI chat messages, JSON Lines rows or Markdown) |
 | Infrastructure and learning | `mesh_status` (your private network), `job_status` (a background job), `learning_status` (the learning loops) |
 
 Answers cite their sources as `[#id @ hh:mm:ss]` for recordings and `[x12 p.3]` for files, so the assistant can

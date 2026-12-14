@@ -158,3 +158,5 @@ in [docs/releases.md](docs/releases.md).
 
 Fusion is [MIT licensed](LICENSE). To help, read [CONTRIBUTING.md](CONTRIBUTING.md); report security problems
 privately as [SECURITY.md](SECURITY.md) says; everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+<img src="https://www.google-analytics.com/g/collect?v=2&amp;tid=G-RKFB16BPXJ&amp;cid=555.fusion.app&amp;en=page_view&amp;dl=https%3A%2F%2Fgithub.com%2Fadeelahmad%2Ffusion.app&amp;dt=fusion.app&amp;ep.repo=fusion.app" width="1" height="1" alt="">

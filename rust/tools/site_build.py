@@ -114,6 +114,7 @@ shots=[("player","Recording player","Waveform with who spoke when, chapters, a s
 ("mesh","Mesh","A private network for your phones, laptops and other Fusion machines, Nebula compatible."),
 ("phone","Add a phone","One QR: the phone gets Mobile Nebula and a one-time link to its Fusion site, then joins your mesh."),
 ("aws","AWS steps","S3, Lambda, SQS, SNS, Step Functions, DynamoDB, Batch, ECS and SageMaker as steps on the canvas, run against your own AWS account."),
+("states","State machine","AWS Step Functions definitions run as one node: Choice, Wait, Parallel, Map, Retry and Catch, with Fusion steps and workflows as Tasks."),
 ("privacy","Privacy","Anonymous usage statistics stay off unless you say yes, and the card shows exactly what the next send would be.")]
 import hashlib
 def shot(k):
@@ -150,7 +151,7 @@ TOUR=[("capture","1 · Capture","Everything comes in by itself.",
  ("automate","7 · Automate","Compose what happens, safely.",
   "Every workflow is steps connected on a canvas, with loops, approvals, budgets and AI steps. Tools run in microVM sandboxes, on this computer or another of yours.",
   ["No code needed","Sandboxed tools and agents","Run on your other machines"],
-  [("canvas",33,62,1.6),("aws",45,55,1.5),("sandboxes",40,40,1.5),("nodes",35,45,1.6)],[]),
+  [("canvas",33,62,1.6),("aws",45,55,1.5),("states",50,45,1.5),("sandboxes",40,40,1.5),("nodes",35,45,1.6)],[]),
  ("curate","8 · Curate","Turn what you know into datasets.",
   "Pick topics from your library and generate examples from them. Read each one as a plain sentence: keep it, fix it or throw it out. Clean it further in OpenRefine or label it in Label Studio: Fusion starts them for you and brings the changes back.",
   ["Examples you can read and fix","OpenRefine and Label Studio, set up for you","Versions you can export"],

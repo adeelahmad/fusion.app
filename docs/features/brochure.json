@@ -693,7 +693,7 @@
    [
     "🧩",
     "AWS Step Functions",
-    "Run Step Functions state machines as written, on your own machines: Tasks call Fusion steps, workflows and functions, wait for callbacks, and data is shaped with JSONPath or JSONata.",
+    "Run Step Functions state machines as written, on your own machines: Tasks call Fusion steps, workflows and functions, wait for callbacks, Distributed Maps go through big CSV and JSON files in batches, and data is shaped with JSONPath or JSONata.",
     "u"
    ],
    [

@@ -35,8 +35,8 @@ Prefer to build it yourself? `make desktop` from a checkout gives the same app (
 macOS asks the first time a feature needs one, never at install:
 
 - **Keychain**: when you save an AI key, token or password. Fusion keeps secrets there, not in files.
-- **Screen Recording** and **Microphone**: only if you turn on screen capture (off by default; the microphone is a
-  separate switch, also off).
+- **Screen & System Audio Recording** and **Microphone**: only if you turn on screen capture (off by default; the
+  microphone and the computer's sound are separate switches, also off). See [Screen capture](user/screen-capture.md).
 - **Files and folders**: for the folders you add.
 
 ## The bundle id is `local.pytts.desktop`, on purpose

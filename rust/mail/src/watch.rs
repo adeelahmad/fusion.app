@@ -23,6 +23,7 @@ use sha2::{Digest, Sha256};
 
 use crate::imap::{self, Delivery, Mailbox, MessageSink, PassReport, SpooledMessage, Watcher};
 use crate::settings::{self, Account};
+use crate::{inbox, parse, relevance};
 
 /// What an account is doing, for the app.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -292,7 +293,9 @@ fn pass(
     Ok(report)
 }
 
-/// Takes each message into the catalogue: an email resource whose file is the spooled message.
+/// Takes each message in: kept in the Inbox with what the relevance rules said, and, when it's relevant (or the
+/// account takes all mail), catalogued as an email resource whose file is the spooled message. A held-back message
+/// stays a file and a row in the Inbox (ADR-122).
 pub struct Catalogue {
     pub api: Arc<Api>,
     pub account: Account,
@@ -300,48 +303,145 @@ pub struct Catalogue {
 
 impl MessageSink for Catalogue {
     fn deliver(&mut self, m: &SpooledMessage) -> anyhow::Result<Delivery> {
-        let id = catalogue(&self.api, &self.account, m).map_err(|e| anyhow::anyhow!(e))?;
-        self.api.publish(&dict([
-            ("type", s("resource.added")),
-            ("resource_id", Py::Int(id.into())),
-        ]));
+        let (id, verdict) = take(&self.api, &self.account, m).map_err(|e| anyhow::anyhow!(e))?;
+        let note = match id {
+            Some(id) => {
+                self.api.publish(&dict([
+                    ("type", s("resource.added")),
+                    ("resource_id", Py::Int(id.into())),
+                ]));
+                format!("catalogued as x{id} ({})", verdict.reasons.join("; "))
+            }
+            None => format!("held back in the Inbox: {}", verdict.reasons.join("; ")),
+        };
         Ok(Delivery {
             output: None,
-            note: Some(format!("catalogued as x{id}")),
+            note: Some(note),
         })
     }
 }
 
-/// The message catalogued (found again by its file): its resource's id.
-pub fn catalogue(api: &Api, a: &Account, m: &SpooledMessage) -> Result<i64, String> {
-    use fusion_resources::model::{self, Kind, NewResource, Origin};
-    let bytes = std::fs::read(&m.path).map_err(|e| format!("read {}: {e}", m.path.display()))?;
-    let digest = format!("{:x}", Sha256::digest(&bytes));
-    let st = api
-        .store()
-        .map_err(|e| format!("the catalogue: {}", e.message))?;
-    let mut r = NewResource::new(Kind::Email, Origin::Imported);
-    r.path = Some(m.path.to_string_lossy().into_owned());
-    r.name = m.path.file_name().map(|n| n.to_string_lossy().into_owned());
-    r.ext = Some(".eml".into());
-    r.mime = Some("message/rfc822".into());
-    r.size = i64::try_from(m.size).ok();
-    r.mtime_ns = std::fs::metadata(&m.path)
-        .and_then(|md| md.modified())
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .and_then(|d| i64::try_from(d.as_nanos()).ok());
-    r.digest = Some(digest);
-    r.url = Some(format!(
+/// The message's address on its server.
+fn url_of(a: &Account, m: &SpooledMessage) -> String {
+    format!(
         "imap://{}@{}/{};UIDVALIDITY={}/;UID={}",
         a.user.trim(),
         a.host.trim(),
         m.mailbox,
         m.uid_validity,
         m.uid
-    ));
+    )
+}
+
+/// The message judged and kept in the Inbox; catalogued when it's relevant or the account takes all mail: its
+/// resource's id (None: held back) and the rules' verdict.
+pub fn take(
+    api: &Api,
+    a: &Account,
+    m: &SpooledMessage,
+) -> Result<(Option<i64>, relevance::Verdict), String> {
+    let st = api
+        .store()
+        .map_err(|e| format!("the catalogue: {}", e.message))?;
+    let bytes = std::fs::read(&m.path).map_err(|e| format!("read {}: {e}", m.path.display()))?;
+    let email = parse::parse(&bytes).ok();
+    let known =
+        relevance::Known::cached(&st).map_err(|e| format!("the catalogue: {}", e.message))?;
+    let verdict = match &email {
+        Some(e) => relevance::judge(e, &known, &a.user),
+        None => relevance::Verdict {
+            relevant: false,
+            reasons: vec!["it can't be read as an email".into()],
+        },
+    };
+    let url = url_of(a, m);
+    let take_it = verdict.relevant || a.filter == settings::FILTER_ALL;
+    let id = if take_it {
+        Some(catalogue_file(api, a, &m.path, &url)?)
+    } else {
+        None
+    };
+    let path = m.path.to_string_lossy();
+    inbox::record(
+        &st,
+        &inbox::Row {
+            account: &a.id,
+            path: &path,
+            url: Some(&url),
+            size: i64::try_from(m.size).ok(),
+            email: email.as_ref(),
+            verdict: &verdict,
+            resource_id: id,
+        },
+    )
+    .map_err(|e| format!("the Inbox: {}", e.message))?;
+    Ok((id, verdict))
+}
+
+/// The message catalogued (found again by its file): its resource's id.
+pub fn catalogue(api: &Api, a: &Account, m: &SpooledMessage) -> Result<i64, String> {
+    catalogue_file(api, a, &m.path, &url_of(a, m))
+}
+
+/// A message's file catalogued as an email resource of the account (found again by its file): its id.
+pub fn catalogue_file(api: &Api, a: &Account, path: &Path, url: &str) -> Result<i64, String> {
+    use fusion_resources::model::{self, Kind, NewResource, Origin};
+    let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let digest = format!("{:x}", Sha256::digest(&bytes));
+    let st = api
+        .store()
+        .map_err(|e| format!("the catalogue: {}", e.message))?;
+    let mut r = NewResource::new(Kind::Email, Origin::Imported);
+    r.path = Some(path.to_string_lossy().into_owned());
+    r.name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+    r.ext = Some(".eml".into());
+    r.mime = Some("message/rfc822".into());
+    r.size = i64::try_from(bytes.len()).ok();
+    r.mtime_ns = std::fs::metadata(path)
+        .and_then(|md| md.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|d| i64::try_from(d.as_nanos()).ok());
+    r.digest = Some(digest);
+    r.url = Some(url.to_string());
     r.watch_path = Some(a.watch_path());
     let (id, _) = model::add(&st, &r).map_err(|e| format!("the catalogue: {}", e.message))?;
+    Ok(id)
+}
+
+/// A held-back message taken in by hand (the user opened it in the Inbox and imported it): its resource's id. One
+/// whose account is gone is catalogued without one.
+pub fn import(api: &Api, inbox_id: i64) -> Result<i64, String> {
+    let st = api
+        .store()
+        .map_err(|e| format!("the catalogue: {}", e.message))?;
+    let row = inbox::row(&st, inbox_id).map_err(|e| e.message)?;
+    if let Some(id) = fusion_reads::db::i(fusion_reads::db::at(&row, "resource_id")) {
+        return Ok(id);
+    }
+    let path = std::path::PathBuf::from(fusion_reads::db::at(&row, "path").to_str());
+    if !path.is_file() {
+        return Err("the message's file is no longer there".into());
+    }
+    let account_id = fusion_reads::db::at(&row, "account").to_str();
+    let home = fusion_reads::api::home(api);
+    let set = settings::load(&home);
+    let a = settings::find(&set, &account_id)
+        .cloned()
+        .unwrap_or_else(|| Account {
+            id: account_id.clone(),
+            ..Account::default()
+        });
+    let url = match fusion_reads::db::at(&row, "url") {
+        Py::Str(u) => u.clone(),
+        _ => String::new(),
+    };
+    let id = catalogue_file(api, &a, &path, &url)?;
+    inbox::imported(&st, inbox_id, id).map_err(|e| e.message)?;
+    api.publish(&dict([
+        ("type", s("resource.added")),
+        ("resource_id", Py::Int(id.into())),
+    ]));
     Ok(id)
 }
 

@@ -288,6 +288,74 @@ impl Recordings {
         Ok((out.join("\n"), (id, name)))
     }
 
+    /// A document's, an email's or a web page's text (ADR-121), from a page on, a part at a time: its name, kind,
+    /// language and the names it says first, then its text with each page marked `[x12 p.3]`.
+    pub fn read_document(&self, id: i64, page: i64, max_chars: usize) -> Result<String, String> {
+        let there = self.rows(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'resource_text'",
+            &[],
+        )?;
+        if there.is_empty() {
+            return Err("no documents have been read yet".into());
+        }
+        let Some(r) = self
+            .rows(
+                "SELECT id, kind, COALESCE(title, name) AS name, language, pages FROM resources WHERE id = ? \
+                 AND media_id IS NULL",
+                &[int(id)],
+            )?
+            .into_iter()
+            .next()
+        else {
+            return Err(format!("no file x{id} (a recording is read with read_recording)"));
+        };
+        let lang = match opt_str(&r, "language") {
+            l if l.is_empty() => "language not known yet".to_string(),
+            l => format!("in {} ({l})", fusion_reads::lang::name(&l)),
+        };
+        let mut out = vec![format!(
+            "x{id} {} · {} · {lang}",
+            opt_str(&r, "name"),
+            opt_str(&r, "kind")
+        )];
+        let names = self
+            .rows(
+                "SELECT entity_key, MIN(entity_type) AS type, MIN(quote) AS quote, COUNT(*) AS said FROM \
+                 kg_resource_evidence WHERE resource_id = ? GROUP BY entity_key ORDER BY said DESC LIMIT 20",
+                &[int(id)],
+            )
+            .unwrap_or_default();
+        if !names.is_empty() {
+            let said: Vec<String> = names
+                .iter()
+                .map(|n| format!("{} ({})", opt_str(n, "quote"), opt_str(n, "type")))
+                .collect();
+            out.push(format!("names it says: {}", said.join(", ")));
+        }
+        let limit = max_chars.clamp(500, 12_000);
+        let mut used = 0;
+        let mut any = false;
+        for t in self.rows(
+            "SELECT COALESCE(page, 0) AS page, text FROM resource_text WHERE resource_id = ? AND kind IN \
+             ('subject', 'page', 'body', 'cell', 'ocr') AND COALESCE(page, 0) >= ? ORDER BY COALESCE(page, 0), id",
+            &[int(id), int(page.max(0))],
+        )? {
+            let p = crate::recordings::seconds(at(&t, "page")) as i64;
+            let line = format!("[x{id} p.{p}] {}", opt_str(&t, "text"));
+            if used + line.len() > limit && any {
+                out.push(format!("… continues at page {p} (read_document file=x{id} page={p})"));
+                break;
+            }
+            used += line.len() + 1;
+            any = true;
+            out.push(line);
+        }
+        if !any {
+            out.push("no text read in it (from that page on)".into());
+        }
+        Ok(out.join("\n"))
+    }
+
     /// Facts about one recording: date, length, speakers, the AI notes saved for it.
     pub fn info(&self, id: i64) -> Result<(String, (i64, String)), String> {
         let Some(m) = self.media_of(id)? else {
@@ -655,6 +723,96 @@ impl Recordings {
         )
         .map_err(|e| e.message)?;
         Ok((cid, name))
+    }
+
+    /// A conversation as it is kept, for exporting it: its title, when it began and was last added to, whom it
+    /// belongs to, and its messages in order (role, text, meta as JSON, time). None: no such conversation.
+    pub fn chat_for_export(&self, chat: i64) -> Result<Option<crate::export::Kept>, String> {
+        let Some(head) = self
+            .rows(
+                "SELECT id, title, created, updated, media_id, collection_id FROM chats WHERE id = ?",
+                &[int(chat)],
+            )?
+            .into_iter()
+            .next()
+        else {
+            return Ok(None);
+        };
+        let messages = self
+            .rows(
+                "SELECT role, content, meta, at FROM chat_messages WHERE chat_id = ? ORDER BY id",
+                &[int(chat)],
+            )?
+            .iter()
+            .map(|r| crate::export::KeptMessage {
+                role: opt_str(r, "role"),
+                content: opt_str(r, "content"),
+                meta: serde_json::from_str(&opt_str(r, "meta")).unwrap_or(serde_json::Value::Null),
+                at: seconds(at(r, "at")),
+            })
+            .collect();
+        Ok(Some(crate::export::Kept {
+            id: chat,
+            title: opt_str(&head, "title"),
+            created: seconds(at(&head, "created")),
+            updated: seconds(at(&head, "updated")),
+            media_id: fusion_catalogue::store::as_i64(at(&head, "media_id")),
+            collection_id: fusion_catalogue::store::as_i64(at(&head, "collection_id")),
+            messages,
+        }))
+    }
+
+    /// Every conversation that has a message, newest first (Export all).
+    pub fn chat_ids(&self) -> Result<Vec<i64>, String> {
+        Ok(self
+            .rows(
+                "SELECT c.id FROM chats c WHERE EXISTS (SELECT 1 FROM chat_messages x WHERE x.chat_id = c.id) \
+                 ORDER BY c.updated DESC, c.id DESC",
+                &[],
+            )?
+            .iter()
+            .filter_map(|r| fusion_catalogue::store::as_i64(at(r, "id")))
+            .collect())
+    }
+
+    /// Every conversation that has a message, newest first: id, title, last added to, questions.
+    pub fn chat_summaries(&self) -> Result<Vec<(i64, String, f64, i64)>, String> {
+        Ok(self
+            .rows(
+                "SELECT c.id, c.title, c.updated, (SELECT COUNT(*) FROM chat_messages x WHERE x.chat_id = c.id \
+                 AND x.role = 'user') AS n FROM chats c WHERE EXISTS (SELECT 1 FROM chat_messages x WHERE \
+                 x.chat_id = c.id) ORDER BY c.updated DESC, c.id DESC",
+                &[],
+            )?
+            .iter()
+            .filter_map(|r| {
+                Some((
+                    fusion_catalogue::store::as_i64(at(r, "id"))?,
+                    opt_str(r, "title"),
+                    seconds(at(r, "updated")),
+                    fusion_catalogue::store::as_i64(at(r, "n")).unwrap_or(0),
+                ))
+            })
+            .collect())
+    }
+
+    /// A saved report's Markdown (None: it was deleted).
+    pub fn report_text(&self, id: i64) -> Result<Option<String>, String> {
+        Ok(self
+            .rows(
+                "SELECT content FROM ai_docs WHERE id = ? AND kind = 'report'",
+                &[int(id)],
+            )?
+            .first()
+            .map(|r| opt_str(r, "content")))
+    }
+
+    /// The catalogue's file at this path, if it has one (a folder file the AI read may also be in the library).
+    pub fn media_at(&self, path: &str) -> Result<Option<i64>, String> {
+        Ok(self
+            .rows("SELECT id FROM media WHERE path = ? LIMIT 1", &[text(path)])?
+            .first()
+            .and_then(|r| fusion_catalogue::store::as_i64(at(r, "id"))))
     }
 
     /// A report, saved with the AI notes (catalog.save_doc), so the Ask page's list has it.

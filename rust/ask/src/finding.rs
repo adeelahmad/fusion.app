@@ -73,7 +73,7 @@ pub fn guide(s: &Sources) -> String {
         return "Find recordings with list_recordings and read them with read_recording.\n".into();
     }
     format!(
-        "Ways to search the recordings (pick what fits the question, and combine them): {}. Read the strongest matches with read_recording before relying on them.\n",
+        "Ways to search the recordings (pick what fits the question, and combine them): {}. Read the strongest matches with read_recording (a file such as x12 with read_document) before relying on them.\n",
         ways.join("; ")
     )
 }

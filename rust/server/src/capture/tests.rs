@@ -154,9 +154,65 @@ fn the_front_app_and_exclusion() {
 #[test]
 fn file_names_sort_by_time() {
     let t = SystemTime::UNIX_EPOCH + Duration::from_secs(1_733_300_000);
-    let (day, name) = file_name(t);
+    let (day, name) = file_name(t, "mkv");
     assert_eq!(day, "2024-12-04");
     assert_eq!(name, "screen-20241204-081320.mkv");
+    assert_eq!(file_name(t, "mp4").1, "screen-20241204-081320.mp4");
+}
+
+#[test]
+fn private_windows_cut_out_and_the_engine() {
+    let s = Settings::default();
+    assert_eq!((s.engine.as_str(), s.system_audio), ("auto", false));
+    let w = |id, app: &str, title: &str| Window {
+        id,
+        app: app.into(),
+        title: title.into(),
+    };
+    let windows = [
+        w(9, "1Password", "Vault"),
+        w(3, "Safari", "Bank - Private Browsing"),
+        w(4, "Safari", "News"),
+        w(5, "1Password", "Settings"),
+        w(7, "Notes", ""),
+    ];
+    let (ids, why) = left_out(&s, &windows);
+    assert_eq!(ids, [3, 5, 9], "only the private ones, sorted");
+    assert_eq!(
+        why,
+        ["1Password", "a window titled with \"Private Browsing\""],
+        "each said once"
+    );
+    let none = s
+        .patched(&json!({"exclude_apps": [], "exclude_titles": []}))
+        .expect("ok");
+    assert_eq!(left_out(&none, &windows), (vec![], vec![]));
+    // ScreenCaptureKit only on a Mac that has it, with no source of the owner's own and not turned off
+    assert!(uses_sck(&s, "macos", true));
+    assert!(!uses_sck(&s, "macos", false), "older Macs keep ffmpeg");
+    assert!(!uses_sck(&s, "linux", true));
+    let ff = s.patched(&json!({"engine": "ffmpeg"})).expect("ok");
+    assert!(!uses_sck(&ff, "macos", true));
+    let src = s.patched(&json!({"source": "lavfi:testsrc2"})).expect("ok");
+    assert!(!uses_sck(&src, "macos", true));
+    assert!(s.patched(&json!({"engine": "gstreamer"})).is_err());
+    assert!(s.patched(&json!({"system_audio": "yes"})).is_err());
+    // sound: the computer's own only through ScreenCaptureKit
+    let sys = s.patched(&json!({"system_audio": true})).expect("ok");
+    assert!(has_sound(&sys, "macos", true));
+    assert!(!has_sound(&sys, "macos", false), "ffmpeg can't record it");
+    assert!(!has_sound(&s, "macos", true));
+    let mic = s.patched(&json!({"audio": true})).expect("ok");
+    assert!(has_sound(&mic, "macos", true) && has_sound(&mic, "macos", false));
+    let v = sys.to_json();
+    assert_eq!(
+        (v["system_audio"].clone(), v["engine"].clone()),
+        (json!(true), json!("auto"))
+    );
+    assert!(
+        explain("The user declined TCCs for application, window, display capture")
+            .contains("Screen Recording")
+    );
 }
 
 fn ffmpeg() -> Option<String> {
@@ -278,11 +334,13 @@ fn old_files_swept_and_only_its_own() {
     let day = d.0.join("capture/screen/2020-01-01");
     std::fs::create_dir_all(&day).expect("made");
     let old = day.join("screen-20200101-000000.mkv");
+    let old_mac = day.join("screen-20200101-000500.mp4");
     let mine_not = day.join("notes.txt");
     std::fs::write(&old, b"x").expect("w");
+    std::fs::write(&old_mac, b"x").expect("w");
     std::fs::write(&mine_not, b"x").expect("w");
     let long_ago = SystemTime::now() - Duration::from_secs(40 * 86400);
-    for p in [&old, &mine_not] {
+    for p in [&old, &old_mac, &mine_not] {
         std::fs::File::options()
             .write(true)
             .open(p)
@@ -294,8 +352,8 @@ fn old_files_swept_and_only_its_own() {
     let new = today.join("screen-20990101-000000.mkv");
     std::fs::write(&new, b"x").expect("w");
 
-    assert_eq!(r.sweep(true), 1);
-    assert!(!old.exists() && mine_not.exists() && new.exists());
+    assert_eq!(r.sweep(true), 2);
+    assert!(!old.exists() && !old_mac.exists() && mine_not.exists() && new.exists());
     // kept forever when keep_days is 0
     std::fs::write(&old, b"x").expect("w");
     std::fs::File::options()
@@ -331,10 +389,13 @@ fn the_routes() {
     );
     assert!(Settings::load(&d.0).on, "saved");
     answer(&r, "POST /api/capture/pause", &req("{\"minutes\": 15}")).expect("ok");
-    assert!(matches!(r.hold(), Some(State::Paused { until: Some(_) })));
+    assert!(matches!(
+        r.hold(false),
+        Some(State::Paused { until: Some(_) })
+    ));
     assert!(answer(&r, "POST /api/capture/pause", &req("{\"minutes\": -1}")).is_err());
     answer(&r, "POST /api/capture/resume", &req("")).expect("ok");
-    assert_eq!(r.hold(), None);
+    assert_eq!(r.hold(false), None);
     let v = get(answer(&r, "PUT /api/capture", &req("{\"keep_days\": 3}")).expect("ok"));
     assert_eq!(v["settings"]["keep_days"], json!(3));
     assert!(answer(&r, "PUT /api/capture", &req("{\"fps\": 0}")).is_err());

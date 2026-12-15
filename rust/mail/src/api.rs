@@ -12,6 +12,11 @@
 //! - `GET /api/mail/people?q=&person=&limit=`: the addresses seen and who they are.
 //! - `PUT /api/mail/people`: `{address, person}` links an address to a person by name (made when new); `person: null`
 //!   says it isn't who it was linked to.
+//! - `GET /api/mail/inbox?show=relevant|all|held&q=&account=&resource=&offset=&limit=`: the Inbox, newest first (ADR-122), with
+//!   counts of relevant and held-back mail. Email catalogued before the Inbox is added to it as it's listed.
+//! - `GET /api/mail/inbox/{id}`: one message to read (headers, body, attachments) and why it was or wasn't taken in.
+//! - `POST /api/mail/inbox/{id}/import`: a held-back message taken in (`{people: [names]}` also assigns it to them):
+//!   its resource.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -21,9 +26,9 @@ use fusion_reads::api::{Api, Reply, Request};
 use serde_json::{Map, Value, json};
 
 use crate::settings::{self, Account, MailSettings};
-use crate::{people, watch};
+use crate::{inbox, people, watch};
 
-pub const ROUTES: [&str; 8] = [
+pub const ROUTES: [&str; 11] = [
     "GET /api/mail",
     "POST /api/mail/accounts",
     "PUT /api/mail/accounts/{id}",
@@ -32,6 +37,9 @@ pub const ROUTES: [&str; 8] = [
     "POST /api/mail/accounts/{id}/look",
     "GET /api/mail/people",
     "PUT /api/mail/people",
+    "GET /api/mail/inbox",
+    "GET /api/mail/inbox/{id}",
+    "POST /api/mail/inbox/{id}/import",
 ];
 
 /// A failure, with its HTTP status.
@@ -153,6 +161,14 @@ fn the_account(s: &MailSettings, id: &str) -> Done<Account> {
     settings::find(s, id)
         .cloned()
         .ok_or_else(|| Failure::missing(format!("no email account {id:?}")))
+}
+
+fn inbox_id(id: &str) -> Done<i64> {
+    id.trim()
+        .parse::<i64>()
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| Failure::bad(format!("{id:?} isn't a message in the Inbox")))
 }
 
 fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
@@ -279,6 +295,58 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
                 "ValueError" => Failure::bad(e.message),
                 _ => Failure::server(e.message),
             })
+        }
+        "GET /api/mail/inbox" => {
+            let st = api.store().map_err(|e| Failure::server(e.message))?;
+            let show = inbox::Show::parse(req.q("show")).map_err(Failure::bad)?;
+            inbox::backfill(&st, 500).map_err(|e| Failure::server(e.message))?;
+            let num = |k: &str, d: i64| req.q(k).and_then(|v| v.parse::<i64>().ok()).unwrap_or(d);
+            inbox::list(
+                &st,
+                show,
+                req.q("q"),
+                req.q("account"),
+                req.q("resource")
+                    .map(|r| r.trim_start_matches('x'))
+                    .and_then(|r| r.parse::<i64>().ok()),
+                num("offset", 0),
+                num("limit", 50),
+            )
+            .map_err(|e| Failure::server(e.message))
+        }
+        "GET /api/mail/inbox/{id}" => {
+            let st = api.store().map_err(|e| Failure::server(e.message))?;
+            inbox::get(&st, inbox_id(&id)?).map_err(|e| match e.kind {
+                "KeyError" => Failure::missing(e.message),
+                _ => Failure::server(e.message),
+            })
+        }
+        "POST /api/mail/inbox/{id}/import" => {
+            let b = body(req)?;
+            let n = inbox_id(&id)?;
+            let rid = watch::import(api, n).map_err(|e| {
+                if e.starts_with("no message") {
+                    Failure::missing(e)
+                } else {
+                    Failure::server(e)
+                }
+            })?;
+            let st = api.store().map_err(|e| Failure::server(e.message))?;
+            if let Some(Value::Array(names)) = b.get("people") {
+                let names: Vec<String> = names
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect();
+                fusion_resources::people::set(
+                    &st,
+                    fusion_resources::Ref::Resource(rid),
+                    &names,
+                    "you",
+                )
+                .map_err(|e| Failure::bad(e.message))?;
+            }
+            inbox::get(&st, n).map_err(|e| Failure::server(e.message))
         }
         _ => Err(Failure::missing(format!("no route {route}"))),
     }

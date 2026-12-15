@@ -62,6 +62,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Xcode 26 (ScreenCaptureKit's Metal bridge needs the macOS 26 SDK)
+        if: runner.os == 'macOS' && runner.environment == 'github-hosted'
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          [ -n "$x" ] || x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$x" ] || { echo "No Xcode 26 on this runner; the Mac build needs the macOS 26 SDK" >&2; exit 1; }
+          sudo xcode-select -s "$x" && xcrun --show-sdk-version
       - name: Build tools
         run: command -v cmake >/dev/null || brew install cmake
       - name: sherpa-onnx's libraries after a cache restore

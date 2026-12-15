@@ -1,0 +1,32 @@
+/* A document read like a transcript (ADR-121): pages | text | panels; narrow, one column. */
+.fu-doc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+.fu-doc[data-wide] { grid-template-columns: 200px minmax(0, 1fr) minmax(360px, 440px); }
+.fu-doc[data-wide] > .fu-doc-read:first-child { grid-column: 1 / 3; }
+.fu-doc-pages { position: sticky; top: 72px; max-height: calc(100vh - 96px); overflow: auto; font-size: .8125rem; }
+.fu-doc-pages ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.fu-doc-pages button { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; background: none; border: 0;
+  border-radius: 6px; padding: 6px 8px; color: inherit; font: inherit; cursor: pointer; }
+.fu-doc-pages button:hover { background: var(--fu-surface-2, rgba(128,128,128,.12)); }
+.fu-doc-pages button:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: 1px; }
+.fu-doc-pages button span { color: var(--fu-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fu-doc-read { min-width: 0; }
+.fu-doc-body { font-size: 1rem; line-height: 1.65; max-width: 76ch; }
+.fu-doc-body p { margin: 0 0 .9em; white-space: pre-wrap; overflow-wrap: anywhere; scroll-margin-top: 96px; }
+.fu-doc-body p[data-found] { box-shadow: -3px 0 0 var(--fu-accent); padding-left: 8px; }
+.fu-doc-page { font-size: .75rem; text-transform: none; letter-spacing: .02em; color: var(--fu-ink-2); margin: 1.4em 0 .5em; font-weight: 600; }
+.fu-doc-name { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px;
+  text-decoration-color: var(--fu-accent); border-radius: 2px; }
+.fu-doc-name[data-type="Person"] { background: color-mix(in srgb, var(--fu-accent) 14%, transparent); }
+.fu-doc-name:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: 1px; }
+.fu-doc-find { background: #ffe58a; color: #131313; border-radius: 2px; }
+.fu-doc-side { min-width: 0; }
+.fu-doc-names { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: .8125rem; }
+.fu-doc-names li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; }
+.fu-doc-names a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fu-doc-jump { background: none; border: 0; padding: 0 2px; color: var(--fu-link, inherit); text-decoration: underline; cursor: pointer; font: inherit; }
+.fu-doc-h3 { font-size: .75rem; font-weight: 600; color: var(--fu-ink-2); margin: 0 0 6px; }
+.fu-doc-ask { position: fixed; right: 24px; bottom: 24px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 20px;
+  padding: 8px 16px; background: var(--fu-accent); color: var(--fu-accent-ink, white); font: inherit; cursor: pointer; z-index: 5; }
+.fu-doc-ask:focus-visible { outline: 2px solid var(--fu-ink, currentColor); outline-offset: 2px; }
+.fu-doc-ask svg { fill: currentColor; }
+@media (prefers-reduced-motion: reduce) { .fu-doc-body p { scroll-behavior: auto; } }

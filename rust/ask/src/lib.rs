@@ -10,6 +10,7 @@
 pub mod agent;
 pub mod chats;
 pub mod conversations;
+pub mod export;
 pub mod finding;
 pub mod fixing;
 pub mod folders;

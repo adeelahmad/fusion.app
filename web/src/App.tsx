@@ -22,6 +22,7 @@ import SocialNetwork from '@react-spectrum/s2/icons/SocialNetwork';
 import ChatIcon from '@react-spectrum/s2/icons/Chat';
 import ChartBarVert from '@react-spectrum/s2/icons/ChartBarVert';
 import FolderClock from '@react-spectrum/s2/icons/FolderClock';
+import InboxIcon from '@react-spectrum/s2/icons/Email';
 import CloudIcon from '@react-spectrum/s2/icons/Cloud';
 import NodesIcon from '@react-spectrum/s2/icons/DeviceDesktop';
 import SettingsIcon from '@react-spectrum/s2/icons/Settings';
@@ -45,6 +46,7 @@ import MakeDataIcon from '@react-spectrum/s2/icons/AddContent';
 import PlaygroundIcon from '@react-spectrum/s2/icons/Chat';
 import TopicsIcon from '@react-spectrum/s2/icons/MagicWand';
 import LearningIcon from '@react-spectrum/s2/icons/DataRefresh';
+import RankIcon from '@react-spectrum/s2/icons/ListBulleted';
 import {get, post, whenSignedOut, Info} from './api';
 import {match, navigate, useHref, useLocation} from './router';
 import {useSettingsShortcut} from './shortcuts';
@@ -83,10 +85,12 @@ const SamePage = lazy(() => import('./pages/SamePage'));
 const BenchPage = lazy(() => import('./pages/BenchPage'));
 const LearningPage = lazy(() => import('./pages/LearningPage'));
 const PreferPage = lazy(() => import('./pages/PreferPage'));
+const RankPage = lazy(() => import('./pages/RankPage'));
 const MakeDataPage = lazy(() => import('./pages/MakeDataPage'));
 const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage'));
 const TagsPage = lazy(() => import('./resources/Tags').then(m => ({default: m.TagsPage})));
 const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage'));
+const InboxPage = lazy(() => import('./pages/InboxPage'));
 const PersonPage = lazy(() => import('./pages/PersonPage'));
 const GraphPage = lazy(() => import('./pages/GraphPage'));
 const NodePage = lazy(() => import('./pages/NodePage'));
@@ -207,6 +211,7 @@ const NAV_GROUPS: {label: string; places: Place[]}[] = [
     {href: '/homes', label: 'Homes', icon: HomesIcon},
     {href: '/kinds', label: 'Kinds', icon: KindsIcon},
     {href: '/day', label: 'Day', icon: DayIcon},
+    {href: '/inbox', label: 'Inbox', icon: InboxIcon},
     {href: '/resources', label: 'Files', icon: FilesIcon},
     {href: '/collections', label: 'Collections', icon: CollectionIcon},
     {href: '/watch', label: 'Watched folders', icon: FolderClock},
@@ -223,6 +228,7 @@ const NAV_GROUPS: {label: string; places: Place[]}[] = [
     {href: '/datasets/topics', label: 'Topics', icon: TopicsIcon},
     {href: '/make-data', label: 'Make data', icon: MakeDataIcon},
     {href: '/prefer', label: 'Better answer?', icon: PreferIcon},
+    {href: '/rank', label: 'Which passage answers?', icon: RankIcon},
     {href: '/learning', label: 'Learning', icon: LearningIcon},
     {href: '/benchmarks', label: 'Benchmarks', icon: BenchIcon},
     {href: '/playground', label: 'Playground', icon: PlaygroundIcon}
@@ -572,6 +578,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if (pathname === '/prefer') {
     return <PreferPage />;
   }
+  if (pathname === '/rank') {
+    return <RankPage />;
+  }
   if (pathname === '/make-data') {
     return <MakeDataPage />;
   }
@@ -583,6 +592,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if ((m = match('/tags/:tag', pathname))) {
     return <TagsPage key={m.tag} tag={m.tag} />;
+  }
+  if (pathname === '/inbox') {
+    return <InboxPage />;
   }
   if (pathname === '/approvals') {
     return <ApprovalsPage />;

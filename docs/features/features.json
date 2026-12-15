@@ -100,6 +100,14 @@
     },
     {
      "status": "d",
+     "feature": "Fusion's metadata written into archived copies: ids, lineage, tags, people, homes, collections and the original's SHA-256 as XMP inside JPEG, PNG, MP4/MOV/M4A, WAV, MP3 and PDF (beside as .xmp otherwise), in pure Rust; pictures, videos, sounds and documents now go to the default store too; originals never changed",
+     "where": "ADR-120",
+     "gap": "Copies already in the store keep the metadata they were copied with (no refresh when tags or people change yet). Checked with exiftool and ffmpeg in the cloud, not yet on the Mac.",
+     "journey": "Library › Storage › Default store › pick a remote › Save › Fusion copies recordings, pictures, videos, sounds and documents › each copy carries its ids, tags, people, homes and the original's checksum inside › open a copy in any photo or media app (or exiftool) and see it › your originals stay exactly as they were",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Local storage limit: least-recently-used offload to the default store through rclone, fetched back when read, plain 'storage full' message",
      "where": "PR 14 (ST, ADR-039)",
      "gap": "",
@@ -179,17 +187,17 @@
     },
     {
      "status": "d",
-     "feature": "Rented machine pools: sandboxes that wait start cloud machines (EC2 through plugin.aws.machine, on demand or spot), which join the mesh and stop when idle or after their hours; each start needs your grant (asked on the Approvals page and in Telegram, or allowed until a date) and fits your AI budgets; a spot machine taken back is replaced and its run tried again",
-     "where": "PR 162 (SL5, ADR-109)",
-     "gap": "Tested with a pretend provider and a stand-in AWS only, never a real account. Your own idle machines aren't tried first yet. Fusion's own GPU steps don't run on rented machines yet (sandboxes only, which need KVM: C8i, M8i, R8i). Private builds need a download link for the machines.",
+     "feature": "Rented machine pools: sandboxes that wait go to your own machines first, then start cloud machines (EC2 through plugin.aws.machine, on demand or spot), which join the mesh and stop when idle or after their hours; each start needs your grant (asked on the Approvals page and in Telegram, or allowed until a date) and fits your AI budgets; a spot machine taken back is replaced and its run tried again",
+     "where": "PR 162 (SL5, ADR-109), own machines first 15 Dec",
+     "gap": "Tested with a pretend provider and a stand-in AWS only, never a real account. Fusion's own GPU steps don't run on rented machines yet (sandboxes only, which need KVM: C8i, M8i, R8i). Private builds need a download link for the machines.",
      "journey": "Settings › Plugins › AWS › image, security group, price › Workflows › Sandboxes › Rented machines › Add a pool (asks me each time, spot or not) › Save › a sandbox on pool:<id> waits › approve the start › it runs on the rented machine › idle machines stop",
      "verified": false
     },
     {
      "status": "l",
-     "feature": "Auto-scaling, rest: your own machines first, then rented; Fusion's own GPU steps on rented GPU machines (RunPod, Lambda)",
+     "feature": "Auto-scaling, rest: Fusion's own GPU steps on rented GPU machines (RunPod, Lambda)",
      "where": "plan",
-     "gap": "",
+     "gap": "Your own machines are used before rented ones since 15 Dec (pools, own machines first).",
      "journey": "(Planned) A long queue starts work on your idle nodes first, then on a rented pool › GPU steps go to a rented GPU › everything stops when the queue is empty"
     },
     {
@@ -405,6 +413,38 @@
      "gap": "",
      "journey": "",
      "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Anonymous usage statistics, only if you say yes: one question on first run (off by default), a fixed set of fields (version, system, which pages and nodes are used, counts), Settings › Privacy and fusion usage-stats on|off|status|preview",
+     "where": "PR 158 (ADR-107)",
+     "gap": "Built 14 Dec; tested with a stand-in collector; not yet seen on the Mac or in GA4 with a real install.",
+     "journey": "Open Fusion the first time › a banner asks to send anonymous statistics › No thanks leaves it off › Settings › Privacy turns it on or off later › fusion usage-stats preview shows exactly what would be sent",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Docs site on MkDocs Material at /docs: user guides, architecture and flow diagrams, the threat model, security scan, network list, extending guides (build a node, a plugin); docs as pages on the website with a sitemap",
+     "where": "PR 147, 159 (fusion.app PR 22)",
+     "gap": "Live on the website; the a11y gate passes; not yet read through by the owner.",
+     "journey": "Open fusion.app.adeelahmad.net › Docs › search a topic › read the guide with its screenshots › Extend › Build a node",
+     "verified": false
+    },
+    {
+     "status": "p",
+     "feature": "Homebrew: a tap with a cask for Fusion.app and a formula for the fusion command, updated by each release",
+     "where": "PR 175, PR 178 (open, two versions of the same work)",
+     "gap": "Open: two PRs do the same thing; one must be picked and merged, and the tap repository created.",
+     "journey": "brew install adeelahmad/fusion/fusion › fusion opens › brew upgrade brings the next release",
+     "verified": null
+    },
+    {
+     "status": "l",
+     "feature": "Windows download: the desktop app and installer for Windows",
+     "where": "CI builds Windows; no release yet",
+     "gap": "Builds and clippy pass in CI; the tests are not all green on Windows and no installer is published.",
+     "journey": "Download Fusion for Windows › open the installer › Fusion opens with the same pages as on the Mac",
+     "verified": null
     }
    ]
   },
@@ -638,6 +678,14 @@
      "where": "ADR-112",
      "gap": "Not yet run against real AWS, RunPod or Lambda accounts; rented machines and the fine-tune price box move onto it in their own PRs.",
      "journey": "Start a training run or a rented machine › 'Waiting for your OK' appears in the header › Settings › Costs › Yes (up to an amount) › it starts › its cost shows by kind and service, machines by the hour"
+    },
+    {
+     "status": "d",
+     "feature": "Cheap model for bulk work: a second, small model beside the main one (DeepSeek hosted, any OpenAI-compatible server, or free on this computer through Ollama) that cleans up names in the graph, guesses labels, kinds and homes, makes questions and answers and ranks at scale; every call priced, a local one at an editable price per 100,000 tokens",
+     "where": "ADR-123",
+     "gap": "Built 14 Dec. Tested with a stand-in server; not yet run against DeepSeek or Ollama on the Mac.",
+     "journey": "Settings › AI › Cheap model › Use a cheap model for bulk work › pick DeepSeek and paste a key, or Ollama and a model you pulled › tick what it's for › Test it › Clean up names or Make data now use it › Costs and AI spend show its calls as 'cheap'",
+     "verified": false
     }
    ]
   },
@@ -757,6 +805,22 @@
      "where": "PR 3 later",
      "gap": "",
      "journey": "(Planned) See every change the AI made in this chat › undo any with one click"
+    },
+    {
+     "status": "d",
+     "feature": "Export Ask conversations: one, several or all, as JSON in the OpenAI chat messages shape (system, user, assistant with tool_calls, tool results), JSON Lines dataset rows, Markdown (reports included), HTML or PDF; a file each in a zip or all in one; also `fusion chats export` and the MCP export_chat tool",
+     "where": "Ask › Export, Select, Export all; GET /api/ask/export (ADR-116)",
+     "gap": "Built and tested on fixtures; not yet used on the Mac",
+     "journey": "Find › Ask › Select › tick two conversations › Export › JSON (OpenAI messages) › Export › a zip with a file each",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Make a collection from conversations: the recordings, documents and pictures the AI opened through its tools (and, if you like, the recordings its answers cite) in a new collection; also `fusion chats collect`",
+     "where": "Ask › Make a collection; POST /api/ask/collection (ADR-116)",
+     "gap": "Built and tested on fixtures; not yet used on the Mac",
+     "journey": "Find › Ask › open a conversation › Make a collection › check the files listed › Create › Open it",
+     "verified": false
     }
    ]
   },
@@ -861,6 +925,14 @@
      "where": "PR 22 (SC, ADR-045)",
      "gap": "macOS Screen Recording permission for the fusion binary never checked on the Mac.",
      "journey": "Settings › Screen capture › On › pick excluded apps › recordings with sound are transcribed › a video's frames show who was speaking when",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Mac screen capture through ScreenCaptureKit: private windows cut out of the picture instead of a pause, the computer's own sound (calls, videos) with the microphone, MP4 by the system's encoder",
+     "where": "PR 186 (ADR-115)",
+     "gap": "macOS 15 or later (older Macs keep ffmpeg and pause). Not yet run on the Mac: type-checked for Apple silicon only.",
+     "journey": "Settings › Screen capture › Start recording › allow Screen & System Audio Recording › turn on Record the computer's sound too › open 1Password › the status says it's left out and the file shows empty space there › the call's other side is in the transcript",
      "verified": false
     },
     {
@@ -1165,6 +1237,22 @@
     },
     {
      "status": "d",
+     "feature": "Documents, emails and web pages read like transcripts: the resource page shows the text by page with Find, names highlighted and linked, and the people, mentioned, graph, ask, tags, notes, language, datasets and analysis panels (no player); the names they say go into the graph (text.names); Ask and MCP read_document",
+     "where": "ADR-121 (branch claude/project-thread-bk8m3n)",
+     "gap": "Tested on fixtures and invented text. Not tried on the Mac with real files.",
+     "journey": "Open Files › a PDF › read it page by page like a transcript › Find a word › click a highlighted name › its person or topic page opens › ask about the document in the side panel",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "A language on every file and recording (BCP-47: en, ur, ur-Latn for Roman Urdu, pa-Arab...), its own and the ones it was translated into; found locally (lang.detect) when nothing says it, older files caught up in the background; Files filters by language; GET /api/languages, MCP list_languages and list_files",
+     "where": "ADR-121 (branch claude/project-thread-bk8m3n)",
+     "gap": "Detection is a guess on short or mixed text; set the language by hand to correct it. Not tried on the Mac with real files.",
+     "journey": "You do nothing › each file gets a language › Files › All files › Language › Urdu (Latin script) › only those files show",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Settings › Email accounts",
      "where": "PR 40 (P14 part 1, ADR-058)",
      "gap": "Its flow runs by itself, but never tried with a real mailbox.",
@@ -1178,6 +1266,38 @@
      "gap": "",
      "journey": "Watched folder › Kinds of file and flows › tick what it takes in and which flows run › the same for a mailbox",
      "verified": true
+    },
+    {
+     "status": "d",
+     "feature": "Email Inbox: only relevant mail comes in (a PDF, document, recording, video or photo attached, someone you know, or a name from your graph); newsletters and everyday mail held back, dimmed, readable and taken in by hand",
+     "where": "ADR-122",
+     "gap": "Tried with invented mail and a scripted IMAP server only; not yet on the owner's own mailbox.",
+     "journey": "Library › Inbox › relevant mail listed with why it came in › All shows the held-back mail dimmed › open one › Take it in",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Assign a document or an email to one or more people; their page lists it on a Resources tab, with the email they're in",
+     "where": "ADR-122",
+     "gap": "",
+     "journey": "Open an email in the Inbox (or a document) › Assign to a person › Ahad › open Ahad's page › Resources lists it",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Search by type: email, documents, pictures, videos or every file, by their words, name, title or sender",
+     "where": "ADR-122",
+     "gap": "",
+     "journey": "Search › Type › Email › type words › only email, with the matching words marked",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Every email backed up, held back or not, its archived copy carrying Fusion's details as X-Fusion headers (resource id, status, why, people)",
+     "where": "ADR-122",
+     "gap": "XMP metadata in other archived files is a separate unit.",
+     "journey": "Backups › Back up now › every message of every account is in it › any mail program opens the copy and shows who it's about",
+     "verified": false
     },
     {
      "status": "l",
@@ -1345,6 +1465,14 @@
      "gap": "",
      "journey": "Type @Sar › pick Sara › the link opens her page › her page lists this one under pages that link here",
      "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "People graph: rank and clusters. Each person's rank among your people (PageRank over who shares recordings, pictures, emails and documents, weighted by how often) and their cluster (people heard together more than with the rest, by Leiden), on the People page (Rank and Cluster columns, a Cluster filter) and on each person's page, with \"How do they know…\" (the chain of people between two people); the map's path search now walks with petgraph",
+     "where": "People page; person page; GET /api/graph/people",
+     "gap": "",
+     "journey": "Open People › sort by Rank to see who is most central › pick a cluster to see who is together most › open a person › see their rank and the others in their cluster › pick someone in How do they know… › see the chain of people between them and how often each pair is together",
+     "verified": false
     }
    ]
   },
@@ -1475,6 +1603,38 @@
      "where": "RF later",
      "gap": "",
      "journey": "(Planned) A Refine button on each version › names matched to people in the graph"
+    },
+    {
+     "status": "d",
+     "feature": "Similarity sets from Search: tick lines (or pick recordings) › Build similarity set › each passage you chose beside its nearest passage on Same or not? › Passages; not similar brings the next nearest, similar closes it; answers train search by meaning and are saved as the similar-passages dataset (sentence1, sentence2, label), every answer kept in an audit trail",
+     "where": "Search › Build similarity set; /same?kind=passage&set=<id>; /api/tune/sets…; ADR-117",
+     "gap": "",
+     "journey": "Search › tick three lines › Build similarity set › a line and its nearest passage side by side › Not similar (←) shows the next nearest › Similar (→) moves to the next line › Save as dataset › Similar passages",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Facts and questions on every recording and file: two local models (T5-small question writer, TinyRoBERTa reader; no LLM) find the sentences that state something and the questions the text answers, each question kept only when the reader finds the same answer; editable, versioned, with history and lineage (passage, quote, models, run)",
+     "where": "A recording's Facts and Questions panels; a file's Facts in the text and Questions it answers; text.facts node in the document and email flows; /api/facts…; ADR-118",
+     "gap": "English only; recordings are read when their tab opens (the transcription flow is unchanged)",
+     "journey": "Open a document › Questions it answers › a question with its answer and the words it came from › Change › History shows the version before",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Which passage answers? (reranking): a question with the passages search by meaning found for it stacked, its own passage among them unmarked; pick the best (1 to 5) or none (0); picks saved as the reranking dataset (query, pos, neg), every pick kept",
+     "where": "Data › Which passage answers? (/rank); Rank passages on a question; /api/facts/ranks…; ADR-119",
+     "gap": "Needs search by meaning built for the other passages",
+     "journey": "Open a recording › Questions › Rank passages › five passages stacked › press 2 › Save as dataset › Reranking",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Build Q&A: chosen recordings and files read by the local question writer and reader, every question they answer (with the owner's changes) saved as the grounded-qa dataset with its answer, passage and answer_start (SQuAD)",
+     "where": "Search › tick recordings › Build Q&A; Add to Q&A dataset in a Questions tab; POST /api/facts/dataset (background job); ADR-119",
+     "gap": "English text only",
+     "journey": "Search › tick 10 recordings › Build Q&A › Jobs shows the progress › Grounded Q&A has a row per question",
+     "verified": false
     }
    ]
   },
@@ -1588,6 +1748,14 @@
      "gap": "Faces, voices and pictures only; speech (Whisper LoRA) and meaning (embeddings) still run from their own pages.",
      "journey": "Data › Learning › Faces › answer pairs in Same or not? › Run now › a new dataset version, its score against the model in use › Use it › faces regrouped › answer more › next turn › Roll back if it got worse",
      "verified": false
+    },
+    {
+     "status": "p",
+     "feature": "Fine-tune in the fewest steps: the provider key asked on the Fine-tune page and saved on Start, RunPod data through the pod's own HTTPS proxy (no S3 key), the newest frozen dataset picked by default, the price confirmed through the cost layer",
+     "where": "thread 'Cut fine-tune setup to the fewest steps' (review ready, not merged)",
+     "gap": "Open: built on its branch, gates were running; no pull request merged yet.",
+     "journey": "Datasets › a frozen dataset › Fine-tune › paste the RunPod key › Start › confirm the price › watch it train",
+     "verified": null
     }
    ]
   },
@@ -1699,6 +1867,23 @@
   }
  ],
  "journeys": [
+  {
+   "match": "Fusion's metadata written into archived copies",
+   "journeys": [
+    {
+     "title": "Set it up",
+     "steps": "Library › Storage › Default store › pick a remote › Save › nothing else to do: every copy gets the metadata"
+    },
+    {
+     "title": "Read it anywhere",
+     "steps": "Open a copy from the store in Lightroom, Photos, a media app or exiftool › tags show as keywords, people as 'person in image' › the Fusion fields give its id, where the original was and its SHA-256"
+    },
+    {
+     "title": "Prove where a copy came from",
+     "steps": "Read fusion:originalSha256 from the copy › compare it with the original's SHA-256 › Library › Storage shows how many copies carry it inside or beside"
+    }
+   ]
+  },
   {
    "match": "Datasets v1: Work and tech Q&A",
    "journeys": [

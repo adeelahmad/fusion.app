@@ -6,9 +6,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod archive;
 pub mod backup;
 pub mod backup_api;
 pub mod copies;
+pub mod mail_archive;
 pub mod multipart;
 pub mod offsite;
 pub mod storage_api;

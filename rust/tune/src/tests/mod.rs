@@ -9,6 +9,7 @@ mod learn;
 mod math;
 mod prefer;
 mod same;
+mod sets;
 mod speech;
 mod topicdata;
 mod trial_local;

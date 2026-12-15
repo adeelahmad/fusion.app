@@ -76,6 +76,7 @@ import {PanelDeck, PanelTab} from '../components/PanelDeck';
 import {ClassControl, CoverArt, TagsPanel} from './file/Library';
 import {Screen} from './file/Screen';
 import {DatasetsPanel, FacesPanel} from './file/UsedBy';
+import {FactsPanel} from './file/Facts';
 
 type Doc = FileDoc & {fields?: FieldValue[]; notes?: Note[]; line_tags?: Record<number, {emotion: string | null; events: string[]}>};
 
@@ -84,7 +85,7 @@ const EXPORTS: [string, string][] = [['txt', 'Text'], ['dialog', 'Text with spea
 // every panel about a recording: each panel beside the transcript can show any of them
 const PANELS: PanelTab[] = [['summary', 'Summary'], ['speakers', 'Speakers'], ['entities', 'Entities'], ['notes', 'Notes'], ['similar', 'Similar'],
   ['chat', 'Chat'], ['graph', 'Graph'], ['tags', 'Tags'], ['page', 'Page'], ['fields', 'Fields'], ['history', 'History'], ['files', 'Files'],
-  ['faces', 'Faces'], ['datasets', 'Datasets'], ['metadata', 'Metadata'], ['iiif', 'IIIF'], ['details', 'Details'], ['ai', 'All AI notes'], ['mood', 'Mood and sounds'], ['words', 'Words'],
+  ['faces', 'Faces'], ['facts', 'Facts'], ['questions', 'Questions'], ['datasets', 'Datasets'], ['metadata', 'Metadata'], ['iiif', 'IIIF'], ['details', 'Details'], ['ai', 'All AI notes'], ['mood', 'Mood and sounds'], ['words', 'Words'],
   ['activity', 'Activity'], ['analysis', 'What the nodes found'], ['steps', 'Steps on screen']].map(([key, label]) => ({key, label}));
 const FIRST_PANELS = ['summary', 'speakers', 'entities', 'notes', 'similar', 'tags'];
 
@@ -290,6 +291,9 @@ export default function FilePage({id}: {id: number}) {
           setFind(t);
           setFindAt(0);
         }} />;
+      case 'facts':
+      case 'questions':
+        return <FactsPanel target={`m${id}`} kind={k} tick={tick} onSeek={seek} />;
       case 'graph':
         return (
           <div className={style({display: 'flex', flexDirection: 'column', gap: 12})}>

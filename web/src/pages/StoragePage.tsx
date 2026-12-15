@@ -201,7 +201,7 @@ function DefaultStore({o, onChanged}: {o: Overview; onChanged: () => void}) {
   };
   let s = st.data;
   return (
-    <Section title="Default store" description="Every transcribed recording is copied there with its transcripts (never moved: the original stays where it is). The app, and other nodes, play a recording from there when its original can't be reached.">
+    <Section title="Default store" description="Every transcribed recording is copied there with its transcripts, and every picture, video, sound and document of its own. Originals are never moved or changed. Each copy carries Fusion's metadata (ids, where it came from, tags, people, homes, the original's checksum) inside it, or beside it as a .xmp file. The app, and other nodes, play a recording from there when its original can't be reached.">
       <div className={style({display: 'flex', gap: 12, alignItems: 'end', flexWrap: 'wrap'})}>
         <Picker label="Remote" value={remote || null} onChange={k => setRemote(String(k))} placeholder={o.remotes.length ? 'Choose one' : 'Add a remote first'}
           isDisabled={!o.remotes.length} styles={style({width: 220})}>
@@ -229,6 +229,11 @@ function DefaultStore({o, onChanged}: {o: Overview; onChanged: () => void}) {
           </StatusLight>
         )}
       </div>
+      {s && current && s.metadata_inside !== undefined && (
+        <span className={style({font: 'body-sm', color: 'gray-700'})}>
+          {`${s.other_copied} other files copied${s.other_failing ? `, ${s.other_failing} failing` : ''}. Fusion's metadata: inside ${s.metadata_inside}, beside ${s.metadata_beside}${s.metadata_missing ? `, missing on ${s.metadata_missing} (see the log)` : ''}.`}
+        </span>
+      )}
       {!!s?.errors?.length && (
         <div className={style({display: 'flex', flexDirection: 'column', gap: 2, font: 'body-sm', color: 'negative'})}>
           {s.errors.slice(0, 3).map((e: any, k: number) => <span key={k} className={style({overflowWrap: 'anywhere'})}>{e.name}: {e.error}</span>)}

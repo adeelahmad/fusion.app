@@ -137,7 +137,8 @@ erDiagram
 
 | What | What it does | Code | Status |
 |---|---|---|---|
-| Default store | Every transcribed recording and its transcripts copied to one rclone remote, so other machines can play them | `rust/stores/src/copies.rs` | ✅ |
+| Default store | Every transcribed recording and its transcripts, and every picture, video, sound and document of its own, copied to one rclone remote, so other machines can play them | `rust/stores/src/copies.rs` | ✅ |
+| Metadata in the archive | Each copy carries Fusion's ids, lineage, tags, people, homes, collections and the original's SHA-256 as XMP inside it (JPEG, PNG, MP4/MOV/M4A, WAV, MP3, PDF) or beside it (`<copy>.xmp`); originals only read; `archive_copies` keeps the checksums (ADR-120) | `rust/xmp`, `rust/stores/src/archive.rs` | ✅ |
 | Snapshots | The catalogue and its indexes, cut in 1 MiB chunks stored once by SHA-256, plus a manifest per snapshot | `rust/stores/src/offsite.rs` | ✅ |
 | Encrypted backups | The catalogue, settings, transcript files and the recordings (each part on or off) to an rclone remote or a local folder, on a schedule, checked now and then | `rust/stores/src/backup.rs` | ✅ |
 | Storage limit | `local_gb` in `storage.json`. Mirrors and caches are dropped first; derived files and big dataset or training files are copied to the default store and dropped here (a `.<name>.remote` file says where), then fetched back when read | `rust/reads/src/budget.rs` | ✅ |

@@ -703,6 +703,171 @@ impl Ask {
                "dirs": [], "sandbox_write": false, "sandbox_on": "", "fixes": false})
     }
 
+    /// The conversations asked for: "all" (every one that has a message), or ids as 1,2,3 or [1, 2, 3].
+    fn chats_given(&self, cat: &Recordings, given: &Value) -> Result<Vec<i64>, Refused> {
+        let ids: Vec<i64> = match given {
+            Value::String(s) if s.trim().eq_ignore_ascii_case("all") => cat.chat_ids()?,
+            Value::String(s) => s
+                .split([',', ' '])
+                .filter(|p| !p.trim().is_empty())
+                .map(|p| {
+                    p.trim()
+                        .parse::<i64>()
+                        .map_err(|_| format!("{p:?} isn't a conversation's number"))
+                })
+                .collect::<Result<_, _>>()?,
+            Value::Number(n) => n.as_i64().into_iter().collect(),
+            Value::Array(a) => a
+                .iter()
+                .map(|v| {
+                    v.as_i64()
+                        .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+                        .ok_or_else(|| format!("{v} isn't a conversation's number"))
+                })
+                .collect::<Result<_, _>>()?,
+            _ => {
+                return Err(
+                    "which conversations? Give their numbers (chats: [1, 2]) or \"all\"".into(),
+                );
+            }
+        };
+        let mut seen = std::collections::HashSet::new();
+        let ids: Vec<i64> = ids.into_iter().filter(|i| seen.insert(*i)).collect();
+        if ids.is_empty() {
+            return Err("there are no conversations to use yet".into());
+        }
+        if ids.len() > 5000 {
+            return Err("at most 5,000 conversations at a time".into());
+        }
+        Ok(ids)
+    }
+
+    /// The conversations, ready to export (from the catalogue, with each question's steps from its checkpoint).
+    fn chats_for_export(
+        &self,
+        given: &Value,
+    ) -> Result<(Arc<Recordings>, Vec<crate::export::Chat>), Refused> {
+        let ai = self.ai()?;
+        let cat = self.catalogue(&ai)?;
+        let mut out = Vec::new();
+        for id in self.chats_given(&cat, given)? {
+            let Some(kept) = cat.chat_for_export(id)? else {
+                return Err(format!("there's no conversation {id}").into());
+            };
+            out.push(crate::export::build(
+                &kept,
+                &|run| self.db.checkpoint(run).ok().flatten(),
+                &|r| cat.report_text(r).ok().flatten(),
+            ));
+        }
+        Ok((cat, out))
+    }
+
+    /// Every conversation that has a message, newest first (`fusion chats ls`).
+    pub fn chat_list(&self) -> Result<Value, Refused> {
+        let ai = self.ai()?;
+        Ok(Value::Array(
+            self.catalogue(&ai)?
+                .chat_summaries()?
+                .into_iter()
+                .map(|(id, title, updated, n)| json!({"id": id, "title": title, "updated": updated, "questions": n}))
+                .collect(),
+        ))
+    }
+
+    /// Conversations exported (ADR-116): one file, or a zip of one file each when there are several and they
+    /// aren't put together.
+    pub fn export_chats(
+        &self,
+        given: &Value,
+        o: &crate::export::Options,
+    ) -> Result<crate::export::Exported, Refused> {
+        let (_, chats) = self.chats_for_export(given)?;
+        let font = if o.format == crate::export::Format::Pdf {
+            fusion_reads::export::find_font("")
+        } else {
+            None
+        };
+        Ok(crate::export::export(&chats, o, font.as_deref())?)
+    }
+
+    /// What the AI read in these conversations (and, with `cited`, what its answers cite): the files, with
+    /// their names, for a collection.
+    pub fn chats_read(&self, given: &Value, cited: bool) -> Result<Value, Refused> {
+        let (cat, chats) = self.chats_for_export(given)?;
+        let mut ids: Vec<i64> = Vec::new();
+        for c in &chats {
+            for id in crate::export::read_ids(c, cited, &|p: &str| cat.media_at(p).ok().flatten()) {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+        let names = cat.names(&ids)?;
+        let files: Vec<Value> = ids
+            .iter()
+            .filter_map(|i| names.iter().find(|(n, _)| n == i))
+            .map(|(id, name)| json!({"id": id, "name": name}))
+            .collect();
+        Ok(json!({
+            "conversations": chats.iter().map(|c| json!({"id": c.id, "title": c.title})).collect::<Vec<_>>(),
+            "files": files,
+        }))
+    }
+
+    /// A collection of what the AI read in these conversations (body: chats, and name, description, cited
+    /// when given). Its members are fixed: they don't change as the library does.
+    pub fn collection_from_chats(&self, body: &Value) -> Result<Value, Refused> {
+        let given = body.get("chats").unwrap_or(&Value::Null);
+        let cited = body["cited"].as_bool().unwrap_or(false);
+        let read = self.chats_read(given, cited)?;
+        let ids: Vec<i64> = read["files"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|f| f["id"].as_i64()).collect())
+            .unwrap_or_default();
+        let chats = read["conversations"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        if ids.is_empty() {
+            return Err(if chats.len() == 1 {
+                "the AI didn't open any file in this conversation, so there's nothing to put in a collection"
+            } else {
+                "the AI didn't open any file in these conversations, so there's nothing to put in a collection"
+            }
+            .into());
+        }
+        let titles: Vec<String> = chats
+            .iter()
+            .map(|c| c["title"].as_str().unwrap_or_default().trim().to_string())
+            .filter(|t| !t.is_empty())
+            .collect();
+        let name = match body["name"].as_str().map(str::trim) {
+            Some(n) if !n.is_empty() => n.to_string(),
+            _ if chats.len() == 1 && !titles.is_empty() => format!("Read in: {}", titles[0]),
+            _ => format!("Read in {} conversations", chats.len()),
+        };
+        let description = match body["description"].as_str().map(str::trim) {
+            Some(d) if !d.is_empty() => d.to_string(),
+            _ => format!(
+                "What the AI read in {}: {}",
+                if chats.len() == 1 {
+                    "the Ask conversation".to_string()
+                } else {
+                    format!("{} Ask conversations", chats.len())
+                },
+                titles.join("; ")
+            ),
+        };
+        let ai = self.ai()?;
+        let (cid, made) = self
+            .catalogue(&ai)?
+            .make_collection(&name, &description, &ids)?;
+        Ok(
+            json!({"id": cid, "name": made, "count": ids.len(), "conversations": chats.len(), "files": read["files"]}),
+        )
+    }
+
     /// A conversation's settings: the defaults with its own over them (chat 0: a new conversation's), and
     /// whom it belongs to (a recording, a collection).
     pub fn chat_settings(&self, chat_id: i64) -> Result<Value, Refused> {

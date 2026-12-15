@@ -35,7 +35,7 @@ tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,va
 '''
 css=css.replace('/* VOICE work: a public product page, plain and friendly','/* VOICE work: an investor and early-user brochure, plain and friendly',1)
 css+=extra+'.cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.btn{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--fa);color:var(--fa-ink)}.btn.alt{background:var(--soft);color:var(--ink)}@media print{.cta{display:none}}.topnav{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:flex-end;max-width:1180px;margin:0 auto;padding:16px max(5vw,16px) 0;font-weight:600;font-size:15px}.topnav a{color:var(--ink);text-decoration:none}.topnav a:hover{color:var(--fa)}.count-note a,.foot a{color:var(--fa)}.footnav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;font-weight:600}@media print{.topnav{display:none}}'
-S=[('v','Verified','Used for real'),('u','Built','Tested, not yet verified'),('x','Experimental','Needs real accounts or hardware'),('s','Coming soon','On the roadmap')]
+S=[('v','Developed and tested','Used for real'),('u','Developed','Tested, not yet used for real'),('x','Experimental','Needs real accounts or hardware'),('s','Open','Coming soon')]
 LAB={k:n for k,n,_ in S}
 rows=[r for g in G for r in g['rows']]
 tot={k:sum(1 for r in rows if r[3]==k) for k,_,_ in S}
@@ -249,10 +249,10 @@ usage=f'''<section class="band usage" id="in-use" aria-labelledby="use-h"><p cla
 <p class="sub">Totals from the builder's own archive, as of December 2026. Only these counts are shared: no names, content or screens from it. It shows Fusion working at a real scale on one person's data; use by other people is still to be proven, which is what the public alpha is for.</p></section>'''
 see=f'''<section class="band see" id="see" aria-label="Screens"><h2>See it working</h2><p class="sub">Real screens from the current build, with invented example data.</p><div class="shots">{fig}</div></section>'''
 legend=''.join(f'<div><b><span class="k" style="background:var(--s{k})"></span>{n_}</b>{d}</div>' for k,n_,d in [
-('v','Verified','Built, and used for real on a real computer, with real accounts where it needs one.'),
-('u','Built','Built and covered by automated tests, often end to end with real models, but not yet used for real.'),
+('v','Developed and tested','Built, and used for real on a real computer, with real accounts where it needs one.'),
+('u','Developed, not yet tested for real','Built and covered by automated tests, often end to end with real models, but not yet used for real.'),
 ('x','Experimental','Built, but never run for real, because it needs real accounts, rented GPUs or a trained model.'),
-('s','Coming soon','Planned. Timing may change.')])
+('s','Open (coming soon)','Not built yet. Timing may change.')])
 REPO="https://github.com/adeelahmad/fusion.app"
 GTM=open('site/gtm.html').read().strip()
 TRACK=open('site/track.js').read().strip()  # analytics events, docs/analytics.md
@@ -270,7 +270,7 @@ def head(title, desc, path, ld=None):
     url=f"{DOMAIN}/{path}"
     up="../"*path.count("/")
     ld=json.dumps(ld,ensure_ascii=False) if ld else json.dumps({"@context":"https://schema.org","@type":"SoftwareApplication","name":"Fusion",
-        "applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.2.0",
+        "applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.3.0",
         "description":DESC,"url":DOMAIN+"/","downloadUrl":f"{REPO}/releases","codeRepository":REPO,
         "license":"https://opensource.org/licenses/MIT","isAccessibleForFree":True,
         "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
@@ -568,12 +568,12 @@ for src,o in SERVED.items():
     catalogue=re.sub(r'https://github\.com/adeelahmad/[\w.]+/blob/master/'+re.escape(src)+r'(?=["#])',o,catalogue)
 # what search engines and language models read
 cat_rows=json.load(open('docs/features/features.json'))['areas']
-LABEL={'v':'Verified','u':'Built','x':'Experimental','s':'Coming soon'}
+LABEL={'v':'Developed and tested','u':'Developed, not yet tested for real','x':'Experimental','s':'Open (coming soon)'}
 full=[f"# Fusion\n\n> {DESC}\n",
-      "Status: public alpha 0.1.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.",
+      "Status: public alpha 0.3.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.",
       f"Website: {DOMAIN}/  Source: {REPO}  Downloads: {REPO}/releases  Licence: MIT\n",
-      "Statuses: Verified = used for real on a real computer; Built = covered by automated tests, not yet used for real; "
-      "Experimental = built but needs real accounts or hardware to run; Coming soon = planned.\n"]
+      "Statuses: Developed and tested = used for real on a real computer; Developed, not yet tested for real = covered by automated tests only; "
+      "Experimental = built but needs real accounts or hardware to run; Open (coming soon) = not built yet.\n"]
 for g in G:
     full.append(f"## {g['name']}\n\n{g['tag']}\n")
     full+= [f"- **{t}** ({LABEL[st]}): {d}" for _,t,d,st in g['rows']]

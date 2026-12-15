@@ -90,6 +90,23 @@ struct Inner {
     waiting: HashMap<String, u32>,
     /// Nodes whose machines the provider took back (spot), so a run that failed there is tried again.
     lost: std::collections::HashSet<String>,
+    /// Runs of the pools on each of the owner's own machines (node id), held now.
+    own: HashMap<String, u32>,
+}
+
+/// The owner's own machines that can run sandboxes now (node ids), for [`Pool::own_first`]. The app's comes from
+/// the nodes ([`fusion_sandbox::remote`]), which leave rented machines out.
+pub type OwnMachines = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
+
+/// The nodes that answer and run sandboxes, rented ones aside.
+pub fn own_nodes() -> Vec<String> {
+    fusion_sandbox::remote()
+        .map(|r| r.machines())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|m| m.ready)
+        .filter_map(|m| m.place.strip_prefix("node:").map(str::to_string))
+        .collect()
 }
 
 pub struct Scaler {
@@ -107,6 +124,7 @@ pub struct Scaler {
     /// One tick at a time.
     ticking: tokio::sync::Mutex<()>,
     me: Weak<Scaler>,
+    own_machines: std::sync::RwLock<OwnMachines>,
 }
 
 /// How often the keeper looks when nothing pokes it.
@@ -132,12 +150,61 @@ impl Scaler {
                 state,
                 waiting: HashMap::new(),
                 lost: Default::default(),
+                own: HashMap::new(),
             }),
             changed: Notify::new(),
             poke: Notify::new(),
             ticking: tokio::sync::Mutex::new(()),
             me: me.clone(),
+            own_machines: std::sync::RwLock::new(Arc::new(own_nodes)),
         })
+    }
+
+    /// Where the owner's own machines come from (tests put in their own; the app keeps [`own_nodes`]).
+    pub fn set_own_machines(&self, f: OwnMachines) {
+        if let Ok(mut w) = self.own_machines.write() {
+            *w = f;
+        }
+    }
+
+    /// One of the owner's own machines with room for a run of the pool, held; None when none has.
+    fn take_own(&self, p: &Pool, what: &str) -> Option<String> {
+        if !p.own_first {
+            return None;
+        }
+        let list = self.own_machines.read().ok().map(|f| f.clone())?;
+        let nodes = list();
+        let now = self.now();
+        let mut g = self.lock();
+        let rented: std::collections::HashSet<&str> =
+            g.state.machines.iter().map(|m| m.node.as_str()).collect();
+        let slots = p.own_slots.max(1);
+        let node = nodes
+            .iter()
+            .filter(|n| !rented.contains(n.as_str()))
+            .filter(|n| g.own.get(n.as_str()).copied().unwrap_or(0) < slots)
+            .min_by_key(|n| g.own.get(n.as_str()).copied().unwrap_or(0))?
+            .clone();
+        *g.own.entry(node.clone()).or_insert(0) += 1;
+        g.state.note(
+            now,
+            &p.id,
+            "",
+            format!("{what} runs on your own machine {node}, so nothing is rented for it"),
+        );
+        Some(node)
+    }
+
+    fn give_back_own(&self, node: &str) {
+        let mut g = self.lock();
+        if let Some(n) = g.own.get_mut(node) {
+            *n = n.saturating_sub(1);
+            if *n == 0 {
+                g.own.remove(node);
+            }
+        }
+        drop(g);
+        self.changed.notify_waiters();
     }
 
     /// How the owner approves starts (without it, a pool that asks can't start anything).
@@ -739,6 +806,16 @@ impl Scaler {
         let mut waited_for_owner = Duration::ZERO;
         let me = self.me.upgrade().ok_or("the pools are shutting down")?;
         let out = loop {
+            // the owner's own machines first: nothing is rented while one of them has room
+            if let Some(node) = self.take_own(&p, what) {
+                break Ok(Lease {
+                    node: node.clone(),
+                    guard: Box::new(ReleaseOwn {
+                        scaler: Arc::downgrade(&me),
+                        node,
+                    }),
+                });
+            }
             if let Some((id, node)) = self.take(&p.id, p.slots()) {
                 break Ok(Lease {
                     node,
@@ -797,6 +874,20 @@ impl Scaler {
 struct Release {
     scaler: Weak<Scaler>,
     machine: String,
+}
+
+/// Gives an own machine's room back when the run ends (or is dropped).
+struct ReleaseOwn {
+    scaler: Weak<Scaler>,
+    node: String,
+}
+
+impl Drop for ReleaseOwn {
+    fn drop(&mut self) {
+        if let Some(s) = self.scaler.upgrade() {
+            s.give_back_own(&self.node);
+        }
+    }
 }
 
 impl Drop for Release {

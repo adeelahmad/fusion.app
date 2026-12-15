@@ -49,6 +49,11 @@ pub const DEFAULTS: &[(&str, f64, f64)] = &[
     ("gemini-2.5-pro", 1.25, 10.0),
     ("gemini-2.5-flash-lite", 0.10, 0.40),
     ("gemini-2.5-flash", 0.30, 2.50),
+    // DeepSeek (api.deepseek.com, read 2026-12-14; cache-miss input): the cheap model's default (ADR-123)
+    ("deepseek-chat", 0.14, 0.28),
+    ("deepseek-reasoner", 0.14, 0.28),
+    ("deepseek-v4-flash", 0.14, 0.28),
+    ("deepseek-v4-pro", 1.74, 3.48),
 ];
 
 /// What one model call is made to.

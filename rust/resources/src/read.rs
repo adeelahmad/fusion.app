@@ -47,6 +47,46 @@ pub struct Filter {
     pub origins: Vec<Origin>,
     /// Parts (messages, attachments, pages) too, not only the resources they belong to.
     pub parts: bool,
+    /// BCP-47 ranges (ADR-121): `ur` takes `ur` and `ur-Latn`. None: every language.
+    pub languages: Vec<String>,
+}
+
+/// `(col = ? OR col LIKE ?)` for each range, joined by OR (`1` when there are none).
+fn language_sql(col: &str, ranges: &[String], params: &mut Vec<Py>) -> String {
+    if ranges.is_empty() {
+        return "1".into();
+    }
+    let mut parts = Vec::new();
+    for r in ranges {
+        params.push(s(r.clone()));
+        params.push(s(format!("{}-%", r.replace(['%', '_'], ""))));
+        parts.push(format!("{col} = ? COLLATE NOCASE OR {col} LIKE ?"));
+    }
+    format!("({})", parts.join(" OR "))
+}
+
+/// The recordings whose transcript's language falls under one of the ranges (`1` when there are none), or None when
+/// no recording's does.
+fn recording_language_sql(
+    st: &Store,
+    ranges: &[String],
+    params: &mut Vec<Py>,
+) -> Result<Option<String>> {
+    if ranges.is_empty() {
+        return Ok(Some("1".into()));
+    }
+    let mut labels = Vec::new();
+    for r in ranges {
+        labels.extend(crate::language::recording_labels(st, r)?);
+    }
+    if labels.is_empty() {
+        return Ok(None);
+    }
+    params.extend(labels.iter().map(|l| s(l.clone())));
+    Ok(Some(format!(
+        "m.id IN (SELECT media_id FROM results WHERE language IN ({}))",
+        db::marks(labels.len())
+    )))
 }
 
 /// Which source a row of the list comes from: recordings first among rows of the same moment.
@@ -178,6 +218,8 @@ fn media_select(here: &Here) -> String {
     format!(
         "SELECT m.id AS mid, m.path, m.name, m.ext, m.size, m.content_key, m.title AS mtitle, m.dated AS mdated, \
          m.first_seen AS mseen, m.has_video, m.duration AS mduration, m.description AS mdescription, m.mtime_ns, \
+         (SELECT x.language FROM results x WHERE x.media_id = m.id) AS mlanguage, \
+         (SELECT COALESCE(x.translation, '') != '' FROM results x WHERE x.media_id = m.id) AS mtranslated, \
          {link} FROM media m{join}"
     )
 }
@@ -238,11 +280,59 @@ fn media_row(r: &Dict) -> Dict {
     };
     db::set(&mut d, "state", state);
     db::set(&mut d, "first_seen", db::at(r, "mseen").clone());
+    let (language, translations) = media_language(r);
+    db::set(&mut d, "language", language);
+    db::set(&mut d, "translations", translations);
     d
 }
 
+/// A recording's language: its link's when it has one, else its transcript's, as a tag; translated into English when
+/// it has a translation (ADR-121).
+fn media_language(r: &Dict) -> (Py, Py) {
+    let own = match db::at(r, "language") {
+        Py::Str(l) => fusion_reads::lang::tag(l),
+        _ => None,
+    }
+    .or_else(|| crate::language::of_recording(db::at(r, "mlanguage")));
+    let mut translations = Vec::new();
+    if db::i(db::at(r, "mtranslated")) == Some(1) && own.as_deref() != Some("en") {
+        translations.push(s("en"));
+    }
+    (own.map_or(Py::None, s), Py::List(translations))
+}
+
+/// A resource's language and translations, as stored (ADR-121).
+fn resource_language(r: &Dict) -> (Py, Py) {
+    let own = match db::at(r, "language") {
+        Py::Str(l) => fusion_reads::lang::tag(l),
+        _ => None,
+    };
+    let translations = crate::language::translations_of(db::at(r, "translations"))
+        .into_iter()
+        .map(s)
+        .collect();
+    (own.map_or(Py::None, s), Py::List(translations))
+}
+
+/// The name of a tag (or None), for people to read.
+fn language_name(v: &Py) -> Py {
+    match v {
+        Py::Str(t) => s(fusion_reads::lang::name(t)),
+        _ => Py::None,
+    }
+}
+
 const RESOURCE_COLUMNS: &str = "r.id AS rid, r.uid, r.kind, r.origin, r.media_id, r.parent_id, r.part, r.path, \
-    r.name, r.ext, r.mime, r.size, r.content_key, r.title, r.dated, r.state, r.first_seen";
+    r.name, r.ext, r.mime, r.size, r.content_key, r.title, r.dated, r.state, r.first_seen, r.language";
+
+/// `r.translations`, or NULL before the step that added it.
+fn translations_col(here: &Here) -> &'static str {
+    if here.has(schema::LANGUAGE_STEP) {
+        "r.translations"
+    } else {
+        "NULL AS translations"
+    }
+}
 
 /// A row of the list for a resource of its own.
 fn resource_row(r: &Dict) -> Dict {
@@ -270,6 +360,9 @@ fn resource_row(r: &Dict) -> Dict {
     ] {
         db::set(&mut d, k, db::at(r, k).clone());
     }
+    let (language, translations) = resource_language(r);
+    db::set(&mut d, "language", language);
+    db::set(&mut d, "translations", translations);
     d
 }
 
@@ -289,11 +382,13 @@ pub fn list(st: &Store, f: &Filter, limit: i64, after: Option<&Cursor>) -> Resul
         let mut params = Vec::new();
         let kind_sql = one_of(kind_of_media(&here), &kinds, &mut params);
         let origin_sql = one_of(origin_of_media(&here), &origins, &mut params);
+        let language_sql = recording_language_sql(st, &f.languages, &mut params)?;
         let after_m = after_sql(after, Src::Media, "m.dated", "m.id", &mut params);
         params.push(int(limit + 1));
         let sql = format!(
-            "{} WHERE {kind_sql} AND {origin_sql} AND {after_m} ORDER BY m.dated DESC, m.id DESC LIMIT ?",
-            media_select(&here)
+            "{} WHERE {kind_sql} AND {origin_sql} AND {} AND {after_m} ORDER BY m.dated DESC, m.id DESC LIMIT ?",
+            media_select(&here),
+            language_sql.as_deref().unwrap_or("0")
         );
         for r in db::all(st, &sql, &params)? {
             let key = Cursor {
@@ -310,11 +405,13 @@ pub fn list(st: &Store, f: &Filter, limit: i64, after: Option<&Cursor>) -> Resul
         let kind_sql = one_of("r.kind", &kinds, &mut params);
         let origin_sql = one_of("r.origin", &origins, &mut params);
         let parts = if f.parts { "1" } else { "r.parent_id IS NULL" };
+        let lang_sql = language_sql("r.language", &f.languages, &mut params);
         let after_r = after_sql(after, Src::Resource, "r.dated", "r.id", &mut params);
         params.push(int(limit + 1));
         let sql = format!(
-            "SELECT {RESOURCE_COLUMNS} FROM resources r WHERE r.media_id IS NULL AND {parts} AND {kind_sql} AND \
-             {origin_sql} AND {after_r} ORDER BY r.dated DESC, r.id DESC LIMIT ?"
+            "SELECT {RESOURCE_COLUMNS}, {} FROM resources r WHERE r.media_id IS NULL AND {parts} AND {kind_sql} AND \
+             {origin_sql} AND {lang_sql} AND {after_r} ORDER BY r.dated DESC, r.id DESC LIMIT ?",
+            translations_col(&here)
         );
         for r in db::all(st, &sql, &params)? {
             let key = Cursor {
@@ -518,7 +615,6 @@ pub fn get(st: &Store, r: Ref) -> Result<Py> {
             for k in [
                 "url",
                 "author",
-                "language",
                 "lat",
                 "lon",
                 "width",
@@ -539,9 +635,10 @@ pub fn get(st: &Store, r: Ref) -> Result<Py> {
             let row = db::one(
                 st,
                 &format!(
-                    "SELECT {RESOURCE_COLUMNS}, r.url, r.description, r.author, r.language, r.lat, r.lon, r.width, \
-                     r.height, r.duration, r.pages, r.items, r.digest, r.mtime_ns, r.error, r.watch_path, r.updated \
-                     FROM resources r WHERE r.id = ?"
+                    "SELECT {RESOURCE_COLUMNS}, r.url, r.description, r.author, r.lat, r.lon, r.width, \
+                     r.height, r.duration, r.pages, r.items, r.digest, r.mtime_ns, r.error, r.watch_path, r.updated, \
+                     {} FROM resources r WHERE r.id = ?",
+                    translations_col(&here)
                 ),
                 &[int(rid)],
             )?
@@ -553,7 +650,6 @@ pub fn get(st: &Store, r: Ref) -> Result<Py> {
                 "mtime_ns",
                 "url",
                 "author",
-                "language",
                 "lat",
                 "lon",
                 "width",
@@ -570,6 +666,8 @@ pub fn get(st: &Store, r: Ref) -> Result<Py> {
             d
         }
     };
+    let name = language_name(db::at(&d, "language"));
+    db::set(&mut d, "language_name", name);
     let rid = found.resource_id;
     let facts = match rid {
         Some(rid) => crate::model::facts(st, rid)?,
@@ -918,6 +1016,11 @@ fn hit(row: &Dict, matched: &str) -> Py {
     db::set(&mut d, "title", either("mtitle", "title"));
     db::set(&mut d, "path", either("mpath", "path"));
     db::set(&mut d, "match", s(matched));
+    let language = match db::at(row, "language") {
+        Py::Str(l) => fusion_reads::lang::tag(l).map_or(Py::None, s),
+        _ => Py::None,
+    };
+    db::set(&mut d, "language", language);
     for k in ["text_id", "text_kind", "t0", "page", "snippet", "score"] {
         db::set(&mut d, k, db::at(row, k).clone());
     }
@@ -928,6 +1031,17 @@ fn hit(row: &Dict, matched: &str) -> Py {
 /// else LIKE), then resources of their own by name, title, description or author. Recordings' transcripts are
 /// `/api/search`'s: a recording comes here only for text found in it (a video's frames).
 pub fn search(st: &Store, q: &str, kinds: &[Kind], limit: i64) -> Result<Py> {
+    search_in(st, q, kinds, &[], limit)
+}
+
+/// [`search`] narrowed to resources in these languages (BCP-47 ranges; ADR-121).
+pub fn search_in(
+    st: &Store,
+    q: &str,
+    kinds: &[Kind],
+    languages: &[String],
+    limit: i64,
+) -> Result<Py> {
     let q = q.trim();
     if q.is_empty() {
         return Err(value_error("give the words to look for (q)"));
@@ -937,25 +1051,27 @@ pub fn search(st: &Store, q: &str, kinds: &[Kind], limit: i64) -> Result<Py> {
     let kinds: Vec<&str> = kinds.iter().map(|k| k.as_str()).collect();
     let mut hits = Vec::new();
     const TEXT_HIT: &str = "t.id AS text_id, t.kind AS text_kind, t.t0, t.page, t.resource_id AS rid, r.media_id, r.kind, \
-        r.name, r.title, r.path, m.name AS mname, m.title AS mtitle, m.path AS mpath";
+        r.name, r.title, r.path, r.language, m.name AS mname, m.title AS mtitle, m.path AS mpath";
     if here.has(2) {
         let mut params = Vec::new();
         let sql = if here.fts {
             params.push(s(fusion_catalogue::store::fts_query(q)));
             let kind_sql = one_of("r.kind", &kinds, &mut params);
+            let lang_sql = language_sql("r.language", languages, &mut params);
             format!(
                 "SELECT {TEXT_HIT}, snippet(resource_fts, 0, '[', ']', '…', 12) AS snippet, \
                  bm25(resource_fts) AS score FROM resource_fts JOIN resource_text t ON t.id = resource_fts.rowid \
                  JOIN resources r ON r.id = t.resource_id LEFT JOIN media m ON m.id = r.media_id \
-                 WHERE resource_fts MATCH ? AND {kind_sql} ORDER BY score LIMIT ?"
+                 WHERE resource_fts MATCH ? AND {kind_sql} AND {lang_sql} ORDER BY score LIMIT ?"
             )
         } else {
             params.push(s(like(q)));
             let kind_sql = one_of("r.kind", &kinds, &mut params);
+            let lang_sql = language_sql("r.language", languages, &mut params);
             format!(
                 "SELECT {TEXT_HIT}, substr(t.text, 1, 200) AS snippet, 0 AS score FROM resource_text t \
                  JOIN resources r ON r.id = t.resource_id LEFT JOIN media m ON m.id = r.media_id \
-                 WHERE t.text LIKE ? ESCAPE '\\' AND {kind_sql} ORDER BY t.id LIMIT ?"
+                 WHERE t.text LIKE ? ESCAPE '\\' AND {kind_sql} AND {lang_sql} ORDER BY t.id LIMIT ?"
             )
         };
         params.push(int(limit));
@@ -984,15 +1100,16 @@ pub fn search(st: &Store, q: &str, kinds: &[Kind], limit: i64) -> Result<Py> {
             params.push(s(pattern.clone()));
         }
         let kind_sql = one_of("r.kind", &kinds, &mut params);
+        let lang_sql = language_sql("r.language", languages, &mut params);
         params.push(int(limit - hits.len() as i64));
         let rows = db::all(
             st,
             &format!(
-                "SELECT r.id AS rid, r.media_id, r.kind, r.name, r.title, r.path, NULL AS mname, NULL AS mtitle, \
+                "SELECT r.id AS rid, r.media_id, r.kind, r.name, r.title, r.path, r.language, NULL AS mname, NULL AS mtitle, \
                  NULL AS mpath, NULL AS text_id, NULL AS text_kind, NULL AS t0, NULL AS page, NULL AS snippet, \
                  0 AS score FROM resources r WHERE r.media_id IS NULL AND (r.name LIKE ? ESCAPE '\\' OR \
                  r.title LIKE ? ESCAPE '\\' OR r.description LIKE ? ESCAPE '\\' OR r.author LIKE ? ESCAPE '\\') \
-                 AND {kind_sql} ORDER BY r.dated DESC, r.id DESC LIMIT ?"
+                 AND {kind_sql} AND {lang_sql} ORDER BY r.dated DESC, r.id DESC LIMIT ?"
             ),
             &params,
         )?;

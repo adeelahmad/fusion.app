@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use crate::app_api::AppApi;
 
 /// The tools that ask the app's API, as tools/list gives them (Ask's come beside them).
-pub const API_TOOLS: [&str; 23] = [
+pub const API_TOOLS: [&str; 28] = [
     "list_collections",
     "get_day",
     "list_homes",
@@ -39,6 +39,9 @@ pub const API_TOOLS: [&str; 23] = [
     "job_status",
     "search_results",
     "resource_info",
+    "read_document",
+    "list_files",
+    "list_languages",
     "search_faces",
     "search_pictures",
     "search_scenes",
@@ -49,6 +52,8 @@ pub const API_TOOLS: [&str; 23] = [
     "video_frames",
     "mesh_status",
     "learning_status",
+    "list_chats",
+    "export_chat",
 ];
 
 const INSTRUCTIONS: &str = "Fusion is an archive of recorded conversations, transcribed, with speakers named, \
@@ -61,8 +66,11 @@ search_results finds what Fusion's nodes found in every file (labels, faces, tex
 node:image.ocr label:car confidence:>0.8), search_faces finds a person's face, search_pictures finds photos by what \
 they show, search_scenes finds the shots of videos by words or like a picture, similar_pictures finds pictures and video moments like one (or its near-copies), nearby_pictures what was \
 taken near it in time or place, find_duplicates the library's duplicates, search_sounds finds moments by how they \
-sound (applause, rain, a dog barking), resource_info opens a file, and learning_status says what Fusion \
+sound (applause, rain, a dog barking), resource_info opens a file, read_document reads a document, an email or a \
+web page page by page with the names it says, list_files lists files by kind and language (BCP-47 tags such as en, \
+ur, ur-Latn; list_languages counts them), and learning_status says what Fusion \
 learnt from the owner's corrections (its learning loops, each new model judged before it is used). \
+list_chats and export_chat give the owner's Ask conversations (export_chat as OpenAI chat messages or Markdown). \
 With several namespaces (Work, Home...; list_namespaces), the recordings' tools take namespace: an id or \"all\".";
 
 /// The recordings' tools: Ask's, given by the app.
@@ -84,6 +92,15 @@ pub struct Tools {
     /// The recordings' tools as last listed (for `get_tool`, which can't wait for them).
     listed: Arc<Mutex<Vec<Tool>>>,
     tool_router: ToolRouter<Self>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ExportChatArgs {
+    /// The conversations' numbers, as list_chats gives them (3, or 3,7,12), or "all".
+    pub chats: String,
+    /// "json" (the OpenAI chat messages shape, with the tool calls and their results), "jsonl" (one
+    /// {"messages": [...]} row per conversation) or "md" (Markdown). The default is md.
+    pub format: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -346,6 +363,29 @@ pub struct ResultsArgs {
 pub struct ResourceArgs {
     /// The resource: x12 for a file, m5 for a recording (search_results gives them as ref).
     pub resource: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ReadDocumentArgs {
+    /// The file: x12 (search_meaning, search_results and list_files give it).
+    pub resource: String,
+    /// Where to start: the first piece of text to give (0, the default, is the beginning; the answer says where the
+    /// next part starts).
+    pub offset: Option<i64>,
+    /// Pieces of text at most (default 200).
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ListFilesArgs {
+    /// Kinds, comma-separated: audio, video, image, document, email, webpage, archive, other (default all).
+    pub kind: Option<String>,
+    /// Languages, comma-separated BCP-47 tags: en, ur (takes ur-Latn too), fr (default all).
+    pub language: Option<String>,
+    /// How many (default 50, at most 200).
+    pub limit: Option<i64>,
+    /// Where the next page starts (the previous answer's next).
+    pub after: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -906,6 +946,64 @@ impl Tools {
     }
 
     #[tool(
+        description = "The owner's Ask conversations (questions asked in Fusion's Ask page), newest first: each \
+                       one's number, title, when it was last added to and how many questions it has. Export one \
+                       with export_chat.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_chats(&self) -> Result<CallToolResult, ErrorData> {
+        answer(self.api.get(&["api", "ask", "chats"], &[]).await.map(|v| {
+            let chats: Vec<Value> = list(&v)
+                .iter()
+                .take(300)
+                .map(|c| {
+                    json!({"id": c["id"], "title": c["title"],
+                        "updated": date(&c["updated"]), "questions": c["questions"]})
+                })
+                .collect();
+            json!({"chats": chats, "more": list(&v).len() > 300})
+        }))
+    }
+
+    #[tool(
+        description = "Ask conversations exported as text: json is the OpenAI chat messages shape (system, user, \
+                       assistant with tool_calls, tool results) with Fusion's facts in metadata; jsonl is one \
+                       {\"messages\": [...]} row per conversation, ready as a fine-tuning dataset; md is Markdown \
+                       with each question, its steps, the answer, its sources and any report. Several \
+                       conversations come back together.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn export_chat(
+        &self,
+        Parameters(a): Parameters<ExportChatArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let format = a.format.unwrap_or_else(|| "md".into());
+        if !matches!(format.as_str(), "json" | "jsonl" | "md" | "markdown") {
+            return Ok(failed(
+                "format is json, jsonl or md (HTML and PDF are files: the Ask page or `fusion chats export` make them)",
+            ));
+        }
+        match self
+            .api
+            .get(
+                &["api", "ask", "export"],
+                &[
+                    ("chats".into(), a.chats.trim().to_string()),
+                    ("format".into(), format),
+                    ("combine".into(), "1".into()),
+                    ("inline".into(), "1".into()),
+                ],
+            )
+            .await
+        {
+            Ok(v) => Ok(CallToolResult::success(vec![ContentBlock::text(
+                v["text"].as_str().unwrap_or_default().to_string(),
+            )])),
+            Err(e) => Ok(failed(e)),
+        }
+    }
+
+    #[tool(
         description = "Fusion's mesh (a Nebula-compatible private network it is the certificate authority for): \
                        whether it's on, where devices reach this machine, and each phone, laptop and Fusion machine \
                        in it with its mesh address and whether it's revoked or expired. Changing it is for the \
@@ -1046,6 +1144,70 @@ impl Tools {
             return Ok(failed("which resource? (resource: x12 or m5)"));
         }
         answer(self.api.get(&["api", "resources", r], &[]).await)
+    }
+
+    #[tool(
+        description = "Read a document, an email or a web page (x12) as Fusion read it: its title, kind, language \
+                       (BCP-47 tag and name) and translations, its text piece by piece in page order (each with its \
+                       page, and the names found in it marked by character offsets), and every name it says (people, \
+                       places, organisations), most said first. Cite it as [x12 p.3].",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn read_document(
+        &self,
+        Parameters(a): Parameters<ReadDocumentArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let r = a.resource.trim();
+        if r.is_empty() {
+            return Ok(failed("which document? (resource: x12)"));
+        }
+        let q = vec![
+            (
+                "offset".to_string(),
+                a.offset.unwrap_or(0).max(0).to_string(),
+            ),
+            (
+                "limit".to_string(),
+                a.limit.unwrap_or(200).clamp(1, 2000).to_string(),
+            ),
+        ];
+        answer(self.api.get(&["api", "resources", r, "reader"], &q).await)
+    }
+
+    #[tool(
+        description = "List files and recordings, newest first, by kind (document, email, webpage, image, video, \
+                       audio...) and language (BCP-47 tags: en, ur, ur-Latn for Urdu in Latin letters, fr; ur also \
+                       takes ur-Latn). Each has its ref (x12 or m5), name, title, date, language and translations.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_files(
+        &self,
+        Parameters(a): Parameters<ListFilesArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let mut q = vec![(
+            "limit".to_string(),
+            a.limit.unwrap_or(50).clamp(1, 200).to_string(),
+        )];
+        for (k, v) in [
+            ("kind", a.kind),
+            ("language", a.language),
+            ("after", a.after),
+        ] {
+            if let Some(v) = v.filter(|v| !v.trim().is_empty()) {
+                q.push((k.to_string(), v.trim().to_string()));
+            }
+        }
+        answer(self.api.get(&["api", "resources"], &q).await)
+    }
+
+    #[tool(
+        description = "The languages in the archive (BCP-47 tags and names), each with how many files and \
+                       recordings are in it and how many are translated into it; and how many files' languages \
+                       aren't known yet.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_languages(&self) -> Result<CallToolResult, ErrorData> {
+        answer(self.api.get(&["api", "languages"], &[]).await)
     }
 
     #[tool(

@@ -28,6 +28,11 @@ pub const KINDS: [&str; 10] = [
     "other",
 ];
 
+/// Only relevant mail becomes a resource ([`Account::filter`]).
+pub const FILTER_RELEVANT: &str = "relevant";
+/// Every message becomes a resource.
+pub const FILTER_ALL: &str = "all";
+
 /// One watched mailbox.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -70,6 +75,10 @@ pub struct Account {
     pub kinds: Vec<String>,
     /// Flows on or off for its mail; absent: the flow's own default.
     pub flows: BTreeMap<String, bool>,
+    /// Which mail becomes a resource (ADR-122): `relevant` (the default: only mail with a meaningful attachment or
+    /// someone or something you know in it; the rest is held back in the Inbox) or `all`. Every message is kept on
+    /// disk and backed up either way.
+    pub filter: String,
 }
 
 impl Default for Account {
@@ -95,6 +104,7 @@ impl Default for Account {
             ca_file: None,
             kinds: Vec::new(),
             flows: BTreeMap::new(),
+            filter: FILTER_RELEVANT.into(),
         }
     }
 }
@@ -168,6 +178,12 @@ impl Account {
                 self.host
             )),
             Ok(_) => {}
+        }
+        if !matches!(self.filter.as_str(), FILTER_RELEVANT | FILTER_ALL) {
+            out.push(format!(
+                "filter is relevant (only mail worth keeping) or all, not {:?}",
+                self.filter
+            ));
         }
         if !matches!(self.auth.as_str(), "password" | "oauth2") {
             out.push(format!("auth is password or oauth2, not {:?}", self.auth));

@@ -296,7 +296,7 @@ impl Step for Questions {
             return Ok(StepOutputs::default());
         }
         let masker = masker_for(app, &slug_of(&ps))?;
-        let model = Model::for_node(app, ctx.params)?;
+        let model = Model::for_bulk(app, ctx.params, "qa")?;
         let n = int_param(ctx.params, "per_chunk", 5).clamp(1, 30);
         let style_key = text_param(ctx.params, "style");
         let (system, template) = prompts::resolve(&home(app), prompts::QUESTIONS, ctx.params);
@@ -500,7 +500,7 @@ impl Step for Answers {
         } else {
             json!({"type": "object", "required": ["answer"], "properties": {"answer": {"type": "string"}}})
         };
-        let model = Model::for_node(app, ctx.params)?;
+        let model = Model::for_bulk(app, ctx.params, "qa")?;
         let (got, mut model) = each(&ctx, model, asks, &shape).await?;
         let mut answers: Vec<(String, String)> = got
             .iter()
@@ -1175,7 +1175,7 @@ impl Step for Labels {
                     ("max_children", max_children.to_string()),
                 ],
             );
-            let model = Model::for_node(app, ctx.params)?;
+            let model = Model::for_bulk(app, ctx.params, "labels")?;
             let (got, model) = each(&ctx, model, vec![(system, user)], &tree_shape()).await?;
             cost = model.cost();
             let proposed = tree_of(got.first().unwrap_or(&Value::Null));
@@ -1316,7 +1316,7 @@ impl Step for Tag {
             .collect();
         let shape = json!({"type": "object", "required": ["tags"], "properties": {"tags": {"type": "array", "items": {
             "type": "object", "required": ["n", "label"], "properties": {"n": {"type": "integer"}, "label": {"type": "string"}}}}}});
-        let model = Model::for_node(app, ctx.params)?;
+        let model = Model::for_bulk(app, ctx.params, "labels")?;
         let (got, model) = each(&ctx, model, asks, &shape).await?;
         let step = step_name(&self.spec);
         let mut tagged = 0;

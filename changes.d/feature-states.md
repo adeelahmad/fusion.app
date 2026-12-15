@@ -1,0 +1,1 @@
+- The feature list and the website catalogue now mark every feature and every user journey as developed and tested, developed but not yet tested for real, or open, and end with a list of open items.

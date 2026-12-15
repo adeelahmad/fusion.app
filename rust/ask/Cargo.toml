@@ -32,6 +32,9 @@ fastrand = "2"
 bytes = "1"
 base64 = "0.22"
 regex = "1"
+# exported conversations: several as a zip, answers in HTML (ADR-116)
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # the chat's shell: a microVM per conversation (ADR-031), here or on a node (ADR-100); the microVM only with
 # --features sandbox
 fusion-sandbox = { path = "../sandbox" }

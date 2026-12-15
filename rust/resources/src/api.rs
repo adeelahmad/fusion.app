@@ -16,7 +16,7 @@ use crate::derived::DerivedStore;
 use crate::model::{Kind, Origin, Ref};
 use crate::read::{self, Cursor, DEFAULT_LIMIT, Filter};
 
-pub const ROUTES: [&str; 15] = [
+pub const ROUTES: [&str; 22] = [
     "GET /api/resources",
     "GET /api/resources/frames",
     "GET /api/resources/{id}/frames",
@@ -32,6 +32,13 @@ pub const ROUTES: [&str; 15] = [
     "GET /api/resources/{id}/parts",
     "POST /api/resources/collect",
     "GET /api/resources/collections/{id}",
+    "GET /api/resources/{id}/people",
+    "PUT /api/resources/{id}/people",
+    "GET /api/people/{name}/resources",
+    "GET /api/resources/{id}/reader",
+    "POST /api/resources/names",
+    "GET /api/languages",
+    "POST /api/languages/detect",
 ];
 
 /// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
@@ -40,6 +47,10 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>
         return None;
     }
     Some(answer(api, route, req))
+}
+
+fn people_reply(people: Vec<Py>) -> Py {
+    fusion_reads::py::dict([("people", Py::List(people))])
 }
 
 fn value_error(message: impl Into<String>) -> PyError {
@@ -102,6 +113,41 @@ fn threshold(req: &Request) -> Result<f64> {
     }
 }
 
+/// `language=ur,en-GB`: BCP-47 ranges (ADR-121); any label Fusion knows (`english`, `roman-urdu`) is taken too.
+fn languages(req: &Request) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for word in req.q_given("language").unwrap_or_default().split(',') {
+        let word = word.trim();
+        if word.is_empty() {
+            continue;
+        }
+        match fusion_reads::lang::tag(word) {
+            Some(t) => out.push(t),
+            None => {
+                return Err(value_error(format!(
+                    "language: a language tag such as en, ur or ur-Latn, not {}",
+                    pycompat::str_repr(word)
+                )));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The `limit` of a POST's body (default `default`, at most 5000).
+fn body_limit(req: &Request, default: i64) -> Result<i64> {
+    let d = if req.body.is_empty() {
+        pycompat::Dict::new()
+    } else {
+        req.json()?
+    };
+    Ok(match d.get_str("limit") {
+        Some(v) => fusion_reads::db::i(v).unwrap_or(default),
+        None => default,
+    }
+    .clamp(1, 5000))
+}
+
 fn kinds(req: &Request) -> Result<Vec<Kind>> {
     names(req, "kind", &Kind::ALL, Kind::parse, Kind::as_str)
 }
@@ -114,6 +160,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 kinds: kinds(req)?,
                 origins: names(req, "origin", &Origin::ALL, Origin::parse, Origin::as_str)?,
                 parts: flag(req, "parts"),
+                languages: languages(req)?,
             };
             let after = req.q_given("after").map(Cursor::parse).transpose()?;
             Ok(Reply::ok(read::list(&st, &f, limit(req)?, after.as_ref())?))
@@ -121,7 +168,13 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
         "GET /api/resources/kinds" => Ok(Reply::ok(read::kinds(&st)?)),
         "GET /api/resources/search" => {
             let q = req.q("q").unwrap_or_default();
-            Ok(Reply::ok(read::search(&st, q, &kinds(req)?, limit(req)?)?))
+            Ok(Reply::ok(read::search_in(
+                &st,
+                q,
+                &kinds(req)?,
+                &languages(req)?,
+                limit(req)?,
+            )?))
         }
         "GET /api/resources/results" => {
             let of = req.q_given("of").map(Ref::parse).transpose()?;
@@ -147,6 +200,21 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             let add = d.get_str("add").is_some_and(Py::truthy);
             Ok(Reply::ok(crate::model::find_path(&st, &path, add)?))
         }
+        "GET /api/resources/{id}/reader" => Ok(Reply::ok(crate::reader::reader(
+            &st,
+            Ref::parse(req.param("id"))?,
+            offset(req)?,
+            req.int_query("limit", crate::reader::MAX_PIECES)?,
+        )?)),
+        "POST /api/resources/names" => Ok(Reply::ok(crate::reader::graph_backfill(
+            &st,
+            body_limit(req, 200)?,
+        )?)),
+        "GET /api/languages" => Ok(Reply::ok(crate::language::languages(&st)?)),
+        "POST /api/languages/detect" => Ok(Reply::ok(crate::language::backfill(
+            &st,
+            body_limit(req, 500)?,
+        )?)),
         "GET /api/resources/{id}" => Ok(Reply::ok(read::get(&st, Ref::parse(req.param("id"))?)?)),
         "GET /api/resources/{id}/derivatives" => {
             let r = Ref::parse(req.param("id"))?;
@@ -234,6 +302,54 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 cid,
                 flag(req, "excluded"),
                 offset(req)?,
+                limit(req)?,
+            )?))
+        }
+        "GET /api/resources/{id}/people" => {
+            let r = Ref::parse(req.param("id"))?;
+            Ok(Reply::ok(people_reply(crate::people::of_resource(&st, r)?)))
+        }
+        "PUT /api/resources/{id}/people" => {
+            let r = Ref::parse(req.param("id"))?;
+            let d = req.json()?;
+            let names = match d.get_str("people") {
+                Some(Py::List(l)) => l
+                    .iter()
+                    .map(|v| match v {
+                        Py::Str(t) => Ok(t.clone()),
+                        _ => Err(value_error("people: the people's names, as text")),
+                    })
+                    .collect::<Result<Vec<String>>>()?,
+                _ => return Err(value_error("people: a list of the people's names")),
+            };
+            let now = crate::people::set(&st, r, &names, "you")?;
+            api.log(
+                &st,
+                Entry::new("people").detail(fusion_reads::py::dict([
+                    ("resource", Py::Str(r.to_string())),
+                    ("count", Py::Int((now.len() as i64).into())),
+                ])),
+            );
+            Ok(Reply::ok(people_reply(now)))
+        }
+        "GET /api/people/{name}/resources" => {
+            let kind = req.q("kind").map(str::trim).filter(|k| !k.is_empty());
+            if let Some(k) = kind
+                && Kind::parse(k).is_none()
+            {
+                return Err(value_error(format!(
+                    "kind: one of {}",
+                    Kind::ALL
+                        .iter()
+                        .map(|k| k.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
+            }
+            Ok(Reply::ok(crate::people::of_person(
+                &st,
+                req.param("name"),
+                kind,
                 limit(req)?,
             )?))
         }

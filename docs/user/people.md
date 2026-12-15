@@ -6,6 +6,12 @@ their page of notes in the middle, and under it a tab for each side of them. Two
 them: **Voices** and **Faces**. People are the hub: a voice or face you confirm here joins the same person record
 as their name in the graph, their other voices and their tagged pictures.
 
+## Resources
+
+A person's **Resources** tab lists the documents and email that are about them, newest first, and the email they're
+in through an address you linked to them ("they're in it"). To add one, open the file (or the email in
+**Library › Inbox**) and **Assign to a person**. One file can be about several people. See [Email](email.md).
+
 ## Voices
 
 - **Sounds like them**: speakers in other recordings whose voices are close to this person's, most alike first
@@ -40,6 +46,30 @@ way.
 In a recording, two speakers named as the same person (the transcriber sometimes splits one voice in two) share one
 row and one colour under the player. The Speakers panel still lists each, so you can rename one that isn't them.
 
+## Rank and clusters
+
+Fusion links two people once for every occasion they share: a recording both are heard in, a picture or video both
+are seen or tagged in, an email both are on (sender or recipient, through the addresses that are them) and a document
+about both. A video's faces and its voices are one occasion, so a person seen and another heard in it are linked once.
+It reads two things off those links:
+
+- **Rank**: how central someone is among your people, worked out with PageRank: someone heard often with people who
+  are themselves heard with many others ranks high. The People page shows it as **3 of 40**; someone heard with
+  nobody else shows **Not linked** and comes last.
+- **Cluster**: people heard together more than with the rest, found with the Leiden method. A cluster is named after
+  its two highest-ranked people, such as **Sam, Noor and 4 more**.
+
+On **People**, sort by **Rank** or **Cluster**, or pick a cluster in **Cluster** to see only its people. A person's
+page shows their rank, how many people they're linked with, and the others in their cluster (pick a name to open them).
+
+**How do they know…** on a person's page: pick anyone else to see the chain of people between them, such as
+**Sam — 4 times together — Noor — 2 times together — Ali**. Fusion takes the chain with the fewest people in between
+and, among those, the one whose people are together most often.
+
+Only faces and addresses that are someone count: a face nobody named, or an address you said isn't them, links nobody.
+Rank and clusters are worked out again each time you open the page, so they follow your renames and merges. The same
+recordings, pictures and emails always give the same clusters.
+
 ## Faces
 
 - **Their faces**: the faces named or recognised as them, in pictures and in videos' keyframes. Pick faces (or
@@ -71,3 +101,6 @@ The same through the API:
 | Merge people | `POST /api/people/merge` `{into, names}` (`{into, merges: [{id, name, graph}], count}`) |
 | What was merged into someone | `GET /api/voices/{name}/merges` (`links`, `links_still`: what else each brought, and how much can go back) |
 | Unmerge | `POST /api/merges/{id}/undo` `{}` (or `{name}` to bring them back under another name) |
+| How one person knows another | `GET /api/graph/people?name=A&to=B` (`{from, to, steps, path: [{name, together}]}`; `together` is how often they are with the next person; `path` is empty when nothing links them) |
+| Everyone's rank and cluster | `GET /api/graph/people` (`{people: [{name, rank, place, of, links, together, cluster}], clusters: [{id, name, size, members}], islands, links}`; `rank` is 0 to 1, the top person 1) |
+| One person's | `GET /api/graph/people?name=<name>` (adds `cluster_members`, up to 12 others) |

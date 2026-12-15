@@ -854,9 +854,11 @@ pub fn handle(
                 3000,
                 30,
             )?),
-            "GET /api/graph/people" => {
-                Reply::ok(crate::people_graph::people_graph(st, req.q_given("name"))?)
-            }
+            "GET /api/graph/people" => Reply::ok(crate::people_graph::people_graph_to(
+                st,
+                req.q_given("name"),
+                req.q_given("to"),
+            )?),
             "POST /api/graph/export-selection" => return export_selection(api, st, req),
             "GET /api/graph/snapshots" => Reply::ok(GO::snapshots(st)?),
             "POST /api/graph/snapshots" => {

@@ -60,7 +60,11 @@ It reads two things off those links:
   its two highest-ranked people, such as **Sam, Noor and 4 more**.
 
 On **People**, sort by **Rank** or **Cluster**, or pick a cluster in **Cluster** to see only its people. A person's
-page shows their rank, how many people they're heard with, and the others in their cluster (pick a name to open them).
+page shows their rank, how many people they're linked with, and the others in their cluster (pick a name to open them).
+
+**How do they know…** on a person's page: pick anyone else to see the chain of people between them, such as
+**Sam — 4 times together — Noor — 2 times together — Ali**. Fusion takes the chain with the fewest people in between
+and, among those, the one whose people are together most often.
 
 Only faces and addresses that are someone count: a face nobody named, or an address you said isn't them, links nobody.
 Rank and clusters are worked out again each time you open the page, so they follow your renames and merges. The same
@@ -97,5 +101,6 @@ The same through the API:
 | Merge people | `POST /api/people/merge` `{into, names}` (`{into, merges: [{id, name, graph}], count}`) |
 | What was merged into someone | `GET /api/voices/{name}/merges` (`links`, `links_still`: what else each brought, and how much can go back) |
 | Unmerge | `POST /api/merges/{id}/undo` `{}` (or `{name}` to bring them back under another name) |
+| How one person knows another | `GET /api/graph/people?name=A&to=B` (`{from, to, steps, path: [{name, together}]}`; `together` is how often they are with the next person; `path` is empty when nothing links them) |
 | Everyone's rank and cluster | `GET /api/graph/people` (`{people: [{name, rank, place, of, links, together, cluster}], clusters: [{id, name, size, members}], islands, links}`; `rank` is 0 to 1, the top person 1) |
 | One person's | `GET /api/graph/people?name=<name>` (adds `cluster_members`, up to 12 others) |

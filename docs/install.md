@@ -1,7 +1,7 @@
 # Installing Fusion
 
-On a Mac (Apple silicon, macOS 13.4 or later) or Linux (x86-64, glibc 2.39 or newer, so Ubuntu 24.04, Debian 13,
-Fedora 40 or later), open Terminal and paste:
+On a Mac (Apple silicon, macOS 13.4 or later) or Linux (x86-64, glibc 2.35 or newer, so Ubuntu 22.04, Debian 12,
+Fedora 36 or later), open Terminal and paste:
 
 ```sh
 curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh
@@ -51,7 +51,7 @@ It needs no password (no sudo).
 5. With a folder: adds it as a watched folder (`fusion watch --add`) before opening Fusion.
 
 It stops with a plain message, and changes nothing, on an Intel Mac, a Mac older than macOS 13.4, a Linux machine
-that isn't x86-64, glibc older than 2.39 (or none, as on Alpine), or a failed download. Those computers can
+that isn't x86-64, glibc older than 2.35 (or none, as on Alpine), or a failed download. Those computers can
 [build Fusion from source](../README.md#download-and-install).
 
 Settings, for testing: `FUSION_VERSION=v0.1.0` installs that release, `FUSION_APPS=~/Apps` puts Fusion.app

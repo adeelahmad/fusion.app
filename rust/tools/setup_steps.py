@@ -217,14 +217,14 @@ NEXT["ai"].update(
 )
 NEXT["ai"]["linux"] = NEXT["ai"]["mac"]
 NEXT["node"].update(
-    prereq="SSH to the other machine. The release build is copied (Linux needs glibc 2.39, Ubuntu 24.04+); "
+    prereq="SSH to the other machine. The release build is copied (Linux needs glibc 2.35, Ubuntu 22.04+); "
            "otherwise Fusion builds there, which needs passwordless sudo",
 )
 # notes that changed (feature entry -> note)
 NEXT_NOTES = {
     "Add a Linux GPU machine from the Mac": "With CUDA Fusion builds on the node. Without it, the newest release "
-    "at adeelahmad/fusion.app (pre-releases included) is copied instead: no build, no sudo; it needs glibc 2.39 "
-    "(Ubuntu 24.04+).",
+    "at adeelahmad/fusion.app (pre-releases included) is copied instead: no build, no sudo; it needs glibc 2.35 "
+    "(Ubuntu 22.04+).",
     "Train on a rented GPU: RunPod and AWS SageMaker": "The compute plugins come built into the release.",
 }
 
@@ -548,7 +548,7 @@ def render():
       "end. An **atomic step** is one click, one command, one typed value or one wait. Counting starts at the "
       "install line on the website ([Installing Fusion](install.md)), which installs the newest "
       "[release](https://github.com/adeelahmad/fusion.app/releases) (master as it is now) on a Mac (Apple silicon, "
-      "macOS 13.4 or later) or Linux (x86-64, glibc 2.39 or newer). How it was in "
+      "macOS 13.4 or later) or Linux (x86-64, glibc 2.35 or newer). How it was in "
       "[v0.1.0](https://github.com/adeelahmad/fusion.app/releases/tag/v0.1.0) is under **Since v0.1.0**.")
     w("")
     w("- Shared setup is counted once, as **blocks**: the base install, then each block a feature needs, then its own steps.")
@@ -703,8 +703,6 @@ SUGGESTIONS = [
     "use System Settings, and the scariest moment of the install.",
     "**Put `fusion` on PATH from the desktop app** (a menu item, like VS Code's \"Install 'code' command\"): docs say "
     "`fusion sandbox check`, `fusion doctor`, `fusion plugin ...`, but a DMG install has no `fusion` command.",
-    "**A Linux build for older systems** (built on an older glibc, or static): the release needs glibc 2.39, so "
-    "Ubuntu 22.04 and Debian 12 must build from source, and a node on them builds there.",
     "**Telegram in one step**: a Telegram login link that makes the pairing link at once after the token is saved "
     "(Make a link + Open + Start are 3 steps).",
     "**Screen capture on Wayland** (PipeWire portal): today Linux needs an Xorg session, 3 extra steps and a "
@@ -718,7 +716,8 @@ FOUND = [
     "which starts the API and the web app and prints the signed-in link. The README now says `./fusion serve --open`.",
     f"docs/install-macos.md and the README link to github.com/{PRIVATE}/releases (private); the public "
     f"copies are rewritten to fusion.app, but `rust/nodes/src/releases.rs` in v0.1.0 still names {PRIVATE} (fixed after v0.1.0).",
-    "The Linux build needs glibc 2.39 (Ubuntu 24.04 or newer); older distributions must build from source.",
+    "The Linux build needed glibc 2.39 (2.43 in v0.4.0, so it started on almost no node); built on Ubuntu 22.04 "
+    "after v0.4.0, it needs glibc 2.35 (fixed after v0.4.0).",
     "Ubuntu's own Node.js (18) is older than the web build allows (20-22), so a Linux source build needs nvm or NodeSource.",
     "The desktop app starts `fusion serve` without `--watch`, but adding a folder starts watching by itself "
     "(`POST /api/watch` with start defaulting to true), so no extra step is needed.",

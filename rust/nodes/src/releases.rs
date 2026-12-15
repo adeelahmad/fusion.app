@@ -1,5 +1,6 @@
 //! Fusion's released builds on GitHub: what a node of another platform gets by default. Node setup asks
-//! GitHub for the newest release that has a build for the node's platform (`fusion-Linux-X64.tar.gz`, the
+//! GitHub for this Fusion's own release (same version), else the newest release, that has a build for
+//! the node's platform (`fusion-Linux-X64.tar.gz`, the
 //! name CI gives it, see [`crossbuild::artifact_name`]), pre-releases included (every public alpha is
 //! one), checks it against the release's SHA-256, keeps it in `<home>/node-builds/releases/<tag>/` and
 //! copies that to the node. Building there from source (crossbuild.rs) is only the fallback, when there's
@@ -209,7 +210,27 @@ pub fn newest(releases: &Py, name: &str) -> std::result::Result<Asset, String> {
     }
 }
 
-/// The newest release's build for `os`/`arch`, as published (not yet downloaded).
+/// This Fusion's own release (tag `v<version>` or `<version>`) when it has `name`, so a node runs the
+/// same version as this machine; else the newest release that has it.
+pub fn matching_or_newest(
+    releases: &Py,
+    name: &str,
+    version: &str,
+) -> std::result::Result<Asset, String> {
+    if let Py::List(list) = releases {
+        let same = list.iter().find(|r| {
+            !matches!(field(r, "draft"), Some(Py::Bool(true)))
+                && text(r, "tag_name").is_some_and(|t| t.strip_prefix('v').unwrap_or(&t) == version)
+        });
+        if let Some(a) = same.and_then(|r| pick(r, name)) {
+            return Ok(a);
+        }
+    }
+    newest(releases, name)
+}
+
+/// The build for `os`/`arch` of this Fusion's own release, else of the newest release, as published
+/// (not yet downloaded).
 pub fn latest(os: &str, arch: &str, token: Option<&str>) -> std::result::Result<Asset, String> {
     let url = format!(
         "https://api.github.com/repos/{}/releases?per_page={LOOK_BACK}",
@@ -221,7 +242,11 @@ pub fn latest(os: &str, arch: &str, token: Option<&str>) -> std::result::Result<
         .map_err(|e| format!("GitHub's answer couldn't be read ({e})"))?;
     let releases =
         pycompat::json_loads(&body).map_err(|e| format!("GitHub's answer isn't JSON ({e})"))?;
-    newest(&releases, &crossbuild::artifact_name(os, arch))
+    matching_or_newest(
+        &releases,
+        &crossbuild::artifact_name(os, arch),
+        fusion_config::VERSION,
+    )
 }
 
 /// The token for the releases' repository: none for the public one, so a stale sign-in can't get in
@@ -457,6 +482,26 @@ mod tests {
         );
         let none = pycompat::json_loads("[]").unwrap_or(Py::None);
         assert!(newest(&none, "x").is_err_and(|e| e.contains("no release yet")));
+    }
+
+    #[test]
+    fn takes_this_fusions_own_release_first() {
+        let list = pycompat::json_loads(
+            r#"[
+              {"tag_name": "v0.5.0", "draft": false, "prerelease": true,
+               "assets": [{"name": "fusion-Linux-X64.tar.gz", "url": "https://api/050"}]},
+              {"tag_name": "v0.4.0", "draft": false, "prerelease": true,
+               "assets": [{"name": "fusion-Linux-X64.tar.gz", "url": "https://api/040"}]},
+              {"tag_name": "v0.3.0", "draft": false, "prerelease": true,
+               "assets": [{"name": "fusion-macOS-ARM64.tar.gz", "url": "https://api/mac"}]}
+            ]"#,
+        )
+        .unwrap_or(Py::None);
+        let tag = |v: &str| matching_or_newest(&list, "fusion-Linux-X64.tar.gz", v).map(|a| a.tag);
+        assert_eq!(tag("0.4.0"), Ok("v0.4.0".to_string()));
+        // no release of this version, or it has no build for that platform: the newest
+        assert_eq!(tag("2.19.1"), Ok("v0.5.0".to_string()));
+        assert_eq!(tag("0.3.0"), Ok("v0.5.0".to_string()));
     }
 
     #[test]

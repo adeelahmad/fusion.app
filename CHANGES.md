@@ -1,3 +1,14 @@
+# 0.5.0 (2026-12-15)
+
+Fusion 0.5.0: a Linux node set up from the Mac gets a Fusion that starts there. The Linux build now runs on Ubuntu
+22.04, Debian 12 and newer (glibc 2.35), and when a node can't run it, Fusion says why.
+
+## Nodes and Linux
+
+- **Updating a Linux node from an installed Fusion works again.** The Linux release build is now made on Ubuntu 22.04 (glibc 2.35), so it starts on the node (0.4.0's needed glibc 2.43). Nodes get the release of this Fusion's own version first, a CUDA node gets the released build when this Fusion has no source to build from, and a build that can't start there says it needs a newer Linux instead of asking for source. Docs: `docs/user/nodes.md`.
+- **The Linux install line checks the download starts before it installs it.** On a system too old for it, nothing
+  is changed and it says what to do. Linux now needs glibc 2.35 or newer (was 2.39).
+
 # 0.4.0 (2026-12-15)
 
 Fusion 0.4.0, the fourth public alpha: the Agentic AI Factory. An assistant on every page that can do anything Fusion

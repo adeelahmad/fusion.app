@@ -15,6 +15,23 @@ pub fn source_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// Whether the source this binary was built from is still here, so a node can build Fusion from it.
+/// An installed release (built on a CI runner) never has it.
+pub fn has_source() -> bool {
+    source_root().join("rust/app/Cargo.toml").is_file()
+}
+
+/// What the node's error says when a build needs a newer C library than the node has (`GLIBC_2.43'
+/// not found`), as a plain reason; `None` for any other failure.
+pub fn too_new(err: &str) -> Option<String> {
+    let at = err.find("GLIBC_")?;
+    let v: String = err[at + 6..]
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    (!v.is_empty()).then(|| format!("it needs a newer Linux (glibc {v} or later)"))
+}
+
 /// The name CI gives a platform's build (`fusion-$RUNNER_OS-$RUNNER_ARCH.tar.gz`): the file to drop in
 /// `<home>/node-builds/` for nodes of that platform.
 pub fn artifact_name(os: &str, arch: &str) -> String {
@@ -53,6 +70,7 @@ const SKIPPED: [&str; 7] = [
 pub fn source_bundle(root: &Path) -> Result<Vec<u8>> {
     let fail = |e: std::io::Error| PyError::new("OSError", e.to_string());
     if !root.join("rust/app/Cargo.toml").is_file() {
+        // reached only when the caller didn't check has_source() first
         return Err(PyError::new(
             "RuntimeError",
             format!(
@@ -371,5 +389,16 @@ mod tests {
         );
         assert!(source_bundle(&tmp.join("nowhere")).is_err());
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn a_build_for_a_newer_linux_says_so() {
+        assert_eq!(
+            too_new("./fusion: /lib/x86_64-linux-gnu/libm.so.6: version `GLIBC_2.43' not found (required by ./fusion)")
+                .as_deref(),
+            Some("it needs a newer Linux (glibc 2.43 or later)")
+        );
+        assert_eq!(too_new("Illegal instruction"), None);
+        assert_eq!(too_new("GLIBC_ x"), None);
     }
 }

@@ -549,10 +549,10 @@
     },
     {
      "status": "d",
-     "feature": "State machines: run AWS Step Functions (Amazon States Language) definitions as written, one node (flow.states): every state but Distributed Map, Retry/Catch, JSONPath and JSONata (Arguments/Output, {% %} expressions, $partition/$hash/$uuid…), all 18 intrinsic functions; Tasks run Fusion steps, workflows and functions, and wait for callbacks (.waitForTaskToken, heartbeats, SendTaskSuccess/Failure through the API or an AWS SDK); the place is kept after every state",
+     "feature": "State machines: run AWS Step Functions (Amazon States Language) definitions as written, one node (flow.states): every state, Distributed Map included (S3 CSV/JSON/JSONL readers, batches, tolerated failures, result writers), Retry/Catch, JSONPath and JSONata (Arguments/Output, {% %} expressions, $partition/$hash/$uuid…), all 18 intrinsic functions; Tasks run Fusion steps, workflows and functions, and wait for callbacks (.waitForTaskToken, heartbeats, SendTaskSuccess/Failure through the API or an AWS SDK); the place is kept after every state",
      "where": "Serverless track SL3 stage 1 (ADR-106)",
-     "gap": "Built 14 Dec, tested in the cloud only; callbacks (.waitForTaskToken) and JSONata added 15 Dec; no Distributed Map yet.",
-     "journey": "Open Workflows › copy a workflow › drag in State machine › paste the definition (or name a file in flows/states) › point Task resources at fusion:step:<kind> or fusion:flow:<id> › Run › for a callback, end a Task's resource with .waitForTaskToken and pass $$.Task.Token on › answer with POST /api/states/task-success",
+     "gap": "Built 14 Dec, tested in the cloud only; callbacks (.waitForTaskToken) and JSONata added 15 Dec; Distributed Map added 15 Dec (not Parquet or S3 inventory readers).",
+     "journey": "Open Workflows › copy a workflow › drag in State machine › paste the definition (or name a file in flows/states) › point Task resources at fusion:step:<kind> or fusion:flow:<id> › Run › for a callback, end a Task's resource with .waitForTaskToken and pass $$.Task.Token on › answer with POST /api/states/task-success › for big lists, set ItemProcessor.ProcessorConfig.Mode to DISTRIBUTED and an ItemReader (s3:getObject CSV) with ToleratedFailurePercentage",
      "verified": false
     },
     {

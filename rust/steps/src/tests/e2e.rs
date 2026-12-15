@@ -1006,6 +1006,11 @@ fn the_flows_api_end_to_end() -> Result<()> {
                        "Resource": "fusion:step:math.expr", "End": true,
                        "Arguments": {"a": "{% $count($states.input.list) %}", "expr": "a * 10"},
                        "Output": {"n": "{% $states.result.result %}"}}}}}},
+                  {"id": "distributed", "step": "flow.states", "params": {"input": {"xs": [{"expr": "2 * 3"}, {"expr": "nope +"}, {"expr": "1 + 1"}]}, "definition":
+                      {"StartAt": "M", "States": {"M": {"Type": "Map", "ItemsPath": "$.xs", "ToleratedFailureCount": 1, "End": true,
+                       "ItemProcessor": {"ProcessorConfig": {"Mode": "DISTRIBUTED", "ExecutionType": "EXPRESS"}, "StartAt": "E",
+                         "States": {"E": {"Type": "Task", "Resource": "fusion:step:math.expr", "Parameters": {"expr.$": "$.expr"},
+                           "ResultSelector": {"r.$": "$.result"}, "End": true}}}}}}}},
                   {"id": "fails", "step": "flow.states", "params": {"on_fail": "output", "definition":
                       {"StartAt": "F", "States": {"F": {"Type": "Fail", "Error": "Order.Failed", "Cause": "no stock"}}}}}]});
     post(&api, "PUT /api/flows/{id}", &[("id", "machine")], machine)?;
@@ -1028,6 +1033,14 @@ fn the_flows_api_end_to_end() -> Result<()> {
         items(&api, &run)
     );
     assert_eq!(out_of(&run, "jsonata")["output"], json!({"n": 20}));
+    // a Distributed Map: the item that failed is kept as its result, within ToleratedFailureCount
+    let d = out_of(&run, "distributed")["output"].clone();
+    assert_eq!(
+        (d[0].clone(), d[2].clone()),
+        (json!({"r": 6}), json!({"r": 2})),
+        "{d}"
+    );
+    assert_eq!(d[1]["Status"], json!("FAILED"), "{d}");
     let fails = out_of(&run, "fails");
     assert_eq!(
         (

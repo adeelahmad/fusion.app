@@ -4052,6 +4052,20 @@ undefined results and expressions over 1 s are `States.QueryEvaluationError`. En
 1,968 for `jsonata-core` 2.3.3, which carries more dependencies and `Rc` values). Integrate, don't reinvent. Branches
 and Map processors take the machine's language. Only Distributed Map is left of ASL.
 
+**Amended 2026-12-15: Distributed Map.** `ProcessorConfig.Mode: "DISTRIBUTED"` runs on the machine like an inline Map,
+up to 1,000 children at once (AWS: 10,000) and 100,000 items per reader unless `MaxItems` says fewer; `ExecutionType`
+is kept, EXPRESS runs as STANDARD. `ItemReader` goes through `Host::task` like a Task: `s3:getObject` read as CSV (AWS's
+rules: text fields, quotes, `\` escapes, short rows padded, long rows cut), JSON (`ItemsPointer`) or JSONL;
+`s3:listObjectsV2` every page, items named as AWS names them (`Etag`, `Key`, `LastModified`, `Size`, `StorageClass`,
+from AWS's answer or the aws plugin's snake_case one), `LOAD_AND_FLATTEN`; any other Task resource giving a list or a
+file's text. `ItemBatcher`, `ToleratedFailureCount/Percentage` (none set: one failure fails the Map, as AWS; over the
+limit is `States.ExceedToleratedFailureThreshold` and stops the rest), `ResultWriter` (`WriterConfig` alone returns
+the transformed results; with `s3:putObject` it writes `SUCCEEDED_0`, `FAILED_0` and `manifest.json` under
+`<Prefix>/<run id>/` and returns `MapRunArn` + `ResultWriterDetails`), `Label`. A failed child's result is its NONE
+entry (`Status`, `Error`, `Cause`), as AWS returns it. The children's place is saved at most once a second (a crash
+reruns a few finished items: at least once, as AWS's EXPRESS children). Not built: `PARQUET` and `MANIFEST` readers
+(refused by name). The names are AWS's, so no new one-way door.
+
 ## ADR-112: Costs as one layer: estimate, budgets, the owner's OK, the real cost, for every external use
 
 **Date:** 2026-12-14 · **Status:** accepted (the owner asked to make cost "a first-class citizen" for every external

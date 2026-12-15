@@ -17,6 +17,8 @@ struct Fake {
     saves: Mutex<u64>,
     /// cancelled when a `block` task starts (to stop the run there)
     on_block: Option<CancellationToken>,
+    /// what s3:putObject was given
+    puts: Mutex<Vec<Value>>,
 }
 
 impl Fake {
@@ -40,6 +42,42 @@ impl Host for Fake {
         let i = &call.input;
         match call.resource.as_str() {
             "fusion:step:echo" => Ok(i.clone()),
+            "arn:aws:states:::s3:getObject" => match i["Key"].as_str().unwrap_or("") {
+                "rows.csv" => Ok(json!({"Body": "id,name\n1,ann\n2,bo\n3,cy\n4,di\n5,ed\n"})),
+                "doc.json" => {
+                    Ok(json!({"Body": "{\"data\": {\"list\": [{\"n\": 1}, {\"n\": 2}]}}"}))
+                }
+                "a.jsonl" => Ok(json!({"Body": "{\"n\": 10}\n{\"n\": 11}\n"})),
+                "b.jsonl" => Ok(json!("{\"n\": 12}\n")),
+                k => Err(TaskFault::Error(AslError::new(
+                    "S3.NoSuchKey",
+                    k.to_string(),
+                ))),
+            },
+            "arn:aws:states:::s3:listObjectsV2" => match i["ContinuationToken"].as_str() {
+                None => Ok(
+                    json!({"Contents": [{"Key": "a.jsonl", "Size": 20, "ETag": "\"1\""}],
+                    "IsTruncated": true, "NextContinuationToken": "p2"}),
+                ),
+                Some(_) => Ok(json!({"contents": [{"key": "b.jsonl", "size": 10, "e_tag": "2"}]})),
+            },
+            "arn:aws:states:::s3:putObject" => {
+                self.puts
+                    .lock()
+                    .map_err(|_| TaskFault::Cancelled)?
+                    .push(i.clone());
+                Ok(json!({"ETag": "x"}))
+            }
+            "fusion:step:odd_fails" => {
+                if i["n"].as_i64().unwrap_or(0) % 2 == 1 {
+                    Err(TaskFault::Error(AslError::new(
+                        "Odd",
+                        format!("{} is odd", i["n"]),
+                    )))
+                } else {
+                    Ok(json!({"even": i["n"]}))
+                }
+            }
             "fusion:step:timing.waitForTaskToken" => Ok(json!({
                 "timeout": call.timeout.map(|t| t.as_secs_f64()),
                 "heartbeat": call.heartbeat.map(|t| t.as_secs_f64()),
@@ -625,5 +663,263 @@ async fn jsonata_state_in_a_jsonpath_machine_and_problems_named() {
         "States.D.Seconds: must be a number of seconds",
     ] {
         assert!(e.contains(want), "missing '{want}' in:\n{e}");
+    }
+}
+
+fn distributed(processor_states: Value, start: &str, extra: Value) -> Value {
+    let mut m = json!({"Type": "Map", "End": true,
+        "ItemProcessor": {"ProcessorConfig": {"Mode": "DISTRIBUTED", "ExecutionType": "EXPRESS"},
+            "StartAt": start, "States": processor_states}});
+    if let (Some(o), Some(e)) = (m.as_object_mut(), extra.as_object()) {
+        o.extend(e.clone());
+    }
+    json!({"StartAt": "M", "States": {"M": m}})
+}
+
+#[tokio::test]
+async fn distributed_map_reads_csv_json_and_listings() {
+    let echo = json!({"E": {"Type": "Task", "Resource": "fusion:step:echo", "End": true}});
+    // CSV with its first row as headers, at most 3 items, picked with ItemSelector
+    let out = succeeded(
+        run(
+            distributed(echo.clone(), "E", json!({
+                "ItemReader": {"Resource": "arn:aws:states:::s3:getObject",
+                    "Parameters": {"Bucket": "b", "Key.$": "$.key"},
+                    "ReaderConfig": {"InputType": "CSV", "CSVHeaderLocation": "FIRST_ROW", "MaxItems": 3}},
+                "ItemSelector": {"who.$": "$$.Map.Item.Value.name", "i.$": "$$.Map.Item.Index"}})),
+            json!({"key": "rows.csv"}),
+        )
+        .await,
+    );
+    assert_eq!(
+        out,
+        json!([{"who": "ann", "i": 0}, {"who": "bo", "i": 1}, {"who": "cy", "i": 2}])
+    );
+    // a JSON file's list found by ItemsPointer
+    let out = succeeded(
+        run(
+            distributed(
+                echo.clone(),
+                "E",
+                json!({
+                "ItemReader": {"Resource": "arn:aws:states:::s3:getObject",
+                    "Parameters": {"Bucket": "b", "Key": "doc.json"},
+                    "ReaderConfig": {"InputType": "JSON", "ItemsPointer": "/data/list"}}}),
+            ),
+            json!({}),
+        )
+        .await,
+    );
+    assert_eq!(out, json!([{"n": 1}, {"n": 2}]));
+    // every page of a listing, as AWS names the fields
+    let out = succeeded(
+        run(
+            distributed(
+                echo.clone(),
+                "E",
+                json!({
+                "ItemReader": {"Resource": "arn:aws:states:::s3:listObjectsV2",
+                    "Parameters": {"Bucket": "b"}}}),
+            ),
+            json!({}),
+        )
+        .await,
+    );
+    assert_eq!(out[0]["Key"], "a.jsonl");
+    assert_eq!(out[1]["Key"], "b.jsonl");
+    assert_eq!(out[1]["Etag"], "2");
+    // every listed object read as JSON Lines and its items given in turn
+    let out = succeeded(
+        run(
+            distributed(
+                echo.clone(),
+                "E",
+                json!({
+                "ItemReader": {"Resource": "arn:aws:states:::s3:listObjectsV2",
+                    "Parameters": {"Bucket": "b"},
+                    "ReaderConfig": {"InputType": "JSONL", "Transformation": "LOAD_AND_FLATTEN"}}}),
+            ),
+            json!({}),
+        )
+        .await,
+    );
+    assert_eq!(out, json!([{"n": 10}, {"n": 11}, {"n": 12}]));
+    // a reader that fails is States.ItemReaderFailed
+    let e = failed(
+        run(
+            distributed(
+                echo,
+                "E",
+                json!({
+                "ItemReader": {"Resource": "arn:aws:states:::s3:getObject",
+                    "Parameters": {"Bucket": "b", "Key": "gone.csv"},
+                    "ReaderConfig": {"InputType": "CSV"}}}),
+            ),
+            json!({}),
+        )
+        .await,
+    );
+    assert_eq!(e.error, "States.ItemReaderFailed");
+    assert!(e.cause.contains("NoSuchKey"), "{}", e.cause);
+}
+
+#[tokio::test]
+async fn distributed_map_batches_tolerates_failures_and_writes_results() {
+    let echo = json!({"E": {"Type": "Task", "Resource": "fusion:step:echo", "End": true}});
+    // batches of 2 with the BatchInput beside them
+    let out = succeeded(
+        run(
+            distributed(
+                echo,
+                "E",
+                json!({
+                "ItemBatcher": {"MaxItemsPerBatch": 2, "BatchInput": {"run.$": "$.run"}},
+                "ItemsPath": "$.items"}),
+            ),
+            json!({"run": "r1", "items": [1, 2, 3]}),
+        )
+        .await,
+    );
+    assert_eq!(
+        out,
+        json!([{"run": "r1", "Items": [1, 2]}, {"run": "r1", "Items": [3]}])
+    );
+    let odd = json!({"O": {"Type": "Task", "Resource": "fusion:step:odd_fails", "End": true}});
+    let items = json!({"items": [{"n": 0}, {"n": 1}, {"n": 2}, {"n": 3}]});
+    // no tolerance: one failed item fails the Map as Step Functions does
+    let e = failed(
+        run(
+            distributed(odd.clone(), "O", json!({"ItemsPath": "$.items"})),
+            items.clone(),
+        )
+        .await,
+    );
+    assert_eq!(e.error, "States.ExceedToleratedFailureThreshold");
+    assert!(e.cause.contains("Odd"), "{}", e.cause);
+    // half may fail: the failed ones are kept as their results
+    let out = succeeded(
+        run(
+            distributed(
+                odd.clone(),
+                "O",
+                json!({"ItemsPath": "$.items", "ToleratedFailurePercentage": 50}),
+            ),
+            items.clone(),
+        )
+        .await,
+    );
+    assert_eq!(out[0], json!({"even": 0}));
+    assert_eq!(out[1]["Status"], "FAILED");
+    assert_eq!(out[1]["Error"], "Odd");
+    assert_eq!(out[2], json!({"even": 2}));
+    // one may fail; two do
+    let e = failed(
+        run(
+            distributed(
+                odd.clone(),
+                "O",
+                json!({"ItemsPath": "$.items", "ToleratedFailureCount": 1}),
+            ),
+            items.clone(),
+        )
+        .await,
+    );
+    assert_eq!(e.error, "States.ExceedToleratedFailureThreshold");
+    // WriterConfig alone: the outputs, flattened
+    let lists = json!({"L": {"Type": "Pass", "Parameters": {"a.$": "$", "b": 0}, "OutputPath": "$.*", "End": true}});
+    let out = succeeded(
+        run(
+            distributed(
+                lists,
+                "L",
+                json!({"ResultWriter": {"WriterConfig": {"Transformation": "FLATTEN"}}}),
+            ),
+            json!([1, 2]),
+        )
+        .await,
+    );
+    assert_eq!(out, json!([1, 0, 2, 0]));
+    // written with s3:putObject: a file per status and a manifest, and where the manifest is
+    let host = Fake::default();
+    let out = succeeded(
+        run_with(
+            &host,
+            distributed(
+                odd,
+                "O",
+                json!({"ItemsPath": "$.items", "ToleratedFailureCount": 2,
+                "Label": "evens",
+                "ResultWriter": {"Resource": "arn:aws:states:::s3:putObject",
+                    "Parameters": {"Bucket": "out", "Prefix": "runs/"}}}),
+            ),
+            items,
+            Options::default(),
+        )
+        .await,
+    );
+    let key = out["ResultWriterDetails"]["Key"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    assert_eq!(out["ResultWriterDetails"]["Bucket"], "out");
+    assert!(
+        key.starts_with("runs/") && key.ends_with("/manifest.json"),
+        "{key}"
+    );
+    assert!(
+        out["MapRunArn"].as_str().unwrap_or("").contains(":mapRun:"),
+        "{out}"
+    );
+    let puts = host.puts.lock().map(|p| p.clone()).unwrap_or_default();
+    assert_eq!(puts.len(), 3);
+    let ok: Value =
+        serde_json::from_str(puts[0]["Body"].as_str().unwrap_or("")).unwrap_or_default();
+    assert_eq!(ok.as_array().map(Vec::len), Some(2));
+    assert_eq!(ok[0]["Status"], "SUCCEEDED");
+    assert_eq!(ok[0]["Output"], "{\"even\":0}");
+    assert!(
+        puts[1]["Key"]
+            .as_str()
+            .unwrap_or("")
+            .ends_with("/FAILED_0.json")
+    );
+    let manifest: Value =
+        serde_json::from_str(puts[2]["Body"].as_str().unwrap_or("")).unwrap_or_default();
+    assert_eq!(manifest["ResultFiles"]["FAILED"][0]["Key"], puts[1]["Key"]);
+}
+
+#[tokio::test]
+async fn distributed_map_in_jsonata_and_problems_named() {
+    let def = json!({"QueryLanguage": "JSONata", "StartAt": "M", "States": {"M": {"Type": "Map", "End": true,
+        "Items": "{% $states.input.xs %}",
+        "ItemBatcher": {"MaxItemsPerBatch": "{% 1 + 1 %}", "BatchInput": {"tag": "{% $states.input.tag %}"}},
+        "ToleratedFailureCount": 0,
+        "ItemProcessor": {"ProcessorConfig": {"Mode": "DISTRIBUTED", "ExecutionType": "STANDARD"},
+            "StartAt": "P", "States": {"P": {"Type": "Pass", "Output": "{% $count($states.input.Items) %}", "End": true}}}}}});
+    let out = succeeded(run(def, json!({"xs": [1, 2, 3, 4, 5], "tag": "t"})).await);
+    assert_eq!(out, json!([2, 2, 1]));
+    let bad = json!({"StartAt": "M", "States": {
+        "M": {"Type": "Map", "Next": "N", "ItemReader": {"Resource": "fusion:step:echo"},
+            "ItemProcessor": {"StartAt": "P", "States": {"P": {"Type": "Pass", "End": true}}}},
+        "N": {"Type": "Map", "End": true, "Label": "has space",
+            "ItemReader": {"Parameters": {}, "ReaderConfig": {"InputType": "PARQUET", "CSVDelimiter": "DASH"}},
+            "ItemBatcher": {},
+            "ResultWriter": {"Resource": "arn:aws:states:::s3:putObject"},
+            "ToleratedFailurePercentage": 150,
+            "ItemProcessor": {"ProcessorConfig": {"Mode": "DISTRIBUTED", "ExecutionType": "SLOW"},
+                "StartAt": "P", "States": {"P": {"Type": "Pass", "End": true}}}}}});
+    let all = parse(&bad, &ok).err().unwrap_or_default().join("\n");
+    for want in [
+        "States.M.ItemReader: only a Distributed Map takes it",
+        "ExecutionType: 'SLOW'",
+        "ItemReader.Resource: say where",
+        "PARQUET files can't be read here yet",
+        "CSVDelimiter: 'DASH'",
+        "set MaxItemsPerBatch or MaxInputBytesPerBatch",
+        "set Resource and Parameters together",
+        "ToleratedFailurePercentage: must be a number from 0 to 100",
+        "Label: 'has space'",
+    ] {
+        assert!(all.contains(want), "missing '{want}' in:\n{all}");
     }
 }

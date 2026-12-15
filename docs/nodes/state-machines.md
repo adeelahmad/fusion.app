@@ -29,7 +29,7 @@ The definition is checked before anything runs. Every problem is listed at once 
 
 | ASL | Supported |
 |---|---|
-| States | Pass, Task, Choice, Wait, Succeed, Fail, Parallel, Map (inline) |
+| States | Pass, Task, Choice, Wait, Succeed, Fail, Parallel, Map (inline and Distributed) |
 | Data | `InputPath`, `Parameters`, `ResultSelector`, `ResultPath`, `OutputPath`, `"name.$"` fields, the context object (`$$.Execution`, `$$.State`, `$$.Task.Token`, `$$.Map.Item.Index`/`Value`) |
 | JSONPath | `$.a.b`, `['a']`, `[0]`, `[-1]`, `[*]`, `..a`, `[1:3]`, `[0,2]`, filters `[?(@.price < 10 && @.isbn)]` |
 | Variables | `Assign` on states, Choice rules and Catch; `$name` in any path |
@@ -41,8 +41,26 @@ Callbacks: `.waitForTaskToken` with `HeartbeatSeconds`/`HeartbeatSecondsPath` (s
 
 JSONata: `QueryLanguage: "JSONata"` on the machine or on one state (see *JSONata* below).
 
-Not yet: Distributed Map (`ItemReader`, `ItemBatcher`, `ResultWriter`, tolerated failures). A definition that uses it
-is refused with a message saying so.
+Distributed Map: `ProcessorConfig` `Mode: "DISTRIBUTED"` (see *Distributed Map* below).
+
+## Distributed Map
+
+Set `"ProcessorConfig": {"Mode": "DISTRIBUTED", "ExecutionType": "STANDARD"}` in a Map's `ItemProcessor` to go
+through big lists. It runs on this machine like an inline Map, up to 1,000 children at once, and adds:
+
+| Field | What it does here |
+|---|---|
+| `ItemReader` | Reads the items. `arn:aws:states:::s3:getObject` reads one file (`ReaderConfig.InputType` `CSV`, `JSON` or `JSONL`); `arn:aws:states:::s3:listObjectsV2` lists objects (every page), and with `Transformation: "LOAD_AND_FLATTEN"` reads each listed file and gives its items. Any Task resource works too: a `fusion:step`, flow or function that gives a list or a file's text. `CSVHeaderLocation` (`FIRST_ROW`, `GIVEN` with `CSVHeaders`), `CSVDelimiter`, `ItemsPointer` and `MaxItems` work as AWS documents them. CSV fields are text. A failed read is `States.ItemReaderFailed`. |
+| `ItemBatcher` | Sends items in batches: `MaxItemsPerBatch`, `MaxInputBytesPerBatch` (up to 256 KiB), with `BatchInput` beside them. Each child gets `{"Items": [...], ...BatchInput}`. |
+| `ToleratedFailureCount`, `ToleratedFailurePercentage` | How many items may fail before the Map does. With neither, one failed item fails it. When too many fail, the Map stops the rest and fails with `States.ExceedToleratedFailureThreshold`. A failed item's result is its `Status`, `Error` and `Cause`. |
+| `ResultWriter` | `WriterConfig` alone gives the results back shaped by `Transformation` (`NONE`, `COMPACT`, `FLATTEN`) and `OutputType`. With `Resource` (`arn:aws:states:::s3:putObject`) and `Bucket`/`Prefix`, it writes `SUCCEEDED_0.json`, `FAILED_0.json` and `manifest.json` under `<Prefix>/<run id>/`. The Map then gives `MapRunArn` and `ResultWriterDetails`. A failed write is `States.ResultWriterFailed`. |
+| `Label` | Names the Map's run in `MapRunArn`. |
+
+The S3 resources run through the aws plugin, so set that up first. A local list or file needs no AWS: use `ItemsPath`
+or `Items`, or a reader that is a Fusion step.
+
+Not here yet: `InputType` `PARQUET` and `MANIFEST` (S3 inventory). A definition that uses them is refused with a
+message saying so.
 
 ## Tasks
 
@@ -186,6 +204,9 @@ files read from a bucket) are added as new resources; anything said about "the r
   except after a stop (then the running Task runs again).
 - An execution runs on a file of the workflow's run, or on none (see above).
 - Inline Map runs at most 40 items at once (`MaxConcurrency` 0 means 40).
+- Distributed Map runs on this machine: at most 1,000 children at once and 100,000 items per reader (set `MaxItems`
+  to go through part of a bigger file). `ExecutionType` `EXPRESS` runs like `STANDARD`. Its place is saved at most once
+  a second, so after a crash a few finished items may run again.
 - `States.StringSplit` drops empty pieces; check this against AWS if you rely on it.
 
 See also [Loops](loops.md) and [Flow control](../flow-control.md).

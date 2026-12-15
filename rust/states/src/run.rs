@@ -19,6 +19,7 @@ use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::asl::{Catcher, Kind, Machine, PathField, Secs, State, TextField, Wait};
+use crate::distributed;
 use crate::error::{AslError, matches, names};
 use crate::jsonata::{self, Scope};
 use crate::path::{Path, Roots, set};
@@ -865,39 +866,54 @@ impl<'a> Execution<'a> {
                 item_selector,
                 processor,
                 max_concurrency,
+                distributed,
             } => {
                 let roots = Roots {
                     doc: &eff,
                     ctx,
                     vars,
                 };
-                let items = match items_path {
-                    PathField::Default if st.jsonata => match items {
-                        Some(v) => jsonata::fill(v, jscope(&eff, None, ctx, vars), "Items")?,
-                        None => eff.clone(),
-                    },
-                    PathField::Default => eff.clone(),
-                    PathField::Null => json!({}),
-                    PathField::Path(p) => p
-                        .value(roots)
-                        .map_err(|e| AslError::runtime(format!("ItemsPath: {e}")))?,
+                let d = distributed.as_deref();
+                let items = match d.and_then(|d| d.reader.as_ref()) {
+                    Some(r) => self.read_items(key, st, r, &eff, ctx, vars, cancel).await?,
+                    None => {
+                        let items = match items_path {
+                            PathField::Default if st.jsonata => match items {
+                                Some(v) => {
+                                    jsonata::fill(v, jscope(&eff, None, ctx, vars), "Items")?
+                                }
+                                None => eff.clone(),
+                            },
+                            PathField::Default => eff.clone(),
+                            PathField::Null => json!({}),
+                            PathField::Path(p) => p
+                                .value(roots)
+                                .map_err(|e| AslError::runtime(format!("ItemsPath: {e}")))?,
+                        };
+                        let Value::Array(items) = items else {
+                            return Err(AslError::runtime(format!(
+                                "the Map '{}' needs a list to go through (check ItemsPath); it was given {}",
+                                st.name,
+                                kind_of(&items)
+                            ))
+                            .into());
+                        };
+                        items
+                    }
                 };
-                let Value::Array(items) = items else {
-                    return Err(AslError::runtime(format!(
-                        "the Map '{}' needs a list to go through (check ItemsPath); it was given {}",
-                        st.name,
-                        kind_of(&items)
-                    ))
-                    .into());
+                let most = if d.is_some() {
+                    distributed::MOST_SIDE_BY_SIDE
+                } else {
+                    MOST_SIDE_BY_SIDE
                 };
                 let width = match max_concurrency {
-                    None => MOST_SIDE_BY_SIDE,
+                    None => most,
                     Some(s) => {
                         let n = seconds(s, roots, "MaxConcurrencyPath")?;
                         if n < 1.0 {
-                            MOST_SIDE_BY_SIDE
+                            most
                         } else {
-                            (n as usize).min(MOST_SIDE_BY_SIDE)
+                            (n as usize).min(most)
                         }
                     }
                 };
@@ -924,7 +940,13 @@ impl<'a> Execution<'a> {
                     };
                     jobs.push((processor.as_ref(), input, Some((i, it))));
                 }
-                self.side_by_side(key, st, jobs, vars, width, cancel).await
+                match d {
+                    Some(d) => {
+                        self.distributed_map(key, st, d, jobs, &eff, ctx, vars, width, cancel)
+                            .await
+                    }
+                    None => self.side_by_side(key, st, jobs, vars, width, cancel).await,
+                }
             }
             _ => Err(AslError::runtime("not a state that does work").into()),
         }
@@ -940,9 +962,37 @@ impl<'a> Execution<'a> {
         width: usize,
         cancel: &CancellationToken,
     ) -> Result<Value, Fault> {
+        let results = self
+            .run_jobs(key, st, jobs, vars, width, cancel, None)
+            .await?;
+        Ok(Value::Array(
+            results.into_iter().map(Result::unwrap_or_default).collect(),
+        ))
+    }
+
+    /// Runs the jobs, at most `width` at once, their results in order. With no `tolerance` the first failure stops
+    /// the rest and is the answer; with one (a Distributed Map), failures are kept as results until there are more
+    /// than it allows (`States.ExceedToleratedFailureThreshold`), and the place is saved at most once a second.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one Parallel's or Map's whole surroundings"
+    )]
+    async fn run_jobs(
+        &self,
+        key: &str,
+        st: &State,
+        jobs: Vec<Job<'_>>,
+        vars: &Map<String, Value>,
+        width: usize,
+        cancel: &CancellationToken,
+        tolerance: Option<&Tolerance>,
+    ) -> Result<Vec<Result<Value, AslError>>, Fault> {
         let prefix = format!("{key}/{}/", st.name);
         let group = cancel.child_token();
         let n = jobs.len();
+        let last_save = Mutex::new(std::time::Instant::now());
+        let last_save = &last_save;
+        let tolerant = tolerance.is_some();
         let mut futs: Vec<Boxed<'_, (usize, Result<Value, Fault>)>> = Vec::with_capacity(n);
         for (i, (m, input, item)) in jobs.into_iter().enumerate() {
             let child_key = format!("{prefix}{i}");
@@ -962,28 +1012,56 @@ impl<'a> Execution<'a> {
                                 o.insert(child_key.clone(), v.clone());
                             }
                         });
-                        if let Err(Fault::Stop(s)) = self.flush() {
+                        let due = !tolerant || {
+                            let mut t = last_save
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            let due = t.elapsed() >= Duration::from_secs(1);
+                            if due {
+                                *t = std::time::Instant::now();
+                            }
+                            due
+                        };
+                        if due && let Err(Fault::Stop(s)) = self.flush() {
                             return (i, Err(Fault::Stop(s)));
                         }
                     }
-                    Err(Fault::Asl(_)) => group.cancel(),
-                    Err(Fault::Stop(_)) => {}
+                    Err(Fault::Asl(_)) if !tolerant => group.cancel(),
+                    Err(_) => {}
                 }
                 (i, r)
             }));
         }
-        let mut results: Vec<Option<Value>> = vec![None; n];
+        let mut results: Vec<Option<Result<Value, AslError>>> = vec![None; n];
         let mut first_error: Option<AslError> = None;
+        let mut over: Option<AslError> = None;
+        let mut failed = 0usize;
         let mut stop: Option<Stop> = None;
         let mut stream = futures_util::stream::iter(futs).buffer_unordered(width.max(1));
         while let Some((i, r)) = stream.next().await {
             match r {
-                Ok(v) => results[i] = Some(v),
-                Err(Fault::Asl(e)) => {
-                    if first_error.is_none() {
-                        first_error = Some(e);
+                Ok(v) => results[i] = Some(Ok(v)),
+                Err(Fault::Asl(e)) => match tolerance {
+                    None => {
+                        if first_error.is_none() {
+                            first_error = Some(e);
+                        }
                     }
-                }
+                    Some(t) => {
+                        failed += t.sizes.get(i).copied().unwrap_or(1);
+                        if over.is_none() && t.exceeded(failed) {
+                            over = Some(AslError::new(
+                                names::EXCEED_TOLERATED_FAILURE_THRESHOLD,
+                                format!(
+                                    "{failed} of the Map's {} items failed, more than it allows; one of them: {}: {}",
+                                    t.total, e.error, e.cause
+                                ),
+                            ));
+                            group.cancel();
+                        }
+                        results[i] = Some(Err(e));
+                    }
+                },
                 Err(Fault::Stop(s)) => {
                     if stop.is_none() {
                         stop = Some(s);
@@ -1000,12 +1078,317 @@ impl<'a> Execution<'a> {
         }
         // the branches are over, one way or another: what was kept for them goes
         self.clear_children(&prefix);
-        if let Some(e) = first_error {
+        if let Some(e) = first_error.or(over) {
             return Err(Fault::Asl(e));
         }
-        Ok(Value::Array(
-            results.into_iter().map(Option::unwrap_or_default).collect(),
-        ))
+        Ok(results
+            .into_iter()
+            .map(|r| r.unwrap_or(Ok(Value::Null)))
+            .collect())
+    }
+
+    /// One call an `ItemReader` or `ResultWriter` makes; its failure is `error`.
+    async fn side_call(
+        &self,
+        key: &str,
+        st: &State,
+        resource: &str,
+        input: Value,
+        error: &str,
+        cancel: &CancellationToken,
+    ) -> Result<Value, Fault> {
+        let call = TaskCall {
+            resource: resource.to_string(),
+            input,
+            state: st.name.clone(),
+            key: format!("{key}/{}/io", st.name),
+            timeout: None,
+            heartbeat: None,
+            retry: 0,
+            token: uuid::Uuid::new_v4().to_string(),
+        };
+        match self.host.task(call, cancel.child_token()).await {
+            Ok(v) => Ok(v),
+            Err(TaskFault::Error(e)) => Err(Fault::Asl(AslError::new(
+                error,
+                format!("{resource}: {}: {}", e.error, e.cause),
+            ))),
+            Err(TaskFault::Cancelled) => Err(Fault::Stop(Stop::Cancelled)),
+        }
+    }
+
+    /// A Distributed Map's items from its `ItemReader`.
+    #[expect(clippy::too_many_arguments, reason = "one state's whole surroundings")]
+    async fn read_items(
+        &self,
+        key: &str,
+        st: &State,
+        r: &distributed::Reader,
+        eff: &Value,
+        ctx: &Value,
+        vars: &Map<String, Value>,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<Value>, Fault> {
+        let roots = Roots {
+            doc: eff,
+            ctx,
+            vars,
+        };
+        let mut params = match &r.parameters {
+            Some(p) if st.jsonata => {
+                jsonata::fill(p, jscope(eff, None, ctx, vars), "ItemReader.Arguments")?
+            }
+            Some(p) => fill(p, roots)?,
+            None => json!({}),
+        };
+        let max = match &r.max_items {
+            Some(s) => Some(seconds(s, roots, "MaxItemsPath")? as usize).filter(|n| *n > 0),
+            None => None,
+        };
+        let limit = max.unwrap_or(distributed::MOST_ITEMS + 1);
+        let failed = names::ITEM_READER_FAILED;
+        let mut out = Vec::new();
+        if r.resource == distributed::LIST_OBJECTS {
+            let mut pages = 0;
+            'pages: loop {
+                let got = self
+                    .side_call(key, st, &r.resource, params.clone(), failed, cancel)
+                    .await?;
+                let (objects, next) = distributed::listing(&got);
+                for o in objects {
+                    if r.load_and_flatten {
+                        let get = json!({"Bucket": params["Bucket"], "Key": o["Key"]});
+                        let file = self
+                            .side_call(key, st, distributed::GET_OBJECT, get, failed, cancel)
+                            .await?;
+                        out.extend(distributed::file_items(&file, r)?);
+                    } else {
+                        out.push(o);
+                    }
+                    if out.len() >= limit {
+                        break 'pages;
+                    }
+                }
+                pages += 1;
+                match next {
+                    Some(t) if pages < distributed::MOST_PAGES => {
+                        params["ContinuationToken"] = json!(t);
+                    }
+                    _ => break,
+                }
+            }
+        } else {
+            let got = self
+                .side_call(key, st, &r.resource, params, failed, cancel)
+                .await?;
+            out = distributed::file_items(&got, r)?;
+        }
+        if max.is_none() && out.len() > distributed::MOST_ITEMS {
+            return Err(AslError::new(
+                failed,
+                format!(
+                    "the reader gave more than {} items; set ReaderConfig.MaxItems to go through part of them",
+                    distributed::MOST_ITEMS
+                ),
+            )
+            .into());
+        }
+        out.truncate(limit);
+        Ok(out)
+    }
+
+    /// A Distributed Map's children: in batches, failures tolerated, results given or written as `ResultWriter` says.
+    #[expect(clippy::too_many_arguments, reason = "one state's whole surroundings")]
+    async fn distributed_map(
+        &self,
+        key: &str,
+        st: &State,
+        d: &distributed::Distributed,
+        jobs: Vec<Job<'_>>,
+        eff: &Value,
+        ctx: &Value,
+        vars: &Map<String, Value>,
+        width: usize,
+        cancel: &CancellationToken,
+    ) -> Result<Value, Fault> {
+        let roots = Roots {
+            doc: eff,
+            ctx,
+            vars,
+        };
+        let total = jobs.len();
+        let opt = |s: &Option<Secs>, what: &str| -> Result<Option<f64>, Fault> {
+            s.as_ref().map(|s| seconds(s, roots, what)).transpose()
+        };
+        let (jobs, sizes): (Vec<Job<'_>>, Vec<usize>) = match &d.batcher {
+            None => {
+                let n = jobs.len();
+                (jobs, vec![1; n])
+            }
+            Some(b) => {
+                let most_items = opt(&b.max_items, "MaxItemsPerBatchPath")?.map(|n| n as usize);
+                let most_bytes =
+                    opt(&b.max_bytes, "MaxInputBytesPerBatchPath")?.map(|n| n as usize);
+                let base = match &b.batch_input {
+                    Some(t) if st.jsonata => {
+                        jsonata::fill(t, jscope(eff, None, ctx, vars), "BatchInput")?
+                    }
+                    Some(t) => fill(t, roots)?,
+                    None => json!({}),
+                };
+                if !base.is_object() {
+                    return Err(AslError::runtime(format!(
+                        "ItemBatcher.BatchInput gave {}, not an object",
+                        kind_of(&base)
+                    ))
+                    .into());
+                }
+                let Some(m) = jobs.first().map(|j| j.0) else {
+                    return Ok(json!([]));
+                };
+                let inputs = jobs.into_iter().map(|j| j.1).collect();
+                let mut out = Vec::new();
+                let mut sizes = Vec::new();
+                for (bi, batch) in distributed::batches(inputs, most_items, most_bytes)
+                    .into_iter()
+                    .enumerate()
+                {
+                    let mut input = base.clone();
+                    input["Items"] = json!(batch);
+                    sizes.push(batch.len());
+                    out.push((m, input, Some((bi, Value::Array(batch)))));
+                }
+                (out, sizes)
+            }
+        };
+        let inputs: Vec<Value> = jobs.iter().map(|j| j.1.clone()).collect();
+        let tolerance = Tolerance {
+            count: opt(&d.tolerated_count, "ToleratedFailureCountPath")?,
+            percent: opt(&d.tolerated_percent, "ToleratedFailurePercentagePath")?,
+            total,
+            sizes,
+        };
+        let results = self
+            .run_jobs(key, st, jobs, vars, width, cancel, Some(&tolerance))
+            .await?;
+        let run_id = uuid::Uuid::new_v4().to_string();
+        let label = d.label.clone().unwrap_or_else(|| st.name.clone());
+        let map_run = format!(
+            "{}/{label}:{run_id}",
+            self.opts
+                .state_machine_id
+                .replacen(":stateMachine:", ":mapRun:", 1)
+        );
+        let child_arn = self.opts.execution_id.clone();
+        let entries: Vec<Value> = results
+            .iter()
+            .zip(&inputs)
+            .enumerate()
+            .map(|(i, (r, input))| {
+                distributed::entry(&format!("{run_id}-{i}"), input, r, &child_arn)
+            })
+            .collect();
+        let Some(w) = &d.writer else {
+            return Ok(Value::Array(distributed::transform(
+                &entries,
+                &results,
+                &distributed::Transformation::Compact,
+            )));
+        };
+        let Some(resource) = &w.resource else {
+            return Ok(Value::Array(distributed::transform(
+                &entries,
+                &results,
+                &w.transformation,
+            )));
+        };
+        let params = match &w.parameters {
+            Some(p) if st.jsonata => {
+                jsonata::fill(p, jscope(eff, None, ctx, vars), "ResultWriter.Arguments")?
+            }
+            Some(p) => fill(p, roots)?,
+            None => json!({}),
+        };
+        let bucket = params["Bucket"].clone();
+        let prefix = params["Prefix"]
+            .as_str()
+            .unwrap_or("")
+            .trim_end_matches('/');
+        let base = if prefix.is_empty() {
+            run_id.clone()
+        } else {
+            format!("{prefix}/{run_id}")
+        };
+        let (ok_e, ok_r): (Vec<Value>, Vec<Result<Value, AslError>>) = entries
+            .iter()
+            .zip(&results)
+            .filter(|(_, r)| r.is_ok())
+            .map(|(e, r)| (e.clone(), r.clone()))
+            .unzip();
+        let failed: Vec<Value> = entries
+            .iter()
+            .zip(&results)
+            .filter(|(_, r)| r.is_err())
+            .map(|(e, _)| e.clone())
+            .collect();
+        let ext = if w.jsonl { "jsonl" } else { "json" };
+        let mut files = json!({"SUCCEEDED": [], "FAILED": [], "PENDING": []});
+        for (status, list) in [
+            (
+                "SUCCEEDED",
+                distributed::transform(&ok_e, &ok_r, &w.transformation),
+            ),
+            ("FAILED", failed),
+        ] {
+            if list.is_empty() {
+                continue;
+            }
+            let file = format!("{base}/{status}_0.{ext}");
+            let text = distributed::file_text(&list, w.jsonl);
+            let size = text.len();
+            let put = json!({"Bucket": bucket, "Key": file, "Body": text});
+            self.side_call(key, st, resource, put, names::RESULT_WRITER_FAILED, cancel)
+                .await?;
+            if let Some(a) = files[status].as_array_mut() {
+                a.push(json!({"Key": file, "Size": size}));
+            }
+        }
+        let manifest_key = format!("{base}/manifest.json");
+        let manifest = json!({
+            "DestinationBucket": bucket,
+            "MapRunArn": map_run,
+            "ResultFiles": files,
+        });
+        let put = json!({"Bucket": bucket, "Key": manifest_key,
+            "Body": serde_json::to_string(&manifest).unwrap_or_default()});
+        self.side_call(key, st, resource, put, names::RESULT_WRITER_FAILED, cancel)
+            .await?;
+        Ok(json!({
+            "MapRunArn": map_run,
+            "ResultWriterDetails": {"Bucket": bucket, "Key": manifest_key},
+        }))
+    }
+}
+
+/// How many of a Distributed Map's items may fail: none when neither is set.
+struct Tolerance {
+    count: Option<f64>,
+    percent: Option<f64>,
+    total: usize,
+    /// Items in each job (a batch holds several).
+    sizes: Vec<usize>,
+}
+
+impl Tolerance {
+    fn exceeded(&self, failed: usize) -> bool {
+        let f = failed as f64;
+        match (self.count, self.percent) {
+            (None, None) => failed > 0,
+            (c, p) => {
+                c.is_some_and(|c| f > c)
+                    || p.is_some_and(|p| f * 100.0 / self.total.max(1) as f64 > p)
+            }
+        }
     }
 }
 
@@ -1013,7 +1396,7 @@ fn jobs_width(n: usize) -> usize {
     n.max(1)
 }
 
-fn kind_of(v: &Value) -> &'static str {
+pub(crate) fn kind_of(v: &Value) -> &'static str {
     match v {
         Value::Null => "null",
         Value::Bool(_) => "true/false",

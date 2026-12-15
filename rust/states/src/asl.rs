@@ -107,6 +107,8 @@ pub enum Kind {
         item_selector: Option<Value>,
         processor: Box<Machine>,
         max_concurrency: Option<Secs>,
+        /// `ItemProcessor.ProcessorConfig.Mode` `DISTRIBUTED`: its reader, batches, tolerated failures and writer.
+        distributed: Option<Box<crate::distributed::Distributed>>,
     },
 }
 
@@ -171,7 +173,17 @@ impl Machine {
                 Kind::Parallel { branches } => {
                     branches.iter().for_each(|b| out.extend(b.resources()))
                 }
-                Kind::Map { processor, .. } => out.extend(processor.resources()),
+                Kind::Map {
+                    processor,
+                    distributed,
+                    ..
+                } => {
+                    out.extend(processor.resources());
+                    if let Some(d) = distributed {
+                        out.extend(d.reader.iter().map(|r| r.resource.clone()));
+                        out.extend(d.writer.iter().filter_map(|w| w.resource.clone()));
+                    }
+                }
                 _ => {}
             }
         }
@@ -250,7 +262,7 @@ fn language(o: &Map<String, Value>, at: &str, inherited: bool, problems: &mut Ve
 }
 
 /// The `$states` fields an expression may read in a field.
-const BEFORE: [&str; 2] = ["input", "context"];
+pub(crate) const BEFORE: [&str; 2] = ["input", "context"];
 const AFTER: [&str; 3] = ["input", "result", "context"];
 const CAUGHT: [&str; 3] = ["input", "errorOutput", "context"];
 
@@ -278,7 +290,7 @@ fn jsonata_assign(
 }
 
 /// A JSONata field that may hold expressions.
-fn jsonata_field(
+pub(crate) fn jsonata_field(
     o: &Map<String, Value>,
     f: &str,
     at: &str,
@@ -355,7 +367,7 @@ const JSONPATH_ONLY: [&str; 17] = [
     "ToleratedFailureCountPath",
 ];
 
-fn known(o: &Map<String, Value>, fields: &[&str], at: &str, problems: &mut Vec<String>) {
+pub(crate) fn known(o: &Map<String, Value>, fields: &[&str], at: &str, problems: &mut Vec<String>) {
     for k in o.keys() {
         if !fields.contains(&k.as_str()) {
             problems.push(format!("{at}: the field '{k}' isn't allowed here"));
@@ -498,7 +510,12 @@ fn path_field(
     }
 }
 
-fn secs(o: &Map<String, Value>, f: &str, at: &str, problems: &mut Vec<String>) -> Option<Secs> {
+pub(crate) fn secs(
+    o: &Map<String, Value>,
+    f: &str,
+    at: &str,
+    problems: &mut Vec<String>,
+) -> Option<Secs> {
     let path_f = format!("{f}Path");
     match (o.get(f), o.get(&path_f)) {
         (Some(_), Some(_)) => {
@@ -527,7 +544,7 @@ fn secs(o: &Map<String, Value>, f: &str, at: &str, problems: &mut Vec<String>) -
     }
 }
 
-fn template_field(
+pub(crate) fn template_field(
     o: &Map<String, Value>,
     f: &str,
     at: &str,
@@ -796,11 +813,28 @@ fn sub_machine(
         problems,
     );
     if let Some(pc) = o.get("ProcessorConfig") {
+        if let Some(pc) = pc.as_object() {
+            known(
+                pc,
+                &["Mode", "ExecutionType"],
+                &format!("{at}.ProcessorConfig"),
+                problems,
+            );
+        }
         match pc.get("Mode").and_then(Value::as_str) {
-            None | Some("INLINE") => {}
-            Some("DISTRIBUTED") => problems.push(format!(
-                "{at}.ProcessorConfig: Distributed Map isn't supported yet; use Mode INLINE"
-            )),
+            None | Some("INLINE") => {
+                if pc.get("ExecutionType").is_some() {
+                    problems.push(format!(
+                        "{at}.ProcessorConfig.ExecutionType: only with Mode DISTRIBUTED"
+                    ));
+                }
+            }
+            Some("DISTRIBUTED") => match pc.get("ExecutionType").and_then(Value::as_str) {
+                None | Some("STANDARD" | "EXPRESS") => {}
+                Some(other) => problems.push(format!(
+                    "{at}.ProcessorConfig.ExecutionType: '{other}' (STANDARD or EXPRESS)"
+                )),
+            },
             Some(other) => problems.push(format!(
                 "{at}.ProcessorConfig.Mode: '{other}' (INLINE or DISTRIBUTED)"
             )),
@@ -1000,24 +1034,10 @@ fn state(
                 "Iterator",
                 "MaxConcurrency",
                 "MaxConcurrencyPath",
-                "Label",
             ]);
-            for f in [
-                "ItemReader",
-                "ItemBatcher",
-                "ResultWriter",
-                "ToleratedFailurePercentage",
-                "ToleratedFailurePercentagePath",
-                "ToleratedFailureCount",
-                "ToleratedFailureCountPath",
-            ] {
-                if o.contains_key(f) {
-                    problems.push(format!(
-                        "{at}.{f}: belongs to Distributed Map, which isn't supported yet"
-                    ));
-                    allowed.push(f);
-                }
-            }
+            allowed.extend(crate::distributed::FIELDS_JSONPATH);
+            let distributed =
+                crate::distributed::parse(o, at, rc, false, crate::distributed::mode(o), problems);
             let proc_v = match (o.get("ItemProcessor"), o.get("Iterator")) {
                 (Some(p), None) | (None, Some(p)) => Some(p),
                 (Some(_), Some(_)) => {
@@ -1053,6 +1073,7 @@ fn state(
                 item_selector,
                 processor,
                 max_concurrency,
+                distributed,
             }
         }
         "" => {
@@ -1278,28 +1299,11 @@ fn jsonata_state(
         "Map" => {
             allowed.extend(flow);
             allowed.extend(errs);
-            allowed.extend([
-                "Items",
-                "ItemSelector",
-                "ItemProcessor",
-                "MaxConcurrency",
-                "Label",
-            ]);
+            allowed.extend(["Items", "ItemSelector", "ItemProcessor", "MaxConcurrency"]);
             after = &AFTER;
-            for f in [
-                "ItemReader",
-                "ItemBatcher",
-                "ResultWriter",
-                "ToleratedFailurePercentage",
-                "ToleratedFailureCount",
-            ] {
-                if o.contains_key(f) {
-                    problems.push(format!(
-                        "{at}.{f}: belongs to Distributed Map, which isn't supported yet"
-                    ));
-                    allowed.push(f);
-                }
-            }
+            allowed.extend(crate::distributed::FIELDS_JSONATA);
+            let distributed =
+                crate::distributed::parse(o, at, rc, true, crate::distributed::mode(o), problems);
             let processor = match o.get("ItemProcessor") {
                 Some(p) => sub_machine(Some(p), &format!("{at}.ItemProcessor"), rc, top, problems),
                 None => {
@@ -1338,6 +1342,7 @@ fn jsonata_state(
                     timeout_s: None,
                 })),
                 max_concurrency: jsonata_secs(o, "MaxConcurrency", at, problems),
+                distributed,
             }
         }
         "" => {
@@ -1449,7 +1454,7 @@ mod tests {
             "exactly one of Seconds",
             "ResultPath: '$.a[*]'",
             "Parameters.x.$",
-            "Distributed Map",
+            "only a Distributed Map takes it",
             "goes to 'A'",
             "States.ALL must come last",
         ] {

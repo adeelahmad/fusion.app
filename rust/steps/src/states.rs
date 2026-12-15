@@ -207,8 +207,8 @@ impl States {
             spec: StepSpec::new(KIND, 1, Class::Io)
                 .title("State machine")
                 .doc(
-                    "Runs an Amazon States Language state machine (AWS Step Functions' format, JSONPath) as it is \
-                     written: Pass, Task, Choice, Wait, Succeed, Fail, Parallel and Map, with Retry, Catch, \
+                    "Runs an Amazon States Language state machine (AWS Step Functions' format, JSONPath or JSONata) as \
+                     it is written: Pass, Task, Choice, Wait, Succeed, Fail, Parallel and Map, with Retry, Catch, \
                      variables and the intrinsic functions. Tasks run Fusion steps (fusion:step:<kind>), flows \
                      (fusion:flow:<id>) and functions. Its place is kept after every state, so a stopped run takes up \
                      where it was. Paste the definition, or name an .asl.json file in flows/states.",

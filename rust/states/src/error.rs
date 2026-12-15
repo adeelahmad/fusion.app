@@ -19,6 +19,7 @@ pub mod names {
     pub const TASK_FAILED: &str = "States.TaskFailed";
     pub const TIMEOUT: &str = "States.Timeout";
     pub const BRANCH_FAILED: &str = "States.BranchFailed";
+    pub const QUERY_EVALUATION_ERROR: &str = "States.QueryEvaluationError";
 }
 
 /// An error raised in a state: its name and what happened.

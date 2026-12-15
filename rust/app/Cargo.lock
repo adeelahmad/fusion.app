@@ -4017,6 +4017,7 @@ dependencies = [
  "chrono",
  "fastrand",
  "futures-util",
+ "jlens-core",
  "md-5 0.10.6",
  "serde_json",
  "sha1 0.10.7",
@@ -5741,6 +5742,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
 dependencies = [
  "jiff-tzdb 1.0.0",
+]
+
+[[package]]
+name = "jlens-core"
+version = "0.39.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b93f8ca0907139d2c5ac921b1ab58d4877e1ca78a15d1e698854ac581c0365f"
+dependencies = [
+ "foldhash 0.2.0",
+ "hashbrown 0.17.2",
+ "indexmap 2.14.2",
+ "jlens-regress",
+ "rustix",
+ "ryu-js",
+ "serde",
+ "serde_json",
+ "stacker",
+ "thiserror 2.0.21",
+ "web-time",
+]
+
+[[package]]
+name = "jlens-regress"
+version = "0.35.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "172474a6609e5058d2095fc6d3461f3ed51b5d34622db75007526b4408988266"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
@@ -9621,6 +9650,12 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
+name = "ryu-js"
+version = "1.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1f232fd0249f55adbe7f15bee58bbbd3d40708000b84e6482066d2ba599e08a9"
 
 [[package]]
 name = "saa"

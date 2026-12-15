@@ -17,6 +17,8 @@ base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 fastrand = "2"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# JSONata (QueryLanguage JSONata): MIT, pure Rust, 98% of jsonata-js's test suite
+jlens-core = "=0.39.0"
 md-5 = "0.10"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha1 = "0.10"

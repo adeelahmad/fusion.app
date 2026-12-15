@@ -4389,6 +4389,8 @@ Consequences: the archive's copies differ from the originals by design (rclone's
 matches; Fusion's own `copies` rows were never compared that way). Copying a recording now reads it twice for formats
 whose packet is near the start (JPEG, PNG, MP3: a checksum pass first) and needs room for one staging copy in the home.
 Metadata is as it was when the copy was made; refreshing archived copies when tags or people change is the next step.
+
+- **Amended 2026-12-15: copies follow changes.** Each copy keeps a fingerprint of the record it carries (`archive_copies.record`, fusion_archive v2); the copier compares copies with what Fusion knows now, the longest unchecked first, and writes a changed one again to the same place. Copies made before the fingerprint take today's without being resent.
 Checked against exiftool 13.10 (`-validate`: OK for every format, the file's own XMP kept) and ffmpeg (every written
 media file still decodes); exiftool is a test oracle only, never shipped or called. Names in the namespace are a
 one-way door: archived files carry them for good.

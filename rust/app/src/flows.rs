@@ -298,6 +298,8 @@ pub fn start(api: &Arc<Api>) {
             flows.extend(fusion_documents::flows::flows());
             // the learning loops (ADR-103): learn, check, ask, use; by hand
             flows.extend(crate::learning::flows());
+            // Better answer? on a schedule (ADR-084): off until the owner turns it on
+            flows.extend(crate::prefer_fill::flows());
             for listed in fusion_steps::files::FlowFiles::for_home(&home).list() {
                 match listed.flow {
                     Ok(f) => flows.push(f),
@@ -517,6 +519,16 @@ fn runner(
         if let Err(p) = catalog.register(step) {
             fusion_reads::logs::warning(&format!(
                 "documents: {kind} isn't taken: {}",
+                fusion_plugins::home::problems_text(&p)
+            ));
+        }
+    }
+    // Better answer? on a schedule (ADR-084): `prefer.fill`
+    for step in crate::prefer_fill::steps() {
+        let kind = step.spec().kind.clone();
+        if let Err(p) = catalog.register(step) {
+            fusion_reads::logs::warning(&format!(
+                "better answer: {kind} isn't taken: {}",
                 fusion_plugins::home::problems_text(&p)
             ));
         }

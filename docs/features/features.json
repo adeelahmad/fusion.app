@@ -1521,10 +1521,10 @@
     },
     {
      "status": "d",
-     "feature": "Better answer? page (hot or not for answers): pick a topic, several models write questions grounded in your archive and answer them; pick best and worst blind; each pick is an SFT row (prefer-sft) and a DPO row (prefer-dpo) at once; inline edit; feedback sends the worst back to be rewritten; Leaderboard",
+     "feature": "Better answer? page (hot or not for answers): pick a topic, several models write questions grounded in your archive and answer them; pick best and worst blind; each pick is an SFT row (prefer-sft) and a DPO row (prefer-dpo) at once; inline edit; feedback sends the worst back to be rewritten; Leaderboard; a Fill Better answer? node and a daily workflow (off until you turn it on) keep the queue topped up",
      "where": "PR 86, 95 (ADR-084)",
-     "gap": "In the Mac's checkout (PR 91) but not confirmed used; not tried with real models. No flow node to fill the queue on a schedule.",
-     "journey": "Open Better answer? › type or pick a topic › tick models › Write about it › pick the best (← / →) and the worst › edit the best (E) or say what's wrong with the worst › rows land in prefer-sft and prefer-dpo › freeze and fine-tune",
+     "gap": "In the Mac's checkout (PR 91) but not confirmed used; not tried with real models.",
+     "journey": "Open Better answer? › type or pick a topic › tick models › Write about it › pick the best (← / →) and the worst › edit the best (E) or say what's wrong with the worst › rows land in prefer-sft and prefer-dpo › freeze and fine-tune › or turn on Better answer?: new questions every day on Workflows › new questions wait each morning",
      "verified": false
     },
     {

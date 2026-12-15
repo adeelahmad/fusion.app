@@ -144,6 +144,126 @@ pub(crate) fn chat_for(
     }
 }
 
+// ------------------------------------------------------------------------------------------------ fill
+
+/// The models set up and usable (no problem reported), for writing and answering when none are named.
+pub fn usable(cfg: &Settings, home: &std::path::Path) -> Vec<String> {
+    models::list(cfg, home)
+        .iter()
+        .filter(|m| m["problem"].as_str().is_none_or(str::is_empty))
+        .filter_map(|m| m["id"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// What [`fill`] does: keep `keep` prompts waiting for a pick, writing `n` prompts a model about `topic` (or the
+/// next topic with the fewest prompts so far) from `passages` passages, each answered `each` times by each model.
+#[derive(Debug, Clone)]
+pub struct Fill {
+    pub topic: Option<String>,
+    pub keep: usize,
+    pub writers: Vec<String>,
+    pub answerers: Vec<String>,
+    pub n: usize,
+    pub passages: usize,
+    pub each: usize,
+}
+
+impl Default for Fill {
+    fn default() -> Fill {
+        Fill {
+            topic: None,
+            keep: 20,
+            writers: Vec::new(),
+            answerers: Vec::new(),
+            n: PROMPTS_EACH,
+            passages: PASSAGES,
+            each: 1,
+        }
+    }
+}
+
+/// The topic a fill writes about when none is named: of the graph's topics with the most evidence, the first with
+/// the fewest prompts so far (so a schedule goes round them). None when there are no topics.
+pub fn next_topic(st: &Store) -> Result<Option<String>> {
+    let all = topics(st, "", 200)?;
+    Ok(all
+        .iter()
+        .enumerate()
+        .min_by_key(|(k, v)| (v["prompts"].as_i64().unwrap_or(0), *k))
+        .and_then(|(_, v)| v["ref"].as_str().map(str::to_string)))
+}
+
+/// Fills the queue of Better answer?: nothing when `keep` prompts already wait for a pick; otherwise prompts
+/// written about a topic and answered, as the page's Write about it does. What it did, as JSON (`skipped` says why
+/// when it did nothing).
+pub fn fill(
+    st: &Store,
+    cfg: &Settings,
+    home: &std::path::Path,
+    f: &Fill,
+    progress: &dyn Fn(usize, usize),
+) -> Result<Value> {
+    let keep = f.keep.max(1);
+    let waiting_now = waiting(st, None, keep)?.len();
+    if waiting_now >= keep {
+        return Ok(
+            json!({"skipped": format!("{waiting_now} prompts already wait for your picks"),
+                         "waiting": waiting_now}),
+        );
+    }
+    let topic = match f.topic.as_deref().map(str::trim).filter(|x| !x.is_empty()) {
+        Some(t) => t.to_string(),
+        None => match next_topic(st)? {
+            Some(t) => t,
+            None => {
+                return Ok(
+                    json!({"skipped": "no topics yet: the graph has none, so name one (or words as w:<words>)",
+                                 "waiting": waiting_now}),
+                );
+            }
+        },
+    };
+    let all = usable(cfg, home);
+    let writers = if f.writers.is_empty() {
+        all.clone()
+    } else {
+        f.writers.clone()
+    };
+    let answerers = if f.answerers.is_empty() {
+        all
+    } else {
+        f.answerers.clone()
+    };
+    if writers.is_empty() || answerers.is_empty() {
+        return Err(value_error(
+            "no model can be used yet: set one up in Settings › AI (or add endpoints in Settings › Ask › Models)",
+        ));
+    }
+    let each = if answerers.len() < 2 {
+        f.each.max(2)
+    } else {
+        f.each.max(1)
+    };
+    let written = write_prompts(
+        st,
+        cfg,
+        home,
+        &topic,
+        &writers,
+        f.n.max(1),
+        f.passages.max(1),
+    )?;
+    let ids: Vec<i64> = written["prompts"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_i64).collect())
+        .unwrap_or_default();
+    let answered = write_answers(st, cfg, home, &ids, &answerers, each, progress)?;
+    Ok(
+        json!({"topic": topic, "prompts": written, "answers": answered,
+              "waiting": waiting(st, None, 1000)?.len()}),
+    )
+}
+
 // ------------------------------------------------------------------------------------------------ topics
 
 /// Topics to pick from (graph things with the most evidence first, the ontology's topics, the graph's groups),

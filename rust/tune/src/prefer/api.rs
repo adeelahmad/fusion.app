@@ -127,11 +127,7 @@ pub fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             let topic = opt_text(&b, "topic")
                 .ok_or_else(|| value_error("topic: a topic's key (e12, t3, g4) or w:<words>"))?;
             let cfg = api.cfg()?;
-            let usable: Vec<String> = models::list(&cfg, &home)
-                .iter()
-                .filter(|m| m["problem"].as_str().is_none_or(str::is_empty))
-                .filter_map(|m| m["id"].as_str().map(str::to_string))
-                .collect();
+            let usable = super::usable(&cfg, &home);
             let writers = texts(&b, "writers")?.unwrap_or_else(|| usable.clone());
             let answerers = texts(&b, "answerers")?.unwrap_or_else(|| usable.clone());
             if writers.is_empty() || answerers.is_empty() {

@@ -26,6 +26,17 @@ Open **Better answer?** in the menu (under Same or not?).
 
 Every call goes through AI spend and your budgets (Settings › AI budgets), counted as `prefer`.
 
+### New questions every day
+
+Turn on the workflow **Better answer?: new questions every day** on **Workflows** to find new questions waiting
+each morning. Once a day it runs **Fill Better answer?**: when fewer than 20 questions wait for your picks, the models
+write questions about the next topic (the one with the fewest questions so far, so it goes round your topics) and
+answer them, as **Write about "…"** does. It's off until you turn it on, because it asks your models (a remote model
+costs money; your budgets still hold).
+
+Put **Fill Better answer?** in a workflow of your own to choose more: a topic (its key, or `w:<words>`), how many may
+wait (`keep`), which models write and answer, how many questions each writes and how many passages they read.
+
 ## Pick
 
 The question is at the top; **What the answers may use** opens the passages (each with **open** to go to where it

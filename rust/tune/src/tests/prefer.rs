@@ -670,3 +670,43 @@ fn conversation_rows_export_as_whole_chats() {
         crate::chat::chat_line(&json!({"input": "q", "output": "a", "data": {}}), "").unwrap();
     assert_eq!(plain["messages"].as_array().unwrap().len(), 2);
 }
+
+/// The scheduled node's work: the queue topped up with prompts about the next topic, nothing more while enough wait.
+#[test]
+fn a_fill_keeps_the_queue_topped_up() {
+    let _one = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let h = fixture("prefer-fill").unwrap();
+    resources(&h);
+    prefer::set_maker(Some(fake_maker));
+    let st = h.api.store().unwrap();
+    let cfg = h.api.cfg().unwrap();
+    let home = fusion_reads::api::home(&h.api);
+    let f = prefer::Fill {
+        keep: 3,
+        writers: vec!["main".into(), "local2".into()],
+        answerers: vec!["main".into(), "local2".into()],
+        n: 2,
+        ..prefer::Fill::default()
+    };
+    let first = prefer::next_topic(&st).unwrap();
+    assert!(first.is_some(), "the fixture's graph has topics");
+    let v = prefer::fill(&st, &cfg, &home, &f, &|_, _| {}).unwrap();
+    assert!(v.get("skipped").is_none(), "{v}");
+    assert_eq!(v["topic"].as_str(), first.as_deref(), "{v}");
+    assert!(v["waiting"].as_i64().unwrap_or(0) >= 3, "{v}");
+    // the topic just written about isn't the next one
+    assert_ne!(prefer::next_topic(&st).unwrap(), first);
+    // enough wait now: nothing written, no model asked
+    let before = prefer::counts(&st).unwrap();
+    let v = prefer::fill(&st, &cfg, &home, &f, &|_, _| {}).unwrap();
+    assert!(
+        v["skipped"]
+            .as_str()
+            .is_some_and(|s| s.contains("already wait")),
+        "{v}"
+    );
+    assert_eq!(prefer::counts(&st).unwrap(), before);
+    prefer::set_maker(None);
+}

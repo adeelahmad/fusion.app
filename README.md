@@ -8,10 +8,15 @@
 
 # Fusion
 
+**The Agentic AI Factory: your own AI engineers and ML team, with no ML knowledge needed.** Tell Fusion's assistant
+what you want ("clean my data, remove personal details, then fine-tune a reranking model") and its agents do the
+work with Fusion's own tools and a sandboxed shell: they find and curate the data, mask what's private, train and
+check the model, and ask you before anything that touches your files, deletes or costs money.
+
 **Knowledge transfer from humans to AI. Turn your knowledge into AI models you own.** Most AI apps help people use
 what AI knows. Fusion works the other way: it helps AI learn what you know, on machines you own.
 
-> **Public alpha (0.3.0).** Mac and Linux today; Windows coming soon. The learning loop is built in. Fusion works
+> **Public alpha (0.4.0).** Mac and Linux today; Windows coming soon. The learning loop is built in. Fusion works
 > every day for its maintainer, but it is early: expect rough edges, read [what is verified](docs/FEATURES.md)
 > before relying on a feature, and keep backups of anything that matters.
 
@@ -34,6 +39,7 @@ proven.
 
 | | What it gives you |
 |---|---|
+| **Your own AI engineers** | An assistant on every page that can do anything Fusion can, step by step with Undo, under the permission mode you pick: ask for everything, autopilot or allow everything. AI apps can do the same over MCP. |
 | **Personal memory** | Everything you recorded, filmed, photographed, read or were sent, transcribed and searchable by words, meaning, faces, scenes and sounds. |
 | **Personal knowledge** | A graph of the people, places and topics in it, with the quotes that connect them and people at the hub. |
 | **Personal automation** | Workflows you compose on a canvas from atomic nodes (if/else, loops, approvals, webhooks), run on your computer or another of yours. |

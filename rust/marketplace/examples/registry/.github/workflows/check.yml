@@ -1,0 +1,29 @@
+name: Check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get Fusion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # every Fusion release is a pre-release, which `gh release download` skips without a tag
+          tag=$(gh release list --repo adeelahmad/fusion.app --limit 1 --json tagName --jq '.[0].tagName')
+          gh release download "$tag" --repo adeelahmad/fusion.app --pattern 'fusion-Linux-X64.tar.gz' --dir fusion-dl
+          tar -xzf fusion-dl/*.tar.gz -C fusion-dl
+          echo "$PWD/$(dirname "$(find fusion-dl -type f -name fusion | head -n1)")" >> "$GITHUB_PATH"
+      - name: Check the registry
+        run: |
+          # a Fusion without `market` takes the word as a file to transcribe, and its --help exits 0
+          if ! timeout 20 fusion market --help 2>&1 | grep -qF 'fusion market check <registry-folder>'; then
+            echo "::warning::This Fusion release has no marketplace check yet; skipped."
+            exit 0
+          fi
+          fusion market check .

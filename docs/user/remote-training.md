@@ -5,18 +5,33 @@ Four compute plugins ship with Fusion: **RunPod** (a GPU pod), **AWS SageMaker**
 instance) and **Azure Machine Learning** (a command job). All are off until you link them and give them keys; nothing
 leaves your computer until you press "Train on …" for one of them.
 
-## Set it up once
+## The short way
+
+Open **Datasets › Fine-tune › Speech**. Under each rented-GPU button, Fusion asks for whatever key that plugin
+doesn't have yet (for RunPod, only the API key: [RunPod › Settings › API Keys](https://www.runpod.io/console/user/settings),
+with pods read and write). Paste it and press **Train on RunPod**: Fusion saves the key (in your keychain), asks the
+price, and shows it in a confirm box. Press **Start**. Five steps: open the page, paste the key, press Train, confirm
+the price, wait. The key is asked only once. AWS, Lambda and Azure ask for their keys the same way, all on that page.
+
+RunPod needs no S3 key any more: with the S3 keys left empty, Fusion uploads the job to the pod itself and fetches
+the result from it, through the pod's own HTTPS address (`https://<pod>-8000.proxy.runpod.net`), in 32 MiB pieces,
+with a one-time token only that run knows. No network volume is made, so there's no storage to pay for or clean up.
+Jobs over 20 GB still need the S3 keys (below).
+
+## Set it up once (everything else)
 
 1. Nothing to install: the plugins come built into Fusion's releases and show in Settings › Plugins. (Built from
    source? Run `make plugins` in Fusion's folder, then restart Fusion: it builds them into `fusion`.)
 2. Settings › Plugins, then the plugin you want:
-   - **RunPod:** an API key (RunPod › Settings › API Keys, with pods and network volumes), an S3 API key and its
-     secret (RunPod › Settings › S3 API Keys), a data center that has the S3 API (EU-RO-1 by default), the GPU type
-     (an RTX 4090 by default) and Secure or Community cloud. Turn on **spot** to rent an interruptible pod at a bid
-     (yours, or RunPod's lowest bid now when you leave it at 0): it costs less, but RunPod can take it back. When it
-     does, Fusion removes that pod and starts another on the same network volume, and training goes on from the last
-     finished epoch (the trainer keeps its state on the volume after each one). After 6 such restarts the run gives
-     up and says so. Spot pods go through RunPod's GraphQL API, which RunPod plans to retire in early 2027.
+   - **RunPod:** an API key (RunPod › Settings › API Keys, with pods read and write), the GPU type (an RTX 4090 by
+     default) and Secure or Community cloud. Optional: an S3 API key and its secret (RunPod › Settings › S3 API
+     Keys; the API key then also needs network volumes) and a data center that has the S3 API (EU-RO-1 by default),
+     for jobs over 20 GB: with both set, the job goes through a network volume instead of the pod's HTTPS address.
+     Turn on **spot** to rent an interruptible pod at a bid (yours, or RunPod's lowest bid now when you leave it at
+     0): it costs less, but RunPod can take it back. Spot needs the S3 keys, because training resumes from the network
+     volume: when RunPod takes the pod back, Fusion removes it and starts another on the same volume, and training goes
+     on from the last finished epoch. After 6 such restarts the run gives up and says so. Spot pods go through
+     RunPod's GraphQL API, which RunPod plans to retire in early 2027.
    - **AWS SageMaker:** an access key and secret, the region, an S3 bucket in that region, a SageMaker execution
      role that can read and write that bucket, and the instance type (`ml.g5.xlarge` by default). Turn on spot
      capacity to pay less (the job may wait for a machine).
@@ -46,8 +61,9 @@ fusion train-remote check runpod     # or aws, lambda, azure: keys, storage, GPU
 fusion train-remote trial runpod     # the whole loop on invented clips; asks before it spends
 ```
 
-**check** costs nothing, or a tiny fraction of a cent. For RunPod it reads the GPU catalog, makes a 10 GB volume,
-writes, reads and deletes a small file through the S3 keys, then removes the volume. For AWS it asks who the key
+**check** costs nothing, or a tiny fraction of a cent. For RunPod it reads the GPU catalog; with the S3 keys set it
+also makes a 10 GB volume, writes, reads and deletes a small file through them, then removes the volume (without
+them it says the job will go through the pod's HTTPS address). For AWS it asks who the key
 is, writes, reads and deletes a small file in the bucket, lists SageMaker training jobs, and reads the execution
 role when the key may. For Lambda it reads the instance types (the price, and whether one is free in your region),
 looks for your SSH key, makes a filesystem, writes, reads and deletes a small file through the S3 Adapter keys, then

@@ -41,6 +41,8 @@ fn temp_home(name: &str) -> std::path::PathBuf {
 #[derive(Default)]
 struct FakeApi {
     seen: Mutex<Vec<String>>,
+    /// The bodies of the datasets' changes, by route.
+    changes: Mutex<Vec<(String, Value)>>,
     polls: Mutex<u32>,
 }
 
@@ -80,7 +82,7 @@ async fn fake_api(
         );
     }
     // (the app takes either; its clients send both, for an app from before the rename too: ADR-026)
-    if method == Method::POST && (h("x-fusion") != "1" || h("x-pytts") != "1") {
+    if method != Method::GET && (h("x-fusion") != "1" || h("x-pytts") != "1") {
         return (
             StatusCode::FORBIDDEN,
             json!({"error": "missing X-Pytts header"}).to_string(),
@@ -207,6 +209,56 @@ async fn fake_api(
             {"how": "looks alike", "detail": {"bits": 3}, "items": [
                 {"resource": "x8", "title": "Card", "kind": "image", "size": 10, "path": "/p/a.jpg"},
                 {"resource": "x9", "title": "Card copy", "kind": "image", "size": 9, "path": "/p/b.jpg"}]}]})),
+        ("GET", "/api/datasets") => ok(
+            json!({"datasets": [{"id": 1, "slug": "tools", "title": "Tools",
+            "description": "tool calls", "task": "sft", "card": "long card", "versions": 2,
+            "latest": {"version": 2, "state": "draft", "counts": {"kept": 3, "review": 1}, "recipe": {},
+                       "created": 1699693200.0, "frozen": null}}], "builtin": []}),
+        ),
+        ("GET", "/api/datasets/tools") => ok(
+            json!({"dataset": {"id": 1, "slug": "tools", "title": "Tools",
+            "draft": 2, "versions": [{"version": 1, "state": "frozen", "counts": {"kept": 2}},
+                                     {"version": 2, "state": "draft", "counts": {"kept": 3, "review": 1}}],
+            "exporters": [{"format": "jsonl", "title": "JSON Lines"}, {"format": "openai", "title": "OpenAI"}]}}),
+        ),
+        ("GET", "/api/datasets/tools/versions/2/rows") => {
+            assert!(uri.query().unwrap_or("").contains("state=review"), "{uri}");
+            ok(
+                json!({"rows": [{"id": 9, "digest": "ab12", "seq": 4, "split": "train", "state": "review",
+                "kind": "pair", "input": "q", "output": "a", "data": {}, "pii": [],
+                "source": {"steps": ["build:mcp"], "models": {"build:mcp": "MCP token"}}}], "next": null, "total": 1}),
+            )
+        }
+        ("POST", "/api/datasets")
+        | ("POST", "/api/datasets/tools/rows")
+        | ("PATCH", "/api/datasets/tools/rows/ab12") => {
+            lock(&s.changes).push((format!("{method} {path}"), body.clone()));
+            match path.as_str() {
+                "/api/datasets" => ok(
+                    json!({"dataset": {"id": 2, "slug": body["slug"], "title": body["title"],
+                    "draft": null, "versions": [], "exporters": []}}),
+                ),
+                "/api/datasets/tools/rows" => ok(json!({"version": 2, "added": 1, "already": 1})),
+                _ => ok(
+                    json!({"row": {"id": 10, "digest": "cd34", "state": "review", "kind": "pair",
+                    "input": body["input"], "output": "a", "source": {"steps": ["build:mcp", "edit"]}}}),
+                ),
+            }
+        }
+        ("POST", "/api/datasets/tools/versions/2/freeze") => {
+            assert_eq!(body, json!({}), "never drop_waiting");
+            (
+                StatusCode::CONFLICT,
+                json!({"error": "1 rows still wait for review: keep or drop them first, or \
+                freeze with drop_waiting to leave them out", "waiting": 1})
+                .to_string(),
+            )
+        }
+        ("POST", "/api/datasets/tools/versions/1/export") => {
+            ok(json!({"export": {"id": 3, "format": body["format"],
+            "dir": "/home/datasets/tools/v1", "files": [{"name": "train.jsonl", "size": 10, "sha256": "ff"}],
+            "digest": "ee", "already": false}}))
+        }
         ("GET", "/api/resources/x9") => {
             ok(json!({"ref": "x9", "kind": "image", "name": "street.jpg"}))
         }
@@ -381,7 +433,12 @@ async fn the_tools_answer_over_streamable_http() {
             "{t}"
         );
         assert_eq!(t["inputSchema"]["type"], "object", "{t}");
-        assert_eq!(t["annotations"]["readOnlyHint"], true, "{t}");
+        assert_eq!(
+            t["annotations"]["readOnlyHint"],
+            !(fusion_mcp::datasets::is_write(t["name"].as_str().unwrap())
+                || tools::OWNER_TOOLS.contains(&t["name"].as_str().unwrap())),
+            "{t}"
+        );
     }
     let search = listed.iter().find(|t| t["name"] == "search_words").unwrap();
     assert_eq!(search["inputSchema"]["required"], json!(["query"]));
@@ -638,6 +695,100 @@ async fn the_tools_answer_over_streamable_http() {
         "{seen:?}"
     );
 
+    // the datasets' (ADR-127): read, and with the MCP token made; what's added waits for the owner's review
+    let r = call(port, "mcptok", "list_datasets", json!({})).await;
+    let d = &r["structuredContent"]["datasets"][0];
+    assert_eq!(d["latest"]["counts"]["review"], 1, "{r}");
+    assert!(d.get("card").is_none());
+    let r = call(port, "mcptok", "get_dataset", json!({"dataset": "tools"})).await;
+    assert_eq!(
+        r["structuredContent"]["export_formats"],
+        json!(["jsonl", "openai"]),
+        "{r}"
+    );
+    let r = call(
+        port,
+        "mcptok",
+        "read_examples",
+        json!({"dataset": "tools", "state": "review"}),
+    )
+    .await;
+    assert_eq!(r["structuredContent"]["version"], 2, "the draft: {r}");
+    assert_eq!(
+        r["structuredContent"]["examples"][0]["made"],
+        json!(["build:mcp"])
+    );
+    let r = call(
+        port,
+        "mcptok",
+        "create_dataset",
+        json!({"slug": " support ", "title": "Support"}),
+    )
+    .await;
+    assert_eq!(r["structuredContent"]["slug"], "support", "{r}");
+    let r = call(
+        port,
+        "mcptok",
+        "add_examples",
+        json!({"dataset": "tools", "examples": [
+        {"kind": "pair", "input": "q", "output": "a", "state": "kept"}]}),
+    )
+    .await;
+    assert_eq!(r["structuredContent"]["added"], 1, "{r}");
+    assert_eq!(r["structuredContent"]["already_there"], 1);
+    let r = call(
+        port,
+        "mcptok",
+        "edit_example",
+        json!({"dataset": "tools", "example": "ab12", "input": "q2"}),
+    )
+    .await;
+    assert_eq!(r["structuredContent"]["example"]["state"], "review", "{r}");
+    let r = call(
+        port,
+        "mcptok",
+        "edit_example",
+        json!({"dataset": "tools", "example": "ab12"}),
+    )
+    .await;
+    assert_eq!(r["isError"], true, "nothing to change: {r}");
+    let r = call(
+        port,
+        "mcptok",
+        "freeze_dataset_version",
+        json!({"dataset": "tools", "version": 2}),
+    )
+    .await;
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(
+        r["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("wait for review"),
+        "{r}"
+    );
+    let r = call(
+        port,
+        "mcptok",
+        "export_dataset_version",
+        json!({"dataset": "tools", "version": 1}),
+    )
+    .await;
+    assert_eq!(r["structuredContent"]["format"], "jsonl", "{r}");
+    assert_eq!(r["structuredContent"]["files"][0]["name"], "train.jsonl");
+    let changes = lock(&api.changes).clone();
+    assert_eq!(changes[0].0, "POST /api/datasets");
+    assert_eq!(changes[0].1["slug"], "support");
+    assert_eq!(changes[1].0, "POST /api/datasets/tools/rows");
+    assert_eq!(
+        changes[1].1,
+        json!({"rows": [{"kind": "pair", "input": "q", "output": "a"}], "made": "build:mcp",
+               "model": "MCP token", "state": "review"})
+    );
+    assert_eq!(changes[2].0, "PATCH /api/datasets/tools/rows/ab12");
+    assert_eq!(changes[2].1, json!({"app": "MCP token", "input": "q2"}));
+    assert_eq!(changes.len(), 3, "the empty edit reached nothing");
+
     // a tool that doesn't exist, and arguments that don't fit: errors, not a crash
     let (status, _, v) = rpc(port, Some("mcptok"), None, "/mcp",
         &json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "delete_everything", "arguments": {}}})).await;
@@ -657,39 +808,9 @@ async fn the_tools_answer_over_streamable_http() {
         "9.9",
         None,
     );
-    assert_eq!(
-        tools.names().await,
-        [
-            "export_chat",
-            "find_duplicates",
-            "get_day",
-            "get_dossier",
-            "get_home",
-            "get_kind",
-            "get_person",
-            "graph_ask",
-            "job_status",
-            "learning_status",
-            "list_chats",
-            "list_collections",
-            "list_files",
-            "list_homes",
-            "list_kinds",
-            "list_languages",
-            "list_namespaces",
-            "mesh_status",
-            "nearby_pictures",
-            "read_document",
-            "resource_info",
-            "search_faces",
-            "search_pictures",
-            "search_results",
-            "search_scenes",
-            "search_sounds",
-            "similar_pictures",
-            "video_frames"
-        ]
-    );
+    let mut want: Vec<&str> = tools::API_TOOLS.to_vec();
+    want.sort_unstable();
+    assert_eq!(tools.names().await, want);
 
     running.stop().await;
     std::fs::remove_dir_all(home).unwrap();

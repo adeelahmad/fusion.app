@@ -38,8 +38,38 @@ use sha2::{Digest, Sha256};
 use crate::server::{Gate, LOCAL_HOSTS, PATH, host_name};
 use crate::settings::{random_b64, write_atomic};
 
-/// The one scope: Fusion's tools, which only read.
+/// The scope every connection has: Fusion's tools that only read.
 pub const SCOPE: &str = "fusion.read";
+/// The scope an app asks for to make datasets (ADR-127): create them, add and change examples (which wait for the
+/// owner's review), start, freeze and export versions. The owner sees it when they press Allow.
+pub const DATASETS_SCOPE: &str = "fusion.datasets";
+/// Every scope Fusion gives.
+pub const SCOPES: [&str; 2] = [SCOPE, DATASETS_SCOPE];
+
+/// The scopes asked for, as Fusion keeps them: fusion.read always, then fusion.datasets when asked. Err: a scope
+/// Fusion doesn't give (OpenID scopes a client adds by habit are left out).
+pub fn scopes_asked(asked: Option<&str>) -> Result<String, String> {
+    let mut datasets = false;
+    for x in asked.unwrap_or("").split(' ').filter(|x| !x.is_empty()) {
+        if x == DATASETS_SCOPE {
+            datasets = true;
+        } else if x != SCOPE && !["openid", "profile", "email", "offline_access"].contains(&x) {
+            return Err(format!(
+                "{x} isn't a scope Fusion gives: fusion.read and fusion.datasets"
+            ));
+        }
+    }
+    Ok(if datasets {
+        format!("{SCOPE} {DATASETS_SCOPE}")
+    } else {
+        SCOPE.to_string()
+    })
+}
+
+/// A scope string holds `scope`.
+pub fn has_scope(scopes: &str, scope: &str) -> bool {
+    scopes.split(' ').any(|s| s == scope)
+}
 /// Where the clients and connections are kept, in Fusion's home.
 pub const FILE: &str = "mcp-oauth.json";
 pub const ACCESS_PREFIX: &str = "fmcp_at_";
@@ -429,22 +459,26 @@ impl OAuth {
 
     /// The access token is one of a connection's, unexpired, for this resource, with the scope.
     pub fn access_ok(&self, token: &str, base: &str) -> bool {
+        self.access(token, base).is_some()
+    }
+
+    /// The connection an access token is for (unexpired, for this resource, with fusion.read): its app's name and
+    /// its scopes.
+    pub fn access(&self, token: &str, base: &str) -> Option<(String, String)> {
         if !token.starts_with(ACCESS_PREFIX) {
-            return false;
+            return None;
         }
         let hash = digest(token);
         let now = unix();
         let mut s = lock(&self.saved);
-        let Some(g) = s.grants.iter_mut().find(|g| same(&g.access, &hash)) else {
-            return false;
-        };
-        let ok = g.access_expires > now
-            && g.resource == resource(base)
-            && g.scope.split(' ').any(|s| s == SCOPE);
-        if ok {
-            g.used = now;
+        let g = s.grants.iter_mut().find(|g| same(&g.access, &hash))?;
+        let ok =
+            g.access_expires > now && g.resource == resource(base) && has_scope(&g.scope, SCOPE);
+        if !ok {
+            return None;
         }
-        ok
+        g.used = now;
+        Some((g.client_name.clone(), g.scope.clone()))
     }
 
     /// The client by its id: registered, or its metadata document fetched (kept for an hour).
@@ -561,7 +595,7 @@ impl OAuth {
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
             "token_endpoint_auth_method": "none",
-            "scope": SCOPE,
+            "scope": SCOPES.join(" "),
         }))
     }
 
@@ -795,10 +829,16 @@ impl OAuth {
                         "the refresh token is for another address",
                     ));
                 }
+                // a refresh can keep or narrow the scopes the owner allowed, never widen them
                 if let Some(asked) = f.get("scope")
-                    && asked.split(' ').any(|x| !x.is_empty() && x != SCOPE)
+                    && asked
+                        .split(' ')
+                        .any(|x| !x.is_empty() && !has_scope(&g.scope, x))
                 {
-                    return Err(bad("invalid_scope", "the only scope is fusion.read"));
+                    return Err(bad(
+                        "invalid_scope",
+                        "ask only for the scopes the owner allowed: connect again for more",
+                    ));
                 }
                 let (access, refresh) = self.tokens().map_err(|e| bad("server_error", &e))?;
                 g.previous = std::mem::replace(&mut g.refresh, digest(&refresh));
@@ -842,7 +882,7 @@ pub fn resource_metadata(base: &str) -> Value {
     json!({
         "resource": resource(base),
         "authorization_servers": [base],
-        "scopes_supported": [SCOPE],
+        "scopes_supported": SCOPES,
         "bearer_methods_supported": ["header"],
         "resource_name": "Fusion",
         "resource_documentation": "https://github.com/adeelahmad/fusion.app/blob/master/docs/user/mcp-oauth.md",
@@ -856,7 +896,7 @@ pub fn server_metadata(base: &str) -> Value {
         "token_endpoint": format!("{base}/oauth/token"),
         "registration_endpoint": format!("{base}/oauth/register"),
         "revocation_endpoint": format!("{base}/oauth/revoke"),
-        "scopes_supported": [SCOPE],
+        "scopes_supported": SCOPES,
         "response_types_supported": ["code"],
         "response_modes_supported": ["query"],
         "grant_types_supported": ["authorization_code", "refresh_token"],
@@ -1073,15 +1113,9 @@ async fn get_authorize(
     {
         return fail(&p, "invalid_target", "this server is the resource");
     }
-    if let Some(s) = q.get("scope") {
-        let asked: Vec<&str> = s.split(' ').filter(|x| !x.is_empty()).collect();
-        // OpenID scopes a client adds by habit are left out; anything else is refused
-        if asked
-            .iter()
-            .any(|x| *x != SCOPE && !["openid", "profile", "email", "offline_access"].contains(x))
-        {
-            return fail(&p, "invalid_scope", "the only scope is fusion.read");
-        }
+    match scopes_asked(q.get("scope").map(String::as_str)) {
+        Ok(scope) => p.scope = scope,
+        Err(e) => return fail(&p, "invalid_scope", &e),
     }
     let Ok(id) = random_b64(32, base64::engine::general_purpose::URL_SAFE_NO_PAD) else {
         return error_page("no random bytes");
@@ -1115,7 +1149,7 @@ fn authorize_page(o: &OAuth, p: &Pending, problem: &str) -> Response {
     let body = format!(
         "<h1>Connect <span class=\"who\">{name}</span> to Fusion?</h1>\
 <p><span class=\"who\">{name}</span> (it returns to <code>{host}</code>) asks to use Fusion's tools, which only \
-read: search and read your recordings, files and people.</p>{problem}\
+read: search and read your recordings, files and people.</p>{datasets}{problem}\
 <div class=\"box\"><p><strong>Allow it in Fusion:</strong> on your computer, open \
 <a href=\"{app}\" target=\"_blank\" rel=\"noopener\">Fusion › Settings › MCP and remote access</a> and press \
 <em>Allow</em>. This page goes on by itself.</p><p class=\"note\" id=\"wait\">Waiting for your answer…</p></div>\
@@ -1131,6 +1165,12 @@ if(v.redirect){{location.replace(v.redirect);return}}if(v.state==='ended'){{docu
 setTimeout(poll,2000)}}).catch(function(){{setTimeout(poll,4000)}})}}setTimeout(poll,1500)}})();</script>",
         name = esc(&p.client.name),
         host = esc(&redirect_host(&p.redirect_uri)),
+        datasets = if has_scope(&p.scope, DATASETS_SCOPE) {
+            "<p>It also asks to <strong>make datasets</strong>: create them, add and change examples, and start, \
+freeze and export versions. Every example it adds or changes waits for your review on the Datasets page.</p>"
+        } else {
+            ""
+        },
         app = esc(&o.app),
         idj = serde_json::to_string(&p.id).unwrap_or_default(),
     );

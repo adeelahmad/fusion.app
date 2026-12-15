@@ -9,7 +9,7 @@ small models that stay yours.
 
 **One application. Multiple machines. One private, self-managed AI infrastructure.**
 
-!!! warning "Public alpha (0.3.0)"
+!!! warning "Public alpha (0.4.0)"
     Fusion runs every day for its maintainer, but it is early. Mac (Apple Silicon) and Linux (x86-64) today;
     Windows builds compile in CI but are not released. Check [the feature list](FEATURES.md) before you rely on a
     feature, and keep backups of anything that matters.

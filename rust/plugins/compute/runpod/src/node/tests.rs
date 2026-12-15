@@ -564,3 +564,308 @@ fn a_spot_pod_taken_back_is_replaced_on_the_same_volume_until_the_limit() {
                 .ends_with("/network-volumes/vol1")
     }));
 }
+
+// Proxy mode: only the API key, the job and the result through the pod's HTTPS proxy.
+
+const PROXY: &str = "https://pod7-8000.proxy.runpod.net";
+
+fn proxy_job(work: &str, action: &str, checkpoint: Value) -> Value {
+    let mut j = job(work, action, checkpoint);
+    j["settings"]["s3_access_key"] = json!("");
+    j["settings"]["s3_secret_key"] = json!("");
+    j
+}
+
+/// A work folder of its own holding a (sparse) job of `size` bytes.
+fn work_sized(name: &str, size: u64) -> String {
+    let dir = std::env::temp_dir().join(format!("fusion-runpod-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = std::fs::File::create(dir.join("job.tar")).unwrap();
+    f.set_len(size).unwrap();
+    dir.to_string_lossy().into_owned()
+}
+
+/// A stand-in RunPod with a pod whose server is in `state` (`down`: not answering yet); `GET /out` writes the
+/// asked range into the work folder as the host would.
+fn proxy_standin(work: &str, state: &'static str, out_size: u64) -> Log {
+    let log: Log = Rc::default();
+    let l = log.clone();
+    let work = work.to_string();
+    net::fake(move |req| {
+        l.borrow_mut().push(req.clone());
+        let (m, u) = (
+            req["method"].as_str().unwrap_or(""),
+            req["url"].as_str().unwrap_or(""),
+        );
+        if let Some(path) = u.strip_prefix(PROXY) {
+            if req["headers"]["x-fusion-token"] != "t0k" {
+                return reply(403, json!({"error": "wrong token"}));
+            }
+            return match (m, path) {
+                ("GET", "/status") if state == "down" => reply(502, json!({})),
+                ("GET", "/status") => reply(
+                    200,
+                    json!({"state": state, "out_size": out_size, "log": "line 1\nTraceback: boom"}),
+                ),
+                ("PUT", p) if p.starts_with("/job?offset=") => reply(200, json!({})),
+                ("POST", p) if p.starts_with("/start?size=") => reply(200, json!({})),
+                ("GET", "/out") => {
+                    let range = req["headers"]["range"].as_str().unwrap();
+                    let (a, b) = range.trim_start_matches("bytes=").split_once('-').unwrap();
+                    let (a, b): (u64, u64) = (a.parse().unwrap(), b.parse().unwrap());
+                    let name = req["save_to"]
+                        .as_str()
+                        .unwrap()
+                        .trim_start_matches("/work/");
+                    std::fs::write(format!("{work}/{name}"), vec![7u8; (b - a + 1) as usize])
+                        .unwrap();
+                    json!({"status": 206, "headers": {}, "saved": b - a + 1})
+                }
+                _ => reply(404, json!({})),
+            };
+        }
+        match (m, u) {
+            ("POST", "https://api.runpod.io/v2/pods") => {
+                reply(201, json!({"id": "pod7", "cost": 0.59}))
+            }
+            ("GET", "https://api.runpod.io/v2/catalog/gpus/NVIDIA%20GeForce%20RTX%204090") => {
+                reply(
+                    200,
+                    json!({"id": "NVIDIA GeForce RTX 4090", "price": {"secure": 0.69}}),
+                )
+            }
+            ("GET", "https://api.runpod.io/v2/pods/pod7") => {
+                reply(200, json!({"id": "pod7", "status": "RUNNING", "cost": 0.6}))
+            }
+            ("DELETE", _) => json!({"status": 204, "headers": {}, "body": ""}),
+            _ => reply(500, json!({"message": format!("unexpected {m} {u}")})),
+        }
+    });
+    log
+}
+
+fn proxy_ck(phase: &str, size: u64) -> Value {
+    json!({"mode": "proxy", "phase": phase, "pod": "pod7", "token": "t0k", "run": "fusion-speech-1",
+           "bundle": "job.tar", "size": size, "uploaded": 0, "errors": 0, "max_s": 7200,
+           "started": fusion_compute_kit::job::now() - 1800.0, "usd_per_hour": 0.5})
+}
+
+#[test]
+fn without_s3_keys_the_pod_serves_the_job_through_its_proxy() {
+    let work = work_sized("proxy-start", 2048);
+    let log = proxy_standin(&work, "down", 0);
+    let r = answer(&proxy_job(&work, "start", Value::Null));
+    assert_eq!(r["pending"], true, "{r}");
+    let ck = &r["checkpoint"];
+    assert_eq!(ck["mode"], "proxy");
+    assert_eq!(ck["phase"], "booting");
+    assert_eq!(ck["pod"], "pod7");
+    assert!(ck.get("volume").is_none(), "{ck}");
+    let token = ck["token"].as_str().unwrap();
+    assert_eq!(token.len(), 64, "{token}");
+    // the pod's rate alone: no volume
+    assert_eq!(ck["usd_per_hour"], 0.59);
+    let log = log.borrow();
+    assert!(
+        !log.iter()
+            .any(|q| q["url"].as_str().unwrap().contains("network-volumes")),
+        "no volume in proxy mode"
+    );
+    let pod: Value = serde_json::from_str(
+        log.iter()
+            .find(|q| q["url"] == "https://api.runpod.io/v2/pods")
+            .unwrap()["body"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(pod["ports"], json!(["8000/http"]));
+    assert!(pod.get("mounts").is_none(), "{pod}");
+    assert_eq!(pod["env"]["FUSION_TOKEN"], token);
+    assert_eq!(pod["env"]["FUSION_COMMAND"], "sh remote.sh");
+    assert_eq!(pod["env"]["FUSION_MAX_SECONDS"], "7200");
+    assert!(pod["disk"].as_u64().unwrap() >= 60);
+    let cmd = pod["cmd"][0].as_str().unwrap();
+    assert!(
+        cmd.contains("ThreadingHTTPServer") && cmd.ends_with("exec python3 /serve.py\n"),
+        "{cmd}"
+    );
+    // a second run has another token
+    drop(log);
+    let again = answer(&proxy_job(&work, "start", Value::Null));
+    assert_ne!(again["checkpoint"]["token"].as_str().unwrap(), token);
+}
+
+#[test]
+fn s3_mode_is_kept_when_both_keys_are_set() {
+    let work = work_sized("proxy-s3", 2048);
+    let _log = standin(false, "RUNNING");
+    let r = answer(&job(&work, "start", Value::Null));
+    assert_eq!(r["checkpoint"]["volume"], "vol1", "{r}");
+    assert!(r["checkpoint"].get("mode").is_none());
+    // one key alone is a mistake, said so
+    let mut j = job(&work, "start", Value::Null);
+    j["settings"]["s3_secret_key"] = json!("");
+    let e = answer(&j)["error"].as_str().unwrap().to_string();
+    assert!(e.contains("Only one of the RunPod S3 keys"), "{e}");
+}
+
+#[test]
+fn a_booting_pod_is_waited_for() {
+    let work = work_sized("proxy-boot", 2048);
+    let log = proxy_standin(&work, "down", 0);
+    let r = answer(&proxy_job(&work, "poll", proxy_ck("booting", 2048)));
+    assert_eq!(r["pending"], true, "{r}");
+    assert_eq!(r["checkpoint"]["phase"], "booting");
+    assert!(
+        log.borrow()
+            .iter()
+            .any(|q| q["url"] == "https://api.runpod.io/v2/pods/pod7")
+    );
+}
+
+#[test]
+fn once_up_the_job_goes_in_parts_then_starts() {
+    let part = super::proxy::PART;
+    let size = part * 2 + 5;
+    let work = work_sized("proxy-upload", size);
+    let log = proxy_standin(&work, "waiting", 0);
+    let r = answer(&proxy_job(&work, "poll", proxy_ck("booting", size)));
+    assert_eq!(r["checkpoint"]["phase"], "training", "{r}");
+    assert_eq!(r["checkpoint"]["uploaded"], size);
+    let log = log.borrow();
+    let puts: Vec<&Value> = log.iter().filter(|q| q["method"] == "PUT").collect();
+    assert_eq!(puts.len(), 3);
+    for (i, (off, len)) in [(0, part), (part, part), (part * 2, 5)].iter().enumerate() {
+        assert_eq!(
+            puts[i]["url"],
+            format!("{PROXY}/job?offset={off}"),
+            "{:?}",
+            puts[i]
+        );
+        assert_eq!(puts[i]["body_file"], "/work/job.tar");
+        assert_eq!(puts[i]["body_range"], json!([off, len]));
+    }
+    let start = log.last().unwrap();
+    assert_eq!(start["method"], "POST");
+    assert_eq!(start["url"], format!("{PROXY}/start?size={size}"));
+    // every call to the pod carries the run's token
+    assert!(
+        log.iter()
+            .filter(|q| q["url"].as_str().unwrap().starts_with(PROXY))
+            .all(|q| q["headers"]["x-fusion-token"] == "t0k")
+    );
+}
+
+#[test]
+fn a_done_pod_gives_its_result_in_ranges_joined_then_is_removed() {
+    let part = super::proxy::PART;
+    let out = part + 10;
+    let work = work_sized("proxy-done", 16);
+    let log = proxy_standin(&work, "done", out);
+    let r = answer(&proxy_job(&work, "poll", proxy_ck("training", 16)));
+    assert_eq!(r["outputs"]["result"], "out.tar", "{r}");
+    let usd = r["facts"]["usd"].as_f64().unwrap();
+    assert!((usd - 0.25).abs() < 0.01, "{r}");
+    assert_eq!(
+        std::fs::metadata(format!("{work}/out.tar")).unwrap().len(),
+        out
+    );
+    assert!(!std::path::Path::new(&format!("{work}/out.tar.0")).exists());
+    let log = log.borrow();
+    let ranges: Vec<(&str, &str)> = log
+        .iter()
+        .filter(|q| q["url"] == format!("{PROXY}/out"))
+        .map(|q| {
+            (
+                q["headers"]["range"].as_str().unwrap(),
+                q["save_to"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    let first = format!("bytes=0-{}", part - 1);
+    let second = format!("bytes={part}-{}", out - 1);
+    assert_eq!(
+        ranges,
+        [
+            (first.as_str(), "/work/out.tar.0"),
+            (second.as_str(), "/work/out.tar.1")
+        ]
+    );
+    assert!(
+        log.iter()
+            .any(|q| q["method"] == "DELETE" && q["url"] == "https://api.runpod.io/v2/pods/pod7")
+    );
+    assert!(
+        !log.iter()
+            .any(|q| q["url"].as_str().unwrap().contains("network-volumes"))
+    );
+}
+
+#[test]
+fn a_failed_training_says_how_its_log_ends_and_removes_the_pod() {
+    let work = work_sized("proxy-failed", 16);
+    let log = proxy_standin(&work, "failed", 0);
+    let r = answer(&proxy_job(&work, "poll", proxy_ck("training", 16)));
+    let e = r["error"].as_str().unwrap();
+    assert!(e.contains("Traceback: boom"), "{e}");
+    assert!(
+        log.borrow()
+            .iter()
+            .any(|q| q["method"] == "DELETE" && q["url"] == "https://api.runpod.io/v2/pods/pod7")
+    );
+}
+
+#[test]
+fn a_job_too_big_for_the_proxy_asks_for_the_s3_keys() {
+    let work = work_sized("proxy-big", super::proxy::MAX_BYTES + 1);
+    let log = proxy_standin(&work, "down", 0);
+    let e = answer(&proxy_job(&work, "start", Value::Null))["error"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(e.contains("Settings › Plugins › RunPod"), "{e}");
+    assert!(log.borrow().is_empty(), "nothing made");
+}
+
+#[test]
+fn check_without_s3_keys_says_none_are_needed() {
+    let log = standin_with_catalog(true);
+    let r = answer(&proxy_job("/w", "check", Value::Null));
+    let out = &r["outputs"];
+    assert_eq!(out["ok"], true, "{r}");
+    let last = out["checks"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["what"], "Transfer");
+    assert!(last["detail"].as_str().unwrap().contains("HTTPS proxy"));
+    assert!(
+        !log.borrow().iter().any(|q| q["method"] == "POST"),
+        "no volume made"
+    );
+    // and the quote has no volume in it
+    let _log = standin(false, "RUNNING");
+    let q = answer(&proxy_job("/w", "quote", Value::Null));
+    assert_eq!(q["outputs"]["usd_per_hour"], 0.69);
+}
+
+#[test]
+fn stop_in_proxy_mode_removes_the_pod() {
+    let log = standin(false, "RUNNING");
+    let r = answer(&proxy_job("/w", "stop", proxy_ck("training", 16)));
+    assert_eq!(r["outputs"]["stopped"], true, "{r}");
+    let log = log.borrow();
+    let deleted: Vec<&str> = log
+        .iter()
+        .filter(|q| q["method"] == "DELETE")
+        .map(|q| q["url"].as_str().unwrap())
+        .collect();
+    assert_eq!(deleted, ["https://api.runpod.io/v2/pods/pod7"]);
+}
+
+#[test]
+fn spot_without_the_s3_keys_says_what_to_set() {
+    let work = work_sized("spot-no-keys", 1000);
+    let mut j = proxy_job(&work, "start", Value::Null);
+    j["settings"]["spot"] = json!(true);
+    let r = answer(&j);
+    assert!(r.to_string().contains("S3 keys"), "{r}");
+}

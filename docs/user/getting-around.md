@@ -8,9 +8,10 @@ The bar at the top has **Dashboard** and five menus. Each menu holds a group of 
 | **Library** | Homes, Kinds, Day, Files, Collections, Watched folders, Duplicates, Storage |
 | **People** | People, Faces, Same or not? |
 | **Data** | Datasets, Topics, Make data, Better answer?, Learning, Benchmarks, Playground |
-| **Workflows** | Workflows, Approvals, Nodes, Sandboxes, System |
+| **Workflows** | Workflows, Marketplace, Approvals, Functions, Nodes, Sandboxes, Monitor, System |
 
-The menu you're in is underlined. On the right are Pause, **Jobs** (only while something runs in the background:
+The menu you're in is underlined. On the right are the monitor's three small bars (processor, memory and graphics
+now; they open **Monitor**: see [monitor.md](monitor.md)), Pause, **Jobs** (only while something runs in the background:
 see [background-jobs.md](background-jobs.md)), notifications, Settings (the gear) and the **…** menu (Appearance,
 sign out).
 

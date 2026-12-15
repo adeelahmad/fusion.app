@@ -4,6 +4,7 @@
 
 mod catalogue;
 mod corpus;
+mod demo;
 mod edit;
 mod kinds;
 mod uses;

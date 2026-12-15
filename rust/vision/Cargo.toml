@@ -10,6 +10,9 @@ description = "Fusion's pictures (plan P10, P11; ADR-046): reading text on image
 [dependencies]
 ocrs = "0.14"
 rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+rten-tensor = "0.28"
+rten-imageproc = "0.28"
+log = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 sha2 = "0.10"
 ureq = { version = "3", features = ["platform-verifier"] }

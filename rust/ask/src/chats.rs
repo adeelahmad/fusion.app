@@ -6,7 +6,8 @@
 use serde_json::{Map, Value, json};
 
 /// What a conversation's settings are (a question's words and its chat aren't).
-pub const KEYS: [&str; 16] = [
+/// `assistant`: the conversation is the assistant's (ADR-129), kept so it stays one wherever it goes on.
+pub const KEYS: [&str; 17] = [
     "endpoint",
     "model",
     "recordings",
@@ -23,6 +24,7 @@ pub const KEYS: [&str; 16] = [
     "sandbox_write",
     "sandbox_on",
     "fixes",
+    "assistant",
 ];
 
 /// Only the settings in a value (its keys that are settings, and given).

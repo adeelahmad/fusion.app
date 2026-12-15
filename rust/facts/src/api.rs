@@ -141,9 +141,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             let t = make::target(&st, req.param("ref"))?;
             let home = fusion_reads::api::home(api);
             let run = format!("api:{}", store::now() as i64);
-            let out = make::with_models(&home, |m| {
-                make::run(&st, m, &t, force, &run, "owner", "api")
-            })?;
+            let out = make::read(&st, &home, &t, force, &run, "owner", "api")?;
             let mut v = resource_json(&st, &t, false)?;
             if let Value::Object(o) = &mut v {
                 o.insert(
@@ -268,9 +266,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 let mut problems = Vec::new();
                 for (k, t) in targets.iter().enumerate() {
                     note(&format!("Reading {} of {}", k + 1, targets.len()));
-                    if let Err(e) = make::with_models(&home, |m| {
-                        make::run(st, m, t, false, &run, "owner", "api")
-                    }) {
+                    if let Err(e) = make::read(st, &home, t, false, &run, "owner", "api") {
                         if e.kind == "RuntimeError" {
                             return Err(e);
                         }

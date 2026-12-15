@@ -27,11 +27,13 @@ import CloudIcon from '@react-spectrum/s2/icons/Cloud';
 import NodesIcon from '@react-spectrum/s2/icons/DeviceDesktop';
 import SettingsIcon from '@react-spectrum/s2/icons/Settings';
 import BugIcon from '@react-spectrum/s2/icons/Bug';
+import MonitorIcon from '@react-spectrum/s2/icons/ChartTrend';
 import Contrast from '@react-spectrum/s2/icons/Contrast';
 import LockIcon from '@react-spectrum/s2/icons/Lock';
 import DuplicateIcon from '@react-spectrum/s2/icons/Duplicate';
 import SandboxesIcon from '@react-spectrum/s2/icons/Layers';
 import FunctionsIcon from '@react-spectrum/s2/icons/Code';
+import MarketplaceIcon from '@react-spectrum/s2/icons/Apps';
 import FlowsIcon from '@react-spectrum/s2/icons/Prototyping';
 import DataIcon from '@react-spectrum/s2/icons/Data';
 import FilesIcon from '@react-spectrum/s2/icons/FileText';
@@ -56,6 +58,8 @@ import {CollectionsSidebar} from './components/CollectionsSidebar';
 import {NamespaceSwitcher} from './components/NamespaceSwitcher';
 import {NotificationBell} from './notify/NotificationBell';
 import {JobsButton} from './components/BackgroundJobs';
+import {MonitorMeter} from './components/MonitorMeter';
+import {AssistantDock} from './assistant/AssistantDock';
 import {CostsButton} from './components/CostsSettings';
 import {usePopups} from './notify/notes';
 import {MiniPlayer, PlayerProvider} from './player';
@@ -106,9 +110,11 @@ const BackupsPage = lazy(() => import('./pages/BackupsPage'));
 const DuplicatesPage = lazy(() => import('./pages/DuplicatesPage'));
 const ScenesPage = lazy(() => import('./pages/ScenesPage'));
 const SystemPage = lazy(() => import('./pages/SystemPage'));
+const MonitorPage = lazy(() => import('./pages/MonitorPage'));
 const StoragePage = lazy(() => import('./pages/StoragePage'));
 const SandboxesPage = lazy(() => import('./pages/SandboxesPage'));
 const FunctionsPage = lazy(() => import('./pages/FunctionsPage'));
+const MarketplacePage = lazy(() => import('./market/MarketplacePage'));
 const NodesPage = lazy(() => import('./pages/NodesPage'));
 const FlowsPage = lazy(() => import('./pages/FlowsPage'));
 const WorkflowPage = lazy(() => import('./pages/WorkflowPage'));
@@ -235,10 +241,12 @@ const NAV_GROUPS: {label: string; places: Place[]}[] = [
   ]},
   {label: 'Workflows', places: [
     {href: '/workflows', label: 'Workflows', icon: FlowsIcon},
+    {href: '/marketplace', label: 'Marketplace', icon: MarketplaceIcon},
     {href: '/approvals', label: 'Approvals', icon: ApprovalsIcon},
     {href: '/functions', label: 'Functions', icon: FunctionsIcon},
     {href: '/nodes', label: 'Nodes', icon: NodesIcon},
     {href: '/sandboxes', label: 'Sandboxes', icon: SandboxesIcon},
+    {href: '/monitor', label: 'Monitor', icon: MonitorIcon},
     {href: '/system', label: 'System', icon: BugIcon}
   ]}
 ];
@@ -371,6 +379,7 @@ function TopBar({pathname, onAppearance, side, onSide}: {pathname: string; onApp
           </Menu>
         </MenuTrigger>
         <PauseControl collapsed={narrow} />
+        <MonitorMeter current={current} />
         <JobsButton />
         <CostsButton />
         <NotificationBell />
@@ -510,6 +519,7 @@ function Shell() {
         {looking && <AppearanceDialog />}
       </DialogContainer>
       {look.map && <AttentionLegend />}
+      <AssistantDock />
     </div>
   );
 }
@@ -657,6 +667,12 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/functions') {
     return <FunctionsPage />;
+  }
+  if (pathname === '/marketplace') {
+    return <MarketplacePage />;
+  }
+  if (pathname === '/monitor') {
+    return <MonitorPage />;
   }
   if (pathname === '/system') {
     return <SystemPage />;

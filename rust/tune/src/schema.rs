@@ -212,6 +212,17 @@ CREATE TABLE IF NOT EXISTS tune_label_log (
 CREATE INDEX IF NOT EXISTS tune_label_log_pair ON tune_label_log(pair_id, id);
 "#;
 
+/// v7 (ADR-126): a loop for every model Fusion trains: each loop's options (`learn_loops.options`, JSON: `days`,
+/// `where`) and the runs looked at by state (a training going on away from here is `training`). A column and an index
+/// only.
+const V7: &str = r#"
+CREATE INDEX IF NOT EXISTS learn_runs_state ON learn_runs(kind, state);
+"#;
+
+/// The step that brought the loops' options (a constant: step numbers of threads working at once are settled at
+/// merge).
+pub const LEARN_OPTIONS_STEP: i64 = 7;
+
 pub const STEPS: &[Step] = &[
     Step {
         version: 1,
@@ -243,10 +254,15 @@ pub const STEPS: &[Step] = &[
         sql: V6,
         tolerate: false,
     },
+    Step {
+        version: LEARN_OPTIONS_STEP,
+        sql: V7,
+        tolerate: false,
+    },
 ];
 
-/// Columns added later: none yet.
-pub const COLUMNS: &[Column] = &[];
+/// Columns added later: (version, table, column, declaration).
+pub const COLUMNS: &[Column] = &[(LEARN_OPTIONS_STEP, "learn_loops", "options", "TEXT")];
 
 pub const SCHEMA: Schema = Schema {
     key: KEY,

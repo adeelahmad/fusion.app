@@ -65,6 +65,17 @@ pub struct NodeManifest {
     /// plugin's programs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exec: Vec<String>,
+    /// Or an API call the host makes (ADR-124): `{method, url, headers, query, json | body | form | body_file,
+    /// outputs}`, every string a template; only to the plugin's declared hosts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http: Option<Value>,
+    /// Or a program with its arguments filled in (ADR-124): `{argv, stdin, env, stdout, outputs}`; runs only once
+    /// the owner allows the plugin's programs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cli: Option<Value>,
+    /// Or one tool of an MCP server (ADR-124): `{command | url, tool, arguments, outputs}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp: Option<Value>,
     #[serde(default)]
     pub timeout_s: Option<f64>,
     /// How long a job that answers `pending` is waited for, from its first `pending` (a day if left out).
@@ -94,6 +105,61 @@ pub fn memo_default(role: Role) -> bool {
 }
 
 impl NodeManifest {
+    /// What it runs, by key: `wasm`, `exec`, `http`, `cli`, `mcp` (one when it's right).
+    pub fn runs(&self) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        if self.wasm.is_some() {
+            out.push("wasm");
+        }
+        if !self.exec.is_empty() {
+            out.push("exec");
+        }
+        if self.http.is_some() {
+            out.push("http");
+        }
+        if self.cli.is_some() {
+            out.push("cli");
+        }
+        if self.mcp.is_some() {
+            out.push("mcp");
+        }
+        out
+    }
+
+    /// Whether it starts a program on this computer (`exec`, `cli`, an `mcp` server by `command`): those wait for
+    /// the owner's allow.
+    pub fn runs_program(&self) -> bool {
+        !self.exec.is_empty()
+            || self.cli.is_some()
+            || self
+                .mcp
+                .as_ref()
+                .is_some_and(|m| m.get("command").is_some())
+    }
+
+    /// The program it starts, as words (for what a plugin asks for).
+    pub fn program_line(&self) -> Option<String> {
+        let words = |v: Option<&Value>| -> Option<String> {
+            v.and_then(Value::as_array).map(|a| {
+                a.iter()
+                    .map(|w| {
+                        w.as_str()
+                            .map(str::to_string)
+                            .unwrap_or_else(|| w.to_string())
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+        };
+        if !self.exec.is_empty() {
+            return Some(self.exec.join(" "));
+        }
+        if let Some(c) = &self.cli {
+            return words(c.get("argv"));
+        }
+        self.mcp.as_ref().and_then(|m| words(m.get("command")))
+    }
+
     /// Its step kind in a plugin.
     pub fn kind(&self, plugin: &str) -> String {
         format!("plugin.{plugin}.{}", self.id)
@@ -137,21 +203,36 @@ impl NodeManifest {
     pub fn check(&self, plugin: &str) -> Vec<Problem> {
         let mut out = self.spec(plugin).check();
         let at = format!("nodes.{}", self.id);
-        match (&self.wasm, self.exec.is_empty()) {
-            (None, true) => out.push(Problem::new(
-                at,
+        let runs = self.runs();
+        match runs.as_slice() {
+            [] => out.push(Problem::new(
+                at.clone(),
                 "exec",
-                "a node needs something to run: a WebAssembly module (wasm) or a program (exec)",
+                "a node needs something to run: a WebAssembly module (wasm), a program (exec or cli), an API call \
+                 (http) or an MCP tool (mcp)",
             )),
-            (Some(_), false) => out.push(Problem::new(
-                at,
+            [_] => {}
+            many => out.push(Problem::new(
+                at.clone(),
                 "exec",
-                "a node runs a WebAssembly module (wasm) or a program (exec), not both",
+                if many.len() == 2 {
+                    format!("a node runs one thing, not both {} and {}", many[0], many[1])
+                } else {
+                    format!("a node runs one thing, not {}", many.join(" and "))
+                },
             )),
-            (Some(w), true) if w.trim().is_empty() => {
-                out.push(Problem::new(at, "wasm", "wasm names no file"))
+        }
+        if let Some(w) = &self.wasm
+            && w.trim().is_empty()
+        {
+            out.push(Problem::new(at.clone(), "wasm", "wasm names no file"));
+        }
+        for (key, v) in [("http", &self.http), ("cli", &self.cli), ("mcp", &self.mcp)] {
+            if let Some(v) = v {
+                for why in crate::wrap::problems(key, v) {
+                    out.push(Problem::new(at.clone(), key, why));
+                }
             }
-            _ => {}
         }
         out
     }

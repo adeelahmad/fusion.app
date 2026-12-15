@@ -109,6 +109,8 @@ pub struct New {
     /// A question's fact: its index in the list put in.
     pub fact: Option<usize>,
     pub score: Option<f64>,
+    /// The models that made it, when not the read's (a read with both English and many-languages models).
+    pub model: Option<String>,
 }
 
 const COLS: &str = "id, resource_id, media_id, kind, text, answer, passage, context, start, end, at, fact_id, score, \
@@ -348,7 +350,7 @@ pub fn put_made(st: &Store, m: &Made, items: &[New]) -> Result<(usize, usize)> {
                     f(x.at),
                     fact.map_or(Py::None, i),
                     f(x.score),
-                    t(m.model),
+                    t(x.model.as_deref().unwrap_or(m.model)),
                     t(m.run),
                     Py::Float(at),
                     Py::Float(at),
@@ -363,7 +365,8 @@ pub fn put_made(st: &Store, m: &Made, items: &[New]) -> Result<(usize, usize)> {
                 "made",
                 None,
                 Some(
-                    &json!({"text": x.text.trim(), "answer": x.answer, "passage": x.passage, "model": m.model}),
+                    &json!({"text": x.text.trim(), "answer": x.answer, "passage": x.passage,
+                            "model": x.model.as_deref().unwrap_or(m.model)}),
                 ),
                 m.by,
                 m.via,

@@ -1,4 +1,5 @@
-//! The MCP tools, all read-only. The recordings' own tools are Ask's (rust/ask: searching the recordings by their
+//! The MCP tools: they read, but for the datasets' (ADR-127: with fusion.datasets they make datasets, and what they
+//! add waits for the owner's review). The recordings' own tools are Ask's (rust/ask: searching the recordings by their
 //! words, their meaning and the knowledge graph, reading and listing them), given by the app as
 //! `RecordingTools`: the same tools, results and citations Ask's model has, not a second copy. Beside them, what
 //! only the app's API answers (`AppApi`, the routes rust/reads serves): the collections, one person, the graph's
@@ -25,7 +26,7 @@ use serde_json::{Value, json};
 use crate::app_api::AppApi;
 
 /// The tools that ask the app's API, as tools/list gives them (Ask's come beside them).
-pub const API_TOOLS: [&str; 28] = [
+pub const API_TOOLS: [&str; 39] = [
     "list_collections",
     "get_day",
     "list_homes",
@@ -54,10 +55,22 @@ pub const API_TOOLS: [&str; 28] = [
     "learning_status",
     "list_chats",
     "export_chat",
+    "list_datasets",
+    "get_dataset",
+    "read_examples",
+    "create_dataset",
+    "add_examples",
+    "edit_example",
+    "new_dataset_version",
+    "freeze_dataset_version",
+    "export_dataset_version",
+    "partial_recordings",
+    "transcribe_rest",
 ];
 
 const INSTRUCTIONS: &str = "Fusion is an archive of recorded conversations, transcribed, with speakers named, \
-collections and a knowledge graph of the people, places and things mentioned. Every tool only reads. Start with \
+collections and a knowledge graph of the people, places and things mentioned. Every tool only reads, but the \
+datasets' (below). Start with \
 search_words (words, with filters like speaker:Ali year:2024), search_meaning (what's meant, in the recordings \
 and in documents, emails and text read from pictures, once indexed) or graph_find and graph_walk (people, places, \
 things and how they connect); open a recording with recording_info and read it with read_recording. Cite \
@@ -71,6 +84,11 @@ web page page by page with the names it says, list_files lists files by kind and
 ur, ur-Latn; list_languages counts them), and learning_status says what Fusion \
 learnt from the owner's corrections (its learning loops, each new model judged before it is used). \
 list_chats and export_chat give the owner's Ask conversations (export_chat as OpenAI chat messages or Markdown). \
+list_datasets, get_dataset and read_examples read the owner's datasets; with the fusion.datasets scope, \
+create_dataset, add_examples, edit_example, new_dataset_version, freeze_dataset_version and export_dataset_version \
+make them: what an app adds or changes waits for the owner's review, and a version freezes only once nothing waits. \
+partial_recordings lists recordings voice rules transcribed only in part; with Fusion's own MCP token, \
+transcribe_rest transcribes the parts they left out and merges them in (the lines already there stay). \
 With several namespaces (Work, Home...; list_namespaces), the recordings' tools take namespace: an id or \"all\".";
 
 /// The recordings' tools: Ask's, given by the app.
@@ -100,6 +118,110 @@ pub struct ExportChatArgs {
     pub chats: String,
     /// "json" (the OpenAI chat messages shape, with the tool calls and their results), "jsonl" (one
     /// {"messages": [...]} row per conversation) or "md" (Markdown). The default is md.
+    pub format: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct TranscribeRestArgs {
+    /// The recordings (their ids, as list_recordings or partial_recordings give them).
+    #[serde(default)]
+    pub ids: Vec<i64>,
+    /// Every partly transcribed recording instead.
+    #[serde(default)]
+    pub all: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DatasetArgs {
+    /// The dataset's slug (or id), as list_datasets gives it.
+    pub dataset: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ReadExamplesArgs {
+    /// The dataset's slug (or id), as list_datasets gives it.
+    pub dataset: String,
+    /// The version's number; the default is the draft (the version that can change), else the newest.
+    pub version: Option<i64>,
+    /// Only rows in this state: review (waiting for the owner), kept or dropped.
+    pub state: Option<String>,
+    /// Only rows in this split: train, validation or test.
+    pub split: Option<String>,
+    /// Only rows of this kind (pair, tool_call, ...).
+    pub kind: Option<String>,
+    /// Only rows whose input or output has these words.
+    pub words: Option<String>,
+    /// At most this many (default 20, at most 100).
+    pub limit: Option<u32>,
+    /// The next page: the next_after the last answer gave.
+    pub after: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateDatasetArgs {
+    /// Its name in addresses: lowercase letters, digits and dashes (it never changes).
+    pub slug: String,
+    /// Its title, in plain words.
+    pub title: Option<String>,
+    /// What it holds and what it's for.
+    pub description: Option<String>,
+    /// The training task it's for, such as sft, dpo, classification or embedding.
+    pub task: Option<String>,
+    /// Its license, such as CC-BY-4.0 (the owner's data stays theirs).
+    pub license: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AddExamplesArgs {
+    /// The dataset's slug (or id).
+    pub dataset: String,
+    /// The examples, at most 500: each {"kind": "pair", "input": "...", "output": "..."}, with "data" (an object
+    /// of anything else, such as a system prompt or the source) and "split" (train, validation or test; the
+    /// default is picked from the example) if wanted. kind can be pair, chat, tool_call, preference, label...
+    pub examples: Vec<Value>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct EditExampleArgs {
+    /// The dataset's slug (or id).
+    pub dataset: String,
+    /// The example's id or digest, as read_examples gives it (in the draft).
+    pub example: String,
+    /// Its new kind (unchanged when left out).
+    pub kind: Option<String>,
+    /// Its new input (unchanged when left out).
+    pub input: Option<String>,
+    /// Its new output (unchanged when left out).
+    pub output: Option<String>,
+    /// Its new data object (unchanged when left out).
+    pub data: Option<Value>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct NewVersionArgs {
+    /// The dataset's slug (or id).
+    pub dataset: String,
+    /// The version to start from (its kept rows come along); the default is the newest.
+    pub from: Option<i64>,
+    /// What this version is for.
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct VersionArgs {
+    /// The dataset's slug (or id).
+    pub dataset: String,
+    /// The version's number.
+    pub version: i64,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ExportArgs {
+    /// The dataset's slug (or id).
+    pub dataset: String,
+    /// The version's number (a frozen one: a draft can change).
+    pub version: i64,
+    /// One of the formats get_dataset lists (export_formats); the default is jsonl.
     pub format: Option<String>,
 }
 
@@ -616,6 +738,33 @@ pub fn results_view(v: &Value) -> Value {
     json!({"results": hits, "more": v["more"], "threshold": v["threshold"]})
 }
 
+/// What the request may do, as the gate found it (none: only the tools that read).
+pub fn access(context: &RequestContext<RoleServer>) -> Option<crate::server::Access> {
+    context
+        .extensions
+        .get::<axum::http::request::Parts>()
+        .and_then(|p| p.extensions.get::<crate::server::Access>())
+        .cloned()
+}
+
+/// The app the request is from, as its changes are marked ("an app" when the gate gave none).
+fn who(context: &RequestContext<RoleServer>) -> String {
+    access(context).map_or_else(|| "an app".to_string(), |a| a.who)
+}
+
+/// The tools only the owner's own MCP token gets: they start work on the recordings (ADR-133).
+pub const OWNER_TOOLS: [&str; 1] = ["transcribe_rest"];
+
+/// The request is the owner's own token.
+fn is_owner(context: &RequestContext<RoleServer>) -> bool {
+    access(context).is_some_and(|a| a.owner)
+}
+
+/// The request may change datasets.
+fn may_write(context: &RequestContext<RoleServer>) -> bool {
+    access(context).is_some_and(|a| a.datasets)
+}
+
 fn quoted(s: &str) -> String {
     if s.contains(char::is_whitespace) {
         format!("\"{}\"", s.replace('"', ""))
@@ -914,10 +1063,11 @@ impl Tools {
     }
 
     #[tool(
-        description = "Fusion's learning loops (faces, voices, pictures): the owner's corrections (Same or not? \
-                       answers) frozen in dataset versions, small adapters trained on them, each judged against \
-                       the model in use on held-out answers (AUC, 0.5 chance to 1 perfect) and used only when \
-                       better. Gives each loop's model in use and its score, corrections so far and new, what comes \
+        description = "Fusion's learning loops, one per model it trains: faces, voices, pictures (Same or not? \
+                       answers), meaning (passage answers), rerank (Which passage answers? picks), speech (corrected \
+                       lines) and cheap (Better answer? picks). Corrections are frozen in dataset versions, a model \
+                       is trained on them and judged against the one in use on held-out corrections (each loop's \
+                       metric: higher is better) and used only when better. Gives each loop's model in use and its score, corrections so far and new, what comes \
                        next, and its recent runs with their scores and what was decided. Running, switching and \
                        rolling back are for the owner (the Learning page, /api/learning).",
         annotations(read_only_hint = true, open_world_hint = false)
@@ -1399,6 +1549,290 @@ impl Tools {
     }
 
     #[tool(
+        description = "Recordings transcribed only in part: voice rules (only known voices, or some voices left \
+                       out) kept some speakers' parts out of their transcripts. Each one's id, name, length, how \
+                       many lines were left out and which rules did it. transcribe_rest fills them in.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn partial_recordings(&self) -> Result<CallToolResult, ErrorData> {
+        answer(self.api.get(&["api", "files", "partial"], &[]).await)
+    }
+
+    #[tool(
+        description = "Transcribe the rest of recordings: only the parts their lines don't cover yet are \
+                       transcribed, whoever speaks in them, and merged in; the lines already there and their \
+                       corrections stay. Give ids, or all: true for every partly transcribed recording. Runs in \
+                       the background as one job; job_status follows it. Only the owner's own MCP token may.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn transcribe_rest(
+        &self,
+        Parameters(a): Parameters<TranscribeRestArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let body = if a.all {
+            json!({"all": true})
+        } else {
+            json!({"ids": a.ids})
+        };
+        answer(
+            self.api
+                .post(&["api", "files", "transcribe-rest"], &body)
+                .await,
+        )
+    }
+
+    #[tool(
+        description = "The owner's datasets (examples to train or judge models on, kept in versions): each one's \
+                       slug, title, task, how many versions and its newest version's counts (kept, waiting for \
+                       review, dropped; by split). Open one with get_dataset, read its examples with read_examples.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_datasets(&self) -> Result<CallToolResult, ErrorData> {
+        answer(
+            self.api
+                .get(&["api", "datasets"], &[])
+                .await
+                .map(|v| crate::datasets::datasets_view(&v)),
+        )
+    }
+
+    #[tool(
+        description = "One dataset: its words, its versions (draft or frozen, with counts), which version is the \
+                       draft (the one that can change) and the formats it exports to.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_dataset(
+        &self,
+        Parameters(a): Parameters<DatasetArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        answer(
+            self.api
+                .get(&["api", "datasets", a.dataset.trim()], &[])
+                .await
+                .map(|v| crate::datasets::dataset_view(&v)),
+        )
+    }
+
+    #[tool(
+        description = "A dataset version's examples, a page at a time: each one's id, state (review: waiting for the \
+                       owner; kept; dropped), split, kind, input, output, data, what made it and the recording it \
+                       came from. Filter by state, split, kind or words.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn read_examples(
+        &self,
+        Parameters(a): Parameters<ReadExamplesArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        answer(self.examples(a).await)
+    }
+
+    #[tool(
+        description = "Make a new dataset (needs the fusion.datasets scope). Then add examples with add_examples; \
+                       they wait for the owner's review on Fusion's Datasets page.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn create_dataset(
+        &self,
+        Parameters(a): Parameters<CreateDatasetArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let body = json!({"slug": a.slug.trim(), "title": a.title, "description": a.description,
+                          "task": a.task, "license": a.license});
+        answer(
+            self.api
+                .post(&["api", "datasets"], &body)
+                .await
+                .map(|v| crate::datasets::dataset_view(&v)),
+        )
+    }
+
+    #[tool(
+        description = "Add examples to a dataset's draft (a new draft is started when every version is frozen). \
+                       Needs the fusion.datasets scope. Each example waits for the owner's review (keep or drop) on \
+                       Fusion's Datasets page, marked as made by this app; an example the draft has already is \
+                       counted, not added twice.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn add_examples(
+        &self,
+        Parameters(a): Parameters<AddExamplesArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let body = match crate::datasets::add_body(&a.examples, &who(&context)) {
+            Ok(b) => b,
+            Err(e) => return Ok(failed(e)),
+        };
+        answer(
+            self.api
+                .post(&["api", "datasets", a.dataset.trim(), "rows"], &body)
+                .await
+                .map(|v| {
+                    json!({"version": v["version"], "added": v["added"], "already_there": v["already"],
+                           "note": "they wait for the owner's review on Fusion's Datasets page"})
+                }),
+        )
+    }
+
+    #[tool(
+        description = "Change one example of a dataset's draft (its kind, input, output or data). Needs the \
+                       fusion.datasets scope. The changed example waits for the owner's review again; the old one \
+                       stays stored and the change is recorded as this app's.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn edit_example(
+        &self,
+        Parameters(a): Parameters<EditExampleArgs>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let mut body = serde_json::Map::new();
+        body.insert("app".into(), json!(who(&context)));
+        for (k, v) in [
+            ("kind", a.kind.map(Value::String)),
+            ("input", a.input.map(Value::String)),
+            ("output", a.output.map(Value::String)),
+            ("data", a.data),
+        ] {
+            if let Some(v) = v {
+                body.insert(k.into(), v);
+            }
+        }
+        if body.len() == 1 {
+            return Ok(failed("give the new kind, input, output or data"));
+        }
+        answer(
+            self.api
+                .patch(
+                    &[
+                        "api",
+                        "datasets",
+                        a.dataset.trim(),
+                        "rows",
+                        a.example.trim(),
+                    ],
+                    &Value::Object(body),
+                )
+                .await
+                .map(|v| json!({"example": crate::datasets::example_view(&v["row"])})),
+        )
+    }
+
+    #[tool(
+        description = "Start a new version of a dataset (a draft) from a frozen one: its kept examples come along. \
+                       Needs the fusion.datasets scope. A dataset has one draft at a time.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn new_dataset_version(
+        &self,
+        Parameters(a): Parameters<NewVersionArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let body = json!({"from": a.from, "note": a.note});
+        answer(
+            self.api
+                .post(&["api", "datasets", a.dataset.trim(), "versions"], &body)
+                .await
+                .map(|v| {
+                    json!({"version": v["version"]["version"], "state": v["version"]["state"],
+                                "counts": v["version"]["counts"]})
+                }),
+        )
+    }
+
+    #[tool(
+        description = "Freeze a dataset's draft: its kept examples are fixed for good under a digest, ready to train \
+                       on and export. Needs the fusion.datasets scope. Refused while examples still wait for the \
+                       owner's review: the owner keeps or drops them first on Fusion's Datasets page.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn freeze_dataset_version(
+        &self,
+        Parameters(a): Parameters<VersionArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        // never drop_waiting: what waits is the owner's to decide
+        answer(
+            self.api
+                .post(
+                    &[
+                        "api",
+                        "datasets",
+                        a.dataset.trim(),
+                        "versions",
+                        &a.version.to_string(),
+                        "freeze",
+                    ],
+                    &json!({}),
+                )
+                .await
+                .map(|v| {
+                    json!({"version": v["version"], "digest": v["digest"], "counts": v["counts"],
+                                "already_frozen": v["already"]})
+                }),
+        )
+    }
+
+    #[tool(
+        description = "Export a frozen dataset version to files on the owner's computer, in one of the formats \
+                       get_dataset lists (jsonl by default). Needs the fusion.datasets scope. Gives the folder and \
+                       each file's size and SHA-256; the same export twice is written once.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn export_dataset_version(
+        &self,
+        Parameters(a): Parameters<ExportArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let body = json!({"format": a.format.as_deref().map(str::trim).filter(|f| !f.is_empty()).unwrap_or("jsonl")});
+        answer(
+            self.api
+                .post(
+                    &[
+                        "api",
+                        "datasets",
+                        a.dataset.trim(),
+                        "versions",
+                        &a.version.to_string(),
+                        "export",
+                    ],
+                    &body,
+                )
+                .await
+                .map(|v| crate::datasets::export_view(&v)),
+        )
+    }
+
+    #[tool(
         description = "The library's duplicates, in groups: the same file twice (same bytes), pictures that look \
                        alike (near-copies), the same video (the same keyframes in the same order at the same times, \
                        and the same length), and apart from those `similar video` pairs: not the same video, with a \
@@ -1427,6 +1861,44 @@ impl Tools {
 }
 
 impl Tools {
+    async fn examples(&self, a: ReadExamplesArgs) -> Result<Value, String> {
+        let which = a.dataset.trim();
+        let d = self.api.get(&["api", "datasets", which], &[]).await?;
+        let Some(version) = crate::datasets::version_to_read(a.version, &d) else {
+            return Ok(json!({"version": null, "total": 0, "examples": [],
+                             "note": "this dataset has no version yet: add examples to start its draft"}));
+        };
+        let mut query = vec![("limit".to_string(), capped(a.limit, 20, 100).to_string())];
+        for (k, v) in [
+            ("state", a.state),
+            ("split", a.split),
+            ("kind", a.kind),
+            ("q", a.words),
+        ] {
+            if let Some(v) = v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
+                query.push((k.to_string(), v));
+            }
+        }
+        if let Some(after) = a.after {
+            query.push(("after".into(), after.to_string()));
+        }
+        let v = self
+            .api
+            .get(
+                &[
+                    "api",
+                    "datasets",
+                    which,
+                    "versions",
+                    &version.to_string(),
+                    "rows",
+                ],
+                &query,
+            )
+            .await?;
+        Ok(crate::datasets::examples_view(version, &v))
+    }
+
     async fn results(
         &self,
         q: String,
@@ -1497,10 +1969,15 @@ impl Tools {
         tools.sort_by(|a, b| a.name.cmp(&b.name));
         // every tool needs a token: the MCP token or OAuth's (ADR-077), as OpenAI's apps read it
         for t in &mut tools {
+            let scopes = if crate::datasets::is_write(&t.name) {
+                json!([crate::oauth::SCOPE, crate::oauth::DATASETS_SCOPE])
+            } else {
+                json!([crate::oauth::SCOPE])
+            };
             let meta = t.meta.get_or_insert_with(Default::default);
             meta.0.insert(
                 "securitySchemes".into(),
-                json!([{"type": "oauth2", "scopes": [crate::oauth::SCOPE]}]),
+                json!([{"type": "oauth2", "scopes": scopes}]),
             );
         }
         tools
@@ -1530,9 +2007,18 @@ impl ServerHandler for Tools {
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(self.all().await))
+        let write = may_write(&context);
+        let owner = is_owner(&context);
+        let tools = self
+            .all()
+            .await
+            .into_iter()
+            .filter(|t| write || !crate::datasets::is_write(&t.name))
+            .filter(|t| owner || !OWNER_TOOLS.contains(&t.name.as_ref()))
+            .collect();
+        Ok(ListToolsResult::with_all_items(tools))
     }
 
     async fn call_tool(
@@ -1540,6 +2026,19 @@ impl ServerHandler for Tools {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
+        if crate::datasets::is_write(&request.name) && !may_write(&context) {
+            return Ok(failed(
+                "this connection may only read: making datasets needs the fusion.datasets scope (connect again \
+                 asking for it, and the owner allows it in Fusion › Settings › MCP and remote access)",
+            )
+            .into());
+        }
+        if OWNER_TOOLS.contains(&request.name.as_ref()) && !is_owner(&context) {
+            return Ok(failed(
+                "only Fusion's own MCP token may start work on the recordings: use it, or Fusion's app",
+            )
+            .into());
+        }
         if self.tool_router.has_route(&request.name) {
             return self
                 .tool_router

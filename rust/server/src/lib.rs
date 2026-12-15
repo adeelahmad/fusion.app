@@ -29,7 +29,7 @@ use fusion_config::Result;
 use fusion_reads::api::{Api, Reply, Request};
 
 /// The original's routes this crate takes over.
-pub const ROUTES: [&str; 69] = [
+pub const ROUTES: [&str; 72] = [
     "GET /api/exports/{name}",
     "POST /api/export",
     "POST /api/forget",
@@ -61,6 +61,9 @@ pub const ROUTES: [&str; 69] = [
     "GET /api/sonic",
     "POST /api/sonic/{action}",
     "POST /api/files/{id}/retranscribe",
+    "POST /api/files/{id}/transcribe-rest",
+    "POST /api/files/transcribe-rest",
+    "GET /api/files/partial",
     "GET /api/settings",
     "POST /api/settings",
     "POST /api/settings/secret",

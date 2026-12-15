@@ -17,11 +17,12 @@ use pycompat::{Dict, Py};
 use crate::runtime::Runtime;
 
 /// reprocess.py ACTIONS.
-pub const ACTIONS: [&str; 6] = [
+pub const ACTIONS: [&str; 7] = [
     "files",
     "voices",
     "waveforms",
     "transcribe",
+    "rest",
     "summary",
     "emotions",
 ];
@@ -388,7 +389,9 @@ fn reprocess(me: &Arc<Runtime>, req: &Request) -> Result<Reply> {
         })
         .collect();
     if actions.is_empty() {
-        return Err(value_error(format!("which: {}", ACTIONS.join(", "))));
+        // (the original's list, as its answer said it; "rest" is ADR-133's)
+        let names: Vec<&str> = ACTIONS.iter().copied().filter(|a| *a != "rest").collect();
+        return Err(value_error(format!("which: {}", names.join(", "))));
     }
     let st = api.store()?;
     let ids = fusion_reads::archive_api::ids_of(&st, &d, 20000)?;
@@ -402,7 +405,7 @@ fn reprocess(me: &Arc<Runtime>, req: &Request) -> Result<Reply> {
     if has("summary") {
         fusion_reads::ai_api::need_ai(api)?;
     }
-    if has("transcribe") || has("waveforms") || has("emotions") {
+    if has("transcribe") || has("rest") || has("waveforms") || has("emotions") {
         fusion_reads::tools::need_ffmpeg(&setting(api, "ffmpeg_path"))?; // say so now, not after the other steps
     }
     crate::folders::prep_clean(at(&dp, "prep"))?; // the before-transcribing options: what's wrong with them, said now
@@ -458,6 +461,34 @@ fn steps(me: &Arc<Runtime>, p: &Plan, job: &Arc<Job>) -> Result<Py> {
         };
         let code = crate::runs::own_run(me, job, &paths, &p.extra)?;
         out.insert(s("transcribe"), dict([("code", int(code))]));
+    }
+    if has("rest") && !has("transcribe") {
+        // only what their lines don't cover yet, merged in (ADR-133); those with no transcript are left be
+        let q = format!(
+            "SELECT m.path FROM media m JOIN results r ON r.media_id = m.id WHERE r.kind = 'ok' AND m.id IN ({})",
+            vec!["?"; p.ids.len()].join(", ")
+        );
+        let paths: Vec<String> = if p.ids.is_empty() {
+            Vec::new()
+        } else {
+            db::all(&st, &q, &db::ints(&p.ids))?
+                .iter()
+                .map(|r| r.get_str("path").map(Py::to_str).unwrap_or_default())
+                .filter(|p| std::path::Path::new(p).is_file())
+                .collect()
+        };
+        let code = if paths.is_empty() {
+            0
+        } else {
+            crate::runs::own_run(me, job, &paths, &["--fill-gaps".to_string()])?
+        };
+        out.insert(
+            s("rest"),
+            dict([
+                ("code", int(code)),
+                ("recordings", int(i64::try_from(paths.len()).unwrap_or(0))),
+            ]),
+        );
     }
     if has("voices") {
         out.insert(

@@ -30,7 +30,8 @@ struct Ctx<'a> {
     key: &'a str,
     s3: String,
     dc: &'a str,
-    keys: Keys,
+    /// RunPod's S3 API keys: set, the job goes through a network volume; not, through the pod's HTTPS proxy.
+    keys: Option<Keys>,
     run: String,
     work: &'a str,
 }
@@ -67,6 +68,9 @@ impl Ctx<'_> {
     }
 
     fn s3_call(&self, method: &str, volume: &str, key: &str, query: &str, extra: Value) -> Value {
+        let Some(keys) = &self.keys else {
+            return json!({"status": 0, "error": "the RunPod S3 keys aren't set"});
+        };
         let mut url = format!(
             "{}/{volume}/{}",
             self.s3,
@@ -76,7 +80,7 @@ impl Ctx<'_> {
             url = format!("{url}?{query}");
         }
         let headers = sigv4::sign(
-            &self.keys,
+            keys,
             &sigv4::Request {
                 method,
                 url: &url,
@@ -155,10 +159,18 @@ fn ctx(job: &Value) -> Result<Ctx<'_>, String> {
         key: need(job, "api_key", "The RunPod API key")?,
         s3,
         dc,
-        keys: Keys {
-            access: need(job, "s3_access_key", "The RunPod S3 access key")?.to_string(),
-            secret: need(job, "s3_secret_key", "The RunPod S3 secret")?.to_string(),
-            token: String::new(),
+        keys: match (setting(job, "s3_access_key"), setting(job, "s3_secret_key")) {
+            ("", "") => None,
+            ("", _) | (_, "") => {
+                return Err("Only one of the RunPod S3 keys is set: set both (for jobs over 20 GB), or clear \
+                            both to send the job through the pod's HTTPS proxy, in Settings › Plugins › RunPod"
+                    .into());
+            }
+            (access, secret) => Some(Keys {
+                access: access.to_string(),
+                secret: secret.to_string(),
+                token: String::new(),
+            }),
         },
         run: format!("fusion-{}", job::slug(run, 40)),
         work: job["work"].as_str().unwrap_or("/work"),
@@ -174,7 +186,13 @@ pub fn answer(job: &Value) -> Value {
     match job["params"]["action"].as_str().unwrap_or("start") {
         "quote" => quote(job, &c),
         "check" => check(job, &c),
+        "start" if ck.is_null() && c.keys.is_none() && spot(job) => fail(
+            "a spot pod resumes from its checkpoints on a network volume, which needs the RunPod S3 keys: set them in \
+             Settings › Plugins › RunPod, or train without spot",
+        ),
+        "start" if ck.is_null() && c.keys.is_none() => proxy::start(job, &c),
         "start" if ck.is_null() => start(job, &c),
+        "start" | "poll" if ck["mode"] == "proxy" => proxy::poll(&c, ck),
         "start" | "poll" => poll(job, &c, ck),
         "stop" => {
             let left = c.clean(&ck);
@@ -408,7 +426,7 @@ fn quote(job: &Value, c: &Ctx<'_>) -> Value {
     };
     match gpu_of(job, c).and_then(|gpu| price(&gpu).map(|p| (gpu, p))) {
         Ok((gpu, p)) => json!({"outputs": {
-            "usd_per_hour": p + volume_usd_per_hour(20),
+            "usd_per_hour": p + if c.keys.is_some() { volume_usd_per_hour(20) } else { 0.0 },
             "max_hours": max_seconds(job) as f64 / 3600.0,
             // a spot pod's bid is the most it pays an hour; it may pay less
             "estimated": spot(job),
@@ -421,8 +439,9 @@ fn quote(job: &Value, c: &Ctx<'_>) -> Value {
 }
 
 /// Whether the settings work, spending (almost) nothing: the API key reads the catalog, the GPU has stock in the
-/// data center, and the S3 keys write, read and delete a small file on a 10 GB volume made for the check and
-/// removed after it (its storage for those seconds costs a tiny fraction of a cent). No pod is started.
+/// data center, and (when they're set) the S3 keys write, read and delete a small file on a 10 GB volume made for
+/// the check and removed after it (its storage for those seconds costs a tiny fraction of a cent). No pod is
+/// started.
 fn check(job: &Value, c: &Ctx<'_>) -> Value {
     let mut steps = Vec::new();
     let mut extra = json!({});
@@ -474,7 +493,17 @@ fn check(job: &Value, c: &Ctx<'_>) -> Value {
             format!("{e} (make a key in RunPod › Settings › API Keys with read and write)"),
         )),
     }
-    if steps.first().is_some_and(|s| s["ok"] == true) {
+    if c.keys.is_none() {
+        steps.push(step(
+            "Transfer",
+            true,
+            format!(
+                "no S3 keys set, and none needed: the job goes up and the result comes back through the pod's \
+                 HTTPS proxy (set the S3 keys only for jobs over {} GB)",
+                proxy::MAX_BYTES / 1_000_000_000
+            ),
+        ));
+    } else if steps.first().is_some_and(|s| s["ok"] == true) {
         steps.extend(check_store(c));
     }
     job::checked(steps, extra)
@@ -694,6 +723,8 @@ fn poll(job: &Value, c: &Ctx<'_>, mut ck: Value) -> Value {
     });
     pending(ck, 60)
 }
+
+mod proxy;
 
 /// A spot pod ended without a result (taken back, as spot pods are): it's removed and another started on the
 /// same volume, up to [`MAX_INTERRUPTIONS`] times; the trainer resumes from its last checkpoint there.

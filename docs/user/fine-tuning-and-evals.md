@@ -4,11 +4,19 @@ Fusion can send a frozen dataset version to a fine-tuning service that speaks th
 job to the model it makes, and then ask that model and its base the questions you held out, to show whether the
 fine-tune helped. Nothing leaves your computer until you press **Fine-tune**.
 
-## Set it up once
+## The short way
+
+Open **Datasets › Fine-tune › Chat model**. The newest frozen dataset is already picked (the demo ships one, "Demo:
+meeting Q&A", so you can try this right after **Explore the demo**). If the plugin has no key yet, a key field shows
+right there: paste the key and press **Fine-tune**. Fusion saves the key, asks the server the price, and shows it in
+a confirm box; press **Start** and the job runs. That's five steps: open the page, paste the key, press
+**Fine-tune**, confirm the price, wait. The key is asked only once.
+
+## Set it up once (everything else)
 
 1. Nothing to install: the plugin comes built into Fusion's releases. (Built from source? Run `make plugins` in
    Fusion's folder, then restart Fusion.)
-2. Settings › Plugins › **OpenAI-compatible fine-tuning**:
+2. Settings › Plugins › **OpenAI-compatible fine-tuning** (the key can also be pasted on the Fine-tune page):
    - **API key** (kept in your system's secret store).
    - **Server**: `https://api.openai.com/v1` by default. Any server with the same API works, for example an Azure
      OpenAI resource (`https://<your-resource>.openai.azure.com/openai/v1`, with **Key header** set to `api-key`).
@@ -24,8 +32,8 @@ server with the same API (Azure OpenAI, or a provider or local server that offer
 ## Fine-tune
 
 Freeze a version of the dataset on the Datasets page first: only frozen versions are sent. Then open
-**Datasets › Fine-tune › Chat model**, pick the version and the plugin (its price shows under them) and press
-**Fine-tune**; runs show below with their state, model and cost, and a **Stop** button. Agents:
+**Datasets › Fine-tune › Chat model**, pick the version (the most recently frozen one is picked for you) and the
+plugin (its price shows under them) and press **Fine-tune**, then **Start** in the price box; runs show below with their state, model and cost, and a **Stop** button. Agents:
 `POST /api/tune/chat/train` with `{"dataset": "work-tech-qa"}` (the newest frozen version; add `"version": N` for
 another). The same call with `"quote": true` only asks the price. Fusion:
 

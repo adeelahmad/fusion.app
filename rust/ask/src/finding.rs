@@ -431,10 +431,15 @@ pub(crate) mod tests {
         _cache: &std::path::Path,
         texts: &[String],
     ) -> Option<Result<Vec<Vec<f32>>, String>> {
-        (model == "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2").then(|| {
+        fusion_reads::rag::BUILT_IN.contains(&model).then(|| {
             Ok(texts
                 .iter()
                 .map(|t| {
+                    // what EmbeddingGemma is told a text is (a query or a document) isn't its words
+                    let t = ["task: search result | query: ", "title: none | text: "]
+                        .iter()
+                        .find_map(|p| t.strip_prefix(p))
+                        .unwrap_or(t);
                     let mut v = vec![0f32; 64];
                     for w in t.to_lowercase().split(|c: char| !c.is_alphanumeric()) {
                         if w.chars().count() < 3 {
@@ -653,6 +658,47 @@ pub(crate) mod tests {
         })
         .unwrap_or_else(|e| panic!("{}", e.message));
         assert_eq!(fusion_reads::rag_texts::stale(st, &emb).unwrap(), vec![7]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Indexes of two models kept side by side (ADR-125): EmbeddingGemma 2 in use, the MiniLM index of before
+    /// still searched when asked for, and removed only when asked.
+    #[test]
+    fn indexes_of_two_models_are_kept_side_by_side() {
+        let (dir, rec) = files_only();
+        let home = dir.join("home");
+        let m = meaning_here(&home);
+        let st = rec.store();
+        let gemma = format!("fastembed:{}", fusion_reads::rag::GEMMA);
+        let minilm = format!("fastembed:{}", fusion_reads::rag::MINILM);
+        assert_eq!(m.model().unwrap(), gemma);
+        // the index of before: made with MiniLM
+        let old = m.on_index(&minilm);
+        let emb = old.embedder().unwrap();
+        old.build_file(st, &emb, 8, false).unwrap();
+        // the one in use: EmbeddingGemma 2
+        let emb = m.embedder().unwrap();
+        m.build_file(st, &emb, 8, false).unwrap();
+        m.build_file(st, &emb, 7, false).unwrap();
+        let (all, current) = m.indexes().unwrap();
+        assert_eq!(current, gemma);
+        let files: Vec<(String, usize)> = all.iter().map(|i| (i.model.clone(), i.files)).collect();
+        assert!(
+            files.contains(&(gemma.clone(), 2)) && files.contains(&(minilm.clone(), 1)),
+            "{files:?}"
+        );
+        // search picks the index: the old one has only the lease
+        let out = meaning(&rec, &old, None, "landlord wants the rent paid", 2).unwrap();
+        assert!(out.contains("x8 ") && !out.contains("x7 "), "{out}");
+        let out = meaning(&rec, &m, None, "landlord wants the rent paid", 2).unwrap();
+        assert!(out.contains("x7 "), "{out}");
+        // removing the old index leaves the one in use
+        fusion_reads::rag_texts::remove_index(st, &home, &minilm).unwrap();
+        let (all, _) = m.indexes().unwrap();
+        assert_eq!(
+            all.iter().map(|i| i.model.as_str()).collect::<Vec<_>>(),
+            [gemma.as_str()]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -147,9 +147,11 @@ nav:
       - Build a flow: extend/build-a-flow.md
       - Build a plugin: extend/build-a-plugin.md
       - Plugin reference: extend/plugin-reference.md
+      - Wrap an API, a program or an MCP tool: extend/wrap-anything.md
       - HTTP API and MCP: extend/api-and-mcp.md
       - Workflows, hooks and triggers:
           - Workflows: workflows.md
+          - Marketplace: user/marketplace.md
           - Hooks and triggers: hooks-and-triggers.md
           - Human approval: approvals.md
           - Flow control, events and traces: flow-control.md
@@ -158,11 +160,15 @@ nav:
           - Search by meaning: search-by-meaning.md
           - Search, metadata and tags: search-metadata-tags.md
           - Ask: user/ask.md
+          - The assistant: user/assistant.md
+          - Voice chat: user/voice.md
           - The day page: user/day.md
           - Notifications: user/notifications.md
           - Long actions in the background: user/background-jobs.md
+          - 'Monitor: processor, memory and graphics': user/monitor.md
       - Recordings:
           - A recording's page: user/recording-page.md
+          - Transcribe the rest: user/transcribe-the-rest.md
           - The player: user/player.md
           - Faces and Datasets tabs: user/recording-faces-datasets.md
           - Facts and questions: user/facts-and-questions.md

@@ -55,9 +55,79 @@ the next run a fresh sandbox. **Stop sandbox** on the page (or `fusion functions
 `fusion functions invoke` from a terminal starts its own sandbox each time (it ends when the command does); the app's
 warm sandboxes serve the page, workflows and state machines.
 
+## Layers: code several functions share
+
+A **layer** is code or libraries kept once and used by many functions, as on Lambda: a .zip whose folders follow
+Lambda's layout (`python/` for Python modules, `nodejs/node_modules/`, `bin/`, `lib/`, `java/lib/`, `ruby/gems/`).
+
+- **Functions › Layers › New layer**: a name, an optional description and the runtimes it's made for, and its .zip.
+  **New .zip** on a layer replaces its files and counts its version up.
+- A function lists up to **5 layers** under **Layers** in its settings (names, or layer ARNs ending in the name). When
+  its sandbox starts, their files are laid one over the other in that order (a later layer's file wins) and mounted
+  read-only at **`/opt`**, where AWS's images already look (`/opt/python`, `/opt/nodejs/node_modules`, `/opt/bin`,
+  `/opt/lib`). A layer getting new files gives its functions a fresh sandbox on their next run.
+- A layer a function still uses can't be removed: take it out of the function's settings first.
+
+```sh
+fusion functions layers add pandas --code pandas-layer.zip --runtimes python3.12,python3.13
+fusion functions add report --layers pandas,shared-utils
+fusion functions layers ls
+```
+
+Layers are kept at `<Fusion home>/functions/.layers/<name>/` (`layer.json` and `content/`). Only the latest version of
+a layer is kept; a function always uses it.
+
+## Call it from elsewhere: the invoke address
+
+Programs on this machine, your private network or the mesh can call your functions as they call AWS Lambda: Fusion
+answers Lambda's own **Invoke API** at `POST /2015-03-31/functions/<name>/invocations` on its API's port (8767
+unless you changed it). An AWS SDK or the `aws` command works unchanged with its endpoint set to Fusion.
+
+1. **Functions › Invoke address › New invoke key**. Say who uses it, and optionally which functions it may call.
+   Copy its **secret** straight away: it's shown only once.
+2. Call a function:
+
+```sh
+export AWS_ACCESS_KEY_ID=FKIA...            # the invoke key
+export AWS_SECRET_ACCESS_KEY=...            # its secret
+aws lambda invoke --endpoint-url http://127.0.0.1:8767 --region us-east-1 \
+  --function-name hello --payload '{"name": "Sam"}' --cli-binary-format raw-in-base64-out out.json
+```
+
+```python
+import boto3
+lam = boto3.client("lambda", endpoint_url="http://10.73.0.1:8767", region_name="us-east-1")  # mesh address
+print(lam.invoke(FunctionName="hello", Payload=b'{"name": "Sam"}')["Payload"].read())
+```
+
+Plain HTTP works too, with the secret as a Bearer token:
+`curl -X POST http://127.0.0.1:8767/2015-03-31/functions/hello/invocations -H "Authorization: Bearer <secret>" -d '{}'`.
+
+- **Private routes only.** The address answers only when it's reached at this machine's loopback, private (home or
+  office network, VPN such as Tailscale) or mesh address, and never through a tunnel or proxy (a request carrying
+  `X-Forwarded-For`, `CF-Connecting-IP` and the like is refused). To reach it from your network, Fusion's API must
+  listen there (`api_host` in Settings); the mesh reaches it at this machine's mesh address.
+- **Its own keys.** Invoke keys are separate from the web app's sign-in and only call functions. Any region is
+  accepted in the signature. Remove a key and calls signed with it are refused at once. With no keys the address is
+  off. Keys are kept in `<Fusion home>/functions/.keys.json`, readable only by you.
+- **Lambda's answers.** What the handler returned, with status 200. A handler's error comes with 200 and
+  `X-Amz-Function-Error: Unhandled`, as on Lambda. `--log-type Tail` (`X-Amz-Log-Type: Tail`) returns the last 4 KB of
+  what it printed. `--invocation-type Event` answers 202 at once and runs it in the background (no retries; what it
+  returns goes to its log); `DryRun` checks the call would be let in (204).
+- From the command line: `fusion functions keys add --label billing --only hello`, `fusion functions keys ls`,
+  `fusion functions keys rm FKIA...`.
+
+| Refusal | Why |
+|---|---|
+| `AccessDeniedException` (403) | Not a private or mesh route, the address is off (no keys), or the key may not call this function |
+| `UnrecognizedClientException` (403) | The key isn't one Fusion knows (removed?) |
+| `InvalidSignatureException` (403) | Wrong secret, a changed body, or the clocks are more than 15 minutes apart |
+| `ResourceNotFoundException` (404) | No function has that name |
+| `ServiceException` (500) | The sandbox couldn't run it; the message says why |
+
 ## What it can reach
 
-- **Its code**, read-only, at `/var/task` (as on Lambda). `/tmp` inside the sandbox is writable scratch space.
+- **Its code**, read-only, at `/var/task` (as on Lambda), and its **layers** at `/opt`. `/tmp` inside the sandbox is writable scratch space.
 - **The network**: nothing out by default. **May reach (HTTPS)** lists domains it may call over HTTPS (their
   subdomains too); everything else is refused.
 - **Environment variables** you set, plus Lambda's own (`AWS_LAMBDA_FUNCTION_NAME`, `AWS_REGION`, …). No AWS
@@ -81,11 +151,12 @@ and `logs/invocations.log` (what it printed). Copy the folder to move a function
   "net": ["api.example.com"],
   "run_on": "",
   "description": "",
-  "idle_s": 0
+  "idle_s": 0,
+  "layers": ["pandas"]
 }
 ```
 
-`net` is `"none"` or a list of HTTPS hosts. Memory is 128 to 10,240 MB (a second CPU from 1,769 MB, as on Lambda),
+`net` is `"none"` or a list of HTTPS hosts; `layers` (optional) up to five layer names. Memory is 128 to 10,240 MB (a second CPU from 1,769 MB, as on Lambda),
 the time limit 1 to 900 seconds.
 
 ## When something's wrong

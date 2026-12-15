@@ -1,7 +1,8 @@
-// Learning (ADR-103): Fusion learning from your corrections, one loop per kind (faces, voices, pictures). Each turn
-// freezes your Same or not? answers in a dataset version, trains a small adapter on this computer, and scores it
-// against what is in use on answers it never saw. Fusion uses it only when it is better, after your OK unless you
-// let it switch by itself, and one click rolls it back.
+// Learning (ADR-103, ADR-126): Fusion learning from your corrections, one loop per model it trains (faces, voices,
+// pictures, search by meaning, reranking, the speech model, the cheap model). Each turn freezes your corrections in a
+// dataset version, trains a model, and scores it against what is in use on corrections it never saw. Fusion uses it
+// only when it is better, after your OK unless you let it switch by itself, and one click rolls it back. The loops run
+// by themselves (the cheap model's only when you turn it on: it costs money).
 import {useState} from 'react';
 import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
@@ -9,13 +10,14 @@ import {Switch} from '@react-spectrum/s2/Switch';
 import {NumberField} from '@react-spectrum/s2/NumberField';
 import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {Text} from '@react-spectrum/s2/Text';
+import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {post, put, useApi} from '../api';
 import {plural, dateTime} from '../format';
 import {navigate} from '../router';
 import {ErrorNote, Facts, Loading, Page, PageHeader, Section, Stat} from '../components/Page';
 
-type Settings = {auto: boolean; every: number; switch: 'ask' | 'auto'; min_gain: number; runs_a_day: number};
+type Settings = {auto: boolean; every: number; switch: 'ask' | 'auto'; min_gain: number; runs_a_day: number; days: number; where: string};
 type Run = {
   id: number; kind: string; why: string; state: string; corrections: number; new: number;
   dataset: string | null; version: number | null; candidate: string | null; current: string | null;
@@ -23,7 +25,8 @@ type Run = {
   note: string | null; decided_by: string | null; started: number; ended: number | null; can: string[];
 };
 type Loop = {
-  kind: string; title: string; question: string; settings: Settings; in_use: string | null;
+  kind: string; title: string; question: string; metric: string; correct_where: string; training: number | null;
+  settings: Settings; in_use: string | null;
   in_use_score: number | null; corrections: number; new: number; dataset: string; correct_at: string;
   last: Run | null; waiting: number | null; can_roll_back: boolean; next: string; runs?: Run[];
 };
@@ -38,7 +41,15 @@ const STATE: Record<string, string> = {
   failed: 'Failed',
   no_new: 'Nothing new to learn from',
   needs_corrections: 'Needs more corrections',
+  needs_setup: 'Needs setting up',
+  training: 'Training',
   running: 'Running'
+};
+
+// loops that train away from this computer's process, and where they can
+const AWAY: Record<string, string> = {
+  speech: 'sandbox (Fusion\'s VM), node:<id> or plugin:<id>',
+  cheap: 'plugin:<id> (a fine-tuning plugin); empty for the first one'
 };
 
 const score = (x: number | null | undefined) => (x === null || x === undefined ? '–' : x.toFixed(3));
@@ -54,16 +65,18 @@ export default function LearningPage() {
   return (
     <Page width="wide">
       <PageHeader title="Learning"
-        description={<>Fusion learns from your corrections. Each turn freezes them in a dataset version, trains a small model on this computer and scores it against what is in use on answers it never saw. It is used only when it is better, after your OK unless you let it switch by itself, and one click rolls it back.</>} />
+        description={<>Fusion learns from your corrections, one loop per model it trains. Each turn freezes them in a dataset version, trains a model and scores it against what is in use on corrections it never saw. It is used only when it is better, after your OK unless you let it switch by itself, and one click rolls it back. The loops run by themselves; the cheap model's runs only when you turn it on, because fine-tuning it costs money.</>} />
       <ErrorNote error={all.error} onRetry={all.reload} />
       {all.loading && !all.data ? <Loading /> : all.data && (
         <>
           {all.data.loops.map(l => <LoopCard key={l.kind} loop={l} reload={all.reload} />)}
-          <Section title="Learning elsewhere for now" attn="low" label="Elsewhere">
-            <ul className="fu-muted">
-              {all.data.elsewhere.map(e => <li key={e.kind}>{link(e.at, e.title)}: {e.note}.</li>)}
-            </ul>
-          </Section>
+          {all.data.elsewhere.length > 0 && (
+            <Section title="Learning elsewhere for now" attn="low" label="Elsewhere">
+              <ul className="fu-muted">
+                {all.data.elsewhere.map(e => <li key={e.kind}>{link(e.at, e.title)}: {e.note}.</li>)}
+              </ul>
+            </Section>
+          )}
         </>
       )}
     </Page>
@@ -92,7 +105,7 @@ function LoopCard({loop, reload}: {loop: Loop; reload: () => void}) {
   let lower = loop.title.toLowerCase();
   return (
     <Section title={loop.title} label={`${loop.title} loop`}
-      description={<>Corrections: your answers to “{loop.question}” on {link(loop.correct_at, 'Same or not?')}. Each turn is a version of the {link(`/datasets/${loop.dataset}`, loop.dataset)} dataset.</>}
+      description={<>Corrections: your answers to “{loop.question}” on {link(loop.correct_at, loop.correct_where)}. Each turn is a version of the {link(`/datasets/${loop.dataset}`, loop.dataset)} dataset, scored on {loop.metric}.</>}
       actions={
         <ButtonGroup>
           {loop.waiting !== null && (
@@ -126,7 +139,7 @@ function LoopCard({loop, reload}: {loop: Loop; reload: () => void}) {
         </ButtonGroup>
       }>
       <div style={{display: 'flex', gap: 32, flexWrap: 'wrap', marginBlockEnd: 16}}>
-        <Stat label="In use" value={loop.in_use ?? 'the model as it is'} detail={loop.in_use_score !== null ? `scores ${score(loop.in_use_score)} on held-out answers` : undefined} />
+        <Stat label="In use" value={loop.in_use ?? 'the model as it is'} detail={loop.in_use_score !== null ? `scores ${score(loop.in_use_score)} on held-out corrections` : undefined} />
         <Stat label="Corrections" value={loop.corrections} detail={`${loop.new} new since the last training`} />
         <Stat label="Next turn" value={loop.settings.auto ? 'By itself' : 'By hand'} detail={loop.next} />
       </div>
@@ -141,7 +154,7 @@ function LoopCard({loop, reload}: {loop: Loop; reload: () => void}) {
           ]} />
         </div>
       ) : (
-        <p className="fu-muted">No turns yet. Answer a few dozen pairs on {link(loop.correct_at, 'Same or not?')}, then press Run now.</p>
+        <p className="fu-muted">No turns yet. Make a few dozen corrections on {link(loop.correct_at, loop.correct_where)}, then press Run now.</p>
       )}
       <details onToggle={e => setOpen((e.target as HTMLDetailsElement).open)}>
         <summary>Settings and history</summary>
@@ -158,6 +171,15 @@ function LoopCard({loop, reload}: {loop: Loop; reload: () => void}) {
             onChange={v => Number.isFinite(v) && v !== loop.settings.min_gain && set({min_gain: v})} />
           <NumberField label="Trainings a day, at most" minValue={0} value={loop.settings.runs_a_day}
             onChange={v => Number.isFinite(v) && v !== loop.settings.runs_a_day && set({runs_a_day: v})} />
+          <NumberField label="Or after this many days, with any new" minValue={0} maxValue={365} value={loop.settings.days}
+            onChange={v => Number.isFinite(v) && v !== loop.settings.days && set({days: v})} />
+          {AWAY[loop.kind] && (
+            <TextField label="Trains on" description={AWAY[loop.kind]} defaultValue={loop.settings.where}
+              onBlur={e => {
+                let v = (e.target as HTMLInputElement).value.trim();
+                if (v !== loop.settings.where) set({where: v});
+              }} />
+          )}
         </div>
         {history.data?.runs && (
           <table className="fu-table">

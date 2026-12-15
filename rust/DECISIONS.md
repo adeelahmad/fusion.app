@@ -1183,6 +1183,20 @@ Amended 2026-12-07 (the owner: "what is status for runpod.io?": never run agains
   steps, brings `out/` back and reads it (exit code, adapter written, nothing left there); nothing is imported. 20
   minutes at most; the budget is checked and the cost written to the ledger (source `training`).
 
+Amended 2026-12-14 (fewest fine-tune steps): **RunPod needs only its API key.** With both S3 keys empty (now
+optional; the setting names are unchanged, so saved settings keep working), the job goes to the pod and the result
+comes back through the pod's own HTTPS proxy (`https://<pod>-8000.proxy.runpod.net`): the pod exposes `8000/http`
+and runs a small standard-library Python server (`serve.py`, on the rented pod only, never on the owner's computer)
+that takes `PUT /job?offset=`, `POST /start?size=`, `GET /status` and `GET /out` with `Range`, each call carrying a
+per-run token (`X-Fusion-Token`, made by the plugin, kept in the run's checkpoint). Transfers are 32 MiB parts (the
+proxy cuts requests at about 100 s), resumed across polls; no network volume is made, so none is billed. A watchdog
+on the pod deletes it `FUSION_MAX_SECONDS` + 1 h after it starts, in case Fusion never fetches the result. Jobs over
+20 GB are refused in this mode and still need the S3 keys (the volume path, unchanged; old checkpoints without
+`mode` stay on it). Plugin 0.3.0 adds `*.proxy.runpod.net` to its network permissions. The Fine-tune page asks for a
+plugin's missing required settings in place (a secret or text with no value whose label doesn't say "optional",
+"left empty" or "only for"; no new manifest key) and saves them when Train or Fine-tune is pressed, then shows the
+price in a confirm box before the run starts.
+
 ## ADR-042: Secrets in the system's own store (Keychain, Credential Manager, Secret Service)
 Status: accepted (2026-12-04, asked for by the owner: "integrate with the operating system's built-in secret
 store"). 
@@ -4545,3 +4559,463 @@ Decision:
 Consequences: the tag format, the `translations` column, the step and producer names and the routes are one-way doors.
 Detection is a guess: short or mixed text may be wrong, and the owner can set a language (a `user` fact) that
 overrides it. No new trait is inferred from people; language is about text.
+
+## ADR-124: The marketplace: workflows and plugins shared through Git registries, published as pull requests; nodes that wrap an API, a program or an MCP tool with no code
+
+**Date:** 2026-12-14 · **Status:** accepted (the owner approved the formats and the official repository on 2026-12-14;
+the registry layout, the manifest keys and the workflow bundle below are one-way doors, now fixed)
+
+**Context:** the owner: "within the application, I can build a workflow using existing nodes and then publish it ...
+when they click publish, it will actually use Git to create a pull request to that marketplace repository. Once merged
+... everyone can use it", "if you have a custom node ... bundle your plugin with your workflow, just like a Claude
+plugin system", and "abstract [plugins] in a way that it could work with anything, any external API, anything like a
+CLI ... and put them as a node", as the agentic app the canvas came from (Rivet: HTTP Call, Shell, MCP tool nodes)
+does. Plugins already install from Stash-style indexes with the owner's approval (ADR-037), the compute plugins ship
+in the binary (ADR-105), and kit::aws reaches every AWS operation (ADR-108); but a node needed a WebAssembly module
+or a program written for Fusion's job format, and flows had no way to travel.
+
+**Decision:**
+
+1. **Three node kinds that need no code**, beside `wasm` and `exec` (a node has exactly one of the five):
+   - `http:` an API call made by the host: `method`, `url`, `headers`, `query`, one of `json` / `body` / `form`, or
+     `body_file: input` (the item's file), and `outputs: {<port>: <JSON pointer>}` into the answer (left out: the
+     answer, JSON or text, goes to the first output). Only to the plugin's `permissions.network` hosts, HTTPS, metered
+     by the cost layer: the rules of `fusion.http` (ADR-037, ADR-112). 429 waits and tries again, 5xx tries again,
+     other 4xx fail with the answer's words.
+   - `cli:` a program with its arguments filled in: `argv`, optional `stdin`, `env`, and `stdout: text | json |
+     reply` (`reply`: it answers Fusion's job format itself), with `outputs` pointers for `json`. A program, so it
+     runs only once the owner allows the plugin's programs (ADR-036).
+   - `mcp:` one tool of an MCP server: `command: [argv]` (stdio; a program, so allowed first) or `url:` (Streamable
+     HTTP; a declared host), `tool`, `arguments`, `outputs` pointers into the tool's result (left out: its text).
+   - **Templates** in every string of these: `{{params.x}}`, `{{settings.x}}`, `{{inputs.port}}`,
+     `{{resource.id | path | name | kind}}`, `{{work}}`, `{{dir}}`; `| json` and `| url` filters. A string that is
+     one template alone keeps the value's type. Secrets reach only the call; anything said back is blanked (ADR-036).
+2. **A registry is a Git repository** (or a `.tar.gz` URL, or a folder on this computer): `marketplace.yml` at its top
+   (`format: 1`, `name`, `description`), `plugins/<id>/` (a plugin folder, as ADR-027), and `workflows/<id>/`
+   holding `workflow.yml` and, under `workflows/<id>/plugins/<pid>/`, the plugins it bundles. No central index: Fusion
+   reads the folders, so pull requests never collide on one file. GitHub registries are named `github:<owner>/<repo>`
+   (`#<ref>`, default `main`) and fetched as one tarball pinned to the commit they resolve to.
+3. **The official registry** is `github:adeelahmad/fusion-marketplace`, named `official`, on in every home; the owner
+   adds or removes others (the Marketplace page, `fusion market registry add|remove`, `<home>/marketplace.json`).
+4. **`workflow.yml`** (format 1): `id`, `name`, `version` (semver), `description`, `author: {name, github}`,
+   `fusion` (range), `tags`, `requires: {plugins: [{id, version}]}` (plugins it uses but doesn't bundle: built in or
+   from a registry), and `flow:` (the flow as the canvas saves it). A plugin a flow uses that is in `plugins/.bundled`
+   is required, never bundled; any other is bundled.
+5. **Installing** a workflow installs its bundled plugins first, with one approval for everything they ask (hosts,
+   programs, hooks; ADR-037's rule for updates), then saves the flow to `<home>/flows/<id>.json` **turned off**; the
+   owner turns it on. What came from where is kept in `marketplace.json` (`installed`: registry, version, commit).
+6. **Publishing** builds the bundle (checked as an install would check it; secrets never leave
+   `plugin-secrets.json`; a flow param equal to a plugin secret refuses; files ≤ 10 MiB, 50 MiB a bundle) and opens a
+   pull request on the registry through GitHub's REST API: a fork when the publisher can't push there, a branch
+   `fusion/publish/<kind>-<id>-<version>`, one commit, the PR. The token comes from the Marketplace page (a secret),
+   else `gh auth token` when GitHub's CLI is signed in, else `GITHUB_TOKEN`. No Git or gh is needed; both are used
+   when there. `--dry-run` writes the bundle to a folder instead.
+
+**Consequences:** the names `http`, `cli`, `mcp`, the template forms, `marketplace.yml`, `workflow.yml`, the folder
+layout and `official` are carried by plugins, registries and homes: one-way doors. Installed plugins and workflows
+take effect at the runner's next start (the catalogue is fixed at start), as today. Not yet: signatures beyond
+GitHub's review, the registry's CI rebuilding `.wasm` from source, ratings and download counts, paid items.
+
+## ADR-125: EmbeddingGemma 2 is the default local embedding model; an index per model, side by side
+
+**Date:** 2026-12-15 · **Status:** accepted (the owner asked for it on 2026-12-15: "we need to use latest gemma
+embeddings from google ... make the change and push"; then "give user option in settings to have multiple indexes
+using different models, we can preserve already indexed data using old and have another index", "search allows us to
+choose or defaults to gemma", "the mcp tools get an additional param")
+
+**Context:** search by meaning (ADR-075) and collections' indexes embedded text with one local model, the multilingual
+MiniLM (fastembed's, 2021), or an AI provider's embeddings. Google released EmbeddingGemma 2 on 6 Oct 2026 (Apache
+2.0, Gemma 4 architecture, 100+ languages, 768 numbers with Matryoshka truncation, 8,192-token context; MTEB
+multilingual 61.4, code 78.7). Its text model is 270M parameters. onnx-community publishes ONNX exports of every part,
+so it runs on ONNX Runtime in Fusion's own process like MiniLM, with no new dependency. The vectors of two models
+can't be compared, so changing the model means embedding everything again; the owner wants the old index kept, not
+thrown away.
+
+**Decision:**
+1. **The model:** `google/embeddinggemma-2`, the text model only, from `onnx-community/embeddinggemma-2-ONNX`
+   (`onnx/model_quantized.onnx` + `.onnx_data`, 8-bit, 314 MB; cosine 0.9997 to full precision by its card), pinned
+   to commit `daa72c51243991dfcaf9f9137d2c573d8f7790c0` with every file's size and SHA-256 (fusion-ml `textembed`);
+   downloaded on first use into `<home>/models/fastembed`, Hugging Face's layout. The graph's own
+   `sentence_embedding` output is read (mean-pooled and projected to 768 by the graph); the picture, video and sound
+   inputs are fed empty. Inputs are cut at 2,048 tokens.
+2. **Task prefixes:** documents are embedded as `title: none | text: …`, queries as `task: search result | query: …`
+   (its model card). `Embedder::embed` is for what's found, `embed_query` for what's looked for; other models get the
+   text as it is.
+3. **Default:** an empty `embed_model` with the local embedder (`embed_provider: fastembed`, or `auto` with no AI
+   embeddings) is now EmbeddingGemma 2, index id `fastembed:google/embeddinggemma-2`. `embed_provider: fastembed`
+   keeps its name (saved settings carry it). MiniLM stays built in and is picked by naming it in `embed_model`.
+4. **An index per model, side by side.** The vectors were already keyed by model id (`chunks.model`,
+   `text_chunks.model`, `text_index.model`, `rag_index.model`), so no schema change: the MiniLM index stays as it is.
+   Search uses the index of the model in use; `Embedder::for_index(id)` and `Meaning::with_index` search or build any
+   other kept index. Settings › Ask › Search by meaning lists every index (recordings, files, passages), marks the one
+   in use, and offers **Use for search** (sets `embed_provider`/`embed_model`), **Add and build** (a built-in local
+   model) and remove (`POST /api/ask/meaning/remove {index}`; never the one in use, nor one being built).
+5. **Catching up in the background** (the app's meaning backfill, a minute after start): for every free index kept,
+   files whose text has none or changed are embedded; for the index in use, recordings that an older index has and it
+   hasn't are embedded again too. Nothing is deleted. An AI provider's index is still built only when asked.
+6. **MCP and Ask:** `search_meaning` takes an optional `index` (a model id); left out, the one in use.
+
+**Consequences:** the first search after updating downloads 350 MB once; the catch-up embeds the archive's files and
+already-indexed recordings again with Gemma, slower than MiniLM (a bigger model) but local and free. Keeping MiniLM's
+index up to date costs a second pass; remove it in Settings to stop that. Adapters trained on MiniLM (ADR-034, ADR-103)
+stay with MiniLM's index; new ones are trained on the model in use. The index id `fastembed:google/embeddinggemma-2`
+and the `index` parameter are carried by saved vectors and MCP clients: one-way doors. Not yet: Matryoshka shorter
+vectors, Gemma's picture, video and sound embeddings (a later node can put them in the same space), a Search page box.
+
+## ADR-126: A learning loop for every model Fusion trains, on by itself
+
+**Date:** 2026-12-15 · **Status:** accepted (the owner asked to "get all remaining items complete"; the feature audit
+listed the loop as faces, voices and pictures only, and never running by itself). Extends ADR-103.
+
+**Context:** ADR-103's loop covered the three Same or not? adapters. Search by meaning (ADR-034, ADR-117), reranking
+picks (ADR-119), the speech model (ADR-038) and the cheap model (ADR-123, fine-tuned through ADR-041's chat plugins)
+each trained from their own page, by hand. The loop's thread ran only loops the owner had turned on, and none were.
+
+**Decision:**
+- **Seven loops, one shape** (`fusion_tune::learn::Loop`, `LOOPS`): `face`, `voice`, `picture`, `meaning`, `rerank`,
+  `speech`, `cheap`. Every turn keeps ADR-103's steps (corrections → frozen dataset version → train → held-out score
+  against what is in use → decide → roll back). Per loop (`learn::more`):
+  - `meaning`: corrections are the owner's passage answers (`tune_labels`, similarity sets' included); the
+    `similar-passages` draft is frozen; `fit::fit_against` trains the embedding adapter and judges the adapter in use
+    on the same held-out answers; score pairs AUC; switching is `adapter::switch`.
+  - `rerank`: corrections are answered picks (`facts_ranks`, read as SQL: no crate dependency); split by the
+    question's words (`split_of("q:<words>")`); the adapter is trained on the picks (picked passage similar, the
+    others not) plus the owner's passage answers in training's part; score is how often the picked passage comes
+    first among those shown (held-out picks); it is search by meaning's adapter, so it switches the same way.
+  - `speech`: corrections are checked lines (corrected or picked); a turn prepares and starts a speech run
+    (`job::start` in Fusion's VM, a node's, or `remote::start` on a compute plugin) and the run is `training`; a later
+    look reads the run's own report once it is `imported`; score is word accuracy (1 − WER) on test recordings,
+    before (the model in use when it started) against after; switching is `speech::models::switch`.
+  - `cheap`: corrections are Better answer? picks; needs the cheap model on and on a server that can fine-tune
+    (DeepSeek and Ollama can't: `needs_setup`); the `prefer-sft` draft is frozen and `chat::start` fine-tunes the cheap
+    model's model on a fine-tuning plugin (its price checked against the AI budgets there); when done, the tuned and
+    the current model answer the version's test rows (at most 30, calls metered as source `learning`) and are scored
+    by token F1 against the owner's chosen answers; switching sets the cheap model's `model`.
+- **Higher is better** for every score, so `gain` and `min_gain` mean the same in every loop.
+- **On by itself by default**: every loop but `cheap` (it costs money: ADR-112's owner's OK). A loop runs when
+  `every` new corrections are in (20; speech 50), or, once it has trained, any new one `days` (7) after its last
+  training. A loop whose newest turn found nothing to do with the same corrections (failed, `needs_corrections`,
+  `needs_setup`, stopped by its budget) rests a day. Each look (every 10 minutes) first finishes trainings away from
+  here. Defaults apply only to loops the owner never saved settings for.
+- **New names (additive):** loop names `meaning`, `rerank`, `speech`, `cheap` in `learn_loops.kind`/`learn_runs.kind`
+  and `/api/learning/{kind}`; run states `training` and `needs_setup`; settings `days` and `where` kept in
+  `learn_loops.options` (JSON, fusion_tune schema step 7, a column and an index); workflows `learning-meaning`,
+  `learning-rerank`, `learning-speech`, `learning-cheap`; status fields `metric`, `correct_where`, `training`.
+
+**Consequences:** speech and cheap-model turns depend on what ADR-038 and ADR-041 need (a VM or plugin, keys); their
+judging is tested here with the training stubbed, not end to end. The meaning and rerank loops share one adapter
+slot (search by meaning's), each judged on its own held-out corrections. The names above are one-way doors picked by
+this thread under the owner's standing autonomy.
+
+## ADR-127: AI apps make datasets over MCP; the scope fusion.datasets; what they write waits for the owner's review
+
+**Date:** 2026-12-15 · **Status:** accepted (closes the feature audit's gap "Datasets via MCP: MCP is read-only, agents
+can't make datasets"; the owner asked on 2026-12-15 to "get all remaining items complete", and the coordinator asked
+for write tools "with the owner's approval where it fits" and the OAuth scopes kept right)
+
+**Context:** the MCP server (ADR-077) only read, and it had no dataset tools at all, so an assistant that found good
+material in the archive couldn't turn it into training data. Datasets already have an approval step: rows in a draft
+can be `review` (waiting), `kept` or `dropped`, the Datasets page's Review decides them, and a version refuses to
+freeze while rows wait (ADR-092's generated rows work this way). OAuth connections carried one scope, `fusion.read`.
+
+**Decision:**
+1. **Tools.** Three that read, in `fusion.read`: `list_datasets`, `get_dataset`, `read_examples` (a page of a
+   version's rows; the draft by default, else the newest). Six that make datasets, in the new scope
+   `fusion.datasets`: `create_dataset`, `add_examples` (at most 500 a call), `edit_example`, `new_dataset_version`,
+   `freeze_dataset_version`, `export_dataset_version`. They are thin calls over the app's own routes
+   (`/api/datasets...`, as the web app asks them). None deletes a dataset, drops a row or moves splits.
+2. **The owner's review is the approval.** Every row an app adds goes in as `state: review`, `made: build:mcp` (the
+   Datasets page shows it as built), with the app's name as its model in the provenance; a row's own `state` in the
+   call is ignored. An app's `edit_example` sends `app: <name>` to `PATCH /api/datasets/{id}/rows/{row}`: the new
+   row waits for review again ("changed by app:<name>: keep or drop it") and the decision is recorded `by: app:<name>`
+   instead of `owner`. `freeze_dataset_version` never sends `drop_waiting`, so a version freezes only after the owner
+   kept or dropped every waiting row. Exports are written on the owner's computer only, of a version the owner let
+   freeze. The approvals of ADR-063 (`flow.approve`, `approvals.json`) are for flows waiting on a yes/no; a dataset's
+   rows have their own, finer review, so no approval request is made per call.
+3. **Scopes.** `fusion.read` stays every connection's. An OAuth authorization request asking for `fusion.datasets`
+   gets `fusion.read fusion.datasets` once the owner allows it; the Allow page and Settings › MCP say "It also asks to
+   make datasets" and each connection shows "can make datasets" or "reads only". No scope asked: `fusion.read`. Any
+   other scope (but OpenID's habits, left out) is `invalid_scope`. A refresh may keep or narrow the scopes, never widen
+   them. `scopes_supported` lists both; tools' `_meta.securitySchemes` list `fusion.read` and, for the six,
+   `fusion.datasets` too. The MCP token is the owner's own and has both.
+4. **Enforcement.** The gate puts an `Access {who, datasets}` in the request's extensions (removing any that came
+   with it); `tools/list` leaves the six out for a connection without `fusion.datasets`, and `tools/call` answers
+   them with an error saying how to get it.
+
+**Consequences:** existing OAuth connections keep `fusion.read` and see no change; apps using the MCP token see six
+more tools. An app can fill a draft with rows the owner then has to review (up to 500 a call); dropping them all is
+one action on the Review page. One-way doors: the scope name `fusion.datasets` (kept in `mcp-oauth.json` grants and in
+apps' configuration), the tool names and the provenance step `build:mcp` (kept on rows). Not yet: deleting or
+dropping from MCP, moving splits, a per-dataset grant, a notice when an app adds rows.
+## ADR-128: Functions' invoke address (Lambda's own Invoke API, private and mesh routes only, invoke keys) and layers
+
+**Date:** 2026-12-15 · **Status:** proposed (serverless track, ADR-106; closes two of ADR-114's "not decided here"; the
+names below are fixed when the owner merges it)
+
+**Context:** local functions (ADR-114) could be called only from Fusion itself (the page, `function.invoke`,
+flow.states, `fusion functions invoke`). Companies' code calls Lambda through AWS's SDKs and the `aws` command, and
+shares libraries between functions with layers. The feature audit listed both as the functions' gap.
+
+**Decision:**
+
+1. **The invoke address is Lambda's own API**, on Fusion's API port: `POST /2015-03-31/functions/{name}/invocations`
+   (`{name}` as Lambda takes it: a name, `name:qualifier` or a function ARN). AWS SDKs and `aws lambda invoke
+   --endpoint-url` work unchanged. Answers are Lambda's: the result with 200; a handler's error with 200,
+   `X-Amz-Function-Error: Unhandled` and Lambda's error body; `X-Amz-Log-Type: Tail` → `X-Amz-Log-Result` (last 4 KB,
+   base64); `X-Amz-Invocation-Type: Event` → 202 and run in the background (no retries), `DryRun` → 204;
+   `X-Amz-Executed-Version: $LATEST`. Refusals carry `x-amzn-ErrorType` (`AccessDeniedException`,
+   `UnrecognizedClientException`, `InvalidSignatureException`, `MissingAuthenticationTokenException`,
+   `ResourceNotFoundException`, `InvalidRequestContentException`, `ServiceException`) and `{"Type", "message"}`.
+2. **Private and mesh routes only (ADR-100).** The request's Host must be loopback (`localhost`, 127.0.0.1, ::1), a
+   private address (RFC 1918, 100.64/10, link-local, ULA: `fusion_sandbox::route::private`) or this machine's mesh
+   address; a request with `X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `CF-Connecting-IP` or `CF-Ray` (a tunnel or
+   proxy in between) is refused. The MCP server's tunnels never forward it (only `/hooks/`). The web app's own port
+   doesn't forward it either: callers use the API's port.
+3. **Its own keys, never the sign-in.** The web app's guard lets the path through (as it does `/hooks/{id}`); the
+   address checks **invoke keys**: an access key id `FKIA` + 16 capitals and digits, a 40-character secret, a label
+   and an optional list of functions it may call, in `<home>/functions/.keys.json` (mode 0600). A request is signed
+   with AWS Signature Version 4 for service `lambda` (any region, the Host header signed, 15 minutes of clock skew,
+   the path's segments encoded twice as AWS's SDKs do or once), or carries `Authorization: Bearer <secret>` for
+   plain HTTP. With no keys the address is off. API: `GET|POST /api/function-keys` (the POST's answer is the only
+   place a secret is shown), `DELETE /api/function-keys/{id}`; CLI `fusion functions keys ls|add|rm`.
+4. **Layers as Lambda's.** A layer is `<home>/functions/.layers/<name>/` (`layer.json`: `description`,
+   `compatible_runtimes`, `version`, counted up on each new content; `content/`: its .zip unpacked, Lambda's layout).
+   `function.json` gains `layers` (up to 5 names or layer ARNs; written only when not empty). At a sandbox's start the
+   layers are copied over each other in order (a later file wins) into the function's own `opt/`, mounted read-only
+   at `/opt`; the function's version digest includes its layers' files, so a new layer content gives a fresh sandbox.
+   Only a layer's latest version is kept; a layer in use can't be removed. API `GET /api/function-layers`,
+   `PUT|DELETE /api/function-layers/{name}`, `PUT /api/function-layers/{name}/content` (.zip, up to 256 MB); CLI
+   `fusion functions layers ls|add|rm`, `fusion functions add --layers`.
+
+**Not decided here:** several sandboxes per function (concurrency), keeping old layer versions, Lambda's other
+management APIs (CreateFunction, PublishLayerVersion, …), retries for `Event` invocations, container-image functions.
+
+**Consequences:** the route, header and error names are AWS's own (not ours to change); `layers`, `.layers/`,
+`.keys.json` and the `FKIA` prefix are one-way once scripts and copied function folders carry them. Tested: the
+layers end to end through AWS's emulator built from source (in order, a new version → a fresh sandbox), the
+signatures against boto3 and the aws command through the real app (`rust/tools/functions_e2e.py`), the route and key
+rules by unit tests. The /opt mount in a real microVM needs the Mac.
+
+
+## ADR-130: Page layout of documents through docling.rs: four atomic nodes, docling's permissive models, one ONNX Runtime environment
+
+Status: accepted (2026-12-15)
+
+**Context.** The owner asked for "the LayoutLM side of things" for documents, naming "docify rs or something we
+discussed" (ADR-019 listed docling.rs as "later, for documents"), and asked that it be built as nodes and workflows.
+Fusion read a document's words but not where they are: no headings, tables, forms or reading order. LayoutLMv3's
+weights are CC BY-NC-SA (non-commercial), so they can't ship. docling.rs (github.com/docling-project/docling.rs,
+MIT, now under docling-project) is docling's own Rust port: the heron layout model (RT-DETRv2, Apache-2.0),
+TableFormer (CDLA-Permissive-2.0 AND Apache-2.0), reading order and PP-OCR (Apache-2.0), on ort, pages drawn in
+pure Rust, no Python and no pdfium by default.
+
+**Decision.**
+1. **docling-pdf `=2.100.1` in a new crate `rust/layout` (fusion-layout)**, features `ml`, `ort-load-dynamic`,
+   `glyph-list` (no pdfium, no download of ONNX Runtime binaries at run time). Unix only for now: the Windows build
+   would link ONNX Runtime statically, which docling-onnx's dynamic loading doesn't take; there the nodes wait with
+   "not on Windows yet".
+2. **One ONNX Runtime environment.** ort allows one environment per process, and docling builds its own. On Unix
+   `fusion_ml::environment()` loads the binary's ONNX Runtime library as before (sherpa-onnx's, beside the binary),
+   then takes docling-onnx's environment (telemetry off) and every model shares it. docling-onnx also sets glibc's
+   mmap threshold once (to stop heap fragmentation from TableFormer's caches).
+3. **Models pinned, downloaded on first use** from docling.rs's release `models-v1` into `<home>/models/docling`
+   (about 310 MB: `layout_heron_int8.onnx`, TableFormer `encoder_fp16`, `decoder_kv` + data, `bbox` + data, PP-OCRv6
+   detection and recognition with its dictionary, text-line orientation), each by size and SHA-256
+   (`rust/layout/src/models.rs`); `FUSION_MODEL_DOWNLOAD=0` stops it. docling finds them through
+   `DOCLING_RS_MODELS_DIR`, which `main` sets first thing (before any thread) unless the person set it.
+4. **Four atomic nodes** (Take in › Document): `doc.layout` (extract; runs the models; output `layout`: pages,
+   regions with label/text/page/box, tables as rows, docling's key/value pairs, the text layer's lines; derivatives
+   `layout` per page with items, and `layout:docling`, docling's JSON); `doc.reading_order` (derive; Markdown and
+   blocks; a table or picture docling put last is moved to where it stands); `doc.tables` (extract; `table`
+   derivatives with rows, CSV, Markdown); `doc.fields` (extract; keys and values from docling's pairs, check boxes,
+   `Key: value` lines, a scan's paragraphs, `Key:` with its value beside or below; facts under `fields`; optional
+   `ocr` input from `doc.ocr`). The last three only read `layout`, so each can be swapped or left out. The pipeline is
+   loaded once and kept under Fusion's memory limit (ADR-053), let go when room is needed.
+5. **Flows.** `document` v5 runs the four on every new document; `document-layout` (manual) runs text, OCR and the
+   four over older ones. Documents other than PDFs get an empty layout with a note (their own structure is kept).
+
+**Not decided here:** Office files' layout (docling.rs reads docx/pptx/xlsx natively; a later step could feed
+`doc.tables` from them), docling's enrichments (picture classes, code and formulas, ~1.3 GB), a trained key/value
+model (LiLT is MIT but needs a fine-tuned checkpoint and an ONNX export Fusion would host), Windows.
+
+**Consequences:** node kinds `doc.layout`, `doc.reading_order`, `doc.tables`, `doc.fields`, the `layout` value's
+keys, derivative kinds `layout`/`reading`/`table`/`fields`, the facts key `fields` and the flow id `document-layout`
+are carried by saved flows: one-way once released. Tested: unit tests on docling's JSON shape, reading order,
+tables, fields; the real models through the binary's own ONNX Runtime on an invented invoice, digital and scanned
+(headings, the 5 x 3 table, Name / Invoice date / Account number). Not tried on the Mac or with real files.
+
+## ADR-131: Voice chat: whisper.cpp hears, the system's speech synthesizer answers, one component for every chat
+
+**Date:** 2026-12-15 · **Status:** accepted (the owner asked for it on 2026-12-15: "make the chat voice first ... use
+one of the whisper models like we already have for transcription, and maybe use native Mac OS X as a speech
+synthesizer service for text to speech ... just like say CLI does")
+
+**Context:** Ask (and the in-app assistant) took typed questions only. Fusion already links whisper.cpp
+(transcription) and macOS ships AVSpeechSynthesizer, the engine behind `say`, with every voice the owner installed.
+
+**Decision:**
+1. **Hearing:** the page records the microphone (Web Audio, echo cancellation on), makes 16 kHz mono 16-bit WAV and
+   sends it to `POST /api/voice/transcribe` (body up to 16 MB, 8 minutes); the pipeline's built-in whisper.cpp hears
+   it with the transcription's model, language (or Settings › Voice's), threads and whisper_args, beam at most 5.
+   Clips under 0.3 s or near-silent give no words (whisper invents some); whisper's `[BLANK_AUDIO]`-style markers
+   are dropped. `POST /api/voice/warm` loads the model when the microphone first opens. Nothing is stored.
+2. **Speaking:** `POST /api/voice/speak {text, voice?, rate?, markdown?}` gives `audio/wav`. New crate `rust/voice`
+   (fusion-voice): on macOS, AVSpeechSynthesizer's `writeUtterance:toBufferCallback:` in-process (objc2-avf-audio),
+   buffers gathered into a WAV; when it gives nothing within 3 s, `/usr/bin/say -o` writes the file (in
+   `<home>/voice/`, removed at once), and that process uses `say` from then on. On the owner's Mac (macOS 26, Dec 15)
+   the in-process synthesizer gave no buffers from a command-line process (they likely wait for a main run loop the
+   server doesn't turn), so `say` is what speaks there today: same engine, same voices. Elsewhere 501, and the page uses the browser's `speechSynthesis`. Answers are
+   cut into sentences (about 300 characters) so the first plays while the next is made; Markdown, citations, links and
+   code are not read (`fusion_voice::speakable`, and the same in the page for browser voices).
+3. **Modes:** push-to-talk (hold the button or Space, a click toggles) and hands-free (a level detector with a
+   rising noise floor: about 130 ms of voice starts a turn, 900 ms of quiet ends it; it waits while an answer is
+   worked on). Talking over a spoken answer (a higher threshold while speaking), Talk, Esc or Stop interrupts it.
+   An answer is spoken only when its question was asked by voice.
+4. **One component:** `web/src/voice/` (`VoiceControls` with `onTranscript`, `busy`, `reply`; `speakReply`,
+   `stopSpeaking`, `useSpeaking`) is mounted in Ask's composer; the assistant dock reuses AskPanel, so it has it too.
+5. **Settings:** `voice.json` in Fusion's home (`voice`, `rate` 0.5–2, `mode` `push-to-talk`|`hands-free`,
+   `speak_replies`, `language`, `engine` `fusion`|`browser`); `GET /api/voice`, `PUT /api/voice/settings`,
+   `GET /api/voice/voices` (id, name, language, quality). Settings › Voice has the voice picker and Try the voice.
+6. **Desktop:** `desktop/src-tauri/Info.plist` gains `NSMicrophoneUsageDescription`; wry grants the page's
+   microphone request.
+
+**Consequences:** no new runtime or model download (the speech model is the transcription's; voices are the
+system's). No voice traits are inferred (non-negotiable 6). Without a speech model the microphone is off and says
+why. The `voice.json` keys and route names are new names saved settings carry: one-way doors picked by the thread,
+owner to confirm. Not yet: streaming partial words while you talk, Windows SAPI and Linux voices in Fusion itself,
+wake word.
+
+## ADR-129: An assistant on every page that can do any action, from one action registry, with permission modes
+
+**Date:** 2026-12-15 · **Status:** accepted (the owner asked for "any action in the application done by an AI", a chat
+on every page, PII and secrets tools, and on the same day reframed Fusion as agent-first, "Agentic AI Factory", with
+Claude Code-style permissions: ask for everything, autopilot, allow everything)
+
+**Context:** Ask (ADR-110) has a research loop with tools over the archive and a sandboxed shell whose CLIs are made
+from the tool specs. The rest of the app (datasets, fine-tuning, flows, people, settings, machines) was only reachable
+by clicking. Writing a tool per feature by hand would never keep up, and every new page would need one.
+
+**Decision:**
+1. **One registry, crate `fusion-actions`.** `registry::ACTIONS` names about 110 actions by area, each one line:
+   name, method, route, params (a short DSL: `q! per_page:integer`), risk and, where one exists, the action that
+   undoes it. `routes.json`, written by `rust/tools/actions_routes.py` (a `--check` gate), lists every route the web
+   app calls or a module declares in `ROUTES` (726 today); two generic tools, `fusion_routes` (find routes by words)
+   and `fusion_api` (call one), reach all of them, so a new page's routes become tools with no line of their own.
+2. **Calls go through the app itself,** in process, through the same router, guard, jobs, budgets and cost layer
+   (ADR-112) a click goes through, marked `X-Fusion-Agent: assistant`. A fixed list keeps the AI away from what
+   grants power: permissions and approvals, budgets and grants, letting code run, sign-in, tokens, secrets and keys,
+   usage statistics and the assistant's own settings.
+3. **Risk and modes.** Each call is read, local (this computer's files), change, destructive or paid. Modes
+   (`assistant.json`): *Ask for everything*; *Autopilot* (default: reads and changes run, local files, deleting and
+   sending ask); *Allow everything* (only paid steps still ask). Asking shows a card in the chat: Allow once, Allow in
+   this conversation, Don't allow (with a note the AI reads). Paid steps can't be allowed for a whole conversation.
+   Unanswered questions end after 30 minutes as "not allowed".
+4. **Steps are logged** (`assistant-steps.jsonl`) with their undo; the chat shows each step with Undo where the
+   registry names an undo action.
+5. **The chat** is Ask's (chats, storage, export) with `assistant: true` kept on the conversation, docked on every page
+   (⌘I / Ctrl+I), open to a full page at `/ask?chat=`.
+6. **PII and secrets:** `fusion_datasets::secrets` (20 local rules for keys and tokens, placeholders left alone) joins
+   the masker's finders; nodes `text.pii`, `text.secrets`, `text.redact`; routes `POST /api/pii/find`,
+   `/api/pii/mask`, `/api/pii/credentials`; actions `pii_find`, `pii_mask`, `secrets_find`. Spans give places and
+   types, never the details.
+
+**Consequences:** any feature with a route is usable by the assistant on the day it ships; adding a curated action is
+one line. One-way doors: the action names (the AI and saved chats name them), the node kinds `text.pii`,
+`text.secrets`, `text.redact`, the mode words `ask`, `autopilot`, `everything`, and the files `assistant.json` and
+`assistant-steps.jsonl`. Not yet: multi-step plans shown before they run, assistant questions on the Approvals page
+and Telegram, a local NER model for names the graph doesn't know (graph names act as NER today).
+
+**Amended 2026-12-15 (part 2):** (1) `show_plan`: before work of three or more changing steps the assistant shows
+its plan; *Run it all* allows the plan's steps for the conversation (never paid ones), *Step by step* leaves them
+to the mode, *Don't do it* stops; in Allow everything it's only shown. (2) Every question is also an approval no
+flow waits on (`flow: "assistant"`, item 0, ADR-109's kind), so the Approvals page and Telegram show it; the first
+answer wins and an answer there allows once. (3) The chat's sandbox gets `/fusion/tools/<tool>.json` per tool and
+`fusion search <words>` (openai/mcpfs's layout, without the dependency). (4) `text.pii` and `text.redact` take
+`model_names`: the model Settings › AI names (local by default) finds names the graph doesn't know (people,
+places, organisations), masked with the rule `model`. One-way doors: the tool name `show_plan`, the param
+`model_names`, the approval flow name `assistant`.
+
+## ADR-132: Facts, questions and OCR in other languages and scripts, with local models
+
+**Date:** 2026-12-15 · **Status:** accepted (the feature audit's two gaps; the owner asked on 2026-12-15 to "get all
+remaining items complete"; the owner works in Urdu and Punjabi)
+
+**Context:** facts and questions (ADR-118) used two English models and skipped every other passage; Roman Urdu
+recordings without a translation got nothing. OCR (ADR-046) used ocrs, which reads Latin letters only: Urdu on a
+picture or a scan came out as junk. Every language now has a BCP-47 tag (ADR-121). No released question-writing model
+covers Urdu (lmqg's and mT5 ones cover other languages, and the multilingual mT5-base one has no licence); Fusion's
+own chat model (Qwen2.5-1.5B-Instruct, Apache-2.0, already pinned and run in the binary as the `fusion`
+AI provider, ADR-105) writes in Urdu, Roman Urdu, Hindi and Arabic. PaddleOCR publishes PP-OCRv5 mobile recognisers per script
+as ONNX (Apache-2.0), 8 to 17 MB each, which rten (ocrs's runtime, pure Rust) runs.
+
+**Decision:**
+1. **Facts and questions by passage language.** Each passage is read in its own language
+   (`fusion_facts::make::passage_language`): English text (the English check) by the English models; any other
+   language found by `fusion_reads::lang::detect`, else the resource's own `language`, by the many-languages models
+   (`Family::Many`). Text whose language can't be told isn't read. A resource with both is read by both; each item
+   records the models that made it. Resources with only English passages keep their digest, so they aren't read again.
+2. **The many-languages models:** for each sentence Fusion's own model writes questions with their answers (`Q:`/`A:`
+   lines) at temperature 0, shown two worked examples in the sentence's script first (Urdu, Roman Urdu, Hindi, else
+   English; the 1.5B model follows examples far better than instructions in Urdu); answers must be words of the
+   sentence, a question that contains its answer is dropped, the script's question mark is added when missing, and
+   the reader must be at least 0.5 sure (`MANY_SURE`). Every question is
+   checked as before (same answer, F1 ≥ 0.5) by `deepset/xlm-roberta-base-squad2` (CC-BY-4.0, 100 languages),
+   pinned to `a5fab99` with size and SHA-256, its tokenizer from `FacebookAI/xlm-roberta-base@e73636d`; 1.1 GB, in
+   the `qa` model cache. Sentences end at `۔ ؟ । 。` too, and `text::worth_any` picks them in any language.
+3. **OCR in other scripts.** ocrs still finds the lines. Each line is also read by the PP-OCRv5 mobile recogniser of
+   every script asked for (`fusion_vision::scripts`: arabic, devanagari, cyrillic, greek, korean, thai, tamil, telugu,
+   chinese), each pinned to a Hugging Face revision of PaddlePaddle's `*_PP-OCRv5_mobile_rec_onnx` with the ONNX file's
+   and `inference.yml`'s (its character list) size and SHA-256, downloaded on first use into
+   `<home>/models/ocr-scripts/`. The surest reading (mean character probability ≥ 0.75) with at least 60% of its letters
+   in its own script wins; else ocrs's Latin reading stays. Right-to-left output is put back in reading order
+   (PaddleOCR's `pred_reverse`), and Arabic-script text with Persian or Urdu letters gets their kaf and yeh.
+4. **The `scripts` parameter** on `image.ocr` and `doc.ocr`: `auto` (default: Arabic script, and the script of the
+   resource's `language` fact), `latin`, `all`, or script ids separated by commas. The step versions are unchanged
+   (`image.ocr@1`, `doc.ocr@1`): saved results stay; files read before are read in other scripts when their flow
+   runs again.
+
+**Consequences:** Urdu in Naskh, Hindi and mixed Latin/Urdu lines are read (checked on rendered pages, real models);
+Nastaliq Urdu is read poorly by a model trained mostly on Naskh, and Gurmukhi has no PP-OCRv5 recogniser. Each line
+costs one more small model run per script (auto: one). Non-English facts need 2.2 GB of models once, and Fusion's
+own model is slower than T5 (a few seconds a question on a CPU). The `scripts` name and its values are carried by
+saved flows (a one-way door, named here); the many-languages models' ids appear in lineage. Later: a Nastaliq
+recogniser, Gurmukhi, Apple Vision on the Mac.
+
+## ADR-133: Transcribe the rest of partly transcribed recordings (`--fill-gaps`)
+
+**Date:** 2026-12-15 · **Status:** accepted (the owner asked on 2026-12-15: recordings transcribed only where a
+voiceprint matched had no way to get their missing parts transcribed)
+
+**Context:** with `only_known_voices` and a collection's "transcribe only these voices" rule, or a "leave these
+voices out" rule, a run mutes the other speakers' turns before whisper and keeps only the kept speakers' lines. The
+result's `settings.voice_rules` says so (`applied`, `lines_left_out`) and the recording shows a badge. "Transcribe
+again" ran the same rules again, so the parts stayed out, and a full re-run would have replaced the lines the owner
+had corrected.
+
+**Decision:**
+1. **`fusion run --fill-gaps`** (implies `--overwrite`; `--partial` adds every partly transcribed recording in the
+   catalogue). For each file: no voice rules, no language probe or deferral, no partial file, no reuse of parts heard
+   before. The catalogue's lines' times (original clock) are mapped onto the prepared audio and muted (a copy in the
+   run's temp folder, never the recording), so whisper hears only what no line covers. A new line mostly (≥ 50 %)
+   inside an old line's time is dropped. Speakers come from the catalogue's `turns` (same labels as the old lines);
+   only a recording without turns gets voiceprints made and kept.
+2. **Merge, never replace** (`fusion_reads::gaps::merge`): a version "Before transcribing the rest" is kept first
+   (and "As transcribed" when there's none yet), then the new lines are slotted in by start time; the old lines keep
+   their text, speaker, language and translation, and every table that points at a line by number moves with it
+   (`edits`, `line_scores`, `line_tags`, `notes`, `highlights` `idx0`/`idx1`, `kg_evidence`, `kg_claims`). Then
+   `results.transcript` and the files next to the recording are rewritten from the catalogue.
+3. **Partly transcribed** = `results.kind = 'ok'`, `voice_rules.applied` not empty or `lines_left_out > 0`, and no
+   `settings.filled_gaps` (`{at, lines_added}`, written after a fill, also when nothing new was said). Search term
+   `is:partial`, rule field `partial`, `GET /api/files/partial`, the "Transcribed in part" badge.
+4. **Where:** `POST /api/files/{id}/transcribe-rest`, `POST /api/files/transcribe-rest` (`{ids}` or `{all: true}`),
+   the reprocess action `rest` (so any batch target: picked rows, a whole search, a collection), one background job
+   each. Web: the recording page's button and Reprocess menu, the table's "Transcribe the rest" bar action, a notice
+   on Search with "Transcribe the rest of all". MCP: `partial_recordings` (read) and `transcribe_rest`, which only the
+   owner's own MCP token gets (`Access.owner`; no OAuth app may start work on the recordings). Assistant actions
+   `partial_recordings`, `transcribe_rest`, `transcribe_rest_many`.
+5. **A fill that fails or finds nothing changes nothing:** its errors are the run's outcome only; the result row,
+   the `.skipped` marker and the lines stay as they were.
+
+**Consequences:** the names `fill_gaps`/`--fill-gaps`, `--partial`, `filled_gaps`, `is:partial` and the reprocess
+action `rest` are kept from now on. New lines get no translation until the recording is translated again. Dataset
+rows made from a recording's lines keep the line numbers they were made from (the datasets database isn't moved).

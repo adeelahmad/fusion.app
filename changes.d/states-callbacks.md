@@ -1,1 +1,0 @@
-- State machines wait for callbacks: a Task whose resource ends in `.waitForTaskToken` runs, then waits until its token comes back through `POST /api/states/task-success`, `task-failure` or `task-heartbeat` (or an AWS SDK's `SendTaskSuccess` pointed at Fusion), with `HeartbeatSeconds` enforced (ADR-106, docs/nodes/state-machines.md).

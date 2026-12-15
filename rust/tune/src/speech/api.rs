@@ -8,7 +8,8 @@
 //!   ones installed are listed as `places`), or left as a folder for a computer with a GPU (`where: bundle`).
 //!   Nothing switches. A plugin's run starts only when the most it may cost fits the AI budgets; with `quote:
 //!   true` nothing is made and the answer is the plugin's price (`{quote: {usd_per_hour, max_hours, max_usd,
-//!   estimated, what}}`). A run's `cost` says what it costs an hour and has cost so far.
+//!   estimated, what}}`); `confirmed: true` is the yes given in the price box (the cost layer's grant, ADR-112). A
+//!   run's `cost` says what it costs an hour and has cost so far.
 //! - `GET /api/tune/speech/picked`: the passages picked for the dataset (newest first, with their recordings'
 //!   names). `POST /api/tune/speech/picked` (`{passages: [{media_id, idx, text?, t0?, t1?}], fix_transcript}`):
 //!   lines picked (from Search); the words default to the line's own, and with `fix_transcript` the transcript gets
@@ -181,6 +182,18 @@ pub fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                     .map(|(r, h)| r * h);
                 q["max_usd"] = json!(max);
                 return Ok(ok(json!({"quote": q})));
+            }
+            // pressed Start in the price box (or the API said so): the cost layer's grant for this training (ADR-112)
+            if b.remove("confirmed").and_then(|c| c.as_bool()) == Some(true)
+                && b.get("where")
+                    .and_then(Value::as_str)
+                    .is_some_and(|w| w.starts_with("plugin:"))
+            {
+                fusion_spend::cost::confirm(
+                    fusion_spend::Kind::Training,
+                    "training:*",
+                    "price box",
+                );
             }
             let mut opts: job::Options = serde_json::from_value(Value::Object(b))
                 .map_err(|e| value_error(format!("the options: {e}")))?;

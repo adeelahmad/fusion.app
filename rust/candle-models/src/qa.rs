@@ -7,8 +7,10 @@
 //!   can say the text doesn't answer): the span of a passage that answers a question, and how sure it is. Every
 //!   generated question is checked with it: kept only when the reader finds the same answer in the passage.
 //!
-//! Both are English models. Weights download on first use into the model cache, at a pinned revision, checked by
-//! size and SHA-256 ([`crate::fetch`]); nothing is bundled.
+//! Both are English models. For other languages (ADR-132) the reader is deepset/xlm-roberta-base-squad2 (XLM-R base,
+//! CC-BY-4.0, 100 languages including Urdu, Punjabi, Hindi and Arabic; [`fetch_many`], [`Reader::load_many`]) and the
+//! questions are written by Fusion's own chat model (the app's). Weights download on first use into the model cache,
+//! at a pinned revision, checked by size and SHA-256 ([`crate::fetch`]); nothing is bundled.
 
 use std::path::{Path, PathBuf};
 
@@ -67,6 +69,45 @@ pub const QA_TOKENIZER: HubFile = HubFile {
     size: 1_355_881,
     sha256: "33465117406b9007673e8ba283f7f1383d9b5094df947481af60eec94ed7d7bd",
 };
+
+const MANY_REPO: &str = "deepset/xlm-roberta-base-squad2";
+const MANY_REVISION: &str = "a5fab9908c8d856e8c583fd41ba6d92444e46477";
+
+pub const MANY_WEIGHTS: HubFile = HubFile {
+    repo: MANY_REPO,
+    revision: MANY_REVISION,
+    path: "model.safetensors",
+    size: 1_109_846_632,
+    sha256: "b3b3953828b8bc7794dc785ab29fb35d1efc988531633dd7bcf871728f883dd1",
+};
+pub const MANY_CONFIG: HubFile = HubFile {
+    repo: MANY_REPO,
+    revision: MANY_REVISION,
+    path: "config.json",
+    size: 605,
+    sha256: "ca7df357689e66661e1ca8011eeea04d9981114e8f4989e8b89f79b78f931bda",
+};
+/// The reader's repository has only the SentencePiece file; XLM-R base's own tokenizer.json is the same vocabulary.
+pub const MANY_TOKENIZER: HubFile = HubFile {
+    repo: "FacebookAI/xlm-roberta-base",
+    revision: "e73636d4f797dec63c3081bb6ed5c7b0bb3f2089",
+    path: "tokenizer.json",
+    size: 9_096_718,
+    sha256: "a898ea75433890f6610f4e470b8ebeb0c21dce5c8dd61f892eb09eb5919d2e2c",
+};
+
+/// The many-languages reader's name as Fusion records it.
+pub const MANY_READER_ID: &str = "deepset/xlm-roberta-base-squad2@a5fab99";
+
+/// The many-languages reader's three files (weights, config, tokenizer), downloaded first when they aren't in
+/// `cache` yet.
+pub fn fetch_many(cache: &Path, log: &dyn Fn(&str)) -> Result<[PathBuf; 3]> {
+    Ok([
+        hub_file(cache, &MANY_WEIGHTS, log)?,
+        hub_file(cache, &MANY_CONFIG, log)?,
+        hub_file(cache, &MANY_TOKENIZER, log)?,
+    ])
+}
 
 /// The models' names as Fusion records them (lineage: which model made a fact or a question).
 pub const GENERATOR_ID: &str = "lmqg/t5-small-squad-qg-ae@cfdfef7";
@@ -232,8 +273,24 @@ pub struct Reader {
 
 impl Reader {
     pub fn load(files: &Files, device: &Device) -> Result<Reader> {
-        let [weights, cfg, tok] = &files.qa;
-        let cfg: xlm_roberta::Config = config(cfg, "the reader")?;
+        Reader::load_parts(&files.qa, device)
+    }
+
+    /// The many-languages reader ([`fetch_many`]'s files).
+    pub fn load_many(files: &[PathBuf; 3], device: &Device) -> Result<Reader> {
+        Reader::load_parts(files, device)
+    }
+
+    fn load_parts(files: &[PathBuf; 3], device: &Device) -> Result<Reader> {
+        let [weights, cfg, tok] = files;
+        let mut raw: serde_json::Value = config(cfg, "the reader")?;
+        // older configs (XLM-R's) leave out what transformers takes as given
+        if let Some(o) = raw.as_object_mut() {
+            o.entry("position_embedding_type")
+                .or_insert_with(|| serde_json::Value::from("absolute"));
+        }
+        let cfg: xlm_roberta::Config = serde_json::from_value(raw)
+            .map_err(|e| Error(format!("the reader's config didn't parse: {e}")))?;
         let bytes = std::fs::read(weights)
             .map_err(|e| Error(format!("the reader's weights didn't read: {e}")))?;
         let vb = VarBuilder::from_buffered_safetensors(bytes, DType::F32, device)?;
@@ -328,6 +385,33 @@ impl Reader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The many-languages reader on Urdu, when a cache folder holding (or to download) it is given in
+    /// FUSION_QA_MODELS.
+    #[test]
+    fn the_many_languages_reader_reads_urdu() {
+        let Ok(cache) = std::env::var("FUSION_QA_MODELS") else {
+            return;
+        };
+        let files = fetch_many(Path::new(&cache), &|m| eprintln!("{m}")).unwrap();
+        let r = Reader::load_many(&files, &Device::Cpu).unwrap();
+        let p = "علی نے کل بینک کو چار سو روپے دیے۔ لاہور میں آج صبح بہت بارش ہوئی۔";
+        let got = r.answer("علی نے بینک کو کتنے روپے دیے؟", p).unwrap();
+        eprintln!("{got:?}");
+        assert!(got.is_some_and(|s| s.text.contains("چار سو")));
+        let got = r.answer("بارش کہاں ہوئی؟", p).unwrap();
+        eprintln!("{got:?}");
+        assert!(got.is_some_and(|s| s.text.contains("لاہور")));
+        // Roman Urdu
+        let got = r
+            .answer(
+                "Ali ne bank ko kitne paise diye?",
+                "Ali ne kal bank ko chaar sau rupay diye. Lahore mein aaj subah barish hui.",
+            )
+            .unwrap();
+        eprintln!("{got:?}");
+        assert!(got.is_some_and(|s| s.text.contains("chaar")));
+    }
 
     /// The real models, when a cache folder holding (or to download) them is given in FUSION_QA_MODELS.
     #[test]

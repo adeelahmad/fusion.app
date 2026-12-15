@@ -1,6 +1,12 @@
 //! The learning loop (ADR-103, plan unit LL): the owner's corrections teach Fusion, one turn at a time, and Fusion
 //! only uses what it learnt when it is better than what it uses now.
 //!
+//! There is a loop for every model Fusion can train ([`LOOPS`], ADR-126): faces, voices and pictures (Same or not?
+//! answers), search by meaning (passage answers, similarity sets included), reranking (Which passage answers? picks),
+//! the speech model (corrected and picked lines) and the cheap model (Better answer? picks). The last four are in
+//! [`more`]; they keep the same six steps, with the speech model and the cheap model training away from this process
+//! (a VM, a compute plugin), so their turn starts a training (`training`) that a later look finishes.
+//!
 //! A turn of a kind's loop (faces, voices, pictures: the "Same or not?" answers are the corrections):
 //!
 //! 1. **Corrections.** The owner's answers so far, and how many are new since the last turn that trained. A turn the
@@ -18,11 +24,13 @@
 //! 6. **Roll back.** One call puts back what was in use before the last switch.
 //!
 //! A budget stops a loop: at most `runs_a_day` trainings a day per kind. Every turn, whatever it ends in, is a row of
-//! `learn_runs` with its numbers. Nothing here starts by itself: [`tick`] runs the loops the owner turned on, and the
-//! app calls it now and then.
+//! `learn_runs` with its numbers. [`tick`] runs the loops that are on (the local ones are on unless the owner turned
+//! them off; the cheap model's, which costs money, only when the owner turns it on), and the app calls it every
+//! [`LOOK_EVERY`]: a loop runs when `every` new corrections are in, or when any are and it hasn't trained for `days`.
 
 pub mod api;
 pub mod demo;
+pub mod more;
 
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -39,17 +47,129 @@ use crate::schema;
 use crate::store::{in_txn, lookup_error, now, value_error};
 use crate::train::Options;
 
-/// The kinds with a loop now. The speech model and search by meaning learn on their own pages for now (ADR-103).
-pub const KINDS: [Kind; 3] = [Kind::Face, Kind::Voice, Kind::Picture];
-
-/// What a kind's dataset is called (the Same or not? one).
-pub fn dataset_of(kind: Kind) -> &'static str {
-    kind.dataset()
+/// A learning loop: one per model Fusion can train (ADR-103, ADR-126).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Loop {
+    /// Faces, voices, pictures: adapters trained from Same or not? answers.
+    Same(Kind),
+    /// Search by meaning's embedding adapter, from the owner's passage answers (similarity sets' too).
+    Meaning,
+    /// Which passage answers a question: the same kind of adapter, from the owner's reranking picks.
+    Rerank,
+    /// The speech model (whisper), from the lines the owner corrected or picked.
+    Speech,
+    /// The cheap model for bulk work, fine-tuned on the owner's Better answer? picks.
+    Cheap,
 }
 
-/// Where the owner makes corrections for a kind (the web page).
-pub fn correct_at(kind: Kind) -> String {
-    format!("/same?kind={}", kind.name())
+/// Every loop, in the order the Learning page shows them.
+pub const LOOPS: [Loop; 7] = [
+    Loop::Same(Kind::Face),
+    Loop::Same(Kind::Voice),
+    Loop::Same(Kind::Picture),
+    Loop::Meaning,
+    Loop::Rerank,
+    Loop::Speech,
+    Loop::Cheap,
+];
+
+impl From<Kind> for Loop {
+    fn from(k: Kind) -> Loop {
+        Loop::Same(k)
+    }
+}
+
+impl Loop {
+    /// Its name in `learn_loops.kind`, `learn_runs.kind` and the routes.
+    pub fn name(self) -> &'static str {
+        match self {
+            Loop::Same(k) => k.name(),
+            Loop::Meaning => "meaning",
+            Loop::Rerank => "rerank",
+            Loop::Speech => "speech",
+            Loop::Cheap => "cheap",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Loop> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "meaning" | "embed" | "embedding" | "embeddings" | "similar" | "similarity" => {
+                Some(Loop::Meaning)
+            }
+            "rerank" | "reranking" | "rank" => Some(Loop::Rerank),
+            "speech" | "whisper" => Some(Loop::Speech),
+            "cheap" | "cheap-model" | "cheap_model" => Some(Loop::Cheap),
+            other => Kind::parse(other).map(Loop::Same),
+        }
+    }
+
+    pub fn title(self) -> String {
+        match self {
+            Loop::Same(k) => format!("{}s", capital(k.name())),
+            Loop::Meaning => "Search by meaning".into(),
+            Loop::Rerank => "Reranking".into(),
+            Loop::Speech => "Speech model".into(),
+            Loop::Cheap => "Cheap model".into(),
+        }
+    }
+
+    /// The question the owner's corrections answer.
+    pub fn question(self) -> &'static str {
+        match self {
+            Loop::Same(k) => k.question(),
+            Loop::Meaning => "Similar?",
+            Loop::Rerank => "Which passage answers?",
+            Loop::Speech => "What was said?",
+            Loop::Cheap => "Better answer?",
+        }
+    }
+
+    /// The page where the corrections are made, and its name.
+    pub fn correct_at(self) -> (String, &'static str) {
+        match self {
+            Loop::Same(k) => (format!("/same?kind={}", k.name()), "Same or not?"),
+            Loop::Meaning => ("/same?kind=passage".into(), "Same or not? › Passages"),
+            Loop::Rerank => ("/rank".into(), "Which passage answers?"),
+            Loop::Speech => ("/datasets?tab=finetune".into(), "Datasets › Fine-tune"),
+            Loop::Cheap => ("/prefer".into(), "Better answer?"),
+        }
+    }
+
+    /// The dataset whose frozen version a turn learns from.
+    pub fn dataset(self) -> &'static str {
+        match self {
+            Loop::Same(k) => k.dataset(),
+            Loop::Meaning => "similar-passages",
+            Loop::Rerank => "reranking",
+            Loop::Speech => "speech",
+            Loop::Cheap => crate::prefer::SFT,
+        }
+    }
+
+    /// What a turn scores on held-out corrections (higher is better for each).
+    pub fn metric(self) -> &'static str {
+        match self {
+            Loop::Same(_) | Loop::Meaning => "pairs AUC",
+            Loop::Rerank => "right passage first",
+            Loop::Speech => "word accuracy (1 - WER)",
+            Loop::Cheap => "answer overlap (F1)",
+        }
+    }
+
+    /// Whether a turn trains away from this process (a VM, a plugin): it starts, and a later look finishes it.
+    pub fn trains_away(self) -> bool {
+        matches!(self, Loop::Speech | Loop::Cheap)
+    }
+}
+
+/// What a loop's dataset is called.
+pub fn dataset_of(lp: impl Into<Loop>) -> &'static str {
+    lp.into().dataset()
+}
+
+/// Where the owner makes corrections for a loop (the web page).
+pub fn correct_at(lp: impl Into<Loop>) -> String {
+    lp.into().correct_at().0
 }
 
 /// Whether a better adapter is used at once or waits for the owner.
@@ -76,7 +196,10 @@ impl Switch {
     }
 }
 
-/// A loop's settings (defaults: off by itself, 20 new corrections, ask before switching, 0.01 better, 4 a day).
+/// A loop's settings. Defaults ([`Settings::of`]): on by itself (the cheap model's off: it costs money), 20 new
+/// corrections (the speech model 50), or any new ones after 7 days; ask before switching; 0.01 better; 4 trainings a
+/// day (the speech model and the cheap model 1); the speech model trains in Fusion's VM, the cheap model on the first
+/// fine-tuning plugin.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Settings {
     pub auto: bool,
@@ -84,16 +207,44 @@ pub struct Settings {
     pub switch: Switch,
     pub min_gain: f64,
     pub runs_a_day: i64,
+    /// With any new corrections, a turn after this many days without training (0: only `every`).
+    pub days: i64,
+    /// Where the speech model and the cheap model train (`sandbox`, `node:<id>`, `plugin:<id>`; '' the default).
+    #[serde(rename = "where")]
+    pub place: String,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
         Settings {
-            auto: false,
+            auto: true,
             every: 20,
             switch: Switch::Ask,
             min_gain: 0.01,
             runs_a_day: 4,
+            days: 7,
+            place: String::new(),
+        }
+    }
+}
+
+impl Settings {
+    /// A loop's defaults.
+    pub fn of(lp: Loop) -> Settings {
+        let d = Settings::default();
+        match lp {
+            Loop::Speech => Settings {
+                every: 50,
+                runs_a_day: 1,
+                ..d
+            },
+            Loop::Cheap => Settings {
+                auto: false,
+                every: 50,
+                runs_a_day: 1,
+                ..d
+            },
+            _ => d,
         }
     }
 }
@@ -150,39 +301,50 @@ fn here(st: &Store) -> Result<bool> {
 
 // ------------------------------------------------------------------------------------------------ settings
 
-/// A kind's settings (the defaults when it has none).
-pub fn settings(st: &Store, kind: Kind) -> Result<Settings> {
+/// A loop's settings (its defaults when it has none).
+pub fn settings(st: &Store, lp: impl Into<Loop>) -> Result<Settings> {
+    let lp = lp.into();
+    let d = Settings::of(lp);
     if !here(st)? {
-        return Ok(Settings::default());
+        return Ok(d);
     }
-    let r = st.with(|db| {
-        db.first(
-            "SELECT auto, every, switch, min_gain, runs_a_day FROM learn_loops WHERE kind = ?",
-            &[t(kind.name())],
-        )
-    })?;
-    let d = Settings::default();
+    // `SELECT *`: `options` came with step 7, and a catalogue not written since has none
+    let r = st.with(|db| db.first("SELECT * FROM learn_loops WHERE kind = ?", &[t(lp.name())]))?;
     Ok(match r {
         None => d,
-        Some(r) => Settings {
-            auto: int_of(at(&r, "auto")).unwrap_or(0) != 0,
-            every: int_of(at(&r, "every")).unwrap_or(d.every),
-            switch: str_of(at(&r, "switch"))
-                .and_then(|s| Switch::parse(&s))
-                .unwrap_or(d.switch),
-            min_gain: float_of(at(&r, "min_gain")).unwrap_or(d.min_gain),
-            runs_a_day: int_of(at(&r, "runs_a_day")).unwrap_or(d.runs_a_day),
-        },
+        Some(r) => {
+            let options: Value = str_of(at(&r, "options"))
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or(Value::Null);
+            Settings {
+                auto: int_of(at(&r, "auto")).unwrap_or(0) != 0,
+                every: int_of(at(&r, "every")).unwrap_or(d.every),
+                switch: str_of(at(&r, "switch"))
+                    .and_then(|s| Switch::parse(&s))
+                    .unwrap_or(d.switch),
+                min_gain: float_of(at(&r, "min_gain")).unwrap_or(d.min_gain),
+                runs_a_day: int_of(at(&r, "runs_a_day")).unwrap_or(d.runs_a_day),
+                days: options
+                    .get("days")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(d.days),
+                place: options
+                    .get("where")
+                    .and_then(Value::as_str)
+                    .map_or(d.place, str::to_string),
+            }
+        }
     })
 }
 
 /// A kind's settings changed by the fields given (the others kept): the settings now.
 pub fn set_settings(
     st: &Store,
-    kind: Kind,
+    lp: impl Into<Loop>,
     changes: &serde_json::Map<String, Value>,
 ) -> Result<Settings> {
-    let mut s = settings(st, kind)?;
+    let lp = lp.into();
+    let mut s = settings(st, lp)?;
     for (k, v) in changes {
         match k.as_str() {
             "auto" => {
@@ -218,23 +380,51 @@ pub fn set_settings(
                     .ok_or_else(|| value_error("runs_a_day: 0 or more (0 stops the loop)"))?;
                 s.runs_a_day = n;
             }
+            "days" => {
+                let n = v
+                    .as_i64()
+                    .filter(|n| (0..=365).contains(n))
+                    .ok_or_else(|| {
+                        value_error("days: 0 to 365 (0: only when enough new corrections are in)")
+                    })?;
+                s.days = n;
+            }
+            "where" => {
+                let w = v
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|w| {
+                        w.is_empty()
+                            || *w == "sandbox"
+                            || w.starts_with("node:")
+                            || w.starts_with("plugin:")
+                    })
+                    .ok_or_else(|| {
+                        value_error(
+                            "where: sandbox (Fusion's VM), node:<id> (a node's VM) or plugin:<id> (a compute or \
+                             fine-tuning plugin); '' for the default",
+                        )
+                    })?;
+                s.place = w.to_string();
+            }
             other => return Err(value_error(format!("{other}: not a setting of the loop"))),
         }
     }
     schema::ensure(st)?;
     in_txn(st, |db| {
         db.execute(
-            "INSERT INTO learn_loops(kind, auto, every, switch, min_gain, runs_a_day, updated) \
-             VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(kind) DO UPDATE SET auto = excluded.auto, \
+            "INSERT INTO learn_loops(kind, auto, every, switch, min_gain, runs_a_day, options, updated) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(kind) DO UPDATE SET auto = excluded.auto, \
              every = excluded.every, switch = excluded.switch, min_gain = excluded.min_gain, \
-             runs_a_day = excluded.runs_a_day, updated = excluded.updated",
+             runs_a_day = excluded.runs_a_day, options = excluded.options, updated = excluded.updated",
             &[
-                t(kind.name()),
+                t(lp.name()),
                 i(i64::from(s.auto)),
                 i(s.every),
                 t(s.switch.name()),
                 Py::Float(s.min_gain),
                 i(s.runs_a_day),
+                t(&json!({"days": s.days, "where": s.place}).to_string()),
                 Py::Float(now()),
             ],
         )?;
@@ -321,8 +511,9 @@ pub fn run(st: &Store, id: i64) -> Result<Option<Run>> {
         .map(|r| Run::of(&r)))
 }
 
-/// A kind's runs, newest first.
-pub fn runs(st: &Store, kind: Kind, limit: i64) -> Result<Vec<Run>> {
+/// A loop's runs, newest first.
+pub fn runs(st: &Store, lp: impl Into<Loop>, limit: i64) -> Result<Vec<Run>> {
+    let kind = lp.into();
     if !here(st)? {
         return Ok(Vec::new());
     }
@@ -411,8 +602,22 @@ pub fn corrections(st: &Store, kind: Kind, since: Option<f64>) -> Result<(i64, i
     Ok((n, fresh))
 }
 
-/// The newest run of a kind that trained an adapter (its start is where "new" corrections count from).
-pub fn last_trained(st: &Store, kind: Kind) -> Result<Option<Run>> {
+/// The corrections a loop has, and how many are new since `last` (the newest run that trained): the Same or not?
+/// loops count answers given after it started, the others count up from the corrections it was given.
+pub fn counts(st: &Store, home: &Path, lp: Loop, last: Option<&Run>) -> Result<(i64, i64)> {
+    match lp {
+        Loop::Same(k) => corrections(st, k, last.map(|r| r.started)),
+        other => {
+            let total = more::corrections(st, home, other)?;
+            Ok((total, (total - last.map_or(0, |r| r.corrections)).max(0)))
+        }
+    }
+}
+
+/// The newest run of a loop that trained (or started training) something: its start is where "new" corrections
+/// count from.
+pub fn last_trained(st: &Store, lp: impl Into<Loop>) -> Result<Option<Run>> {
+    let kind = lp.into();
     if !here(st)? {
         return Ok(None);
     }
@@ -426,8 +631,8 @@ pub fn last_trained(st: &Store, kind: Kind) -> Result<Option<Run>> {
         .map(|r| Run::of(&r)))
 }
 
-/// Trainings of a kind in the last 24 hours.
-fn trained_today(st: &Store, kind: Kind) -> Result<i64> {
+/// Trainings of a loop in the last 24 hours.
+fn trained_today(st: &Store, kind: Loop) -> Result<i64> {
     if !here(st)? {
         return Ok(0);
     }
@@ -471,24 +676,26 @@ impl Why {
     }
 }
 
-/// The adapter in use for a kind (None: the model as it is).
-pub fn in_use(home: &Path, kind: Kind) -> Option<String> {
-    view::active(home, kind).map(|(_, name)| name)
-}
-
 /// The answers put in the kind's dataset and its draft frozen: (dataset, the frozen version's number). The newest
 /// frozen version when nothing changed since.
 fn curate(st: &Store, kind: Kind) -> Result<(String, Option<i64>)> {
-    use fusion_datasets::store as ds;
     same::to_dataset(st, kind)?;
     let slug = dataset_of(kind).to_string();
-    let Some(d) = ds::find(st, &slug)? else {
-        return Ok((slug, None));
+    let v = freeze(st, &slug)?;
+    Ok((slug, v))
+}
+
+/// A dataset's draft frozen: the frozen version's number (the newest frozen one when nothing changed since; None
+/// when there's no such dataset or no version yet).
+pub(crate) fn freeze(st: &Store, slug: &str) -> Result<Option<i64>> {
+    use fusion_datasets::store as ds;
+    let Some(d) = ds::find(st, slug)? else {
+        return Ok(None);
     };
     let versions = ds::versions(st, d.id)?;
     if let Some(v) = versions.iter().find(|v| !v.frozen()) {
         match ds::freeze(st, v, true)? {
-            ds::Freeze::Frozen { .. } => return Ok((slug, Some(v.version))),
+            ds::Freeze::Frozen { .. } => return Ok(Some(v.version)),
             ds::Freeze::Waiting(n) => {
                 return Err(value_error(format!(
                     "{n} rows of {slug} wait for a decision; the version couldn't be frozen"
@@ -496,10 +703,7 @@ fn curate(st: &Store, kind: Kind) -> Result<(String, Option<i64>)> {
             }
         }
     }
-    Ok((
-        slug,
-        versions.iter().find(|v| v.frozen()).map(|v| v.version),
-    ))
+    Ok(versions.iter().find(|v| v.frozen()).map(|v| v.version))
 }
 
 /// The pairs' area under the ROC curve on a report's side.
@@ -517,24 +721,32 @@ pub struct TurnOptions {
     pub again: bool,
 }
 
-/// One turn of a kind's loop (see the module's doc): the run as it ended. `api` groups faces again after a switch.
+/// One turn of a loop (see the module's doc): the run as it ended (or, for a loop that trains away, as it started).
+/// `api` reaches what the app holds: the embedding model, the speech model's settings, and faces grouped again after
+/// a switch.
 pub fn turn(
     st: &Store,
     home: &Path,
-    kind: Kind,
+    lp: impl Into<Loop>,
     why: Why,
     opts: &TurnOptions,
     api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
 ) -> Result<Run> {
+    let lp = lp.into();
     let _one = turn_lock().lock().unwrap_or_else(|e| e.into_inner());
     schema::ensure(st)?;
-    let s = settings(st, kind)?;
-    let last = last_trained(st, kind)?;
-    let (total, fresh) = corrections(st, kind, last.as_ref().map(|r| r.started))?;
-    let current = in_use(home, kind);
+    // a training still going on away from here: looked at, never a second one beside it
+    if let Some(r) = training(st, lp)? {
+        return look(st, home, lp, r, api);
+    }
+    let s = settings(st, lp)?;
+    let last = last_trained(st, lp)?;
+    let (total, fresh) = counts(st, home, lp, last.as_ref())?;
+    let current = in_use(home, lp);
+    let (at_url, at_name) = lp.correct_at();
     let mut r = Run {
         id: 0,
-        kind: kind.name().into(),
+        kind: lp.name().into(),
         why: why.name().into(),
         state: "running".into(),
         corrections: total,
@@ -553,17 +765,11 @@ pub fn turn(
         started: now(),
         ended: None,
     };
-    let end = |mut r: Run, state: &str, note: String| -> Result<Run> {
-        r.state = state.into();
-        r.note = Some(note);
-        r.ended = Some(now());
-        r.id = put(st, &r)?;
-        Ok(r)
-    };
     // the budget
-    let today = trained_today(st, kind)?;
+    let today = trained_today(st, lp)?;
     if today >= s.runs_a_day {
         return end(
+            st,
             r,
             "stopped",
             format!(
@@ -573,37 +779,51 @@ pub fn turn(
             ),
         );
     }
-    // enough new corrections
+    // enough new corrections (a turn by itself was already counted by `tick`: `every` new, or any after `days`)
     let need = match why {
-        Why::Auto => s.every,
+        Why::Auto => 1,
         _ if opts.again || last.is_none() => 0,
         _ => 1,
     };
     if total == 0 {
         return end(
+            st,
             r,
             "needs_corrections",
-            format!(
-                "no corrections yet: answer some pairs on Same or not? ({})",
-                correct_at(kind)
-            ),
+            format!("no corrections yet: make some on {at_name} ({at_url})"),
         );
     }
     if fresh < need {
         return end(
+            st,
             r,
             "no_new",
             format!(
-                "{fresh} new corrections since the last run (it waits for {need}); answer more on Same or not? ({})",
-                correct_at(kind)
+                "{fresh} new corrections since the last run (it waits for {need}); make more on {at_name} ({at_url})"
             ),
         );
     }
     r.id = put(st, &r)?;
+    let kind = match lp {
+        Loop::Same(k) => k,
+        other => {
+            return match more::train(st, home, other, &s, opts, current.as_deref(), api) {
+                Ok(more::Outcome::Judged(j)) => decide_on(st, home, lp, &s, j.into_run(r), api),
+                Ok(more::Outcome::Started(j)) => {
+                    let mut r = j.into_run(r);
+                    r.state = "training".into();
+                    r.id = put(st, &r)?;
+                    Ok(r)
+                }
+                Ok(more::Outcome::Needs(state, note)) => end(st, r, state, note),
+                Err(e) => end(st, r, "failed", e.message),
+            };
+        }
+    };
     // curate
     let (dataset, version) = match curate(st, kind) {
         Ok(x) => x,
-        Err(e) => return end(r, "failed", format!("the dataset: {}", e.message)),
+        Err(e) => return end(st, r, "failed", format!("the dataset: {}", e.message)),
     };
     r.dataset = Some(dataset);
     r.version = version;
@@ -625,9 +845,9 @@ pub fn turn(
     let fitted = match fitted {
         Ok(v) => v,
         Err(e) if e.message.starts_with("not enough answers") => {
-            return end(r, "needs_corrections", e.message);
+            return end(st, r, "needs_corrections", e.message);
         }
-        Err(e) => return end(r, "failed", format!("training: {}", e.message)),
+        Err(e) => return end(st, r, "failed", format!("training: {}", e.message)),
     };
     let report = fitted.get("report").cloned().unwrap_or(Value::Null);
     let base = report.get("before").and_then(auc);
@@ -645,11 +865,34 @@ pub fn turn(
     r.base_score = base;
     r.current_score = cur;
     r.candidate_score = cand;
-    r.gain = cand.zip(cur).map(|(c, u)| c - u);
     r.report = json!({
         "report": report, "current": fitted.get("current"), "answers": fitted.get("answers"),
         "dataset": fitted.get("dataset"), "steps": fitted.get("steps"), "best_step": fitted.get("best_step"),
     });
+    decide_on(st, home, lp, &s, r, api)
+}
+
+/// A run's end written: its state and why.
+fn end(st: &Store, mut r: Run, state: &str, note: String) -> Result<Run> {
+    r.state = state.into();
+    r.note = Some(note);
+    r.ended = Some(now());
+    r.id = put(st, &r)?;
+    Ok(r)
+}
+
+/// A judged run decided: kept out when it isn't better than what is in use by `min_gain`, used at once with `switch:
+/// auto`, else waiting for the owner.
+fn decide_on(
+    st: &Store,
+    home: &Path,
+    lp: Loop,
+    s: &Settings,
+    mut r: Run,
+    api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
+) -> Result<Run> {
+    let (cand, cur) = (r.candidate_score, r.current_score);
+    r.gain = cand.zip(cur).map(|(c, u)| c - u);
     let gain = r.gain.unwrap_or(f64::NEG_INFINITY);
     let fmt = |x: Option<f64>| x.map_or("?".to_string(), |x| format!("{x:.3}"));
     if gain < s.min_gain {
@@ -660,7 +903,7 @@ pub fn turn(
             fmt(cur),
             s.min_gain
         );
-        return end(r, "kept", note);
+        return end(st, r, "kept", note);
     }
     let note = format!(
         "better than what is in use: {} against {} ({:+.3})",
@@ -670,16 +913,118 @@ pub fn turn(
     );
     if s.switch == Switch::Auto {
         let name = r.candidate.clone().unwrap_or_default();
-        view::switch(st, home, kind, Some(&name))?;
-        after_switch(api, kind);
+        if let Err(e) = use_model(st, home, lp, Some(&name), api) {
+            r.decided_by = Some("loop".into());
+            return end(
+                st,
+                r,
+                "waiting",
+                format!(
+                    "{note}; it couldn't be switched to by itself ({}): use it from the Learning page",
+                    e.message
+                ),
+            );
+        }
         r.decided_by = Some("auto".into());
-        return end(r, "switched", format!("{note}; switched to it by itself"));
+        return end(
+            st,
+            r,
+            "switched",
+            format!("{note}; switched to it by itself"),
+        );
     }
     end(
+        st,
         r,
         "waiting",
         format!("{note}; waiting for your OK to use it"),
     )
+}
+
+/// A loop's training still going on away from here (`training`), if any.
+fn training(st: &Store, lp: Loop) -> Result<Option<Run>> {
+    if !lp.trains_away() || !here(st)? {
+        return Ok(None);
+    }
+    Ok(st
+        .with(|db| {
+            db.first(
+                "SELECT * FROM learn_runs WHERE kind = ? AND state = 'training' ORDER BY id DESC LIMIT 1",
+                &[t(lp.name())],
+            )
+        })?
+        .map(|r| Run::of(&r)))
+}
+
+/// A training away from here looked at: still going (the run as it is, its note brought up to date), finished and
+/// judged, or failed.
+fn look(
+    st: &Store,
+    home: &Path,
+    lp: Loop,
+    mut r: Run,
+    api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
+) -> Result<Run> {
+    match more::look(st, home, lp, &r, api) {
+        Ok(more::Look::Going(note)) => {
+            if r.note.as_deref() != Some(note.as_str()) {
+                r.note = Some(note);
+                put(st, &r)?;
+            }
+            Ok(r)
+        }
+        Ok(more::Look::Judged(j)) => {
+            let s = settings(st, lp)?;
+            decide_on(st, home, lp, &s, j.into_run(r), api)
+        }
+        Ok(more::Look::Failed(note)) => end(st, r, "failed", note),
+        Err(e) => end(st, r, "failed", e.message),
+    }
+}
+
+/// The trainings going on away from here looked at ([`tick`] does this every look): the runs that ended.
+pub fn look_all(
+    st: &Store,
+    home: &Path,
+    api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
+) -> Result<Vec<Run>> {
+    let mut out = Vec::new();
+    for lp in LOOPS {
+        let _one = turn_lock().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(r) = training(st, lp)? {
+            let after = look(st, home, lp, r, api)?;
+            if after.state != "training" {
+                out.push(after);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// What a loop uses now (its name; None: the model as it is).
+pub fn in_use(home: &Path, lp: impl Into<Loop>) -> Option<String> {
+    match lp.into() {
+        Loop::Same(k) => view::active(home, k).map(|(_, name)| name),
+        other => more::in_use(home, other),
+    }
+}
+
+/// A loop switched to `name` (None: the model as it is).
+fn use_model(
+    st: &Store,
+    home: &Path,
+    lp: Loop,
+    name: Option<&str>,
+    api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
+) -> Result<()> {
+    match lp {
+        Loop::Same(k) => {
+            view::switch(st, home, k, name)?;
+            after_switch(api, k);
+            Ok(())
+        }
+        other => more::switch(st, home, other, name, api),
+    }
 }
 
 /// Faces grouped again after their adapter changed (the reads' own route); nothing for the other kinds.
@@ -711,7 +1056,7 @@ pub fn decide(
     let _one = turn_lock().lock().unwrap_or_else(|e| e.into_inner());
     let mut r =
         run(st, id)?.ok_or_else(|| lookup_error(format!("there's no learning run {id}")))?;
-    let kind = Kind::parse(&r.kind).ok_or_else(|| value_error("the run's kind isn't known"))?;
+    let kind = Loop::parse(&r.kind).ok_or_else(|| value_error("the run's kind isn't known"))?;
     let Some(name) = r.candidate.clone() else {
         return Err(value_error(format!("run {id} trained nothing to use")));
     };
@@ -739,8 +1084,7 @@ pub fn decide(
     }
     // what is in use now (it may have changed since the run) is what a roll back goes back to
     r.current = Some(in_use(home, kind).unwrap_or_default());
-    view::switch(st, home, kind, Some(&name))?;
-    after_switch(api, kind);
+    use_model(st, home, kind, Some(&name), api)?;
     r.state = "switched".into();
     r.decided_by = Some("owner".into());
     r.note = Some(format!(
@@ -751,13 +1095,14 @@ pub fn decide(
     Ok(r)
 }
 
-/// What was in use before the newest switch of a kind put back: the run switched from, now `rolled_back`.
+/// What was in use before the newest switch of a loop put back: the run switched from, now `rolled_back`.
 pub fn rollback(
     st: &Store,
     home: &Path,
-    kind: Kind,
+    lp: impl Into<Loop>,
     api: Option<&std::sync::Arc<fusion_reads::api::Api>>,
 ) -> Result<Run> {
+    let kind = lp.into();
     let _one = turn_lock().lock().unwrap_or_else(|e| e.into_inner());
     let now_using = in_use(home, kind);
     let found = if here(st)? {
@@ -779,15 +1124,15 @@ pub fn rollback(
     })?;
     if r.candidate != now_using {
         return Err(value_error(format!(
-            "what is in use ({}) isn't what run {} switched to ({}): switch on the Same or not? page instead",
+            "what is in use ({}) isn't what run {} switched to ({}): switch on {} instead",
             now_using.as_deref().unwrap_or("the model as it is"),
             r.id,
-            r.candidate.as_deref().unwrap_or("?")
+            r.candidate.as_deref().unwrap_or("?"),
+            kind.correct_at().1
         )));
     }
     let back = r.current.clone().filter(|c| !c.is_empty());
-    view::switch(st, home, kind, back.as_deref())?;
-    after_switch(api, kind);
+    use_model(st, home, kind, back.as_deref(), api)?;
     r.state = "rolled_back".into();
     r.decided_by = Some("owner".into());
     r.note = Some(format!(
@@ -801,11 +1146,12 @@ pub fn rollback(
 
 // ------------------------------------------------------------------------------------------------ status
 
-/// A kind's loop now: settings, the model in use, corrections, the last run and what comes next.
-pub fn status(st: &Store, home: &Path, kind: Kind) -> Result<Value> {
+/// A loop now: settings, the model in use, corrections, the last run and what comes next.
+pub fn status(st: &Store, home: &Path, lp: impl Into<Loop>) -> Result<Value> {
+    let kind = lp.into();
     let s = settings(st, kind)?;
     let last_trained = last_trained(st, kind)?;
-    let (total, fresh) = corrections(st, kind, last_trained.as_ref().map(|r| r.started))?;
+    let (total, fresh) = counts(st, home, kind, last_trained.as_ref())?;
     let recent = runs(st, kind, 1)?;
     let waiting = if here(st)? {
         st.with(|db| {
@@ -831,26 +1177,43 @@ pub fn status(st: &Store, home: &Path, kind: Kind) -> Result<Value> {
         false
     };
     let in_use_score = last_in_use_score(st, home, kind)?;
-    let next = if s.runs_a_day == 0 {
+    let training = training(st, kind)?;
+    let next = if let Some(t) = &training {
+        format!(
+            "training now ({}): {}",
+            t.candidate.as_deref().unwrap_or("?"),
+            t.note.as_deref().unwrap_or("")
+        )
+    } else if s.runs_a_day == 0 {
         "stopped: its budget is 0 trainings a day".to_string()
     } else if !s.auto {
         "by hand: press Run now (or turn on Run by itself)".to_string()
     } else if fresh >= s.every {
         "soon: enough new corrections are in".to_string()
+    } else if s.days > 0 && fresh > 0 {
+        format!(
+            "after {} more corrections, or within {} days of the last training",
+            s.every - fresh,
+            s.days
+        )
     } else {
         format!("after {} more corrections", s.every - fresh)
     };
+    let (at_url, at_name) = kind.correct_at();
     Ok(json!({
         "kind": kind.name(),
-        "title": format!("{}s", capital(kind.name())),
+        "title": kind.title(),
         "question": kind.question(),
+        "metric": kind.metric(),
+        "correct_where": at_name,
+        "training": training.map(|t| t.id),
         "settings": s,
         "in_use": in_use(home, kind),
         "in_use_score": in_use_score,
         "corrections": total,
         "new": fresh,
         "dataset": dataset_of(kind),
-        "correct_at": correct_at(kind),
+        "correct_at": at_url,
         "last": recent.first().map(Run::to_json),
         "waiting": waiting,
         "can_roll_back": can_roll_back,
@@ -859,7 +1222,7 @@ pub fn status(st: &Store, home: &Path, kind: Kind) -> Result<Value> {
 }
 
 /// The held-out score of what is in use, as the newest run that judged it found.
-fn last_in_use_score(st: &Store, home: &Path, kind: Kind) -> Result<Option<f64>> {
+fn last_in_use_score(st: &Store, home: &Path, kind: Loop) -> Result<Option<f64>> {
     let using = in_use(home, kind);
     for r in runs(st, kind, 50)? {
         if r.candidate.is_none() {
@@ -882,25 +1245,42 @@ fn capital(s: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Every loop now, and the kinds that learn elsewhere for now.
+/// Every loop now.
 pub fn overview(st: &Store, home: &Path) -> Result<Value> {
     let mut loops = Vec::new();
-    for k in KINDS {
-        loops.push(status(st, home, k)?);
+    for lp in LOOPS {
+        loops.push(status(st, home, lp)?);
     }
-    Ok(json!({
-        "loops": loops,
-        "elsewhere": [
-            {"kind": "speech", "title": "Speech model", "at": "/datasets?tab=finetune",
-             "note": "trained from the lines you corrected on its own page; not in the loop yet (planned)"},
-            {"kind": "meaning", "title": "Search by meaning", "at": "/datasets?tab=finetune",
-             "note": "trained from your similar? answers on its own page; not in the loop yet (planned)"},
-        ],
-    }))
+    Ok(json!({"loops": loops, "elsewhere": []}))
 }
 
-/// The loops the owner turned on, each given a turn when enough new corrections are in (the app calls this now and
-/// then): the runs that trained.
+/// Whether a loop that is on is due a turn by itself: `every` new corrections, or (once it has trained) any new one
+/// `days` after its last training. A loop whose newest turn found nothing to do with these same corrections
+/// (failed, needed more or a setup, stopped by its budget) waits a day before trying again.
+fn due(st: &Store, home: &Path, lp: Loop, s: &Settings) -> Result<bool> {
+    if !s.auto || s.runs_a_day == 0 || training(st, lp)?.is_some() {
+        return Ok(false);
+    }
+    let last = last_trained(st, lp)?;
+    let (total, fresh) = counts(st, home, lp, last.as_ref())?;
+    let stale = |r: &Run| s.days > 0 && now() - r.started >= s.days as f64 * 86_400.0;
+    if !(fresh >= s.every || (fresh > 0 && last.as_ref().is_some_and(stale))) {
+        return Ok(false);
+    }
+    let newest = runs(st, lp, 1)?;
+    let resting = newest.first().is_some_and(|r| {
+        matches!(
+            r.state.as_str(),
+            "failed" | "needs_corrections" | "needs_setup" | "stopped"
+        ) && r.corrections == total
+            && now() - r.started < 86_400.0
+    });
+    Ok(!resting)
+}
+
+/// One look of the loops that are on (the app calls this every [`LOOK_EVERY`]): trainings away from here finished
+/// and judged, then each loop that is due given a turn. The runs that ended or started; a loop that can't run is
+/// logged and the others go on.
 pub fn tick(
     st: &Store,
     home: &Path,
@@ -909,35 +1289,39 @@ pub fn tick(
     if !here(st)? {
         return Ok(Vec::new());
     }
-    let mut out = Vec::new();
-    for kind in KINDS {
-        let s = settings(st, kind)?;
-        if !s.auto || s.runs_a_day == 0 {
+    let mut out = look_all(st, home, api)?;
+    for lp in LOOPS {
+        let s = settings(st, lp)?;
+        if !due(st, home, lp, &s)? {
             continue;
         }
-        let last = last_trained(st, kind)?;
-        let (_, fresh) = corrections(st, kind, last.as_ref().map(|r| r.started))?;
-        if fresh < s.every {
-            continue;
+        match turn(st, home, lp, Why::Auto, &TurnOptions::default(), api) {
+            Ok(r) => out.push(r),
+            Err(e) => log::warn!(
+                "learning: the {} loop couldn't run: {}",
+                lp.name(),
+                e.message
+            ),
         }
-        let r = turn(st, home, kind, Why::Auto, &TurnOptions::default(), api)?;
-        out.push(r);
     }
     Ok(out)
 }
 
-/// A kind by its name, or why not.
-pub fn kind_of(s: Option<&str>) -> Result<Kind> {
-    s.and_then(Kind::parse)
-        .filter(|k| KINDS.contains(k))
-        .ok_or_else(|| PyError::new("ValueError", "kind: face, voice or picture"))
+/// A loop by its name, or why not.
+pub fn kind_of(s: Option<&str>) -> Result<Loop> {
+    s.and_then(Loop::parse).ok_or_else(|| {
+        PyError::new(
+            "ValueError",
+            "kind: face, voice, picture, meaning, rerank, speech or cheap",
+        )
+    })
 }
 
-/// How often the loops the owner turned on look for new corrections.
+/// How often the loops look for new corrections and at trainings going on away from here.
 pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
-/// The loops the owner turned on, given a turn now and then for as long as Fusion runs ([`tick`] every
-/// [`LOOK_EVERY`]); a loop nobody turned on is never run.
+/// The loops that are on, given a turn now and then for as long as Fusion runs ([`tick`] every [`LOOK_EVERY`]); a
+/// loop turned off is never run by itself.
 pub fn keep_learning(api: std::sync::Arc<fusion_reads::api::Api>) {
     let spawned = std::thread::Builder::new()
         .name("learning".into())

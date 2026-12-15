@@ -29,7 +29,7 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 # the Python runtime's download (a gzipped tar from the npm registry, P6b): the versions the app's other crates use (MIT/Apache-2.0)
 flate2 = "1"
 tar = "0.4"
-tokio = { version = "1", features = ["io-util", "process", "rt", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
 tokio-util = "0.7"
 # WebAssembly plugins run inside the binary (Apache-2.0 WITH LLVM-exception): the Cranelift compiler, WASI
 # preview 1 for the job on stdin and the reply on stdout, no network

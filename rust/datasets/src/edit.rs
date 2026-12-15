@@ -346,8 +346,9 @@ fn member_id(db: &fusion_catalogue::store::Db, version_id: i64, which: &str) -> 
 }
 
 /// A row of a draft changed: the new row takes the old one's place (seq, split, state); the old one stays stored and
-/// the decision says what it was. Returns the new row as the rows route gives it.
-pub fn edit(st: &Store, v: &Version, which: &str, row: Row) -> Result<Value> {
+/// the decision says what it was. `app`: an app changed it over MCP (its name), not the owner: the decision is the
+/// app's and the row waits for the owner's review again (ADR-127). Returns the new row as the rows route gives it.
+pub fn edit(st: &Store, v: &Version, which: &str, row: Row, app: Option<&str>) -> Result<Value> {
     refuse_frozen(v)?;
     let digest = row.digest();
     in_txn(st, |db| {
@@ -364,6 +365,7 @@ pub fn edit(st: &Store, v: &Version, which: &str, row: Row) -> Result<Value> {
             return Ok(None);
         }
         let now = now();
+        let by = app.map_or_else(|| "owner".to_string(), |a| format!("app:{a}"));
         let v_row = row.to_value();
         db.execute(
             "INSERT OR IGNORE INTO dataset_rows(digest, kind, input, output, data, source, pii, created) \
@@ -435,16 +437,23 @@ pub fn edit(st: &Store, v: &Version, which: &str, row: Row) -> Result<Value> {
         )?;
         db.execute(
             "INSERT INTO dataset_reviews(dataset_id, version_id, row_id, resource_id, decision, by, note, at) \
-             VALUES (?, ?, ?, ?, 'edit', 'owner', ?, ?)",
+             VALUES (?, ?, ?, ?, 'edit', ?, ?, ?)",
             &[
                 i(v.dataset_id),
                 i(v.id),
                 i(new),
                 opt_i(res),
+                t(&by),
                 t(&format!("edited: was {}", &old_digest[..old_digest.len().min(12)])),
                 f(now),
             ],
         )?;
+        if app.is_some() {
+            db.execute(
+                "UPDATE dataset_members SET state = 'review', note = ? WHERE version_id = ? AND row_id = ?",
+                &[t(&format!("changed by {by}: keep or drop it")), i(v.id), i(new)],
+            )?;
+        }
         Ok(Some(new))
     })?;
     st.with(|db| {

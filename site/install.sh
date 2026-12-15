@@ -8,7 +8,7 @@
 #   Mac:   Fusion.app in /Applications (or ~/Applications), `fusion` linked into ~/.local/bin.
 #   Linux: the program in ~/.local/share/fusion, `fusion` linked into ~/.local/bin, an apps-menu entry,
 #          then `fusion serve --open` (the app opens in your browser, signed in).
-# Running it again updates Fusion. Settings: FUSION_VERSION=v0.1.0 picks a release; FUSION_REPO=owner/name;
+# Running it again updates Fusion. Settings: FUSION_VERSION=v0.4.0 picks a release; FUSION_REPO=owner/name;
 # FUSION_APPS=folder puts Fusion.app elsewhere on a Mac; FUSION_NO_START=1 installs without opening it.
 # Source: site/install.sh in https://github.com/adeelahmad/fusion.app (docs/install.md).
 set -eu

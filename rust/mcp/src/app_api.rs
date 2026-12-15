@@ -104,6 +104,17 @@ impl AppApi {
         self.send(req, Duration::from_secs(60)).await
     }
 
+    /// PATCH a JSON body to a route (a change, as `post`).
+    pub async fn patch(&self, segments: &[&str], body: &Value) -> Result<Value, String> {
+        let req = self
+            .client
+            .patch(self.url(segments)?)
+            .header("X-Fusion", "1")
+            .header("X-Pytts", "1")
+            .json(body);
+        self.send(req, Duration::from_secs(60)).await
+    }
+
     async fn send(&self, req: reqwest::RequestBuilder, timeout: Duration) -> Result<Value, String> {
         let answer = req
             .bearer_auth(self.token())

@@ -28,6 +28,8 @@ ureq = { version = "3", features = ["platform-verifier"] }
 # (GCC 11, Red Hat devtoolset; HANDOFF.md), and ort loads that same ONNX Runtime, so the process has one and
 # needs no other (Python's, Homebrew's); on Windows (not run yet) its static libraries.
 [target.'cfg(unix)'.dependencies]
+# ort allows one environment per process: docling.rs's (page layout, ADR-126) is the one, shared by every model
+docling-onnx = { version = "=2.100.1", features = ["load-dynamic"] }
 sherpa-onnx = { version = "2.0.3", default-features = false, features = ["shared"] }
 sherpa-onnx-sys = { version = "2.0.3", default-features = false, features = ["shared"] }
 

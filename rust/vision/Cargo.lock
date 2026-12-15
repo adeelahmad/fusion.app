@@ -201,8 +201,11 @@ name = "fusion-vision"
 version = "0.1.0"
 dependencies = [
  "image",
+ "log",
  "ocrs",
  "rten",
+ "rten-imageproc",
+ "rten-tensor",
  "sha2",
  "ureq",
 ]

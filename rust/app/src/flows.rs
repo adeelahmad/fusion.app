@@ -296,6 +296,8 @@ pub fn start(api: &Arc<Api>) {
             flows.extend(fusion_mail::flows::flows());
             // documents (P13): each new document read (details, text, OCR of scanned pages, parts); a PDF by hand
             flows.extend(fusion_documents::flows::flows());
+            // page layout (ADR-126): reading order, tables and fields of any document, by hand
+            flows.extend(fusion_layout::flows::flows());
             // the learning loops (ADR-103): learn, check, ask, use; by hand
             flows.extend(crate::learning::flows());
             // Better answer? on a schedule (ADR-084): off until the owner turns it on
@@ -397,34 +399,12 @@ fn backfill_meaning(api: Arc<Api>) {
         .name("meaning-backfill".into())
         .spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(60));
-            let run = || -> Result<(usize, usize), String> {
-                let cfg = api.cfg().map_err(|e| e.message)?;
-                let home = fusion_reads::api::home(&api);
-                let emb = fusion_reads::rag::Embedder::new(&cfg, &home).map_err(|e| e.message)?;
-                if !fusion_reads::rag_texts::free(&emb.id) {
-                    return Ok((0, 0));
-                }
-                let st = api.store().map_err(|e| e.to_string())?;
-                let stale = fusion_reads::rag_texts::stale(&st, &emb).map_err(|e| e.message)?;
-                let (mut files, mut passages) = (0, 0);
-                for id in stale {
-                    match fusion_reads::rag_texts::build_one(&st, &emb, id, false) {
-                        Ok(o) => {
-                            files += usize::from(o.made);
-                            passages += o.passages;
-                        }
-                        // one file's failure (a model that won't load stops them all)
-                        Err(e) if files == 0 && passages == 0 => return Err(format!("x{id}: {}", e.message)),
-                        Err(e) => fusion_reads::logs::warning(&format!("search by meaning: x{id}: {}", e.message)),
+            match meaning_catch_up(&api) {
+                Ok(lines) => {
+                    for l in lines {
+                        fusion_reads::logs::info(&format!("search by meaning: {l}"));
                     }
                 }
-                Ok((files, passages))
-            };
-            match run() {
-                Ok((0, _)) => {}
-                Ok((files, passages)) => fusion_reads::logs::info(&format!(
-                    "search by meaning: {files} file(s) with text indexed ({passages} passages)"
-                )),
                 Err(e) => fusion_reads::logs::warning(&format!(
                     "search by meaning: files' text isn't indexed yet: {e}. Build it in Settings › Ask."
                 )),
@@ -435,6 +415,96 @@ fn backfill_meaning(api: Arc<Api>) {
             "search by meaning: the backfill didn't start: {e}"
         ));
     }
+}
+
+/// Every index of meanings kept side by side (ADR-125) brought up to date, when its model costs nothing: the index
+/// in use first, then the others kept (the model used before EmbeddingGemma 2, say). For the index in use, the
+/// recordings an older index has and it hasn't are embedded again too, so a change of model loses no recording
+/// from search; the older index stays as it is. What was done, a line per index.
+fn meaning_catch_up(api: &Arc<Api>) -> Result<Vec<String>, String> {
+    let cfg = api.cfg().map_err(|e| e.message)?;
+    let home = fusion_reads::api::home(api);
+    let st = api.store().map_err(|e| e.to_string())?;
+    let current = fusion_reads::rag::Embedder::new(&cfg, &home).map_err(|e| e.message)?;
+    let kept = fusion_reads::rag_texts::indexes(&home).map_err(|e| e.message)?;
+    let mut ids = vec![current.id.clone()];
+    ids.extend(
+        kept.iter()
+            .map(|i| i.model.clone())
+            .filter(|m| *m != current.id),
+    );
+    let mut lines = Vec::new();
+    for (n, id) in ids.iter().enumerate() {
+        if !fusion_reads::rag_texts::free(id) {
+            continue;
+        }
+        let emb = match fusion_reads::rag::Embedder::for_index(&cfg, &home, id) {
+            Ok(e) => e,
+            Err(e) if n > 0 => {
+                fusion_reads::logs::warning(&format!(
+                    "search by meaning: the index {id} isn't kept up: {}",
+                    e.message
+                ));
+                continue;
+            }
+            Err(e) => return Err(e.message),
+        };
+        let (mut files, mut recordings, mut passages) = (0usize, 0usize, 0i64);
+        let stale = fusion_reads::rag_texts::stale(&st, &emb).map_err(|e| e.message)?;
+        for x in stale {
+            match fusion_reads::rag_texts::build_one(&st, &emb, x, false) {
+                Ok(o) => {
+                    files += usize::from(o.made);
+                    passages += o.passages as i64;
+                }
+                // one file's failure (a model that won't load stops them all)
+                Err(e) if files == 0 && passages == 0 => {
+                    if n == 0 {
+                        return Err(format!("x{x}: {}", e.message));
+                    }
+                    fusion_reads::logs::warning(&format!(
+                        "search by meaning: {id}: x{x}: {}",
+                        e.message
+                    ));
+                    break;
+                }
+                Err(e) => {
+                    fusion_reads::logs::warning(&format!("search by meaning: x{x}: {}", e.message))
+                }
+            }
+        }
+        if n == 0 {
+            // recordings an older index has, embedded again with the model in use
+            let have = fusion_reads::rag::indexed_media(&home, id).map_err(|e| e.message)?;
+            let mut older = std::collections::BTreeSet::new();
+            for i in kept.iter().filter(|i| i.model != *id && i.recordings > 0) {
+                older.extend(
+                    fusion_reads::rag::indexed_media(&home, &i.model).map_err(|e| e.message)?,
+                );
+            }
+            for m in older.into_iter().filter(|m| !have.contains(m)) {
+                match fusion_reads::rag::build_ids(&st, &[m], &cfg, &emb, None, false) {
+                    Ok(r) => {
+                        let get = |k: &str| {
+                            fusion_reads::db::i(fusion_reads::py::get_or_none(&r, k)).unwrap_or(0)
+                        };
+                        recordings += usize::from(get("indexed") > 0);
+                        passages += get("passages");
+                    }
+                    Err(e) => fusion_reads::logs::warning(&format!(
+                        "search by meaning: #{m}: {}",
+                        e.message
+                    )),
+                }
+            }
+        }
+        if files + recordings > 0 {
+            lines.push(format!(
+                "{id}: {files} file(s) with text and {recordings} recording(s) indexed ({passages} passages)"
+            ));
+        }
+    }
+    Ok(lines)
 }
 
 fn runner(
@@ -519,6 +589,16 @@ fn runner(
         if let Err(p) = catalog.register(step) {
             fusion_reads::logs::warning(&format!(
                 "documents: {kind} isn't taken: {}",
+                fusion_plugins::home::problems_text(&p)
+            ));
+        }
+    }
+    // page layout (ADR-126): `doc.layout`, `doc.reading_order`, `doc.tables`, `doc.fields`
+    for step in fusion_layout::steps::steps() {
+        let kind = step.spec().kind.clone();
+        if let Err(p) = catalog.register(step) {
+            fusion_reads::logs::warning(&format!(
+                "page layout: {kind} isn't taken: {}",
                 fusion_plugins::home::problems_text(&p)
             ));
         }

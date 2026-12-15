@@ -56,17 +56,17 @@ steps=[("📥","Capture","Everything you record, receive and read, gathered on y
 ("🎓","Learn","Your knowledge becomes clean datasets and small models you own.",["Datasets made and reviewed from your own data","Blind picks that become training data","Fine-tuning for search, speech and chat","Evals that show what got better"]),
 ("🔁","Repeat","Workflows and agents run the loop again on every new file.",["A visual workflow canvas, no code needed","AI agents with tools you choose, in a sandbox","Approvals, budgets and webhooks","Connect ChatGPT and other AI apps, with your OK"])]
 loop=''.join(f'<li><span class="ic">{a}</span><h3>{t}.</h3><p>{d}</p><ul>{"".join(f"<li>{x}</li>" for x in xs)}</ul></li>' for a,t,d,xs in steps)
-pill=[("🏠","Local first","Your data and models stay on your computer. Cloud AI only if you choose it."),
+pill=[("✦","Agents do the work","An assistant on every page uses Fusion for you, step by step with Undo, and asks before anything risky."),("🏠","Local first","Your data and models stay on your computer. Cloud AI only if you choose it."),
 ("📦","One app","One download for Mac and Linux, with nothing else to install. Windows is coming soon."),
 ("🔐","Private by design","Face recognition and screen capture are off until you turn them on. Secrets live in your keychain.")]
 pills=''.join(f'<div class="pillar"><span class="ic">{a}</span><span><b>{t}</b>{d}</span></div>' for a,t,d in pill)
 hero=f'''<section class="band hero" aria-label="About Fusion">
 {logo}
 <div class="hero-top"><div>
-<p class="eyebrow">Personal, distributed AI infrastructure</p>
-<h1 class="headline">Knowledge transfer from humans to AI.</h1>
-<p class="subhead">Turn your knowledge into AI models you own.</p>
-<p class="what"><b>Most AI apps help people use what AI knows. Fusion works the other way: it helps AI learn what you know.</b> Fusion is a platform for building AI that learns from your life, on infrastructure you control. It takes in your recordings, videos, pictures, documents and email, understands them with models on your own computer, connects them around the people in them, and turns your corrections into datasets and models you own.</p>
+<p class="eyebrow">The Agentic AI Factory</p>
+<h1 class="headline">Your own AI engineers and ML team.</h1>
+<p class="subhead">No ML knowledge needed. Agents turn your knowledge into AI models you own.</p>
+<p class="what"><b>Tell Fusion what you want, and its agents do the work: find and curate your data, mask what's private, train and check the model, and ask you before anything risky.</b> Knowledge transfer from humans to AI: <b>most AI apps help people use what AI knows. Fusion works the other way: it helps AI learn what you know.</b> Fusion is a platform for building AI that learns from your life, on infrastructure you control. It takes in your recordings, videos, pictures, documents and email, understands them with models on your own computer, connects them around the people in them, and turns your corrections into datasets and models you own.</p>
 <p class="verbs">Capture. Understand. Connect. Learn. <span>Repeat.</span></p>
 <p class="status"><span>Public alpha</span><span>Mac and Linux today, Windows coming soon</span><span>Learning loop built in</span></p>
 <p class="why"><b>Why it exists.</b> What you know lives in your recordings, files and the corrections you make every day, and today that knowledge trains other people's models in other people's clouds. Fusion keeps it on your computer and turns it into datasets and models that are yours to keep, check and switch off.</p>
@@ -270,7 +270,7 @@ def head(title, desc, path, ld=None):
     url=f"{DOMAIN}/{path}"
     up="../"*path.count("/")
     ld=json.dumps(ld,ensure_ascii=False) if ld else json.dumps({"@context":"https://schema.org","@type":"SoftwareApplication","name":"Fusion",
-        "applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.3.0",
+        "applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Linux","softwareVersion":"0.4.0",
         "description":DESC,"url":DOMAIN+"/","downloadUrl":f"{REPO}/releases","codeRepository":REPO,
         "license":"https://opensource.org/licenses/MIT","isAccessibleForFree":True,
         "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
@@ -570,7 +570,7 @@ for src,o in SERVED.items():
 cat_rows=json.load(open('docs/features/features.json'))['areas']
 LABEL={'v':'Developed and tested','u':'Developed, not yet tested for real','x':'Experimental','s':'Open (coming soon)'}
 full=[f"# Fusion\n\n> {DESC}\n",
-      "Status: public alpha 0.3.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.",
+      "Status: public alpha 0.4.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.",
       f"Website: {DOMAIN}/  Source: {REPO}  Downloads: {REPO}/releases  Licence: MIT\n",
       "Statuses: Developed and tested = used for real on a real computer; Developed, not yet tested for real = covered by automated tests only; "
       "Experimental = built but needs real accounts or hardware to run; Open (coming soon) = not built yet.\n"]

@@ -168,6 +168,128 @@ fn retranscribe(me: &Arc<Runtime>, req: &Request) -> Result<Reply> {
     Ok(Reply::ok(dict([("job", s(job.id.as_str()))])))
 }
 
+/// What a job transcribing the rest of these recordings does: one run of its own with `--fill-gaps`
+/// (ADR-133): only what their lines don't cover yet is transcribed and merged in.
+fn fill_job(me: &Arc<Runtime>, rows: Vec<Dict>, title: String) -> Result<Reply> {
+    let path_of = |r: &Dict| r.get_str("path").map(Py::to_str).unwrap_or_default();
+    let paths: Vec<String> = rows
+        .iter()
+        .map(path_of)
+        .filter(|p| std::path::Path::new(p).is_file())
+        .collect();
+    let gone = i64::try_from(rows.len() - paths.len()).unwrap_or(0);
+    if paths.is_empty() {
+        return Err(value_error(if rows.is_empty() {
+            "no recording is partly transcribed"
+        } else {
+            "their files can't be reached from here: connect the drive they're on and try again"
+        }));
+    }
+    let ids: Vec<Py> = rows
+        .iter()
+        .map(|r| r.get_str("id").cloned().unwrap_or(Py::None))
+        .collect();
+    fusion_reads::logs::info(&format!(
+        "transcribing the rest of {} recording(s) (from the app)",
+        paths.len()
+    ));
+    let n = paths.len();
+    let m = me.clone();
+    let work: jobs::Work = Arc::new(move |job: &Arc<Job>| {
+        let code = own_run(&m, job, &paths, &["--fill-gaps".to_string()])?;
+        if code != 0 {
+            return Err(PyError::new(
+                "RuntimeError",
+                format!("the run ended with code {code} (its log: System > Logs > runs)"),
+            ));
+        }
+        Ok(dict([
+            ("files", int(i64::try_from(n).unwrap_or(0))),
+            ("file_ids", Py::List(ids.clone())),
+        ]))
+    });
+    let job = jobs::new_job(&me.api, "transcribe", &title, work);
+    Ok(Reply::ok(dict([
+        ("job", s(job.id.as_str())),
+        ("files", int(i64::try_from(n).unwrap_or(0))),
+        ("unreachable", int(gone)),
+    ])))
+}
+
+/// POST /api/files/{id}/transcribe-rest: transcribe what this recording's lines don't cover yet.
+fn transcribe_rest(me: &Arc<Runtime>, req: &Request) -> Result<Reply> {
+    let mid = req.int_param("id")?;
+    let st = me.api.store()?;
+    let Some(row) = db::one(
+        &st,
+        "SELECT m.id, m.path, m.name FROM media m JOIN results r ON r.media_id = m.id \
+         WHERE m.id = ? AND r.kind = 'ok'",
+        &[int(mid)],
+    )?
+    else {
+        return Err(value_error(
+            "this recording has no transcript yet: transcribe it first",
+        ));
+    };
+    let name = row.get_str("name").map(Py::to_str).unwrap_or_default();
+    fill_job(me, vec![row], format!("Transcribe the rest of {name}"))
+}
+
+/// POST /api/files/transcribe-rest: {ids: [...]} (those of them that have a transcript) or {all: true}
+/// (every partly transcribed recording), as one background job.
+fn transcribe_rest_many(me: &Arc<Runtime>, req: &Request) -> Result<Reply> {
+    let d = Py::Dict(if req.body.is_empty() {
+        Dict::new()
+    } else {
+        req.json()?
+    });
+    let st = me.api.store()?;
+    let rows = if at(&d, "all").truthy() {
+        fusion_reads::gaps::partial(&st, None, 0)?
+    } else {
+        let ids: Vec<Py> = match at(&d, "ids") {
+            Py::List(v) => v
+                .iter()
+                .map(|x| {
+                    fusion_reads::py::py_int(x)
+                        .map(int)
+                        .map_err(|e| PyError::parse(&e, "ValueError"))
+                })
+                .collect::<Result<_>>()?,
+            _ => Vec::new(),
+        };
+        if ids.is_empty() {
+            return Err(value_error("which recordings? (ids, or all)"));
+        }
+        let q = format!(
+            "SELECT m.id, m.path, m.name FROM media m JOIN results r ON r.media_id = m.id \
+             WHERE r.kind = 'ok' AND m.id IN ({})",
+            vec!["?"; ids.len()].join(", ")
+        );
+        db::all(&st, &q, &ids)?
+    };
+    let n = rows.len();
+    fill_job(
+        me,
+        rows,
+        format!(
+            "Transcribe the rest of {n} recording{}",
+            if n == 1 { "" } else { "s" }
+        ),
+    )
+}
+
+/// GET /api/files/partial: the partly transcribed recordings (?limit=, default 500) and how many.
+fn partial(me: &Arc<Runtime>, req: &Request) -> Result<Reply> {
+    let st = me.api.store()?;
+    let limit = req.int_query("limit", 500)?;
+    let rows = fusion_reads::gaps::partial(&st, None, limit)?;
+    Ok(Reply::ok(dict([
+        ("count", int(fusion_reads::gaps::count(&st)?)),
+        ("files", Py::List(rows.into_iter().map(Py::Dict).collect())),
+    ])))
+}
+
 fn esc(x: &str) -> String {
     x.replace('\\', "\\\\")
         .replace('%', "\\%")
@@ -452,6 +574,9 @@ fn catalogue_repair(me: &Runtime) -> Result<Reply> {
 pub fn route(me: &Arc<Runtime>, route: &str, req: &Request) -> Option<Result<Reply>> {
     Some(match route {
         "POST /api/files/{id}/retranscribe" => retranscribe(me, req),
+        "POST /api/files/{id}/transcribe-rest" => transcribe_rest(me, req),
+        "POST /api/files/transcribe-rest" => transcribe_rest_many(me, req),
+        "GET /api/files/partial" => partial(me, req),
         "POST /api/failed/retry" => retry(me, req),
         "POST /api/watch/queue" => queue(me, req),
         "POST /api/watch/add" => add(me, req),

@@ -507,6 +507,11 @@ fn fake_embed(
     Some(Ok(texts
         .iter()
         .map(|t| {
+            // what EmbeddingGemma is told a text is (a query or a document) isn't its words
+            let t = ["task: search result | query: ", "title: none | text: "]
+                .iter()
+                .find_map(|p| t.strip_prefix(p))
+                .unwrap_or(t);
             let mut v = vec![0f32; 64];
             for w in t.to_lowercase().split(|c: char| !c.is_alphanumeric()) {
                 if w.chars().count() < 3 {

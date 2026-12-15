@@ -134,6 +134,7 @@ name = "fusion-functions"
 version = "0.1.0"
 dependencies = [
  "fusion-sandbox",
+ "getrandom",
  "serde",
  "serde_json",
  "sha2",

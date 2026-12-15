@@ -818,10 +818,22 @@ fn frozen(api: &Arc<Api>) -> Result<Vec<Value>, PyError> {
             continue;
         };
         if let Some(v) = evalset::latest_frozen(&st, &ds)? {
-            out.push(json!({"dataset": slug, "title": d["title"], "version": v.version}));
+            let at = v.row.get("frozen").and_then(Value::as_f64).unwrap_or(0.0);
+            out.push(
+                json!({"dataset": slug, "title": d["title"], "version": v.version, "frozen": at}),
+            );
         }
     }
+    newest_first(&mut out);
     Ok(out)
+}
+
+/// The most recently frozen first, so the Fine-tune page's first pick (its default) is the newest frozen dataset.
+fn newest_first(list: &mut [Value]) {
+    list.sort_by(|a, b| {
+        let t = |v: &Value| v["frozen"].as_f64().unwrap_or(0.0);
+        t(b).total_cmp(&t(a))
+    });
 }
 
 /// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
@@ -982,4 +994,21 @@ fn now() -> f64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs_f64())
         .unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_newest_frozen_dataset_comes_first() {
+        let mut l = vec![
+            json!({"dataset": "old", "frozen": 100.0}),
+            json!({"dataset": "never-said", "frozen": 0.0}),
+            json!({"dataset": "new", "frozen": 300.0}),
+        ];
+        newest_first(&mut l);
+        let order: Vec<&str> = l.iter().filter_map(|v| v["dataset"].as_str()).collect();
+        assert_eq!(order, ["new", "old", "never-said"]);
+    }
 }

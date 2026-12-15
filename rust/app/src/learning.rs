@@ -1,12 +1,14 @@
-//! The learning loop as workflow nodes (ADR-103): `learn.turn` and `learn.switch`, and the built-in workflows
-//! `learning-faces`, `learning-voices` and `learning-pictures` that put them together with an approval:
+//! The learning loop as workflow nodes (ADR-103, ADR-126): `learn.turn` and `learn.switch`, and the built-in
+//! workflows `learning-faces`, `learning-voices`, `learning-pictures`, `learning-meaning`, `learning-rerank`,
+//! `learning-speech` and `learning-cheap` that put them together with an approval:
 //!
 //! turn (corrections frozen in a dataset version, an adapter trained and judged against the model in use) → if it is
 //! better and waits for the owner → *Ask a person to approve* (the Approvals page, Telegram's buttons) → switch.
 //!
 //! The workflows run by hand on any one item (each node works once a run; the loop is about the kind, not the file).
-//! The loops also run by themselves when the owner turns that on (`fusion_tune::learn::keep_learning`), with the
-//! Learning page as the place to answer.
+//! The loops also run by themselves (`fusion_tune::learn::keep_learning`: every loop but the cheap model's is on
+//! unless the owner turns it off), with the Learning page as the place to answer. The speech model and the cheap
+//! model train away from this process: their turn starts a training, and the loop judges it when it is done.
 
 use std::sync::Arc;
 
@@ -15,14 +17,21 @@ use fusion_flow::{Flow, Port, PortType, StepError};
 use fusion_tune::learn::{self, TurnOptions, Why};
 use serde_json::{Value, json};
 
+/// Every loop's name (`fusion_tune::learn::LOOPS`).
+const KINDS: [&str; 7] = [
+    "face", "voice", "picture", "meaning", "rerank", "speech", "cheap",
+];
+
 /// The nodes, for the app's catalogue.
 pub fn steps() -> Vec<Arc<dyn Step>> {
     vec![Arc::new(Turn::new()), Arc::new(Switch::new())]
 }
 
 fn kind_param() -> Value {
-    json!({"type": "string", "enum": ["face", "voice", "picture"], "default": "face",
-           "description": "the loop: faces, voices or pictures (their Same or not? answers are the corrections)"})
+    json!({"type": "string", "enum": KINDS, "default": "face",
+           "description": "the loop: faces, voices or pictures (Same or not? answers), meaning (passage answers), \
+                           rerank (Which passage answers? picks), speech (corrected lines) or cheap (Better answer? \
+                           picks)"})
 }
 
 fn failure(e: &fusion_config::PyError) -> StepError {
@@ -58,17 +67,19 @@ impl Turn {
             spec: StepSpec::new("learn.turn", 1, Class::Cpu)
                 .title("Learn from corrections")
                 .doc(
-                    "One turn of a learning loop: your Same or not? answers frozen in a new version of the kind's \
-                     dataset, a small adapter trained on them on this computer, judged against the model in use on \
-                     answers it never saw. A better one is used at once only when the loop is set to switch by \
-                     itself; otherwise it waits (`waiting` is true) for a person (connect it to Ask a person to \
-                     approve, then Use what was learnt). Every turn is on the Learning page.",
+                    "One turn of a learning loop: your corrections frozen in a new version of the loop's dataset, a \
+                     model trained on them, judged against the one in use on corrections it never saw. A better one \
+                     is used at once only when the loop is set to switch by itself; otherwise it waits (`waiting` is \
+                     true) for a person (connect it to Ask a person to approve, then Use what was learnt). The speech \
+                     model and the cheap model train elsewhere: their turn starts a training (`training`), judged when \
+                     it ends. Every turn is on the Learning page.",
                 )
                 .group("learning")
                 .role(Role::Dataset)
                 .input(Port::new("value", PortType::Any).optional().doc("ignored: starts the turn"))
                 .output(Port::new("run", PortType::Json).doc(
-                    "the turn: id, state (waiting, switched, kept, no_new, needs_corrections, stopped, failed), \
+                    "the turn: id, state (waiting, switched, kept, training, no_new, needs_corrections, \
+                     needs_setup, stopped, failed), \
                      corrections, new, dataset, version, candidate, current, base_score, current_score, \
                      candidate_score, gain, note",
                 ))
@@ -183,9 +194,24 @@ impl Step for Switch {
     }
 }
 
-/// A built-in learning workflow's id, by kind.
+/// A built-in learning workflow's id, by kind (`learning-faces` … for Same or not?'s, `learning-<kind>` for the rest).
 pub fn flow_id(kind: &str) -> String {
-    format!("learning-{kind}s")
+    match kind {
+        "face" | "voice" | "picture" => format!("learning-{kind}s"),
+        other => format!("learning-{other}"),
+    }
+}
+
+/// What a loop is called in a sentence.
+fn called(kind: &str) -> String {
+    match kind {
+        "face" | "voice" | "picture" => format!("{kind}s"),
+        "meaning" => "search by meaning".into(),
+        "rerank" => "reranking".into(),
+        "speech" => "the speech model".into(),
+        "cheap" => "the cheap model".into(),
+        other => other.into(),
+    }
 }
 
 /// `learning-<kind>s`: a turn, and when it waits for a person, an approval, then the switch. By hand, on any one item.
@@ -194,7 +220,7 @@ pub fn flow_json(kind: &str) -> Value {
         "format": 1,
         "id": flow_id(kind),
         "version": 1,
-        "title": format!("Learning loop: {kind}s (learn, check, ask, use)"),
+        "title": format!("Learning loop: {} (learn, check, ask, use)", called(kind)),
         "enabled": true,
         "triggers": ["manual"],
         "takes": {"op": "kind", "any": ["audio", "video", "image", "document"]},
@@ -203,7 +229,7 @@ pub fn flow_json(kind: &str) -> Value {
             {"id": "better", "step": "control.if", "title": "Better, waiting for you?",
              "params": {"test": {"op": "output", "port": "value", "test": {"path": "/state", "cmp": "eq", "value": "waiting"}}}},
             {"id": "ask", "step": "flow.approve", "title": "Use what was learnt?",
-             "params": {"title": format!("Use the new {kind} adapter?"),
+             "params": {"title": format!("Use what {} learnt?", called(kind)),
                         "message": "It scored better than what is in use on answers it never saw: {value}"}},
             {"id": "use", "step": "learn.switch", "title": "Use what was learnt"}
         ],
@@ -220,7 +246,7 @@ pub fn flow_json(kind: &str) -> Value {
 /// The built-in learning workflows (the app puts them in beside the others).
 pub fn flows() -> Vec<Flow> {
     let mut out = Vec::new();
-    for kind in ["face", "voice", "picture"] {
+    for kind in KINDS {
         match Flow::from_json(&flow_json(kind).to_string()) {
             Ok(f) => out.push(f),
             Err(p) => eprintln!("learning: the {kind} workflow doesn't read: {p:?}"),
@@ -240,7 +266,7 @@ mod tests {
             cat.register(s).unwrap();
         }
         let flows = flows();
-        assert_eq!(flows.len(), 3);
+        assert_eq!(flows.len(), 7);
         for f in &flows {
             assert!(f.id.starts_with("learning-"), "{}", f.id);
             let problems = f.validate(&cat);

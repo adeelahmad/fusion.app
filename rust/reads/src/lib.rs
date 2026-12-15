@@ -32,6 +32,7 @@ pub mod fileresponse;
 pub mod files_api;
 pub mod find_api;
 pub mod fsmeta;
+pub mod gaps;
 pub mod graph;
 pub mod graph_ai;
 pub mod graph_api;

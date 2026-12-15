@@ -5,6 +5,8 @@ computer and the web. Every answer cites what it used; every conversation is kep
 
 ![Ask: quick or deep research](../screenshots/brochure/askmodes.jpg)
 
+You can also ask by voice and hear the answer: see [Voice chat](voice.md).
+
 ## How deep
 
 - **Quick**: a few steps and a short answer.

@@ -246,3 +246,24 @@ fn a_chat_model_is_fine_tuned_on_a_frozen_version() {
     );
     assert_eq!(code, 409);
 }
+
+/// The demo's frozen dataset ("Demo: meeting Q&A", put in by the demo's seeders) is one the chat fine-tune takes at
+/// once: its train and validation rows written as chat JSON Lines, its test rows left out.
+#[test]
+fn the_demo_dataset_is_ready_for_a_chat_fine_tune() -> fusion_config::Result<()> {
+    let h = fixture("chat-demo")?;
+    let home = h.home();
+    fusion_datasets::demo::seed(&home)?;
+    let st = h.api.store()?;
+    let to = home.join("chat-demo-files");
+    let (train, validation, tokens, digest) =
+        crate::chat::write_files(&st, &home, fusion_datasets::demo::SLUG, 1, "", &to)?;
+    assert_eq!((train, validation), (42, 9));
+    assert!(tokens > 0 && !digest.is_empty());
+    let lines = std::fs::read_to_string(to.join("train.jsonl")).unwrap_or_default();
+    let first: Value =
+        serde_json::from_str(lines.lines().next().unwrap_or("{}")).unwrap_or_default();
+    assert_eq!(first["messages"][0]["role"], "user");
+    assert_eq!(first["messages"][1]["role"], "assistant");
+    Ok(())
+}

@@ -18,6 +18,7 @@
 //! - [`uses`]: the datasets that use a resource or a recording, through its derivatives, parts and made files.
 //! - [`kinds`], [`kinds_api`]: kinds of things (ADR-098): what each graph thing is, kinds nested, typed links
 //!   between things, "Needs a kind"; `/api/kinds…`.
+//! - [`demo`]: the demo home's frozen chat dataset ("Demo: meeting Q&A", `rust/demo/meeting-qa.json`).
 //! - [`api`]: `/api/datasets…` and `/api/ontology…`, a handler for `fusion_reads::api::add_handler`.
 //!
 //! The steps that use all this are fusion-steps' `data.*` (they need the model helpers there).
@@ -35,6 +36,7 @@
 )]
 
 pub mod api;
+pub mod demo;
 pub mod edit;
 pub mod evalset;
 pub mod export;
@@ -44,6 +46,7 @@ pub mod kinds_api;
 pub mod mask;
 pub mod rows;
 pub mod schema;
+pub mod secrets;
 pub mod shape;
 pub mod source;
 pub mod sql;

@@ -15,9 +15,9 @@ import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {post, useApi} from '../api';
 import {navigate} from '../router';
 import {ErrorNote, Loading} from '../components/Page';
+import {Confirm, KeyFields, Place, PriceConfirm, useKeys} from './PluginKeys';
 
 type Frozen = {dataset: string; title: string; version: number};
-type Place = {where: string; id: string; name?: string};
 type ChatRun = {name: string; dataset: string; version: number; state: string; message: string; model: string | null;
   base: string; train: number; validation: number; tokens: number; spent: number; plugin: string;
   quote: {max_usd: number | null; estimated: boolean; what: string} | null};
@@ -88,22 +88,46 @@ function FineTune({e, c, reload}: {e: Evals; c: Chat; reload: () => void}) {
   let [model, setModel] = useState('');
   let [epochs, setEpochs] = useState<number>(NaN);
   let [quote, setQuote] = useState<string>('');
+  let keys = useKeys();
+  let [confirm, setConfirm] = useState<Confirm>(null);
   let f = e.frozen.find(x => key(x) === pick);
+  let place = c.places.find(p => p.where === where);
+  let needsKey = (place?.needs || []).length > 0;
   let body = () => ({dataset: f?.dataset, version: f?.version, where, model: model.trim() || undefined,
     epochs: Number.isFinite(epochs) ? epochs : 'auto'});
+  type Q = {quote: {max_usd: number | null; estimated: boolean; what: string} | null; why?: string; train: number; tokens: number};
+  let quoteText = (r: Q) => r.quote && r.quote.max_usd != null
+    ? `${r.train} examples, about ${r.tokens.toLocaleString()} tokens: ${r.quote.estimated ? 'about ' : ''}${usd(r.quote.max_usd)} (${r.quote.what})`
+    : `${r.train} examples; no price (${r.why || 'the plugin gave none'})`;
+  // the key saved if it was asked for here, the price asked again, then confirmed before the job starts
+  let start = async () => {
+    if (!place) {
+      return;
+    }
+    try {
+      await keys.save(place);
+      let r = await post<Q>('/api/tune/chat/train', {...body(), quote: true});
+      setQuote(quoteText(r));
+      setConfirm({title: `Fine-tune on ${place.name || place.id}?`, price: `${quoteText(r)}.`,
+        go: () => act('train', () => post<ChatRun>('/api/tune/chat/train', {...body(), confirmed: true}),
+          r => `Fine-tuning ${r.name}: it uploads ${r.train} examples, and the job costs money until it ends`)});
+    } catch (x: any) {
+      ToastQueue.negative(x.message, {timeout: 10000});
+    } finally {
+      reload();
+    }
+  };
   useEffect(() => {
     setQuote('');
-    if (!f || !where) {
+    if (!f || !where || needsKey) {
       return;
     }
     post<{quote: {max_usd: number | null; estimated: boolean; what: string} | null; why?: string; train: number; tokens: number}>(
       '/api/tune/chat/train', {...body(), quote: true})
-      .then(r => setQuote(r.quote && r.quote.max_usd != null
-        ? `${r.train} examples, about ${r.tokens.toLocaleString()} tokens: ${r.quote.estimated ? 'about ' : ''}${usd(r.quote.max_usd)} (${r.quote.what})`
-        : `${r.train} examples; no price (${r.why || 'the plugin gave none'})`))
+      .then(r => setQuote(quoteText(r)))
       .catch((x: any) => setQuote(x.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pick, where, model, epochs]);
+  }, [pick, where, model, epochs, needsKey]);
   return (
     <section className="fu-section" data-attn="low" aria-label="Chat model">
       <div className="fu-sechead">
@@ -136,11 +160,11 @@ function FineTune({e, c, reload}: {e: Evals; c: Chat; reload: () => void}) {
             <NumberField label="Epochs" value={epochs} onChange={setEpochs} minValue={1} maxValue={50} styles={style({width: 120})}
               description="Empty: the server picks" />
           </div>
-          <div className="fu-secdesc" style={{marginBlock: 6}}>{quote || 'asking its price…'}</div>
+          {place && <KeyFields place={place} keys={keys} />}
+          <div className="fu-secdesc" style={{marginBlock: 6}}>{quote || (needsKey ? 'Paste the key to see the price.' : 'asking its price…')}</div>
           <ButtonGroup>
             <Button variant="accent" isPending={busy === 'train'} isDisabled={!f || !where}
-              onPress={() => act('train', () => post<ChatRun>('/api/tune/chat/train', body()),
-                r => `Fine-tuning ${r.name}: it uploads ${r.train} examples, and the job costs money until it ends`)}>
+              onPress={start}>
               <Text>Fine-tune</Text>
             </Button>
             <Button variant="secondary" onPress={() => navigate('/settings/plugins')}><Text>Plugin settings</Text></Button>
@@ -148,6 +172,7 @@ function FineTune({e, c, reload}: {e: Evals; c: Chat; reload: () => void}) {
           <div className="fu-secdesc" style={{marginBlockStart: 4}}>
             It starts only if the price fits your AI budget (Settings › AI spend), where what it cost is counted.
           </div>
+          <PriceConfirm confirm={confirm} onClose={() => setConfirm(null)} />
         </>
       )}
       {c.runs.map(r => (

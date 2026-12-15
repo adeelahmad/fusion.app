@@ -22,7 +22,7 @@ import ChevronDown from '@react-spectrum/s2/icons/ChevronDown';
 import ChevronUp from '@react-spectrum/s2/icons/ChevronUp';
 import Delete from '@react-spectrum/s2/icons/Delete';
 import {useApi} from '../api';
-import {ALL_SEARCH, AskMeaning, AskOptions, buildMeaning, saveAskSettings, stopMeaning, testAsk} from '../ask';
+import {ALL_SEARCH, AskMeaning, AskOptions, buildMeaning, indexName, removeMeaningIndex, saveAskSettings, stopMeaning, testAsk, pickMeaningIndex} from '../ask';
 import {plural} from '../format';
 
 const PROVIDERS = ['fusion', 'openai', 'azure', 'anthropic', 'openrouter', 'ollama', 'lmstudio', 'custom'];
@@ -69,6 +69,7 @@ function MeaningIndex() {
     <div className={block}>
       <h3 className={sub}>Search by meaning</h3>
       <p className={note}>The AI (and MCP's search_meaning) can look for passages close in meaning to what it's after, across every recording and every file with text: documents' pages, emails, and text read from scans, pictures and video frames. Recordings are indexed when you ask (the recordings indexed for a collection are already in it). Files are indexed as they come in, and older ones in the background, when the embedding model is a local one; with an AI provider's embeddings, build it here.</p>
+      <p className={note}>Each embedding model keeps its own index, side by side. Search uses the one marked "In use" (EmbeddingGemma 2 unless you pick another); the others are kept and stay up to date in the background, and MCP's search_meaning can ask for any of them by name.</p>
       {!s ? <span className={note}>{st.error ? st.error.message : 'Loading…'}</span> : s.problem ? (
         <InlineAlert variant="notice"><Heading>The index can't be used</Heading><Content>{s.problem}</Content></InlineAlert>
       ) : (
@@ -90,7 +91,53 @@ function MeaningIndex() {
           </div>
         </>
       )}
+      {s && <MeaningIndexes s={s} busy={busy} act={act} reload={st.reload} />}
       {problem && <span className={note}>{problem}</span>}
+    </div>
+  );
+}
+
+// The indexes kept side by side, one per embedding model (ADR-125): which one search uses, add one, remove one.
+function MeaningIndexes({s, busy, act, reload}: {s: AskMeaning; busy: boolean; act: (f: () => Promise<AskMeaning>) => Promise<void>; reload: () => void}) {
+  let [adding, setAdding] = useState<string>('');
+  let indexes = s.indexes ?? [];
+  let running = !!(s.building && typeof s.building === 'object' && s.building.running);
+  let addable = (s.local ?? []).filter(m => !indexes.some(i => i.model === m));
+  let use = async (model: string) => {
+    await act(async () => {
+      await pickMeaningIndex(model);
+      ToastQueue.positive(`Search by meaning now uses ${indexName(model)}.`, {timeout: 5000});
+      reload();
+      return s;
+    });
+  };
+  return (
+    <div className={block}>
+      <h4 className={style({font: 'title-sm', margin: 0})}>Indexes</h4>
+      {indexes.length === 0 ? <span className={note}>No index yet.</span> : (
+        <ul className={style({margin: 0, paddingStart: 0, listStyleType: 'none', display: 'flex', flexDirection: 'column', gap: 8})} aria-label="Indexes of meanings">
+          {indexes.map(i => (
+            <li key={i.model} className={row}>
+              <span className={style({font: 'body-sm', minWidth: 320})}>
+                <strong>{indexName(i.model)}</strong>
+                {i.in_use && ' · In use'}
+                <br />
+                <span className={note}>{`${plural(i.recordings, 'recording')}, ${plural(i.files, 'file')}, ${plural(i.passages, 'passage')}`}</span>
+              </span>
+              {!i.in_use && !i.model.includes('+') && <Button variant="secondary" isPending={busy} onPress={() => use(i.model)}>Use for search</Button>}
+              {!i.in_use && <ActionButton isDisabled={busy || running} aria-label={`Remove the index ${indexName(i.model)}`} onPress={() => act(() => removeMeaningIndex(i.model))}><Delete /></ActionButton>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {addable.length > 0 && (
+        <div className={row}>
+          <Picker label="Add an index with" selectedKey={adding || null} onSelectionChange={k => setAdding(String(k ?? ''))} styles={style({width: 360})}>
+            {addable.map(m => <PickerItem key={m} id={m}>{indexName(m)}</PickerItem>)}
+          </Picker>
+          <Button variant="secondary" isPending={busy} isDisabled={!adding || running} onPress={() => act(() => buildMeaning(false, adding))}>Add and build</Button>
+        </div>
+      )}
     </div>
   );
 }

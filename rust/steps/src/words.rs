@@ -34,7 +34,7 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
     ]
 }
 
-const GROUP: &str = "take-in/text";
+pub(crate) const GROUP: &str = "take-in/text";
 
 fn text_in() -> Port {
     Port::new("text", PortType::Text)
@@ -43,7 +43,7 @@ fn text_in() -> Port {
 }
 
 /// The text a node reads: its input, else the resource's.
-fn the_text(ctx: &StepCtx<'_>, inputs: &Inputs) -> Result<String, StepError> {
+pub(crate) fn the_text(ctx: &StepCtx<'_>, inputs: &Inputs) -> Result<String, StepError> {
     if let Some(v) = inputs.get("text").filter(|v| !v.is_null()) {
         return Ok(llm::as_text(v));
     }
@@ -956,6 +956,46 @@ pub const ENTITY_TYPES: [&str; 7] = [
     "other",
 ];
 
+/// The named things in a text, by the model the node's params pick (Settings › AI's, local by default): each
+/// (name, type) once, and what the call cost.
+pub(crate) async fn ask_entities(
+    ctx: &StepCtx<'_>,
+    app: &crate::App,
+    text: String,
+) -> Result<(Vec<(String, String)>, Option<f64>), StepError> {
+    let schema = entities_schema();
+    let ask = format!(
+        "The text:\n\"\"\"\n{text}\n\"\"\"\nReply with only a JSON value, no other text, that meets this JSON Schema:\n{}",
+        serde_json::to_string(&schema).unwrap_or_default()
+    );
+    let msgs = vec![
+        dict([("role", s("system")), ("content", s(ENTITIES_SYSTEM))]),
+        dict([("role", s("user")), ("content", s(ask))]),
+    ];
+    let what = format!("{} (text.entities)", ctx.node);
+    let model = Model::for_node(app, ctx.params)?;
+    let (v, model) = with_model(ctx, model, move |m| {
+            let mut msgs = msgs;
+            let answer = m.chat(&msgs, &what)?;
+            match json_answer(&answer, &schema) {
+                Ok(v) => Ok(v),
+                Err(why) => {
+                    msgs.push(dict([("role", s("assistant")), ("content", s(answer))]));
+                    msgs.push(dict([("role", s("user")), ("content", s(format!(
+                        "That reply doesn't work: {why}. Reply again with only the JSON value, nothing else."
+                    )))]));
+                    let again = m.chat(&msgs, &what)?;
+                    json_answer(&again, &schema).map_err(|why| {
+                        StepError::transient(format!("the model's answer isn't the JSON asked for: {why}"))
+                            .with_kind("bad answer")
+                    })
+                }
+            }
+        })
+        .await?;
+    Ok((parse_entities(&v), model.cost()))
+}
+
 fn entities_schema() -> Value {
     json!({"type": "object", "required": ["entities"], "properties": {
         "entities": {"type": "array", "items": {"type": "object", "required": ["name", "type"], "properties": {
@@ -1070,37 +1110,7 @@ impl Step for Entities {
         if text.trim().is_empty() {
             return Ok(StepOutputs::default().value("entities", json!([])));
         }
-        let schema = entities_schema();
-        let ask = format!(
-            "The text:\n\"\"\"\n{text}\n\"\"\"\nReply with only a JSON value, no other text, that meets this JSON Schema:\n{}",
-            serde_json::to_string(&schema).unwrap_or_default()
-        );
-        let msgs = vec![
-            dict([("role", s("system")), ("content", s(ENTITIES_SYSTEM))]),
-            dict([("role", s("user")), ("content", s(ask))]),
-        ];
-        let what = format!("{} (text.entities)", ctx.node);
-        let model = Model::for_node(app, ctx.params)?;
-        let (v, model) = with_model(&ctx, model, move |m| {
-            let mut msgs = msgs;
-            let answer = m.chat(&msgs, &what)?;
-            match json_answer(&answer, &schema) {
-                Ok(v) => Ok(v),
-                Err(why) => {
-                    msgs.push(dict([("role", s("assistant")), ("content", s(answer))]));
-                    msgs.push(dict([("role", s("user")), ("content", s(format!(
-                        "That reply doesn't work: {why}. Reply again with only the JSON value, nothing else."
-                    )))]));
-                    let again = m.chat(&msgs, &what)?;
-                    json_answer(&again, &schema).map_err(|why| {
-                        StepError::transient(format!("the model's answer isn't the JSON asked for: {why}"))
-                            .with_kind("bad answer")
-                    })
-                }
-            }
-        })
-        .await?;
-        let found = parse_entities(&v);
+        let (found, cost) = ask_entities(&ctx, app, text).await?;
         let items: Vec<Value> = found
             .iter()
             .map(|(n, t)| json!({"name": n, "type": t}))
@@ -1126,7 +1136,7 @@ impl Step for Entities {
                 confidence: None,
             });
         }
-        out.cost = model.cost();
+        out.cost = cost;
         Ok(out.value("entities", Value::Array(items)))
     }
 }

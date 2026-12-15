@@ -2,7 +2,7 @@
 
 > Fusion moves knowledge from people to AI: a platform for building AI that learns from your life, on infrastructure you control. It transcribes, searches and connects your recordings, videos, pictures, documents and email around people, and turns your corrections into datasets and models you own. Open source, MIT, Mac and Linux.
 
-Status: public alpha 0.3.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.
+Status: public alpha 0.4.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.
 Website: https://fusion.app.adeelahmad.net/  Source: https://github.com/adeelahmad/fusion.app  Downloads: https://github.com/adeelahmad/fusion.app/releases  Licence: MIT
 
 Statuses: Developed and tested = used for real on a real computer; Developed, not yet tested for real = covered by automated tests only; Experimental = built but needs real accounts or hardware to run; Open (coming soon) = not built yet.
@@ -13,6 +13,7 @@ Every recording transcribed, cleaned up and tied to the people speaking.
 
 - **Automatic transcription** (Developed and tested): New recordings are transcribed in big batches with live progress. Long files resume where they stopped.
 - **Language aware** (Developed and tested): Detects each file's language, with an Urdu-only mode that leaves other languages for later.
+- **Transcribe the rest** (Developed, not yet tested for real): Recordings transcribed only for the voices you know get the parts left out filled in, one, picked or all at once; your corrections stay.
 - **Sound repair** (Developed and tested): Removes clipping, clicks, hum, noise and echo before transcribing, set per folder.
 - **Studio-quality restore** (Developed and tested): Turns a whole noisy recording into a clean 48 kHz FLAC.
 - **Who said what** (Developed and tested): Voiceprints, speaker turns, known voices and voice rules put a name on every line.
@@ -71,9 +72,10 @@ Everything you read and write, searchable in one place.
 
 - **Every document format** (Developed, not yet tested for real): PDF, Word, PowerPoint, Excel, OpenDocument, Markdown, HTML, EPUB and text, with scans read by OCR.
 - **Read like a transcript** (Developed, not yet tested for real): Open a document, email or web page and read it page by page, with Find, the names it says highlighted and linked, and the same panels as a recording.
+- **Tables and fields from any PDF** (Developed, not yet tested for real): Headings, tables and form fields found on each page by a layout model on your computer, scans included: tables as CSV, fields like Invoice date as facts you can search.
 - **A language on every file** (Developed, not yet tested for real): Each file and recording knows its own language and its translations, found on your computer, Roman Urdu included. Filter Files by language.
 - **Searchable PDFs** (Developed, not yet tested for real): Turn scans into archival PDF/A files with selectable text.
-- **Search by meaning** (Developed, not yet tested for real): Find documents, emails and on-screen text by what they mean, and older files catch up in the background.
+- **Search by meaning** (Developed, not yet tested for real): Find documents, emails and on-screen text by what they mean with Google's EmbeddingGemma 2 on your computer. Each model keeps its own index: pick which one search uses.
 - **Your mailboxes** (Developed, not yet tested for real): Watch email accounts over IMAP. Mail worth keeping arrives like any file, with its people and text found.
 - **An Inbox that keeps out junk** (Developed, not yet tested for real): Only mail with a PDF, a document, a recording or a video attached, or someone or something you know in it, comes in. The rest waits, dimmed, until you take it in.
 - **Files about people** (Developed, not yet tested for real): Assign a document or an email to one or more people, and it's listed on their page beside the recordings they speak in.
@@ -131,10 +133,12 @@ Write, draw and link your own thinking next to everything Fusion found.
 - **Visual whiteboards** (Developed, not yet tested for real): Switch any page to an endless canvas: place notes, shapes, pictures and links side by side and arrange your thinking in space.
 - **Connected notes** (Developed, not yet tested for real): Type @ for people and names, # for recordings and collections. Each page lists the pages that link to it, so notes, people and sources stay connected.
 
-## Chat and AI apps
+## Agents, chat and AI apps
 
-Ask your own archive anything, and connect your favourite AI apps.
+Your own AI engineers: tell them what you want and they do it, asking before anything risky.
 
+- **An assistant on every page** (Developed, not yet tested for real): Ask it to find, organise, clean, train or set something up. It uses Fusion the way you would, step by step, with Undo on each change.
+- **You choose what it may do** (Developed, not yet tested for real): Ask for everything, Autopilot or Allow everything. It asks before touching your files, deleting, sending or spending.
 - **Ask with citations** (Developed and tested): Answers come out whole, cite your recordings, documents and email, and continue where they stopped.
 - **Deep research and reports** (Developed, not yet tested for real): Quick answers or deep research over many steps, and a report saved with your notes. Stop any time and continue from the last step.
 - **Export and collect conversations** (Developed, not yet tested for real): Save any conversations as OpenAI-style JSON to train on, Markdown, HTML or PDF, and gather what the AI read into a collection.
@@ -144,7 +148,6 @@ Ask your own archive anything, and connect your favourite AI apps.
 - **Connect ChatGPT and other apps** (Developed, not yet tested for real): Secure sign-in lets ChatGPT and other AI apps use Fusion, and you approve each one.
 - **Tools for AI apps** (Developed and tested): AI apps can search pictures, meaning, faces, scenes, sounds and duplicates, and read any file's details.
 - **Telegram bot** (Developed and tested): Ask questions, get notifications and approve requests from Telegram.
-- **Undo in chat** (Open (coming soon)): A list of changes made in a conversation, each with one-click undo.
 
 ## Workflows
 
@@ -166,9 +169,10 @@ Automate anything on a visual canvas, no code needed.
 - **AI and cloud costs** (Developed and tested): Every AI call and cloud use priced before it runs, held to your budgets, and paid machines started only with your OK.
 - **A cheap model for bulk work** (Developed, not yet tested for real): Clean up names, label, make questions and answers and rank at scale with a small model: DeepSeek for cents, or free on your own computer with Ollama, every call counted.
 - **Run any program** (Developed and tested): Use a command-line tool as a step, safely inside a sandbox.
-- **Your Lambda functions, locally** (Developed, not yet tested for real): Run AWS Lambda handlers unchanged on your own machines, in AWS's own runtime images, from a workflow or a Step Functions file.
+- **Your Lambda functions, locally** (Developed, not yet tested for real): Run AWS Lambda handlers unchanged on your own machines, in AWS's own runtime images, with their layers, from a workflow, a Step Functions file, or an AWS SDK pointed at Fusion over your private network or the mesh.
 - **AWS steps** (Experimental): S3 files, Lambda functions, SQS, SNS and EventBridge, Step Functions, DynamoDB, Batch and Fargate container jobs, and SageMaker processing as workflow steps, with your own AWS keys or a role. Jobs that bill by the hour are priced first and stopped at your budget.
 - **More workflow tools** (Open (coming soon)): Hook time limits, group approvals, a condition builder and tool picker on the canvas.
+- **Marketplace** (Developed, not yet tested for real): Install workflows and plugins others share, and publish your own as a pull request on GitHub.
 
 ## Datasets
 
@@ -176,6 +180,8 @@ Turn your own knowledge into clean, private training data.
 
 - **Q&A from your own voice** (Developed and tested): Question and answer pairs from your recordings, with personal details masked.
 - **Review, freeze and export** (Developed and tested): Keep, drop or edit each row, freeze a version and export it, with no leaks between train and test.
+- **Find and remove personal details** (Developed, not yet tested for real): Find names, emails, phone, card and ID numbers, and API keys or passwords in any text, and mask them, all on your computer.
+- **AI apps make datasets** (Developed, not yet tested for real): Let ChatGPT, Claude or any MCP app create datasets and add examples. Everything it writes waits for your review before a version is frozen.
 - **Screen-text datasets** (Developed and tested): Frames and their on-screen text for vision models.
 - **Computer-use datasets** (Developed and tested): Checked screen steps become training data for computer-use models.
 - **Speech datasets** (Developed, not yet tested for real): Tick lines in Search, check the words, and they're ready to train on.
@@ -190,7 +196,7 @@ Turn your own knowledge into clean, private training data.
 - **Your own prompts** (Developed, not yet tested for real): Edit every prompt Fusion uses to make data, or reset to the built-in one.
 - **A simpler Datasets page** (Developed and tested): Browse examples as cards, keep or fix them, have a model make more, and finish in one place.
 - **Similarity sets** (Developed, not yet tested for real): Tick passages in Search and judge each beside its nearest: “not similar” shows the next one. Your answers fine-tune search by meaning and become a dataset.
-- **Facts and questions** (Developed, not yet tested for real): Every recording, document and email gets the facts it states and the questions it answers, found by two small local models and checked against the text. Change any of them: every version is kept.
+- **Facts and questions** (Developed, not yet tested for real): Every recording, document and email gets the facts it states and the questions it answers, in its own language (English, Urdu, Punjabi, Hindi and more), found by small local models and checked against the text. Change any of them: every version is kept.
 - **Which passage answers?** (Developed, not yet tested for real): A question and the passages search found for it, stacked: pick the one that answers it. Your picks become a reranking dataset.
 - **Build Q&A** (Developed, not yet tested for real): Pick recordings or files and get every question they answer, with its answer and passage, as a ready-to-train Q&A dataset.
 - **More export formats** (Open (coming soon)): Parquet and Hugging Face datasets with a card, plus picture rows.
@@ -200,7 +206,7 @@ Turn your own knowledge into clean, private training data.
 
 Train small models that are truly yours, and prove they got better.
 
-- **Learning loop** (Developed, not yet tested for real): Your corrections become a dataset version, a small model is trained on it and scored on held-out answers against the one in use, and you switch with one click.
+- **Learning loop** (Developed, not yet tested for real): Every model Fusion trains (faces, voices, pictures, search, reranking, speech, the cheap model) learns from your corrections by itself: a dataset version, a model trained and scored on held-out corrections against the one in use, switched only when better.
 - **Better search for you** (Developed and tested): Tune the search model on your answers, see before and after, and switch with one click.
 - **Your own speech model** (Experimental): Train the transcriber on your corrected lines, see the error rate drop, and switch back anytime.
 - **Better answer?** (Experimental): Models answer from your archive and you pick the best blind. Every pick becomes training data.
@@ -209,8 +215,8 @@ Train small models that are truly yours, and prove they got better.
 - **Same or not?** (Developed, not yet tested for real): Judge pairs of faces, voices or pictures and train Fusion to match like you do.
 - **Evals** (Experimental): Hold out test sets and compare the base and tuned model row by row.
 - **Benchmarks** (Experimental): Trusted test sets, a judge calibrated to you, and a review-and-improve loop.
-- **Rented GPUs** (Experimental): Train on RunPod (spot pods too, resuming when taken back), AWS, Lambda or Azure, priced up front and held to your budget.
-- **Chat model fine-tuning** (Experimental): Fine-tune OpenAI-compatible chat models, including Azure OpenAI.
+- **Rented GPUs** (Experimental): Train on RunPod (spot pods too, resuming when taken back), AWS, Lambda or Azure in five steps: paste the key, confirm the price. Held to your budget.
+- **Chat model fine-tuning** (Experimental): Fine-tune OpenAI-compatible chat models, including Azure OpenAI, starting from the demo's dataset.
 - **Your own GPU machine** (Experimental): Add a Linux GPU box from your Mac and Fusion sets itself up there.
 - **Publish to Hugging Face** (Experimental): Publish your trained adapters to a private Hugging Face repository.
 - **Vision and computer-use models** (Open (coming soon)): Train models on your screen and meeting datasets.
@@ -245,6 +251,7 @@ Private by default, one app, running on your own hardware.
 - **Private network** (Developed, not yet tested for real): Add phones and laptops by QR and reach Fusion securely from anywhere, no public IP.
 - **Remote access** (Developed and tested): A Cloudflare quick tunnel or your own domain makes the AI-app connection reachable from anywhere. The app itself never goes behind a tunnel.
 - **Plugins** (Developed and tested): Add capabilities safely with sandboxed plugins, installed with your approval.
+- **Any API, program or MCP tool as a node** (Developed, not yet tested for real): Wrap an API call, a command-line program or an MCP server's tool as a node in a few lines of YAML, no code.
 - **Python steps** (Developed and tested): Run Python safely inside the sandbox.
 - **Desktop app** (Developed and tested): A native app with the Fusion mark in the menu bar, and Settings on Cmd+,.
 - **Windows app** (Open (coming soon)): Fusion for Windows. It builds today, and the download comes once its checks pass.
@@ -265,6 +272,8 @@ Private by default, one app, running on your own hardware.
 - **Every model, listed** (Developed, not yet tested for real): What each built-in model is for, its size, its licence and when it downloads; each one pinned and checked before use.
 - **Accessible to everyone** (Developed, not yet tested for real): Works by keyboard and screen reader, with clear contrast in light and dark and text up to 150%. Checked on every page.
 - **Metadata in your archive** (Developed, not yet tested for real): Every file Fusion copies to your archive carries its tags, people, homes and the original's checksum inside it, readable by any photo or media app. Your originals never change.
+- **Live monitoring** (Developed, not yet tested for real): Processor, memory and graphics (Apple Silicon and NVIDIA), live, for this machine and every machine you added. Limits warn you when one stays high.
+- **Voice chat** (Developed, not yet tested for real): Talk to Fusion and hear the answer: hold to talk or go hands-free, interrupt any time. Heard on your computer by Whisper, spoken by your Mac's own voices.
 
 ## Technical catalogue
 
@@ -325,6 +334,7 @@ Private by default, one app, running on your own hardware.
 - Anonymous usage statistics, only if you say yes: one question on first run (off by default), a fixed set of fields (version, system, which pages and nodes are used, counts), Settings › Privacy and fusion usage-stats on|off|status|preview
 - Docs site on MkDocs Material at /docs: user guides, architecture and flow diagrams, the threat model, security scan, network list, extending guides (build a node, a plugin); docs as pages on the website with a sitemap
 - Windows download: the desktop app and installer for Windows
+- Live monitoring: processor, memory and graphics charts (Apple Silicon through Metal/MPS, NVIDIA through CUDA, each card), the last 10 minutes, the busiest programs and Fusion's share, for this machine and every node or rented machine, a meter in the header, limits that alert
 
 ### Workflows and canvas
 
@@ -363,10 +373,14 @@ Private by default, one app, running on your own hardware.
 
 - WebAssembly plugins in the binary (wasmtime), opt-in programs, plugin secrets, fusion plugin check/run/list/link/allow
 - Plugins call out through the host, hooks as flows, install from an index with approval, Settings › Plugins
+- Nodes that wrap any API, program or MCP tool with no code: http, cli and mcp nodes in plugin.yml, every string a template over params, settings, inputs and the file
+- Marketplace: workflows and plugins from Git registries (the official one plus your own), installed with your approval, and Publish opens a pull request on GitHub
 - AWS steps for workflows: S3 as a source (import a prefix, or every object an S3 event names, on a schedule with no item), get, put, list, delete and share (presign) S3 objects, invoke Lambda functions, SQS, SNS and EventBridge messages, Step Functions executions, DynamoDB items and queries, AWS Batch jobs, ECS (Fargate) tasks and SageMaker processing and batch transform jobs, waited for when asked (plugin.aws.*), on one AWS layer generated from AWS's own models (any operation, an assumed role, AWS errors as retry or fix-it)
 - Python node: CPython 3.12 for WASI in the sandbox, pinned, approved by code hash, fuel / memory / time caps
 - microsandbox VMs for tools (Label Studio, OpenRefine, Run a program, chat shell, agent shell)
 - Functions: AWS Lambda handlers run unchanged in sandboxes from AWS's own runtime images (Python, Node.js, Java, Ruby, custom), warm between runs, Lambda's error types kept; Workflows › Functions, the Run a function node, fusion functions
+- Function layers: Lambda layers (a .zip of shared code and libraries) kept once, up to 5 per function, laid over each other in order at /opt; Functions › Layers, fusion functions layers
+- Function invoke address: Lambda's own Invoke API (POST /2015-03-31/functions/NAME/invocations) so AWS SDKs and aws lambda invoke --endpoint-url call your functions; private and mesh routes only, never a tunnel; invoke keys signed as AWS signs (or a Bearer secret), limited to some functions; Event and DryRun invocations, log tails
 - Plugin screens and themes in sandboxed frames, scoped API tokens, OS sandbox for programs, hot reload
 - Python node: network through the host, packages, typed ports per node, a code editor on the canvas
 
@@ -377,9 +391,13 @@ Private by default, one app, running on your own hardware.
 - Several models in Ask: Settings › AI is the main one, add Ollama on this computer or a second provider, a fallback when one can't be reached; sources: recordings (words, meaning, graph), folders you allow, the web (your SearXNG, Brave, DuckDuckGo or the model's own)
 - A shell per conversation in a microVM, Fusion's tools as commands; fix tools for transcripts and the graph, each fix a training label
 - Ask searches documents, emails and on-screen text by meaning too, citing pages
+- Search by meaning on Google's EmbeddingGemma 2 (local, the default), an index per embedding model kept side by side: pick which one search uses, add or remove one; MCP search_meaning takes an index
 - A 'changes in this conversation' list with one-click undo
 - Export Ask conversations: one, several or all, as JSON in the OpenAI chat messages shape (system, user, assistant with tool_calls, tool results), JSON Lines dataset rows, Markdown (reports included), HTML or PDF; a file each in a zip or all in one; also `fusion chats export` and the MCP export_chat tool
 - Make a collection from conversations: the recordings, documents and pictures the AI opened through its tools (and, if you like, the recordings its answers cite) in a new collection; also `fusion chats collect`
+- Voice chat: talk to Ask (and the assistant) and hear the answers; push to talk (hold the button or Space) or hands-free (a pause sends, talking over an answer stops it); heard on this computer by the transcription's whisper.cpp model, spoken by macOS's own voices (as `say`) or the browser's elsewhere; voice, pace and language in Settings › Voice
+- Assistant on every page: a chat docked at the bottom of every page (⌘I / Ctrl+I) that can do any action in Fusion as a tool call, from one action registry (about 110 named actions plus every route of the app's API), each step shown with Undo where it can be undone; shows its plan first (Run it all, Step by step, Don’t do it); its questions also wait on the Approvals page and Telegram
+- Assistant permission modes: Ask for everything, Autopilot (reads and changes run, local files, deleting, sending and paying ask) or Allow everything (only paid steps ask); allow once or for the whole conversation; never reaches permissions, budgets, secrets or sign-in
 
 ### Audio (the original app, kept)
 
@@ -394,6 +412,7 @@ Private by default, one app, running on your own hardware.
 - audio.tagging, loudness, channels (two-channel calls), align; a mini player waveform
 - Emotion analysis: SenseVoice's estimate of each spoken line's emotion (happy, sad, angry, neutral...) and the sounds around it, as chips on the line and counts on the recording's Mood and sounds tab; a model's estimate, never a verified state; no new node infers emotion
 - Sentiment analysis: each line's tone from its words (VADER for English and translations, a word list for Roman Urdu), charted through the conversation and per speaker; a person's Sentiment tab by month with their warmest and hardest lines; text.sentiment node for documents, email and web pages
+- Transcribe the rest: recordings voice rules transcribed in part (only known voices, some voices left out) are marked and filled in; only what no line covers is transcribed and merged in, corrections kept
 
 ### Screen, meetings and video
 
@@ -435,7 +454,8 @@ Private by default, one app, running on your own hardware.
 - A person's page suggests 'Looks like them' faces and 'Sounds like them' voices, with clips; It's them, Not them, Undo
 - Text read off photos searchable by meaning; Show where draws a box around the words or thing you searched for in a picture (MCP search_pictures show_where)
 - source.scan node: other kinds of file in watched folders as resources
-- Apple Vision OCR engine on macOS; PaddleOCR for Urdu (ocrs is Latin only)
+- OCR in Urdu and other scripts: lines also read by PP-OCRv5 recognisers for Arabic script (Urdu, Shahmukhi Punjabi, Persian, Arabic), Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu and Chinese/Japanese, local, pinned models of 8 to 17 MB; image.ocr and doc.ocr `scripts` (auto: Arabic script and the file's language)
+- Apple Vision OCR engine on macOS
 - MCP tools for person suggestions
 
 ### Documents, email and web
@@ -443,6 +463,7 @@ Private by default, one app, running on your own hardware.
 - Document nodes: doc.meta, doc.text, doc.render, doc.ocr, doc.split, doc.to_pdf (PDF/A via anytopdf-rs); PDF, DOCX, PPTX, XLSX/ODS, ODT/ODP, MD, HTML, EPUB, TXT
 - Search by meaning over documents, emails and OCR text (text.embed in the document, email and video flows), older files caught up in the background, Ask and MCP search_meaning
 - Documents, emails and web pages read like transcripts: the resource page shows the text by page with Find, names highlighted and linked, and the people, mentioned, graph, ask, tags, notes, language, datasets and analysis panels (no player); the names they say go into the graph (text.names); Ask and MCP read_document
+- Page layout of PDFs on your computer (docling.rs: heron layout model, TableFormer, reading order, OCR of scans) as four atomic nodes: doc.layout (headings, paragraphs, lists, tables, pictures, captions, forms, check boxes), doc.reading_order (Markdown in reading order), doc.tables (rows, CSV, Markdown) and doc.fields (keys and values, ticked boxes, as facts); in the Documents flow (v5) and the document-layout workflow
 - A language on every file and recording (BCP-47: en, ur, ur-Latn for Roman Urdu, pa-Arab...), its own and the ones it was translated into; found locally (lang.detect) when nothing says it, older files caught up in the background; Files filters by language; GET /api/languages, MCP list_languages and list_files
 - Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Settings › Email accounts
 - Kinds of file and flows per watched folder (and per mailbox)
@@ -495,9 +516,11 @@ Private by default, one app, running on your own hardware.
 - Synthetic data that augments a curated dataset, each row reviewed by you
 - A Refine button per version, reconciliation against the graph's people
 - Similarity sets from Search: tick lines (or pick recordings) › Build similarity set › each passage you chose beside its nearest passage on Same or not? › Passages; not similar brings the next nearest, similar closes it; answers train search by meaning and are saved as the similar-passages dataset (sentence1, sentence2, label), every answer kept in an audit trail
-- Facts and questions on every recording and file: two local models (T5-small question writer, TinyRoBERTa reader; no LLM) find the sentences that state something and the questions the text answers, each question kept only when the reader finds the same answer; editable, versioned, with history and lineage (passage, quote, models, run)
+- Facts and questions on every recording and file: local models find the sentences that state something and the questions the text answers, each question kept only when a reader finds the same answer (English: T5-small writer, TinyRoBERTa reader; other languages such as Urdu, Roman Urdu, Punjabi and Hindi: Fusion's own model writes in the passage's language, XLM-R reads; ADR-132); editable, versioned, with history and lineage (passage, quote, models, run)
 - Which passage answers? (reranking): a question with the passages search by meaning found for it stacked, its own passage among them unmarked; pick the best (1 to 5) or none (0); picks saved as the reranking dataset (query, pos, neg), every pick kept
 - Build Q&A: chosen recordings and files read by the local question writer and reader, every question they answer (with the owner's changes) saved as the grounded-qa dataset with its answer, passage and answer_start (SQuAD)
+- AI apps make datasets over MCP: list, open and read datasets; with the fusion.datasets scope (the MCP token, or an OAuth app you allow for it) create a dataset, add and change examples, start, freeze and export versions; every example an app writes waits for your review
+- Find and remove personal details and secrets: nodes Find personal details (text.pii), Find secrets (text.secrets) and Remove personal details (text.redact), the assistant's tools pii_find, pii_mask and secrets_find, and 20 secret rules (API keys, tokens, private keys) added to dataset masking; model_names asks the local AI model for names the graph doesn’t know
 
 ### Fine-tuning and training
 
@@ -506,15 +529,14 @@ Private by default, one app, running on your own hardware.
 - Label Studio labelling (in a VM or your own), Fine-tune page, publish adapters to Hugging Face (private)
 - Open in Label Studio in one click: at the top of every dataset (no Advanced switch), the review screen straight away (others under ⋯), Fusion signs you in
 - Whisper LoRA on your corrected and picked lines, WER before / after, switch and back
-- Train on a rented GPU: RunPod and AWS SageMaker compute plugins, priced and held to budgets, multipart uploads, a check and a cheap trial with your keys first
+- Train on a rented GPU: RunPod and AWS SageMaker compute plugins, priced and held to budgets, multipart uploads, a check and a cheap trial with your keys first; the key asked on the Fine-tune page, the price confirmed, RunPod with only its API key (job through the pod's HTTPS proxy, no S3 keys)
 - Spot GPUs for training on RunPod: an interruptible pod at your bid (or RunPod's lowest); when RunPod takes it back, another starts on the same volume and training resumes from its last epoch (at most 6 times)
-- Lambda Labs and Azure ML GPU training plugins; OpenAI-compatible chat fine-tuning with a custom base URL (Azure OpenAI and others); Fine-tune › Chat model and Evals pages
+- Lambda Labs and Azure ML GPU training plugins; OpenAI-compatible chat fine-tuning with a custom base URL (Azure OpenAI and others); Fine-tune › Chat model and Evals pages; the key asked in place, the newest frozen dataset picked, a frozen demo chat dataset to try it on
 - Real-server proofs: a real IMAP server (Dovecot), the MCP SDK's OAuth client, nebula 1.10, the trainer on a CPU and each provider's API shape; four bugs fixed
 - Vision and computer-use model training from screen and meeting datasets
 - Local LLM fine-tuning (LoRA on your own Q&A datasets, such as Unsloth in a VM)
 - Live progress from remote trainers; eval.compare scores on Workflows › Compare
-- The whole learning loop running by itself: capture › understand › connect › your corrections › a versioned dataset › a trained adapter › evaluated on held-out data › switched in only when it beats the current model › repeat
-- The learning loop: your Same or not? corrections become a frozen dataset version, an adapter is trained and judged on held-out answers against the model in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; Learning page, learning-faces/voices/pictures workflows, learning_status MCP tool, a demo world
+- The learning loop for every model Fusion trains, running by itself: your corrections (Same or not? answers for faces, voices and pictures; passage answers and similarity sets for search by meaning; Which passage answers? picks for reranking; corrected lines for the speech model; Better answer? picks for the cheap model) become a frozen dataset version, a model is trained and judged on held-out corrections against the one in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; on by itself every 20 new corrections or weekly (the cheap model only when you turn it on); Learning page, seven learning-* workflows, learning_status MCP tool, a demo world
 - Fine-tune in the fewest steps: the provider key asked on the Fine-tune page and saved on Start, RunPod data through the pod's own HTTPS proxy (no S3 key), the newest frozen dataset picked by default, the price confirmed through the cost layer
 
 ### Make

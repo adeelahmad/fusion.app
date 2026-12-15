@@ -12,6 +12,8 @@
 //! What a handler raises comes back as [`FnError`] with Lambda's own `errorType` (`ValueError`,
 //! `Runtime.ExitError`, `Sandbox.Timedout`, …): Step Functions' `Retry`/`Catch` (flow.states) match on it.
 
+pub mod layers;
+pub mod outside;
 pub mod pool;
 pub mod runtimes;
 pub mod store;
@@ -104,6 +106,14 @@ pub fn invoke_blocking(home: &Path, name: &str, payload: &Value) -> Result<Invok
     let (home, name, payload) = (home.to_path_buf(), name.to_string(), payload.clone());
     pool::on_background(async move { invoke(&home, &name, &payload).await })
         .unwrap_or_else(|| Err(FnError::service("the function's runner stopped")))
+}
+
+/// Starts [`invoke`] and doesn't wait (Lambda's `Event` invocation): what it returns or raises goes only to its log.
+pub fn invoke_later(home: &Path, name: &str, payload: &Value) {
+    let (home, name, payload) = (home.to_path_buf(), name.to_string(), payload.clone());
+    pool::spawn_background(async move {
+        let _ = invoke(&home, &name, &payload).await;
+    });
 }
 
 /// Stops the function's warm sandbox, if it has one (from code that isn't async).

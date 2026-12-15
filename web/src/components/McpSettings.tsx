@@ -42,10 +42,14 @@ interface McpView {
   tools: string[];
   // OAuth (ADR-077): apps waiting for your answer, and those you allowed
   oauth: null | {
-    requests: {id: string; client: string; client_id: string; redirect: string; at: number}[];
-    apps: {id: string; client: string; client_id: string; created: number; used: number; expires: number}[];
+    // scope: "fusion.read", with " fusion.datasets" when the app may make datasets (ADR-127)
+    requests: {id: string; client: string; client_id: string; redirect: string; at: number; scope?: string}[];
+    apps: {id: string; client: string; client_id: string; created: number; used: number; expires: number; scope?: string}[];
   };
 }
+
+/** The connection may make datasets (fusion.datasets, ADR-127). */
+const makesDatasets = (scope?: string) => (scope ?? '').split(' ').includes('fusion.datasets');
 
 const block = style({display: 'flex', flexDirection: 'column', gap: 12, paddingY: 8});
 const row = style({display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap'});
@@ -174,7 +178,7 @@ export function McpSettings() {
 
       <div className={block}>
         <h3 className={sub}>MCP server</h3>
-        <p className={note}>AI assistants that speak MCP (Claude, Cursor, VS Code…) can search your transcripts, read recordings and ask the graph through it. Its tools only read. It listens on this computer only; every request must carry its token.</p>
+        <p className={note}>AI assistants that speak MCP (Claude, Cursor, VS Code…) can search your transcripts, read recordings and ask the graph through it. Its tools read; with the token they can also make datasets, and every example they add waits for your review on the Datasets page. It listens on this computer only; every request must carry its token.</p>
         <div className={row}>
           <Switch isSelected={s.enabled} onChange={x => set({enabled: x})}>Turn on the MCP server</Switch>
           <NumberField label="Port" value={s.port} minValue={1} maxValue={65535} onChange={x => set({port: x || 8769})} styles={style({width: 120})} />
@@ -294,6 +298,7 @@ export function McpSettings() {
               <Content>
                 <div className={style({display: 'flex', flexDirection: 'column', gap: 8})}>
                   <span>It returns to {r.redirect}. Allowing it lets it use Fusion’s tools, which only read, until you disconnect it here.</span>
+                  {makesDatasets(r.scope) && <span>It also asks to make datasets: create them, add and change examples, and start, freeze and export versions. Every example it adds or changes waits for your review on the Datasets page.</span>}
                   <div className={row}>
                     <Button variant="accent" size="S" autoFocus isPending={busy === r.id} onPress={() => act(r.id, () => post<McpView>('/api/mcp/oauth/answer', {request: r.id, allow: true}))}>Allow</Button>
                     <Button variant="secondary" size="S" onPress={() => act(r.id, () => post<McpView>('/api/mcp/oauth/answer', {request: r.id, allow: false}))}>Deny</Button>
@@ -306,7 +311,7 @@ export function McpSettings() {
             <div key={a.id} className={row}>
               <span className={style({flexGrow: 1})}>
                 <strong>{a.client}</strong>
-                <span className={note}> connected {date(a.created)}, last used {dateTime(a.used)}</span>
+                <span className={note}> connected {date(a.created)}, last used {dateTime(a.used)}{makesDatasets(a.scope) ? ', can make datasets' : ', reads only'}</span>
               </span>
               <Button variant="secondary" size="S" isPending={busy === a.id} onPress={() => act(a.id, () => post<McpView>('/api/mcp/oauth/disconnect', {id: a.id}))}>Disconnect</Button>
             </div>

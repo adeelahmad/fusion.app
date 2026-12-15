@@ -5,6 +5,10 @@
 //! to each batch's longest) and the same pooling (the mean of the real tokens, summed in float64, cast to the
 //! model's float32). Vectors made here and vectors the original indexed are the same model's, made the same
 //! way. Only the models below run here; for any other, rag.rs asks Python fastembed as before.
+//!
+//! Google's EmbeddingGemma 2 (ADR-125) runs here too: its text model from onnx-community's ONNX export, 8-bit,
+//! pinned to one commit with every file's size and SHA-256, giving its own `sentence_embedding` (mean-pooled and
+//! projected to 768 numbers by the graph itself). It's the default local model; the MiniLM above stays selectable.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,19 +24,85 @@ use tokenizers::{
 
 use crate::{MlError, Model, Result};
 
-/// A fastembed model this runs: the name rag.py asks for, its Hugging Face repo and ONNX file. All are
-/// fastembed's PooledEmbedding (mean pooling, not normalised: rag.py makes the unit vectors).
+/// A local model this runs: the name rag.py asks for, its Hugging Face repo and ONNX file, and how its vector is
+/// read. The fastembed ones are PooledEmbedding (mean pooling, not normalised: rag.py makes the unit vectors).
 struct Spec {
     name: &'static str,
     repo: &'static str,
     file: &'static str,
+    /// The repo's commit and every file it needs with its size and SHA-256 (a download that doesn't match is
+    /// refused); None: the repo's main branch when first downloaded (fastembed's way).
+    pinned: Option<Pinned>,
+    /// The graph's own pooled output to read (None: the mean of the first output's tokens).
+    output: Option<&'static str>,
+    /// The longest input in tokens when tokenizer_config.json gives no usable limit.
+    max_tokens: Option<usize>,
 }
 
-const MODELS: &[Spec] = &[Spec {
-    name: "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-    repo: "Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q",
-    file: "model_optimized.onnx",
-}];
+struct Pinned {
+    commit: &'static str,
+    files: &'static [(&'static str, u64, &'static str)],
+}
+
+/// The Hugging Face name of Google's EmbeddingGemma 2, the default local embedding model (ADR-125).
+pub const GEMMA: &str = "google/embeddinggemma-2";
+
+/// The local model Fusion used before EmbeddingGemma 2 (its index is kept, and it can be picked again).
+pub const MINILM: &str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2";
+
+const MODELS: &[Spec] = &[
+    Spec {
+        name: GEMMA,
+        repo: "onnx-community/embeddinggemma-2-ONNX",
+        file: "onnx/model_quantized.onnx",
+        pinned: Some(Pinned {
+            commit: "daa72c51243991dfcaf9f9137d2c573d8f7790c0",
+            files: &[
+                (
+                    "onnx/model_quantized.onnx",
+                    495_165,
+                    "d06edd601f851c633a2519304cbeb8dc6170d7ceb61b436625c17fb9b6e74953",
+                ),
+                (
+                    "onnx/model_quantized.onnx_data",
+                    313_724_928,
+                    "278a7ff1248c3618e4bd11a607fc54f7bdc7778854230f3956d3f86bd9db4f3b",
+                ),
+                (
+                    "tokenizer.json",
+                    32_170_510,
+                    "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4",
+                ),
+                (
+                    "tokenizer_config.json",
+                    1_599,
+                    "17bd5d6e9364ca49a534e1502076593317c298d4a663623091ed45388f004874",
+                ),
+                (
+                    "config.json",
+                    5_031,
+                    "8d011bfe08b5e345bbe0b81e5c6fd02c381920b345b986047bc2a33ce7b90d1d",
+                ),
+            ],
+        }),
+        output: Some("sentence_embedding"),
+        // the model reads 8,192 tokens; passages are far shorter, and this bounds the memory a batch takes
+        max_tokens: Some(2048),
+    },
+    Spec {
+        name: MINILM,
+        repo: "Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q",
+        file: "model_optimized.onnx",
+        pinned: None,
+        output: None,
+        max_tokens: None,
+    },
+];
+
+/// The local models run here, the default first.
+pub fn models() -> Vec<&'static str> {
+    MODELS.iter().map(|m| m.name).collect()
+}
 
 /// The tokenizer's files fastembed downloads with the model: these two it needs, the others it reads
 /// when they're there.
@@ -41,6 +111,9 @@ const OPTIONAL: [&str; 2] = ["special_tokens_map.json", "config.json"];
 
 /// fastembed's `embed(documents, batch_size=256)`: padding is to the longest text of each batch.
 const BATCH: usize = 256;
+
+/// EmbeddingGemma's batches: its passages are longer and its graph bigger, so fewer at once.
+const GEMMA_BATCH: usize = 16;
 
 fn spec(model: &str) -> Option<&'static Spec> {
     // fastembed compares model names without case
@@ -57,6 +130,7 @@ pub struct TextEmbedder {
     session: Session,
     tokenizer: Tokenizer,
     inputs: Vec<String>,
+    spec: &'static Spec,
 }
 
 impl TextEmbedder {
@@ -71,7 +145,7 @@ impl TextEmbedder {
         let spec = spec(model)
             .ok_or_else(|| MlError(format!("{model} isn't one of the local models run here")))?;
         let dir = files(spec, cache, log)?;
-        let tokenizer = tokenizer(&dir)?;
+        let tokenizer = tokenizer(&dir, spec.max_tokens)?;
         let session = crate::session(Model::File(&dir.join(spec.file)), threads)?;
         let inputs = session
             .inputs()
@@ -82,13 +156,19 @@ impl TextEmbedder {
             session,
             tokenizer,
             inputs,
+            spec,
         })
     }
 
     /// One vector per text (the mean of its tokens' embeddings, not normalised).
     pub fn embed(&mut self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
         let mut out = Vec::with_capacity(texts.len());
-        for batch in texts.chunks(BATCH) {
+        let size = if self.spec.output.is_some() {
+            GEMMA_BATCH
+        } else {
+            BATCH
+        };
+        for batch in texts.chunks(size) {
             let enc = self
                 .tokenizer
                 .encode_batch(batch.to_vec(), true)
@@ -117,7 +197,37 @@ impl TextEmbedder {
                     Tensor::from_array((shape, vec![0i64; enc.len() * len]))?,
                 ));
             }
-            let res = self.session.run(feed)?;
+            // EmbeddingGemma's graph also takes pictures', videos' and sounds' features: none here
+            let mut media: Vec<(String, Tensor<f32>)> = Vec::new();
+            for name in ["image_features", "video_features", "audio_features"] {
+                if self.inputs.iter().any(|i| i == name) {
+                    media.push((
+                        name.into(),
+                        Tensor::from_array(([0usize, 512], Vec::new()))?,
+                    ));
+                }
+            }
+            let mut all: Vec<(String, ort::session::SessionInputValue<'_>)> =
+                feed.into_iter().map(|(k, v)| (k, v.into())).collect();
+            all.extend(media.into_iter().map(|(k, v)| (k, v.into())));
+            let res = self.session.run(all)?;
+            if let Some(name) = self.spec.output {
+                let (dims, data) = res
+                    .get(name)
+                    .ok_or_else(|| MlError(format!("the embedding model gave no {name}")))?
+                    .try_extract_tensor::<f32>()?;
+                let dim = dims
+                    .last()
+                    .and_then(|d| usize::try_from(*d).ok())
+                    .unwrap_or(0);
+                if dim == 0 || data.len() != dim * enc.len() {
+                    return Err(MlError(format!(
+                        "the embedding model's {name} has the wrong shape ({dims:?})"
+                    )));
+                }
+                out.extend(data.chunks_exact(dim).map(<[f32]>::to_vec));
+                continue;
+            }
             let (dims, data) = res[0].try_extract_tensor::<f32>()?;
             let (seq, dim) = match dims.len() {
                 3 => (
@@ -152,6 +262,9 @@ impl TextEmbedder {
 /// downloaded into `snapshots/<commit>` (and refs/main) when none has.
 fn files(spec: &Spec, cache: &Path, log: &dyn Fn(&str)) -> Result<PathBuf> {
     let repo_dir = cache.join(format!("models--{}", spec.repo.replace('/', "--")));
+    if let Some(p) = &spec.pinned {
+        return pinned_files(spec.repo, p, &repo_dir, log);
+    }
     let complete =
         |d: &Path| d.join(spec.file).is_file() && NEEDED.iter().all(|f| d.join(f).is_file());
     let snapshots = repo_dir.join("snapshots");
@@ -192,6 +305,35 @@ fn files(spec: &Spec, cache: &Path, log: &dyn Fn(&str)) -> Result<PathBuf> {
     Ok(dir)
 }
 
+/// A pinned model's snapshot (`snapshots/<commit>`): each file kept once it's there at its size, else downloaded
+/// and checked against its size and SHA-256 (a mismatch is refused and nothing is kept).
+fn pinned_files(repo: &str, p: &Pinned, repo_dir: &Path, log: &dyn Fn(&str)) -> Result<PathBuf> {
+    let dir = repo_dir.join("snapshots").join(p.commit);
+    let mut said = false;
+    for (name, size, sha256) in p.files {
+        let dest = dir.join(name);
+        if dest
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == *size)
+        {
+            continue;
+        }
+        if !said {
+            log(&format!(
+                "downloading {repo} (the local embedding model, once)"
+            ));
+            said = true;
+        }
+        let url = format!("https://huggingface.co/{repo}/resolve/{}/{name}", p.commit);
+        crate::fetch::fetch_checked(&url, &dest, Some((*size, sha256)), log)?;
+    }
+    std::fs::create_dir_all(repo_dir.join("refs"))
+        .map_err(|e| MlError(format!("{}: {e}", repo_dir.display())))?;
+    std::fs::write(repo_dir.join("refs").join("main"), p.commit)
+        .map_err(|e| MlError(format!("{}: {e}", repo_dir.display())))?;
+    Ok(dir)
+}
+
 fn json(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
@@ -212,8 +354,8 @@ fn token_text(v: &Value) -> Option<String> {
     }
 }
 
-/// fastembed's `load_tokenizer`.
-fn tokenizer(dir: &Path) -> Result<Tokenizer> {
+/// fastembed's `load_tokenizer`; `fallback` is the limit when tokenizer_config.json gives none.
+fn tokenizer(dir: &Path, fallback: Option<usize>) -> Result<Tokenizer> {
     let bad = |what: &str| MlError(format!("{what} in {}", dir.display()));
     let config = json(&dir.join("config.json")).unwrap_or(Value::Null);
     let tc = json(&dir.join("tokenizer_config.json"))
@@ -225,6 +367,7 @@ fn tokenizer(dir: &Path) -> Result<Tokenizer> {
     .into_iter()
     .flatten()
     .min()
+    .or(fallback)
     .ok_or_else(|| bad("no maximum context length (model_max_length or max_length)"))?;
     let mut tok = Tokenizer::from_file(dir.join("tokenizer.json"))
         .map_err(|e| bad(&format!("tokenizer.json: {e}")))?;
@@ -321,8 +464,17 @@ fn loaded() -> &'static Mutex<HashMap<Key, (TextEmbedder, fusion_memory::Residen
 }
 
 /// What a model takes loaded: its ONNX file and half as much again for ONNX Runtime's buffers, or 700 MB
-/// before it's downloaded.
+/// before it's downloaded (a pinned model's files are known: its weights and half as much again).
 fn estimate(spec: &Spec, cache: &Path) -> u64 {
+    if let Some(p) = &spec.pinned {
+        let n: u64 = p
+            .files
+            .iter()
+            .filter(|(f, _, _)| f.contains(".onnx"))
+            .map(|(_, s, _)| s)
+            .sum();
+        return n + n / 2 + 200 * fusion_memory::MIB;
+    }
     let repo_dir = cache.join(format!("models--{}", spec.repo.replace('/', "--")));
     let file = std::fs::read_to_string(repo_dir.join("refs").join("main"))
         .ok()
@@ -392,6 +544,68 @@ pub fn fastembed(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gemma_is_the_default_and_pinned() {
+        assert_eq!(models().first(), Some(&GEMMA));
+        assert!(supported(GEMMA));
+        let p = spec(GEMMA).and_then(|s| s.pinned.as_ref());
+        assert!(p.is_some_and(|p| {
+            p.commit.len() == 40
+                && p.files
+                    .iter()
+                    .all(|(_, size, sha)| *size > 0 && sha.len() == 64)
+                && p.files
+                    .iter()
+                    .any(|(f, _, _)| *f == "onnx/model_quantized.onnx")
+        }));
+    }
+
+    /// EmbeddingGemma 2 run for real (downloads 350 MB once into $EMBEDDINGGEMMA_CACHE): the README's
+    /// red-planet search ranks Mars first. `cargo test --release -- --ignored gemma_ranks`.
+    #[test]
+    #[ignore = "downloads the model"]
+    fn gemma_ranks_the_red_planet_first() {
+        let Some(cache) = std::env::var_os("EMBEDDINGGEMMA_CACHE") else {
+            return;
+        };
+        let mut e = match TextEmbedder::new(GEMMA, Path::new(&cache), 4, &|l| eprintln!("{l}")) {
+            Ok(e) => e,
+            Err(err) => panic!("{}", err.0),
+        };
+        let texts: Vec<String> = [
+            "task: search result | query: Which planet is known as the Red Planet?",
+            "title: none | text: Venus is often called Earth's twin because of its similar size and proximity.",
+            "title: none | text: Mars, known for its reddish appearance, is often referred to as the Red Planet.",
+            "title: none | text: Jupiter, the largest planet in our solar system, has a prominent red spot.",
+            "title: none | text: Saturn, famous for its rings, is sometimes mistaken for the Red Planet.",
+        ]
+        .map(str::to_string)
+        .to_vec();
+        let v = match e.embed(&texts) {
+            Ok(v) => v,
+            Err(err) => panic!("{}", err.0),
+        };
+        assert!(v.iter().all(|x| x.len() == 768));
+        let unit = |a: &[f32]| {
+            let n = a.iter().map(|x| x * x).sum::<f32>().sqrt();
+            a.iter().map(|x| x / n).collect::<Vec<f32>>()
+        };
+        let q = unit(&v[0]);
+        let scores: Vec<f32> = v[1..]
+            .iter()
+            .map(|d| unit(d).iter().zip(&q).map(|(a, b)| a * b).sum())
+            .collect();
+        eprintln!("{scores:?}");
+        // the model card (q4): Venus 0.684, Mars 0.854, Jupiter 0.752, Saturn 0.783
+        let best = scores
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .map(|x| x.0);
+        assert_eq!(best, Some(1));
+        assert!((scores[1] - 0.854).abs() < 0.03, "{scores:?}");
+    }
 
     #[test]
     fn only_the_listed_models_run_here() {

@@ -21,7 +21,7 @@ Studio) or a remote provider you pick.
 
 <!-- models:start (rust/tools/models_doc.py writes this part) -->
 
-32 models in the registry. Downloaded ones add up to about 2.1 GB if every step is used; most people only ever fetch a few of them.
+33 models in the registry. Downloaded ones add up to about 2.1 GB if every step is used; most people only ever fetch a few of them.
 
 ### 🎙️ Speech, voices and sound
 
@@ -75,6 +75,12 @@ Studio) or a remote provider you pick.
 |---|---|---|---|---|
 | `minilm-multilingual` | search by meaning (local embeddings) | pinned in its code | First search by meaning, when no AI embeddings are set | [Apache-2.0](https://huggingface.co/Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q) |
 
+### Other
+
+| Model | What Fusion uses it for | Size | When it is fetched | Licence |
+|---|---|---|---|---|
+| `embeddinggemma-2` | search by meaning (local embeddings, the default) | pinned in its code | First time a step needs it | [Apache-2.0](https://ai.google.dev/gemma/docs/gemma_4_license) |
+
 <!-- models:end -->
 
 ## Transcription (Whisper)
@@ -103,6 +109,18 @@ pyannote is not in this build. **Line tags** (language, laughter, music) come fr
 | BLIP large (q4k, `lmz/candle-blip`) | Short captions for pictures (`image.describe`) | 271 MB | First caption | BSD-3-Clause (Salesforce) |
 | Roman Urdu translator (`hasyarshad/roman-urdu-translator`) | Urdu and Roman Urdu to English and back | your copy | Only when `translator_dir` points at it | MIT |
 
+## Page layout (docling.rs)
+
+The page layout nodes (`doc.layout` and the three that read it, ADR-130) run docling's models through docling.rs,
+downloaded the first time from [docling.rs's `models-v1` release](https://github.com/docling-project/docling.rs/releases/tag/models-v1)
+into `<home>/models/docling`, each pinned by size and SHA-256 (`rust/layout/src/models.rs`).
+
+| Model | For | Size | Licence |
+|---|---|---|---|
+| docling layout heron (RT-DETRv2), int8 | regions on a page: headings, text, tables, pictures, forms, check boxes | 69 MB | Apache-2.0 |
+| TableFormer (encoder fp16, decoder with KV cache, boxes) | a table's rows and columns (only with *Tables: model*) | 210 MB | CDLA-Permissive-2.0 AND Apache-2.0 |
+| PP-OCRv6 detection and recognition, text-line orientation | scanned pages and regions with no text (not with *Scanned pages: off*) | 32 MB | Apache-2.0 |
+
 ## AI chat models (Settings › AI)
 
 Summaries, Ask, the AI steps in workflows, *Make data* and *Better answer?* use the model you set in **Settings ›
@@ -124,7 +142,7 @@ chat model Fusion runs itself, on your computer, with nothing to install.
 - It is small: fine for summaries, titles, tags and short answers; for Ask's longer research, or anything past
   8,000 tokens, set a larger model in **Settings › AI**. Picking any provider there (or setting a key) switches it
   off; picking `fusion` switches it back on. `FUSION_BUILTIN_AI=0` turns it off entirely.
-- It makes no embeddings: meaning search keeps the built-in MiniLM.
+- It makes no embeddings: meaning search keeps the built-in EmbeddingGemma 2.
 
 - **Set up AI.** Wherever something needs a model and none is set (a summary, the graph's questions, a batch
   fix, *Better answer?*), a **Set up AI** button opens Settings › AI (`/settings?section=ai`) with the key field
@@ -138,8 +156,8 @@ chat model Fusion runs itself, on your computer, with nothing to install.
 
 - **More models.** **Settings › Ask › Models** adds more endpoints. Ask can then answer with several models, and
   *Better answer?* and the Playground can compare them.
-- **Embeddings.** Collection indexes use your AI provider's embeddings when it has them, else the local MiniLM
-  above (`embed_provider: auto`).
+- **Embeddings.** Collection indexes use your AI provider's embeddings when it has them, else the local
+  EmbeddingGemma 2 above (`embed_provider: auto`). Each model keeps its own index; see [Search by meaning](search-by-meaning.md).
 - **Spend.** Every call is priced and counted in **AI spend**, and held to your budgets ([AI budgets](user/ai-budgets.md)).
 
 ## Comparing models: the arena
@@ -161,7 +179,7 @@ trained on your own data, on your computer or on a GPU you rent:
 | What you train | Starts from | Where | Docs |
 |---|---|---|---|
 | Faces, voices and pictures that match the way you judge them | The built-in face, voice and picture models above, plus a small adapter | Your computer | [Same or not?](user/same-or-not.md), [Learning](user/learning.md) |
-| Search by meaning that knows your words | `paraphrase-multilingual-MiniLM-L12-v2` | Your computer | [Search by meaning](search-by-meaning.md) |
+| Search by meaning that knows your words | The embedding model in use (EmbeddingGemma 2 by default) | Your computer | [Search by meaning](search-by-meaning.md) |
 | Whisper on your own voice and accent | Whisper tiny to large-v3-turbo (LoRA) | Rented GPU (RunPod, AWS, Lambda, Azure) | [Speech dataset](user/speech-dataset.md), [Remote training](user/remote-training.md) |
 | A chat model that answers like you | Any OpenAI-compatible fine-tune endpoint | The provider you pick | [Fine-tuning and evals](user/fine-tuning-and-evals.md) |
 

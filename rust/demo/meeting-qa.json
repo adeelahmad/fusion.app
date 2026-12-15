@@ -1,0 +1,302 @@
+[
+ {
+  "split": "train",
+  "input": "What was the budget review on 11 November 2023 about?",
+  "output": "Going through the budget for the house renovation before Friday."
+ },
+ {
+  "split": "train",
+  "input": "How much did the contractor quote for the renovation?",
+  "output": "Twelve lakh, for the kitchen and the bathroom."
+ },
+ {
+  "split": "train",
+  "input": "Which rooms does the contractor's quote cover?",
+  "output": "The kitchen and the bathroom."
+ },
+ {
+  "split": "train",
+  "input": "Was the contractor's quote within the plan?",
+  "output": "No. It was more than planned, so a second quote was asked for."
+ },
+ {
+  "split": "train",
+  "input": "What did they decide to do about the high quote?",
+  "output": "Ask for a second quote."
+ },
+ {
+  "split": "test",
+  "input": "Who will be called about the second quote?",
+  "output": "Khan sahab, the contractor, tomorrow."
+ },
+ {
+  "split": "train",
+  "input": "When will the contractor be called?",
+  "output": "Tomorrow, and the numbers will be sent on afterwards."
+ },
+ {
+  "split": "train",
+  "input": "When is the car payment due?",
+  "output": "On the first of the month."
+ },
+ {
+  "split": "train",
+  "input": "When should the reminder about the car payment come?",
+  "output": "On Thursday."
+ },
+ {
+  "split": "train",
+  "input": "What were the action items from the budget review?",
+  "output": "Get a second quote, and a reminder for the car payment."
+ },
+ {
+  "split": "train",
+  "input": "By when should the renovation budget be gone through?",
+  "output": "Before Friday."
+ },
+ {
+  "split": "train",
+  "input": "What happened in the budget meeting on 15 April 2024?",
+  "output": "The same plan as the budget review: the renovation budget, the twelve lakh quote, a second quote and the car payment reminder."
+ },
+ {
+  "split": "validation",
+  "input": "Is the April 2024 budget meeting a new discussion?",
+  "output": "No, it repeats the November 2023 budget review almost word for word."
+ },
+ {
+  "split": "train",
+  "input": "Who sends the numbers after calling the contractor?",
+  "output": "The second speaker promised to call the contractor and send the numbers."
+ },
+ {
+  "split": "train",
+  "input": "Is twelve lakh the upper limit for the renovation?",
+  "output": "Yes. In the call from Lahore the budget is kept to no more than twelve lakh."
+ },
+ {
+  "split": "train",
+  "input": "What is the launch planning meeting on 2 March 2024 about?",
+  "output": "Getting ready for a guest that evening and for the launch party next month."
+ },
+ {
+  "split": "train",
+  "input": "Who is coming over in the evening in the launch planning meeting?",
+  "output": "Rashid sahab, so dinner will be early."
+ },
+ {
+  "split": "train",
+  "input": "Why is dinner early that evening?",
+  "output": "Because Rashid sahab is coming."
+ },
+ {
+  "split": "train",
+  "input": "What will be bought from the shop?",
+  "output": "Milk and eggs."
+ },
+ {
+  "split": "test",
+  "input": "Who should be told that the launch party card has arrived?",
+  "output": "Sara."
+ },
+ {
+  "split": "train",
+  "input": "What arrived for the launch party?",
+  "output": "The invitation card."
+ },
+ {
+  "split": "train",
+  "input": "What does the launch party card say about the address?",
+  "output": "It has the address of the house in Lahore on it."
+ },
+ {
+  "split": "train",
+  "input": "What did people think of the card?",
+  "output": "That it is very beautiful."
+ },
+ {
+  "split": "train",
+  "input": "When is the launch party?",
+  "output": "Next month, on the fifteenth."
+ },
+ {
+  "split": "train",
+  "input": "What still needs to be booked for the party?",
+  "output": "Tickets to Lahore."
+ },
+ {
+  "split": "train",
+  "input": "Where is the launch party?",
+  "output": "In Lahore."
+ },
+ {
+  "split": "validation",
+  "input": "What language is the launch planning meeting in?",
+  "output": "Urdu, written in Latin letters, with a few English words."
+ },
+ {
+  "split": "train",
+  "input": "How many speakers are in the launch planning meeting?",
+  "output": "Three."
+ },
+ {
+  "split": "train",
+  "input": "What happened in the second launch planning meeting on 1 June 2024?",
+  "output": "It goes over the same plan again: an early dinner, milk and eggs, the card for Sara, the party on the fifteenth and tickets to Lahore."
+ },
+ {
+  "split": "train",
+  "input": "Which meeting is a follow-up of the launch planning on 2 March 2024?",
+  "output": "Launch planning 2, on 1 June 2024."
+ },
+ {
+  "split": "train",
+  "input": "Who called from Lahore on 20 May 2024?",
+  "output": "The first speaker called Ali after arriving in Lahore."
+ },
+ {
+  "split": "train",
+  "input": "How was the flight to Lahore?",
+  "output": "Fine, there were no problems."
+ },
+ {
+  "split": "train",
+  "input": "Has the renovation started, according to the call from Lahore?",
+  "output": "Yes, work on the kitchen is under way."
+ },
+ {
+  "split": "test",
+  "input": "How long will the kitchen work take?",
+  "output": "About two weeks, according to Khan sahab."
+ },
+ {
+  "split": "train",
+  "input": "Who said the kitchen would take two weeks?",
+  "output": "Khan sahab, the contractor."
+ },
+ {
+  "split": "train",
+  "input": "What budget reminder was given in the call from Lahore?",
+  "output": "To keep an eye on the budget and spend no more than twelve lakh."
+ },
+ {
+  "split": "train",
+  "input": "Are the party preparations going on?",
+  "output": "Yes, the call from Lahore says the party preparations are under way."
+ },
+ {
+  "split": "train",
+  "input": "Which part of the house is being worked on first?",
+  "output": "The kitchen."
+ },
+ {
+  "split": "train",
+  "input": "What did Ali ask first in the call from Lahore?",
+  "output": "How things are at the house and whether the renovation has started."
+ },
+ {
+  "split": "train",
+  "input": "What is the Launch jingle?",
+  "output": "A short piece of music from 1 July 2024, with no speech in it."
+ },
+ {
+  "split": "validation",
+  "input": "Is there anything said in the Launch jingle?",
+  "output": "No, it is music only."
+ },
+ {
+  "split": "train",
+  "input": "How many recordings are in the demo?",
+  "output": "Six: two budget meetings, two launch planning meetings, a call from Lahore and a launch jingle."
+ },
+ {
+  "split": "train",
+  "input": "Which recordings talk about the renovation budget?",
+  "output": "The budget review of November 2023, the budget meeting of April 2024 and the call from Lahore."
+ },
+ {
+  "split": "train",
+  "input": "Which recordings are about the launch party?",
+  "output": "The two launch planning meetings, and the call from Lahore mentions it too."
+ },
+ {
+  "split": "validation",
+  "input": "What links the budget meetings and the call from Lahore?",
+  "output": "The kitchen renovation, the contractor Khan sahab and the twelve lakh budget."
+ },
+ {
+  "split": "train",
+  "input": "What is the earliest recording in the demo?",
+  "output": "The budget review on 11 November 2023."
+ },
+ {
+  "split": "train",
+  "input": "What is the newest recording in the demo?",
+  "output": "The Launch jingle, on 1 July 2024."
+ },
+ {
+  "split": "test",
+  "input": "Which city comes up most often in the demo?",
+  "output": "Lahore."
+ },
+ {
+  "split": "train",
+  "input": "What is the contractor's name?",
+  "output": "Khan sahab."
+ },
+ {
+  "split": "train",
+  "input": "Which recording mentions the car payment?",
+  "output": "Both budget meetings, in November 2023 and April 2024."
+ },
+ {
+  "split": "validation",
+  "input": "What did the contractor's twelve lakh cover?",
+  "output": "The kitchen and the bathroom of the house renovation."
+ },
+ {
+  "split": "validation",
+  "input": "What should be done before Friday?",
+  "output": "Go through the renovation budget."
+ },
+ {
+  "split": "validation",
+  "input": "Who will be at dinner on the evening of the launch planning?",
+  "output": "Rashid sahab is coming, so dinner is early."
+ },
+ {
+  "split": "validation",
+  "input": "What is the date of the launch party?",
+  "output": "The fifteenth of next month."
+ },
+ {
+  "split": "validation",
+  "input": "Where did the speaker arrive before calling Ali?",
+  "output": "In Lahore."
+ },
+ {
+  "split": "test",
+  "input": "How long does Khan sahab expect the kitchen to take?",
+  "output": "Two weeks."
+ },
+ {
+  "split": "test",
+  "input": "Is there speech in the jingle from July 2024?",
+  "output": "No, it is only music."
+ },
+ {
+  "split": "test",
+  "input": "Which recordings repeat an earlier meeting?",
+  "output": "The April 2024 budget meeting repeats the budget review, and Launch planning 2 repeats the March launch planning."
+ },
+ {
+  "split": "test",
+  "input": "What groceries were mentioned in the launch planning?",
+  "output": "Milk and eggs from the shop."
+ },
+ {
+  "split": "test",
+  "input": "What must be booked to get to the party?",
+  "output": "Tickets to Lahore."
+ }
+]

@@ -108,6 +108,7 @@ fn prep(st: &Arc<Store>, req: &Request) -> Result<Reply> {
             "SELECT r.media_id, r.restore, r.quality, r.reused_from, r.reused_parts, \
              CASE WHEN json_valid(r.settings) THEN json_extract(r.settings, '$.voice_rules') END AS voice_rules, \
              CASE WHEN json_valid(r.settings) THEN json_extract(r.settings, '$.known_voices') END AS known_voices, \
+             CASE WHEN json_valid(r.settings) THEN json_extract(r.settings, '$.filled_gaps') END AS filled_gaps, \
              (SELECT o.name FROM media o WHERE o.id = r.reused_from) AS reused_from_name FROM results r \
              WHERE r.media_id IN ({}) ORDER BY r.media_id",
             vec!["?"; ids.len()].join(", ")
@@ -134,7 +135,11 @@ fn prep(st: &Arc<Store>, req: &Request) -> Result<Reply> {
         let applied = crate::py::get_or_none(&rules, "applied");
         let left_out = crate::py::get_or_none(&rules, "lines_left_out");
         // only some voices' lines were transcribed (the voice rules)
-        let voices = if matches!(rules, Py::Dict(_)) && (applied.truthy() || left_out.truthy()) {
+        // (none once the rest was transcribed: ADR-133)
+        let voices = if matches!(rules, Py::Dict(_))
+            && (applied.truthy() || left_out.truthy())
+            && matches!(at(r, "filled_gaps"), Py::None)
+        {
             let strs = |v: &Py| match v {
                 Py::List(l) => Py::List(l.iter().map(|x| s(x.to_str())).collect()),
                 _ => Py::List(Vec::new()),

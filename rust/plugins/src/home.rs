@@ -376,6 +376,9 @@ impl<E: Exec> Exec for Redacted<E> {
 pub enum NodeExec {
     Wasm(WasmExec),
     Program(ProgramExec),
+    Http(crate::wrap::HttpExec),
+    Cli(crate::wrap::CliExec),
+    Mcp(crate::wrap::McpExec),
 }
 
 #[async_trait::async_trait]
@@ -389,6 +392,9 @@ impl Exec for NodeExec {
         match self {
             NodeExec::Wasm(w) => w.call(job, cancel, progress).await,
             NodeExec::Program(p) => p.call(job, cancel, progress).await,
+            NodeExec::Http(h) => h.call(job, cancel, progress).await,
+            NodeExec::Cli(c) => c.call(job, cancel, progress).await,
+            NodeExec::Mcp(m) => m.call(job, cancel, progress).await,
         }
     }
 
@@ -396,6 +402,9 @@ impl Exec for NodeExec {
         match self {
             NodeExec::Wasm(w) => w.ready(),
             NodeExec::Program(p) => p.ready(),
+            NodeExec::Http(h) => h.ready(),
+            NodeExec::Cli(c) => c.ready(),
+            NodeExec::Mcp(m) => m.ready(),
         }
     }
 }
@@ -421,6 +430,36 @@ pub fn network_of(p: &Plugin, settings: &Value) -> Vec<String> {
 /// A node's executor: its module, or its program (run when `allowed` holds the plugin). `settings` are the
 /// plugin's as its jobs get them (for `setting:<key>` hosts).
 pub fn node_exec(p: &Plugin, n: &NodeManifest, allowed: Allowed, settings: &Value) -> NodeExec {
+    let ports: Vec<String> = n.outputs.iter().map(|o| o.name.clone()).collect();
+    if let Some(h) = &n.http {
+        return NodeExec::Http(crate::wrap::HttpExec::new(
+            &p.id,
+            h.clone(),
+            network_of(p, settings),
+            ports,
+        ));
+    }
+    if let Some(c) = &n.cli {
+        return NodeExec::Cli(crate::wrap::CliExec::new(
+            &p.id,
+            c.clone(),
+            p.dir.clone(),
+            n.timeout_s,
+            allowed,
+            ports,
+        ));
+    }
+    if let Some(m) = &n.mcp {
+        return NodeExec::Mcp(crate::wrap::McpExec::new(
+            &p.id,
+            m.clone(),
+            p.dir.clone(),
+            n.timeout_s,
+            allowed,
+            network_of(p, settings),
+            ports,
+        ));
+    }
     match &n.wasm {
         Some(w) => NodeExec::Wasm(
             WasmExec::new(p.dir.join(w), n.timeout_s, n.memory_mb).network(network_of(p, settings)),

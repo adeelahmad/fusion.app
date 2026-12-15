@@ -32,6 +32,7 @@ import {hours, plural, title as cap} from '../format';
 import {navigate, setParams, useLocation} from '../router';
 import {collectionsChanged} from '../App';
 import {RecordingsTable} from '../components/RecordingsTable';
+import {PartialNotice} from '../components/TranscribeRest';
 import {ErrorNote, Page, PageHeader, Section} from '../components/Page';
 import {WordCloud} from '../components/WordCloud';
 import {CLASS_LABEL, classOf} from '../components/ClassBadge';
@@ -319,6 +320,7 @@ function RecordingSearch() {
           </aside>
         )}
         <section className="fu-section" data-attn="medium" data-flush aria-label="Results">
+          {!q && <PartialNotice />}
           {!!q && <PickBar picks={picks} rows={data?.results || []} setPicks={setPicks} />}
           <RecordingsTable
             lines={q ? lines : undefined}
@@ -502,6 +504,7 @@ const EXAMPLES: [string, string][] = [
   ['year:2024 after:2024-03 before:2024-06', 'when it was recorded'],
   ['duration>10m size<50MB words>500 speakers>=3', 'compare numbers'],
   ['is:edited has:notes is:video', 'yes/no facts'],
+  ['is:partial', 'transcribed in part (voice rules left parts out)'],
   ['venue:Lahore budget>1000', 'your own fields'],
 ];
 

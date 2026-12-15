@@ -1,7 +1,9 @@
 // Functions (Workflows › Functions, ADR-106, ADR-114): AWS Lambda handlers kept as files and run unchanged in a
 // sandbox made from AWS's own image for their runtime. Make one from a starter or a deployment package (.zip), edit
 // its code and settings, and run it with a test event; flows run it with the "Run a function" node
-// (function.invoke), and Step Functions files with flow.states.
+// (function.invoke), and Step Functions files with flow.states. Layers (shared code laid at /opt) and the invoke
+// address (Lambda's own Invoke API for programs elsewhere, private and mesh routes only, with invoke keys) are
+// below the functions (ADR-128).
 import {useEffect, useMemo, useState} from 'react';
 import {TableView, TableHeader, Column, TableBody, Row, Cell} from '@react-spectrum/s2/TableView';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
@@ -49,6 +51,7 @@ interface FunctionView {
   run_on: string;
   description: string;
   idle_s: number;
+  layers?: string[];
   warm: boolean;
   idle_for_s: number | null;
   error?: string;
@@ -60,6 +63,37 @@ interface List {
   available: boolean;
   runtimes: Runtime[];
   functions: FunctionView[];
+}
+
+interface LayerView {
+  name: string;
+  description: string;
+  compatible_runtimes: string[];
+  version: number;
+  files: number;
+  size: number;
+  used_by: string[];
+  error?: string;
+}
+
+interface Layers {
+  layers: LayerView[];
+  max_per_function: number;
+}
+
+interface KeyView {
+  id: string;
+  label: string;
+  functions: string[];
+  created: number;
+}
+
+interface Keys {
+  on: boolean;
+  keys: KeyView[];
+  addresses: string[];
+  path: string;
+  key?: KeyView & {secret: string};
 }
 
 interface Outcome {
@@ -103,6 +137,7 @@ const envOf = (text: string) => Object.fromEntries(text.split('\n').map(l => l.t
   let i = l.indexOf('=');
   return i < 0 ? [l, ''] : [l.slice(0, i).trim(), l.slice(i + 1)];
 }));
+const listOf = (text: string) => text.split(/[\s,]+/).map(x => x.trim()).filter(Boolean);
 const netText = (net: FunctionView['net']) => (Array.isArray(net) ? net.join('\n') : '');
 const netOf = (text: string): FunctionView['net'] => {
   let hosts = text.split(/[\s,]+/).map(h => h.trim()).filter(Boolean);
@@ -165,6 +200,8 @@ export default function FunctionsPage() {
           }} />}
         </div>
       )}
+      <LayersSection functions={fns} runtimes={list.data?.runtimes ?? []} onChanged={list.reload} />
+      <InvokeSection functions={fns} />
       <DialogContainer onDismiss={() => setAdding(false)}>
         {adding && list.data && <NewFunction runtimes={list.data.runtimes} taken={fns.map(f => f.name)} onMade={name => {
           setAdding(false);
@@ -226,6 +263,7 @@ function Editor({name, runtimes, onChanged, onRemoved}: {name: string; runtimes:
   let [draft, setDraft] = useState<FunctionView | null>(null);
   let [envDraft, setEnvDraft] = useState('');
   let [netDraft, setNetDraft] = useState('');
+  let [layersDraft, setLayersDraft] = useState('');
   let [file, setFile] = useState<string | null>(null);
   let [edits, setEdits] = useState<Record<string, string>>({});
   let [saving, setSaving] = useState(false);
@@ -238,6 +276,7 @@ function Editor({name, runtimes, onChanged, onRemoved}: {name: string; runtimes:
       setDraft(fn.data);
       setEnvDraft(envText(fn.data.env));
       setNetDraft(netText(fn.data.net));
+      setLayersDraft((fn.data.layers ?? []).join(', '));
       setEdits({});
       let texts = (fn.data.files ?? []).filter(f => f.text !== null);
       setFile(f => (f && texts.some(t => t.path === f) ? f : texts[0]?.path ?? null));
@@ -248,7 +287,7 @@ function Editor({name, runtimes, onChanged, onRemoved}: {name: string; runtimes:
   let files = fn.data?.files ?? [];
   let current = files.find(f => f.path === file);
   let text = file ? edits[file] ?? current?.text ?? '' : '';
-  let dirty = !!draft && !!fn.data && (Object.keys(edits).length > 0 || JSON.stringify({...draft, env: envOf(envDraft), net: netOf(netDraft)}) !== JSON.stringify(fn.data));
+  let dirty = !!draft && !!fn.data && (Object.keys(edits).length > 0 || JSON.stringify({...draft, env: envOf(envDraft), net: netOf(netDraft), layers: listOf(layersDraft)}) !== JSON.stringify({...fn.data, layers: fn.data.layers ?? []}));
 
   if (fn.error) {
     return <ErrorNote error={fn.error} onRetry={fn.reload} />;
@@ -262,7 +301,7 @@ function Editor({name, runtimes, onChanged, onRemoved}: {name: string; runtimes:
     setSaving(true);
     try {
       let body = {runtime: draft.runtime, handler: draft.handler, memory_mb: draft.memory_mb, timeout_s: draft.timeout_s,
-        env: envOf(envDraft), net: netOf(netDraft), run_on: draft.run_on, description: draft.description, idle_s: draft.idle_s, files: edits};
+        env: envOf(envDraft), net: netOf(netDraft), run_on: draft.run_on, description: draft.description, idle_s: draft.idle_s, layers: listOf(layersDraft), files: edits};
       let saved = await put<FunctionView>(`/api/functions/${encodeURIComponent(name)}`, body);
       fn.setData(saved);
       ToastQueue.positive('Saved. The next run starts a fresh sandbox with these changes.', {timeout: 4000});
@@ -348,6 +387,8 @@ function Editor({name, runtimes, onChanged, onRemoved}: {name: string; runtimes:
           <RunOnPicker value={draft.run_on} onChange={v => set('run_on', v)} description="Where its sandbox runs." />
           <NumberField label="Keep warm for (seconds idle)" minValue={0} maxValue={86400} value={draft.idle_s} onChange={v => set('idle_s', v)}
             description="0: five minutes. A warm sandbox answers without starting again." />
+          <TextField label="Layers" value={layersDraft} onChange={setLayersDraft}
+            description="Up to 5 layer names, in order, separated by commas. Their files are at /opt; a later layer's file wins." />
         </div>
       </Section>
       <Section title="Code" actions={
@@ -399,5 +440,258 @@ function Editor({name, runtimes, onChanged, onRemoved}: {name: string; runtimes:
         </div>
       </Section>
     </div>
+  );
+}
+
+function LayersSection({functions, runtimes, onChanged}: {functions: FunctionView[]; runtimes: Runtime[]; onChanged: () => void}) {
+  let layers = useApi<Layers>('/api/function-layers');
+  let [adding, setAdding] = useState(false);
+  let all = layers.data?.layers ?? [];
+
+  let upload = async (name: string, f: File) => {
+    try {
+      let res = await fetch(`/api/function-layers/${encodeURIComponent(name)}/content`, {
+        method: 'PUT', body: f, credentials: 'same-origin', headers: {'X-Fusion': '1', 'X-Pytts': '1', 'Content-Type': 'application/zip'}
+      });
+      let data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error((data && data.error) || res.statusText);
+      }
+      layers.setData(data);
+      ToastQueue.positive(`The layer ${name} is now version ${data.layer.version}, with ${data.unpacked} files. Functions that use it start a fresh sandbox next time.`, {timeout: 5000});
+      onChanged();
+    } catch (e) {
+      ToastQueue.negative(`The layer wasn't uploaded: ${(e as Error).message}`);
+    }
+  };
+
+  let remove = async (name: string) => {
+    try {
+      layers.setData(await del<Layers>(`/api/function-layers/${encodeURIComponent(name)}`));
+    } catch (e) {
+      ToastQueue.negative(e instanceof ApiError ? e.message : String(e));
+    }
+  };
+
+  return (
+    <Section title="Layers" description="Code and libraries several functions share, kept once: a layer's .zip as Lambda takes it (python/…, nodejs/node_modules/…, bin/…). A function lists its layers in its settings; they're at /opt in its sandbox."
+      actions={<ActionButton onPress={() => setAdding(true)}><AddIcon /><Text>New layer</Text></ActionButton>}>
+      {layers.error && <ErrorNote error={layers.error} onRetry={layers.reload} />}
+      {layers.data && all.length === 0 && <Text>No layers yet.</Text>}
+      {all.length > 0 && (
+        <TableView aria-label="Layers" styles={style({minHeight: 120})}>
+          <TableHeader>
+            <Column isRowHeader>Layer</Column>
+            <Column width={90}>Version</Column>
+            <Column width={90}>Files</Column>
+            <Column>Used by</Column>
+            <Column width={220}>Actions</Column>
+          </TableHeader>
+          <TableBody items={all}>
+            {l => (
+              <Row id={l.name}>
+                <Cell>{l.description ? `${l.name} · ${l.description}` : l.name}</Cell>
+                <Cell>{l.version}</Cell>
+                <Cell>{l.files}</Cell>
+                <Cell>{l.used_by.length ? l.used_by.join(', ') : 'No function yet'}</Cell>
+                <Cell>
+                  <div className={style({display: 'flex', gap: 8, alignItems: 'center'})}>
+                    <label className={style({display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', font: 'ui'})}>
+                      <UploadIcon />
+                      <span>New .zip</span>
+                      <input type="file" accept=".zip,application/zip" aria-label={`New content for the layer ${l.name}`} style={{display: 'none'}} onChange={e => {
+                        let f = e.target.files?.[0];
+                        if (f) {
+                          void upload(l.name, f);
+                        }
+                        e.target.value = '';
+                      }} />
+                    </label>
+                    <ActionButton aria-label={`Remove the layer ${l.name}`} isDisabled={l.used_by.length > 0} onPress={() => remove(l.name)}><DeleteIcon /></ActionButton>
+                  </div>
+                </Cell>
+              </Row>
+            )}
+          </TableBody>
+        </TableView>
+      )}
+      <DialogContainer onDismiss={() => setAdding(false)}>
+        {adding && <NewLayer runtimes={runtimes} taken={all.map(l => l.name)} onMade={data => {
+          setAdding(false);
+          layers.setData(data);
+          onChanged();
+        }} />}
+      </DialogContainer>
+      {functions.length > 0 && all.length > 0 && <Text>To use a layer, add its name to a function's Layers and save.</Text>}
+    </Section>
+  );
+}
+
+function NewLayer({runtimes, taken, onMade}: {runtimes: Runtime[]; taken: string[]; onMade: (data: Layers) => void}) {
+  let [name, setName] = useState('');
+  let [description, setDescription] = useState('');
+  let [only, setOnly] = useState('');
+  let [file, setFile] = useState<File | null>(null);
+  let [busy, setBusy] = useState(false);
+  let [error, setError] = useState<string | null>(null);
+  let bad = name && !/^[A-Za-z0-9_-]{1,64}$/.test(name) ? 'Letters, digits, - and _ (up to 64)' : taken.includes(name) ? 'There is a layer with this name' : null;
+  let make = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      let data = await put<Layers>(`/api/function-layers/${encodeURIComponent(name)}`, {description, compatible_runtimes: listOf(only)});
+      if (file) {
+        let res = await fetch(`/api/function-layers/${encodeURIComponent(name)}/content`, {
+          method: 'PUT', body: file, credentials: 'same-origin', headers: {'X-Fusion': '1', 'X-Pytts': '1', 'Content-Type': 'application/zip'}
+        });
+        let body = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error((body && body.error) || res.statusText);
+        }
+        data = body;
+      }
+      onMade(data);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog>
+      {({close}) => (
+        <>
+          <Heading slot="title">New layer</Heading>
+          <Content>
+            <div className={style({display: 'flex', flexDirection: 'column', gap: 16})}>
+              <TextField label="Name" value={name} onChange={setName} autoFocus isRequired errorMessage={bad ?? undefined} isInvalid={!!bad} />
+              <TextField label="Description" value={description} onChange={setDescription} />
+              <TextField label="Made for these runtimes" value={only} onChange={setOnly}
+                description={`Optional, separated by commas: ${runtimes.map(r => r.id).join(', ')}. Empty: any.`} />
+              <label className={style({display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', font: 'ui'})}>
+                <UploadIcon />
+                <span>{file ? file.name : 'Pick its .zip'}</span>
+                <input type="file" accept=".zip,application/zip" aria-label="The layer's .zip" style={{display: 'none'}} onChange={e => setFile(e.target.files?.[0] ?? null)} />
+              </label>
+              {error && <InlineAlert variant="negative"><Content>{error}</Content></InlineAlert>}
+            </div>
+          </Content>
+          <ButtonGroup>
+            <Button variant="secondary" onPress={close}>Cancel</Button>
+            <Button variant="accent" isPending={busy} isDisabled={!name || !!bad} onPress={make}>Make it</Button>
+          </ButtonGroup>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+function InvokeSection({functions}: {functions: FunctionView[]}) {
+  let keys = useApi<Keys>('/api/function-keys');
+  let [adding, setAdding] = useState(false);
+  let [made, setMade] = useState<(KeyView & {secret: string}) | null>(null);
+  let data = keys.data;
+  let base = data?.addresses[0] ?? 'http://127.0.0.1:8767';
+  let example = functions[0]?.name ?? 'NAME';
+
+  let remove = async (id: string) => {
+    try {
+      keys.setData(await del<Keys>(`/api/function-keys/${encodeURIComponent(id)}`));
+      if (made?.id === id) {
+        setMade(null);
+      }
+    } catch (e) {
+      ToastQueue.negative(e instanceof ApiError ? e.message : String(e));
+    }
+  };
+
+  return (
+    <Section title="Invoke address" description="Programs on this machine, your private network or the mesh call your functions here as they call Lambda: an AWS SDK or the aws command with its endpoint set to this address, signed with an invoke key. Never through a public tunnel."
+      actions={<ActionButton onPress={() => setAdding(true)}><AddIcon /><Text>New invoke key</Text></ActionButton>}>
+      {keys.error && <ErrorNote error={keys.error} onRetry={keys.reload} />}
+      {data && (
+        <div className={style({display: 'flex', flexDirection: 'column', gap: 12})}>
+          <StatusLight variant={data.on ? 'positive' : 'neutral'}>{data.on ? 'On: calls signed with a key below are answered' : 'Off: make an invoke key to turn it on'}</StatusLight>
+          <Text>{`Address: ${data.addresses.join(' or ')} · path ${data.path}`}</Text>
+          {made && (
+            <InlineAlert variant="informative">
+              <Heading>{`Invoke key ${made.id}`}</Heading>
+              <Content>
+                Copy its secret now: it isn't shown again.
+                <pre className={style({font: 'code-xs', margin: 0, marginTop: 8, overflow: 'auto'})}>{`export AWS_ACCESS_KEY_ID=${made.id}
+export AWS_SECRET_ACCESS_KEY=${made.secret}
+aws lambda invoke --endpoint-url ${base} --region us-east-1 --function-name ${example} --payload '{}' --cli-binary-format raw-in-base64-out out.json`}</pre>
+              </Content>
+            </InlineAlert>
+          )}
+          {data.keys.length > 0 && (
+            <TableView aria-label="Invoke keys" styles={style({minHeight: 120})}>
+              <TableHeader>
+                <Column isRowHeader>Key</Column>
+                <Column>Who uses it</Column>
+                <Column>May call</Column>
+                <Column width={80}>Remove</Column>
+              </TableHeader>
+              <TableBody items={data.keys}>
+                {k => (
+                  <Row id={k.id}>
+                    <Cell>{k.id}</Cell>
+                    <Cell>{k.label || '—'}</Cell>
+                    <Cell>{k.functions.length ? k.functions.join(', ') : 'Every function'}</Cell>
+                    <Cell><ActionButton aria-label={`Remove the invoke key ${k.id}`} onPress={() => remove(k.id)}><DeleteIcon /></ActionButton></Cell>
+                  </Row>
+                )}
+              </TableBody>
+            </TableView>
+          )}
+        </div>
+      )}
+      <DialogContainer onDismiss={() => setAdding(false)}>
+        {adding && <NewKey functions={functions} onMade={k => {
+          setAdding(false);
+          setMade(k.key ?? null);
+          keys.setData(k);
+        }} />}
+      </DialogContainer>
+    </Section>
+  );
+}
+
+function NewKey({functions, onMade}: {functions: FunctionView[]; onMade: (k: Keys) => void}) {
+  let [label, setLabel] = useState('');
+  let [only, setOnly] = useState('');
+  let [busy, setBusy] = useState(false);
+  let [error, setError] = useState<string | null>(null);
+  let make = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onMade(await post<Keys>('/api/function-keys', {label, functions: listOf(only)}));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog>
+      {({close}) => (
+        <>
+          <Heading slot="title">New invoke key</Heading>
+          <Content>
+            <div className={style({display: 'flex', flexDirection: 'column', gap: 16})}>
+              <TextField label="Who uses it" value={label} onChange={setLabel} autoFocus description="For you: the program or machine that will call with it." />
+              <TextField label="May call only" value={only} onChange={setOnly}
+                description={`Function names separated by commas; empty: every function.${functions.length ? ` Yours: ${functions.map(f => f.name).join(', ')}.` : ''}`} />
+              {error && <InlineAlert variant="negative"><Content>{error}</Content></InlineAlert>}
+            </div>
+          </Content>
+          <ButtonGroup>
+            <Button variant="secondary" onPress={close}>Cancel</Button>
+            <Button variant="accent" isPending={busy} onPress={make}>Make it</Button>
+          </ButtonGroup>
+        </>
+      )}
+    </Dialog>
   );
 }

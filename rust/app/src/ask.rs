@@ -382,6 +382,18 @@ async fn build_meaning(State(s): State<AskState>, m: Method, h: HeaderMap, b: By
     }
 }
 
+async fn remove_meaning(State(s): State<AskState>, m: Method, h: HeaderMap, b: Bytes) -> Response {
+    guarded!(s, m, h);
+    let v = match body(&b) {
+        Ok(v) => v,
+        Err(r) => return r.into_response(),
+    };
+    match s.ask.remove_meaning_index(&v) {
+        Ok(v) => ok(v),
+        Err(e) => refused(e),
+    }
+}
+
 async fn stop_meaning(State(s): State<AskState>, m: Method, h: HeaderMap) -> Response {
     guarded!(s, m, h);
     ok(s.ask.stop_meaning())
@@ -482,7 +494,7 @@ fn sse(
 
 /// The Ask routes; every other request still goes to the original.
 /// Ask's routes (for the 405 answers' Allow when the front door runs without the original).
-pub const ROUTES: [&str; 22] = [
+pub const ROUTES: [&str; 23] = [
     "POST /api/ask",
     "GET /api/ask/options",
     "GET /api/ask/models",
@@ -499,6 +511,7 @@ pub const ROUTES: [&str; 22] = [
     "GET /api/ask/meaning",
     "POST /api/ask/meaning/build",
     "POST /api/ask/meaning/stop",
+    "POST /api/ask/meaning/remove",
     "GET /api/ask/chats",
     "GET /api/ask/export",
     "POST /api/ask/export",
@@ -530,6 +543,7 @@ pub fn router(state: AskState) -> Router<Original> {
         .route("/api/ask/meaning", get(meaning))
         .route("/api/ask/meaning/build", post(build_meaning))
         .route("/api/ask/meaning/stop", post(stop_meaning))
+        .route("/api/ask/meaning/remove", post(remove_meaning))
         .route("/api/ask/chats", get(chat_list))
         .route("/api/ask/export", get(export).post(export))
         .route("/api/ask/read", get(chats_read))

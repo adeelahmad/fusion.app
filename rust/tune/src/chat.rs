@@ -574,7 +574,8 @@ pub fn stop(home: &Path, name: &str) -> Result<Value> {
 /// - `POST /api/tune/chat/train` (`{dataset, version, where, model, epochs, suffix, system, name, quote}`):
 ///   the version's train and validation rows written as chat JSON Lines and fine-tuned on the plugin (`where:
 ///   plugin:openai`), when the most it may cost fits the AI budgets; `quote: true` makes nothing and answers the price
-///   (`{quote: {max_usd, estimated, what}, train, validation, tokens}`);
+///   (`{quote: {max_usd, estimated, what}, train, validation, tokens}`); `confirmed: true` is the yes given in the
+///   price box (the cost layer's grant, ADR-112);
 /// - `GET /api/tune/chat/runs/{name}`; `POST /api/tune/chat/runs/{name}/stop`.
 pub const ROUTES: [&str; 4] = [
     "GET /api/tune/chat",
@@ -660,6 +661,14 @@ pub fn answer(
                     .map_err(|e| value_error(format!("the body isn't a JSON object: {e}")))?
             };
             let quote = b.get("quote").and_then(Value::as_bool) == Some(true);
+            // pressed Start in the price box (or the API said so): the cost layer's grant for this job (ADR-112)
+            if !quote && b.get("confirmed").and_then(Value::as_bool) == Some(true) {
+                fusion_spend::cost::confirm(
+                    fusion_spend::Kind::Training,
+                    "training:*",
+                    "price box",
+                );
+            }
             let ask = ask_of(&b)?;
             let st = api.store()?;
             Ok(ok(start(&st, &h, &ask, quote)?))

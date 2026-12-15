@@ -1,6 +1,6 @@
 # Every workflow step
 
-All 175 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
+All 182 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
 
 ## The 34 built-in workflows
 
@@ -206,7 +206,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Step | What it does |
 |---|---|
 | **Use what was learnt** `learn.switch` | Uses the adapter a turn of the learning loop trained (the run it is given), in place of what is in use; the Learning page can roll it back in one click. |
-| **Learn from corrections** `learn.turn` | One turn of a learning loop: your Same or not? answers frozen in a new version of the kind's dataset, a small adapter trained on them on this computer, judged against the model in use on answers it never saw. A better one is used at once only when the loop is set to switch by itself; otherwise it waits (`waiting` is true) for a person (connect it to Ask a person to approve, then Use what was learnt). Every turn is on the Learning page. |
+| **Learn from corrections** `learn.turn` | One turn of a learning loop: your corrections frozen in a new version of the loop's dataset, a model trained on them, judged against the one in use on corrections it never saw. A better one is used at once only when the loop is set to switch by itself; otherwise it waits (`waiting` is true) for a person (connect it to Ask a person to approve, then Use what was learnt). The speech model and the cheap model train elsewhere: their turn starts a training (`training`), judged when it ends. Every turn is on the Learning page. |
 
 ## look-at/pictures
 
@@ -282,10 +282,14 @@ Ready-made workflows (Workflows page): copy one to change it.
 
 | Step | What it does |
 |---|---|
+| **Fields (keys and values)** `doc.fields` | A form's or a letter's fields: keys and their values (Invoice date: 3 March 2026, Name, Account number), ticked and empty boxes, and the pairs the layout model linked. Read from Page layout and, for a scan, Read scanned pages' lines. Kept as the document's facts (fields) and findable in Search › Results (kind:fields). |
+| **Page layout** `doc.layout` | Finds what is where on each page of a PDF, on this computer: the title, headings, paragraphs, lists, tables, pictures and their captions, page headers and footers, formulas, check boxes and forms (docling's layout model). Tables are read into rows and columns (TableFormer) and scanned pages are read by OCR. Reading order, Tables and Fields take what it finds. The models (about 310 MB) download the first time. |
 | **Document details** `doc.meta` | A document's own details: its title, author, subject and keywords, when it was made and last changed, its language, how many pages (slides, sheets, chapters) and words it has. Read from the file itself (a PDF's info, a Word or PowerPoint file's properties, an EPUB's package, a Markdown file's front matter, a web page's <meta>). |
 | **Read scanned pages (OCR)** `doc.ocr` | Reads the text of a PDF's pages that have none of their own (a scan, a photographed page, a fax) on this computer, with the same reader as Read text (OCR). Pages that have text are left alone unless you ask for every page. Each line is kept with where it is on the page, and the text is searchable by page. |
+| **Reading order** `doc.reading_order` | Puts what Page layout found in the order one reads it: columns one after another, a table or picture where it stands, page headers and footers left out. Gives the document as Markdown (headings, lists, tables) and as blocks, ready for models, datasets and splitting. |
 | **Draw pages** `doc.render` | Draws a document's pages as pictures on this computer, for the picture nodes (faces, objects, captions) and to look at. A PDF is drawn as it is; any other document is made into a PDF first (its text laid out on plain pages: Word's own layout would need Microsoft Office or LibreOffice). |
 | **Split into parts** `doc.split` | Cuts a document into pieces for models, search by meaning and datasets: its pages (slides, sheets, chapters), its sections (by heading), or chunks of about a size cut at paragraph and sentence ends. Each piece knows the page and heading it came from. Pages read by OCR are used when they're given. |
+| **Tables** `doc.tables` | Each table Page layout found, as rows and columns: kept with the document as CSV and Markdown, findable in Search › Results (kind:table) and ready for datasets and spreadsheets. |
 | **Document text** `doc.text` | The text of a PDF, Word, PowerPoint, Excel, OpenDocument, EPUB, Markdown, HTML or text file, page by page (slides, sheets, chapters) or heading by heading, kept for search by words (and by meaning through Index text by meaning, last in the document flow). Pages with no text of their own (a scan) are listed for Read scanned pages. |
 
 ## take-in/email
@@ -385,6 +389,9 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Names in the text** `text.entities` | The people, places, organisations, dates, events and products a text names, each with its kind, from the model Settings › AI uses (on this computer by default): kept as words to search and as the fact entities. It names; it never guesses anything about a person. |
 | **Key phrases** `text.keywords` | The phrases that say what a text is about (RAKE, English; no model), best first, kept as words to search and as the fact keywords. Fast enough for every document, email and transcript. |
 | **Links and addresses** `text.links` | Finds the web addresses and email addresses in a text (a screen recording's OCR, a document, an email) and their domains, each once: kept as words to search and as the fact links. |
+| **Find personal details** `text.pii` | Finds where a text has personal details: names the graph knows, email addresses, phone numbers, card, bank and tax numbers, addresses and secrets. Gives each one's place, type and the rule that found it, and a count per type, never the details themselves. Local rules only. |
+| **Remove personal details** `text.redact` | Masks every personal detail and secret in a text the way dataset masking does: names, emails and phones become steady pseudonyms (the same person reads the same everywhere), the rest become [TYPE]. Set how to redact to replace everything with [TYPE]. |
+| **Find secrets** `text.secrets` | Finds API keys, access tokens, private keys and passwords in a text (code, logs, notes, chats), each with its place and kind, never the secret itself. Local rules only. |
 | **Tone of the text** `text.sentiment` | How positive or negative a document, email or web page reads, from its words alone (VADER's lexicon, English, built in; no model): -1 to 1 with positive, negative or neutral, and the most positive and negative sentences. It never reads a face or a voice. |
 
 ## take-in/video

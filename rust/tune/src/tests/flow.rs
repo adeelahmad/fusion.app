@@ -38,7 +38,7 @@ fn vec_of(text: &str) -> Vec<f32> {
 }
 
 /// `n` invented answered pairs: passages about one of four things, similar when they share it.
-fn answers(st: &fusion_catalogue::Store, n: usize) {
+pub(super) fn answers(st: &fusion_catalogue::Store, n: usize) {
     let things = [
         ["cricket", "match", "wicket", "bowler"],
         ["invoice", "payment", "bank", "transfer"],

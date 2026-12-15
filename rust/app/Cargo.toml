@@ -16,6 +16,9 @@ path = "src/main.rs"
 pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
 fusion-ask = { path = "../ask" }
+fusion-actions = { path = "../actions" }
+# the assistant calls the app's own routes in-process (ServiceExt::oneshot)
+tower = { version = "0.5", default-features = false, features = ["util"] }
 # Ask's tools for the MCP server (rust/app/src/mcp.rs): its trait, and the stop token its tools take
 async-trait = "0.1"
 tokio-util = "0.7"
@@ -33,6 +36,10 @@ fusion-mcp = { path = "../mcp" }
 # the Telegram bot (rust/app/src/telegram.rs), and the computer's name it says it's on
 fusion-telegram = { path = "../telegram" }
 fusion-nodes = { path = "../nodes" }
+# live charts and limits (the Monitor page, `/api/monitor…`)
+fusion-vitals = { path = "../vitals" }
+# voice chat: WAV in and out, the system's speech synthesizer (ADR-131)
+fusion-voice = { path = "../voice" }
 # where sandboxes run: here or on a node (ADR-100)
 fusion-sandbox = { path = "../sandbox" }
 # pools of rented machines (ADR-107)
@@ -53,6 +60,8 @@ flate2 = "1"
 tar = "0.4"
 # Fusion's plugins (plan P6, ADR-038): WebAssembly nodes run in the binary, outside programs once allowed
 fusion-plugins = { path = "../plugins" }
+# the marketplace: registries of workflows and plugins, installs, publishing as pull requests (ADR-124)
+fusion-marketplace = { path = "../marketplace" }
 fusion-steps = { path = "../steps" }
 # the serverless track's functions: Lambda handlers in sandboxes (ADR-106, ADR-114)
 fusion-functions = { path = "../functions" }
@@ -76,6 +85,9 @@ fusion-mesh = { path = "../mesh" }
 # documents (P13): PDF, Office, OpenDocument, EPUB, Markdown, HTML and text read in the binary; OCR of scanned pages;
 # splitting; searchable PDF/A (anytopdf-pdf); the doc.* nodes and the flows document and document-pdf
 fusion-documents = { path = "../documents" }
+# page layout (ADR-126): docling.rs's layout model, TableFormer and reading order; the nodes doc.layout,
+# doc.reading_order, doc.tables, doc.fields and the flow document-layout
+fusion-layout = { path = "../layout" }
 # the built-in whisper.cpp and whisper_args split as transcription splits them, for the speech model's
 # measurements (ADR-038); Macs add Metal below
 fusion-pipeline = { path = "../pipeline" }

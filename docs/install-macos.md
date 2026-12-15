@@ -48,3 +48,16 @@ Microphone, Files) and its place in Login Items. (Fusion's own settings are in t
 domain and its home folder, which don't depend on the bundle id.) Changing it would
 make every existing install look like a new app: settings and permissions lost, the Keychain asking again. It will
 only change with a migration step that carries those over, and that is a decision recorded in an ADR first.
+
+## The Dock shows the old icon
+
+macOS keeps app icons in a cache, so after Fusion's logo changes the Dock or Finder can keep showing the old one
+even though the app has the new one. From a checkout, `make dock-icon` fixes it (`make desktop` does it on its own
+when the icon changed). Without a checkout, paste this in Terminal; it asks for your Mac password once, and only
+the Dock and Finder restart:
+
+```sh
+L=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister; touch /Applications/Fusion.app; $L -f /Applications/Fusion.app; sudo rm -rf /Library/Caches/com.apple.iconservices.store; rm -rf "$(getconf DARWIN_USER_CACHE_DIR)com.apple.dock.iconcache"; killall Dock Finder
+```
+
+If Fusion is pinned in the Dock and still looks old, drag it off the Dock, open Fusion, and pin it again.

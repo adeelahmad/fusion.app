@@ -11,6 +11,7 @@
 //! finish what's on the GPU; twice: kill everything and exit at once.
 
 mod files;
+mod gaps;
 mod prints;
 pub mod stages;
 mod voices;
@@ -335,6 +336,8 @@ pub struct Conf {
     pub whisper_bin: String,
     pub only_urdu: bool,
     pub only_known_voices: bool,
+    /// Transcribe only what the catalogue's lines don't cover and merge it in (ADR-133).
+    pub fill_gaps: bool,
     pub known_voices: String,
     pub language_probe_seconds: f64,
     pub checkpoint_minutes: f64,
@@ -381,6 +384,7 @@ impl Conf {
             whisper_bin: t("whisper_bin"),
             only_urdu: b("only_urdu"),
             only_known_voices: b("only_known_voices"),
+            fill_gaps: b("fill_gaps"),
             known_voices: t("known_voices"),
             language_probe_seconds: n("language_probe_seconds"),
             checkpoint_minutes: n("checkpoint_minutes"),

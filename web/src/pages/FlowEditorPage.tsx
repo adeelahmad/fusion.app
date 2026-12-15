@@ -21,6 +21,7 @@ import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Copy from '@react-spectrum/s2/icons/Copy';
+import Share from '@react-spectrum/s2/icons/Share';
 import Play from '@react-spectrum/s2/icons/Play';
 import Preview from '@react-spectrum/s2/icons/Preview';
 import Redo from '@react-spectrum/s2/icons/Redo';
@@ -34,6 +35,7 @@ import {forget, keep, kept} from '../kept';
 import {navigate, setParams, useLocation} from '../router';
 import {ErrorNote, Loading} from '../components/Page';
 import {PopButton} from '../ui/fusion';
+import {PublishDialog} from '../market/PublishDialog';
 import {edgeId, FIT, FlowCanvas, fromCanvas, StepNode, toCanvas, WireEdge} from '../flows/FlowCanvas';
 import {EngineOff} from '../flows/bits';
 import {
@@ -88,6 +90,7 @@ function Editor({id, version, isNew, newTitle}: {id: string; version: number | n
   let [checked, setChecked] = useState(false);
   let [busy, setBusy] = useState('');
   let [dialog, setDialog] = useState<'' | 'run' | 'dry'>('');
+  let [publishing, setPublishing] = useState(false);
   let [showProblems, setShowProblems] = useState(false);
   let [stash, setStash] = useState<FlowDef | null>(null);
 
@@ -523,6 +526,9 @@ function Editor({id, version, isNew, newTitle}: {id: string; version: number | n
               )}
             </PopButton>
           )}
+          {!creating && version == null && (
+            <Button variant="secondary" size="S" isDisabled={dirty} onPress={() => setPublishing(true)}><Share /><Text>Publish…</Text></Button>
+          )}
           {!builtin && version == null && (
             <Button variant="secondary" size="S" isDisabled={!canRun} onPress={() => setDialog('dry')}><Preview /><Text>Dry run…</Text></Button>
           )}
@@ -593,6 +599,9 @@ function Editor({id, version, isNew, newTitle}: {id: string; version: number | n
           </aside>
         </div>
       </div>
+      <DialogContainer onDismiss={() => setPublishing(false)}>
+        {publishing && <PublishDialog flow={id} title={flowLabel} />}
+      </DialogContainer>
       <DialogContainer onDismiss={() => setDialog('')}>
         {dialog && (
           <RunDialog flow={id} name={flowLabel} preview={dialog === 'dry'} version={savedVersion} dirty={dirty} names={names} builtin={builtin} />

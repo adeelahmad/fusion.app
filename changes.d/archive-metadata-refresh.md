@@ -1,1 +1,0 @@
-- Default store: archived copies are written again when their tags, people, homes or collections change, so the metadata inside them stays up to date.

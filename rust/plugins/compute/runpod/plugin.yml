@@ -5,17 +5,18 @@ name: RunPod
 version: 0.3.0
 fusion: ">=0.1"  # the public releases start at 0.1.0, this repository at 2.x: both take it
 description: >-
-  Trains on a RunPod GPU. Fusion uploads the job to a network volume made for it, starts a pod that trains and
-  writes the result back, downloads the result, then removes the pod and the volume. With spot on, the pod is an
-  interruptible one at your bid (cheaper); when RunPod takes it back, another starts on the same volume and training
-  resumes from its last checkpoint (at most 6 times).
+  Trains on a RunPod GPU with only the RunPod API key: Fusion starts a pod, sends it the job through the pod's
+  own HTTPS proxy, and brings the result back the same way, then removes the pod. With the (optional) S3 keys set,
+  the job goes through a network volume made for it instead (for jobs over 20 GB, and for spot), removed after the
+  run. With spot on (needs the S3 keys), the pod is an interruptible one at your bid (cheaper); when RunPod takes it
+  back, another starts on the same volume and training resumes from its last checkpoint (at most 6 times).
 permissions:
-  network: ["api.runpod.io", "*.runpod.io"]
+  network: ["api.runpod.io", "*.runpod.io", "*.proxy.runpod.net"]
 settings:
   api_key: {type: secret, label: "RunPod API key (Settings › API Keys: pods and network volumes, read and write)"}
-  s3_access_key: {type: secret, label: "S3 API key: access key (Settings › S3 API Keys)"}
-  s3_secret_key: {type: secret, label: "S3 API key: secret"}
-  data_center: {type: choice, default: EU-RO-1, choices: [EUR-IS-1, EU-RO-1, EU-CZ-1, US-KS-2, US-CA-2], label: "Data center (one with the S3 API)"}
+  s3_access_key: {type: secret, label: "S3 API key: access key (optional: only for jobs over 20 GB; left empty, the job goes through the pod's HTTPS proxy; Settings › S3 API Keys)"}
+  s3_secret_key: {type: secret, label: "S3 API key: secret (optional: only with the access key; left empty, the job goes through the pod's HTTPS proxy)"}
+  data_center: {type: choice, default: EU-RO-1, choices: [EUR-IS-1, EU-RO-1, EU-CZ-1, US-KS-2, US-CA-2], label: "Data center (one with the S3 API, if you set the S3 keys)"}
   gpu: {type: string, default: "NVIDIA GeForce RTX 4090", label: GPU type}
   cloud: {type: choice, default: SECURE, choices: [SECURE, COMMUNITY], label: Cloud}
   image: {type: string, default: "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404", label: "Image (Linux, Python 3.12)"}

@@ -420,6 +420,18 @@ pub fn router() -> Router<Original> {
             post(route_269).fallback(original::proxy),
         )
         .route(
+            "/api/files/{id}/transcribe-rest",
+            post(route_transcribe_rest).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/transcribe-rest",
+            post(route_transcribe_rest_many).fallback(original::proxy),
+        )
+        .route(
+            "/api/files/partial",
+            get(route_files_partial).fallback(original::proxy),
+        )
+        .route(
             "/api/files/{id}/segments/{idx}",
             patch(route_10).delete(route_11).fallback(original::proxy),
         )
@@ -855,6 +867,65 @@ pub fn router() -> Router<Original> {
             "/api/functions/{name}/stop",
             post(route_function_stop).fallback(original::proxy),
         )
+        // the functions' invoke address: Lambda's Invoke API for programs elsewhere (ADR-128)
+        .route(
+            "/2015-03-31/functions/{name}/invocations",
+            post(route_function_invocations).fallback(original::proxy),
+        )
+        .route(
+            "/api/function-keys",
+            get(route_function_keys)
+                .post(route_function_keys)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/function-keys/{id}",
+            delete(route_function_key).fallback(original::proxy),
+        )
+        .route(
+            "/api/function-layers",
+            get(route_function_layers).fallback(original::proxy),
+        )
+        .route(
+            "/api/function-layers/{name}",
+            put(route_function_layer)
+                .delete(route_function_layer)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/function-layers/{name}/content",
+            put(route_function_layer_content).fallback(original::proxy),
+        )
+        .route("/api/monitor", get(route_monitor).fallback(original::proxy))
+        .route(
+            "/api/monitor/limits",
+            put(route_monitor_limits).fallback(original::proxy),
+        )
+        .route(
+            "/api/monitor/nodes",
+            get(route_monitor_nodes).fallback(original::proxy),
+        )
+        .route("/api/voice", get(route_voice).fallback(original::proxy))
+        .route(
+            "/api/voice/settings",
+            put(route_voice_settings).fallback(original::proxy),
+        )
+        .route(
+            "/api/voice/transcribe",
+            post(route_voice_transcribe).fallback(original::proxy),
+        )
+        .route(
+            "/api/voice/speak",
+            post(route_voice_speak).fallback(original::proxy),
+        )
+        .route(
+            "/api/voice/warm",
+            post(route_voice_warm).fallback(original::proxy),
+        )
+        .route(
+            "/api/voice/voices",
+            get(route_voice_voices).fallback(original::proxy),
+        )
         .route(
             "/api/states",
             post(route_states_aws).fallback(original::proxy),
@@ -1010,6 +1081,39 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/ontology/{kind}/{oid}",
             patch(route_352).delete(route_353).fallback(original::proxy),
+        )
+        // the marketplace (ADR-124): registries, installs, publishing as pull requests
+        .route(
+            "/api/marketplace",
+            get(route_api_marketplace_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/marketplace/registries",
+            get(route_api_marketplace_registries_get)
+                .post(route_api_marketplace_registries_post)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/marketplace/registries/{name}",
+            delete(route_api_marketplace_registries_name_delete).fallback(original::proxy),
+        )
+        .route(
+            "/api/marketplace/install",
+            post(route_api_marketplace_install_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/marketplace/publish",
+            post(route_api_marketplace_publish_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/marketplace/check",
+            post(route_api_marketplace_check_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/marketplace/github",
+            get(route_api_marketplace_github_get)
+                .put(route_api_marketplace_github_put)
+                .fallback(original::proxy),
         )
         .route("/api/plugins", get(route_460).fallback(original::proxy))
         .route(
@@ -6827,6 +6931,73 @@ async fn route_function_invoke(State(original): State<Original>, req: Request) -
     .await
 }
 
+/// `POST /2015-03-31/functions/{name}/invocations` (ADR-128): the path as it was sent goes along for the request's
+/// signature (the handlers see it decoded).
+async fn route_function_invocations(
+    State(original): State<Original>,
+    mut req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    let raw = req.uri().path().to_string();
+    if let Ok(v) = axum::http::HeaderValue::from_str(&raw) {
+        req.headers_mut()
+            .insert(crate::functions::RAW_PATH_HEADER, v);
+    }
+    fusion_reads::handle(
+        "POST /2015-03-31/functions/{name}/invocations",
+        path_params("/2015-03-31/functions/{name}/invocations", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_function_keys(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    let route = format!("{} /api/function-keys", req.method());
+    fusion_reads::handle(&route, HashMap::new(), req).await
+}
+
+async fn route_function_key(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    let route = format!("{} /api/function-keys/{{id}}", req.method());
+    let params = path_params("/api/function-keys/{id}", req.uri().path());
+    fusion_reads::handle(&route, params, req).await
+}
+
+async fn route_function_layers(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/function-layers", HashMap::new(), req).await
+}
+
+async fn route_function_layer(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    let route = format!("{} /api/function-layers/{{name}}", req.method());
+    let params = path_params("/api/function-layers/{name}", req.uri().path());
+    fusion_reads::handle(&route, params, req).await
+}
+
+async fn route_function_layer_content(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "PUT /api/function-layers/{name}/content",
+        path_params("/api/function-layers/{name}/content", req.uri().path()),
+        req,
+    )
+    .await
+}
+
 async fn route_function_stop(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -7927,6 +8098,54 @@ macro_rules! reads_route {
 }
 
 reads_route!(route_events_send, "POST /api/events", "/api/events");
+reads_route!(route_monitor, "GET /api/monitor", "/api/monitor");
+reads_route!(
+    route_transcribe_rest,
+    "POST /api/files/{id}/transcribe-rest",
+    "/api/files/{id}/transcribe-rest"
+);
+reads_route!(
+    route_transcribe_rest_many,
+    "POST /api/files/transcribe-rest",
+    "/api/files/transcribe-rest"
+);
+reads_route!(
+    route_files_partial,
+    "GET /api/files/partial",
+    "/api/files/partial"
+);
+reads_route!(route_voice, "GET /api/voice", "/api/voice");
+reads_route!(
+    route_voice_settings,
+    "PUT /api/voice/settings",
+    "/api/voice/settings"
+);
+reads_route!(
+    route_voice_transcribe,
+    "POST /api/voice/transcribe",
+    "/api/voice/transcribe"
+);
+reads_route!(
+    route_voice_speak,
+    "POST /api/voice/speak",
+    "/api/voice/speak"
+);
+reads_route!(route_voice_warm, "POST /api/voice/warm", "/api/voice/warm");
+reads_route!(
+    route_voice_voices,
+    "GET /api/voice/voices",
+    "/api/voice/voices"
+);
+reads_route!(
+    route_monitor_limits,
+    "PUT /api/monitor/limits",
+    "/api/monitor/limits"
+);
+reads_route!(
+    route_monitor_nodes,
+    "GET /api/monitor/nodes",
+    "/api/monitor/nodes"
+);
 reads_route!(
     route_events_heard,
     "GET /api/events/heard",
@@ -8866,4 +9085,96 @@ async fn route_api_facts_dataset_post(State(original): State<Original>, req: Req
         return original::proxy(State(original), req).await;
     }
     fusion_reads::handle("POST /api/facts/dataset", HashMap::new(), req).await
+}
+
+async fn route_api_marketplace_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/marketplace", HashMap::new(), req).await
+}
+
+async fn route_api_marketplace_registries_get(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/marketplace/registries", HashMap::new(), req).await
+}
+
+async fn route_api_marketplace_registries_post(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/marketplace/registries", HashMap::new(), req).await
+}
+
+async fn route_api_marketplace_registries_name_delete(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "DELETE /api/marketplace/registries/{name}",
+        path_params("/api/marketplace/registries/{name}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_api_marketplace_install_post(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/marketplace/install", HashMap::new(), req).await
+}
+
+async fn route_api_marketplace_publish_post(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/marketplace/publish", HashMap::new(), req).await
+}
+
+async fn route_api_marketplace_check_post(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/marketplace/check", HashMap::new(), req).await
+}
+
+async fn route_api_marketplace_github_get(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/marketplace/github", HashMap::new(), req).await
+}
+
+async fn route_api_marketplace_github_put(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/marketplace/github", HashMap::new(), req).await
 }

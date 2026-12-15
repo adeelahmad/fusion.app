@@ -3,6 +3,7 @@
 //! behind the front door, to check the port against it.
 
 mod ask;
+mod assistant;
 mod chats;
 mod cli;
 mod dbpedia_node;
@@ -13,8 +14,10 @@ mod flows;
 mod guard;
 mod learning;
 mod local_ai;
+mod market;
 mod mcp;
 mod memory;
+mod monitor;
 mod namespaces;
 mod original;
 mod place;
@@ -35,6 +38,7 @@ mod ui;
 )]
 mod units;
 mod usage;
+mod voice;
 // Workflows › Functions and `fusion functions`: Lambda handlers in sandboxes (ADR-106, ADR-114)
 mod functions;
 
@@ -144,7 +148,24 @@ fn caption_model(
     }
 }
 
+/// Where docling.rs finds the page layout models (ADR-126): `<home>/models/docling`, unless the person set
+/// `DOCLING_RS_MODELS_DIR` themselves. docling reads it from the environment, so it's set first thing in `main`.
+fn layout_models_dir() {
+    if std::env::var_os(fusion_layout::models::DIR_VAR).is_some_and(|v| !v.is_empty()) {
+        return;
+    }
+    let env = fusion_config::env::Env::process();
+    let paths = fusion_config::settings::Paths::from_env(&env);
+    let dir = fusion_layout::models::dir_in(std::path::Path::new(&paths.home.to_string()));
+    // SAFETY: this runs as main's first statement, before any thread is started, so nothing else reads or
+    // writes the environment while it changes.
+    unsafe {
+        std::env::set_var(fusion_layout::models::DIR_VAR, dir);
+    }
+}
+
 fn main() -> ExitCode {
+    layout_models_dir();
     // local embeddings (rag.py's fastembed) in this process, for the models fusion-ml runs
     fusion_reads::rag::set_local_embed(fusion_ml::textembed::fastembed);
     // Fusion's own chat model (the `fusion` AI provider, and what AI uses with nothing set up): its loopback server
@@ -209,6 +230,10 @@ fn main() -> ExitCode {
     // fusion plugin ...: the plugin commands (ADR-027, ADR-038)
     if words.first().is_some_and(|w| w == "plugin") {
         return plugin::run(&words[1..]);
+    }
+    // fusion market ...: workflows and plugins from registries, published as pull requests (ADR-124)
+    if words.first().is_some_and(|w| w == "market") {
+        return market::run(&words[1..]);
     }
     // fusion flow run <flow> <file>...: a flow on files, through the running app (P16)
     if words.first().is_some_and(|w| w == "flow") {
@@ -707,6 +732,8 @@ async fn serve(
         telegram.clone(),
     )
     .with_state(original.clone());
+    // the assistant's tools call the app's own routes through it (ADR-126)
+    assistant::set_app(app.clone());
     let listener = listener.tap_io(|tcp| {
         let _ = tcp.set_nodelay(true);
     });
@@ -852,6 +879,11 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(demo::route);
     // anonymous usage statistics (`/api/usage-stats`, ADR-107): the first-run question and Settings › Privacy
     fusion_reads::api::add_handler(usage::route);
+    // live processor, memory and graphics charts, this machine's and each node's, with limits (`/api/monitor…`)
+    fusion_reads::api::add_handler(monitor::route);
+    // voice chat: what's said heard by whisper.cpp, replies spoken by the system's voices (`/api/voice…`)
+    fusion_reads::api::add_handler(voice::route);
+    monitor::start(&api);
     // the serverless track's functions (`/api/functions…`, ADR-106, ADR-114)
     fusion_reads::api::add_handler(functions::route);
     dbpedia_node::install(fusion_reads::api::home(&api));
@@ -891,6 +923,8 @@ fn start_services(alone: bool) {
     fusion_mesh::tunnel::start(fusion_reads::api::home(&api), mesh_ports(place));
     // Fusion's plugins (`/api/plugins…`, plan P6)
     fusion_reads::api::add_handler(plugin::route);
+    // the marketplace (`/api/marketplace…`, ADR-124)
+    fusion_reads::api::add_handler(market::route);
     if alone {
         // the daily usage statistics, only when the user said yes (ADR-107); quiet when offline
         usage::start(place.env.clone());
@@ -957,6 +991,8 @@ fn app_routes(
     telegram: Option<std::sync::Arc<fusion_telegram::Telegram>>,
 ) -> axum::Router<original::Original> {
     ask.merge(mcp::routes(env, host, mcp))
+        // the assistant docked on every page: its mode, questions, steps (ADR-126)
+        .merge(assistant::router(env, host))
         .merge(namespaces::router(env, host))
         .merge(telegram::routes(env, host, telegram))
         .merge(triage::router()) // failed files (rust/server triage): Rust's own routes
@@ -973,10 +1009,14 @@ fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
         .home
         .to_string();
     match fusion_ask::Ask::new(env.clone()) {
-        Ok(ask) => ask::router(ask::AskState {
-            ask,
-            guard: guard::Guard::new(host, std::path::Path::new(&home)),
-        }),
+        Ok(ask) => {
+            // every app action as the assistant's tools, under its permission mode (ADR-126)
+            ask.set_assist(assistant::shared(std::path::Path::new(&home)));
+            ask::router(ask::AskState {
+                ask,
+                guard: guard::Guard::new(host, std::path::Path::new(&home)),
+            })
+        }
         Err(e) => {
             eprintln!("fusion: Ask isn't available ({e}): /api/ask goes to the original");
             axum::Router::new()

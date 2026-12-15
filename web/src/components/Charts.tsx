@@ -161,7 +161,7 @@ export interface Series {
 }
 
 /** Several series over the same x (days): 2px lines, a crosshair that snaps to the nearest x, one tooltip for all. */
-export function Lines({x, series, height = 220, valueLabel}: {x: string[]; series: Series[]; height?: number; valueLabel: string}) {
+export function Lines({x, series, height = 220, valueLabel, max: top}: {x: string[]; series: Series[]; height?: number; valueLabel: string; max?: number}) {
   let [ref, width] = useWidth();
   let pal = usePalette();
   let [hover, setHover] = useState<number | null>(null);
@@ -169,7 +169,7 @@ export function Lines({x, series, height = 220, valueLabel}: {x: string[]; serie
   let bottom = 24;
   let plotW = width - left - 12;
   let plotH = height - bottom - 8;
-  let max = niceMax(Math.max(0, ...series.flatMap(s => s.values)));
+  let max = top ?? niceMax(Math.max(0, ...series.flatMap(s => s.values)));
   let px = (i: number) => left + (x.length > 1 ? (i / (x.length - 1)) * plotW : plotW / 2);
   let py = (v: number) => 8 + plotH - (v / max) * plotH;
   let every = Math.max(1, Math.ceil((x.length * 72) / plotW));

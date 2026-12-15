@@ -48,7 +48,10 @@ row and one colour under the player. The Speakers panel still lists each, so you
 
 ## Rank and clusters
 
-Fusion links two people once for every recording both are heard in, and reads two things off those links:
+Fusion links two people once for every occasion they share: a recording both are heard in, a picture or video both
+are seen or tagged in, an email both are on (sender or recipient, through the addresses that are them) and a document
+about both. A video's faces and its voices are one occasion, so a person seen and another heard in it are linked once.
+It reads two things off those links:
 
 - **Rank**: how central someone is among your people, worked out with PageRank: someone heard often with people who
   are themselves heard with many others ranks high. The People page shows it as **3 of 40**; someone heard with
@@ -59,9 +62,9 @@ Fusion links two people once for every recording both are heard in, and reads tw
 On **People**, sort by **Rank** or **Cluster**, or pick a cluster in **Cluster** to see only its people. A person's
 page shows their rank, how many people they're heard with, and the others in their cluster (pick a name to open them).
 
-Only named voices count for now; faces and email addresses don't link people yet. Rank and clusters are worked out
-again each time you open the page, so they follow your renames and merges. The same recordings always give the same
-clusters.
+Only faces and addresses that are someone count: a face nobody named, or an address you said isn't them, links nobody.
+Rank and clusters are worked out again each time you open the page, so they follow your renames and merges. The same
+recordings, pictures and emails always give the same clusters.
 
 ## Faces
 

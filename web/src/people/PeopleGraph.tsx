@@ -1,5 +1,5 @@
 // The people graph's rank and clusters (GET /api/graph/people): who is most central among the people you
-// record, and who is heard together more than with the rest. Shown on the People page and each person's page.
+// record, and who is together (recordings, pictures, emails, documents) more than with the rest. Shown on the People page and each person's page.
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {useApi} from '../api';
 import {navigate} from '../router';
@@ -27,7 +27,7 @@ export function usePeopleGraph() {
   return {...res, byName};
 }
 
-/** "3 of 40", or "Not linked" for someone heard with nobody. */
+/** "3 of 40", or "Not linked" for someone linked with nobody. */
 export function rankText(p: GraphPerson | undefined) {
   if (!p) {
     return '';
@@ -45,7 +45,7 @@ export function PersonRank({name}: {name: string}) {
   if (!p.links) {
     return (
       <p className={style({font: 'ui-sm', margin: 0})}>
-        Not linked to anyone yet: they aren't heard in a recording with another named person.
+        Not linked to anyone yet: they don't share a recording, picture, email or document with another named person.
       </p>
     );
   }
@@ -58,7 +58,7 @@ export function PersonRank({name}: {name: string}) {
     <div className={style({font: 'ui-sm', display: 'flex', flexDirection: 'column', gap: 4})}>
       <span>
         <strong>Rank {p.place} of {p.of}</strong> among your people
-        {` · heard with ${p.links} ${p.links === 1 ? 'person' : 'people'}`}
+        {` · linked with ${p.links} ${p.links === 1 ? 'person' : 'people'}`}
       </span>
       {p.cluster && (
         <span>

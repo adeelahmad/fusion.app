@@ -484,7 +484,7 @@ Private by default, one app, running on your own hardware.
 - Speech dataset: tick lines in Search, check their words (fix the transcript if needed), they join Fine-tune › Speech
 - Eval sets and base-vs-tuned compare (eval.set, eval.compare, flow dataset-eval)
 - Benchmarks: trusted evaluation data for an agent, in a review-and-improve loop: run, review where the model fails, fix rows, train again, compare
-- Better answer? page (hot or not for answers): pick a topic, several models write questions grounded in your archive and answer them; pick best and worst blind; each pick is an SFT row (prefer-sft) and a DPO row (prefer-dpo) at once; inline edit; feedback sends the worst back to be rewritten; Leaderboard
+- Better answer? page (hot or not for answers): pick a topic, several models write questions grounded in your archive and answer them; pick best and worst blind; each pick is an SFT row (prefer-sft) and a DPO row (prefer-dpo) at once; inline edit; feedback sends the worst back to be rewritten; Leaderboard; a Fill Better answer? node and a daily workflow (off until you turn it on) keep the queue topped up
 - Refine a dataset in OpenRefine (in a VM) or with Python, back as a new draft, re-masked
 - Make data from documents: split into chunks (by headings, paragraphs, size or code; fix cuts by hand on Make data › Chunks), domain label tree and tagging, questions in a style you pick, answers with reasoning and an improve pass, multi-turn conversations; flows dataset-doc-qa and dataset-doc-dialogue, run by hand
 - Picture questions and answers (pictures, or a PDF's pages as pictures) and distilling a topic with no documents (topic tree, questions per area, answers with reasoning); flows dataset-image-qa, dataset-pdf-qa, dataset-distill

@@ -112,7 +112,7 @@ jobs:
               $(ls -d libsherpa-onnx-c-api.* libonnxruntime* 2>/dev/null)
           cd "$GITHUB_WORKSPACE/dist" && shasum -a 256 fusion-macOS-ARM64.tar.gz > fusion-macOS-ARM64.tar.gz.sha256
           ls -la "$GITHUB_WORKSPACE/dist"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mac
           path: dist/*
@@ -176,7 +176,7 @@ jobs:
             tar czf "$GITHUB_WORKSPACE/dist/fusion-Linux-X64.tar.gz" fusion pytts \
               $(ls -d libsherpa-onnx-c-api.* libonnxruntime* 2>/dev/null)
           cd "$GITHUB_WORKSPACE/dist" && sha256sum fusion-Linux-X64.tar.gz > fusion-Linux-X64.tar.gz.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: dist/*

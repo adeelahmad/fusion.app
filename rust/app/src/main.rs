@@ -858,6 +858,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_steps::lookalike::route);
     // a person's approval in a flow (`/api/approvals…`): the Approvals page, Telegram's buttons, agents
     fusion_reads::api::add_handler(fusion_steps::approve::route);
+    // a state machine's Task waiting for its token (`/api/states…`, ADR-106): SendTaskSuccess/Failure/Heartbeat
+    fusion_reads::api::add_handler(fusion_steps::task_tokens::route);
     // a pool of rented machines that asks before each start asks through the cost layer's grants (ADR-109, ADR-112)
     fusion_scale::set_grants(plugin::machine_grants());
     // a recording's steps on screen (`/api/resources/{id}/actions`, `/task`, ADR-055): the task label and their review

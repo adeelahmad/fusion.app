@@ -549,10 +549,10 @@
     },
     {
      "status": "d",
-     "feature": "State machines: run AWS Step Functions (Amazon States Language) definitions as written, one node (flow.states): every state but Distributed Map, Retry/Catch, JSONPath, all 18 intrinsic functions; Tasks run Fusion steps, workflows and functions; the place is kept after every state",
+     "feature": "State machines: run AWS Step Functions (Amazon States Language) definitions as written, one node (flow.states): every state but Distributed Map, Retry/Catch, JSONPath, all 18 intrinsic functions; Tasks run Fusion steps, workflows and functions, and wait for callbacks (.waitForTaskToken, heartbeats, SendTaskSuccess/Failure through the API or an AWS SDK); the place is kept after every state",
      "where": "Serverless track SL3 stage 1 (ADR-106)",
-     "gap": "Built 14 Dec, tested in the cloud only; no JSONata, Distributed Map or .waitForTaskToken yet; runs inside a workflow on a file, not on its own.",
-     "journey": "Open Workflows › copy a workflow › drag in State machine › paste the definition (or name a file in flows/states) › point Task resources at fusion:step:<kind> or fusion:flow:<id> › Run",
+     "gap": "Built 14 Dec, tested in the cloud only; callbacks (.waitForTaskToken) added 15 Dec; no JSONata or Distributed Map yet.",
+     "journey": "Open Workflows › copy a workflow › drag in State machine › paste the definition (or name a file in flows/states) › point Task resources at fusion:step:<kind> or fusion:flow:<id> › Run › for a callback, end a Task's resource with .waitForTaskToken and pass $$.Task.Token on › answer with POST /api/states/task-success",
      "verified": false
     },
     {
@@ -2659,6 +2659,27 @@
     {
      "title": "S3 events through a queue",
      "steps": "In AWS: bucket notifications to an SQS queue › Workflows › Receive from an SQS queue › Get from S3 (event from bodies) › Delete an SQS message (receipt_handles) › trigger schedule:every 1m none › each new object comes in once"
+    }
+   ]
+  },
+  {
+   "match": "State machines: run AWS Step Functions",
+   "journeys": [
+    {
+     "title": "Run a definition you have",
+     "steps": "Workflows › copy a workflow › drag in State machine › paste the .asl.json (or name it in flows/states) › point Tasks at fusion:step:<kind>, fusion:flow:<id> or a function › Run › open each Task's nested run to debug it"
+    },
+    {
+     "title": "Start it with no file",
+     "steps": "Put Loop input before the State machine › start a run with scope {\"by\": \"none\"} and the input › or let a webhook start it with its body"
+    },
+    {
+     "title": "Wait for a callback",
+     "steps": "End a Task's resource with .waitForTaskToken › pass \"token.$\": \"$$.Task.Token\" on to whoever answers › set HeartbeatSeconds › they call POST /api/states/task-success (or task-failure, task-heartbeat) with the token › the machine goes on with their output"
+    },
+    {
+     "title": "Answer from AWS SDK code",
+     "steps": "In a function's env set AWS_ENDPOINT_URL_SFN to Fusion's /api/states › call SendTaskSuccess as on AWS › GET /api/states/tasks shows what still waits"
     }
    ]
   }

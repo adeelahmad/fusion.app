@@ -38,6 +38,8 @@ pub struct TaskCall {
     /// The frame's key, for the host's own bookkeeping.
     pub key: String,
     pub timeout: Option<Duration>,
+    /// `HeartbeatSeconds`: how long a Task that waits for its token may go without a heartbeat.
+    pub heartbeat: Option<Duration>,
     /// 0 on the first try, then each Retry.
     pub retry: u64,
     pub token: String,
@@ -663,7 +665,9 @@ impl<'a> Execution<'a> {
         let eff = input_path(&st.input_path, raw.clone(), ctx, vars)?;
         match &st.kind {
             Kind::Task {
-                resource, timeout, ..
+                resource,
+                timeout,
+                heartbeat,
             } => {
                 let token = uuid::Uuid::new_v4().to_string();
                 let mut ctx = ctx.clone();
@@ -683,12 +687,19 @@ impl<'a> Execution<'a> {
                         .map(Duration::from_secs_f64),
                     None => None,
                 };
+                let heartbeat = match heartbeat {
+                    Some(s) => Some(seconds(s, roots, "HeartbeatSecondsPath")?)
+                        .filter(|t| *t > 0.0)
+                        .map(Duration::from_secs_f64),
+                    None => None,
+                };
                 let call = TaskCall {
                     resource: resource.clone(),
                     input,
                     state: st.name.clone(),
                     key: key.to_string(),
                     timeout,
+                    heartbeat,
                     retry,
                     token,
                 };

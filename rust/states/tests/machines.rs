@@ -40,6 +40,10 @@ impl Host for Fake {
         let i = &call.input;
         match call.resource.as_str() {
             "fusion:step:echo" => Ok(i.clone()),
+            "fusion:step:timing.waitForTaskToken" => Ok(json!({
+                "timeout": call.timeout.map(|t| t.as_secs_f64()),
+                "heartbeat": call.heartbeat.map(|t| t.as_secs_f64()),
+                "token": call.token == i["token"].as_str().unwrap_or_default()})),
             "fusion:step:add" => Ok(json!(
                 i["a"].as_i64().unwrap_or(0) + i["b"].as_i64().unwrap_or(0)
             )),
@@ -473,5 +477,22 @@ async fn a_stopped_run_takes_up_where_it_was() {
             .map_err(|e| e.to_string())
             .unwrap_or_else(|e| panic!("{e}"))
             > 0
+    );
+}
+
+#[tokio::test]
+async fn a_task_is_handed_its_token_heartbeat_and_timeout() {
+    let out = succeeded(
+        run(
+            json!({"StartAt": "T", "States": {"T": {"Type": "Task", "Resource": "fusion:step:timing.waitForTaskToken",
+                "Parameters": {"token.$": "$$.Task.Token"}, "TimeoutSeconds": 300, "HeartbeatSecondsPath": "$.hb",
+                "End": true}}}),
+            json!({"hb": 60}),
+        )
+        .await,
+    );
+    assert_eq!(
+        out,
+        json!({"timeout": 300.0, "heartbeat": 60.0, "token": true})
     );
 }

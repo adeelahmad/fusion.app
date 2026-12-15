@@ -4028,6 +4028,21 @@ definition's CPU and memory (`ecs DescribeTaskDefinition` added to the generated
 `max_runtime_in_seconds`, else 1. Plugin 0.9.0. Not changed: the train node (it has its own price confirm), and
 cancelling a run still doesn't stop the job on AWS (only the cost layer's stop does).
 
+**Amended 2026-12-15: callbacks (`.waitForTaskToken`).** A Task whose `Resource` ends in `.waitForTaskToken` runs
+its work, then waits for its `$$.Task.Token` to come back. The suffix is accepted on `arn:aws:states:::<service>:<action>`
+(as on AWS) and on `fusion:step:<kind>` and `fusion:flow:<id>` (no new `fusion:` form: the same resources with AWS's
+integration-pattern suffix); a Lambda function ARN with it is refused. Answers come by `POST /api/states/task-success`
+`{taskToken, output}`, `/task-failure` `{taskToken, error, cause}`, `/task-heartbeat` `{taskToken}`, and by
+`POST /api/states` in Step Functions' JSON 1.0 protocol (`X-Amz-Target: AWSStepFunctions.SendTask*`), so an AWS SDK
+with `AWS_ENDPOINT_URL_SFN` pointed at Fusion works unchanged. These four take no sign-in (the guard lets them
+through like a webhook): the token (UUID v4, 122 random bits) is the check, as on AWS. `GET /api/states/tasks` (signed
+in) lists waiting Tasks. `HeartbeatSeconds`/`HeartbeatSecondsPath` are enforced from the end of the work
+(`States.HeartbeatTimeout`); `TimeoutSeconds` covers work and wait. Tokens are kept in memory only: after a restart
+the Task runs again with a new token (Standard workflows' at-least-once Task, as already documented). Names that
+saved definitions and outside programs carry (the routes, the error names `TaskDoesNotExist`, `InvalidToken`,
+`InvalidOutput`) are one-way doors, taken from AWS's API; the owner asked for the remaining gaps to be built without
+asking (2026-12-15).
+
 ## ADR-112: Costs as one layer: estimate, budgets, the owner's OK, the real cost, for every external use
 
 **Date:** 2026-12-14 · **Status:** accepted (the owner asked to make cost "a first-class citizen" for every external

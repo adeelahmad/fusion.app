@@ -84,8 +84,26 @@ pub fn snake(s: &str) -> String {
     out
 }
 
+/// The integration pattern that waits for the Task's token to come back (`task_tokens`).
+pub const WAIT_FOR_TOKEN: &str = ".waitForTaskToken";
+
+/// Whether a Task's resource waits for its token after its work.
+pub fn waits_for_token(resource: &str) -> bool {
+    resource.ends_with(WAIT_FOR_TOKEN)
+}
+
 /// What a resource runs, given which step kinds this place has; an error says why it can't run here.
 pub fn resolve(resource: &str, has: &dyn Fn(&str) -> bool) -> Result<Target, String> {
+    if let Some(inner) = resource.strip_suffix(WAIT_FOR_TOKEN) {
+        if inner.starts_with("fusion:") {
+            return resolve(inner, has);
+        }
+        if !inner.starts_with("arn:aws:states:::") {
+            return Err(format!(
+                "'{resource}': only arn:aws:states:::<service>:<action> and fusion: resources wait for a task token"
+            ));
+        }
+    }
     let step = |kind: &str| Target::Step {
         kind: kind.to_string(),
         fixed: Map::new(),
@@ -150,17 +168,11 @@ pub fn resolve(resource: &str, has: &dyn Fn(&str) -> bool) -> Result<Target, Str
         };
     }
     if let Some(rest) = resource.strip_prefix("arn:aws:states:::") {
-        let (rest, pattern) = match rest.rsplit_once('.') {
-            Some((r, p)) if p == "sync" || p == "waitForTaskToken" || p.starts_with("sync:") => {
-                (r, Some(p))
-            }
-            _ => (rest, None),
+        // the integration pattern: .sync runs to its end anyway; .waitForTaskToken waits afterwards (Host::task)
+        let rest = match rest.rsplit_once('.') {
+            Some((r, p)) if p == "sync" || p == "waitForTaskToken" || p.starts_with("sync:") => r,
+            _ => rest,
         };
-        if pattern == Some("waitForTaskToken") {
-            return Err(format!(
-                "'{resource}': .waitForTaskToken isn't supported yet"
-            ));
-        }
         if rest == "lambda:invoke" {
             return function("", Wrap::LambdaInvoke);
         }
@@ -369,6 +381,38 @@ impl StepHost<'_, '_> {
 #[async_trait::async_trait]
 impl Host for StepHost<'_, '_> {
     async fn task(&self, call: TaskCall, cancel: CancellationToken) -> Result<Value, TaskFault> {
+        if !waits_for_token(&call.resource) {
+            return self.work(call, cancel).await;
+        }
+        // waiting starts before the work, which may hand the token back while it runs
+        let ticket =
+            crate::task_tokens::open(&call.token, &call.state, &call.resource, call.heartbeat);
+        let state = call.state.clone();
+        self.work(call, cancel.clone()).await?;
+        self.ctx.log(
+            "info",
+            &format!("task {state}: waiting for its token to come back"),
+            json!({"state": state}),
+        );
+        match ticket.wait(&cancel).await {
+            Ok(v) => Ok(v),
+            Err(crate::task_tokens::Ended::Cancelled) => Err(TaskFault::Cancelled),
+            Err(crate::task_tokens::Ended::Failed(e)) => Err(TaskFault::Error(e)),
+        }
+    }
+
+    fn save(&self, state: &Value) -> Result<(), String> {
+        self.keep(state)
+    }
+
+    fn log(&self, event: &str, fields: Value) {
+        self.note(event, fields);
+    }
+}
+
+impl StepHost<'_, '_> {
+    /// The Task's own work: what its resource names.
+    async fn work(&self, call: TaskCall, cancel: CancellationToken) -> Result<Value, TaskFault> {
         let runner = fusion_flow::runner()
             .ok_or_else(|| task_failed("runner", "the flow runner isn't running here"))?;
         let has = |kind: &str| runner.catalog().get(kind).is_some();
@@ -531,7 +575,7 @@ impl Host for StepHost<'_, '_> {
         }
     }
 
-    fn save(&self, state: &Value) -> Result<(), String> {
+    fn keep(&self, state: &Value) -> Result<(), String> {
         match self
             .ctx
             .checkpoint
@@ -548,7 +592,7 @@ impl Host for StepHost<'_, '_> {
         }
     }
 
-    fn log(&self, event: &str, fields: Value) {
+    fn note(&self, event: &str, fields: Value) {
         let level = if event == "state.failed" {
             "warn"
         } else {
@@ -693,7 +737,29 @@ mod tests {
         );
         assert!(
             kind("arn:aws:states:::sqs:sendMessage.waitForTaskToken")
-                .contains("isn't supported yet")
+                .contains("set up the AWS plugin")
+        );
+        assert_eq!(
+            kind("arn:aws:states:::s3:putObject.waitForTaskToken"),
+            "plugin.aws.s3_put_object {}"
+        );
+        assert_eq!(
+            kind("arn:aws:states:::lambda:invoke.waitForTaskToken"),
+            "function.invoke {}"
+        );
+        assert_eq!(
+            kind("fusion:step:image.ocr.waitForTaskToken"),
+            "image.ocr {}"
+        );
+        assert_eq!(
+            kind("fusion:flow:ask-a-person.waitForTaskToken"),
+            "flow ask-a-person"
+        );
+        assert!(
+            kind("arn:aws:lambda:us-east-1:1:function:f.waitForTaskToken").starts_with("error")
+        );
+        assert!(
+            waits_for_token("fusion:flow:x.waitForTaskToken") && !waits_for_token("fusion:flow:x")
         );
         assert!(kind("arn:aws:states:::sqs:sendMessage").contains("set up the AWS plugin"));
         assert!(kind("https://example.com").starts_with("error"));

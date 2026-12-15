@@ -856,6 +856,26 @@ pub fn router() -> Router<Original> {
             post(route_function_stop).fallback(original::proxy),
         )
         .route(
+            "/api/states",
+            post(route_states_aws).fallback(original::proxy),
+        )
+        .route(
+            "/api/states/tasks",
+            get(route_states_tasks).fallback(original::proxy),
+        )
+        .route(
+            "/api/states/task-success",
+            post(route_states_success).fallback(original::proxy),
+        )
+        .route(
+            "/api/states/task-failure",
+            post(route_states_failure).fallback(original::proxy),
+        )
+        .route(
+            "/api/states/task-heartbeat",
+            post(route_states_heartbeat).fallback(original::proxy),
+        )
+        .route(
             "/api/usage-stats",
             get(route_usage_stats)
                 .put(route_usage_stats_set)
@@ -6817,6 +6837,41 @@ async fn route_function_stop(State(original): State<Original>, req: Request) -> 
         req,
     )
     .await
+}
+
+async fn route_states_aws(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/states", HashMap::new(), req).await
+}
+
+async fn route_states_tasks(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/states/tasks", HashMap::new(), req).await
+}
+
+async fn route_states_success(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/states/task-success", HashMap::new(), req).await
+}
+
+async fn route_states_failure(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/states/task-failure", HashMap::new(), req).await
+}
+
+async fn route_states_heartbeat(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/states/task-heartbeat", HashMap::new(), req).await
 }
 
 async fn route_usage_stats(State(original): State<Original>, req: Request) -> Response {

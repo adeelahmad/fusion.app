@@ -125,6 +125,7 @@ pub mod sidecar;
 pub mod sound;
 pub mod sounds;
 pub mod states;
+pub mod task_tokens;
 pub mod video;
 pub mod vision;
 pub mod voices;

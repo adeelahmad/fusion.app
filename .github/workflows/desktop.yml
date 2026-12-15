@@ -120,8 +120,31 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # the web app for the Linux tarball, built outside its container: @swc/core's native binding needs a newer glibc
+  # than Ubuntu 22.04's, and web/dist is the same on every system
+  linux-web:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: The web app
+        run: |
+          if [ ! -f web/dist/index.html ]; then
+            npm --prefix web ci --include=dev
+            npm --prefix web run build
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-web
+          path: web/dist
+          if-no-files-found: error
+
   linux:
     if: ${{ !github.event.repository.private }}
+    needs: [linux-web]
     runs-on: ubuntu-latest
     # the oldest glibc the tarball needs is the container's: 2.35 (Ubuntu 22.04, Debian 12 has 2.36)
     container: ubuntu:22.04
@@ -154,19 +177,14 @@ jobs:
         with:
           workspaces: rust/app -> target
           key: desktop-linux
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
       - name: sherpa-onnx's libraries after a cache restore
         run: >-
           rm -rf rust/app/target/sherpa-onnx-prebuilt rust/app/target/release/sherpa-onnx-prebuilt
           rust/app/target/release/build/sherpa-onnx-sys* rust/app/target/release/.fingerprint/sherpa-onnx-sys*
-      - name: The web app
-        run: |
-          if [ ! -f web/dist/index.html ]; then
-            npm --prefix web ci --include=dev
-            npm --prefix web run build
-          fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-web
+          path: web/dist
       - name: The compute plugins (WebAssembly, built into fusion)
         run: make plugins-wasm
       - name: Lint (the app with the sandbox)

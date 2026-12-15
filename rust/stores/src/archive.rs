@@ -37,12 +37,26 @@ CREATE TABLE IF NOT EXISTS archive_copies (
 CREATE INDEX IF NOT EXISTS archive_copies_path ON archive_copies(store, path);
 "#;
 
-const STEPS: &[Step] = &[Step {
-    version: 1,
-    sql: V1,
-    tolerate: false,
-}];
-const COLUMNS: &[Column] = &[];
+/// v2: what each copy carries, so a copy is written again when its tags, people, homes or collections change:
+/// `record` is a fingerprint of the record inside it (see [`fingerprint`]), `checked` when it was last compared.
+const V2: &str = "CREATE INDEX IF NOT EXISTS archive_copies_store ON archive_copies(store);";
+
+const STEPS: &[Step] = &[
+    Step {
+        version: 1,
+        sql: V1,
+        tolerate: false,
+    },
+    Step {
+        version: 2,
+        sql: V2,
+        tolerate: false,
+    },
+];
+const COLUMNS: &[Column] = &[
+    (2, "archive_copies", "record", "TEXT"),
+    (2, "archive_copies", "checked", "REAL"),
+];
 
 pub const SCHEMA: Schema = Schema {
     key: KEY,
@@ -398,6 +412,110 @@ pub fn note(
         ],
     )?;
     db::commit(st)
+}
+
+/// A fingerprint of what a copy says about its file that can change after it was copied: its title, lineage,
+/// tags, people, homes and collections (not when or by which Fusion it was written, nor the original's checksum,
+/// which a new copy measures again).
+pub fn fingerprint(rec: &Record) -> String {
+    use sha2::{Digest, Sha256};
+    let mut tags = rec.tags.clone();
+    tags.sort();
+    let mut people: Vec<String> = rec
+        .people
+        .iter()
+        .map(|p| format!("{}\u{1f}{}\u{1f}{}", p.id, p.name, p.how))
+        .collect();
+    people.sort();
+    let places = |xs: &[Place]| {
+        let mut v: Vec<String> = xs
+            .iter()
+            .map(|p| format!("{}\u{1f}{}\u{1f}{}", p.id, p.name, p.kind))
+            .collect();
+        v.sort();
+        v.join("\u{1e}")
+    };
+    let parts = [
+        rec.resource_uid.clone().unwrap_or_default(),
+        rec.parent_uid.clone().unwrap_or_default(),
+        rec.kind.clone(),
+        rec.title.clone().unwrap_or_default(),
+        rec.dated.clone().unwrap_or_default(),
+        tags.join("\u{1e}"),
+        people.join("\u{1e}"),
+        places(&rec.homes),
+        places(&rec.collections),
+    ];
+    let mut h = Sha256::new();
+    h.update(parts.join("\u{1d}").as_bytes());
+    let d = h.finalize();
+    d.iter().take(16).map(|b| format!("{b:02x}")).collect()
+}
+
+/// The fingerprint of the record a copy was just written with, and that it was checked now.
+pub fn note_record(st: &Store, store: &str, resource_id: i64, rec: &Record) -> Result<()> {
+    SCHEMA.ensure(st)?;
+    db::exec(
+        st,
+        "UPDATE archive_copies SET record = ?, checked = ? WHERE resource_id = ? AND store = ?",
+        &[
+            s(fingerprint(rec)),
+            Py::Float(clock::time()),
+            int(resource_id),
+            s(store),
+        ],
+    )?;
+    db::commit(st)
+}
+
+/// A copy compared now: with `rec`, that record's fingerprint taken as the one it carries (a copy made before
+/// fingerprints were kept); without, only the time.
+pub fn note_record_checked(
+    st: &Store,
+    store: &str,
+    resource_id: i64,
+    rec: Option<&Record>,
+) -> Result<()> {
+    match rec {
+        Some(r) => note_record(st, store, resource_id, r),
+        None => {
+            db::exec(
+                st,
+                "UPDATE archive_copies SET checked = ? WHERE resource_id = ? AND store = ?",
+                &[Py::Float(clock::time()), int(resource_id), s(store)],
+            )?;
+            db::commit(st)
+        }
+    }
+}
+
+/// Copies in the store to compare with what Fusion knows now, the longest unchecked first: each with its resource,
+/// the recording it is (if one), where it went and the fingerprint it was written with.
+pub fn to_check(st: &Store, store: &str, limit: i64) -> Result<Vec<Dict>> {
+    if store.is_empty() || !has_table(st, "resources")? {
+        return Ok(Vec::new());
+    }
+    SCHEMA.ensure(st)?;
+    let media = has_table(st, "media")?;
+    db::all(
+        st,
+        &format!(
+            "SELECT a.resource_id, a.path AS dest, a.record, r.media_id, r.name, {} AS original FROM archive_copies a \
+             JOIN resources r ON r.id = a.resource_id {} WHERE a.store = ? AND a.path IS NOT NULL AND a.error IS NULL \
+             ORDER BY COALESCE(a.checked, 0), a.resource_id LIMIT ?",
+            if media {
+                "COALESCE(m.path, r.path)"
+            } else {
+                "r.path"
+            },
+            if media {
+                "LEFT JOIN media m ON m.id = r.media_id"
+            } else {
+                ""
+            },
+        ),
+        &[s(store), int(limit)],
+    )
 }
 
 /// The resource behind a recording, when the catalogue has resources.

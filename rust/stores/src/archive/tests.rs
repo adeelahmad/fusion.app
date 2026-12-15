@@ -292,6 +292,72 @@ fn copier_writes_fusion_metadata_into_copies() -> Result<()> {
     // a second round: nothing waiting (the failure waits a while before it's tried again)
     let again = copies::run(&st, &c, &Hooks::default(), 10)?;
     assert_eq!(db::i(at(&again, "copied")), Some(0), "{again:?}");
+    assert_eq!(
+        db::i(at(&again, "refreshed")).or(Some(0)),
+        Some(0),
+        "{again:?}"
+    );
+
+    // the picture gets a new tag and the recording a new person: both copies are written again with it; the
+    // document (a copy made before fingerprints were kept) takes today's and isn't sent again
+    exec(
+        &st,
+        "UPDATE resource_facts SET data = '{\"tags\": [\"holiday\", \"family\", \"sunset\"]}' WHERE resource_id = 2",
+        &[],
+    )?;
+    exec(
+        &st,
+        "INSERT INTO voices(id, name, auto) VALUES (5, 'Omar Ali', 0)",
+        &[],
+    )?;
+    exec(
+        &st,
+        "INSERT INTO speakers(media_id, label, voice_id) VALUES (1, 'C', 5)",
+        &[],
+    )?;
+    exec(
+        &st,
+        "UPDATE archive_copies SET record = NULL WHERE resource_id = 4",
+        &[],
+    )?;
+    db::commit(&st)?;
+    std::fs::write(vault.join("notes.txt.xmp"), b"left as it was").map_err(io)?;
+    let third = copies::run(&st, &c, &Hooks::default(), 10)?;
+    assert_eq!(
+        db::i(at(&third, "refreshed")).or(Some(0)),
+        Some(2),
+        "{third:?}"
+    );
+    let x = fusion_xmp::read_back(&vault.join("beach.jpg")).map_err(io)?;
+    assert_eq!(x.len(), 1, "one packet, replaced: {x:?}");
+    assert!(x[0].contains("<rdf:li>sunset</rdf:li>"), "{}", x[0]);
+    let live = fusion_xmp::read_back(&vault.join("call.wav"))
+        .map_err(io)?
+        .last()
+        .cloned()
+        .unwrap_or_default();
+    assert!(live.contains("Omar Ali"), "{live}");
+    assert_eq!(
+        std::fs::read(vault.join("notes.txt.xmp")).map_err(io)?,
+        b"left as it was"
+    );
+    let unset = db::one(
+        &st,
+        "SELECT COUNT(*) AS n FROM archive_copies WHERE error IS NULL AND (record IS NULL OR checked IS NULL)",
+        &[],
+    )?
+    .and_then(|r| db::i(at(&r, "n")));
+    assert_eq!(unset, Some(0));
+    // the originals still weren't touched; nothing changed since, nothing goes again
+    for (path, bytes) in &originals {
+        assert_eq!(&std::fs::read(path).map_err(io)?, bytes, "{path:?} changed");
+    }
+    let fourth = copies::run(&st, &c, &Hooks::default(), 10)?;
+    assert_eq!(
+        db::i(at(&fourth, "refreshed")).or(Some(0)),
+        Some(0),
+        "{fourth:?}"
+    );
     let _ = st.close();
     let _ = std::fs::remove_dir_all(&root);
     Ok(())

@@ -100,10 +100,10 @@
     },
     {
      "status": "d",
-     "feature": "Fusion's metadata written into archived copies: ids, lineage, tags, people, homes, collections and the original's SHA-256 as XMP inside JPEG, PNG, MP4/MOV/M4A, WAV, MP3 and PDF (beside as .xmp otherwise), in pure Rust; pictures, videos, sounds and documents now go to the default store too; originals never changed",
+     "feature": "Fusion's metadata written into archived copies: ids, lineage, tags, people, homes, collections and the original's SHA-256 as XMP inside JPEG, PNG, MP4/MOV/M4A, WAV, MP3 and PDF (beside as .xmp otherwise), in pure Rust; pictures, videos, sounds and documents now go to the default store too; copies are written again when tags, people, homes or collections change; originals never changed",
      "where": "ADR-120",
-     "gap": "Copies already in the store keep the metadata they were copied with (no refresh when tags or people change yet). Checked with exiftool and ffmpeg in the cloud, not yet on the Mac.",
-     "journey": "Library › Storage › Default store › pick a remote › Save › Fusion copies recordings, pictures, videos, sounds and documents › each copy carries its ids, tags, people, homes and the original's checksum inside › open a copy in any photo or media app (or exiftool) and see it › your originals stay exactly as they were",
+     "gap": "Checked with exiftool and ffmpeg in the cloud, not yet on the Mac.",
+     "journey": "Library › Storage › Default store › pick a remote › Save › Fusion copies recordings, pictures, videos, sounds and documents › each copy carries its ids, tags, people, homes and the original's checksum inside › open a copy in any photo or media app (or exiftool) and see it › your originals stay exactly as they were › add a tag or name a person later › the next copier round writes the copy again with it",
      "verified": false
     },
     {

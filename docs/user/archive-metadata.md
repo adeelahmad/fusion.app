@@ -60,8 +60,10 @@ Any XMP the file already had is kept. Copy the same file again and Fusion replac
 - **The copy isn't byte-for-byte the original** (for the formats above). Its `fusion:originalSha256` field says what
   the original's checksum was, so you can still prove which file it came from.
 - **Backups don't change.** A backup gives your files back exactly as they were, so backups keep them as they are.
-- **Metadata is as it was when the file was copied.** Tags and people you change later aren't written into copies
-  already in the store yet.
+- **Copies follow your changes.** When you change a file's tags, people, homes or collections, the next copier round
+  writes its copy again with what Fusion knows now (a few hundred copies are compared each round, the longest
+  unchecked first). A copy whose original isn't here any more keeps what it has. Copies made before this came in
+  count as up to date until the next change.
 - Read it with any XMP reader, for example `exiftool -XMP-fusion:all copy.jpg`.
 
 Technical detail: [ADR-120](https://github.com/adeelahmad/fusion.app/blob/master/rust/DECISIONS.md), the namespace

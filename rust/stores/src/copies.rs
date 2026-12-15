@@ -467,10 +467,11 @@ pub fn run(st: &Store, c: &ST::Ctx, hooks: &Hooks, limit: i64) -> Result<Dict> {
                 ..Copied::default()
             };
             record(st, &store, at(row, "id"), &kw)?;
-            if let (Some(a), Some(rid)) =
-                (archived.as_ref(), rec.as_ref().and_then(|r| r.resource_id))
+            if let (Some(a), Some(rec)) = (archived.as_ref(), rec.as_ref())
+                && let Some(rid) = rec.resource_id
             {
                 archive::note(st, &store, rid, Some(&dest), Ok(a), 0)?;
+                archive::note_record(st, &store, rid, rec)?;
             }
             Ok(())
         })();
@@ -530,6 +531,9 @@ pub fn run(st: &Store, c: &ST::Ctx, hooks: &Hooks, limit: i64) -> Result<Dict> {
     if !at(&out, "halted").truthy() {
         others(st, c, hooks, limit, &store, &mut out, &mut errors)?;
     }
+    if !at(&out, "halted").truthy() {
+        refresh(st, c, hooks, limit, &store, &mut out)?;
+    }
     out.insert(s("errors"), Py::List(errors));
     Ok(out)
 }
@@ -566,7 +570,7 @@ fn others(
             d(Some(&name));
         }
         let src = PathBuf::from(at(row, "path").to_str());
-        let went = (|| -> Result<(String, archive::Archived)> {
+        let went = (|| -> Result<(String, archive::Archived, fusion_xmp::Record)> {
             let dest = archive::place(st, c.cfg, store, row)?;
             if !src.is_file() {
                 return Err(PyError::new(
@@ -579,14 +583,15 @@ fn others(
             if hooks.cancelled.is_some_and(|x| x()) {
                 return Err(cancelled());
             }
-            Ok((dest, a?))
+            Ok((dest, a?, rec))
         })();
         if let Some(d) = hooks.doing {
             d(None);
         }
         match went {
-            Ok((dest, a)) => {
+            Ok((dest, a, rec)) => {
                 archive::note(st, store, rid, Some(&dest), Ok(&a), 0)?;
+                archive::note_record(st, store, rid, &rec)?;
                 bump(out, "copied");
             }
             Err(e) if e.kind == "asyncio.CancelledError" => return Err(e),
@@ -610,6 +615,80 @@ fn others(
                 errors.push(Py::Dict(e));
                 if let Some(l) = hooks.log {
                     l(&format!("default store: {name}: {why}"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Copies whose tags, people, homes or collections changed since they were copied are written again with what
+/// Fusion knows now (ADR-120): a few hundred are compared each round, the longest unchecked first, and at most
+/// `limit` are sent again. A copy made before fingerprints were kept takes today's as its own (it isn't sent again).
+/// A copy whose original is gone, or that fails to go, is left as it is and compared again later. `refreshed` in
+/// the round's answer counts the copies sent again (absent when none, as the original app's answer has no such key).
+fn refresh(
+    st: &Store,
+    c: &ST::Ctx,
+    hooks: &Hooks,
+    limit: i64,
+    store: &str,
+    out: &mut Dict,
+) -> Result<()> {
+    let rows = archive::to_check(st, store, (limit * 20).max(200))?;
+    let mut sent = 0i64;
+    for row in &rows {
+        if hooks.halted.is_some_and(|h| h()) {
+            out.insert(s("halted"), Py::Bool(true));
+            break;
+        }
+        if sent >= limit {
+            break;
+        }
+        let Some(rid) = db::i(at(row, "resource_id")) else {
+            continue;
+        };
+        let src = PathBuf::from(at(row, "original").to_str());
+        let rec = match archive::record_of(st, db::i(at(row, "media_id")), Some(rid), &src) {
+            Ok(r) => r,
+            Err(_) => continue,
+        };
+        let was = at(row, "record");
+        if !was.truthy() || was.to_str() == archive::fingerprint(&rec) || !src.is_file() {
+            archive::note_record_checked(st, store, rid, (!was.truthy()).then_some(&rec))?;
+            continue;
+        }
+        let name = match at(row, "name") {
+            v if v.truthy() => v.to_str(),
+            _ => name_of(&src.to_string_lossy()),
+        };
+        if let Some(d) = hooks.doing {
+            d(Some(&name));
+        }
+        let dest = at(row, "dest").to_str();
+        let a = archive::put(c, &src, &dest, &rec, hooks.log);
+        if let Some(d) = hooks.doing {
+            d(None);
+        }
+        if hooks.cancelled.is_some_and(|x| x()) {
+            return Err(cancelled());
+        }
+        sent += 1;
+        match a {
+            Ok(a) => {
+                archive::note(st, store, rid, Some(&dest), Ok(&a), 0)?;
+                archive::note_record(st, store, rid, &rec)?;
+                let n = db::i(at(out, "refreshed")).unwrap_or(0) + 1;
+                out.insert(s("refreshed"), int(n));
+            }
+            Err(e) => {
+                // the copy in the store is still good, only older: compared again next time round
+                archive::note_record_checked(st, store, rid, None)?;
+                if let Some(l) = hooks.log {
+                    l(&format!(
+                        "default store: {name}: its metadata wasn't brought up to date: {}",
+                        e.message
+                    ));
                 }
             }
         }

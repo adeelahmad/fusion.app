@@ -1460,10 +1460,10 @@
     },
     {
      "status": "d",
-     "feature": "People graph: rank and clusters. Each person's rank among your people (PageRank over who shares recordings, pictures, emails and documents, weighted by how often) and their cluster (people heard together more than with the rest, by Leiden), on the People page (Rank and Cluster columns, a Cluster filter) and on each person's page; the map's path search now walks with petgraph",
+     "feature": "People graph: rank and clusters. Each person's rank among your people (PageRank over who shares recordings, pictures, emails and documents, weighted by how often) and their cluster (people heard together more than with the rest, by Leiden), on the People page (Rank and Cluster columns, a Cluster filter) and on each person's page, with \"How do they know…\" (the chain of people between two people); the map's path search now walks with petgraph",
      "where": "People page; person page; GET /api/graph/people",
-     "gap": "Links are shared occasions only: no \"how do I know them\" path between two people yet",
-     "journey": "Open People › sort by Rank to see who is most central › pick a cluster to see who is together most › open a person › see their rank and the others in their cluster",
+     "gap": "",
+     "journey": "Open People › sort by Rank to see who is most central › pick a cluster to see who is together most › open a person › see their rank and the others in their cluster › pick someone in How do they know… › see the chain of people between them and how often each pair is together",
      "verified": false
     }
    ]

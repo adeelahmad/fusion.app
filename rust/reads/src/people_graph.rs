@@ -173,6 +173,64 @@ pub fn rank_and_cluster(names: &[String], pairs: &[Pair]) -> People {
     }
 }
 
+/// How `from` knows `to`: the chain of people between them with the fewest steps, and among those the one whose links
+/// are shared most often (each step goes to the neighbour, one step nearer, they share most with; ties by name).
+/// Each item is a person's index and how many occasions they share with the next one (0 for the last). Empty when
+/// nothing links them, or either is unknown.
+pub fn path_between(names: &[String], pairs: &[Pair], from: usize, to: usize) -> Vec<(usize, i64)> {
+    let n = names.len();
+    if from >= n || to >= n {
+        return Vec::new();
+    }
+    if from == to {
+        return vec![(from, 0)];
+    }
+    let mut w: HashMap<(usize, usize), i64> = HashMap::new();
+    let mut next: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for &(a, b, c) in pairs {
+        if a == b || a >= n || b >= n || c <= 0 {
+            continue;
+        }
+        let e = w.entry((a.min(b), a.max(b))).or_insert(0);
+        if *e == 0 {
+            next[a].push(b);
+            next[b].push(a);
+        }
+        *e += c;
+    }
+    // Steps from `to` to everyone (breadth first).
+    let mut dist = vec![usize::MAX; n];
+    dist[to] = 0;
+    let mut queue = std::collections::VecDeque::from([to]);
+    while let Some(k) = queue.pop_front() {
+        for &j in &next[k] {
+            if dist[j] == usize::MAX {
+                dist[j] = dist[k] + 1;
+                queue.push_back(j);
+            }
+        }
+    }
+    if dist[from] == usize::MAX {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(dist[from] + 1);
+    let mut at = from;
+    while at != to {
+        let Some((best, c)) = next[at]
+            .iter()
+            .filter(|&&j| dist[j] + 1 == dist[at])
+            .map(|&j| (j, w.get(&(at.min(j), at.max(j))).copied().unwrap_or(0)))
+            .max_by(|x, y| x.1.cmp(&y.1).then_with(|| names[y.0].cmp(&names[x.0])))
+        else {
+            return Vec::new();
+        };
+        out.push((at, c));
+        at = best;
+    }
+    out.push((to, 0));
+    out
+}
+
 /// "Ali", "Ali and Sara", "Ali, Sara and 3 more": named after its top two members.
 pub fn cluster_name(members: &[&str]) -> String {
     match members {
@@ -258,8 +316,44 @@ pub fn read(st: &Store) -> Result<(Vec<String>, Vec<Pair>)> {
     Ok((names, pairs))
 }
 
-/// `GET /api/graph/people[?name=]`: everyone's rank and cluster, or one person's.
+/// `GET /api/graph/people[?name=]`: everyone's rank and cluster, or one person's (`&to=` for how they know someone:
+/// `people_graph_to`).
 pub fn people_graph(st: &Arc<Store>, name: Option<&str>) -> Result<Py> {
+    people_graph_to(st, name, None)
+}
+
+/// `GET /api/graph/people?name=A&to=B`: how A knows B, as `{from, to, steps, path: [{name, together}]}` (`together`:
+/// occasions shared with the next person). `path` is empty when nothing links them.
+pub fn people_path(st: &Arc<Store>, from: &str, to: &str) -> Result<Py> {
+    let (names, pairs) = read(st)?;
+    let find = |want: &str| {
+        names
+            .iter()
+            .position(|x| x == want)
+            .ok_or_else(|| db::lookup_error(format!("{want} isn't one of your people")))
+    };
+    let (a, b) = (find(from)?, find(to)?);
+    let path = path_between(&names, &pairs, a, b);
+    Ok(dict([
+        ("from", s(from.to_string())),
+        ("to", s(to.to_string())),
+        ("steps", int(path.len().saturating_sub(1) as i64)),
+        (
+            "path",
+            Py::List(
+                path.iter()
+                    .map(|&(k, c)| dict([("name", s(names[k].clone())), ("together", int(c))]))
+                    .collect(),
+            ),
+        ),
+    ]))
+}
+
+/// `people_graph`, or with `to` the path from `name` to `to`.
+pub fn people_graph_to(st: &Arc<Store>, name: Option<&str>, to: Option<&str>) -> Result<Py> {
+    if let (Some(from), Some(to)) = (name, to) {
+        return people_path(st, from, to);
+    }
     let (names, pairs) = read(st)?;
     let g = rank_and_cluster(&names, &pairs);
     let total = g.people.len() as i64;
@@ -469,6 +563,31 @@ mod tests {
         assert_eq!(g.links, 4);
         let zed = g.people.iter().find(|p| p.name == "Zed").map(|p| p.links);
         assert_eq!(zed, Some(0));
+    }
+
+    #[test]
+    fn how_one_person_knows_another() {
+        // Ali-Sara-Omar-Zed in a line; Ali-Bilal-Omar is the same length but Bilal is seen with Ali less.
+        let n = names(&["Ali", "Sara", "Omar", "Zed", "Bilal", "Nadia"]);
+        let pairs = vec![(0, 1, 5), (1, 2, 2), (2, 3, 1), (0, 4, 1), (4, 2, 9)];
+        let names_of = |p: Vec<(usize, i64)>| {
+            p.iter()
+                .map(|&(k, c)| (n[k].clone(), c))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names_of(path_between(&n, &pairs, 0, 3)),
+            vec![
+                ("Ali".to_string(), 5),
+                ("Sara".to_string(), 2),
+                ("Omar".to_string(), 1),
+                ("Zed".to_string(), 0)
+            ]
+        );
+        assert_eq!(path_between(&n, &pairs, 0, 5), Vec::new());
+        assert_eq!(path_between(&n, &pairs, 2, 2), vec![(2, 0)]);
+        assert_eq!(path_between(&n, &pairs, 0, 99), Vec::new());
+        assert_eq!(path_between(&n, &pairs, 3, 2), vec![(3, 1), (2, 0)]);
     }
 
     #[test]

@@ -474,7 +474,7 @@ Private by default, one app, running on your own hardware.
 - Knowledge editor: BlockSuite (the editor AFFiNE is built on) on every recording, collection, person, topic and graph name; slash menu for blocks, pictures and files dropped in, kept as you type
 - Visual whiteboards: any notes page switches to an endless canvas (BlockSuite edgeless) to arrange notes, shapes and pictures in space
 - Connected notes: @ links people and graph names, # links recordings and collections; each page lists the pages that link to it
-- People graph: rank and clusters. Each person's rank among your people (PageRank over who shares recordings, pictures, emails and documents, weighted by how often) and their cluster (people heard together more than with the rest, by Leiden), on the People page (Rank and Cluster columns, a Cluster filter) and on each person's page; the map's path search now walks with petgraph
+- People graph: rank and clusters. Each person's rank among your people (PageRank over who shares recordings, pictures, emails and documents, weighted by how often) and their cluster (people heard together more than with the rest, by Leiden), on the People page (Rank and Cluster columns, a Cluster filter) and on each person's page, with "How do they know…" (the chain of people between two people); the map's path search now walks with petgraph
 
 ### Datasets and evals
 

@@ -1,5 +1,7 @@
 // The people graph's rank and clusters (GET /api/graph/people): who is most central among the people you
 // record, and who is together (recordings, pictures, emails, documents) more than with the rest. Shown on the People page and each person's page.
+import {useState} from 'react';
+import {ComboBox, ComboBoxItem} from '@react-spectrum/s2/ComboBox';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {useApi} from '../api';
 import {navigate} from '../router';
@@ -68,6 +70,50 @@ export function PersonRank({name}: {name: string}) {
           ))}{others > 0 && ` and ${others} more`}</>}
         </span>
       )}
+    </div>
+  );
+}
+
+interface PeoplePath {
+  from: string;
+  to: string;
+  steps: number;
+  path: {name: string; together: number}[];
+}
+
+/** "How do I know them?": pick another person to see the chain of people between them, with how often each pair
+ * is together. */
+export function HowKnown({name}: {name: string}) {
+  let graph = usePeopleGraph();
+  let [to, setTo] = useState<string | null>(null);
+  let res = useApi<PeoplePath>(to ? `/api/graph/people?name=${encodeURIComponent(name)}&to=${encodeURIComponent(to)}` : null);
+  let others = (graph.data?.people || []).filter(p => p.name !== name && p.links > 0).map(p => p.name).sort();
+  if (!others.length || !graph.byName.get(name)?.links) {
+    return null;
+  }
+  let open = (who: string) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    navigate(`/people/${encodeURIComponent(who)}`);
+  };
+  let times = (n: number) => `${n} ${n === 1 ? 'time' : 'times'} together`;
+  let p = res.data;
+  return (
+    <div className={style({font: 'ui-sm', display: 'flex', flexDirection: 'column', gap: 4})}>
+      <ComboBox label="How do they know…" size="S" styles={style({width: 260})} selectedKey={to}
+        onSelectionChange={k => setTo(k == null ? null : String(k))}>
+        {others.map(o => <ComboBoxItem key={o} id={o}>{o}</ComboBoxItem>)}
+      </ComboBox>
+      {to && p && p.to === to && (p.path.length ? (
+        <span>
+          {p.path.map((step, k) => (
+            <span key={step.name}>
+              {k > 0 && ` — ${times(p.path[k - 1].together)} — `}
+              <a href={`/people/${encodeURIComponent(step.name)}`} onClick={open(step.name)}>{step.name}</a>
+            </span>
+          ))}
+          {p.steps > 1 && ` (${p.steps} steps)`}
+        </span>
+      ) : <span>Nothing links {name} and {to} yet: no chain of shared recordings, pictures, emails or documents.</span>)}
     </div>
   );
 }

@@ -32,7 +32,7 @@ import {ThingPage} from '../thing/ThingPage';
 import {RenameDialog} from './PeoplePage';
 import {ListenTo, VoiceSuggestions, type Clip} from '../people/Suggestions';
 import {FaceEditor} from '../people/FaceEditor';
-import {PersonRank} from '../people/PeopleGraph';
+import {HowKnown, PersonRank} from '../people/PeopleGraph';
 import '../resources/resources.css';
 
 interface Profile {
@@ -88,6 +88,7 @@ export default function PersonPage({name}: {name: string}) {
               <span>{`${p.stats.lines.toLocaleString()} lines · ${Math.round(p.stats.talk_share)}% of the talking where they are`}</span>
             </div>
             <PersonRank name={name} />
+            <HowKnown name={name} />
             <div className={style({display: 'flex', gap: 4, flexWrap: 'wrap'})}>
               <ActionButton size="S" onPress={() => goTab('voices')}><Text>Their voice</Text></ActionButton>
               <ActionButton size="S" onPress={() => goTab('faces')}><Text>Faces</Text></ActionButton>

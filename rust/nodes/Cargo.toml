@@ -18,6 +18,8 @@ fusion-sandbox = { path = "../sandbox" }
 fusion-mesh = { path = "../mesh" }
 # rented machines that join as nodes (ADR-107): the pools keeper is told how a machine becomes a node here
 fusion-scale = { path = "../scale" }
+# live charts (the Monitor page): another node's readings, asked over the node link
+fusion-vitals = { path = "../vitals" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 snow = "0.10"

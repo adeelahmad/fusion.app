@@ -1,0 +1,28 @@
+[package]
+name = "fusion-marketplace"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's marketplace (ADR-124): registries of workflows and plugins in Git repositories, installed with the owner's approval, published as pull requests"
+
+[dependencies]
+fusion-flow = { path = "../flow" }
+fusion-plugins = { path = "../plugins" }
+# workflow.yml and marketplace.yml read and written as PyYAML does, with the app's own YAML (no second YAML crate)
+pycompat = { path = "../pycompat" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+base64 = "0.22"
+# a registry's tarball and GitHub's REST API: the same ureq and features as fusion-plugins
+ureq = { version = "3", features = ["platform-verifier"] }
+# a registry's tarball unpacked (the versions the app's other crates use)
+flate2 = "1"
+tar = "0.4"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

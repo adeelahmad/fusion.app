@@ -1,0 +1,13 @@
+format: 1
+id: count-words
+name: Count words
+version: 1.0.0
+description: Counts the words in each text that reaches it. An example of a workflow that bundles its plugin.
+author: {name: Fusion, github: adeelahmad}
+tags: [example, text]
+flow:
+  format: 1
+  id: count-words
+  title: Count words
+  nodes:
+    - {id: count, step: plugin.word-count.count}

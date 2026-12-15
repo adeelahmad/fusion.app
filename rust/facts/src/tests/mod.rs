@@ -69,8 +69,68 @@ impl Models for Stand {
     }
 }
 
-fn stand(_home: &Path) -> Result<Box<dyn Models>> {
-    Ok(Box::new(Stand))
+/// The many-languages stand-in: the same answers, the question in Urdu's way of asking ("… کے بارے میں کیا کہا
+/// گیا؟" for a word in Arabic script), and the language it was told kept in its id's lineage.
+struct StandMany(String);
+
+impl Models for StandMany {
+    fn id(&self) -> String {
+        "stand-in-many".into()
+    }
+
+    fn set_language(&mut self, tag: &str) {
+        self.0 = tag.to_string();
+    }
+
+    fn answers(&mut self, passage: &str, start: usize, end: usize) -> Result<Vec<String>> {
+        let sentence = &passage[start..end];
+        if sentence
+            .chars()
+            .any(|c| ('\u{0600}'..='\u{06ff}').contains(&c))
+        {
+            // the numbers, and the word before "نے" (the doer)
+            let words: Vec<&str> = sentence.split_whitespace().collect();
+            let mut out: Vec<String> = words
+                .iter()
+                .filter(|w| w.chars().any(|c| c.is_ascii_digit()))
+                .map(|w| (*w).to_string())
+                .collect();
+            if let Some(k) = words.iter().position(|w| *w == "نے")
+                && k > 0
+            {
+                out.push(words[k - 1].to_string());
+            }
+            return Ok(out);
+        }
+        Stand.answers(passage, start, end)
+    }
+
+    fn question(&mut self, passage: &str, answer: &str, at: usize) -> Result<String> {
+        if self.0.starts_with("ur") && !self.0.contains("Latn") {
+            return Ok(format!("{answer} کے بارے میں کیا کہا گیا؟"));
+        }
+        Stand.question(passage, answer, at)
+    }
+
+    fn read(&mut self, question: &str, passage: &str) -> Result<Option<Found>> {
+        let a = question.trim_end_matches(" کے بارے میں کیا کہا گیا؟");
+        if a != question {
+            return Ok(passage.find(a).map(|k| Found {
+                start: k,
+                end: k + a.len(),
+                text: a.to_string(),
+                score: 0.75,
+            }));
+        }
+        Stand.read(question, passage)
+    }
+}
+
+fn stand(_home: &Path, family: crate::make::Family) -> Result<Box<dyn Models>> {
+    Ok(match family {
+        crate::make::Family::English => Box::new(Stand),
+        crate::make::Family::Many => Box::new(StandMany(String::new())),
+    })
 }
 
 static SET_UP: Once = Once::new();
@@ -191,7 +251,7 @@ fn a_recording_read_checked_edited_and_audited() {
     assert_eq!(v["facts"].as_array().unwrap().len(), 0);
     assert!(v["read"].is_null());
 
-    // Urdu in Latin letters: not read, said plainly
+    // Urdu in Latin letters: read by the many-languages models (ADR-132)
     let (s, v) = call(
         api,
         "POST /api/facts/{ref}/find",
@@ -200,9 +260,16 @@ fn a_recording_read_checked_edited_and_audited() {
         "{}",
     );
     assert_eq!(s, 200, "{v}");
-    assert_eq!(v["found"]["questions"], 0, "{v}");
     assert!(
-        v["found"]["note"].as_str().unwrap().contains("English"),
+        !v["found"]["note"].as_str().unwrap().contains("English"),
+        "{v}"
+    );
+    assert!(
+        v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|q| q["model"] == "stand-in-many"),
         "{v}"
     );
 
@@ -609,4 +676,99 @@ fn a_rows_answer_start_is_in_characters() {
         let got: String = ctx.chars().skip(k).take(a.chars().count()).collect();
         assert_eq!(got, a, "{d}");
     }
+}
+
+/// The fixture's first recording's lines all written in Urdu script, with no translation.
+fn in_urdu(h: &Home, lines: &[&str]) {
+    let st = h.api.store().unwrap();
+    st.with(|db| {
+        db.execute(
+            "UPDATE segments SET text = ?, translation = NULL WHERE media_id = 1",
+            &[pycompat::Py::Str("جی ہاں۔".into())],
+        )?;
+        for (k, t) in lines.iter().enumerate() {
+            db.execute(
+                "UPDATE segments SET text = ? WHERE media_id = 1 AND idx = ?",
+                &[
+                    pycompat::Py::Str((*t).into()),
+                    pycompat::Py::Int((k as i64).into()),
+                ],
+            )?;
+        }
+        db.commit()
+    })
+    .unwrap();
+}
+
+#[test]
+fn urdu_is_read_in_urdu() {
+    let h = fixture("urdu").unwrap();
+    let api = &h.api;
+    in_urdu(
+        &h,
+        &[
+            "علی نے بینک کو 400 روپے دیے۔",
+            "لاہور میں آج صبح بہت بارش ہوئی۔",
+            "سارہ نے شادی کا کارڈ بھیجا ہے۔",
+        ],
+    );
+    let (s, v) = call(
+        api,
+        "POST /api/facts/{ref}/find",
+        &[("ref", "m1")],
+        &[],
+        "{}",
+    );
+    assert_eq!(s, 200, "{v}");
+    let questions = texts(&v, "questions");
+    assert!(
+        questions.contains(&"علی کے بارے میں کیا کہا گیا؟".to_string()),
+        "{questions:?}"
+    );
+    assert!(
+        questions.contains(&"سارہ کے بارے میں کیا کہا گیا؟".to_string()),
+        "{questions:?}"
+    );
+    let facts = texts(&v, "facts");
+    assert!(
+        facts.contains(&"علی نے بینک کو 400 روپے دیے۔".to_string()),
+        "{facts:?}"
+    );
+    let q = v["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|q| q["answer"] == "علی")
+        .unwrap()
+        .clone();
+    assert_eq!(q["model"], "stand-in-many");
+    // the Q&A row says where its answer starts in characters, in the Urdu passage
+    let st = api.store().unwrap();
+    let t = crate::make::target(&st, "m1").unwrap();
+    crate::qa::to_dataset(&st, std::slice::from_ref(&t)).unwrap();
+    let ds = fusion_datasets::store::find(&st, "grounded-qa")
+        .unwrap()
+        .unwrap();
+    let v1 = fusion_datasets::store::version(&st, ds.id, 1)
+        .unwrap()
+        .unwrap();
+    let rows = fusion_datasets::store::members(&st, v1.id, None, None, 0, 100).unwrap();
+    assert!(!rows.is_empty());
+    for r in rows {
+        let d = &r["data"];
+        let ctx = d["context"].as_str().unwrap();
+        let a = d["answer"].as_str().unwrap();
+        let k = d["answer_start"].as_i64().unwrap() as usize;
+        let got: String = ctx.chars().skip(k).take(a.chars().count()).collect();
+        assert_eq!(got, a, "{d}");
+    }
+    // read again with nothing changed: not read again
+    let (_, v) = call(
+        api,
+        "POST /api/facts/{ref}/find",
+        &[("ref", "m1")],
+        &[],
+        "{}",
+    );
+    assert_eq!(v["found"]["same"], true, "{v}");
 }

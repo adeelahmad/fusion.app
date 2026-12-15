@@ -68,6 +68,9 @@ pub struct Function {
     pub description: String,
     /// How long a warm sandbox waits for the next invocation before it stops, in seconds (0: 300).
     pub idle_s: u32,
+    /// Its layers (up to 5, by name or layer ARN), laid over each other in this order at `/opt` ([`crate::layers`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<String>,
 }
 
 impl Default for Function {
@@ -82,6 +85,7 @@ impl Default for Function {
             run_on: String::new(),
             description: String::new(),
             idle_s: 0,
+            layers: Vec::new(),
         }
     }
 }
@@ -244,6 +248,7 @@ pub fn list(home: &Path) -> Vec<(String, Result<Function, String>)> {
 pub fn save(home: &Path, name: &str, f: &Function) -> Result<(), String> {
     check_name(name)?;
     f.check()?;
+    crate::layers::check_for(home, f)?;
     let d = dir(home, name);
     std::fs::create_dir_all(d.join("code")).map_err(|e| format!("{}: {e}", d.display()))?;
     let body = serde_json::to_string_pretty(f).map_err(|e| e.to_string())?;
@@ -265,11 +270,18 @@ pub fn remove(home: &Path, name: &str) -> Result<(), String> {
 /// Replaces the function's code with a deployment package (a .zip, as Lambda takes it).
 pub fn put_zip(home: &Path, name: &str, zip_bytes: &[u8]) -> Result<usize, String> {
     check_name(name)?;
+    let fresh = dir(home, name).join("code.new");
+    let files = unpack(zip_bytes, &fresh)?;
+    swap_code(home, name, &fresh)?;
+    Ok(files)
+}
+
+/// Unpacks a .zip into `fresh` (made afresh), refusing paths that climb out and more than [`MAX_CODE_BYTES`].
+pub(crate) fn unpack(zip_bytes: &[u8], fresh: &Path) -> Result<usize, String> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes))
         .map_err(|e| format!("the code isn't a .zip file: {e}"))?;
-    let fresh = dir(home, name).join("code.new");
-    let _ = std::fs::remove_dir_all(&fresh);
-    std::fs::create_dir_all(&fresh).map_err(|e| format!("{}: {e}", fresh.display()))?;
+    let _ = std::fs::remove_dir_all(fresh);
+    std::fs::create_dir_all(fresh).map_err(|e| format!("{}: {e}", fresh.display()))?;
     let mut total: u64 = 0;
     let mut files = 0;
     for i in 0..z.len() {
@@ -277,6 +289,7 @@ pub fn put_zip(home: &Path, name: &str, zip_bytes: &[u8]) -> Result<usize, Strin
             .by_index(i)
             .map_err(|e| format!("the .zip file is damaged: {e}"))?;
         let Some(rel) = entry.enclosed_name() else {
+            let _ = std::fs::remove_dir_all(fresh);
             return Err(format!(
                 "the .zip file names a path outside its folder ({}); it was not unpacked",
                 entry.name().unwrap_or_default()
@@ -292,7 +305,7 @@ pub fn put_zip(home: &Path, name: &str, zip_bytes: &[u8]) -> Result<usize, Strin
         }
         total += entry.size();
         if total > MAX_CODE_BYTES {
-            let _ = std::fs::remove_dir_all(&fresh);
+            let _ = std::fs::remove_dir_all(fresh);
             return Err(format!(
                 "the code unpacks to more than {} MB",
                 MAX_CODE_BYTES >> 20
@@ -313,7 +326,6 @@ pub fn put_zip(home: &Path, name: &str, zip_bytes: &[u8]) -> Result<usize, Strin
         }
         files += 1;
     }
-    swap_code(home, name, &fresh)?;
     Ok(files)
 }
 
@@ -342,7 +354,7 @@ fn swap_code(home: &Path, name: &str, fresh: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn copy_tree(from: &Path, to: &Path) -> Result<usize, String> {
+pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<usize, String> {
     std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
     let mut n = 0;
     let rd = std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))?;
@@ -371,6 +383,22 @@ pub fn version(home: &Path, name: &str, f: &Function) -> String {
     for line in files {
         h.update(line.as_bytes());
         h.update(b"\n");
+    }
+    // and its layers' files, in its order
+    for given in &f.layers {
+        let layer = crate::layers::bare_name(given);
+        let mut files = Vec::new();
+        walk(
+            &crate::layers::content_dir(home, layer),
+            Path::new(""),
+            &mut files,
+        );
+        files.sort();
+        h.update(format!("layer {layer}\n").as_bytes());
+        for line in files {
+            h.update(line.as_bytes());
+            h.update(b"\n");
+        }
     }
     let d = h.finalize();
     d.iter().take(8).map(|b| format!("{b:02x}")).collect()

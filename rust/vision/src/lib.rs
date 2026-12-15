@@ -9,6 +9,7 @@
 
 pub mod models;
 pub mod ocr;
+pub mod scripts;
 
 use std::fmt;
 

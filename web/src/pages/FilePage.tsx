@@ -44,6 +44,7 @@ import {navigate, useLocation} from '../router';
 import {usePlayer, VoiceControls} from '../player';
 import {personSlots} from '../theme';
 import {useJob} from '../jobs';
+import {transcribeRest} from '../components/TranscribeRest';
 import {useInfo} from '../App';
 import {AskPanel} from '../components/AskPanel';
 import {WordCloud} from '../components/WordCloud';
@@ -410,6 +411,11 @@ export default function FilePage({id}: {id: number}) {
             {m.model && <span className={metaItem}><Code />{String(m.model)}{m.language ? ` · ${language(m.language)}` : ''}</span>}
             <span className={statusBadge({tone: statusTone})}>{statusLabel}</span>
             <KnownOnlyBadge voices={known} />
+            {known && (
+              <ActionButton size="S" onPress={() => transcribeRest(id, m.title || m.name, changed)}>
+                <Text>Transcribe the rest</Text>
+              </ActionButton>
+            )}
             <PrepMarks labels marks={prepMarks({restore: m.restore?.steps || [], measured: m.quality || {}, reused_from: null, reused_from_name: null, reused_parts: 0, reused_s: 0}, m.speech, false)} />
             <ClassControl fileId={id} tick={tick} onChanged={changed} onJob={j => work.follow(j)} />
             {m.reused_from && (
@@ -460,9 +466,12 @@ export default function FilePage({id}: {id: number}) {
                 work.start(() => post('/api/reprocess', {ids: [id], actions: ['files']}));
               } else if (k === 'repair') {
                 setRepairing(true);
+              } else if (k === 'rest') {
+                transcribeRest(id, m.title || m.name, changed);
               }
             }}>
               <MenuItem id="reprocess"><Text>Transcribe again, speakers, voices…</Text></MenuItem>
+              <MenuItem id="rest" isDisabled={m.kind !== 'ok'}><Text>{known ? 'Transcribe the rest (the parts left out)' : 'Transcribe the rest'}</Text></MenuItem>
               <MenuItem id="listen"><Text>Listen for moods and sounds</Text></MenuItem>
               <MenuItem id="summary" isDisabled={!aiReady}><Text>Summarize with AI</Text></MenuItem>
               <MenuItem id="chapters" isDisabled={!aiReady}><Text>Make chapters with AI</Text></MenuItem>

@@ -214,6 +214,41 @@ fn the_viewer_routes() -> Result<()> {
         "",
     );
     assert_eq!(b["decisions"][0]["decision"], json!("edit"), "{b}");
+    assert_eq!(b["decisions"][0]["by"], json!("owner"), "{b}");
+    // an app's edit over MCP (ADR-127) is the app's decision, and the row waits for the owner's review again
+    let (s, b) = call(
+        api,
+        "PATCH /api/datasets/{id}/rows/{row}",
+        &[
+            ("id", "tools"),
+            ("row", new["digest"].as_str().unwrap_or("")),
+        ],
+        &[],
+        r#"{"input": "find every picture from the beach trip", "app": "ChatGPT"}"#,
+    );
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["row"]["state"], json!("review"), "{b}");
+    assert_eq!(
+        b["row"]["note"],
+        json!("changed by app:ChatGPT: keep or drop it")
+    );
+    let new = b["row"].clone();
+    let (_, b) = call(
+        api,
+        "GET /api/datasets/{id}/decisions",
+        &[("id", "tools")],
+        &[],
+        "",
+    );
+    assert_eq!(b["decisions"][0]["by"], json!("app:ChatGPT"), "{b}");
+    let (s, b) = call(
+        api,
+        "POST /api/datasets/{id}/review",
+        &[("id", "tools")],
+        &[],
+        &json!({"decisions": [{"row": new["digest"], "keep": true}]}).to_string(),
+    );
+    assert_eq!(s, 200, "{b}");
     // an edit that makes it the same as another row of the version is refused
     let (_, b) = rows(api, &[("kind", "escalation")]);
     let esc = b["rows"][0]["digest"].as_str().unwrap_or("").to_string();

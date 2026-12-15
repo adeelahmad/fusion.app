@@ -99,7 +99,10 @@ pub fn fixture(name: &str) -> Result<Home> {
     std::fs::copy(fx.join("pytts.db"), home.join("pytts.db")).map_err(os)?;
     // the fixture's settings, with the local model for embeddings (whatever AI provider the computer has)
     let mut cfg = std::fs::read_to_string(fx.join("config.yml")).map_err(os)?;
-    cfg.push_str("embed_provider: fastembed\nembed_model: ''\n");
+    // the model before EmbeddingGemma 2, picked (ADR-125): these tests' adapters and cards are made on it
+    cfg.push_str(
+        "embed_provider: fastembed\nembed_model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2\n",
+    );
     std::fs::write(home.join("config.yml"), cfg).map_err(os)?;
     let mut env = fusion_config::Env::default();
     env.set("HOME", &dir.0.to_string_lossy());

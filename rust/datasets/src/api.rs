@@ -657,7 +657,12 @@ fn datasets(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 );
             }
             let (row, _) = edit::row_from(&Value::Object(merged)).map_err(value_error)?;
-            let row = edit::edit(&st, &v, which, row)?;
+            // an app's change over MCP (ADR-127) waits for the owner's review
+            let app = text(&b, "app")?.map(str::trim).filter(|a| !a.is_empty());
+            if app.is_some_and(|a| a.chars().count() > 80) {
+                return Err(value_error("app: the app's name, at most 80 characters"));
+            }
+            let row = edit::edit(&st, &v, which, row, app)?;
             publish(api, &d, "edited", json!({"version": v.version}));
             Ok(ok(json!({"row": row})))
         }

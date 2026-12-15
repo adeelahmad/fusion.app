@@ -189,6 +189,38 @@ fn ensure_loaded() -> Result<bool, String> {
     Ok(false)
 }
 
+/// A reply from Fusion's own model to a conversation (OpenAI-style messages), at temperature 0, for work done in
+/// the background (ADR-132: questions written in other languages). Waits while the model downloads and loads, at
+/// most `wait`.
+pub fn reply_blocking(
+    messages: &[Value],
+    max_tokens: usize,
+    wait: std::time::Duration,
+) -> Result<String, String> {
+    let until = std::time::Instant::now() + wait;
+    while !ensure_loaded()? {
+        if std::time::Instant::now() >= until {
+            return Err("Fusion's own model is still getting ready; try again later".to_string());
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+    let mut held = MODEL
+        .lock()
+        .map_err(|_| "Fusion's own model broke on an earlier reply; restart Fusion".to_string())?;
+    let Held::Ready(model) = &mut *held else {
+        return Err("Fusion's own model isn't loaded".to_string());
+    };
+    let sample = Sample {
+        temperature: 0.0,
+        max_tokens: max_tokens.max(1),
+        ..Sample::default()
+    };
+    model
+        .generate(&chat::render(messages, &[]), &sample, &mut |_| true)
+        .map(|r| r.text)
+        .map_err(|e| e.0)
+}
+
 /// What a request asks for.
 struct Asked {
     prompt: String,

@@ -127,6 +127,8 @@ pub struct Ask {
     /// Where a conversation's `bash` runs: the microVM when this build has it.
     /// The conversations' shell: None for where each conversation says (ADR-100); Some when tests fix it.
     sandbox: Mutex<Option<Option<Arc<dyn crate::sandbox::Exec>>>>,
+    /// The assistant's actions and permissions, given by the app (ADR-129).
+    assist: Mutex<Option<Arc<dyn crate::assist::Assist>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -316,7 +318,17 @@ impl Ask {
             building: Arc::new(Mutex::new(Building::default())),
             stop_building: Arc::new(AtomicBool::new(false)),
             sandbox: Mutex::new(None),
+            assist: Mutex::new(None),
         }))
+    }
+
+    /// The assistant's actions and permissions (the app gives them once it has its routes).
+    pub fn set_assist(&self, assist: Arc<dyn crate::assist::Assist>) {
+        *lock(&self.assist) = Some(assist);
+    }
+
+    fn assist(&self) -> Option<Arc<dyn crate::assist::Assist>> {
+        lock(&self.assist).clone()
     }
 
     fn ai(&self) -> Result<Ai, String> {
@@ -1003,17 +1015,63 @@ impl Ask {
             .ai()
             .and_then(|ai| self.catalogue(&ai))
             .and_then(|cat| Meaning::from_env(&self.env)?.coverage(cat.store(), None));
+        // every index kept side by side, one per embedding model (ADR-125), and the local models to add one with
+        let indexes = Meaning::from_env(&self.env)
+            .and_then(|m| m.indexes())
+            .map(|(all, current)| {
+                all.into_iter()
+                    .map(|i| {
+                        json!({"model": i.model, "recordings": i.recordings, "files": i.files,
+                               "passages": i.passages, "in_use": i.model == current,
+                               "costs": !fusion_reads::rag_texts::free(&i.model)})
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let local: Vec<String> = fusion_reads::rag::BUILT_IN
+            .iter()
+            .map(|m| format!("fastembed:{m}"))
+            .collect();
         match cov {
             Ok(c) => {
                 json!({"model": c.model, "recordings": c.recordings, "indexed": c.indexed, "files": c.files,
                             "files_indexed": c.files_indexed, "costs": !fusion_reads::rag_texts::free(&c.model),
-                            "problem": "", "building": building})
+                            "problem": "", "building": building, "indexes": indexes, "local": local})
             }
             Err(e) => {
                 json!({"model": "", "recordings": 0, "indexed": 0, "files": 0, "files_indexed": 0, "costs": false,
-                       "problem": e, "building": building})
+                       "problem": e, "building": building, "indexes": indexes, "local": local})
             }
         }
+    }
+
+    /// Throw one index of meanings away (not the one search uses): its passages and vectors, recordings' and
+    /// files'. The others are kept as they are.
+    pub fn remove_meaning_index(&self, body: &Value) -> Result<Value, Refused> {
+        let model = body
+            .get("index")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or_default();
+        if model.is_empty() {
+            return Err(Refused::from("say which index to remove"));
+        }
+        let m = Meaning::from_env(&self.env)?;
+        if m.model()? == model {
+            return Err(Refused::from(
+                "search uses this index: pick another one for search first, then remove this one",
+            ));
+        }
+        if lock(&self.building).running && lock(&self.building).model == model {
+            return Err(Refused::from(
+                "this index is being built: stop the build first, then remove it",
+            ));
+        }
+        let ai = self.ai()?;
+        let cat = self.catalogue(&ai)?;
+        fusion_reads::rag_texts::remove_index(cat.store(), m.home(), model)
+            .map_err(|e| Refused(e.message))?;
+        Ok(self.meaning_status())
     }
 
     /// Build the whole archive's index of meanings in the background: the recordings not indexed yet, or
@@ -1022,7 +1080,8 @@ impl Ask {
         let force = body.get("force").and_then(Value::as_bool).unwrap_or(false);
         let ai = self.ai()?;
         let cat = self.catalogue(&ai)?;
-        let m = Meaning::from_env(&self.env)?;
+        // another index than the one in use: kept beside it (ADR-125)
+        let m = Meaning::from_env(&self.env)?.with_index(body.get("index").and_then(Value::as_str));
         let model = m.model()?;
         {
             let mut b = lock(&self.building);
@@ -1655,6 +1714,8 @@ impl Ask {
                 _ => None,
             },
             only: None,
+            assist: if o.assistant { self.assist() } else { None },
+            chat: o.chat_id,
         };
         let client = self.client(&ai)?;
         let db = self.db.clone();
@@ -1691,7 +1752,8 @@ impl Ask {
             emit,
             save: &save,
             limits: research::Limits::default(),
-            instructions: None,
+            // the assistant's own opening (ADR-129); the sources' parts follow as for any question
+            instructions: sources.assist.as_ref().map(|a| a.instructions()),
             finish: None,
         };
         Ok(run.go(st).await)

@@ -20,15 +20,36 @@ already had are caught up in the background a minute after Fusion starts. Nothin
 
 It uses the embedding model chosen in **Settings › Ask** (the same one as for recordings):
 
-- **The built-in local model** (the default, multilingual, on this computer) and models served by **Ollama** or
-  **LM Studio** cost nothing: files are indexed at once. The built-in model downloads once on first use.
+- **The built-in local model**, Google's **EmbeddingGemma 2** (the default since 15 Dec 2026; 100+ languages, on
+  this computer), and models served by **Ollama** or **LM Studio** cost nothing: files are indexed at once. The
+  built-in model downloads once on first use (350 MB, checked against its SHA-256). The model Fusion used before,
+  the multilingual MiniLM, is still built in.
 - **An AI provider's embeddings** (OpenAI, OpenRouter, a custom server) may cost money, so files are not sent to it
   by themselves. Build the index in **Settings › Ask › Search by meaning**, or turn on **Paid embeddings too** on the
   node in your own copy of a flow.
 
 Settings › Ask › Search by meaning shows how many recordings and files are indexed, and **Bring it up to date** /
-**Build it all again** cover both. A file is embedded again only when its text changes; switching the model indexes
-everything again with the new one.
+**Build it all again** cover both. A file is embedded again only when its text changes.
+
+## Indexes, one per model
+
+Vectors made by two models can't be compared, so each embedding model keeps its own **index**, side by side. Changing
+the model never throws the old index away. **Settings › Ask › Search by meaning › Indexes** lists them, with how many
+recordings, files and passages each holds:
+
+- **In use** marks the index search uses: EmbeddingGemma 2 unless you pick another.
+- **Use for search** switches search to another index at once (it sets the embedding model in your settings).
+- **Add an index with** and **Add and build** make an index with another built-in model, in the background.
+- The remove button throws an index away. The one in use can't be removed; pick another first.
+
+In the background, a minute after Fusion starts, every index whose model costs nothing is brought up to date with
+new and changed files. The index in use also gets the recordings an older index has, so after the switch to
+EmbeddingGemma 2 your recordings come back in search without building anything. To stop keeping an old index up to
+date, remove it.
+
+MCP clients and Ask can search any kept index: `search_meaning` takes an optional `index`, the model's id, such as
+`fastembed:google/embeddinggemma-2` or `fastembed:sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`.
+Left out, it searches the index in use.
 
 To use it in your own flow, put **Index text by meaning** after the nodes that find the text (Document text, Read
 scanned pages, Email text, Read text (OCR), captions) and connect any of their outputs to its **After** input.

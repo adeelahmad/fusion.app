@@ -146,3 +146,89 @@ async fn a_handler_runs_warm_fails_like_lambda_and_times_out() {
     assert!(pool.warm().await.is_empty(), "an idle sandbox stops");
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// A custom runtime that answers with what its layers put in `/opt` (here: `FUSION_OPT`, the function's `opt/`).
+const LAYERED: &str = r#"#!/bin/sh
+api="http://${AWS_LAMBDA_RUNTIME_API}/2018-06-01/runtime/invocation"
+h="${TMPDIR:-.}/fusion-fn-layer-headers.$$"
+while true; do
+  curl -sS -f -D "$h" "$api/next" > /dev/null || exit 1
+  id=$(grep -Fi Lambda-Runtime-Aws-Request-Id "$h" | tr -d '[:space:]' | cut -d: -f2)
+  greeting=$(cat "$FUSION_OPT/share/greeting.txt")
+  tool=$("$FUSION_OPT/bin/tool")
+  curl -sS -o /dev/null -X POST "$api/$id/response" -d "{\"greeting\": \"$greeting\", \"tool\": \"$tool\"}"
+done
+"#;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_function_sees_its_layers_in_order() {
+    let Some(rie) = std::env::var_os("FUSION_TEST_RIE").map(PathBuf::from) else {
+        eprintln!("FUSION_TEST_RIE isn't set: skipped");
+        return;
+    };
+    let home = scratch("layers");
+    let base = home.join("base-src");
+    let patch = home.join("patch-src");
+    for (dir, files) in [
+        (
+            &base,
+            vec![
+                ("share/greeting.txt", "hello from a layer"),
+                ("bin/tool", "#!/bin/sh\necho v1\n"),
+            ],
+        ),
+        (&patch, vec![("bin/tool", "#!/bin/sh\necho v2\n")]),
+    ] {
+        for (p, text) in files {
+            let path = dir.join(p);
+            let _ = std::fs::create_dir_all(path.parent().unwrap_or(dir));
+            let _ = std::fs::write(&path, text);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
+            }
+        }
+    }
+    assert!(fusion_functions::layers::put_dir(&home, "base", &base).is_ok());
+    assert!(fusion_functions::layers::put_dir(&home, "patch", &patch).is_ok());
+    let f = Function {
+        runtime: "provided.al2023".into(),
+        handler: String::new(),
+        layers: vec!["base".into(), "patch".into()],
+        ..Function::default()
+    };
+    assert!(store::save(&home, "greeter", &f).is_ok());
+    let code = store::code_dir(&home, "greeter");
+    std::fs::write(code.join("bootstrap"), LAYERED).unwrap_or_default();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = std::fs::set_permissions(
+            code.join("bootstrap"),
+            std::fs::Permissions::from_mode(0o755),
+        );
+    }
+    let pool = Pool::new(
+        Some(Arc::new(fusion_sandbox::HostShell)),
+        Layout::Host { rie },
+    );
+    let r = pool.invoke(&home, "greeter", &json!({})).await;
+    let r = r.unwrap_or_else(|e| panic!("invoke: {e} {}", e.logs));
+    assert_eq!(
+        r.result,
+        json!({"greeting": "hello from a layer", "tool": "v2"}),
+        "the later layer's file wins"
+    );
+    // a layer's new content: a fresh sandbox with it
+    let _ = std::fs::write(patch.join("bin/tool"), "#!/bin/sh\necho v3\n");
+    assert!(fusion_functions::layers::put_dir(&home, "patch", &patch).is_ok());
+    let r = pool
+        .invoke(&home, "greeter", &json!({}))
+        .await
+        .unwrap_or_default();
+    assert!(r.cold);
+    assert_eq!(r.result["tool"], "v3");
+    pool.stop(&home, "greeter").await;
+    let _ = std::fs::remove_dir_all(&home);
+}

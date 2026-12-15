@@ -26,9 +26,11 @@ import {AskSettings} from '../components/AskSettings';
 import {McpSettings} from '../components/McpSettings';
 import {TelegramSettings} from '../components/TelegramSettings';
 import {MEMORY_ID, MemoryCard} from '../components/MemorySettings';
+import {VOICE_ID, VoiceSettingsCard} from '../voice/VoiceSettings';
 import {SPEND_ID, SpendCard} from '../components/SpendSettings';
 import {COSTS_ID, CostsCard} from '../components/CostsSettings';
 import {PRIVACY_ID, PrivacyCard} from '../components/UsageStats';
+import {ASSISTANT_ID, AssistantCard} from '../assistant/AssistantSettings';
 import {CaptureSettings} from '../components/CaptureSettings';
 import {CheapModelSettings} from '../components/CheapModelSettings';
 import {MailSettings} from '../components/MailSettings';
@@ -237,6 +239,7 @@ export default function SettingsPage() {
   let showCapture = !onlyChanged && (!words.length || words.every(w => 'screen capture record recording meeting video microphone pause exclude apps private keep'.includes(w)));
   let showMesh = !onlyChanged && (!words.length || words.every(w => 'mesh nebula vpn network phone laptop devices remote access certificate qr lighthouse revoke'.includes(w)));
   let showMail = !onlyChanged && (!words.length || words.every(w => 'email mail imap inbox account gmail outlook icloud attachments sender password'.includes(w)));
+  let showVoice = !onlyChanged && (!words.length || words.every(w => 'voice speak speech talk microphone mic hands-free push to talk say read aloud answers pace'.includes(w)));
   let jump = (id: string) => {  // the page scrolls: the section's top just under the header
     let el = document.getElementById(id);
     if (el) {
@@ -266,9 +269,11 @@ export default function SettingsPage() {
             );
           })}
           {showFields && <button type="button" onClick={() => jump(FIELDS_ID)} className={navItem}><span>Fields</span></button>}
+          <button type="button" onClick={() => jump(ASSISTANT_ID)} className={navItem}><span>Assistant</span></button>
           <button type="button" onClick={() => jump(COSTS_ID)} className={navItem}><span>Costs</span></button>
           <button type="button" onClick={() => jump(SPEND_ID)} className={navItem}><span>AI spend</span></button>
           <button type="button" onClick={() => jump(MEMORY_ID)} className={navItem}><span>Memory</span></button>
+          {showVoice && <button type="button" onClick={() => jump(VOICE_ID)} className={navItem}><span>Voice</span></button>}
           <button type="button" onClick={() => jump(PRIVACY_ID)} className={navItem}><span>Privacy</span></button>
           <button type="button" onClick={() => navigate('/settings/music')} className={navItem}><span>Music</span></button>
           <button type="button" onClick={() => navigate('/settings/notifications')} className={navItem}><span>Notifications</span></button>
@@ -285,9 +290,11 @@ export default function SettingsPage() {
           {!onlyChanged && !words.length && <MusicCard />}
           {!onlyChanged && !words.length && <SecretsCard />}
           {!onlyChanged && !words.length && <SettingsStoreCard />}
+          {!onlyChanged && (!words.length || words.every(w => 'assistant agent permission mode autopilot ask allow everything tools'.includes(w))) && <AssistantCard />}
           {!onlyChanged && (!words.length || words.every(w => 'costs grant ok approve machines training aws budget usd price'.includes(w))) && <CostsCard />}
           {!onlyChanged && (!words.length || words.every(w => 'ai spend budget cost price tokens paid free month usd'.includes(w))) && <SpendCard />}
           {!onlyChanged && (!words.length || 'memory'.includes(q.trim().toLowerCase())) && <MemoryCard />}
+          {showVoice && <VoiceSettingsCard />}
           {!onlyChanged && (!words.length || words.every(w => 'privacy usage statistics analytics telemetry anonymous tracking'.includes(w))) && <PrivacyCard />}
           {!groups.length && (
             <span className={style({font: 'body', color: 'neutral-subdued'})}>

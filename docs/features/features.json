@@ -300,7 +300,7 @@
      "status": "d",
      "feature": "Datasets page redesign: a builder and viewer (Examples, Make more, Finish and use), examples shown as words not JSON, simple by default, Advanced for tables, splits and prompts; Make them: a model writes new examples you keep or throw out",
      "where": "PR 109",
-     "gap": "Merged 10 Dec. Tool calls can't be made by agents through MCP yet (MCP is read-only).",
+     "gap": "Merged 10 Dec. AI apps can make datasets through MCP since ADR-127.",
      "journey": "Datasets › pick a dataset › see examples as cards › Keep, Throw out or Fix it › Make more › Make them with a mode and count › Finish and use: freeze, export or fine-tune",
      "verified": true
     },
@@ -437,6 +437,14 @@
      "gap": "Builds and clippy pass in CI; the tests are not all green on Windows and no installer is published.",
      "journey": "Download Fusion for Windows › open the installer › Fusion opens with the same pages as on the Mac",
      "verified": null
+    },
+    {
+     "status": "d",
+     "feature": "Live monitoring: processor, memory and graphics charts (Apple Silicon through Metal/MPS, NVIDIA through CUDA, each card), the last 10 minutes, the busiest programs and Fusion's share, for this machine and every node or rented machine, a meter in the header, limits that alert",
+     "where": "Workflows › Monitor (branch claude/project-thread-0babjq)",
+     "gap": "Not yet seen on a real Mac or GPU node: the Apple readings come from macmon (already used by transcription runs), NVIDIA's from nvidia-smi.",
+     "journey": "Look at the three small bars top right › click them › Monitor shows processor, memory and graphics, live › pick a node or rented machine › set Memory to 90% › an alert pops up when it stays over",
+     "verified": false
     }
    ]
   },
@@ -702,6 +710,22 @@
     },
     {
      "status": "d",
+     "feature": "Nodes that wrap any API, program or MCP tool with no code: http, cli and mcp nodes in plugin.yml, every string a template over params, settings, inputs and the file",
+     "where": "PR 198 (ADR-124)",
+     "gap": "",
+     "journey": "Write a plugin.yml with an http, cli or mcp node › fusion plugin check › the node is on the canvas after a restart › it calls the API, program or tool with your inputs filled in",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Marketplace: workflows and plugins from Git registries (the official one plus your own), installed with your approval, and Publish opens a pull request on GitHub",
+     "where": "PR 198 (ADR-124)",
+     "gap": "The official registry github.com/adeelahmad/fusion-marketplace is live with two examples; its check runs for real once a release ships `fusion market`.",
+     "journey": "Workflows › Marketplace › Install › see what it asks for › Install › open the workflow, turn it on",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "AWS steps for workflows: S3 as a source (import a prefix, or every object an S3 event names, on a schedule with no item), get, put, list, delete and share (presign) S3 objects, invoke Lambda functions, SQS, SNS and EventBridge messages, Step Functions executions, DynamoDB items and queries, AWS Batch jobs, ECS (Fargate) tasks and SageMaker processing and batch transform jobs, waited for when asked (plugin.aws.*), on one AWS layer generated from AWS's own models (any operation, an assumed role, AWS errors as retry or fix-it)",
      "where": "PR 160, 165-168, 173 and stage 7 (ADR-108, ADR-111, ADR-112, ADR-113)",
      "gap": "Tested against an AWS emulator (moto) and stand-in answers only, never a real AWS account. Cancelling a run doesn't stop a Batch job, ECS task, SageMaker job or execution on AWS, but Batch, ECS and SageMaker jobs are quoted, metered and stopped at the owner's cap by the cost layer (stage 7).",
@@ -728,8 +752,24 @@
      "status": "m",
      "feature": "Functions: AWS Lambda handlers run unchanged in sandboxes from AWS's own runtime images (Python, Node.js, Java, Ruby, custom), warm between runs, Lambda's error types kept; Workflows › Functions, the Run a function node, fusion functions",
      "where": "serverless track unit 4 (ADR-106, ADR-114)",
-     "gap": "Tested end to end against AWS's emulator built from source; the real images in a microVM need the Mac (no KVM in the cloud). Not yet: an invoke address for outside callers, several sandboxes per function, layers.",
+     "gap": "Tested end to end against AWS's emulator built from source; the real images in a microVM need the Mac (no KVM in the cloud). Not yet: several sandboxes per function.",
      "journey": "Workflows › Functions › New function (or upload your Lambda .zip) › type a test event › Run › see what it returned, its logs and time › use it in a workflow with Run a function, or from a Step Functions file by name",
+     "verified": false
+    },
+    {
+     "status": "m",
+     "feature": "Function layers: Lambda layers (a .zip of shared code and libraries) kept once, up to 5 per function, laid over each other in order at /opt; Functions › Layers, fusion functions layers",
+     "where": "serverless track, ADR-128",
+     "gap": "Tested end to end against AWS's emulator built from source (layers in order, a new layer version gives a fresh sandbox); the /opt mount in a real microVM needs the Mac. One version of a layer is kept.",
+     "journey": "Workflows › Functions › Layers › New layer › name it and pick its .zip › open a function › type the layer's name under Layers › Save › Run › the handler imports from /opt",
+     "verified": false
+    },
+    {
+     "status": "m",
+     "feature": "Function invoke address: Lambda's own Invoke API (POST /2015-03-31/functions/NAME/invocations) so AWS SDKs and aws lambda invoke --endpoint-url call your functions; private and mesh routes only, never a tunnel; invoke keys signed as AWS signs (or a Bearer secret), limited to some functions; Event and DryRun invocations, log tails",
+     "where": "serverless track, ADR-128",
+     "gap": "Signatures tested against AWS's Signature Version 4 rules (unit tests); not yet run against boto3 or the aws command on the Mac. Event invocations aren't retried.",
+     "journey": "Workflows › Functions › Invoke address › New invoke key › copy its secret › on a machine on your network or the mesh, aws lambda invoke --endpoint-url http://<address>:8767 --function-name NAME out.json",
      "verified": false
     },
     {
@@ -792,6 +832,14 @@
      "verified": false
     },
     {
+     "status": "d",
+     "feature": "Search by meaning on Google's EmbeddingGemma 2 (local, the default), an index per embedding model kept side by side: pick which one search uses, add or remove one; MCP search_meaning takes an index",
+     "where": "ADR-125",
+     "gap": "Merged 15 Dec. The real model ranks the model card's test the same in the cloud; not yet run on the Mac's archive. Gemma's picture, video and sound embeddings and shorter (Matryoshka) vectors are not used yet.",
+     "journey": "Update Fusion › search by meaning downloads EmbeddingGemma 2 once › your recordings and files are indexed again in the background, the old index kept › Settings › Ask › Search by meaning › Indexes › Use for search on either",
+     "verified": false
+    },
+    {
      "status": "l",
      "feature": "A 'changes in this conversation' list with one-click undo",
      "where": "PR 3 later",
@@ -812,6 +860,30 @@
      "where": "Ask › Make a collection; POST /api/ask/collection (ADR-116)",
      "gap": "Built and tested on fixtures; not yet used on the Mac",
      "journey": "Find › Ask › open a conversation › Make a collection › check the files listed › Create › Open it",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Voice chat: talk to Ask (and the assistant) and hear the answers; push to talk (hold the button or Space) or hands-free (a pause sends, talking over an answer stops it); heard on this computer by the transcription's whisper.cpp model, spoken by macOS's own voices (as `say`) or the browser's elsewhere; voice, pace and language in Settings › Voice",
+     "where": "Ask › Talk / Hands-free, Settings › Voice (PR 213)",
+     "gap": "Speech checked on the owner's Mac through `say` (the in-process synthesizer gave no audio from a command-line process); the microphone in the desktop window not yet tried there.",
+     "journey": "Ask › hold Talk (or Space) › say a question › let go › the question is sent › the answer is read aloud › Hands-free › just talk, pause, listen, talk over it to interrupt",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Assistant on every page: a chat docked at the bottom of every page (⌘I / Ctrl+I) that can do any action in Fusion as a tool call, from one action registry (about 110 named actions plus every route of the app's API), each step shown with Undo where it can be undone; shows its plan first (Run it all, Step by step, Don’t do it); its questions also wait on the Approvals page and Telegram",
+     "where": "ADR-129",
+     "gap": "Tried end to end in tests with stand-in routes and a stand-in model, not yet with a real model on the owner's Mac.",
+     "journey": "Press ✦ Assistant › ask 'clean my data, remove personal details, then fine-tune a reranking model' › allow the steps it asks about › watch each step › Undo any you don't want",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Assistant permission modes: Ask for everything, Autopilot (reads and changes run, local files, deleting, sending and paying ask) or Allow everything (only paid steps ask); allow once or for the whole conversation; never reaches permissions, budgets, secrets or sign-in",
+     "where": "ADR-129",
+     "gap": "",
+     "journey": "Settings › Assistant › pick a mode › the assistant asks in the chat before steps your mode doesn't allow",
      "verified": false
     }
    ]
@@ -904,6 +976,14 @@
      "where": "recording page › Mood and sounds; person page › Sentiment; text-analysis flow",
      "gap": "",
      "journey": "Open a recording › More › Mood and sounds › see the tone line by line and per speaker · open a person › Sentiment › by month, warmest and hardest lines",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Transcribe the rest: recordings voice rules transcribed in part (only known voices, some voices left out) are marked and filled in; only what no line covers is transcribed and merged in, corrections kept",
+     "where": "ADR-133",
+     "gap": "Not yet run on a real long recording: the merge and the muting are unit-tested.",
+     "journey": "Search › notice “N recordings are transcribed in part” › Transcribe the rest of all (or a recording › Transcribe the rest, or pick rows › Transcribe the rest) › Jobs › the badge goes, new lines sit between the old ones",
      "verified": false
     }
    ]
@@ -1193,11 +1273,19 @@
      "journey": "(Planned) A node turns any kind of file in a watched folder into a resource (the watcher already catalogues them)"
     },
     {
+     "status": "d",
+     "feature": "OCR in Urdu and other scripts: lines also read by PP-OCRv5 recognisers for Arabic script (Urdu, Shahmukhi Punjabi, Persian, Arabic), Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu and Chinese/Japanese, local, pinned models of 8 to 17 MB; image.ocr and doc.ocr `scripts` (auto: Arabic script and the file's language)",
+     "where": "image.ocr and doc.ocr in the pictures, video-frames and document flows; ADR-132",
+     "gap": "Urdu in Naskh (printed) reads well; Nastaliq (calligraphic Urdu) is read poorly; Gurmukhi Punjabi has no recogniser yet. Not tried on the Mac with real files.",
+     "journey": "Add a photo or a scanned page in Urdu › its text is read in Urdu script › search finds it by its words",
+     "verified": false
+    },
+    {
      "status": "l",
-     "feature": "Apple Vision OCR engine on macOS; PaddleOCR for Urdu (ocrs is Latin only)",
+     "feature": "Apple Vision OCR engine on macOS",
      "where": "P10 later",
      "gap": "",
-     "journey": "(Planned) On the Mac, OCR uses Apple's own engine › Urdu text is read too"
+     "journey": "(Planned) On the Mac, OCR uses Apple's own engine"
     },
     {
      "status": "l",
@@ -1233,6 +1321,14 @@
      "where": "ADR-121 (branch claude/project-thread-bk8m3n)",
      "gap": "Tested on fixtures and invented text. Not tried on the Mac with real files.",
      "journey": "Open Files › a PDF › read it page by page like a transcript › Find a word › click a highlighted name › its person or topic page opens › ask about the document in the side panel",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Page layout of PDFs on your computer (docling.rs: heron layout model, TableFormer, reading order, OCR of scans) as four atomic nodes: doc.layout (headings, paragraphs, lists, tables, pictures, captions, forms, check boxes), doc.reading_order (Markdown in reading order), doc.tables (rows, CSV, Markdown) and doc.fields (keys and values, ticked boxes, as facts); in the Documents flow (v5) and the document-layout workflow",
+     "where": "ADR-130 (branch claude/project-thread-ekfdfx)",
+     "gap": "Real models run in the cloud on an invented invoice, digital and scanned (headings, the table, 3 fields). Not tried on the Mac with real files; not on Windows yet.",
+     "journey": "Add a folder of PDFs › each gets its page layout, tables and fields by themselves › Search › Results › kind:table or kind:fields › open the document › its fields are facts",
      "verified": false
     },
     {
@@ -1606,9 +1702,9 @@
     },
     {
      "status": "d",
-     "feature": "Facts and questions on every recording and file: two local models (T5-small question writer, TinyRoBERTa reader; no LLM) find the sentences that state something and the questions the text answers, each question kept only when the reader finds the same answer; editable, versioned, with history and lineage (passage, quote, models, run)",
-     "where": "A recording's Facts and Questions panels; a file's Facts in the text and Questions it answers; text.facts node in the document and email flows; /api/facts…; ADR-118",
-     "gap": "English only; recordings are read when their tab opens (the transcription flow is unchanged)",
+     "feature": "Facts and questions on every recording and file: local models find the sentences that state something and the questions the text answers, each question kept only when a reader finds the same answer (English: T5-small writer, TinyRoBERTa reader; other languages such as Urdu, Roman Urdu, Punjabi and Hindi: Fusion's own model writes in the passage's language, XLM-R reads; ADR-132); editable, versioned, with history and lineage (passage, quote, models, run)",
+     "where": "A recording's Facts and Questions panels; a file's Facts in the text and Questions it answers; text.facts node in the document and email flows; /api/facts…; ADR-118, ADR-132",
+     "gap": "Recordings are read when their tab opens (the transcription flow is unchanged). Other languages need 2.2 GB of models (once) and are slower; question quality in Urdu and Punjabi is the small model's.",
      "journey": "Open a document › Questions it answers › a question with its answer and the words it came from › Change › History shows the version before",
      "verified": false
     },
@@ -1626,6 +1722,22 @@
      "where": "Search › tick recordings › Build Q&A; Add to Q&A dataset in a Questions tab; POST /api/facts/dataset (background job); ADR-119",
      "gap": "English text only",
      "journey": "Search › tick 10 recordings › Build Q&A › Jobs shows the progress › Grounded Q&A has a row per question",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "AI apps make datasets over MCP: list, open and read datasets; with the fusion.datasets scope (the MCP token, or an OAuth app you allow for it) create a dataset, add and change examples, start, freeze and export versions; every example an app writes waits for your review",
+     "where": "PR 208 (ADR-127)",
+     "gap": "Tried end to end with a stand-in app API, not yet from ChatGPT or Claude.",
+     "journey": "Connect an AI app over MCP (allow making datasets) › ask it to build a dataset from your recordings › Datasets › Review: keep or drop what it wrote › Freeze › Export or fine-tune",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Find and remove personal details and secrets: nodes Find personal details (text.pii), Find secrets (text.secrets) and Remove personal details (text.redact), the assistant's tools pii_find, pii_mask and secrets_find, and 20 secret rules (API keys, tokens, private keys) added to dataset masking; model_names asks the local AI model for names the graph doesn’t know",
+     "where": "ADR-129",
+     "gap": "The model-found names were tried with stand-in answers, not yet with a real local model.",
+     "journey": "Workflows › add Find personal details or Remove personal details after any text step › or ask the assistant 'which of these files have personal details?'",
      "verified": false
     }
    ]
@@ -1675,10 +1787,10 @@
     },
     {
      "status": "d",
-     "feature": "Train on a rented GPU: RunPod and AWS SageMaker compute plugins, priced and held to budgets, multipart uploads, a check and a cheap trial with your keys first",
+     "feature": "Train on a rented GPU: RunPod and AWS SageMaker compute plugins, priced and held to budgets, multipart uploads, a check and a cheap trial with your keys first; the key asked on the Fine-tune page, the price confirmed, RunPod with only its API key (job through the pod's HTTPS proxy, no S3 keys)",
      "where": "PR 18, 57, 74 (FT-R, ADR-041)",
-     "gap": "Never run with the owner's real RunPod or AWS accounts, and the plugins now come built into the release (make plugins-wasm in the release build).",
-     "journey": "Settings › Plugins › add your RunPod or AWS keys › Check and a cheap trial first › Train on a rented GPU › priced against your budget › results come back by themselves",
+     "gap": "Never run with the owner's real RunPod or AWS accounts (RunPod's HTTPS-proxy transfer is tested against a local copy of its pod server only), and the plugins now come built into the release (make plugins-wasm in the release build).",
+     "journey": "Fine-tune › Speech › paste the RunPod key where it's asked › Train on RunPod › confirm the price › results come back by themselves (Check and a cheap trial first: fusion train-remote)",
      "verified": false
     },
     {
@@ -1691,10 +1803,10 @@
     },
     {
      "status": "d",
-     "feature": "Lambda Labs and Azure ML GPU training plugins; OpenAI-compatible chat fine-tuning with a custom base URL (Azure OpenAI and others); Fine-tune › Chat model and Evals pages",
+     "feature": "Lambda Labs and Azure ML GPU training plugins; OpenAI-compatible chat fine-tuning with a custom base URL (Azure OpenAI and others); Fine-tune › Chat model and Evals pages; the key asked in place, the newest frozen dataset picked, a frozen demo chat dataset to try it on",
      "where": "PR 72 (ADR-041)",
      "gap": "None tried with real accounts. OpenAI's own self-serve fine-tuning stops taking new jobs on 15 Dec.",
-     "journey": "Settings › Plugins › add Lambda, Azure ML or an OpenAI-compatible endpoint with its base URL › Datasets › Fine-tune › Chat model › start a job › Evals compares",
+     "journey": "Explore the demo › Datasets › Fine-tune › Chat model (the newest frozen dataset picked) › paste the key › Fine-tune › confirm the price › Evals compares",
      "verified": false
     },
     {
@@ -1727,17 +1839,10 @@
      "journey": "(Planned) Watch a remote training's progress live › its scores on Workflows › Compare"
     },
     {
-     "status": "l",
-     "feature": "The whole learning loop running by itself: capture › understand › connect › your corrections › a versioned dataset › a trained adapter › evaluated on held-out data › switched in only when it beats the current model › repeat",
-     "where": "plan (next milestone)",
-     "gap": "Every stage exists on its own today; joining them into one loop that runs without hand-offs is the next milestone.",
-     "journey": "(Planned) Correct a few transcripts or face matches › Fusion adds them to a dataset › trains a small adapter on your machine or your GPU box › scores it against held-out examples › switches to it only if it's better, and tells you › keep correcting"
-    },
-    {
      "status": "d",
-     "feature": "The learning loop: your Same or not? corrections become a frozen dataset version, an adapter is trained and judged on held-out answers against the model in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; Learning page, learning-faces/voices/pictures workflows, learning_status MCP tool, a demo world",
-     "where": "PR (unit LL, ADR-103)",
-     "gap": "Faces, voices and pictures only; speech (Whisper LoRA) and meaning (embeddings) still run from their own pages.",
+     "feature": "The learning loop for every model Fusion trains, running by itself: your corrections (Same or not? answers for faces, voices and pictures; passage answers and similarity sets for search by meaning; Which passage answers? picks for reranking; corrected lines for the speech model; Better answer? picks for the cheap model) become a frozen dataset version, a model is trained and judged on held-out corrections against the one in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; on by itself every 20 new corrections or weekly (the cheap model only when you turn it on); Learning page, seven learning-* workflows, learning_status MCP tool, a demo world",
+     "where": "PR (unit LL, ADR-103, ADR-126)",
+     "gap": "Speech and cheap-model turns tested with their training stubbed; a real Whisper or fine-tune turn not yet run end to end.",
      "journey": "Data › Learning › Faces › answer pairs in Same or not? › Run now › a new dataset version, its score against the model in use › Use it › faces regrouped › answer more › next turn › Roll back if it got worse",
      "verified": false
     },
@@ -2613,7 +2718,15 @@
     },
     {
      "title": "Let it run",
-     "steps": "Learning › Faces › Settings › Run by itself on › every 20 corrections › Switch: ask me first › Fusion runs a turn when 20 new answers are in › the better model waits on the Learning page and in Approvals › Use it"
+     "steps": "Answer pairs on Same or not? › Fusion runs a turn by itself once 20 new answers are in (or within a week of any) › the better model waits on the Learning page and in Approvals › Use it"
+    },
+    {
+     "title": "Search and reranking",
+     "steps": "Answer passage pairs or pick which passage answers › Learning › Search by meaning or Reranking › Run now › a new embedding adapter scored against the one in use › Use it › search by meaning uses it"
+    },
+    {
+     "title": "Speech and the cheap model",
+     "steps": "Correct transcript lines (or pick Better answer?s) › the loop starts a training in Fusion's VM (or on your fine-tuning plugin) › Learning shows Training › when it's done, word accuracy (or answer overlap) against the model in use › Use it"
     },
     {
      "title": "Roll back",
@@ -2663,6 +2776,57 @@
    ]
   },
   {
+   "match": "Marketplace: workflows and plugins from Git registries",
+   "journeys": [
+    {
+     "title": "Install a workflow",
+     "steps": "Workflows › Marketplace › find one › Install › read what its plugins ask for (hosts, programs, events) › Install › open it › turn it on"
+    },
+    {
+     "title": "Publish your workflow",
+     "steps": "Open a workflow › Publish… › name, version, what it does › Check the bundle › Open pull request › once it's merged, everyone can install it"
+    },
+    {
+     "title": "Add your team's registry",
+     "steps": "Workflows › Marketplace › Registries › type a name and github:owner/repo › Add registry › its workflows and plugins show beside the official ones"
+    }
+   ]
+  },
+  {
+   "match": "Nodes that wrap any API, program or MCP tool",
+   "journeys": [
+    {
+     "title": "Wrap an API",
+     "steps": "Make a folder with plugin.yml › add a node with http: url, json and outputs › list the host under permissions.network › fusion plugin link <folder> › restart › the node is on the canvas"
+    },
+    {
+     "title": "Wrap a program or an MCP tool",
+     "steps": "Add a node with cli: argv (or mcp: command and tool) › Settings › Plugins › allow its programs › the node runs the program with your inputs filled in"
+    }
+   ]
+  },
+  {
+   "match": "Live monitoring: processor, memory and graphics",
+   "journeys": [
+    {
+     "title": "Glance",
+     "steps": "The three bars top right show processor, memory and graphics now › hover for the numbers › they turn red while an alert is up"
+    },
+    {
+     "title": "Watch a run",
+     "steps": "Start a transcription or a training run › Workflows › Monitor › the charts fill in every 2 seconds › Busiest programs shows what's using the machine and what is Fusion's"
+    },
+    {
+     "title": "See a GPU node",
+     "steps": "Workflows › Monitor › Machine › pick the GPU node or a rented machine › its charts, each NVIDIA card's load, memory, temperature and power"
+    },
+    {
+     "title": "Get told",
+     "steps": "Workflows › Monitor › Limits › set Memory to 90% for 60 seconds › Save limits › a pop-up and a line under Alerts when it stays over"
+    }
+   ]
+  },
+  {
    "match": "State machines: run AWS Step Functions",
    "journeys": [
     {
@@ -2684,6 +2848,40 @@
     {
      "title": "Answer from AWS SDK code",
      "steps": "In a function's env set AWS_ENDPOINT_URL_SFN to Fusion's /api/states › call SendTaskSuccess as on AWS › GET /api/states/tasks shows what still waits"
+    }
+   ]
+  },
+  {
+   "match": "Voice chat: talk to Ask",
+   "journeys": [
+    {
+     "title": "Push to talk",
+     "steps": "Ask › hold Talk or Space › say “who called from Lahore last week?” › let go › the words appear as the question › the answer is spoken"
+    },
+    {
+     "title": "Hands-free",
+     "steps": "Ask › Hands-free › Listen › speak, pause › Fusion answers aloud › start talking to interrupt it › Esc or Stop also stops it"
+    },
+    {
+     "title": "Pick a voice",
+     "steps": "Settings › Voice › Voice › pick a system voice (enhanced or premium sound best) › Pace › Try the voice"
+    }
+   ]
+  },
+  {
+   "match": "Assistant on every page",
+   "journeys": [
+    {
+     "title": "Get something done",
+     "steps": "Press ✦ Assistant (⌘I) › type what you want › it looks first, then acts › each step shows in the chat with Undo"
+    },
+    {
+     "title": "Stay in control",
+     "steps": "Settings › Assistant › Ask for everything, Autopilot or Allow everything › answer Allow once, Allow in this conversation or Don't allow when it asks"
+    },
+    {
+     "title": "Clean data, then train",
+     "steps": "Ask 'remove personal details from my dataset, then fine-tune a reranking model' › it masks, makes a version, asks before paid training › Fine-tuning shows the run"
     }
    ]
   }

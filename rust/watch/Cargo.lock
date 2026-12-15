@@ -1057,6 +1057,7 @@ dependencies = [
  "fusion-reads",
  "fusion-sandbox",
  "fusion-scale",
+ "fusion-vitals",
  "futures-util",
  "getrandom 0.3.4",
  "nix 0.29.0",

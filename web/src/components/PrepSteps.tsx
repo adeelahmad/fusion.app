@@ -142,7 +142,7 @@ export function PrepMarks({marks, labels = false}: {marks: Mark[]; labels?: bool
 }
 
 /** An amber badge on a transcript that holds only some voices' parts (known voices only, or a voice rule), with
- * whose parts were kept and how many lines were left out; Reprocess › Transcribe again makes it whole. */
+ * whose parts were kept and how many lines were left out; Transcribe the rest fills it in (ADR-133). */
 export function KnownOnlyBadge({voices}: {voices: KnownOnly | null | undefined}) {
   if (!voices) {
     return null;
@@ -150,11 +150,11 @@ export function KnownOnlyBadge({voices}: {voices: KnownOnly | null | undefined})
   let k = voices.kept;
   let who = !k.length ? 'the voices you know' : k.length === 1 ? k[0] : `${k.slice(0, -1).join(', ')} and ${k[k.length - 1]}`;
   let left = voices.lines_left_out ? `${plural(voices.lines_left_out, 'line')} from others left out` : 'the others left out';
-  let tip = `Only the parts of ${who} were transcribed; ${left}${voices.rules.length ? ` (${voices.rules.join('; ')})` : ''}. For everyone: Reprocess › Transcribe again.`;
+  let tip = `Only the parts of ${who} were transcribed; ${left}${voices.rules.length ? ` (${voices.rules.join('; ')})` : ''}. Transcribe the rest fills in the parts left out, keeping these lines and your corrections.`;
   return (
     <TooltipTrigger delay={250}>
       <Focusable>
-        <span role="img" tabIndex={0} aria-label={`Known voices only: ${tip}`} className={knownOnly}>Known voices only</span>
+        <span role="img" tabIndex={0} aria-label={`Transcribed in part: ${tip}`} className={knownOnly}>Transcribed in part</span>
       </Focusable>
       <Tooltip>{tip}</Tooltip>
     </TooltipTrigger>

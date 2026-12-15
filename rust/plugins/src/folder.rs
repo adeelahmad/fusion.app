@@ -96,7 +96,7 @@ struct Raw {
 impl Plugin {
     /// Whether any node runs an outside program (those wait for the owner's allow).
     pub fn has_programs(&self) -> bool {
-        self.nodes.iter().any(|n| !n.exec.is_empty())
+        self.nodes.iter().any(|n| n.runs_program())
     }
 
     /// Its nodes' specs, with the defaults filled in.
@@ -139,8 +139,8 @@ impl Plugin {
                 json!({
                     "id": n.id, "kind": n.kind(&self.id), "role": n.role.as_str(),
                     "title": if n.title.is_empty() { &n.id } else { &n.title },
-                    "runs": if n.wasm.is_some() { "wasm" } else { "program" },
-                    "program": n.exec,
+                    "runs": n.runs().first().copied().unwrap_or("program"),
+                    "program": n.program_line(),
                 })
             })
             .collect();
@@ -424,6 +424,44 @@ pub fn check(dir: &Path, version: &str) -> Result<Plugin, Vec<Problem>> {
                     "exec",
                     format!("`{program}` isn't on this computer; the node waits for it"),
                 ));
+            }
+        }
+        // a `cli` or `mcp` program that isn't here: a warning, as for `exec`
+        let started = n
+            .cli
+            .as_ref()
+            .and_then(|c| c.get("argv"))
+            .or_else(|| n.mcp.as_ref().and_then(|m| m.get("command")))
+            .and_then(|a| a.get(0))
+            .and_then(Value::as_str);
+        if let Some(program) = started
+            && !program.contains("{{")
+            && find_program(program).is_none()
+        {
+            warnings.push(Problem::new(
+                &at,
+                if n.cli.is_some() { "cli" } else { "mcp" },
+                format!("`{program}` isn't on this computer; the node waits for it"),
+            ));
+        }
+        // an API the node calls must be one of the hosts the plugin declares
+        for spec in [&n.http, &n.mcp].into_iter().flatten() {
+            for host in crate::wrap::hosts_named(spec) {
+                let declared = raw
+                    .permissions
+                    .network
+                    .iter()
+                    .any(|h| h.starts_with("setting:"))
+                    || crate::net::host_allowed(&raw.permissions.network, &host);
+                if !declared {
+                    problems.push(Problem::new(
+                        &at,
+                        "network",
+                        format!(
+                            "it calls `{host}`, which isn't in the plugin's permissions.network"
+                        ),
+                    ));
+                }
             }
         }
     }

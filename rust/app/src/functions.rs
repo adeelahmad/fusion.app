@@ -10,16 +10,30 @@
 //! - `POST /api/functions/{name}/invoke`: the body is the event; `{ok, result, logs, duration_ms, cold}` or
 //!   `{ok: false, error: {errorType, errorMessage, stackTrace}, logs}`.
 //! - `POST /api/functions/{name}/stop`: stops its warm sandbox. `DELETE /api/functions/{name}`: removes it.
+//! - `POST /2015-03-31/functions/{name}/invocations`: the invoke address (ADR-128), Lambda's own Invoke API for
+//!   programs elsewhere, on private and mesh routes only, with invoke keys (fusion-functions' `outside`).
+//! - `GET|POST /api/function-keys`, `DELETE /api/function-keys/{id}`: the invoke keys (a new key's secret is shown
+//!   once, in the POST's answer).
+//! - `GET /api/function-layers`, `PUT|DELETE /api/function-layers/{name}`, `PUT /api/function-layers/{name}/content`
+//!   (a .zip): layers (ADR-128).
 
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use fusion_functions::{FnError, Function, Net, runtimes, store};
+use fusion_functions::{FnError, Function, Net, layers, outside, runtimes, store};
 use fusion_reads::api::{Api, Reply, Request};
 use serde_json::{Map, Value, json};
 
-pub const ROUTES: [&str; 7] = [
+pub const ROUTES: [&str; 15] = [
+    "POST /2015-03-31/functions/{name}/invocations",
+    "GET /api/function-keys",
+    "POST /api/function-keys",
+    "DELETE /api/function-keys/{id}",
+    "GET /api/function-layers",
+    "PUT /api/function-layers/{name}",
+    "DELETE /api/function-layers/{name}",
+    "PUT /api/function-layers/{name}/content",
     "GET /api/functions",
     "GET /api/functions/{name}",
     "PUT /api/functions/{name}",
@@ -28,6 +42,9 @@ pub const ROUTES: [&str; 7] = [
     "POST /api/functions/{name}/invoke",
     "POST /api/functions/{name}/stop",
 ];
+
+/// The header the router puts the invoke address's path in, as it was sent (for its signature).
+pub const RAW_PATH_HEADER: &str = "x-fusion-raw-path";
 
 /// The most of a code file shown with its text.
 const MAX_SHOWN: u64 = 64 * 1024;
@@ -208,6 +225,122 @@ fn name_of(req: &Request) -> Done<String> {
     Ok(n)
 }
 
+fn body_object(req: &Request) -> Done<Map<String, Value>> {
+    if req.body.iter().all(u8::is_ascii_whitespace) {
+        return Ok(Map::new());
+    }
+    match serde_json::from_slice::<Value>(&req.body) {
+        Ok(Value::Object(m)) => Ok(m),
+        Ok(_) => Err(Failure::new(400, "the body must be a JSON object")),
+        Err(e) => Err(Failure::new(400, format!("the body isn't JSON: {e}"))),
+    }
+}
+
+fn now_s() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// The invoke keys (no secrets) and where the invoke address is.
+pub fn keys_json(home: &Path, api_port: u16) -> Value {
+    let mesh = fusion_mesh::tunnel::status();
+    let mesh_address = mesh["address"].as_str().filter(|a| !a.is_empty());
+    let mut addresses = vec![format!("http://127.0.0.1:{api_port}")];
+    if let Some(a) = mesh_address {
+        addresses.push(format!("http://{a}:{api_port}"));
+    }
+    let keys: Vec<Value> = outside::keys(home)
+        .iter()
+        .map(outside::Key::shown)
+        .collect();
+    json!({"on": !keys.is_empty(), "keys": keys, "addresses": addresses,
+           "path": "/2015-03-31/functions/<name>/invocations"})
+}
+
+/// Every layer, with the functions that use it.
+pub fn layers_json(home: &Path) -> Value {
+    let all: Vec<Value> = layers::list(home)
+        .into_iter()
+        .map(|(name, l)| {
+            let mut v = match l {
+                Ok(l) => serde_json::to_value(l).unwrap_or_else(|_| json!({})),
+                Err(e) => json!({"error": e}),
+            };
+            let mut files = Vec::new();
+            fn_files(&layers::content_dir(home, &name), &mut files);
+            v["files"] = json!(files.len());
+            v["size"] = json!(files.iter().sum::<u64>());
+            v["used_by"] = json!(layers::used_by(home, &name));
+            v["name"] = json!(name);
+            v
+        })
+        .collect();
+    json!({"layers": all, "max_per_function": layers::MAX_PER_FUNCTION})
+}
+
+/// The sizes of the files under `dir`.
+fn fn_files(dir: &Path, out: &mut Vec<u64>) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in rd.filter_map(Result::ok) {
+        match e.metadata() {
+            Ok(m) if m.is_dir() => fn_files(&e.path(), out),
+            Ok(m) => out.push(m.len()),
+            Err(_) => {}
+        }
+    }
+}
+
+fn keys_and_layers(home: &Path, route: &str, req: &Request, api_port: u16) -> Option<Done<Value>> {
+    let param = |k: &str| req.params.get(k).cloned().unwrap_or_default();
+    Some(match route {
+        "GET /api/function-keys" => Ok(keys_json(home, api_port)),
+        "POST /api/function-keys" => body_object(req).and_then(|b| {
+            let label = b.get("label").and_then(Value::as_str).unwrap_or("");
+            let functions: Vec<String> = b
+                .get("functions")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|f| f.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let key = outside::add_key(home, label, &functions, now_s())
+                .map_err(|e| Failure::new(400, e))?;
+            let mut v = keys_json(home, api_port);
+            v["key"] = serde_json::to_value(&key).unwrap_or_default();
+            Ok(v)
+        }),
+        "DELETE /api/function-keys/{id}" => outside::remove_key(home, &param("id"))
+            .map_err(|e| Failure::new(404, e))
+            .map(|()| keys_json(home, api_port)),
+        "GET /api/function-layers" => Ok(layers_json(home)),
+        "PUT /api/function-layers/{name}" => body_object(req).and_then(|b| {
+            let l: layers::Layer = serde_json::from_value(Value::Object(b))
+                .map_err(|e| Failure::new(400, format!("the layer's settings: {e}")))?;
+            layers::save(home, &param("name"), &l).map_err(|e| Failure::new(400, e))?;
+            Ok(layers_json(home))
+        }),
+        "PUT /api/function-layers/{name}/content" => {
+            layers::put_zip(home, &param("name"), &req.body)
+                .map_err(|e| Failure::new(400, e))
+                .map(|(l, n)| {
+                    let mut v = layers_json(home);
+                    v["layer"] = serde_json::to_value(l).unwrap_or_default();
+                    v["unpacked"] = json!(n);
+                    v
+                })
+        }
+        "DELETE /api/function-layers/{name}" => layers::remove(home, &param("name"))
+            .map_err(|e| Failure::new(400, e))
+            .map(|()| layers_json(home)),
+        _ => return None,
+    })
+}
+
 fn answer(home: &Path, route: &str, req: &Request) -> Done<Value> {
     if route == "GET /api/functions" {
         return Ok(list(home));
@@ -264,10 +397,60 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
         return None;
     }
     let home = fusion_reads::api::home(api);
+    if route == "POST /2015-03-31/functions/{name}/invocations" {
+        return Some(Ok(invocation(&home, req)));
+    }
+    let api_port = api
+        .cfg()
+        .ok()
+        .and_then(|c| c.get("api_port").to_str().trim().parse::<u16>().ok())
+        .unwrap_or(8767);
+    if let Some(done) = keys_and_layers(&home, route, req, api_port) {
+        return Some(Ok(match done {
+            Ok(v) => reply(v),
+            Err(f) => fusion_reads::api::fail(&f.message, f.status),
+        }));
+    }
     Some(Ok(match answer(&home, route, req) {
         Ok(v) => reply(v),
         Err(f) => fusion_reads::api::fail(&f.message, f.status),
     }))
+}
+
+/// One call of the invoke address, answered as Lambda answers it.
+fn invocation(home: &Path, req: &Request) -> Reply {
+    let header = |n: &str| {
+        req.headers
+            .iter()
+            .find(|(k, _)| k == n)
+            .map(|(_, v)| v.as_str())
+    };
+    let given = req.params.get("name").cloned().unwrap_or_default();
+    let fallback = format!("{}{given}{}", outside::PREFIX, outside::SUFFIX);
+    let raw_path = header(RAW_PATH_HEADER).unwrap_or(&fallback).to_string();
+    // (the router's own header isn't one the caller signed)
+    let headers: Vec<(String, String)> = req
+        .headers
+        .iter()
+        .filter(|(k, _)| k != RAW_PATH_HEADER)
+        .cloned()
+        .collect();
+    let signed = outside::Signed {
+        method: "POST",
+        raw_path: &raw_path,
+        query: &req.query,
+        headers: &headers,
+        body: &req.body,
+    };
+    let now = i64::try_from(now_s()).unwrap_or(i64::MAX);
+    let a = outside::answer(home, &given, &signed, now, |h| {
+        fusion_mesh::tunnel::is_mesh_address(Some(home), h)
+    });
+    Reply::Raw {
+        status: a.status,
+        headers: a.headers,
+        body: a.body,
+    }
 }
 
 fn home() -> PathBuf {
@@ -285,6 +468,16 @@ const USAGE: &str = "fusion functions: AWS Lambda handlers run unchanged in sand
                                            run it once and print what it returned
   fusion functions stop NAME               stop its warm sandbox
   fusion functions rm NAME                 remove it and its code
+  fusion functions layers ls               every layer, and the functions that use it
+  fusion functions layers add NAME --code DIR|ZIP [--runtimes python3.12,...] [--description TEXT]
+                                           make a layer or give it new content (a new version)
+  fusion functions layers rm NAME          remove a layer no function uses
+  fusion functions keys ls                 the invoke keys for the invoke address (no secrets)
+  fusion functions keys add [--label TEXT] [--only NAME,NAME]
+                                           make an invoke key (its secret is printed once)
+  fusion functions keys rm ID              remove an invoke key
+  (add takes --layers NAME,NAME too: up to 5, laid at /opt in that order)
+Invoke address (private and mesh routes only): POST http://127.0.0.1:<api port>/2015-03-31/functions/NAME/invocations
 Runtimes: python3.13, python3.12, nodejs22.x, nodejs20.x, java21, ruby3.3, provided.al2023";
 
 fn flag<'a>(words: &'a [String], name: &str) -> Option<&'a str> {
@@ -351,6 +544,13 @@ fn add(home: &Path, words: &[String]) -> Result<String, String> {
     if let Some(p) = flag(words, "--run-on") {
         f.run_on = p.into();
     }
+    if let Some(l) = flag(words, "--layers") {
+        f.layers = l
+            .split(',')
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty())
+            .collect();
+    }
     store::save(home, name, &f)?;
     let Some(code) = flag(words, "--code") else {
         return Ok(format!(
@@ -367,8 +567,148 @@ fn add(home: &Path, words: &[String]) -> Result<String, String> {
     Ok(format!("Saved the function {name} with {n} code files."))
 }
 
+fn layers_command(home: &Path, words: &[String]) -> Result<String, String> {
+    let name = words.get(1).map(String::as_str).unwrap_or("");
+    match words.first().map(String::as_str) {
+        Some("ls") | None => {
+            let v = layers_json(home);
+            let ls = v["layers"].as_array().cloned().unwrap_or_default();
+            if ls.is_empty() {
+                return Ok(
+                    "No layers yet. Add one: fusion functions layers add NAME --code DIR".into(),
+                );
+            }
+            Ok(ls
+                .iter()
+                .map(|l| {
+                    format!(
+                        "{:<24} v{:<4} {:>6} files  {}",
+                        l["name"].as_str().unwrap_or(""),
+                        l["version"].as_u64().unwrap_or(0),
+                        l["files"].as_u64().unwrap_or(0),
+                        l["used_by"]
+                            .as_array()
+                            .map(|u| u
+                                .iter()
+                                .filter_map(Value::as_str)
+                                .collect::<Vec<_>>()
+                                .join(", "))
+                            .filter(|u| !u.is_empty())
+                            .map_or_else(String::new, |u| format!("used by {u}")),
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n"))
+        }
+        Some("add") => {
+            let rest = words.get(2..).unwrap_or(&[]);
+            let mut l = layers::get(home, name).unwrap_or_default();
+            if let Some(d) = flag(rest, "--description") {
+                l.description = d.into();
+            }
+            if let Some(r) = flag(rest, "--runtimes") {
+                l.compatible_runtimes = r
+                    .split(',')
+                    .map(|x| x.trim().to_string())
+                    .filter(|x| !x.is_empty())
+                    .collect();
+            }
+            layers::save(home, name, &l)?;
+            let Some(code) = flag(rest, "--code") else {
+                return Ok(format!(
+                    "Saved the layer {name} (its content is unchanged)."
+                ));
+            };
+            let path = Path::new(code);
+            let (l, n) = if path.is_dir() {
+                layers::put_dir(home, name, path)?
+            } else {
+                let bytes = std::fs::read(path).map_err(|e| format!("{code}: {e}"))?;
+                layers::put_zip(home, name, &bytes)?
+            };
+            Ok(format!(
+                "Saved the layer {name}, version {}, with {n} files.",
+                l.version
+            ))
+        }
+        Some("rm") => layers::remove(home, name).map(|()| format!("Removed the layer {name}.")),
+        Some(other) => Err(format!(
+            "`fusion functions layers {other}` isn't a command (ls, add, rm)"
+        )),
+    }
+}
+
+fn keys_command(home: &Path, words: &[String]) -> Result<String, String> {
+    match words.first().map(String::as_str) {
+        Some("ls") | None => {
+            let ks = outside::keys(home);
+            if ks.is_empty() {
+                return Ok(
+                    "No invoke keys: the invoke address is off. Make one: fusion functions keys add --label NAME"
+                        .into(),
+                );
+            }
+            Ok(ks
+                .iter()
+                .map(|k| {
+                    format!(
+                        "{}  {:<24} {}",
+                        k.id,
+                        k.label,
+                        if k.functions.is_empty() {
+                            "every function".to_string()
+                        } else {
+                            k.functions.join(", ")
+                        }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n"))
+        }
+        Some("add") => {
+            let rest = words.get(1..).unwrap_or(&[]);
+            let only: Vec<String> = flag(rest, "--only")
+                .map(|o| {
+                    o.split(',')
+                        .map(|x| x.trim().to_string())
+                        .filter(|x| !x.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let k = outside::add_key(home, flag(rest, "--label").unwrap_or(""), &only, now_s())?;
+            Ok(format!(
+                "Made the invoke key {id}. Its secret is shown only now:\n\n  AWS_ACCESS_KEY_ID={id}\n  AWS_SECRET_ACCESS_KEY={secret}\n\nCall a function: aws lambda invoke --endpoint-url http://127.0.0.1:<api port> --function-name NAME out.json",
+                id = k.id,
+                secret = k.secret
+            ))
+        }
+        Some("rm") => {
+            let id = words.get(1).map(String::as_str).unwrap_or("");
+            outside::remove_key(home, id).map(|()| format!("Removed the invoke key {id}."))
+        }
+        Some(other) => Err(format!(
+            "`fusion functions keys {other}` isn't a command (ls, add, rm)"
+        )),
+    }
+}
+
 pub fn command(words: &[String]) -> ExitCode {
     let home = home();
+    if let Some(which @ ("keys" | "layers")) = words.first().map(String::as_str) {
+        let rest = words.get(1..).unwrap_or(&[]);
+        let done = if which == "keys" {
+            keys_command(&home, rest)
+        } else {
+            layers_command(&home, rest)
+        };
+        return match done {
+            Ok(said) => {
+                println!("{said}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e),
+        };
+    }
     let rest = words.get(1..).unwrap_or(&[]);
     let name = rest.first().map(String::as_str).unwrap_or("");
     match words.first().map(String::as_str) {

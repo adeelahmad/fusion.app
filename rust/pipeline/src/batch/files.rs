@@ -504,6 +504,8 @@ impl Batch {
             .await;
         let outcome = match result {
             Ok(o) => o,
+            // filling gaps (ADR-133) never changes what the catalogue has unless lines are added
+            Err(e) if self.c.fill_gaps => Some(super::gaps::not_filled(src, e)),
             Err(Stop::Skip(why)) => {
                 if let Err(e) = write_atomic(&out.skipped, &format!("{why}\n")) {
                     self.say(&format!(
@@ -697,7 +699,10 @@ impl Batch {
             }
             _ => {}
         }
-        if !deferred && let Some(r) = self.load_resume(src) {
+        if !deferred
+            && !c.fill_gaps
+            && let Some(r) = self.load_resume(src)
+        {
             return Err(Stop::Deferred {
                 reason: format!("{} (probed in an earlier run)", r.reason),
                 last: c.only_urdu,
@@ -721,6 +726,13 @@ impl Batch {
         }
         let (label, audio_s, segs, speakers, vp) =
             self.transcribe(src, out, deferred, lane, info).await?;
+        if c.fill_gaps {
+            self.forget(src);
+            let added = self.merge_gaps(src, &segs, &speakers, vp.as_ref(), info)?;
+            let mut o = Batch::filled(src, added, audio_s);
+            o.secs = now() - t0;
+            return Ok(Some(o));
+        }
         unlink(&out.skipped);
         self.forget(src);
         let nspk = speakers.iter().flatten().collect::<HashSet<_>>().len();
@@ -821,12 +833,23 @@ impl Batch {
         info: &Rc<RefCell<Dict>>,
     ) -> Res<Transcribed> {
         let c = &self.c;
-        let resume = if deferred {
+        // --fill-gaps (ADR-133): only what the catalogue's lines don't cover, whoever speaks in it
+        let fill = if c.fill_gaps {
+            self.private.borrow_mut().insert(src.to_path_buf()); // no partial: never a transcript of its own
+            Some(self.have(src)?)
+        } else {
+            None
+        };
+        let resume = if deferred && fill.is_none() {
             self.resume.borrow().get(src).cloned()
         } else {
             None
         };
-        let part0 = self.load_partial(src);
+        let part0 = if fill.is_some() {
+            None
+        } else {
+            self.load_partial(src)
+        };
         let tmp = self.tempdir()?;
         let mut job = Job::new(src, &tmp.path, lane, info.clone());
         job.dedup = self.dedup();
@@ -898,7 +921,9 @@ impl Batch {
         let mut keep: Option<HashSet<String>> = None;
         let mut drop: HashSet<String> = HashSet::new();
         let decided = resume.is_some() || !part.borrow().done.is_empty();
-        if self.gating() && (!decided || !self.voice_rules.borrow().is_empty()) {
+        if let Some(have) = &fill {
+            self.mute_covered(&job, &tmp.path, have).await?;
+        } else if self.gating() && (!decided || !self.voice_rules.borrow().is_empty()) {
             // who speaks decides what's transcribed: voiceprints before any whisper
             self.stage(&job, "voiceprints", None);
             gate_vp = self.voiceprints(&job).await?;
@@ -932,6 +957,7 @@ impl Batch {
         }
         if info.borrow().get_str("_print").is_some_and(Py::truthy)
             && fresh
+            && fill.is_none()
             && part.borrow().done.is_empty()
         {
             self.reuse_parts(&job, &part).await?; // lines heard before in another recording: pieces done
@@ -940,7 +966,7 @@ impl Batch {
         let target = (c.checkpoint_minutes * 60.0 * sr as f64) as i64;
         // Language probe: transcribe the opening (ending at a pause); if it reads English, defer the file
         // so Roman Urdu goes first. A deferred file comes back for its tail only.
-        let probe = if deferred {
+        let probe = if deferred || fill.is_some() {
             0.0
         } else {
             c.language_probe_seconds
@@ -1021,7 +1047,12 @@ impl Batch {
         let pieces = self.plan_pieces(&job, start, &part.borrow());
         job.st.borrow_mut().done_samples = samples - pieces.iter().map(|(a, b)| b - a).sum::<i64>();
         let save = target > 0 && (pieces.len() > 1 || resumed);
-        let vtask = if self.voices_wanted() && gate_vp.is_none() {
+        // filling gaps: the turns the catalogue keeps name the new lines' speakers (same labels as the old)
+        let known_turns = fill
+            .as_ref()
+            .map(|h| h.turns.clone())
+            .filter(|t| !t.is_empty());
+        let vtask = if self.voices_wanted() && gate_vp.is_none() && known_turns.is_none() {
             let (b, j) = (self.clone(), job.clone());
             Some(tokio::task::spawn_local(
                 async move { b.voiceprints(&j).await },
@@ -1064,7 +1095,7 @@ impl Batch {
         segs.extend(done.into_iter().flat_map(|(_, _, ss)| ss));
         let texts: Vec<String> = segs.iter().map(|x| x.2.clone()).collect();
         let (label, share, hits) = T::language_probe(&texts);
-        if c.only_urdu && label == "english" && resume.is_none() {
+        if c.only_urdu && label == "english" && resume.is_none() && fill.is_none() {
             // short files have no probe: the whole transcript was the probe
             let (use_vad, note, audio_s) = {
                 let st = job.st.borrow();
@@ -1126,6 +1157,15 @@ impl Batch {
                 .map(|(a, b, t)| (a, b, pycompat::strip(&t).to_string()))
                 .collect()
         };
+        if fill.is_some() {
+            // merged into the catalogue by the caller; nothing of its own is written here
+            let speakers = match (&known_turns, &vp) {
+                (Some(turns), _) => super::gaps::speakers_from_turns(&segs, turns),
+                (None, Some(vp)) => super::gaps::speakers_from_turns(&segs, &vp.turns_s),
+                (None, None) => vec![None; segs.len()],
+            };
+            return Ok((label.to_string(), audio_s, segs, speakers, vp));
+        }
         if segs.is_empty() {
             return Err(Stop::Skip("no speech after VAD/cleanup".into()));
         }

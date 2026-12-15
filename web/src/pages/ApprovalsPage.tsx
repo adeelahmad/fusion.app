@@ -71,7 +71,9 @@ function ApprovalCard({a, focus, onAnswered}: {a: Approval; focus: boolean; onAn
     setBusy(approve ? 'yes' : 'no');
     try {
       await post(`/api/approvals/${a.id}/answer`, {approve, note: note.trim() || undefined});
-      ToastQueue.positive(approve ? 'Approved: the flow goes on' : 'Rejected: the flow takes its rejected branch',
+      let mine = a.flow === 'assistant';
+      ToastQueue.positive(approve ? (mine ? 'Allowed: the assistant goes on' : 'Approved: the flow goes on')
+        : (mine ? 'Not allowed: the assistant won’t do it' : 'Rejected: the flow takes its rejected branch'),
         {timeout: 4000});
       onAnswered();
     } catch (e: any) {
@@ -90,7 +92,9 @@ function ApprovalCard({a, focus, onAnswered}: {a: Approval; focus: boolean; onAn
       </div>
       {a.message && <Text>{a.message}</Text>}
       <div className={row}>
-        <span>Flow <a href={`/flows/${encodeURIComponent(a.flow)}`} onClick={e => { e.preventDefault(); navigate(`/flows/${encodeURIComponent(a.flow)}`); }}>{a.flow}</a></span>
+        {a.flow === 'assistant'
+          ? <span>From the assistant (✦ Assistant, bottom right): approve allows it once</span>
+          : <span>Flow <a href={`/flows/${encodeURIComponent(a.flow)}`} onClick={e => { e.preventDefault(); navigate(`/flows/${encodeURIComponent(a.flow)}`); }}>{a.flow}</a></span>}
         {a.resource > 0 && (
           <span>· File <a href={`/resource/x${a.resource}`} onClick={e => { e.preventDefault(); navigate(`/resource/x${a.resource}`); }}>{a.resource_name || `x${a.resource}`}</a></span>
         )}

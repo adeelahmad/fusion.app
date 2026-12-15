@@ -5,7 +5,7 @@ Fusion's own sandbox; it reaches only its provider's hosts.
 
 | Plugin | Where it trains | What you set (Settings › Plugins) |
 |---|---|---|
-| `runpod` | A RunPod GPU pod, with a network volume made for the run | API key (pods and network volumes), S3 API key and secret, data center (one with the S3 API), GPU type |
+| `runpod` | A RunPod GPU pod; the job and the result go through the pod's own HTTPS proxy (or, with the optional S3 keys, a network volume made for the run) | API key (pods; network volumes too for the S3 way), GPU type, data center; S3 API key and secret only for jobs over 20 GB |
 | `aws` | An Amazon SageMaker training job | Access key and secret, region, an S3 bucket there, a SageMaker execution role that can read and write it, instance type, price per hour (optional) |
 | `lambda` | A Lambda GPU instance, with a filesystem made for the run (reached through the Filesystem S3 Adapter) | Cloud API key, Filesystem S3 Adapter key and secret, region (one with the adapter), instance type, an SSH key name |
 | `azure` | An Azure Machine Learning command job (serverless, or your compute cluster) | Service principal (tenant, client id, secret), subscription, resource group, workspace, datastore, VM size or cluster, price per hour (optional) |
@@ -16,8 +16,8 @@ restart Fusion and set the keys. Then
 Datasets › Fine-tune › Speech shows "Train on …" for each one set up.
 
 What leaves your computer: the run's folder (your clips and corrected words) and your whisper model, uploaded to
-the provider you pressed, only when you press it. When the run ends, the plugin deletes the pod and the volume
-(RunPod), the files in your bucket (AWS), the instance and its filesystem (Lambda) or the files in the datastore
+the provider you pressed, only when you press it. When the run ends, the plugin deletes the pod (and the volume, if
+it made one) (RunPod), the files in your bucket (AWS), the instance and its filesystem (Lambda) or the files in the datastore
 (Azure); if it can't, Fusion says what's left and where.
 
 Costs: the GPU bills until the run ends. A run stops itself after "Stop after this many hours" (4 by default), and

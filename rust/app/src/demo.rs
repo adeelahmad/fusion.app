@@ -6,7 +6,8 @@
 //! - `fusion demo load [--use]`, `POST /api/demo` (`{open?: true}`): makes (or refills) the Demo namespace and, when
 //!   asked, opens it (the app restarts on it).
 //! - `GET /api/demo`: `{id, exists, open, recordings}`.
-//! - Other parts add to a fresh demo through [`SEEDERS`] (one line each), e.g. the learning loop's answered pairs.
+//! - Other parts add to a fresh demo through [`SEEDERS`] (one line each), e.g. the learning loop's answered pairs and
+//!   a frozen chat dataset ("Demo: meeting Q&A", so Datasets › Fine-tune › Chat model can start at once).
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -29,7 +30,7 @@ const MARK: &str = "@DEMO_MEDIA@";
 
 /// What else a fresh demo home gets, after the pack is in place: each is given the demo's home.
 pub type Seeder = fn(&Path) -> fusion_config::Result<()>;
-pub static SEEDERS: &[Seeder] = &[fusion_tune::learn::demo::seed];
+pub static SEEDERS: &[Seeder] = &[fusion_tune::learn::demo::seed, fusion_datasets::demo::seed];
 
 pub const ROUTES: [&str; 2] = ["GET /api/demo", "POST /api/demo"];
 
@@ -238,6 +239,29 @@ mod tests {
             .flatten()
         });
         assert_eq!(row.map(|r| r.get("n").to_str()), Some("0".to_string()));
+        // one frozen chat dataset, which the chat fine-tune takes (its train and validation rows)
+        let st = fusion_catalogue::Store::new(&home.join("pytts.db").to_string_lossy())
+            .and_then(|s| s.open());
+        assert!(st.is_ok());
+        if let Ok(st) = st {
+            let sets = fusion_datasets::store::list(&st).unwrap_or_default();
+            assert_eq!(sets.len(), 1);
+            assert_eq!(sets[0]["slug"], fusion_datasets::demo::SLUG);
+            assert_eq!(sets[0]["latest"]["state"], "frozen");
+            let files = fusion_tune::chat::write_files(
+                &st,
+                &home,
+                fusion_datasets::demo::SLUG,
+                1,
+                "",
+                &home.join("chat-files"),
+            );
+            assert!(
+                matches!(files, Ok((train, validation, tokens, _)) if train > 0 && validation > 0 && tokens > 0),
+                "{files:?}"
+            );
+            let _ = st.close();
+        }
         let _ = std::fs::remove_dir_all(&home);
     }
 }

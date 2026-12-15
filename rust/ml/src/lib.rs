@@ -50,6 +50,7 @@ impl From<ort::Error> for MlError {
 
 pub type Result<T> = std::result::Result<T, MlError>;
 
+#[cfg(any(not(unix), all(feature = "ort-static", not(feature = "ort-dynamic"))))]
 static ENV: OnceLock<std::result::Result<Environment, String>> = OnceLock::new();
 /// The library `environment()` loaded (or tried to load).
 static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
@@ -211,8 +212,31 @@ fn built_in_api() -> std::result::Result<ort::sys::OrtApi, String> {
     }
 }
 
+/// The ONNX Runtime environment (loaded once, from the library `library()` finds). ort allows one environment
+/// per process, and docling.rs (page layout, ADR-126) makes its sessions from its own: so here the library is
+/// loaded first, then docling's environment built once (telemetry off) and shared by every model.
+#[cfg(all(unix, not(all(feature = "ort-static", not(feature = "ort-dynamic")))))]
+pub fn environment() -> Result<&'static Environment> {
+    static SHARED: OnceLock<std::result::Result<&'static Environment, String>> = OnceLock::new();
+    let env = SHARED.get_or_init(|| {
+        let Some(lib) = library() else {
+            return Err("ONNX Runtime isn't installed here: pip install onnxruntime (or brew install onnxruntime), \
+                        or set ORT_DYLIB_PATH to its library"
+                .to_string());
+        };
+        let _ = LIBRARY.set(lib.clone());
+        // loads the library (the builder it returns isn't used: docling builds the one environment)
+        drop(ort::init_from(&lib).map_err(|e| format!("ONNX Runtime at {}: {e}", lib.display()))?);
+        docling_onnx::environment().map_err(|e| format!("ONNX Runtime at {}: {e}", lib.display()))
+    });
+    env.clone().map_err(MlError)
+}
+
 /// The ONNX Runtime environment (loaded once, from the library `library()` finds).
-#[cfg(not(all(feature = "ort-static", not(feature = "ort-dynamic"))))]
+#[cfg(all(
+    not(unix),
+    not(all(feature = "ort-static", not(feature = "ort-dynamic")))
+))]
 pub fn environment() -> Result<&'static Environment> {
     let env = ENV.get_or_init(|| {
         let Some(lib) = library() else {

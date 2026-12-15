@@ -48,6 +48,7 @@ pub mod step;
 pub mod store;
 pub mod types;
 pub mod waits;
+pub mod wrap;
 
 pub use catalog::Catalog;
 pub use clock::{Clock, ManualClock, SystemClock};

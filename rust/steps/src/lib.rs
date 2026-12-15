@@ -113,6 +113,7 @@ pub mod metadata;
 pub mod objects;
 pub mod picture_ops;
 pub mod pictures;
+pub mod pii;
 pub mod pipeline;
 pub mod prompts;
 pub mod restore;
@@ -178,6 +179,7 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     out.extend(image::steps());
     out.extend(faces::steps());
     out.extend(pictures::steps());
+    out.extend(pii::steps());
     out.extend(objects::steps());
     out.extend(sidecar::steps());
     out.extend(llm::steps());

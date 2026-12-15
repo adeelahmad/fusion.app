@@ -1,3 +1,90 @@
+# 0.4.0 (2026-12-15)
+
+Fusion 0.4.0, the fourth public alpha: the Agentic AI Factory. An assistant on every page that can do anything Fusion
+can, voice chat, transcribing the rest of partly transcribed recordings, every model learning from your corrections, a marketplace for workflows and plugins, tables and fields
+from your PDFs, facts and OCR in Urdu and other languages, a live monitor, and state machines that run more of Step
+Functions.
+
+## The assistant and voice
+
+- **An assistant on every page that can do anything Fusion can.** Press ✦ Assistant (⌘I or Ctrl+I) and ask it to
+  find, organise, clean, train or set something up: it calls Fusion's own actions, shows each step with Undo where it
+  can, and asks before it touches your files, deletes, sends or spends. Pick how much it may do on its own in
+  Settings › Assistant: Ask for everything, Autopilot or Allow everything. New nodes and tools find personal details
+  and secrets and mask them. Docs: `docs/user/assistant.md`.
+- **The assistant shows its plan first, and asks you anywhere.** Before multi-step work it shows the plan: Run it
+  all, Step by step or Don't do it. Its questions also wait on the Approvals page and on Telegram. Find and Remove
+  personal details can ask your local AI model for names Fusion doesn't know yet.
+- **Voice chat: talk to Ask and hear the answers.** Hold **Talk** (or Space) to speak, or go hands-free (a pause
+  sends, talking over an answer stops it). What you say is heard on this computer by whisper.cpp; answers are read by
+  macOS's own voices or the browser's elsewhere. Pick the voice, pace and language in Settings › Voice
+  (`docs/user/voice.md`).
+
+## Models that learn
+
+- **Every model learns from your corrections, by itself.** Data › Learning now has a loop for search by meaning,
+  reranking, the speech model and the cheap model, beside faces, voices and pictures. Each turn freezes a dataset
+  version, trains, scores the new model against the one in use on corrections it never saw, and uses it only when it
+  is better, after your OK unless you let it switch by itself. The cheap model's loop costs money, so it stays off
+  until you turn it on. Docs: `docs/user/learning.md`.
+- **Search by meaning uses Google's EmbeddingGemma 2** on your computer by default (350 MB, once). Your existing
+  index is kept: each embedding model has its own index, side by side, and Settings › Ask › Search by meaning picks
+  which one search uses. MCP's `search_meaning` takes an optional `index`.
+- **Fine-tuning on a rented GPU or a chat model takes five steps.** Paste the key where Datasets › Fine-tune asks,
+  press the button, confirm the price, wait. RunPod no longer needs S3 keys, and the demo ships a frozen chat dataset
+  to try it on. Docs: `docs/user/remote-training.md`.
+- **AI apps can make datasets over MCP** (scope `fusion.datasets`): every example an app writes waits for your review
+  on the Datasets page (`docs/user/mcp.md`).
+- Better answer?: a Fill Better answer? node and a daily workflow (off until you turn it on) keep the queue of
+  questions topped up.
+
+## Documents and languages
+
+- **Transcribe the rest.** Recordings that voice rules transcribed only in part are marked "Transcribed in part" and
+  can be filled in from the recording page, picked rows, a whole search, `fusion run --fill-gaps`, over MCP or by the
+  assistant. Only what the lines don't cover yet is transcribed; your corrections stay, and the version from before is
+  kept (`docs/user/transcribe-the-rest.md`).
+- **Tables and fields from your PDFs.** Each new PDF gets its page layout on your computer: headings, paragraphs,
+  lists, tables, pictures, forms and check boxes. Tables are kept as rows, CSV and Markdown, fields like *Invoice
+  date: 3 March 2026* become the document's facts, and the text comes out as Markdown in reading order. Four nodes
+  (Page layout, Reading order, Tables, Fields) and a *Page layout* workflow; macOS and Linux for now
+  (`docs/nodes/documents.md`).
+- **Facts, questions and OCR in Urdu and other languages.** Facts and questions are found in every language a passage
+  is in, Urdu and Roman Urdu included, and Read text (OCR) also reads Arabic script, Devanagari, Cyrillic, Greek,
+  Korean, Thai, Tamil, Telugu and Chinese/Japanese with small local models (`docs/user/facts-and-questions.md`).
+- Default store: archived copies are written again when their tags, people, homes or collections change.
+
+## People
+
+- People graph: faces, picture tags, emails and documents now link people too, not only shared recordings; a video's
+  faces and voices count as one occasion.
+- **"How do they know…"** on a person's page shows the chain of people between two people and how often each pair is
+  together (`GET /api/graph/people?name=A&to=B`).
+
+## Workflows, machines and state machines
+
+- **Marketplace for workflows and plugins.** **Workflows › Marketplace** lists what's shared in Git registries; install
+  asks once for everything an item needs, and **Publish…** on the canvas opens a pull request for you. Plugin nodes can
+  now be an API call (`http`), a program (`cli`) or one MCP tool (`mcp`) written in YAML (`fusion market`).
+- **Monitor: live processor, memory and graphics charts** (Apple Silicon through Metal, NVIDIA through CUDA) for this
+  machine and every node or rented machine, three small bars in the header, and limits that raise an alert
+  (Workflows › Monitor, `docs/user/monitor.md`).
+- **Rented machine pools use your own machines first**, and rent one only when none has room.
+- Functions: an invoke address answers Lambda's own Invoke API over your private network or the mesh, and layers
+  (up to five per function) are laid at `/opt` as on Lambda (`docs/user/functions.md`).
+- State machines wait for callbacks (`.waitForTaskToken`, `HeartbeatSeconds`), run JSONata (`QueryLanguage:
+  "JSONata"`) and run Distributed Map (`ItemReader`, `ItemBatcher`, tolerated failures, `ResultWriter`) as Step
+  Functions does (`docs/nodes/state-machines.md`).
+
+## Install and the app
+
+- **Homebrew:** `brew tap adeelahmad/fusion https://github.com/adeelahmad/fusion.app`, then
+  `brew install --cask adeelahmad/fusion/fusion` for the Mac app or `brew install adeelahmad/fusion/fusion` for the
+  command line (`docs/install.md`).
+- The Dock shows Fusion's new icon after an update (`make dock-icon` refreshes it by hand).
+- The feature list and the website catalogue mark every feature and journey as developed and tested, developed but
+  not yet tested for real, or open.
+
 # 0.3.0 (2026-12-14)
 
 Fusion 0.3.0, the third public alpha. Facts, questions and new kinds of datasets from what you already have, email

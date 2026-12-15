@@ -407,6 +407,16 @@ pub const MODELS: &[Model] = &[
         licence_url: "https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE",
     },
     Model {
+        id: "embeddinggemma-2",
+        what: "search by meaning (local embeddings, the default)",
+        file: "embeddinggemma-2-ONNX onnx/model_quantized.onnx (8-bit, 314 MB)",
+        source: Source::Elsewhere {
+            pinned_in: "fusion-ml textembed (commit, size and SHA-256 per file)",
+        },
+        licence: "Apache-2.0",
+        licence_url: "https://ai.google.dev/gemma/docs/gemma_4_license",
+    },
+    Model {
         id: "minilm-multilingual",
         what: "search by meaning (local embeddings)",
         file: "paraphrase-multilingual-MiniLM-L12-v2-onnx-Q",

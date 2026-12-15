@@ -367,6 +367,41 @@ async fn a_remote_client_connects_with_oauth() {
         json!([{"type": "oauth2", "scopes": ["fusion.read"]}]),
         "{list}"
     );
+    // (fusion.read only: the tools that make datasets are neither listed nor answered, ADR-127)
+    let names: Vec<&str> = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert!(names.contains(&"list_datasets"), "{names:?}");
+    assert!(!names.contains(&"add_examples"), "{names:?}");
+    // (and the tools that start work on the recordings are the owner's own token's only, ADR-133)
+    assert!(names.contains(&"partial_recordings"), "{names:?}");
+    assert!(!names.contains(&"transcribe_rest"), "{names:?}");
+    let (_, _, owner_only) = mcp(
+        port,
+        Some(&access),
+        None,
+        r#"{"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"transcribe_rest","arguments":{"all":true}}}"#,
+    )
+    .await;
+    assert_eq!(owner_only["result"]["isError"], true, "{owner_only}");
+    let (_, _, refused) = mcp(
+        port,
+        Some(&access),
+        None,
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_dataset","arguments":{"slug":"x"}}}"#,
+    )
+    .await;
+    assert_eq!(refused["result"]["isError"], true, "{refused}");
+    assert!(
+        refused["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("fusion.datasets"),
+        "{refused}"
+    );
 
     // 7. refresh: new tokens; the old refresh token used again ends the connection
     let t2: Value = form(
@@ -456,6 +491,94 @@ async fn a_remote_client_connects_with_oauth() {
     .unwrap();
     let chat = t["access_token"].as_str().unwrap().to_string();
     assert_eq!(mcp(port, Some(&chat), None, INIT).await.0, 200);
+    // 8b. asking for fusion.datasets: the page says so, the tools that make datasets are there, a refresh can't
+    // widen what was allowed, and a scope Fusion doesn't give is refused
+    let wide = auth(CHATGPT, CHATGPT_REDIRECT, &challenge)
+        .replace("scope=fusion.read", "scope=fusion.read+fusion.datasets");
+    let html = client()
+        .get(&wide)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(html.contains("make datasets"), "{html}");
+    let id = request_id(&html);
+    assert_eq!(
+        o.view()["requests"][0]["scope"],
+        "fusion.read fusion.datasets"
+    );
+    o.answer(&id, true).unwrap();
+    let code = query(
+        get_json(&format!("{base}/oauth/authorize/wait?request={id}"))
+            .await
+            .1["redirect"]
+            .as_str()
+            .unwrap(),
+    )["code"]
+        .clone();
+    let t: Value = form(
+        &token_url,
+        &[
+            ("grant_type", "authorization_code"),
+            ("code", &code),
+            ("client_id", CHATGPT),
+            ("redirect_uri", CHATGPT_REDIRECT),
+            ("code_verifier", &verifier),
+        ],
+    )
+    .await
+    .json()
+    .await
+    .unwrap();
+    assert_eq!(t["scope"], "fusion.read fusion.datasets");
+    let maker = t["access_token"].as_str().unwrap().to_string();
+    let (_, _, list) = mcp(
+        port,
+        Some(&maker),
+        None,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#,
+    )
+    .await;
+    let add = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "add_examples")
+        .unwrap_or_else(|| panic!("{list}"));
+    assert_eq!(
+        add["_meta"]["securitySchemes"],
+        json!([{"type": "oauth2", "scopes": ["fusion.read", "fusion.datasets"]}])
+    );
+    assert_eq!(add["annotations"]["readOnlyHint"], false);
+    let narrower: Value = form(
+        &token_url,
+        &[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", t["refresh_token"].as_str().unwrap()),
+            ("client_id", CHATGPT),
+            ("scope", "fusion.read fusion.admin"),
+        ],
+    )
+    .await
+    .json()
+    .await
+    .unwrap();
+    assert_eq!(narrower["error"], "invalid_scope");
+    let r = client()
+        .get(
+            auth(CHATGPT, CHATGPT_REDIRECT, &challenge)
+                .replace("scope=fusion.read", "scope=fusion.admin"),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 303);
+    assert_eq!(
+        query(r.headers()["location"].to_str().unwrap())["error"],
+        "invalid_scope"
+    );
     // denied on the page: the error goes back with iss
     let r = client()
         .get(auth(CHATGPT, CHATGPT_REDIRECT, &challenge))
@@ -485,9 +608,14 @@ async fn a_remote_client_connects_with_oauth() {
         Arc::new(|_: &str| {}),
     );
     assert!(again.access_ok(&chat, &base));
-    assert_eq!(o.view()["apps"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        o.view()["apps"].as_array().unwrap().len(),
+        2,
+        "two connections of ChatGPT"
+    );
     o.disconnect(CHATGPT).unwrap();
     assert_eq!(mcp(port, Some(&chat), None, INIT).await.0, 401);
+    assert_eq!(mcp(port, Some(&maker), None, INIT).await.0, 401);
     assert!(o.view()["apps"].as_array().unwrap().is_empty());
 
     // 10. revoking (RFC 7009) answers 200 for any token

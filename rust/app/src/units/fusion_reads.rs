@@ -438,6 +438,13 @@ pub async fn handle(route: &str, params: HashMap<String, String>, req: Request) 
     let limit = match route {
         "PUT /api/pages/{target}" => fusion_reads::pages::MAX_STATE * 2 + 1,
         "PUT /api/page-blobs/{key}" => fusion_reads::pages::MAX_BLOB + 1,
+        // a spoken question (16 kHz mono WAV, up to 8 minutes)
+        "POST /api/voice/transcribe" => crate::voice::MAX_BODY + 1,
+        // a function's or a layer's .zip (Lambda takes 50 MB zipped; room for more), an invocation's event (6 MB)
+        "PUT /api/functions/{name}/code" | "PUT /api/function-layers/{name}/content" => {
+            256 * 1024 * 1024 + 1
+        }
+        "POST /2015-03-31/functions/{name}/invocations" => 6 * 1024 * 1024 + 1,
         _ => MAX_BODY,
     };
     let bytes = match axum::body::to_bytes(body, limit).await {

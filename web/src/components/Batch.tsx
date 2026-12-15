@@ -32,7 +32,7 @@ import {NeedsAI} from './SetUpAI';
 /** Recordings to act on: some ids, a whole search (every match, not just a page) or a collection - those two
  * less any `except` (picked all, then a few left out). */
 export type Target = {ids: number[]} | {query: Record<string, string[]>; except?: number[]} | {collection: number | string; except?: number[]};
-type Kind = 'export' | 'collection' | 'reprocess' | 'forget' | 'edit' | 'graph';
+type Kind = 'export' | 'collection' | 'reprocess' | 'rest' | 'forget' | 'edit' | 'graph';
 
 interface Open {
   kind: Kind;
@@ -51,6 +51,25 @@ export function useBatch(onChanged?: () => void) {
       {open?.kind === 'reprocess' && <ReprocessDialog target={open.target} count={open.count} onDone={onChanged} />}
       {open?.kind === 'edit' && <EditDialog target={open.target} count={open.count} onDone={onChanged} />}
       {open?.kind === 'graph' && <GraphDialog target={open.target} count={open.count} onDone={onChanged} />}
+      {open?.kind === 'rest' && (
+        <AlertDialog
+          title={`Transcribe the rest of ${plural(open.count, 'recording')}?`}
+          primaryActionLabel="Transcribe the rest"
+          cancelLabel="Cancel"
+          onPrimaryAction={() => runInBackground({
+            title: `Transcribing the rest of ${plural(open.count, 'recording')}`,
+            request: () => post('/api/reprocess', {...open.target, actions: ['rest']}),
+            onEnd: () => onChanged?.(),
+            done: j => {
+              let s = reprocessSummary(j.result || {});
+              return s ? `Done: ${s}` : undefined;
+            }
+          })}>
+          Only the parts their lines don’t cover yet are transcribed, whoever speaks in them, and merged in. The lines
+          already there and your corrections stay as they are, and each transcript keeps a version from before. Those
+          with no transcript yet are left as they are.
+        </AlertDialog>
+      )}
       {open?.kind === 'forget' && (
         <AlertDialog
           variant="destructive"
@@ -279,6 +298,7 @@ const ACTIONS: [string, string, string][] = [
   ['waveforms', 'Make waveforms', 'For the player and the result lists.'],
   ['summary', 'Write AI summaries', 'A summary for each, saved with its AI notes (uses the AI provider).'],
   ['emotions', 'Listen for emotions and sounds', 'SenseVoice marks each line happy, sad, angry... and laughter, music, crying (downloads 240 MB once).'],
+  ['rest', 'Transcribe the rest', 'Only the parts their lines don’t cover yet (left out by voice rules), merged in; the lines already there and their corrections stay.'],
   ['transcribe', 'Transcribe again', 'Runs whisper again on the audio, replacing the transcript (edits are kept in its history).']
 ];
 
@@ -421,6 +441,7 @@ export function reprocessSummary(r: any) {
     r.waveforms && `${plural(r.waveforms.waveforms ?? 0, 'waveform')} made`,
     r.summary && `summaries: ${r.summary.made}`,
     r.emotions && `${plural(r.emotions.recordings ?? 0, 'recording')} listened to`,
+    r.rest && `the rest of ${plural(r.rest.recordings ?? 0, 'recording')} transcribed${r.rest.code ? ` (exit ${r.rest.code})` : ''}`,
     r.transcribe && `transcription finished (exit ${r.transcribe.code})`
   ].filter(Boolean).join('; ');
 }

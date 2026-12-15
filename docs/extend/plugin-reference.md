@@ -61,8 +61,11 @@ Fields that ADR-027 names but the parser does not read yet, and so ignores: `url
 | `params` | object | no params | A JSON Schema object for its parameters. |
 | `memo` | boolean | by role | Whether results are memoized. Off by default for `source`, `output`, `control` and `query`; on for the rest. |
 | `accepts` | predicate | none | Which resources it takes, as `{op: kind, any: [image]}`, `{op: ext, any: [txt]}`, `{op: not, of: {...}}`. |
-| `wasm` | string | none | A WebAssembly module in the plugin's folder. Exactly one of `wasm` and `exec`. |
+| `wasm` | string | none | A WebAssembly module in the plugin's folder. A node has exactly one of `wasm`, `exec`, `http`, `cli` and `mcp`. |
 | `exec` | list | none | An outside program's argv; `{dir}` is the plugin's folder. Opt-in (see [Permissions](#permissions)). |
+| `http` | object | none | An API call the host makes, no code ([Wrap an API, a program or an MCP tool](wrap-anything.md)). |
+| `cli` | object | none | A program with its arguments filled in from templates. Opt-in, like `exec`. |
+| `mcp` | object | none | One tool of an MCP server, by `command` (opt-in) or `url`. |
 | `timeout_s` | number | 60 | The time cap for one call. |
 | `max_wait_s` | number | 86400 | How long a `pending` job is waited for, from its first `pending`. |
 | `memory_mb` | integer | 1024 for `wasm` | A WebAssembly node's memory cap (1 to 16384). For a program, what it declares, held by the OS where it can (ADR-053). The item waits for that much room in Fusion's memory limit. |

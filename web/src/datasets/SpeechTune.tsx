@@ -14,6 +14,7 @@ import {useEvents} from '../events';
 import {ErrorNote, Loading, Notice} from '../components/Page';
 import {RunOnPicker} from '../components/RunOn';
 import {Passage, PickedList} from './PickedPassages';
+import {Confirm, KeyFields, Place, PriceConfirm, useKeys} from './PluginKeys';
 
 type Score = {wer: number; cer: number; drift: number; lines: number; failed: number};
 type Model = {
@@ -38,7 +39,7 @@ type Status = {
   recordings: number;
   least: {train: number; test: number};
   can_run: boolean;
-  places?: {where: string; id: string; name: string}[];
+  places?: Place[];
   runs: Run[];
   models: Model[];
   in_use: string | null;
@@ -78,7 +79,10 @@ export default function SpeechTune() {
   let [busy, setBusy] = useState('');
   // each compute plugin's price, asked once (nothing is made): shown under its button
   let [quotes, setQuotes] = useState<Record<string, Quote | string>>({});
-  let placeKeys = (status.data?.places || []).map(p => p.where).join(',');
+  let keys = useKeys();
+  let [confirm, setConfirm] = useState<Confirm>(null);
+  // asked only of the plugins whose keys are set: the others answer after their key is pasted and Train pressed
+  let placeKeys = (status.data?.places || []).filter(p => !(p.needs || []).length).map(p => p.where).join(',');
   useEffect(() => {
     for (let w of placeKeys ? placeKeys.split(',') : []) {
       post<{quote: Quote}>('/api/tune/speech/train', {where: w, quote: true})
@@ -123,10 +127,26 @@ export default function SpeechTune() {
       setBusy('');
     }
   };
-  let train = (where: string, label = '') => act(where, () => post<{run: Run}>('/api/tune/speech/train', {where, ...(where === 'sandbox' ? {run_on: on} : {})}),
+  let train = (where: string, label = '') => act(where, () => post<{run: Run}>('/api/tune/speech/train', {where, ...(where === 'sandbox' ? {run_on: on} : {}), ...(where.startsWith('plugin:') ? {confirmed: true} : {})}),
     r => where === 'bundle' ? `The folder is ready: ${r.run.folder} (its README says what to do)`
       : where === 'sandbox' ? `Training ${r.run.name} in a VM on this computer`
       : `Training ${r.run.name} on ${label}: it uploads your clips there, and the GPU costs money until it ends${r.run.cost?.max_usd != null ? ` (at most ${usd(r.run.cost.max_usd)})` : ''}`);
+  // a rented GPU: the key saved if it was asked for here, the price asked, then confirmed before the run starts
+  let trainOn = async (p: Place) => {
+    let label = p.name || p.id;
+    setBusy(p.where);
+    try {
+      await keys.save(p);
+      let q = (await post<{quote: Quote}>('/api/tune/speech/train', {where: p.where, quote: true})).quote;
+      setQuotes(qs => ({...qs, [p.where]: q}));
+      setConfirm({title: `Train on ${label}?`, price: `${q.what}: ${priceText(q)}.`, go: () => train(p.where, label)});
+    } catch (e: any) {
+      ToastQueue.negative(e.message, {timeout: 10000});
+    } finally {
+      setBusy('');
+      status.reload();
+    }
+  };
   return (
     <section className="fu-section" data-attn="low" aria-label="Speech">
       <div className="fu-sechead">
@@ -155,7 +175,7 @@ export default function SpeechTune() {
         )}
         {(s.places || []).map(p => (
           <Button key={p.where} variant="secondary" isPending={busy === p.where} isDisabled={!s.base || checked < need || running}
-            onPress={() => train(p.where, p.name || p.id)}>
+            onPress={() => trainOn(p)}>
             <Text>Train on {p.name || p.id}</Text>
           </Button>
         ))}
@@ -167,12 +187,14 @@ export default function SpeechTune() {
         <div className="fu-secdesc" style={{marginBlockStart: 4}}>
           {(s.places || []).map(p => {
             let q = quotes[p.where];
-            let text = !q ? 'asking its price…' : typeof q === 'string' ? `no price (${q})` : `${q.what}: ${priceText(q)}`;
-            return <div key={p.where}>{p.name || p.id}: {text}</div>;
+            let text = (p.needs || []).length && !q ? 'paste its key below to see the price'
+              : !q ? 'asking its price…' : typeof q === 'string' ? `no price (${q})` : `${q.what}: ${priceText(q)}`;
+            return <div key={p.where}>{p.name || p.id}: {text}<KeyFields place={p} keys={keys} /></div>;
           })}
           <div>A run stops itself after its hours, and starts only if that fits your AI budget (Settings › AI spend). What it cost is counted there.</div>
         </div>
       )}
+      <PriceConfirm confirm={confirm} onClose={() => setConfirm(null)} />
       <div style={{marginBlockStart: 16}}>
         <h3 className="fu-h3">Passages you picked ({picked.data?.passages.length ?? 0})</h3>
         <span className="fu-secdesc">Each is a line's audio and the words whisper should hear in it. Change any it got wrong.</span>

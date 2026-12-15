@@ -4,7 +4,8 @@
 //! 1. what's there already and must stay: masks made before (`[PERSON_3f2a9c]`, `[CARD]`) and the windows' role labels
 //!    at a line's start (`Me: `, `Other 2: `);
 //! 2. secrets in URLs: a password in `scheme://user:password@host`, and the values of query parameters that carry
-//!    tokens or keys (`?token=`, `&api_key=`, `&sig=`...);
+//!    tokens or keys (`?token=`, `&api_key=`, `&sig=`...); then API keys, tokens, private keys and passwords by their
+//!    shapes (secrets.rs);
 //! 3. e-mail addresses, written (`a.b@example.com`) or spoken after "email" (`a dot b at example dot com`);
 //! 4. IBANs (a country's length, mod 97);
 //! 5. runs of digits, read whole (a run glued to letters is a code, not a number): card numbers (13 to 19 digits, Luhn
@@ -479,6 +480,19 @@ fn find_url_secrets(text: &str, out: &mut Vec<Found>) {
     }
 }
 
+/// API keys, tokens, private keys and passwords by their shapes (secrets.rs, ADR-126).
+fn find_known_secrets(text: &str, out: &mut Vec<Found>) {
+    for s in crate::secrets::find(text) {
+        out.push(Found::new(
+            s.start,
+            s.end,
+            PiiType::Secret,
+            &format!("secret.{}", s.rule),
+            text[s.start..s.end].to_string(),
+        ));
+    }
+}
+
 fn find_emails(text: &str, out: &mut Vec<Found>) {
     for m in hits(&EMAIL, text) {
         // (`ssh://git@host`: a URL's user, not an e-mail address)
@@ -913,6 +927,8 @@ pub fn find(text: &str, names: &Names, rules: &[Rule]) -> Vec<Found> {
     find_masks_and_roles(text, &mut v);
     take(std::mem::take(&mut v), &mut accepted);
     find_url_secrets(text, &mut v);
+    take(std::mem::take(&mut v), &mut accepted);
+    find_known_secrets(text, &mut v);
     take(std::mem::take(&mut v), &mut accepted);
     find_emails(text, &mut v);
     take(std::mem::take(&mut v), &mut accepted);

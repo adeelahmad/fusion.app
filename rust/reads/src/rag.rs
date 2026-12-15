@@ -23,11 +23,27 @@ pub const DEFAULT_MODELS: [(&str, &str); 5] = [
     ("ollama", "nomic-embed-text"),
     ("lmstudio", "text-embedding-nomic-embed-text-v1.5"),
     ("openrouter", "openai/text-embedding-3-small"),
-    (
-        "fastembed",
-        "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-    ),
+    ("fastembed", GEMMA),
 ];
+
+/// Google's EmbeddingGemma 2, the built-in local embedding model (ADR-125), run in this process.
+pub const GEMMA: &str = "google/embeddinggemma-2";
+
+/// The built-in local model before EmbeddingGemma 2: its index is kept and it can be picked again.
+pub const MINILM: &str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2";
+
+/// The local models that run inside Fusion, the default first.
+pub const BUILT_IN: [&str; 2] = [GEMMA, MINILM];
+
+/// What a model is told a text is: EmbeddingGemma is trained with a task prefix on queries and a title on
+/// documents (its model card); other models take the text as it is. Returns (query prefix, document prefix).
+pub fn prefixes(model: &str) -> (&'static str, &'static str) {
+    if model.eq_ignore_ascii_case(GEMMA) {
+        ("task: search result | query: ", "title: none | text: ")
+    } else {
+        ("", "")
+    }
+}
 
 const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS rag_index (
   media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE, model TEXT NOT NULL, digest TEXT,
@@ -290,13 +306,10 @@ pub type LocalEmbed =
 
 /// What a local embedding model that doesn't run inside Fusion gets: what happened and what to pick.
 pub fn not_built_in(model: &str) -> String {
-    let built_in = DEFAULT_MODELS
-        .iter()
-        .find(|(k, _)| *k == "fastembed")
-        .map_or("", |(_, m)| *m);
     format!(
-        "The local embedding model \"{model}\" doesn't run inside Fusion. In Settings › Ask, pick the \
-         built-in local model ({built_in}) or an AI provider's embeddings, then build the index again."
+        "The local embedding model \"{model}\" doesn't run inside Fusion. In Settings › Ask, pick a \
+         built-in local model ({}) or an AI provider's embeddings, then build the index again.",
+        BUILT_IN.join(" or ")
     )
 }
 
@@ -431,6 +444,62 @@ impl Embedder {
     /// The model as it is, with no adapter (what adapters are trained on).
     pub fn base(cfg: &Settings, home: &std::path::Path) -> Result<Embedder> {
         let id = embedder_id(cfg)?;
+        Embedder::of_id(cfg, home, id)
+    }
+
+    /// The embedder of one index (its model id, "fastembed:<model>" or "ai:<provider>:<model>"; empty: the one
+    /// the settings choose): search can use any index kept, not only the one in use (ADR-125). An AI provider's
+    /// index is usable only with that provider set up in Settings › AI.
+    pub fn for_index(cfg: &Settings, home: &std::path::Path, index: &str) -> Result<Embedder> {
+        let index = index.trim();
+        if index.is_empty() {
+            return Embedder::new(cfg, home);
+        }
+        let current = current_id(cfg, home)?;
+        if index == current {
+            return Embedder::new(cfg, home);
+        }
+        let (base, adapter) = match index.split_once('+') {
+            Some((b, a)) => (b, Some(a)),
+            None => (index, None),
+        };
+        let mut p = base.splitn(3, ':');
+        match (p.next(), p.next(), p.next()) {
+            (Some("fastembed"), Some(m), None) if !m.is_empty() => {}
+            (Some("ai"), Some(provider), Some(m)) if !m.is_empty() => {
+                let set = pycompat::lower(&str_or_empty(cfg.get("ai_provider")));
+                if set != provider {
+                    return Err(db::value_error(format!(
+                        "the index {index} is {provider}'s embeddings, and the AI provider set up now is \
+                         {set}: pick another index, or set {provider} up in Settings › AI"
+                    )));
+                }
+            }
+            _ => {
+                return Err(db::value_error(format!(
+                    "there's no index {index}: pick one of those Settings › Ask › Search by meaning lists"
+                )));
+            }
+        }
+        let mut e = Embedder::of_id(cfg, home, base.to_string())?;
+        if let Some(name) = adapter {
+            match active_adapter(home, base).filter(|a| a.name == name) {
+                Some(a) => {
+                    e.id = index.to_string();
+                    e.adapter = Some(a);
+                }
+                None => {
+                    return Err(db::value_error(format!(
+                        "the index {index} is made through the adapter {name}, which isn't in use: pick \
+                         another index, or switch that adapter on again"
+                    )));
+                }
+            }
+        }
+        Ok(e)
+    }
+
+    fn of_id(cfg: &Settings, home: &std::path::Path, id: String) -> Result<Embedder> {
         let kind = id.split(':').next().unwrap_or_default().to_string();
         let model = if kind == "ai" {
             id.splitn(3, ':').nth(2).unwrap_or_default().to_string()
@@ -476,11 +545,34 @@ impl Embedder {
         .map_err(|e| fusion_config::PyError::new("RuntimeError", format!("local embeddings: {e}")))
     }
 
-    /// `emb(texts)`: one unit vector each.
+    /// `emb(texts)`: one unit vector each, of texts to be found (passages, documents).
     pub fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+        self.embed_as(texts, false)
+    }
+
+    /// One unit vector each, of what's looked for (search queries): EmbeddingGemma is told it's a query.
+    pub fn embed_query(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+        self.embed_as(texts, true)
+    }
+
+    /// The model this embeds with (without the kind and provider).
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
+    fn embed_as(&self, texts: &[String], query: bool) -> Result<Vec<Vec<f32>>> {
         if texts.is_empty() {
             return Ok(Vec::new());
         }
+        let (q, d) = prefixes(&self.model);
+        let prefix = if query { q } else { d };
+        let owned: Vec<String>;
+        let texts = if prefix.is_empty() {
+            texts
+        } else {
+            owned = texts.iter().map(|t| format!("{prefix}{t}")).collect();
+            &owned
+        };
         let raw: Vec<Vec<f64>> = if let Some(c) = self.client.as_ref().filter(|_| self.kind == "ai")
         {
             let mut v = Vec::new();
@@ -764,7 +856,7 @@ pub fn search_ids(
         }));
     }
     let qv = emb
-        .embed(&[query.to_string()])?
+        .embed_query(&[query.to_string()])?
         .into_iter()
         .next()
         .unwrap_or_default();
@@ -1004,17 +1096,51 @@ mod tests {
             cache: &std::path::Path,
             texts: &[String],
         ) -> Option<std::result::Result<Vec<Vec<f32>>, String>> {
-            (model == "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-                && cache.ends_with("models/fastembed"))
-            .then(|| Ok(texts.iter().map(|_| vec![3.0, 4.0]).collect()))
+            (BUILT_IN.contains(&model) && cache.ends_with("models/fastembed")).then(|| {
+                Ok(texts
+                    .iter()
+                    .map(|t| {
+                        // EmbeddingGemma is told what each text is; MiniLM gets it as it is
+                        let told = t.starts_with("title: none | text: ")
+                            || t.starts_with("task: search result | query: ");
+                        if told == (model == GEMMA) {
+                            vec![3.0, 4.0]
+                        } else {
+                            vec![1.0, 0.0]
+                        }
+                    })
+                    .collect())
+            })
         }
         set_local_embed(fake);
         let mut cfg = Settings::defaults(&fusion_config::settings::PATHS);
         cfg.set("embed_provider", s("fastembed"));
         cfg.set("embed_model", s(""));
         let e = Embedder::new(&cfg, std::path::Path::new("/nonexistent/home")).ok();
-        let got = e.and_then(|e| e.embed(&["a".into(), "b".into()]).ok());
+        assert_eq!(
+            e.as_ref().map(|e| e.id.clone()),
+            Some(format!("fastembed:{GEMMA}"))
+        );
+        let got = e
+            .as_ref()
+            .and_then(|e| e.embed(&["a".into(), "b".into()]).ok());
         assert_eq!(got, Some(vec![vec![0.6, 0.8], vec![0.6, 0.8]]));
+        let got = e.and_then(|e| e.embed_query(&["a".into()]).ok());
+        assert_eq!(got, Some(vec![vec![0.6, 0.8]]));
+        // the index of the model before it stays usable
+        let old = Embedder::for_index(
+            &cfg,
+            std::path::Path::new("/nonexistent/home"),
+            &format!("fastembed:{MINILM}"),
+        )
+        .ok();
+        assert_eq!(
+            old.as_ref().map(|e| e.model().to_string()),
+            Some(MINILM.to_string())
+        );
+        let got = old.and_then(|e| e.embed_query(&["a".into()]).ok());
+        assert_eq!(got, Some(vec![vec![0.6, 0.8]]));
+        assert!(Embedder::for_index(&cfg, std::path::Path::new("/x"), "nope").is_err());
         // a model Fusion doesn't run is refused (no outside Python), saying what to pick instead
         cfg.set("embed_model", s("BAAI/bge-small-en-v1.5"));
         let refused = Embedder::new(&cfg, std::path::Path::new("/nonexistent/home"))

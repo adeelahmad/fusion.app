@@ -119,6 +119,11 @@ pub fn on_background<T: Send + 'static>(
     rx.recv().ok()
 }
 
+/// Starts `work` on the sandboxes' runtime and doesn't wait for it (false: the runtime is gone).
+pub fn spawn_background(work: impl std::future::Future<Output = ()> + Send + 'static) -> bool {
+    background().map(|rt| rt.spawn(work)).is_some()
+}
+
 impl Pool {
     pub fn new(exec: Option<Arc<dyn Exec>>, layout: Layout) -> Pool {
         Pool {
@@ -266,6 +271,8 @@ impl Pool {
         if std::fs::metadata(&log).is_ok_and(|m| m.len() > MAX_LOG) {
             let _ = std::fs::remove_file(&log);
         }
+        // its layers, laid into its own opt/ (mounted at /opt)
+        crate::layers::build_opt(home, name, f).map_err(FnError::service)?;
         let port = free_port().map_err(FnError::service)?;
         let (plan, script) = plan(home, name, f, port, &self.layout)?;
         let (runner, vm) = (exec.clone(), plan.name.clone());
@@ -439,27 +446,36 @@ pub fn plan(
                 h = quote(&f.handler),
                 boot = rt.bootstrap,
             );
+            let mut mounts = vec![
+                Mount::read(&code, TASK_ROOT),
+                Mount::write(&logs, GUEST_LOGS),
+            ];
+            if !f.layers.is_empty() {
+                mounts.push(Mount::read(
+                    crate::layers::opt_dir(home, name),
+                    crate::layers::GUEST_OPT,
+                ));
+            }
             (
                 script,
                 vec![Publish {
                     guest: GUEST_PORT,
                     host: port,
                 }],
-                vec![
-                    Mount::read(&code, TASK_ROOT),
-                    Mount::write(&logs, GUEST_LOGS),
-                ],
+                mounts,
                 Some(rt.reference()),
             )
         }
         Layout::Host { rie } => {
             // on one machine the runtime API needs its own port too (in a sandbox it's the VM's 9001)
             let api = free_port().map_err(FnError::service)?;
+            // (no /opt on this machine: a test's bootstrap finds the layers at FUSION_OPT)
             let script = format!(
-                "export _HANDLER={h} LAMBDA_TASK_ROOT={c}; cd {c} && exec {r} --runtime-api-address \
+                "export _HANDLER={h} LAMBDA_TASK_ROOT={c} FUSION_OPT={o}; cd {c} && exec {r} --runtime-api-address \
                  127.0.0.1:{api} --runtime-interface-emulator-address 127.0.0.1:{port} {c}/bootstrap >> {l} 2>&1",
                 h = quote(&f.handler),
                 c = quote(&code.to_string_lossy()),
+                o = quote(&crate::layers::opt_dir(home, name).to_string_lossy()),
                 r = quote(&rie.to_string_lossy()),
                 l = quote(&logs.join("invocations.log").to_string_lossy()),
             );
@@ -531,5 +547,11 @@ mod tests {
         let (_, script) = plan(&home, "x", &f, 1, &Layout::Sandbox)
             .unwrap_or_else(|_| (Plan::default(), String::new()));
         assert!(script.contains(" /var/task/bootstrap "));
+        assert_eq!(p.mounts.len(), 2, "no layers: no /opt");
+        f.layers = vec!["pandas".into()];
+        let (p, _) = plan(&home, "x", &f, 1, &Layout::Sandbox)
+            .unwrap_or_else(|_| (Plan::default(), String::new()));
+        let opt = p.mounts.iter().find(|m| m.guest == "/opt");
+        assert!(opt.is_some_and(|m| !m.write && m.host.ends_with("functions/x/opt")));
     }
 }

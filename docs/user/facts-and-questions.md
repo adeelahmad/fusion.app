@@ -1,15 +1,19 @@
 # Facts and questions
 
 Every recording, document and email gets two tabs: **Facts**, the sentences of its text that state something, and
-**Questions**, the questions its text answers, each with its answer. Two small models find them on this computer,
-with no AI provider and no chat model:
+**Questions**, the questions its text answers, each with its answer. Small models find them on this computer, with
+no AI provider:
 
-- a **question writer** (T5-small, trained on SQuAD) picks the answers a sentence holds and asks the question each
-  one answers;
-- a **reader** (TinyRoBERTa, trained on SQuAD 2.0) reads the text for each question. A question is kept only when
-  the reader finds the same answer in the text, so every question is grounded in what was said or written.
+- **English** text: a **question writer** (T5-small, trained on SQuAD) picks the answers a sentence holds and asks
+  the question each one answers; a **reader** (TinyRoBERTa, trained on SQuAD 2.0) reads the text for each question.
+  About 570 MB together.
+- **Other languages** (Urdu in Urdu script, Roman Urdu, Punjabi, Hindi, Arabic and the other languages a passage can
+  be in): Fusion's own model (Qwen2.5-1.5B, the one Settings › AI calls **Fusion**) picks the answers and writes each
+  question in the passage's own language and script; a **many-languages reader** (XLM-R base, trained on SQuAD 2.0)
+  reads the text for each question. About 2.2 GB together, and slower than the English models.
 
-The two models (about 570 MB together) download once, the first time they're needed, at pinned versions checked by
+Either way a question is kept only when the reader finds the same answer in the text, so every question is grounded
+in what was said or written. The models download once, the first time they're needed, at pinned versions checked by
 size and SHA-256.
 
 ## Where they show
@@ -22,8 +26,10 @@ size and SHA-256.
 - New documents and emails are read as they come in: the `document` and `email` flows end with the **Facts and
   questions** node (`text.facts`). Anything else is read the first time you open its tab.
 
-Only English text is read: the models know no other language. A passage in another language is skipped, and the
-tab says so.
+Each passage is read in its own language: English passages by the English models, the others by the
+many-languages ones. The language is found from the passage's text, or taken from the file's language when the text
+is too short to tell ([Languages](documents.md)). A recording with an English translation is read in English; one
+without is read as it was said, Roman Urdu included.
 
 ## Change them
 

@@ -51,8 +51,8 @@ pub fn asks(p: &Plugin) -> Value {
     let programs: Vec<String> = p
         .nodes
         .iter()
-        .filter(|n| !n.exec.is_empty())
-        .map(|n| n.exec.join(" "))
+        .filter(|n| n.runs_program())
+        .filter_map(|n| n.program_line())
         .collect();
     let hooks: Vec<String> = p.hooks.iter().flat_map(|h| h.on.clone()).collect();
     json!({"network": p.permissions.network, "programs": programs, "hooks": hooks})
@@ -266,17 +266,7 @@ pub fn install_zip(
             ));
         }
     }
-    let plugins = home.plugins_dir();
-    let staging_root = plugins.join(".staging");
-    std::fs::create_dir_all(&staging_root).map_err(|e| e.to_string())?;
-    let staging = staging_root.join(format!(
-        "new-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
+    let staging = staging_dir(home)?;
     let done = |r: Result<Outcome, String>| {
         let _ = std::fs::remove_dir_all(&staging);
         r
@@ -285,7 +275,88 @@ pub fn install_zip(
         Ok(d) => d,
         Err(e) => return done(Err(e)),
     };
-    let p = match check(&dir, version) {
+    place(home, &staging, &dir, approve, version)
+}
+
+/// A plugin folder on this computer installed (copied in, then as a zip's would be: checked, approved, placed).
+pub fn install_dir(
+    home: &Home,
+    src: &Path,
+    approve: bool,
+    version: &str,
+) -> Result<Outcome, String> {
+    let staging = staging_dir(home)?;
+    let dir = staging.join("plugin");
+    if let Err(e) = copy_tree(src, &dir) {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(e);
+    }
+    place(home, &staging, &dir, approve, version)
+}
+
+/// A folder copied whole into `to` (no links: a plugin can't hold one), at most [`MAX_UNPACKED`].
+pub fn copy_tree(src: &Path, to: &Path) -> Result<u64, String> {
+    fn walk(src: &Path, to: &Path, total: &mut u64) -> Result<(), String> {
+        std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+        let mut entries: Vec<_> = std::fs::read_dir(src)
+            .map_err(|e| format!("{}: {e}", src.display()))?
+            .flatten()
+            .collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let ty = e.file_type().map_err(|e| e.to_string())?;
+            let name = e.file_name();
+            let out = to.join(&name);
+            if ty.is_symlink() {
+                return Err(format!(
+                    "`{}` is a link; plugins can't hold links",
+                    e.path().display()
+                ));
+            } else if ty.is_dir() {
+                walk(&e.path(), &out, total)?;
+            } else if ty.is_file() {
+                *total += e.metadata().map(|m| m.len()).unwrap_or(0);
+                if *total > MAX_UNPACKED {
+                    return Err(format!("it's over {} MiB", MAX_UNPACKED >> 20));
+                }
+                std::fs::copy(e.path(), &out)
+                    .map_err(|err| format!("{}: {err}", e.path().display()))?;
+            }
+        }
+        Ok(())
+    }
+    let mut total = 0;
+    walk(src, to, &mut total)?;
+    Ok(total)
+}
+
+fn staging_dir(home: &Home) -> Result<PathBuf, String> {
+    let staging_root = home.plugins_dir().join(".staging");
+    std::fs::create_dir_all(&staging_root).map_err(|e| e.to_string())?;
+    Ok(staging_root.join(format!(
+        "new-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    )))
+}
+
+/// A plugin unpacked or copied to `dir` (inside `staging`) checked, approved and put in place.
+fn place(
+    home: &Home,
+    staging: &Path,
+    dir: &Path,
+    approve: bool,
+    version: &str,
+) -> Result<Outcome, String> {
+    let plugins = home.plugins_dir();
+    let done = |r: Result<Outcome, String>| {
+        let _ = std::fs::remove_dir_all(staging);
+        r
+    };
+    let p = match check(dir, version) {
         Ok(p) => p,
         Err(ps) => {
             return done(Err(format!(
@@ -328,10 +399,10 @@ pub fn install_zip(
             return done(Err(format!("couldn't keep the old version: {e}")));
         }
     }
-    if let Err(e) = std::fs::rename(&dir, &target) {
+    if let Err(e) = std::fs::rename(dir, &target) {
         return done(Err(format!("couldn't put it in place: {e}")));
     }
-    let _ = std::fs::remove_dir_all(&staging);
+    let _ = std::fs::remove_dir_all(staging);
     let plugin = check(&target, version).map_err(|ps| problems_text(&ps))?;
     Ok(Outcome::Installed {
         plugin: Box::new(plugin),

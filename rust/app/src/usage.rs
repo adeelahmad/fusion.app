@@ -44,6 +44,8 @@ pub const FEATURES: &[&str] = &[
     "ai",
     "approvals",
     "ask",
+    // the assistant docked on every page (ADR-129)
+    "assistant",
     "backup",
     "bench",
     "budget",
@@ -69,15 +71,20 @@ pub const FEATURES: &[&str] = &[
     "languages",
     "learn",
     "mail",
+    "marketplace",
     "makedata",
     "mcp",
     "memory",
     "mesh",
+    // the Monitor page's limits
+    "monitor",
     "namespaces",
     "nodes",
     "ontology",
     "people",
     "pictures",
+    // finding and masking personal details and secrets (ADR-129)
+    "pii",
     "playground",
     "plugins",
     "prompts",
@@ -99,6 +106,8 @@ pub const FEATURES: &[&str] = &[
     "topics",
     "transcribe",
     "tune",
+    // voice chat: what's said heard, answers spoken, its settings (ADR-131)
+    "voice",
     "voices",
     "watch",
 ];

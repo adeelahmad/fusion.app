@@ -1,1 +1,0 @@
-- **Rented machine pools use your own machines first.** A run sent to a pool goes to one of your own machines that runs sandboxes and has room, and a machine is rented only when none has. Turn it off per pool, or set how many runs each of your machines takes, in Settings › Sandboxes › Rented machines.

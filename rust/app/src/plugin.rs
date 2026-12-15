@@ -171,6 +171,11 @@ fn with_bundled(home: Home) -> Plugins {
     Plugins::load(home, VERSION)
 }
 
+/// The plugins in use: those the runner took at its start, else the home's read now.
+pub fn current(home: &Path) -> Arc<Plugins> {
+    loaded().unwrap_or_else(|| Arc::new(with_bundled(Home::new(home))))
+}
+
 /// A plugin by its folder (when it is one) or its id in this home.
 fn find(what: &str) -> Result<Plugin, String> {
     let dir = Path::new(what);
@@ -192,9 +197,23 @@ fn print_plugin(p: &Plugin) {
         p.nodes.len()
     );
     for n in &p.nodes {
-        let runs = match &n.wasm {
-            Some(w) => format!("WebAssembly {w}"),
-            None => format!("program {}", n.exec.join(" ")),
+        let runs = match (&n.wasm, n.runs().first().copied()) {
+            (Some(w), _) => format!("WebAssembly {w}"),
+            (None, Some("http")) => format!(
+                "API call {}",
+                n.http
+                    .as_ref()
+                    .map(|h| fusion_plugins::wrap::text_of(&h["url"]))
+                    .unwrap_or_default()
+            ),
+            (None, Some("mcp")) => format!(
+                "MCP tool {}",
+                n.mcp
+                    .as_ref()
+                    .map(|m| fusion_plugins::wrap::text_of(&m["tool"]))
+                    .unwrap_or_default()
+            ),
+            _ => format!("program {}", n.program_line().unwrap_or_default()),
         };
         println!("  {} [{}] {}", n.kind(&p.id), n.role, runs);
     }
@@ -1099,25 +1118,65 @@ pub fn machine_grants() -> fusion_scale::Grants {
 /// The compute plugins installed: `{"id", "node", "name"}` each.
 pub fn compute_list() -> Vec<Value> {
     let ps = with_bundled(home());
-    ps.in_group(fusion_tune::speech::remote::GROUP)
+    listed(&ps, fusion_tune::speech::remote::GROUP)
+}
+
+/// The plugins with a node in `group`: `{"id", "node", "name", "needs"}` each, `needs` being what the Fine-tune
+/// page asks for before it trains (see [`needs`]).
+fn listed(ps: &Plugins, group: &str) -> Vec<Value> {
+    ps.in_group(group)
         .into_iter()
         .map(|(id, node)| {
             let name = ps.get(&id).map(|p| p.name.clone()).unwrap_or_default();
-            json!({"id": id, "node": node, "name": name})
+            let needs = ps.get(&id).map(|p| needs(ps, p)).unwrap_or_default();
+            json!({"id": id, "node": node, "name": name, "needs": needs})
         })
         .collect()
+}
+
+/// Whether a plugin setting must be set before its node can run: a secret or a text with no value, unless its
+/// label calls it optional ("optional", "left empty: …", "only for …").
+fn required(s: &fusion_plugins::Setting) -> bool {
+    let label = s.label.to_lowercase();
+    matches!(s.ty.as_str(), "secret" | "string")
+        && !["optional", "left empty", "only for"]
+            .iter()
+            .any(|w| label.contains(w))
+}
+
+/// The required settings a plugin has no value for yet (`[{"key", "label", "secret"}]`, secrets first), so the
+/// Fine-tune page can ask for them in place and save them when Train is pressed: no trip to Settings › Plugins.
+pub fn needs(ps: &Plugins, p: &Plugin) -> Vec<Value> {
+    let secrets = ps.home.secrets(&p.id);
+    let saved = ps
+        .home
+        .config()
+        .ok()
+        .and_then(|c| c.settings.get(&p.id).cloned())
+        .unwrap_or_default();
+    let filled =
+        |v: Option<&Value>| v.is_some_and(|v| !matches!(v, Value::Null) && v.as_str() != Some(""));
+    let mut out: Vec<Value> = p
+        .settings
+        .iter()
+        .filter(|(_, s)| required(s))
+        .filter(|(k, s)| {
+            if s.ty == "secret" {
+                !filled(secrets.get(*k))
+            } else {
+                !filled(saved.get(*k)) && !filled(s.default.as_ref())
+            }
+        })
+        .map(|(k, s)| json!({"key": k, "label": s.label, "secret": s.ty == "secret"}))
+        .collect();
+    out.sort_by_key(|v| v["secret"] != true);
+    out
 }
 
 /// The fine-tuning plugins installed (a chat model fine-tuned on a dataset version): `{"id", "node", "name"}` each.
 pub fn finetune_list() -> Vec<Value> {
     let ps = with_bundled(home());
-    ps.in_group(fusion_tune::chat::GROUP)
-        .into_iter()
-        .map(|(id, node)| {
-            let name = ps.get(&id).map(|p| p.name.clone()).unwrap_or_default();
-            json!({"id": id, "node": node, "name": name})
-        })
-        .collect()
+    listed(&ps, fusion_tune::chat::GROUP)
 }
 
 #[cfg(test)]
@@ -1126,6 +1185,32 @@ mod tests {
 
     fn words(s: &str) -> Vec<String> {
         s.split_whitespace().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn asks_only_for_the_settings_a_run_needs() {
+        let s = |ty: &str, label: &str| fusion_plugins::Setting {
+            ty: ty.into(),
+            default: None,
+            label: label.into(),
+            choices: vec![],
+        };
+        assert!(required(&s("secret", "RunPod API key")));
+        assert!(required(&s("string", "Resource group")));
+        assert!(!required(&s(
+            "secret",
+            "S3 API key: access key (optional: only for jobs over 20 GB)"
+        )));
+        assert!(!required(&s(
+            "string",
+            "S3 address (left empty: the data center's)"
+        )));
+        assert!(!required(&s(
+            "secret",
+            "Session token (only for temporary keys)"
+        )));
+        assert!(!required(&s("number", "Stop after this many hours")));
+        assert!(!required(&s("boolean", "Use spot capacity")));
     }
 
     #[test]

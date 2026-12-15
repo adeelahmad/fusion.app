@@ -126,7 +126,7 @@ const BASE: F = F {
 
 const VOICES: &str = "SELECT DISTINCT name FROM voices ORDER BY auto, name";
 
-static TABLE: [F; 41] = [
+static TABLE: [F; 42] = [
     F {
         name: "transcript",
         label: "Transcript",
@@ -352,6 +352,18 @@ static TABLE: [F; 41] = [
         typ: "bool",
         sql: "(r.edited IS NOT NULL)",
         group: RESULT,
+        ..BASE
+    },
+    F {
+        name: "partial",
+        label: "Transcribed in part",
+        typ: "bool",
+        sql: "(r.kind = 'ok' AND json_valid(r.settings) \
+              AND (COALESCE(json_array_length(r.settings, '$.voice_rules.applied'), 0) > 0 \
+                   OR COALESCE(json_extract(r.settings, '$.voice_rules.lines_left_out'), 0) > 0) \
+              AND json_extract(r.settings, '$.filled_gaps') IS NULL)",
+        group: RESULT,
+        help: "voice rules left some speakers' parts out; Transcribe the rest fills them in",
         ..BASE
     },
     F {
@@ -2476,7 +2488,7 @@ pub fn from_search(a: &SearchAsk<'_>) -> (Py, Vec<String>) {
 
 // --------------------------------------------------------------------------- the search box
 
-pub const SEARCH_HELP: &str = "words: all of them, anywhere about a recording (prefix-matched; \"a phrase\"), or a file name or path as typed. AND, OR, NOT (or & | ! and -word), ( ) to group. Fields: speaker:Ali said:budget title: notes: folder: name: path: lang: status: (completed, \"in progress\", failed) in:<collection> year:2024 after:2024-03 before: duration>10m size<50MB words>500 speakers>=3 views>5 viewed>2026-01 is:edited has:notes, and your own fields (venue:Lahore, budget>1000).";
+pub const SEARCH_HELP: &str = "words: all of them, anywhere about a recording (prefix-matched; \"a phrase\"), or a file name or path as typed. AND, OR, NOT (or & | ! and -word), ( ) to group. Fields: speaker:Ali said:budget title: notes: folder: name: path: lang: status: (completed, \"in progress\", failed) in:<collection> year:2024 after:2024-03 before: duration>10m size<50MB words>500 speakers>=3 views>5 viewed>2026-01 is:edited is:partial has:notes, and your own fields (venue:Lahore, budget>1000).";
 
 fn search_field(name: &str) -> Option<(&'static str, &'static str)> {
     Some(match name {
@@ -2543,6 +2555,7 @@ fn status_word(w: &str) -> Option<&'static str> {
 fn flag_term(w: &str) -> Option<Py> {
     let (field, op) = match w {
         "edited" => ("edited", "is true"),
+        "partial" | "partly" => ("partial", "is true"),
         "translated" | "translation" => ("translated", "is true"),
         "video" => ("video", "is true"),
         "audio" => ("video", "is false"),

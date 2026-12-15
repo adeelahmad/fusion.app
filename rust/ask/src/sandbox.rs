@@ -160,6 +160,24 @@ impl Sandbox {
             Ok(())
         };
         put("fusion", FUSION_SH)?;
+        // `/fusion/tools`: one JSON file per tool (its name, description and parameters, as the model sees them)
+        // and a README, so an agent can `ls`, `cat` and `grep` them like files.
+        let tools = self.bridge().join("tools");
+        let _ = std::fs::remove_dir_all(&tools);
+        std::fs::create_dir_all(&tools).map_err(|e| format!("the sandbox's tools folder: {e}"))?;
+        for t in specs {
+            let f = &t["function"];
+            if let Some(name) = f["name"]
+                .as_str()
+                .filter(|n| !n.is_empty() && !n.contains(['/', '.']))
+            {
+                let body = serde_json::to_string_pretty(f).unwrap_or_default();
+                std::fs::write(tools.join(format!("{name}.json")), body + "\n")
+                    .map_err(|e| format!("the sandbox's tools folder: {e}"))?;
+            }
+        }
+        std::fs::write(tools.join("README.md"), tools_readme(specs))
+            .map_err(|e| format!("the sandbox's tools folder: {e}"))?;
         for name in tool_names(specs) {
             let body = format!(
                 "#!/bin/sh\nexec \"${{FUSION_BRIDGE:-/fusion}}/bin/fusion\" {name} \"$@\"\n"
@@ -300,6 +318,52 @@ pub fn help(specs: &[Value]) -> String {
     out
 }
 
+/// `/fusion/tools/README.md`: how the folder works, then every command.
+pub fn tools_readme(specs: &[Value]) -> String {
+    format!(
+        "# Fusion's tools\n\nEach tool is a command on PATH and a file here: `<name>.json` holds its description and \
+         parameters. Run `<name> --help` for its options, `<name> --json '{{...}}'` to pass them all at once, and \
+         `fusion search <words>` to find a tool by what it does.\n\n```\n{}```\n",
+        help(specs)
+    )
+}
+
+/// `fusion search <words>`: the tools whose name or description has the most of the words, best first.
+pub fn search(specs: &[Value], words: &[String]) -> String {
+    let words: Vec<String> = words
+        .iter()
+        .flat_map(|w| w.split_whitespace())
+        .map(str::to_lowercase)
+        .filter(|w| !w.is_empty())
+        .collect();
+    if words.is_empty() {
+        return help(specs);
+    }
+    let mut hits: Vec<(usize, &str, &str)> = specs
+        .iter()
+        .map(|t| &t["function"])
+        .filter_map(|f| {
+            let name = f["name"].as_str()?;
+            let about = f["description"].as_str().unwrap_or_default();
+            let hay = format!("{} {}", name.replace('_', " "), about).to_lowercase();
+            let n = words.iter().filter(|w| hay.contains(w.as_str())).count();
+            (n > 0).then_some((n, name, about))
+        })
+        .collect();
+    hits.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+    if hits.is_empty() {
+        return format!(
+            "No tool matches {:?}. `fusion help` lists them all.\n",
+            words.join(" ")
+        );
+    }
+    let mut out = String::new();
+    for (_, name, about) in hits.into_iter().take(15) {
+        out.push_str(&format!("  {name:<22} {}\n", first_sentence(about)));
+    }
+    out
+}
+
 /// `<tool> --help`: its options, from its parameters.
 pub fn tool_help(f: &Value) -> String {
     let name = f["name"].as_str().unwrap_or_default();
@@ -389,6 +453,9 @@ pub fn parse_cli(argv: &[String], specs: &[Value]) -> Cli {
         return Cli::Print(help(specs));
     };
     let name = name.replace('-', "_");
+    if matches!(name.as_str(), "search" | "find") {
+        return Cli::Print(search(specs, rest));
+    }
     if matches!(name.as_str(), "help" | "__help" | "_h" | "list" | "tools") {
         return match rest.first() {
             Some(t) => match spec_of(specs, &t.replace('-', "_")) {
@@ -746,7 +813,7 @@ mod tests {
         let sp = specs();
         sb.write_commands(&sp).unwrap();
         let script = Sandbox::script(
-            "cat a.txt; search_words 'party' --limit 2 | tr a-z A-Z; search-words; echo \"code $?\"; fusion help | head -1",
+            "cat a.txt; search_words 'party' --limit 2 | tr a-z A-Z; search-words; echo \"code $?\"; fusion help | head -1; ls \"${FUSION_BRIDGE:-/fusion}/tools\" | grep -c json; fusion search words | head -1",
         );
         let mut exec = sb.exec.run(&sb.plan, &script, Duration::from_secs(20));
         let mut seen = Vec::new();
@@ -780,6 +847,13 @@ mod tests {
             "{}",
             out.stdout
         );
+        assert!(
+            out.stdout.contains(&format!("\n{}\n", sp.len())),
+            "one JSON file per tool: {}",
+            out.stdout
+        );
+        assert!(out.stdout.contains("  search_words"), "{}", out.stdout);
+        assert!(root.join("bridge/tools/README.md").exists());
         assert_eq!(
             seen,
             vec![(

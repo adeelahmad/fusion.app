@@ -42,12 +42,20 @@ fn corrections_train_judge_switch_roll_back_and_stop() {
     let before = tables(api).unwrap();
     let (s, v) = call(api, "GET /api/learning", &[], &[], "");
     assert_eq!(s, 200, "{v}");
-    assert_eq!(v["loops"].as_array().unwrap().len(), 3);
+    assert_eq!(v["loops"].as_array().unwrap().len(), 7);
     let face = loop_of(&v, "face");
     assert_eq!(face["corrections"], 0);
     assert!(face["in_use"].is_null());
     assert_eq!(face["settings"]["switch"], "ask");
-    assert_eq!(face["settings"]["auto"], false);
+    assert_eq!(
+        face["settings"]["auto"], true,
+        "the local loops run by themselves"
+    );
+    assert_eq!(
+        loop_of(&v, "cheap")["settings"]["auto"],
+        false,
+        "the paid one doesn't"
+    );
     assert_eq!(
         tables(api).unwrap(),
         before,
@@ -237,12 +245,9 @@ fn corrections_train_judge_switch_roll_back_and_stop() {
         Some(cand3.as_str())
     );
 
-    // the loop by itself: off until turned on; on, it waits for `every` new corrections
+    // the loop by itself: on, it waits for `every` new corrections (or any after `days`)
     let none = crate::learn::tick(&st, &home, Some(api)).unwrap();
-    assert!(
-        none.is_empty(),
-        "a loop the owner didn't turn on never runs"
-    );
+    assert!(none.is_empty(), "nothing new: no turn");
     let (s, _) = call(
         api,
         "PUT /api/learning/{kind}",
@@ -258,7 +263,13 @@ fn corrections_train_judge_switch_roll_back_and_stop() {
             .is_empty()
     );
     let (_, v) = call(api, "GET /api/learning", &[], &[], "");
-    assert_eq!(loop_of(&v, "face")["next"], "after 5 more corrections");
+    assert!(
+        loop_of(&v, "face")["next"]
+            .as_str()
+            .unwrap()
+            .starts_with("after 5 more corrections"),
+        "{v}"
+    );
     assert_eq!(demo::answer_waiting(&st, Kind::Face, 5, &judge).unwrap(), 5);
     let ran = crate::learn::tick(&st, &home, Some(api)).unwrap();
     assert_eq!(ran.len(), 1);
@@ -301,10 +312,19 @@ fn corrections_train_judge_switch_roll_back_and_stop() {
     );
     assert_eq!(s, 200, "{v}");
     assert_eq!(v["state"], "needs_corrections");
-    let (s, _) = call(
+    let (s, v) = call(
         api,
         "POST /api/learning/{kind}/run",
         &[("kind", "speech")],
+        &[],
+        "",
+    );
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["state"], "needs_corrections", "{v}");
+    let (s, _) = call(
+        api,
+        "POST /api/learning/{kind}/run",
+        &[("kind", "nothing")],
         &[],
         "",
     );
@@ -338,4 +358,212 @@ fn the_demo_seeder_fills_only_an_empty_home() {
     let r = run(api, "");
     assert_eq!(r["state"], "waiting", "{r}");
     assert!(r["gain"].as_f64().unwrap() > 0.01, "{r}");
+}
+
+fn run_kind(api: &std::sync::Arc<fusion_reads::api::Api>, kind: &str, body: &str) -> Value {
+    let (s, v) = call(
+        api,
+        "POST /api/learning/{kind}/run",
+        &[("kind", kind)],
+        &[],
+        body,
+    );
+    assert_eq!(s, 200, "{v}");
+    v
+}
+
+/// Search by meaning's loop: the owner's passage answers frozen in `similar-passages`, an adapter trained and judged
+/// against the one in use, used, rolled back; then reranking's loop on picks of the passage that answers.
+#[test]
+fn meaning_and_reranking_learn_judge_switch_and_roll_back() {
+    let h = fixture("learn-meaning").unwrap();
+    let api = &h.api;
+    let home = h.home();
+    super::flow::index(&h);
+    let st = api.store().unwrap();
+
+    let r = run_kind(api, "meaning", "");
+    assert_eq!(r["state"], "needs_corrections", "{r}");
+    assert!(r["note"].as_str().unwrap().contains("Passages"), "{r}");
+
+    super::flow::answers(&st, 120);
+    let r1 = run_kind(api, "meaning", r#"{"steps": 60}"#);
+    assert!(r1["state"] == "waiting" || r1["state"] == "kept", "{r1}");
+    assert_eq!(r1["corrections"], 120);
+    assert_eq!(r1["dataset"], "similar-passages");
+    // (these invented passages are of no recording, so `similar-passages` has no rows of them to freeze)
+    let cand = r1["candidate"].as_str().unwrap().to_string();
+    assert!(r1["base_score"].as_f64().is_some(), "{r1}");
+    assert_eq!(r1["current_score"], r1["base_score"], "{r1}");
+    assert!(r1["candidate_score"].as_f64().is_some(), "{r1}");
+    assert!(crate::learn::in_use(&home, crate::learn::Loop::Meaning).is_none());
+
+    // the owner uses it: search by meaning's adapter is the new one
+    let id = r1["id"].as_i64().unwrap().to_string();
+    let (s, v) = call(
+        api,
+        "POST /api/learning/runs/{id}/switch",
+        &[("id", &id)],
+        &[],
+        "",
+    );
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["state"], "switched");
+    let (_, t) = call(api, "GET /api/tune", &[], &[], "");
+    assert_eq!(t["adapter"], cand.as_str(), "{t}");
+
+    // nothing new: no turn by itself
+    assert!(
+        crate::learn::tick(&st, &home, Some(api))
+            .unwrap()
+            .iter()
+            .all(|r| r.kind != "meaning")
+    );
+
+    // roll back: the model as it is again
+    let (s, v) = call(
+        api,
+        "POST /api/learning/{kind}/rollback",
+        &[("kind", "meaning")],
+        &[],
+        "",
+    );
+    assert_eq!(s, 200, "{v}");
+    let (_, t) = call(api, "GET /api/tune", &[], &[], "");
+    assert!(t["adapter"].is_null(), "{t}");
+
+    // reranking: no picks yet
+    let r = run_kind(api, "rerank", "");
+    assert_eq!(r["state"], "needs_corrections", "{r}");
+
+    // picks: a question about one thing, five passages shown, the one about the same thing picked
+    st.with(|db| {
+        db.executescript(
+            "CREATE TABLE IF NOT EXISTS facts_ranks (id INTEGER PRIMARY KEY AUTOINCREMENT, question_id INTEGER, \
+             query TEXT NOT NULL, answer TEXT, candidates TEXT NOT NULL, picked INTEGER, state TEXT NOT NULL \
+             DEFAULT 'waiting', model TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1, created REAL NOT NULL, \
+             updated REAL NOT NULL);",
+        )
+    })
+    .unwrap();
+    let things = [
+        ["cricket", "wicket", "bowler", "match"],
+        ["invoice", "payment", "bank", "transfer"],
+        ["launch", "party", "stage", "guests"],
+        ["server", "deploy", "rust", "binary"],
+        ["garden", "roses", "soil", "water"],
+    ];
+    let mut rng = fastrand::Rng::with_seed(5);
+    for k in 0..90 {
+        let t = rng.usize(..5);
+        let query = format!(
+            "which {} {} question {k}",
+            things[t][0],
+            things[t][rng.usize(1..4)]
+        );
+        let mut order: Vec<usize> = (0..5).collect();
+        rng.shuffle(&mut order);
+        let cands: Vec<Value> = order
+            .iter()
+            .enumerate()
+            .map(|(i, &u)| {
+                json!({"ref": format!("m950:{k}-{i}"), "text": format!("{} {} today {}", things[u][rng.usize(..4)],
+                       things[u][rng.usize(..4)], things[u][rng.usize(..4)]), "own": false, "score": 0.0})
+            })
+            .collect();
+        let picked = order.iter().position(|&u| u == t).unwrap() as i64;
+        st.with(|db| {
+            db.execute(
+                "INSERT INTO facts_ranks(query, candidates, picked, state, model, created, updated) \
+                 VALUES (?, ?, ?, 'answered', 'm', 0, 0)",
+                &[
+                    pycompat::Py::Str(query),
+                    pycompat::Py::Str(json!(cands).to_string()),
+                    pycompat::Py::Int(picked.into()),
+                ],
+            )
+        })
+        .unwrap();
+    }
+    let r2 = run_kind(api, "rerank", r#"{"steps": 60}"#);
+    assert!(r2["state"] == "waiting" || r2["state"] == "kept", "{r2}");
+    assert_eq!(r2["corrections"], 90);
+    let (b, c) = (
+        r2["base_score"].as_f64().unwrap(),
+        r2["candidate_score"].as_f64().unwrap(),
+    );
+    assert!((0.0..=1.0).contains(&b) && (0.0..=1.0).contains(&c), "{r2}");
+    assert!(
+        r2["candidate"].as_str().unwrap().starts_with("similar-"),
+        "{r2}"
+    );
+}
+
+/// The cheap model's loop: off by default (it costs money); turned on with the cheap model off, it says what to set
+/// up, and the tick then rests it for a day.
+#[test]
+fn the_cheap_model_loop_says_what_it_needs_and_rests() {
+    let h = fixture("learn-cheap").unwrap();
+    let api = &h.api;
+    let home = h.home();
+    let st = api.store().unwrap();
+    // a pick (any row will do for the count)
+    st.with(|db| {
+        db.executescript(
+            "CREATE TABLE IF NOT EXISTS prefer_picks (id INTEGER PRIMARY KEY AUTOINCREMENT, prompt_id INTEGER NOT \
+             NULL, chosen_id INTEGER NOT NULL, rejected_id INTEGER, edited_from INTEGER, shown TEXT NOT NULL, rows \
+             TEXT, via TEXT NOT NULL, at REAL NOT NULL); INSERT INTO prefer_picks(prompt_id, chosen_id, shown, via, \
+             at) VALUES (1, 1, '[]', 'api', 0);",
+        )
+    })
+    .unwrap();
+    assert!(
+        crate::learn::tick(&st, &home, Some(api))
+            .unwrap()
+            .iter()
+            .all(|r| r.kind != "cheap"),
+        "off: never by itself"
+    );
+    let (s, v) = call(
+        api,
+        "PUT /api/learning/{kind}",
+        &[("kind", "cheap")],
+        &[],
+        r#"{"auto": true, "every": 1, "days": 3, "where": "plugin:openai"}"#,
+    );
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["settings"]["days"], 3);
+    assert_eq!(v["settings"]["where"], "plugin:openai");
+    let ran = crate::learn::tick(&st, &home, Some(api)).unwrap();
+    let cheap: Vec<_> = ran.iter().filter(|r| r.kind == "cheap").collect();
+    assert_eq!(cheap.len(), 1, "{ran:?}");
+    assert_eq!(cheap[0].state, "needs_setup");
+    assert!(
+        cheap[0].note.as_deref().unwrap().contains("Cheap model"),
+        "{:?}",
+        cheap[0]
+    );
+    // the same corrections: it rests rather than saying so every ten minutes
+    assert!(
+        crate::learn::tick(&st, &home, Some(api))
+            .unwrap()
+            .iter()
+            .all(|r| r.kind != "cheap")
+    );
+    let (s, _) = call(
+        api,
+        "PUT /api/learning/{kind}",
+        &[("kind", "cheap")],
+        &[],
+        r#"{"where": "ftp://nowhere"}"#,
+    );
+    assert_eq!(s, 400);
+}
+
+#[test]
+fn answer_overlap_is_squad_f1() {
+    use crate::learn::more::f1;
+    assert!((f1("The bank transfer", "bank transfer") - 0.8).abs() < 1e-9);
+    assert_eq!(f1("", ""), 1.0);
+    assert_eq!(f1("cricket", "invoice"), 0.0);
 }

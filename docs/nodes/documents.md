@@ -42,7 +42,8 @@ for search by words, and by meaning once **Index text by meaning** (last in the 
 reader as *Read text (OCR)* (ocrs, its two models, 12 MB, downloaded on first use and checked; `FUSION_MODEL_DOWNLOAD=0`
 stops that). Given *Document text*'s `pages`, it reads only the pages marked; *Every page* reads them all (a PDF whose
 text layer is wrong). Each line is kept with where it is on the page, and the text is searchable by page. Settings:
-*Sharpness* (200 dpi), *At most* (2,000 pages), *Shortest line*. Documents other than PDFs have their own text: the
+*Sharpness* (200 dpi), *At most* (2,000 pages), *Shortest line*, *Scripts* (auto: Urdu and other Arabic script, and the
+script of the document's language; see [Text in other scripts](pictures.md#text-in-other-scripts)). Documents other than PDFs have their own text: the
 node does nothing for them.
 
 **Draw pages** (`doc.render`, derive). Each page as a PNG picture (`page_image`, one per page), for the picture nodes
@@ -62,19 +63,61 @@ line where OCR read it (give it *Read scanned pages*' `pages` on `ocr`), so any 
 The file is kept as the document's `pdf` derivative. Settings: *Sharpness* (150 dpi), *At most* (1,000 pages),
 *Where it came from* (a last page listing where each page came from; off).
 
+## Page layout: reading order, tables and fields
+
+Four more nodes read *where* things are on a PDF's pages, not only the words (ADR-130). They use
+[docling.rs](https://github.com/docling-project/docling.rs), docling's own Rust port, inside the app: docling's layout
+model (heron, Apache-2.0), TableFormer for tables (CDLA-Permissive-2.0) and PP-OCR for scanned pages (Apache-2.0). The
+models, about 310 MB, download the first time from docling.rs's release `models-v1` into `<home>/models/docling`, each
+checked by size and SHA-256 (`FUSION_MODEL_DOWNLOAD=0` stops that). They run on macOS and Linux; on Windows the nodes
+wait with "not on Windows yet". Documents other than PDFs keep their own headings and tables: the nodes pass them an
+empty layout.
+
+**Page layout** (`doc.layout`, extract). Each page's regions: title, headings (with their level), paragraphs, list
+items, tables, pictures and captions, page headers and footers, footnotes, formulas, code, check boxes (ticked or not),
+forms and key/value areas. Kept per page as the `layout` derivative (Search › Results: `node:doc.layout label:table`,
+boxes shown on the page in the analysis view) and as docling's own JSON (`layout:docling`). Its `layout` output feeds
+the next three. Settings: *Tables* (`model`: TableFormer, the best; `grid`: from where the words are, faster;
+`off`), *Scanned pages* (`auto`: read pages and regions with no text of their own; `off`; `every`), *At most* (200
+pages). The models load once and are let go when Fusion's memory limit needs the room.
+
+**Reading order** (`doc.reading_order`, derive). The regions as one reads them: docling's order, with a table or
+picture moved to where it stands (before the first region below it in its column), page headers and footers left out.
+Outputs `text` (Markdown: `#` headings, `-` lists, `- [x]` check boxes, tables as Markdown tables) and `blocks`
+(`[{n, label, text, page, box}]`); the Markdown is kept as `reading:markdown`.
+
+**Tables** (`doc.tables`, extract). Each table as rows and columns, with how many heading rows it has, as CSV and
+Markdown: kept as `table` derivatives (`page=00001;n=001`, with the table's box) and findable in Search › Results
+(`kind:table`). Its `tables` output (`[{n, page, box, caption, label, header_rows, rows, csv, markdown}]`) goes on to
+datasets or a spreadsheet.
+
+**Fields (keys and values)** (`doc.fields`, extract). A form's or letter's fields, each with how sure it is: pairs the
+layout model linked (0.9); check boxes, `yes` or `no` (0.8); `Key: value` lines, several on one line split where the
+next key starts (0.7); a scan's paragraphs when there are no lines (0.6); a lone `Key:` with its value to the right or
+on the next line (0.5). A key is 1 to 6 words, at most 40 characters, and doesn't end in a digit, so `10:30` and web
+addresses aren't keys. Lines inside a table belong to the table. Give it *Read scanned pages*' `pages` on `ocr` to
+read a scan's lines. Kept as the document's facts under `fields` (first value of each key) and as `fields`
+derivatives per page (`kind:fields`). Setting: *Least sure* (0.5).
+
+LayoutLMv3 isn't used: its weights are for non-commercial use only (CC BY-NC-SA). docling's models are permissive and
+run without Python.
+
 ## The flows
 
 - **Documents** (`document`), automatic: each new document (from a watched folder whose kinds include *document*, an
-  email's attachment, an upload) gets its details, its text, OCR of the pages that have none, and its parts. Run it by
+  email's attachment, an upload) gets its details, its text, OCR of the pages that have none, its parts, and (v5) its
+  page layout, reading order, tables and fields. Run it by
   hand over documents you already have (Workflows › Documents › Run). Turn it off for one source in the folder's
   dialog (its flows), or for all on its page.
 - **Make a searchable PDF** (`document-pdf`), by hand: text, OCR of scanned pages, then the PDF.
+- **Page layout: reading order, tables and fields** (`document-layout`), by hand: text, OCR of scanned pages, page
+  layout, then reading order, tables and fields side by side. Run it over documents you already have.
 
 A watched folder takes documents only when its kinds include *document* (Watched folders › the folder › Kinds); a
 folder with no kinds set takes recordings only, as before.
 
 ## For agents
 
-Everything is reachable without the web app: `fusion flow run document <file>` (or `document-pdf`),
+Everything is reachable without the web app: `fusion flow run document <file>` (or `document-pdf`, `document-layout`),
 `POST /api/flows/{id}/run`, the run's results through `/api/resources/{id}/analysis` and search
 (`/api/resources/results?node=doc.ocr`), the text through the MCP server's `resource_info` and `search_results`.

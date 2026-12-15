@@ -203,6 +203,21 @@ pub fn parser() -> Parser {
     );
     p.add_to(
         g,
+        &["--fill-gaps"],
+        flag().help(
+            "transcribe only what the recordings' lines don't cover yet and merge it in, keeping the lines \
+             and corrections already there (for recordings voice rules transcribed in part; implies --overwrite)",
+        ),
+    );
+    p.add_to(
+        g,
+        &["--partial"],
+        Opts::new().kind(Kind::StoreTrue).help(
+            "every partly transcribed recording in the catalogue (voice rules left parts out), with --fill-gaps",
+        ),
+    );
+    p.add_to(
+        g,
         &["--skip-min-bytes"],
         Opts::new().typ(Type::Int).help(
             "a transcript at least this big counts as done (default 1; smaller ones are backed up and redone)",
@@ -606,9 +621,36 @@ fn settings_from_args(
         Py::Str(c) => Some(c.clone()),
         _ => None,
     };
+    if arg(ns, "partial").truthy() {
+        // every partly transcribed recording in the catalogue (ADR-133)
+        let (probe, _) = fusion_config::settings::load(
+            &Py::Dict(flags.clone()),
+            config.as_deref(),
+            &ctx.paths,
+            &ctx.env,
+        )?;
+        let st = crate::common::open_store(&probe, true)?;
+        let rows = fusion_reads::gaps::partial(&st, None, 0)?;
+        if rows.is_empty() {
+            return Err(Fail::System(
+                "no recording is partly transcribed: nothing to fill in".into(),
+            ));
+        }
+        let mut all = match flags.get_str("inputs") {
+            Some(Py::List(v)) => v.clone(),
+            _ => Vec::new(),
+        };
+        all.extend(rows.iter().filter_map(|r| r.get_str("path").cloned()));
+        flags.insert(s("inputs"), Py::List(all));
+    }
     let (mut cfg, notes) =
         fusion_config::settings::load(&Py::Dict(flags), config.as_deref(), &ctx.paths, &ctx.env)?;
     crate::common::apply_logs(ctx, &cfg);
+    if arg(ns, "fill_gaps").truthy() || arg(ns, "partial").truthy() {
+        // only the parts no line covers yet, merged in (ADR-133): every file is worked on again
+        cfg.set("fill_gaps", Py::Bool(true));
+        cfg.set("existing", s("overwrite"));
+    }
     if arg(ns, "ignore").truthy() {
         // flags add to the config's globs
         let mut globs: Vec<String> = match cfg.get("ignore") {

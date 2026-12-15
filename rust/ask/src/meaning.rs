@@ -23,6 +23,8 @@ use pycompat::Py;
 pub struct Meaning {
     cfg: Settings,
     pub home: PathBuf,
+    /// The index searched and built (a model id, ADR-125); None: the one the settings choose.
+    index: Option<String>,
 }
 
 /// How much of what's in reach is indexed, with which model.
@@ -48,7 +50,21 @@ impl Coverage {
 
 impl Meaning {
     pub fn new(cfg: Settings, home: PathBuf) -> Meaning {
-        Meaning { cfg, home }
+        Meaning {
+            cfg,
+            home,
+            index: None,
+        }
+    }
+
+    /// The same, on another index (a model id kept in `<home>/lancedb/vectors.db`; empty: the one in use).
+    #[must_use]
+    pub fn with_index(mut self, index: Option<&str>) -> Meaning {
+        self.index = index
+            .map(str::trim)
+            .filter(|i| !i.is_empty())
+            .map(str::to_string);
+        self
     }
 
     /// From pytts's settings as they are now.
@@ -65,11 +81,36 @@ impl Meaning {
     /// The embedding model's id ("fastembed:...", "ai:openai:...", with "+<adapter>" while one is in use), or why
     /// there's none.
     pub fn model(&self) -> Result<String, String> {
-        rag::current_id(&self.cfg, &self.home).map_err(|e| e.message)
+        match &self.index {
+            Some(i) => Ok(i.clone()),
+            None => rag::current_id(&self.cfg, &self.home).map_err(|e| e.message),
+        }
     }
 
     pub fn embedder(&self) -> Result<rag::Embedder, String> {
-        rag::Embedder::new(&self.cfg, &self.home).map_err(|e| e.message)
+        rag::Embedder::for_index(&self.cfg, &self.home, self.index.as_deref().unwrap_or(""))
+            .map_err(|e| e.message)
+    }
+
+    /// This one on another index (empty: the one in use).
+    pub fn on_index(&self, index: &str) -> Meaning {
+        Meaning::new(self.cfg.clone(), self.home.clone()).with_index(Some(index))
+    }
+
+    /// Every index kept, by model id, and which one is in use.
+    pub fn indexes(&self) -> Result<(Vec<rag_texts::Index>, String), String> {
+        let current = rag::current_id(&self.cfg, &self.home).map_err(|e| e.message)?;
+        let mut all = rag_texts::indexes(&self.home).map_err(|e| e.message)?;
+        if !all.iter().any(|i| i.model == current) {
+            all.insert(
+                0,
+                rag_texts::Index {
+                    model: current.clone(),
+                    ..rag_texts::Index::default()
+                },
+            );
+        }
+        Ok((all, current))
     }
 
     /// The recordings in reach that have a transcript and aren't music, in order.

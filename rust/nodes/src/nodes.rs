@@ -658,6 +658,22 @@ impl NodeService {
                     ("info", Py::Dict(info)),
                 ]))
             }
+            // this machine's live readings for the asker's Monitor page: the latest, and those after `since`
+            "vitals" => {
+                let since = py_float(get(&msg, "since")).unwrap_or(0.0);
+                let m = fusion_vitals::monitor::global();
+                Ok(d(vec![
+                    ("latest", m.latest().map_or(Py::None, Py::Dict)),
+                    (
+                        "history",
+                        Py::List(m.history(since, false).into_iter().map(Py::Dict).collect()),
+                    ),
+                    (
+                        "alerts",
+                        Py::List(m.alerts().into_iter().map(Py::Dict).collect()),
+                    ),
+                ]))
+            }
             // the mesh managed by Fusion (ADR-102)
             "mesh.key" | "mesh.join" | "mesh.enrol" | "mesh.leave" => {
                 crate::meshlink::answer(self.ctx.home(), self.ctx.node_name(), peer_id, t, &msg)

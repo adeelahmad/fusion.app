@@ -145,6 +145,14 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
 
+      # Voice chat (ADR-131): WAV in and out, settings, what's read aloud; on macOS the system voices compile
+      - name: Tests (voice)
+        run: |
+          cargo clippy --release --locked --manifest-path rust/voice/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path rust/voice/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
+
       # Pictures (P10, ADR-045): fusion-images on every platform (RAW previews, frames, colours, codes, EXIF, places)
       - name: Tests (pictures)
         run: |
@@ -178,6 +186,16 @@ jobs:
         run: |
           cargo clippy --release --locked --manifest-path rust/mesh/Cargo.toml --all-targets -- -D warnings
           cargo test --release --locked --manifest-path rust/mesh/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
+
+      # The assistant's actions (ADR-129): the registry's actions are real routes, risks, modes, what stays out of
+      # reach, and routes.json is current
+      - name: Tests (assistant actions)
+        run: |
+          python3 -I rust/tools/actions_routes.py --check
+          cargo clippy --release --locked --manifest-path rust/actions/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path rust/actions/Cargo.toml
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
 

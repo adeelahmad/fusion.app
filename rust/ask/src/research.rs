@@ -54,6 +54,9 @@ pub struct Options {
     pub sandbox_write: bool,
     /// Where the conversation's shell runs: "" (Settings › Sandboxes), `here`, `node:<id>` (ADR-100).
     pub sandbox_on: String,
+    /// The assistant's conversation (the chat docked on every page, ADR-129): every app action is a tool, under
+    /// the permission mode.
+    pub assistant: bool,
 }
 
 impl Options {
@@ -237,7 +240,7 @@ fn system_prompt(run: &Run<'_>, specs: &[Value]) -> String {
     }
     if let Some(sb) = &run.sources.sandbox {
         p.push_str(&format!(
-            "\nA shell: bash runs command lines in this conversation's sandbox ({}), with its folders at {}. Fusion's tools are commands inside it (fusion help lists them), so you can search, filter and count in one command line, e.g. `search_words invoice --limit 20 | grep -c '#'`. Prefer the tools for a single search; use bash to combine, filter, count, or work through files.\n",
+            "\nA shell: bash runs command lines in this conversation's sandbox ({}), with its folders at {}. Fusion's tools are commands inside it (fusion help lists them, fusion search <words> finds one, /fusion/tools holds one JSON file per tool), so you can search, filter and count in one command line, e.g. `search_words invoice --limit 20 | grep -c '#'`. Prefer the tools for a single search; use bash to combine, filter, count, or work through files.\n",
             sb.exec.about(),
             sb.describe()
         ));

@@ -39,6 +39,9 @@ import {useFit} from './ChatPanel';
 import {download} from '../download';
 import {RunOnPicker} from './RunOn';
 import {ChatPick, CollectFromChatsDialog, ExportChatsDialog} from './AskExport';
+import {Question, answerQuestion, undoStep, waiting} from '../assistant/assistant';
+import {ToastQueue} from '@react-spectrum/s2/Toast';
+import {VoiceControls} from '../voice/VoiceControls';
 
 interface Message {
   id: string;
@@ -52,7 +55,7 @@ interface Message {
   resumable?: boolean;
 }
 
-const STEP_TYPES = ['tool', 'result', 'thinking', 'note', 'fix', 'plan', 'phase', 'collection', 'ai.retry', 'ai.waiting', 'call'];
+const STEP_TYPES = ['tool', 'result', 'thinking', 'note', 'fix', 'plan', 'phase', 'collection', 'ai.retry', 'ai.waiting', 'call', 'permission', 'permission.done', 'step'];
 
 const TOOL_LABELS: Record<string, string> = {
   search_recordings: 'Searching the recordings',
@@ -99,6 +102,12 @@ function stepLabel(e: JobEvent) {
       return `${TOOL_LABELS[e.name] || toolLabel(e.name)}: ${String(e.text || '').split('\n')[0].slice(0, 110)}`;
     case 'thinking':
       return 'Thinking';
+    case 'permission':
+      return `Asked you: ${e.label}`;
+    case 'permission.done':
+      return e.allowed ? 'You allowed it' : 'You didn’t allow it';
+    case 'step':
+      return `Done: ${e.label}`;
     case 'fix':
       return `Changed: ${String(e.text || '').split('\n')[0].slice(0, 110)}`;
     case 'plan':
@@ -114,7 +123,33 @@ function stepLabel(e: JobEvent) {
   }
 }
 
+// Undo on a step the assistant took that has an undo (ADR-129)
+function UndoStep({id}: {id: string}) {
+  let [state, setState] = useState<'ready' | 'busy' | 'done'>('ready');
+  if (state === 'done') {
+    return <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>Undone</span>;
+  }
+  return (
+    <Button size="S" variant="secondary" isPending={state === 'busy'} onPress={async () => {
+      setState('busy');
+      try {
+        await undoStep(id);
+        setState('done');
+      } catch (err: any) {
+        setState('ready');
+        ToastQueue.negative(`Not undone: ${err.message}`, {timeout: 8000});
+      }
+    }}>Undo</Button>
+  );
+}
+
 function stepDetail(e: JobEvent) {
+  if (e.type === 'step') {
+    return e.undo ? <UndoStep id={e.id} /> : undefined;
+  }
+  if (e.type === 'permission') {
+    return <pre className={style({font: 'code-xs', whiteSpace: 'pre-wrap', margin: 0})}>{`${e.says}\n${JSON.stringify(e.args, null, 1).slice(0, 1200)}`}</pre>;
+  }
   let text = e.type === 'plan' ? (e.items || []).map((p: string, i: number) => `${i + 1}. ${p}`).join('\n')
     : ['result', 'thinking', 'note', 'fix'].includes(e.type) ? String(e.text || '')
       : e.args ? JSON.stringify(e.args, null, 1) : '';
@@ -196,7 +231,62 @@ const SEARCH_KINDS: {key: keyof AskSearch; label: string}[] = [
   {key: 'graph', label: 'Through the knowledge graph'}
 ];
 
-export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswered, scope, placeholder}: {
+// A question from the assistant, waiting for the person's answer (ADR-129)
+function QuestionCard({q}: {q: Question}) {
+  let [busy, setBusy] = useState(false);
+  let [gone, setGone] = useState(false);
+  if (gone) {
+    return null;
+  }
+  let reply = async (a: 'once' | 'chat' | 'no') => {
+    setBusy(true);
+    try {
+      await answerQuestion(q.id, a);
+      setGone(true);
+    } catch (err: any) {
+      ToastQueue.negative(err.message, {timeout: 8000});
+      setGone(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  let tone: 'notice' | 'informative' = q.risk === 'destructive' || q.risk === 'paid' ? 'notice' : 'informative';
+  if (q.kind === 'plan') {
+    return (
+      <div role="group" aria-label="The assistant's plan" className={style({display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: 'lg', borderWidth: 1, borderStyle: 'solid', borderColor: 'gray-300', backgroundColor: 'layer-2'})}>
+        <Alert variant={tone}>{`The assistant's plan: ${q.goal}`}</Alert>
+        <ol className={style({font: 'ui-sm', margin: 0, paddingStart: 20})}>
+          {(q.steps ?? []).map((st, i) => (
+            <li key={i}>{st.does}{st.risk === 'destructive' ? ' (deletes)' : st.risk === 'paid' ? ' (costs money: asks again)' : st.risk === 'local' ? ' (on this computer)' : ''}</li>
+          ))}
+        </ol>
+        <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap'})}>
+          <Button size="S" variant="accent" isDisabled={busy} onPress={() => reply('chat')}>Run it all</Button>
+          <Button size="S" variant="secondary" isDisabled={busy} onPress={() => reply('once')}>Step by step</Button>
+          <Button size="S" variant="secondary" fillStyle="outline" isDisabled={busy} onPress={() => reply('no')}>Don’t do it</Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div role="group" aria-label="The assistant asks" className={style({display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: 'lg', borderWidth: 1, borderStyle: 'solid', borderColor: 'gray-300', backgroundColor: 'layer-2'})}>
+      <Alert variant={tone}>{`May the assistant ${q.label.charAt(0).toLowerCase()}${q.label.slice(1)}? ${q.says}.`}</Alert>
+      {q.args && Object.keys(q.args).length > 0 && (
+        <details>
+          <summary className={style({font: 'ui-sm', cursor: 'pointer'})}>What it would send</summary>
+          <pre className={style({font: 'code-xs', whiteSpace: 'pre-wrap', margin: 0})}>{JSON.stringify(q.args, null, 1).slice(0, 2000)}</pre>
+        </details>
+      )}
+      <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap'})}>
+        <Button size="S" variant="accent" isDisabled={busy} onPress={() => reply('once')}>Allow once</Button>
+        {q.for_chat && <Button size="S" variant="secondary" isDisabled={busy} onPress={() => reply('chat')}>{q.local ? 'Allow in this conversation' : 'Allow this in this conversation'}</Button>}
+        <Button size="S" variant="secondary" fillStyle="outline" isDisabled={busy} onPress={() => reply('no')}>Don’t allow</Button>
+      </div>
+    </div>
+  );
+}
+
+export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswered, scope, placeholder, assistant, onChat}: {
   suggestions?: string[]; initial?: string; onAnswered?: (r: AskResult | null) => void;
   /** A CSS height, or 'fit': the window's height less the header (as the chat panel's). */
   height?: number | string;
@@ -206,6 +296,10 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   scope?: AskScope;
   /** The prompt's hint (scoped: "Ask about <it>"). */
   placeholder?: string;
+  /** The assistant's conversations (the dock, ADR-129): every app action is a tool, under the permission mode. */
+  assistant?: boolean;
+  /** Told when the conversation shown changes (the dock keeps it). */
+  onChat?: (id: number | null) => void;
 }) {
   let opts = useApi<AskOptions>('/api/ask/options');
   let chats = useApi<ChatSummary[]>(scope?.collection_id != null ? `/api/chats?collection=${scope.collection_id}`
@@ -281,6 +375,12 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   }, []);
 
   let running = !!run;
+  // the conversation shown, for whoever keeps it (the dock)
+  useEffect(() => {
+    onChat?.(chatId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId]);
+  let questions = useMemo(() => (run ? waiting(run.events as any) : []), [run]);
 
   let follow = (id: string, base: Message[]) => {
     ctl.current?.abort();
@@ -358,6 +458,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   }, [run]);
 
   let items = useMemo(() => [...messages, ...live], [messages, live]);
+  let lastAnswer = useMemo(() => messages.filter(m => m.role === 'assistant').at(-1), [messages]);
 
   let open = async (id: number) => {
     ctl.current?.abort();
@@ -391,7 +492,9 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
     setMessages(base);
     setFiles([]);
     try {
-      let r = await startAsk({...choice, ...(scope || {}), question, chat_id: chatId,
+      // the assistant does things step by step: room for more steps than a quick question
+      let own = assistant ? {assistant: true, steps: Math.max(choice.steps || 0, 40), minutes: Math.max(choice.minutes || 0, 30)} : {};
+      let r = await startAsk({...choice, ...own, ...(scope || {}), question, chat_id: chatId,
         ...(attached.length ? {attachments: attached.map(f => ({name: f.name, data: f.data}))} : {})});
       if (r.chat_id) {
         setChatId(r.chat_id);
@@ -805,12 +908,15 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                   {suggestions.map(s => <MessageSuggestion key={s} onPress={() => setValue(new PromptFieldValue([{type: 'text', text: s}]))}>{s}</MessageSuggestion>)}
                 </MessageSuggestionList>
               )}
+              {questions.map(q => <QuestionCard key={q.id} q={q} />)}
               <PromptField
                 value={value}
                 onChange={setValue}
                 isGenerating={running}
                 onStop={() => run && stopAsk(run.id).catch(() => {})}
-                aiDisclaimer="Answers come from the AI you picked, which is sent the parts of your recordings, pages and files it reads. Check what matters against the source."
+                aiDisclaimer={assistant
+                  ? 'The assistant acts in Fusion with the AI you picked. It asks before what your permission mode says it should; each step it took shows here, with Undo where it can be undone.'
+                  : 'Answers come from the AI you picked, which is sent the parts of your recordings, pages and files it reads. Check what matters against the source.'}
                 onSubmit={v => {
                   if (problem) {
                     return;
@@ -819,7 +925,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                   setValue(new PromptFieldValue([]));
                   ask(q);
                 }}>
-                <PromptTokenField placeholder={problem || (choice?.depth === 'collect' ? 'Describe the recordings to collect, such as every talk about the product launch in Lahore' : placeholder || 'Ask about your recordings, the web or your files')} pixelLoader={choice?.depth === 'quick' ? comment : mag} />
+                <PromptTokenField placeholder={problem || (choice?.depth === 'collect' ? 'Describe the recordings to collect, such as every talk about the product launch in Lahore' : placeholder || (assistant ? 'Ask Fusion to find, organise, clean, train or set up something' : 'Ask about your recordings, the web or your files'))} pixelLoader={choice?.depth === 'quick' ? comment : mag} />
                 <PromptFieldToolbar>
                   <input ref={picker} type="file" multiple hidden onChange={e => {
                     attach(e.currentTarget.files);
@@ -831,6 +937,10 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                       <Text>{`${f.name} ✕`}</Text>
                     </ActionButton>
                   ))}
+                  {/* voice: talk to ask, the answer spoken back (ADR-131) */}
+                  <VoiceControls busy={running} disabled={!!problem || !choice}
+                    reply={lastAnswer ? {id: lastAnswer.id, text: lastAnswer.text} : null}
+                    onTranscript={q => ask(q)} />
                   <div style={{marginInlineStart: 'auto'}}>
                     <PromptFieldSubmitButton />
                   </div>

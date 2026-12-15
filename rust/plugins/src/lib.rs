@@ -15,6 +15,8 @@
 //! - [`net`]: a WebAssembly node's calls out, through the host, to its plugin's declared hosts only.
 //! - [`python`]: the Python node (P6b, ADR-038): CPython built for WASI, downloaded once and pinned, run in
 //!   the same sandbox with a CPU cap, code run once the owner approves it.
+//! - [`wrap`]: nodes that need no code (ADR-124): `http` (an API call), `cli` (a program with its arguments filled
+//!   in), `mcp` (one tool of an MCP server), every string a template over the job.
 //! - [`install`]: installing from an index or a zip (checksum, staging, the owner's approval, `.prev`).
 //!
 //! Every node becomes a [`fusion_flow::contract::ExecStep`], so plugin nodes schedule, retry, memoize,
@@ -27,6 +29,7 @@ pub mod net;
 pub mod program;
 pub mod python;
 pub mod wasm;
+pub mod wrap;
 
 pub use folder::{Plugin, Setting, check};
 pub use home::{BundledPlugin, Home, Plugins, unpack_bundled};

@@ -18,11 +18,29 @@ kinds include *image*, an upload, a picture attached to an email. Nothing is sen
 | Objects | `image.detect` | everyday objects (80 kinds) with their boxes; "laptop" finds the picture | YOLOX, 36 MB |
 | Describe picture | `image.describe` | a short caption ("a man cooking in a kitchen"), searchable | BLIP, 271 MB |
 | Sensitive content | `image.moderate` | how likely nudity, violence or weapons are, so a flow or a dataset can leave flagged pictures out | 88 MB |
-| Read text (OCR) | `image.ocr` | the printed text on the picture, line by line, searchable | ocrs, 12 MB |
+| Read text (OCR) | `image.ocr` | the printed text on the picture, line by line, searchable; Latin letters, and Urdu and other scripts ([below](#text-in-other-scripts)) | ocrs, 12 MB; 8 to 17 MB a script |
 | Index text by meaning | `text.embed` | the text read off the picture (and its caption, once written), kept for search by meaning, so Ask and `search_meaning` find a receipt or a sign whatever words you use | the Settings › Ask model (built-in: free) |
 
 The models download the first time a picture needs them, checked against a pinned checksum. Set
 `FUSION_MODEL_DOWNLOAD=0` to stop downloads; the steps that need a model then wait until it is there.
+
+## Text in other scripts
+
+*Read text (OCR)* reads Latin letters with ocrs. Each line it finds is also read by the recogniser of every script its
+**Scripts** setting asks for (PaddleOCR's PP-OCRv5 models, run in Fusion; one download of 8 to 17 MB per script),
+and the surest reading in that script's own letters replaces the Latin one:
+
+| Scripts | Languages |
+|---|---|
+| `arabic` | Urdu, Shahmukhi Punjabi, Persian, Arabic, Pashto, Sindhi |
+| `devanagari` | Hindi, Marathi, Nepali |
+| `cyrillic` | Russian, Ukrainian, Serbian, Kazakh |
+| `greek`, `korean`, `thai`, `tamil`, `telugu` | those languages |
+| `chinese` | Chinese and Japanese |
+
+**auto** (the default) reads Arabic script and the script of the file's language; **latin** reads Latin letters
+only; **all** reads every script (slower); or name scripts with commas (`arabic, devanagari`). Printed Urdu (Naskh)
+reads well; calligraphic Urdu (Nastaliq) is read poorly, and Gurmukhi Punjabi has no recogniser yet.
 
 ## Pictures you already have
 

@@ -14,8 +14,8 @@ use fusion_flow::step::{
 use fusion_flow::{Port, PortType, Predicate, Role, StepError};
 use fusion_reads::db;
 use fusion_resources::DerivedStore;
-use fusion_vision::models;
 use fusion_vision::ocr::{Line, Ocr};
+use fusion_vision::{models, scripts};
 use pycompat::Py;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -72,7 +72,13 @@ impl ReadText {
                         "engine": {"type": "string", "enum": ["ocrs", "florence-2"], "default": "ocrs",
                                    "title": "Reader",
                                    "description": "ocrs (small and quick, printed text), or Florence-2 (275 MB, slower; \
-                                                   also reads handwriting and text in photos)"}
+                                                   also reads handwriting and text in photos)"},
+                        "scripts": {"type": "string", "default": "auto", "title": "Scripts",
+                                    "description": "Besides Latin letters, the scripts lines are also read in (ocrs only): \
+                                                    auto (Arabic script, such as Urdu, and the script of the file's \
+                                                    language), latin (Latin only), all, or names separated by commas: \
+                                                    arabic, devanagari, cyrillic, greek, korean, thai, tamil, telugu, \
+                                                    chinese. Each is a model of 8 to 17 MB, downloaded once."}
                     }
                 })),
         }
@@ -92,6 +98,27 @@ pub fn download_allowed() -> bool {
 
 fn models_dir(env: &StepEnv) -> Option<PathBuf> {
     app_of(env).map(|a| models::dir_in(&fusion_reads::api::home(&a.api)))
+}
+
+/// Where the other scripts' recognisers live (`<home>/models/ocr-scripts`, ADR-132).
+pub fn scripts_dir(env: &StepEnv) -> Option<PathBuf> {
+    app_of(env).map(|a| scripts::dir_in(&fusion_reads::api::home(&a.api).join("models")))
+}
+
+/// The scripts a step's `scripts` parameter asks for, with the resource's language (its `language` fact, a
+/// BCP-47 tag) for `auto`.
+pub fn wanted_scripts(ctx: &StepCtx<'_>) -> Vec<&'static scripts::Script> {
+    let param = ctx
+        .params
+        .get("scripts")
+        .and_then(Value::as_str)
+        .unwrap_or("auto");
+    let language = ctx
+        .resource
+        .facts
+        .get("language")
+        .and_then(|f| f.value.as_str());
+    scripts::wanted(param, language)
 }
 
 /// The lines worth keeping: at least `min_chars` letters or digits.
@@ -263,6 +290,9 @@ impl Step for ReadText {
         }
         let florence = ctx.params.get("engine").and_then(Value::as_str) == Some("florence-2");
         let dir = models_dir(ctx.env).ok_or_else(|| StepError::crash("the step has no app"))?;
+        let scripts_at =
+            scripts_dir(ctx.env).ok_or_else(|| StepError::crash("the step has no app"))?;
+        let wanted = wanted_scripts(&ctx);
         let cancel = ctx.cancel.clone();
         let total = pictures.len();
         let (tx, mut rx) = tokio::sync::watch::channel(0usize);
@@ -274,8 +304,9 @@ impl Step for ReadText {
                 return read_all(&florence_lines, &pictures, min_chars, &cancel, &done);
             }
             let ocr = Ocr::shared(&dir, download_allowed()).map_err(|e| blocked(&e.0))?;
+            let recs = scripts::shared(&scripts_at, &wanted, download_allowed());
             read_all(
-                &|p| ocr.read_file(p).map_err(|e| e.to_string()),
+                &|p| ocr.read_file_in(p, &recs).map_err(|e| e.to_string()),
                 &pictures,
                 min_chars,
                 &cancel,

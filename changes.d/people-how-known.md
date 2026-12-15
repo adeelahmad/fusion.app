@@ -1,1 +1,0 @@
-- People: "How do they know…" on a person's page shows the chain of people between two people and how often each pair is together (`GET /api/graph/people?name=A&to=B`).

@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 
 use pycompat::{Dict, Py};
 
+pub mod monitor;
+
 #[cfg(windows)]
 pub mod winproc;
 

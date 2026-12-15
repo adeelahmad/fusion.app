@@ -79,9 +79,9 @@ impl Step for Facts {
         let run = ctx.run.to_string();
         // never fails the file's flow: what went wrong is said in `note` (and the log), and the tab can read it again
         let out = blocking(&ctx, move || {
-            Ok(fusion_facts::make::with_models(&home, |m| {
-                fusion_facts::make::run(&st, m, &target, force, &run, "flow", "flow")
-            }))
+            Ok(fusion_facts::make::read(
+                &st, &home, &target, force, &run, "flow", "flow",
+            ))
         })
         .await?;
         let (facts, questions, note) = match out {

@@ -9,6 +9,8 @@ description = "Fusion's functions (ADR-106, ADR-114): Lambda handlers run unchan
 
 [dependencies]
 fusion-sandbox = { path = "../sandbox" }
+# invoke keys' secrets (ADR-128)
+getrandom = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"

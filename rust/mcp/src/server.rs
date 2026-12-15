@@ -118,14 +118,41 @@ impl Gate {
     /// The request carries the MCP token (compared in time that doesn't depend on where it differs), or an OAuth
     /// access token for the address it came to.
     pub fn token_ok(&self, headers: &HeaderMap) -> bool {
+        self.access(headers).is_some()
+    }
+}
+
+/// Who a request to the endpoint is from and what it may do, as the gate found it: the tools read it from the
+/// request's extensions (ADR-127). None there: only the tools that read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Access {
+    /// The app's name (an OAuth connection's), or "MCP token".
+    pub who: String,
+    /// It may make datasets (fusion.datasets): the MCP token, or a connection the owner allowed it for.
+    pub datasets: bool,
+    /// It's the owner's own MCP token: the tools that start work on their recordings (transcribe the rest,
+    /// ADR-133) too. No OAuth app gets those.
+    pub owner: bool,
+}
+
+impl Gate {
+    /// What the request's token lets it do (None: no token that passes).
+    pub fn access(&self, headers: &HeaderMap) -> Option<Access> {
         let given = bearer(headers);
         if self.mcp_token_is(given) {
-            return true;
+            // the owner's own token: every tool (what an app adds to a dataset still waits for their review)
+            return Some(Access {
+                who: "MCP token".into(),
+                datasets: true,
+                owner: true,
+            });
         }
-        match (self.oauth(), crate::oauth::base(headers)) {
-            (Some(o), Some(b)) => o.access_ok(given, &b),
-            _ => false,
-        }
+        let (who, scopes) = self.oauth()?.access(given, &crate::oauth::base(headers)?)?;
+        Some(Access {
+            who,
+            datasets: crate::oauth::has_scope(&scopes, crate::oauth::DATASETS_SCOPE),
+            owner: false,
+        })
     }
 }
 
@@ -192,7 +219,9 @@ async fn gate(State(gate): State<Arc<Gate>>, mut req: Request, next: Next) -> Re
     if req.uri().path() != PATH {
         return not_found().await;
     }
-    if !gate.token_ok(req.headers()) {
+    // (an Access never comes from outside: only the gate puts one in)
+    req.extensions_mut().remove::<Access>();
+    let Some(access) = gate.access(req.headers()) else {
         let mut r = refuse(
             StatusCode::UNAUTHORIZED,
             "send the MCP token: Authorization: Bearer <token> (Fusion: Settings > MCP and remote access), or connect with OAuth",
@@ -204,7 +233,8 @@ async fn gate(State(gate): State<Arc<Gate>>, mut req: Request, next: Next) -> Re
             r.headers_mut().insert(header::WWW_AUTHENTICATE, v);
         }
         return r;
-    }
+    };
+    req.extensions_mut().insert(access);
     next.run(req).await
 }
 
@@ -306,6 +336,15 @@ mod tests {
         assert!(g.host_ok(&headers(&[("host", "LOCALHOST")])));
         assert!(!g.host_ok(&headers(&[("host", "evil.example")])));
         assert!(!g.host_ok(&headers(&[])));
+        assert_eq!(
+            g.access(&headers(&[("authorization", "Bearer tok")])),
+            Some(Access {
+                who: "MCP token".into(),
+                datasets: true,
+                owner: true
+            })
+        );
+        assert_eq!(g.access(&headers(&[("authorization", "Bearer x")])), None);
         g.allow_host("MCP.example.com");
         assert!(g.host_ok(&headers(&[("host", "mcp.example.com")])));
         g.forget_host("mcp.example.com");

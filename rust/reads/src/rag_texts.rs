@@ -550,11 +550,89 @@ pub fn search(
         return Ok(Vec::new());
     }
     let qv = emb
-        .embed(&[query.to_string()])?
+        .embed_query(&[query.to_string()])?
         .into_iter()
         .next()
         .unwrap_or_default();
     search_vec(st, &emb.home, &emb.id, &qv, k, per_file)
+}
+
+/// One index of meanings: every passage kept for one embedding model (ADR-125). Indexes of several models are
+/// kept side by side, so a change of model never throws the old vectors away.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Index {
+    /// The model id ("fastembed:google/embeddinggemma-2", "ai:ollama:nomic-embed-text", "+<adapter>" when made
+    /// through one).
+    pub model: String,
+    pub recordings: usize,
+    pub files: usize,
+    pub passages: usize,
+}
+
+/// Every index kept here, by model id.
+pub fn indexes(home: &std::path::Path) -> Result<Vec<Index>> {
+    if !crate::rag::vectors_path(home).is_file() {
+        return Ok(Vec::new());
+    }
+    let con = open(home)?;
+    let mut by: std::collections::BTreeMap<String, Index> = std::collections::BTreeMap::new();
+    for (sql, recordings) in [
+        (
+            "SELECT model, COUNT(DISTINCT media_id), COUNT(*) FROM chunks GROUP BY model",
+            true,
+        ),
+        (
+            "SELECT model, COUNT(DISTINCT resource_id), COUNT(*) FROM text_chunks GROUP BY model",
+            false,
+        ),
+    ] {
+        let mut stmt = con.prepare(sql).map_err(|e| sql_error(&e))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })
+            .map_err(|e| sql_error(&e))?;
+        for row in rows {
+            let (model, things, passages) = row.map_err(|e| sql_error(&e))?;
+            let i = by.entry(model.clone()).or_insert_with(|| Index {
+                model,
+                ..Index::default()
+            });
+            let things = usize::try_from(things).unwrap_or(0);
+            if recordings {
+                i.recordings = things;
+            } else {
+                i.files = things;
+            }
+            i.passages += usize::try_from(passages).unwrap_or(0);
+        }
+    }
+    Ok(by.into_values().collect())
+}
+
+/// An index thrown away: every passage and vector kept for `model`, the recordings' and the files'. The others
+/// stay as they are.
+pub fn remove_index(st: &Store, home: &std::path::Path, model: &str) -> Result<usize> {
+    let mut gone = 0;
+    if crate::rag::vectors_path(home).is_file() {
+        let con = open(home)?;
+        for sql in [
+            "DELETE FROM chunks WHERE model = ?",
+            "DELETE FROM text_chunks WHERE model = ?",
+            "DELETE FROM text_index WHERE model = ?",
+        ] {
+            gone += con
+                .execute(sql, rusqlite::params![model])
+                .map_err(|e| sql_error(&e))?;
+        }
+    }
+    crate::rag::ensure_schema(st)?;
+    db::exec(st, "DELETE FROM rag_index WHERE model = ?", &[s(model)])?;
+    Ok(gone)
 }
 
 /// Whether embedding with this model id costs nothing: the built-in local model, or one served on this computer

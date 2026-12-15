@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod agent;
+pub mod assist;
 pub mod chats;
 pub mod conversations;
 pub mod export;

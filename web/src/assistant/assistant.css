@@ -1,0 +1,87 @@
+/* The assistant's dock (ADR-129): a launcher at the bottom right; open, a panel over the page's bottom right corner. */
+.fu-assist-launch {
+  position: fixed;
+  inset-block-end: 16px;
+  inset-inline-end: 16px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 1px solid var(--fu-line);
+  background: var(--fu-accent);
+  color: var(--fu-accent-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--fu-pop);
+}
+.fu-assist-launch:focus-visible {
+  outline: 2px solid var(--fu-accent);
+  outline-offset: 3px;
+}
+.fu-assist-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--fu-surface);
+  color: var(--fu-negative);
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+.fu-assist {
+  position: fixed;
+  inset-block-end: 16px;
+  inset-inline-end: 16px;
+  z-index: 40;
+  width: min(480px, calc(100vw - 32px));
+  height: min(680px, calc(100vh - 96px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  border: 1px solid var(--fu-line);
+  background: var(--fu-surface);
+  color: var(--fu-ink);
+  box-shadow: var(--fu-pop);
+  overflow: hidden;
+}
+.fu-assist[data-mode='everything'] {
+  border-color: var(--fu-negative);
+}
+.fu-assist-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--fu-line);
+}
+.fu-assist-warn {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 13px;
+  background: var(--fu-fill);
+  color: var(--fu-notice);
+}
+.fu-assist-body {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+}
+@media (max-width: 640px) {
+  .fu-assist {
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+}
+@media print {
+  .fu-assist,
+  .fu-assist-launch {
+    display: none;
+  }
+}

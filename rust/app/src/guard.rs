@@ -135,6 +135,11 @@ impl Guard {
         if *method == Method::POST && (is_hook_call(path) || is_task_token_call(path)) {
             return Ok(());
         }
+        // the functions' invoke address (ADR-128) is Lambda's own API for programs elsewhere: it checks its own
+        // invoke keys (AWS's signature or a Bearer secret) and refuses anything but a private or mesh route itself
+        if *method == Method::POST && fusion_functions::outside::is_invoke_path(path) {
+            return Ok(());
+        }
         let host = headers
             .get(header::HOST)
             .and_then(|v| v.to_str().ok())

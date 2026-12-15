@@ -1,0 +1,37 @@
+[package]
+name = "fusion-layout"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's page layout of documents (ADR-126): docling.rs's layout model (heron), TableFormer and reading order on this computer, and the atomic nodes doc.layout, doc.reading_order, doc.tables and doc.fields with the flow `document-layout`"
+
+[dependencies]
+fusion-flow = { path = "../flow" }
+fusion-steps = { path = "../steps" }
+fusion-reads = { path = "../reads" }
+fusion-memory = { path = "../memory" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt", "sync", "macros"] }
+log = "0.4"
+# the pinned model files, checked as they download (both already in the binary)
+sha2 = "0.10"
+ureq = { version = "3", features = ["platform-verifier"] }
+
+# docling.rs (MIT; docling's own Rust port): layout, TableFormer, reading order and its OCR, pure Rust page
+# drawing, on the binary's ONNX Runtime (fusion-ml loads it and shares its one environment). Unix only for now:
+# the Windows build links ONNX Runtime statically (ort's alternative backend), which docling-onnx's dynamic
+# loading doesn't take.
+[target.'cfg(unix)'.dependencies]
+fusion-ml = { path = "../ml" }
+docling-pdf = { version = "=2.100.1", default-features = false, features = ["ml", "ort-load-dynamic", "glyph-list"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

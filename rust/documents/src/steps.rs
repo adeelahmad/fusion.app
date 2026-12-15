@@ -471,7 +471,13 @@ impl ReadPages {
                                       "title": "At most", "description": "Pages read at most."},
                         "min_chars": {"type": "integer", "minimum": 1, "maximum": 20, "default": 2,
                                       "title": "Shortest line",
-                                      "description": "Lines with fewer letters or digits than this are dropped (stray marks)."}
+                                      "description": "Lines with fewer letters or digits than this are dropped (stray marks)."},
+                        "scripts": {"type": "string", "default": "auto", "title": "Scripts",
+                                    "description": "Besides Latin letters, the scripts lines are also read in: auto \
+                                                    (Arabic script, such as Urdu, and the script of the document's \
+                                                    language), latin (Latin only), all, or names separated by commas: \
+                                                    arabic, devanagari, cyrillic, greek, korean, thai, tamil, telugu, \
+                                                    chinese. Each is a model of 8 to 17 MB, downloaded once."}
                     }
                 })),
         }
@@ -599,12 +605,20 @@ impl Step for ReadPages {
             return Ok(ocr_outputs(&[]));
         }
         let dir = models_dir(ctx.env).ok_or_else(|| StepError::crash("the step has no app"))?;
+        let scripts_at = fusion_steps::vision::scripts_dir(ctx.env)
+            .ok_or_else(|| StepError::crash("the step has no app"))?;
+        let wanted = fusion_steps::vision::wanted_scripts(&ctx);
         let cancel = ctx.cancel.clone();
         let (tx, mut rx) = tokio::sync::watch::channel(0usize);
         let total = which.len();
         let work = tokio::task::spawn_blocking(move || -> Result<Vec<PageRead>, StepError> {
             let ocr = Ocr::shared(&dir, fusion_steps::vision::download_allowed())
                 .map_err(|e| StepError::blocked("ocr models", e.0))?;
+            let recs = fusion_vision::scripts::shared(
+                &scripts_at,
+                &wanted,
+                fusion_steps::vision::download_allowed(),
+            );
             let pages = Pages::open(&path).map_err(step_error)?;
             let mut out = Vec::new();
             for (i, n) in which.into_iter().enumerate() {
@@ -614,10 +628,11 @@ impl Step for ReadPages {
                 let lines = match pages.draw(n, dpi, 6000) {
                     Ok(img) => {
                         let (w, h) = img.dimensions();
-                        ocr.read_rgb(img.as_raw(), (w, h)).unwrap_or_else(|e| {
-                            log::warn!("doc.ocr: page {n}: {e}");
-                            Vec::new()
-                        })
+                        ocr.read_rgb_in(img.as_raw(), (w, h), &recs)
+                            .unwrap_or_else(|e| {
+                                log::warn!("doc.ocr: page {n}: {e}");
+                                Vec::new()
+                            })
                     }
                     Err(e) => {
                         log::warn!("doc.ocr: page {n}: {e}");

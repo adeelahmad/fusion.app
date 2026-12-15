@@ -72,7 +72,7 @@ tr{break-inside:avoid}tr.gh{break-after:avoid}tr.gh th{padding:16px 0 6px}.tile{
 .loop p{margin:0 0 10px;color:var(--mute);font-size:14.5px;line-height:1.45}
 .loop ul{margin:0;padding:0;list-style:none;font-size:14px;line-height:1.4}
 .loop ul li{all:unset;display:block;padding:5px 0;border-top:1px solid var(--rule)}
-.pillars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.pillars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
 .pillar{border:1px solid var(--rule);border-radius:18px;padding:16px 18px;display:flex;gap:12px;align-items:flex-start}
 .pillar .ic{font-size:22px;line-height:1.2;width:30px;flex:none;text-align:center}
 .pillar b{display:block;font-size:16px}.pillar span{color:var(--mute);font-size:14.5px;line-height:1.45}

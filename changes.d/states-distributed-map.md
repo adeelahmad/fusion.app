@@ -1,1 +1,0 @@
-- State machines run Distributed Map: `ItemReader` reads CSV, JSON or JSON Lines files and S3 listings, `ItemBatcher` sends items in batches, `ToleratedFailureCount`/`Percentage` let some items fail, and `ResultWriter` shapes the results or writes them to S3 (ADR-106, docs/nodes/state-machines.md).

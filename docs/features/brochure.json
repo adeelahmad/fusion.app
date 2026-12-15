@@ -19,6 +19,12 @@
     "v"
    ],
    [
+    "🧩",
+    "Transcribe the rest",
+    "Recordings transcribed only for the voices you know get the parts left out filled in, one, picked or all at once; your corrections stay.",
+    "u"
+   ],
+   [
     "🔧",
     "Sound repair",
     "Removes clipping, clicks, hum, noise and echo before transcribing, set per folder.",
@@ -304,6 +310,12 @@
     "u"
    ],
    [
+    "🧾",
+    "Tables and fields from any PDF",
+    "Headings, tables and form fields found on each page by a layout model on your computer, scans included: tables as CSV, fields like Invoice date as facts you can search.",
+    "u"
+   ],
+   [
     "🌐",
     "A language on every file",
     "Each file and recording knows its own language and its translations, found on your computer, Roman Urdu included. Filter Files by language.",
@@ -318,7 +330,7 @@
    [
     "💡",
     "Search by meaning",
-    "Find documents, emails and on-screen text by what they mean, and older files catch up in the background.",
+    "Find documents, emails and on-screen text by what they mean with Google's EmbeddingGemma 2 on your computer. Each model keeps its own index: pick which one search uses.",
     "u"
    ],
    [
@@ -600,9 +612,21 @@
   "id": "ask",
   "col": "#12b5cb",
   "icon": "💬",
-  "name": "Chat and AI apps",
-  "tag": "Ask your own archive anything, and connect your favourite AI apps.",
+  "name": "Agents, chat and AI apps",
+  "tag": "Your own AI engineers: tell them what you want and they do it, asking before anything risky.",
   "rows": [
+   [
+    "✦",
+    "An assistant on every page",
+    "Ask it to find, organise, clean, train or set something up. It uses Fusion the way you would, step by step, with Undo on each change.",
+    "u"
+   ],
+   [
+    "🛂",
+    "You choose what it may do",
+    "Ask for everything, Autopilot or Allow everything. It asks before touching your files, deleting, sending or spending.",
+    "u"
+   ],
    [
     "💬",
     "Ask with citations",
@@ -656,12 +680,6 @@
     "Telegram bot",
     "Ask questions, get notifications and approve requests from Telegram.",
     "v"
-   ],
-   [
-    "↩️",
-    "Undo in chat",
-    "A list of changes made in a conversation, each with one-click undo.",
-    "s"
    ]
   ]
  },
@@ -771,7 +789,7 @@
    [
     "λ",
     "Your Lambda functions, locally",
-    "Run AWS Lambda handlers unchanged on your own machines, in AWS's own runtime images, from a workflow or a Step Functions file.",
+    "Run AWS Lambda handlers unchanged on your own machines, in AWS's own runtime images, with their layers, from a workflow, a Step Functions file, or an AWS SDK pointed at Fusion over your private network or the mesh.",
     "u"
    ],
    [
@@ -785,6 +803,12 @@
     "More workflow tools",
     "Hook time limits, group approvals, a condition builder and tool picker on the canvas.",
     "s"
+   ],
+   [
+    "🛍️",
+    "Marketplace",
+    "Install workflows and plugins others share, and publish your own as a pull request on GitHub.",
+    "u"
    ]
   ]
  },
@@ -806,6 +830,18 @@
     "Review, freeze and export",
     "Keep, drop or edit each row, freeze a version and export it, with no leaks between train and test.",
     "v"
+   ],
+   [
+    "🕵️",
+    "Find and remove personal details",
+    "Find names, emails, phone, card and ID numbers, and API keys or passwords in any text, and mask them, all on your computer.",
+    "u"
+   ],
+   [
+    "🤖",
+    "AI apps make datasets",
+    "Let ChatGPT, Claude or any MCP app create datasets and add examples. Everything it writes waits for your review before a version is frozen.",
+    "u"
    ],
    [
     "🖥️",
@@ -894,7 +930,7 @@
    [
     "❓",
     "Facts and questions",
-    "Every recording, document and email gets the facts it states and the questions it answers, found by two small local models and checked against the text. Change any of them: every version is kept.",
+    "Every recording, document and email gets the facts it states and the questions it answers, in its own language (English, Urdu, Punjabi, Hindi and more), found by small local models and checked against the text. Change any of them: every version is kept.",
     "u"
    ],
    [
@@ -933,7 +969,7 @@
    [
     "🔁",
     "Learning loop",
-    "Your corrections become a dataset version, a small model is trained on it and scored on held-out answers against the one in use, and you switch with one click.",
+    "Every model Fusion trains (faces, voices, pictures, search, reranking, speech, the cheap model) learns from your corrections by itself: a dataset version, a model trained and scored on held-out corrections against the one in use, switched only when better.",
     "u"
    ],
    [
@@ -987,13 +1023,13 @@
    [
     "☁️",
     "Rented GPUs",
-    "Train on RunPod (spot pods too, resuming when taken back), AWS, Lambda or Azure, priced up front and held to your budget.",
+    "Train on RunPod (spot pods too, resuming when taken back), AWS, Lambda or Azure in five steps: paste the key, confirm the price. Held to your budget.",
     "x"
    ],
    [
     "🔗",
     "Chat model fine-tuning",
-    "Fine-tune OpenAI-compatible chat models, including Azure OpenAI.",
+    "Fine-tune OpenAI-compatible chat models, including Azure OpenAI, starting from the demo's dataset.",
     "x"
    ],
    [
@@ -1159,6 +1195,12 @@
     "v"
    ],
    [
+    "🔌",
+    "Any API, program or MCP tool as a node",
+    "Wrap an API call, a command-line program or an MCP server's tool as a node in a few lines of YAML, no code.",
+    "u"
+   ],
+   [
     "🐍",
     "Python steps",
     "Run Python safely inside the sandbox.",
@@ -1276,6 +1318,18 @@
     "🗄️",
     "Metadata in your archive",
     "Every file Fusion copies to your archive carries its tags, people, homes and the original's checksum inside it, readable by any photo or media app. Your originals never change.",
+    "u"
+   ],
+   [
+    "📈",
+    "Live monitoring",
+    "Processor, memory and graphics (Apple Silicon and NVIDIA), live, for this machine and every machine you added. Limits warn you when one stays high.",
+    "u"
+   ],
+   [
+    "🎙️",
+    "Voice chat",
+    "Talk to Fusion and hear the answer: hold to talk or go hands-free, interrupt any time. Heard on your computer by Whisper, spoken by your Mac's own voices.",
     "u"
    ]
   ]

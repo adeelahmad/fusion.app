@@ -40,6 +40,14 @@ fn d(pairs: Vec<(&str, Py)>) -> Dict {
     out
 }
 
+static SHARED: std::sync::Mutex<std::sync::Weak<NodesApi>> =
+    std::sync::Mutex::new(std::sync::Weak::new());
+
+/// This process's nodes side, once the server made it (the Monitor page asks the nodes for their readings).
+pub fn shared() -> Option<Arc<NodesApi>> {
+    SHARED.lock().unwrap_or_else(|p| p.into_inner()).upgrade()
+}
+
 /// The server's side of the nodes: its API, the node service once there is one, its own catalogue
 /// connection.
 pub struct NodesApi {
@@ -59,7 +67,7 @@ impl NodesApi {
         log: Log,
         on_event: OnEvent,
     ) -> Arc<NodesApi> {
-        Arc::new(NodesApi {
+        let me = Arc::new(NodesApi {
             api,
             rt: tokio::runtime::Handle::current(),
             service: tokio::sync::Mutex::new(None),
@@ -67,6 +75,21 @@ impl NodesApi {
             control,
             log,
             on_event,
+        });
+        *SHARED.lock().unwrap_or_else(|p| p.into_inner()) = Arc::downgrade(&me);
+        me
+    }
+
+    /// One question to a node, blocking, on its own thread, so it can be asked from anywhere (the API's handlers).
+    pub fn ask_blocking(self: &Arc<Self>, node: &str, msg: Dict, timeout: f64) -> Result<Dict> {
+        let me = self.clone();
+        let node = node.to_string();
+        let rt = self.rt.clone();
+        std::thread::scope(|scope| {
+            scope
+                .spawn(move || rt.block_on(me.ask_node(&node, msg, timeout)))
+                .join()
+                .unwrap_or_else(|_| Err(PyError::new("ValueError", "the node link failed")))
         })
     }
 

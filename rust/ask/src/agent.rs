@@ -338,6 +338,8 @@ pub async fn run(
         fixes: wants(&names, "fixes"),
         sandbox,
         only: Some(names),
+        assist: None,
+        chat: None,
     };
     let offered: Vec<String> = crate::tools::specs(&sources)
         .iter()

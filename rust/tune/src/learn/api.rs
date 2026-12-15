@@ -1,10 +1,11 @@
 //! `/api/learning…` (ADR-103), behind the API's guard as every route is: the Learning page, and agents.
 //!
-//! - `GET /api/learning`: every loop (faces, voices, pictures): its settings, the model in use and its score, the
+//! - `GET /api/learning`: every loop (faces, voices, pictures, meaning, rerank, speech, cheap): its settings, the model in use and its score, the
 //!   corrections so far and new since the last training, the last run, a run waiting for the owner, whether it can
-//!   roll back, what comes next; and the kinds that learn on their own pages for now.
+//!   roll back, what comes next, a training going on away from here.
 //! - `GET /api/learning/{kind}`: one loop, and its runs (`limit`, 50 by default).
-//! - `PUT /api/learning/{kind}` (`{auto, every, switch, min_gain, runs_a_day}`, any of them): its settings.
+//! - `PUT /api/learning/{kind}` (`{auto, every, switch, min_gain, runs_a_day, days, where}`, any of them): its
+//!   settings.
 //! - `POST /api/learning/{kind}/run` (`{again, steps}`): one turn now: corrections frozen in a dataset version, an
 //!   adapter trained, judged against the model in use on held-out answers, then used (`switch: auto`), waiting for
 //!   the owner, or kept out. Always 200 with the run: its `state` and `note` say how it ended.
@@ -102,7 +103,15 @@ pub fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
         }
         "POST /api/learning/demo" => {
             let b = body(req)?;
-            let kind = kind_of(b.get("kind").and_then(Value::as_str).or(Some("face")))?;
+            let kind = match kind_of(b.get("kind").and_then(Value::as_str).or(Some("face")))? {
+                super::Loop::Same(k) => k,
+                other => {
+                    return Err(value_error(format!(
+                        "kind: face, voice or picture (the {} loop has no invented data)",
+                        other.name()
+                    )));
+                }
+            };
             Ok(ok(super::demo::seed_kind(&st, kind)?))
         }
         _ => Err(value_error(format!("{route}: not a learning route"))),

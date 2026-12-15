@@ -1,0 +1,15 @@
+id: word-count
+name: Word count
+version: 1.0.0
+description: Counts the words in a text with the computer's own wc program.
+nodes:
+  - id: count
+    role: derive
+    title: Count words
+    doc: How many words a text has, counted by wc -w.
+    inputs: {text: Text}
+    outputs: {words: Text}
+    cli:
+      argv: [wc, -w]
+      stdin: "{{inputs.text}}"
+      stdout: text

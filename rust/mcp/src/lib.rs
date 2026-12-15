@@ -17,6 +17,7 @@
 pub mod app_api;
 pub mod cloudflare_api;
 pub mod cloudflared;
+pub mod datasets;
 pub mod edge;
 pub mod named;
 pub mod oauth;

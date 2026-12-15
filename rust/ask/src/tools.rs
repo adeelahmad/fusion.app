@@ -144,6 +144,10 @@ pub struct Sources {
     pub sandbox: Option<crate::sandbox::Sandbox>,
     /// Only these tools, by name, whatever else the sources would give (an agent node's pick); None: all of them.
     pub only: Option<Vec<String>>,
+    /// The assistant's actions and permissions (ADR-129): an assistant conversation's; None for the others.
+    pub assist: Option<Arc<dyn crate::assist::Assist>>,
+    /// The conversation the run is part of.
+    pub chat: Option<i64>,
 }
 
 impl Sources {
@@ -161,6 +165,8 @@ impl Sources {
             fixes: false,
             sandbox: None,
             only: None,
+            assist: None,
+            chat: None,
         }
     }
 }
@@ -195,7 +201,7 @@ pub fn specs(s: &Sources) -> Vec<Value> {
             &[],
         ));
         if s.meaning.is_some() {
-            out.push(function("search_meaning", "Search by meaning: the passages closest to what you describe, whatever words or language they use, from the recordings (about 45 seconds each) and from files: documents' pages, emails, and text read from scans, pictures and video frames. For topics, situations and feelings, or when the exact words aren't known: describe what you're looking for in a sentence. Returns passages with their recording and times, or their file (x12) and page.", json!({"query": {"type": "string", "description": "what you're looking for, in a sentence"}, "limit": {"type": "integer", "description": "passages, max 20"}}), &["query"]));
+            out.push(function("search_meaning", "Search by meaning: the passages closest to what you describe, whatever words or language they use, from the recordings (about 45 seconds each) and from files: documents' pages, emails, and text read from scans, pictures and video frames. For topics, situations and feelings, or when the exact words aren't known: describe what you're looking for in a sentence. Returns passages with their recording and times, or their file (x12) and page.", json!({"query": {"type": "string", "description": "what you're looking for, in a sentence"}, "limit": {"type": "integer", "description": "passages, max 20"}, "index": {"type": "string", "description": "the index of meanings to search, by its embedding model (like fastembed:google/embeddinggemma-2 or fastembed:sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2); leave it out for the one in use, EmbeddingGemma 2 unless the owner picked another"}}), &["query"]));
         }
         if s.graph {
             out.push(function("graph_find", "Find people, places, organisations, events, dates and other things in the knowledge graph built from the recordings: by name (or part of one, or another name of it), or by type (Person, Location, Organization, Event, Date, Product, Concept), the most heard first; also the graph's groups (its layers) by their titles. Returns ids like e12, v3 (a person who speaks) or g5 (a group) to walk from.", json!({"name": {"type": "string"}, "type": {"type": "string"}, "limit": {"type": "integer", "description": "max 30"}}), &[]));
@@ -234,10 +240,19 @@ pub fn specs(s: &Sources) -> Vec<Value> {
     {
         out.push(function(
             "bash",
-            &format!("Run a shell command line in this conversation's sandbox: {}, isolated from this computer, with no network. Its folders: {}. Pipes, loops, redirects, awk, sed, find and the rest work; files you write outside read-write folders are kept for the next command but never reach this computer. Fusion's tools are commands in it too, their options are the tools' parameters (the first words go to the main one): e.g. `search_words budget lahore --limit 5 | grep -i invoice`, `graph_walk e12 --hops 2`, `read_recording 42 --start 00:10:00`; `fusion help` lists them and `<tool> --help` shows its options. Their results and citations are the same as the tools'. Each command may run up to {} seconds.", sb.exec.about(), sb.describe(), crate::sandbox::TIMEOUT.as_secs()),
+            &format!("Run a shell command line in this conversation's sandbox: {}, isolated from this computer, with no network. Its folders: {}. Pipes, loops, redirects, awk, sed, find and the rest work; files you write outside read-write folders are kept for the next command but never reach this computer. Fusion's tools are commands in it too, their options are the tools' parameters (the first words go to the main one): e.g. `search_words budget lahore --limit 5 | grep -i invoice`, `graph_walk e12 --hops 2`, `read_recording 42 --start 00:10:00`; `fusion help` lists them, `fusion search <words>` finds one by what it does, `/fusion/tools/<tool>.json` holds each one's description and parameters, and `<tool> --help` shows its options. Their results and citations are the same as the tools'. Each command may run up to {} seconds.", sb.exec.about(), sb.describe(), crate::sandbox::TIMEOUT.as_secs()),
             json!({"command": {"type": "string", "description": "a shell command line, run in /work"}}),
             &["command"],
         ));
+    }
+    if let Some(a) = &s.assist {
+        let mut own = a.specs();
+        // Ask's own tool keeps its name when both have it
+        own.retain(|t| {
+            let n = t["function"]["name"].as_str().unwrap_or_default();
+            !out.iter().any(|o| o["function"]["name"] == n)
+        });
+        out.extend(own);
     }
     if let Some(only) = &s.only {
         out.retain(|t| {
@@ -348,6 +363,17 @@ async fn call(
     if !src.allows(name) {
         return Err(format!("{name} isn't one of the tools this run may use"));
     }
+    if let Some(assist) = &src.assist {
+        let turn = crate::assist::Turn {
+            chat: src.chat,
+            note: cx.note,
+            cancel: cx.cancel,
+        };
+        assist.permit(&turn, name, a).await?;
+        if assist.owns(name) {
+            return assist.call(&turn, name, a).await.map(|t| (t, false));
+        }
+    }
     match name {
         "search_words" | "search_recordings" => {
             let rec = src
@@ -376,6 +402,13 @@ async fn call(
                 .meaning
                 .clone()
                 .ok_or("this question may not search by meaning (or nothing in reach is indexed by meaning)")?;
+            // another index than the one in use, kept beside it (ADR-125)
+            let index = s(a, "index").trim().to_string();
+            let m = if index.is_empty() {
+                m
+            } else {
+                Arc::new(m.on_index(&index))
+            };
             let scope = src.scope.clone();
             let limit = n(a, "limit").unwrap_or(8).clamp(1, 20) as usize;
             let q = s(a, "query").to_string();

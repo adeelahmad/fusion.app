@@ -325,6 +325,7 @@ export function RecordingsTable({label, rows, loading, sort, onSort, everything,
     {label: 'Add to collection', icon: <CollectionIcon />, onPress: () => batch.open('collection', target, count)},
     {label: 'Set details', icon: <Edit />, onPress: () => batch.open('edit', target, count)},
     {label: 'Re-process', icon: <Refresh />, onPress: () => batch.open('reprocess', target, count)},
+    {label: 'Transcribe the rest', icon: <Refresh />, onPress: () => batch.open('rest', target, count)},
     {label: 'Graph', icon: <SocialNetwork />, onPress: () => batch.open('graph', target, count)},
     ...(extraActions?.(target, count, sel.clear) || []),
     {label: 'Forget', icon: <Delete />, onPress: () => batch.open('forget', target, count)}

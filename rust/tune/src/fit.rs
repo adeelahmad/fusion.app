@@ -44,6 +44,9 @@ pub struct Fitted {
     pub first_loss: f64,
     pub last_loss: f64,
     pub path: String,
+    /// The adapter in use when it was trained, judged on the same held-out answers ([`fit_against`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current: Option<eval::Side>,
 }
 
 /// Trains adapter `name` for `base` (the model rag's settings choose, as `embed` gives its vectors).
@@ -54,6 +57,20 @@ pub fn fit(
     embed: Embed,
     name: &str,
     opts: &Options,
+) -> Result<Fitted> {
+    fit_against(st, home, base, embed, name, opts, None)
+}
+
+/// [`fit`], with the adapter in use now (`current`, its weights) judged on the same held-out answers as the new one,
+/// so the learning loop (ADR-103) can say whether the new one is better than what is in use.
+pub fn fit_against(
+    st: &Store,
+    home: &Path,
+    base: &str,
+    embed: Embed,
+    name: &str,
+    opts: &Options,
+    current: Option<&[f32]>,
 ) -> Result<Fitted> {
     store::check_name(name)?;
     if store::adapter(st, name)?.is_some() || crate::adapter::folder(home, name).exists() {
@@ -138,6 +155,9 @@ pub fn fit(
     .map_err(|e| value_error(e.to_string()))?;
     let trained = train::train(dim, &tr, &va, opts).map_err(value_error)?;
     let report = eval::report(&trained.weight, dim, &te, &distractors);
+    let current = current
+        .filter(|w| w.len() == dim * dim)
+        .map(|w| eval::side(Some(w), dim, &te, &distractors));
     let answers = Answers {
         train: tr.len(),
         val: va.len(),
@@ -173,6 +193,7 @@ pub fn fit(
         first_loss: trained.first_loss,
         last_loss: trained.last_loss,
         path: path.to_string_lossy().into_owned(),
+        current,
     })
 }
 

@@ -1,0 +1,17 @@
+id: dictionary
+name: Dictionary
+version: 1.0.0
+description: Looks up what an English word means, with the free Dictionary API. No key needed.
+permissions:
+  network: [api.dictionaryapi.dev]
+nodes:
+  - id: define
+    role: derive
+    title: Define a word
+    doc: The first meaning the Free Dictionary API gives for a word.
+    inputs: {word: Text}
+    outputs: {meaning: Text}
+    http:
+      method: GET
+      url: "https://api.dictionaryapi.dev/api/v2/entries/en/{{inputs.word | url}}"
+      outputs: {meaning: /0/meanings/0/definitions/0/definition}

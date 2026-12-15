@@ -70,7 +70,34 @@ export interface AskMeaning {
   files_indexed?: number;
   costs?: boolean;
   problem?: string;
-  building?: boolean | {running: boolean; done: number; total: number; indexed: number; files_done?: number; files_indexed?: number; passages: number; error: string; stopped: boolean; started: number; finished: number | null};
+  building?: boolean | {running: boolean; model?: string; done: number; total: number; indexed: number; files_done?: number; files_indexed?: number; passages: number; error: string; stopped: boolean; started: number; finished: number | null};
+  /** every index kept side by side, one per embedding model (ADR-125), and the one search uses */
+  indexes?: MeaningIndexInfo[];
+  /** the local models an index can be added with ("fastembed:<model>") */
+  local?: string[];
+}
+
+/** One index of meanings: the passages kept for one embedding model. */
+export interface MeaningIndexInfo {
+  model: string;
+  recordings: number;
+  files: number;
+  passages: number;
+  in_use: boolean;
+  costs: boolean;
+}
+
+/** A plain name for an index's model id. */
+export function indexName(model: string): string {
+  let [kind, ...rest] = model.split(':');
+  let name = kind === 'ai' ? rest.slice(1).join(':') : rest.join(':');
+  let [base, adapter] = name.split('+');
+  let known: Record<string, string> = {
+    'google/embeddinggemma-2': 'EmbeddingGemma 2 (Google, on this computer)',
+    'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2': 'Multilingual MiniLM (on this computer, the model before)'
+  };
+  let label = known[base] ?? (kind === 'ai' ? `${base} (${rest[0]})` : `${base} (on this computer)`);
+  return adapter ? `${label}, through the adapter ${adapter}` : label;
 }
 
 export interface AskOptions {
@@ -195,7 +222,7 @@ export interface AskScope {
   collection_id?: number;
   file_id?: number;
 }
-export const startAsk = (body: AskChoice & AskScope & {question: string; chat_id: number | null; attachments?: {name: string; data: string}[]}) =>
+export const startAsk = (body: AskChoice & AskScope & {question: string; chat_id: number | null; attachments?: {name: string; data: string}[]; assistant?: boolean}) =>
   post<{run: string; chat_id: number; attempt?: number; attachments?: {name: string; size: number; text: boolean}[]}>('/api/ask', body);
 export const stopAsk = (id: string) => post(`/api/ask/runs/${encodeURIComponent(id)}/stop`);
 export const retryAsk = (id: string, body: Partial<{endpoint: string; model: string; steps: number; minutes: number; pages: number}> = {}) =>
@@ -216,7 +243,14 @@ export interface ChatSettings {
 export const chatSettings = (chat: number) => get<ChatSettings>(`/api/ask/chats/${chat}/settings`);
 export const saveChatSettings = (chat: number, settings: Partial<AskChoice>) => put<ChatSettings>(`/api/ask/chats/${chat}/settings`, {settings});
 export const meaningStatus = () => get<AskMeaning>('/api/ask/meaning');
-export const buildMeaning = (force = false) => post<AskMeaning>('/api/ask/meaning/build', {force});
+export const buildMeaning = (force = false, index?: string) => post<AskMeaning>('/api/ask/meaning/build', index ? {force, index} : {force});
+export const removeMeaningIndex = (index: string) => post<AskMeaning>('/api/ask/meaning/remove', {index});
+/** Search by meaning uses this index from now on (the embedding settings point at its model). */
+export const pickMeaningIndex = (index: string) => {
+  let [kind, ...rest] = index.split(':');
+  let model = kind === 'ai' ? rest.slice(1).join(':') : rest.join(':');
+  return post('/api/settings', {embed_provider: kind === 'ai' ? 'ai' : 'fastembed', embed_model: model});
+};
 export const stopMeaning = () => post<AskMeaning>('/api/ask/meaning/stop');
 
 /** A choice as the server keeps it, made whole (what's missing from the defaults). */

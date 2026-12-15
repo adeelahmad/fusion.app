@@ -47,7 +47,7 @@ jobs:
       # no 1.1 GB download of Fusion's own chat model in CI: AI calls with nothing set up fail as before
       FUSION_BUILTIN_AI: "0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Tests write under TMPDIR. On the self-hosted Mac the shared /var/folders/... temp dir refused new files
       # ("Permission denied") in the web app unpack and plugin starter tests, so each run gets its own, owned

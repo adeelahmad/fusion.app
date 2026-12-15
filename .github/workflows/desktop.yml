@@ -45,7 +45,7 @@ jobs:
       FUSION_GA_MEASUREMENT_ID: ${{ secrets.FUSION_GA_MEASUREMENT_ID }}
       FUSION_GA_API_SECRET: ${{ secrets.FUSION_GA_API_SECRET }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Own temp dir
         run: |
           t="$RUNNER_TEMP/fusion-tmp"; rm -rf "$t" && mkdir -p "$t" && chmod 700 "$t"
@@ -132,7 +132,7 @@ jobs:
       FUSION_GA_MEASUREMENT_ID: ${{ secrets.FUSION_GA_MEASUREMENT_ID }}
       FUSION_GA_API_SECRET: ${{ secrets.FUSION_GA_API_SECRET }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Own temp dir
         run: |
           t="$RUNNER_TEMP/fusion-tmp"; rm -rf "$t" && mkdir -p "$t" && chmod 700 "$t"
@@ -190,7 +190,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with:
           path: dist

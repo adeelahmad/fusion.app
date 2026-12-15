@@ -20,8 +20,55 @@ use tokio_util::sync::CancellationToken;
 
 use crate::asl::{Catcher, Kind, Machine, PathField, Secs, State, TextField, Wait};
 use crate::error::{AslError, matches, names};
+use crate::jsonata::{self, Scope};
 use crate::path::{Path, Roots, set};
 use crate::template::{assign, dynamic, fill};
+
+fn jscope<'a>(
+    input: &'a Value,
+    result: Option<&'a Value>,
+    ctx: &'a Value,
+    vars: &'a Map<String, Value>,
+) -> Scope<'a> {
+    Scope {
+        input,
+        result,
+        error_output: None,
+        context: ctx,
+        vars,
+    }
+}
+
+/// JSONata's `Assign`, from the variables as they were.
+fn j_assign(
+    a: Option<&Value>,
+    input: &Value,
+    result: Option<&Value>,
+    error_output: Option<&Value>,
+    ctx: &Value,
+    vars: &mut Map<String, Value>,
+) -> Result<(), Fault> {
+    if let Some(a) = a {
+        let snapshot = vars.clone();
+        let scope = Scope {
+            input,
+            result,
+            error_output,
+            context: ctx,
+            vars: &snapshot,
+        };
+        jsonata::assign(a, scope, vars)?;
+    }
+    Ok(())
+}
+
+/// JSONata's `Output`, or `default` when it's left out.
+fn j_output(o: Option<&Value>, scope: Scope<'_>, default: Value) -> Result<Value, Fault> {
+    match o {
+        Some(o) => Ok(jsonata::fill(o, scope, "Output")?),
+        None => Ok(default),
+    }
+}
 
 /// The most Map items run side by side when `MaxConcurrency` is 0 (as AWS's inline Map).
 pub const MOST_SIDE_BY_SIDE: usize = 40;
@@ -365,7 +412,7 @@ impl<'a> Execution<'a> {
                             "error.caught",
                             json!({"state": name, "error": e.error, "next": c.next}),
                         );
-                        doc = self.caught(c, doc, &e, &mut vars, &name, &entered)?;
+                        doc = self.caught(c, doc, &e, &mut vars, &name, &entered, st.jsonata)?;
                         name = c.next.clone();
                     }
                     Err(stop) => return Err(stop),
@@ -374,6 +421,7 @@ impl<'a> Execution<'a> {
         })
     }
 
+    #[expect(clippy::too_many_arguments, reason = "one Catch's whole surroundings")]
     fn caught(
         &self,
         c: &Catcher,
@@ -382,8 +430,23 @@ impl<'a> Execution<'a> {
         vars: &mut Map<String, Value>,
         state: &str,
         entered: &str,
+        jsonata: bool,
     ) -> Result<Value, Fault> {
         let err = e.output();
+        if jsonata {
+            let ctx = self.context(state, entered, 0, None, None);
+            let snapshot = vars.clone();
+            let scope = Scope {
+                input: &raw,
+                result: None,
+                error_output: Some(&err),
+                context: &ctx,
+                vars: &snapshot,
+            };
+            let out = j_output(c.output.as_ref(), scope, err.clone())?;
+            j_assign(c.assign.as_ref(), &raw, None, Some(&err), &ctx, vars)?;
+            return Ok(out);
+        }
         if let Some(a) = &c.assign {
             let ctx = self.context(state, entered, 0, None, None);
             let snapshot = vars.clone();
@@ -415,6 +478,23 @@ impl<'a> Execution<'a> {
         let ctx = self.context(&st.name, entered, 0, None, item.map(|(i, v)| (*i, v)));
         let next = |out: Value| (st.next.clone(), out);
         match &st.kind {
+            Kind::Pass { .. } if st.jsonata => {
+                let out = j_output(
+                    st.output.as_ref(),
+                    jscope(&raw, None, &ctx, vars),
+                    raw.clone(),
+                )?;
+                j_assign(st.assign.as_ref(), &raw, None, None, &ctx, vars)?;
+                Ok(next(out))
+            }
+            Kind::Succeed if st.jsonata => Ok((
+                None,
+                j_output(
+                    st.output.as_ref(),
+                    jscope(&raw, None, &ctx, vars),
+                    raw.clone(),
+                )?,
+            )),
             Kind::Pass { result } => {
                 let eff = input_path(&st.input_path, raw.clone(), &ctx, vars)?;
                 let res = match (result, &st.parameters) {
@@ -442,6 +522,9 @@ impl<'a> Execution<'a> {
                     Ok(match f {
                         None => String::new(),
                         Some(TextField::Fixed(s)) => s.clone(),
+                        Some(TextField::Expr(v)) => {
+                            jsonata::text(v, jscope(&raw, None, &ctx, vars), what)?
+                        }
                         Some(TextField::Dynamic(t)) => match dynamic(
                             t,
                             Roots {
@@ -468,14 +551,14 @@ impl<'a> Execution<'a> {
                 let mut to = None;
                 for c in choices {
                     if c.rule.holds(roots)? {
-                        to = Some((c.next.clone(), c.assign.clone()));
+                        to = Some((c.next.clone(), c.assign.clone(), c.output.clone()));
                         break;
                     }
                 }
-                let (to, a) = match to {
+                let (to, a, o) = match to {
                     Some(t) => t,
                     None => match default {
-                        Some(d) => (d.clone(), st.assign.clone()),
+                        Some(d) => (d.clone(), st.assign.clone(), st.output.clone()),
                         None => {
                             return Err(AslError::new(
                                 names::NO_CHOICE_MATCHED,
@@ -485,6 +568,11 @@ impl<'a> Execution<'a> {
                         }
                     },
                 };
+                if st.jsonata {
+                    let out = j_output(o.as_ref(), jscope(&eff, None, &ctx, vars), eff.clone())?;
+                    j_assign(a.as_ref(), &eff, None, None, &ctx, vars)?;
+                    return Ok((Some(to), out));
+                }
                 if let Some(a) = a {
                     let snapshot = vars.clone();
                     assign(
@@ -514,6 +602,11 @@ impl<'a> Execution<'a> {
                                 now_ms() + (seconds(s, roots, "SecondsPath")? * 1000.0) as i64
                             }
                             Wait::Timestamp(t) => stamp(t)?,
+                            Wait::TimestampExpr(v) => stamp(&jsonata::text(
+                                v,
+                                jscope(&eff, None, &ctx, vars),
+                                "Timestamp",
+                            )?)?,
                             Wait::TimestampPath(p) => {
                                 match p.value(roots).map_err(AslError::runtime)? {
                                     Value::String(t) => stamp(&t)?,
@@ -537,6 +630,15 @@ impl<'a> Execution<'a> {
                     () = cancel.cancelled() => return Err(Fault::Stop(Stop::Cancelled)),
                     () = tokio::time::sleep(Duration::from_millis(left as u64)) => {}
                 }
+                if st.jsonata {
+                    let out = j_output(
+                        st.output.as_ref(),
+                        jscope(&eff, None, &ctx, vars),
+                        eff.clone(),
+                    )?;
+                    j_assign(st.assign.as_ref(), &eff, None, None, &ctx, vars)?;
+                    return Ok(next(out));
+                }
                 self.assign(st, &eff, &ctx, vars)?;
                 Ok(next(output_path(&st.output_path, eff, &ctx, vars)?))
             }
@@ -544,6 +646,15 @@ impl<'a> Execution<'a> {
                 let res = self
                     .with_retry(key, st, &raw, vars, attempts, entered, cancel, item)
                     .await?;
+                if st.jsonata {
+                    let out = j_output(
+                        st.output.as_ref(),
+                        jscope(&raw, Some(&res), &ctx, vars),
+                        res.clone(),
+                    )?;
+                    j_assign(st.assign.as_ref(), &raw, Some(&res), None, &ctx, vars)?;
+                    return Ok(next(out));
+                }
                 let sel = match &st.result_selector {
                     Some(t) => fill(
                         t,
@@ -677,9 +788,12 @@ impl<'a> Execution<'a> {
                     ctx: &ctx,
                     vars,
                 };
-                let input = match &st.parameters {
-                    Some(p) => fill(p, roots)?,
-                    None => eff.clone(),
+                let input = match (&st.parameters, &st.arguments) {
+                    (Some(p), _) => fill(p, roots)?,
+                    (None, Some(a)) => {
+                        jsonata::fill(a, jscope(&eff, None, &ctx, vars), "Arguments")?
+                    }
+                    (None, None) => eff.clone(),
                 };
                 let timeout = match timeout {
                     Some(s) => Some(seconds(s, roots, "TimeoutSecondsPath")?)
@@ -726,8 +840,8 @@ impl<'a> Execution<'a> {
                 }
             }
             Kind::Parallel { branches } => {
-                let input = match &st.parameters {
-                    Some(p) => fill(
+                let input = match (&st.parameters, &st.arguments) {
+                    (Some(p), _) => fill(
                         p,
                         Roots {
                             doc: &eff,
@@ -735,7 +849,10 @@ impl<'a> Execution<'a> {
                             vars,
                         },
                     )?,
-                    None => eff,
+                    (None, Some(a)) => {
+                        jsonata::fill(a, jscope(&eff, None, ctx, vars), "Arguments")?
+                    }
+                    (None, None) => eff,
                 };
                 let jobs: Vec<Job<'_>> =
                     branches.iter().map(|b| (b, input.clone(), None)).collect();
@@ -743,6 +860,7 @@ impl<'a> Execution<'a> {
                     .await
             }
             Kind::Map {
+                items,
                 items_path,
                 item_selector,
                 processor,
@@ -754,6 +872,10 @@ impl<'a> Execution<'a> {
                     vars,
                 };
                 let items = match items_path {
+                    PathField::Default if st.jsonata => match items {
+                        Some(v) => jsonata::fill(v, jscope(&eff, None, ctx, vars), "Items")?,
+                        None => eff.clone(),
+                    },
                     PathField::Default => eff.clone(),
                     PathField::Null => json!({}),
                     PathField::Path(p) => p
@@ -785,14 +907,18 @@ impl<'a> Execution<'a> {
                         Some(t) => {
                             let mut c = ctx.clone();
                             c["Map"] = json!({"Item": {"Index": i, "Value": it}});
-                            fill(
-                                t,
-                                Roots {
-                                    doc: &eff,
-                                    ctx: &c,
-                                    vars,
-                                },
-                            )?
+                            if st.jsonata {
+                                jsonata::fill(t, jscope(&eff, None, &c, vars), "ItemSelector")?
+                            } else {
+                                fill(
+                                    t,
+                                    Roots {
+                                        doc: &eff,
+                                        ctx: &c,
+                                        vars,
+                                    },
+                                )?
+                            }
                         }
                         None => it.clone(),
                     };
@@ -911,6 +1037,11 @@ fn stamp(t: &str) -> Result<i64, Fault> {
 fn seconds(s: &Secs, roots: Roots<'_>, what: &str) -> Result<f64, Fault> {
     match s {
         Secs::Fixed(n) => Ok(*n),
+        Secs::Expr(v) => Ok(jsonata::seconds(
+            v,
+            jscope(roots.doc, None, roots.ctx, roots.vars),
+            what.trim_end_matches("Path"),
+        )?),
         Secs::Path(p) => match p
             .value(roots)
             .map_err(|e| AslError::runtime(format!("{what}: {e}")))?

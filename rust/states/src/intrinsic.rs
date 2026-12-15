@@ -488,7 +488,7 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-fn hash(data: &str, alg: &str) -> Result<String, String> {
+pub(crate) fn hash(data: &str, alg: &str) -> Result<String, String> {
     use sha2::Digest;
     let d = data.as_bytes();
     Ok(match alg {

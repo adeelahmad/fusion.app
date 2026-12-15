@@ -39,8 +39,10 @@ The definition is checked before anything runs. Every problem is listed at once 
 
 Callbacks: `.waitForTaskToken` with `HeartbeatSeconds`/`HeartbeatSecondsPath` (see *Wait for a callback* below).
 
-Not yet: JSONata (`QueryLanguage: JSONata`) and Distributed Map (`ItemReader`, `ItemBatcher`, `ResultWriter`,
-tolerated failures). A definition that uses them is refused with a message saying so.
+JSONata: `QueryLanguage: "JSONata"` on the machine or on one state (see *JSONata* below).
+
+Not yet: Distributed Map (`ItemReader`, `ItemBatcher`, `ResultWriter`, tolerated failures). A definition that uses it
+is refused with a message saying so.
 
 ## Tasks
 
@@ -57,6 +59,39 @@ can open it, see its trace and debug it alone.
 
 A failed Fusion step is the error `States.TaskFailed`; its cause is `{"kind": ..., "message": ...}`. A function keeps
 its own error name (Lambda's `errorType`), so `"ErrorEquals": ["ValueError"]` works as on AWS.
+
+## JSONata
+
+Set `"QueryLanguage": "JSONata"` at the top of the machine, or on one state of a JSONPath machine, and the state
+works as Step Functions' JSONata states do:
+
+- `Arguments` (Task, Parallel) and `Output` (every state but Fail) take the place of `InputPath`, `Parameters`,
+  `ResultSelector`, `ResultPath` and `OutputPath`; `Assign` sets variables.
+- A string that starts with `{%` and ends with `%}` is a JSONata expression, anywhere in a field: `"title": "{%
+  $states.input.title %}"`. Other strings are themselves; there's no `.$` on names.
+- Expressions see `$states.input`, `$states.result` (in `Output` and `Assign` of a Task, Parallel or Map),
+  `$states.errorOutput` (in a `Catch`'s `Output` and `Assign`), `$states.context`, and the workflow's variables.
+- `…Path` fields go: `TimeoutSeconds`, `HeartbeatSeconds`, `Seconds`, `Timestamp`, `MaxConcurrency`, `Error` and
+  `Cause` take a value or an expression; a Map's `Items` takes a list or an expression; a Choice rule is
+  `{"Condition": "{% $price < 10 %}", "Next": "Buy"}`.
+- Step Functions' own functions are there: `$partition`, `$range`, `$hash`, `$random` (with a seed), `$uuid` and
+  `$parse`. `$eval` isn't.
+- An expression that fails, gives nothing, or runs longer than a second is the error `States.QueryEvaluationError`,
+  which `Retry` and `Catch` see.
+
+```json
+{
+  "QueryLanguage": "JSONata",
+  "StartAt": "Price",
+  "States": {
+    "Price": {"Type": "Task", "Resource": "fusion:step:math.expr",
+              "Arguments": {"a": "{% $count($states.input.items) %}", "expr": "a * 10"},
+              "Output": {"total": "{% $states.result.result %}"}, "End": true}
+  }
+}
+```
+
+The engine is [jlens](https://github.com/thkprado/jlens) (MIT), which passes 98% of jsonata-js's own test suite.
 
 ## Wait for a callback
 

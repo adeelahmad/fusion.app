@@ -496,3 +496,134 @@ async fn a_task_is_handed_its_token_heartbeat_and_timeout() {
         json!({"timeout": 300.0, "heartbeat": 60.0, "token": true})
     );
 }
+
+#[tokio::test]
+async fn jsonata_machines_as_aws_documents_them() {
+    // Input and Output
+    let out = succeeded(
+        run(
+            json!({"QueryLanguage": "JSONata", "StartAt": "IO", "States": {"IO": {"Type": "Succeed", "Output": {
+                "lastName": "{% 'Last=>' & $states.input.customer.lastName %}",
+                "orderValue": "{% $states.input.order.total %}"}}}}),
+            json!({"customer": {"firstName": "Martha", "lastName": "Rivera"}, "order": {"items": 7, "total": 27.91}}),
+        )
+        .await,
+    );
+    assert_eq!(
+        out,
+        json!({"lastName": "Last=>Rivera", "orderValue": 27.91})
+    );
+    // a Map over Items, each item a Pass with Output
+    let out = succeeded(
+        run(
+            json!({"QueryLanguage": "JSONata", "StartAt": "Get", "States": {
+                "Get": {"Type": "Pass", "Output": {"items": "{% $states.input.items %}"}, "Next": "Each"},
+                "Each": {"Type": "Map", "Items": "{% $states.input.items %}", "End": true,
+                         "ItemProcessor": {"ProcessorConfig": {"Mode": "INLINE"}, "StartAt": "T", "States": {
+                             "T": {"Type": "Pass", "End": true, "Output": {"name": "{% $states.input.name %}",
+                                   "total": "{% $states.input.price * $states.input.quantity %}"}}}}}}}),
+            json!({"items": [{"name": "Gadget", "price": 12.5, "quantity": 2}, {"name": "Bolt", "price": 0.75, "quantity": 10}]}),
+        )
+        .await,
+    );
+    assert_eq!(
+        out,
+        json!([{"name": "Gadget", "total": 25}, {"name": "Bolt", "total": 7.5}])
+    );
+    // a Parallel's results merged by its Output
+    let out = succeeded(
+        run(
+            json!({"QueryLanguage": "JSONata", "StartAt": "Both", "States": {
+                "Both": {"Type": "Parallel", "Output": "{% $merge($states.result) %}", "End": true, "Branches": [
+                    {"StartAt": "A", "States": {"A": {"Type": "Pass", "Output": {"orderId": "{% $states.input.orderId %}"}, "End": true}}},
+                    {"StartAt": "B", "States": {"B": {"Type": "Pass", "Output": {"customer": "{% $states.input.customerId %}"}, "End": true}}}]}}}),
+            json!({"orderId": "12345", "customerId": "C-100"}),
+        )
+        .await,
+    );
+    assert_eq!(out, json!({"orderId": "12345", "customer": "C-100"}));
+}
+
+#[tokio::test]
+async fn jsonata_tasks_choices_variables_and_errors() {
+    // Arguments into a Task, its result through Output and Assign, a Condition loop over a variable
+    let out = succeeded(
+        run(
+            json!({"QueryLanguage": "JSONata", "StartAt": "Init", "States": {
+                "Init": {"Type": "Pass", "Assign": {"i": 0, "seen": []}, "Next": "Check"},
+                "Check": {"Type": "Choice", "Default": "Add",
+                          "Choices": [{"Condition": "{% $i >= 3 %}", "Next": "Done", "Output": {"i": "{% $i %}", "seen": "{% $seen %}"}}]},
+                "Add": {"Type": "Task", "Resource": "fusion:step:add", "Arguments": {"a": "{% $i %}", "b": 1},
+                        "Assign": {"i": "{% $states.result %}", "seen": "{% $append($seen, $states.result) %}"},
+                        "Output": "{% $states.input %}", "TimeoutSeconds": "{% 2 + 3 %}", "Next": "Check"},
+                "Done": {"Type": "Succeed"}}}),
+            json!({}),
+        )
+        .await,
+    );
+    assert_eq!(out, json!({"i": 3, "seen": [1, 2, 3]}));
+    // a failed Task caught: Catch's Output sees $states.errorOutput; a broken expression is
+    // States.QueryEvaluationError, caught like any other error; Fail's Error and Cause from expressions
+    let out = succeeded(
+        run(
+            json!({"QueryLanguage": "JSONata", "StartAt": "T", "States": {
+                "T": {"Type": "Task", "Resource": "fusion:step:fail", "Arguments": {"error": "Order.Bad", "cause": "no stock"}, "End": true,
+                      "Catch": [{"ErrorEquals": ["Order.Bad"], "Next": "Q",
+                                 "Output": {"why": "{% $states.errorOutput.Cause %}", "was": "{% $states.input.n %}"}}]},
+                "Q": {"Type": "Task", "Resource": "fusion:step:echo", "Arguments": "{% $states.input.nope.nope %}", "End": true,
+                      "Catch": [{"ErrorEquals": ["States.QueryEvaluationError"], "Next": "Out",
+                                 "Assign": {"first": "{% $states.input.why %}"}}]},
+                "Out": {"Type": "Pass", "Output": {"why": "{% $first %}", "error": "{% $states.input.Error %}"}, "End": true}}}),
+            json!({"n": 4}),
+        )
+        .await,
+    );
+    assert_eq!(
+        out,
+        json!({"why": "no stock", "error": "States.QueryEvaluationError"})
+    );
+    let failed = run(
+        json!({"QueryLanguage": "JSONata", "StartAt": "F", "States": {
+            "F": {"Type": "Fail", "Error": "{% 'Order.' & $states.input.kind %}", "Cause": "{% $string($states.input.n) %}"}}}),
+        json!({"kind": "Late", "n": 2}),
+    )
+    .await;
+    assert_eq!(
+        failed,
+        Ok(Outcome::Failed(AslError::new("Order.Late", "2")))
+    );
+}
+
+#[tokio::test]
+async fn jsonata_state_in_a_jsonpath_machine_and_problems_named() {
+    let out = succeeded(
+        run(
+            json!({"StartAt": "P", "States": {
+                "P": {"Type": "Pass", "Parameters": {"x.$": "$.a"}, "Next": "J"},
+                "J": {"Type": "Pass", "QueryLanguage": "JSONata", "Output": {"y": "{% $states.input.x * 2 %}"}, "End": true}}}),
+            json!({"a": 21}),
+        )
+        .await,
+    );
+    assert_eq!(out, json!({"y": 42}));
+    let e = parse(
+        &json!({"QueryLanguage": "JSONata", "StartAt": "A", "States": {
+            "A": {"Type": "Task", "Resource": "fusion:step:echo", "Parameters": {}, "Arguments": {"a": "{% $states.result %}"}, "Next": "B"},
+            "B": {"Type": "Pass", "QueryLanguage": "JSONPath", "Output": "{% 1 + %}", "Next": "C"},
+            "C": {"Type": "Choice", "Choices": [{"Variable": "$.x", "BooleanEquals": true, "Next": "D"}]},
+            "D": {"Type": "Wait", "Seconds": "soon", "End": true}}}),
+        &ok,
+    )
+    .err()
+    .unwrap_or_default()
+    .join("\n");
+    for want in [
+        "States.A.Parameters: JSONPath's",
+        "States.A.Arguments.a: $states.result isn't there",
+        "States.B.QueryLanguage: a state can't use JSONPath",
+        "States.C.Choices[0].Condition",
+        "States.D.Seconds: must be a number of seconds",
+    ] {
+        assert!(e.contains(want), "missing '{want}' in:\n{e}");
+    }
+}

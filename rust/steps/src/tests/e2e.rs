@@ -1001,6 +1001,11 @@ fn the_flows_api_end_to_end() -> Result<()> {
         "Done": {"Type": "Pass", "Parameters": {"i.$": "$i", "plus.$": "$.plus", "error.$": "$.caught.Error"}, "End": true}}});
     let machine = json!({"title": "Machine", "triggers": ["manual"],
         "nodes": [{"id": "sm", "step": "flow.states", "params": {"definition": asl, "input": {"list": [1, 2]}}},
+                  {"id": "jsonata", "step": "flow.states", "params": {"input": {"list": [1, 2]}, "definition":
+                      {"QueryLanguage": "JSONata", "StartAt": "T", "States": {"T": {"Type": "Task",
+                       "Resource": "fusion:step:math.expr", "End": true,
+                       "Arguments": {"a": "{% $count($states.input.list) %}", "expr": "a * 10"},
+                       "Output": {"n": "{% $states.result.result %}"}}}}}},
                   {"id": "fails", "step": "flow.states", "params": {"on_fail": "output", "definition":
                       {"StartAt": "F", "States": {"F": {"Type": "Fail", "Error": "Order.Failed", "Cause": "no stock"}}}}}]});
     post(&api, "PUT /api/flows/{id}", &[("id", "machine")], machine)?;
@@ -1022,6 +1027,7 @@ fn the_flows_api_end_to_end() -> Result<()> {
         "{sm} {:?}",
         items(&api, &run)
     );
+    assert_eq!(out_of(&run, "jsonata")["output"], json!({"n": 20}));
     let fails = out_of(&run, "fails");
     assert_eq!(
         (

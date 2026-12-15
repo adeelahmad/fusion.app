@@ -44,6 +44,8 @@ pub enum Against {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Rule {
+    /// JSONata's `Condition` (`"{% … %}"` or true/false), on a JSONata Choice.
+    Condition(Value),
     And(Vec<Rule>),
     Or(Vec<Rule>),
     Not(Box<Rule>),
@@ -256,6 +258,17 @@ impl Rule {
     /// Whether the rule holds. A `Variable` that isn't there is an error (`States.Runtime`), except for `IsPresent`.
     pub fn holds(&self, roots: Roots<'_>) -> Result<bool, AslError> {
         match self {
+            Rule::Condition(c) => crate::jsonata::condition(
+                c,
+                crate::jsonata::Scope {
+                    input: roots.doc,
+                    result: None,
+                    error_output: None,
+                    context: roots.ctx,
+                    vars: roots.vars,
+                },
+                "Condition",
+            ),
             Rule::And(rs) => {
                 for r in rs {
                     if !r.holds(roots)? {

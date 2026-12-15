@@ -4043,6 +4043,15 @@ saved definitions and outside programs carry (the routes, the error names `TaskD
 `InvalidOutput`) are one-way doors, taken from AWS's API; the owner asked for the remaining gaps to be built without
 asking (2026-12-15).
 
+**Amended 2026-12-15: JSONata.** `QueryLanguage: "JSONata"` (machine or state; a state can't go back to JSONPath
+in a JSONata machine) is run as Step Functions documents it: `Arguments`/`Output`/`Assign`, `{% %}` strings anywhere
+in a field, `$states.input|result|errorOutput|context`, no `…Path` fields, Choice `Condition`, Map `Items`, Catch
+`Output`, Step Functions' `$partition`, `$range`, `$hash`, `$random(seed)`, `$uuid`, `$parse`, no `$eval`; failures,
+undefined results and expressions over 1 s are `States.QueryEvaluationError`. Engine: the crate `jlens-core` pinned
+`=0.39.0` (MIT, pure Rust, serde_json in and out; 1,969 of 2,006 jsonata-js suite cases in our harness against
+1,968 for `jsonata-core` 2.3.3, which carries more dependencies and `Rc` values). Integrate, don't reinvent. Branches
+and Map processors take the machine's language. Only Distributed Map is left of ASL.
+
 ## ADR-112: Costs as one layer: estimate, budgets, the owner's OK, the real cost, for every external use
 
 **Date:** 2026-12-14 · **Status:** accepted (the owner asked to make cost "a first-class citizen" for every external

@@ -26,6 +26,8 @@ pub enum PathField {
 pub enum Secs {
     Fixed(f64),
     Path(Path),
+    /// JSONata: `"{% … %}"`.
+    Expr(Value),
 }
 
 /// A text given or read from the input (a path or an intrinsic function: Fail's `ErrorPath`, `CausePath`).
@@ -33,6 +35,8 @@ pub enum Secs {
 pub enum TextField {
     Fixed(String),
     Dynamic(String),
+    /// JSONata: `"{% … %}"`.
+    Expr(Value),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -51,6 +55,8 @@ pub struct Catcher {
     pub next: String,
     pub result_path: PathField,
     pub assign: Option<Value>,
+    /// JSONata: the state's output when caught (`$states.errorOutput` when left out).
+    pub output: Option<Value>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +64,8 @@ pub struct ChoiceRule {
     pub rule: Rule,
     pub next: String,
     pub assign: Option<Value>,
+    /// JSONata: the Choice's output when this rule is taken.
+    pub output: Option<Value>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -65,6 +73,8 @@ pub enum Wait {
     Seconds(Secs),
     Timestamp(String),
     TimestampPath(Path),
+    /// JSONata: `"{% … %}"`.
+    TimestampExpr(Value),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -91,6 +101,8 @@ pub enum Kind {
         branches: Vec<Machine>,
     },
     Map {
+        /// JSONata's `Items` (a list, or an expression giving one); `$states.input` when left out.
+        items: Option<Value>,
         items_path: PathField,
         item_selector: Option<Value>,
         processor: Box<Machine>,
@@ -102,6 +114,12 @@ pub enum Kind {
 pub struct State {
     pub name: String,
     pub kind: Kind,
+    /// `QueryLanguage` JSONata (its own or the machine's): `arguments`, `output` and `{% %}` fields, no paths.
+    pub jsonata: bool,
+    /// JSONata's `Arguments` (Task, Parallel).
+    pub arguments: Option<Value>,
+    /// JSONata's `Output`.
+    pub output: Option<Value>,
     pub next: Option<String>,
     pub end: bool,
     pub input_path: PathField,
@@ -190,8 +208,8 @@ pub fn parse(def: &Value, resources: ResourceCheck<'_>) -> Result<Machine, Vec<S
     {
         problems.push("Version: only \"1.0\" is known".into());
     }
-    language(o, "QueryLanguage", &mut problems);
-    let m = machine(o, "", resources, &mut problems);
+    let top = language(o, "QueryLanguage", false, &mut problems);
+    let m = machine(o, "", resources, top, &mut problems);
     let timeout_s = o.get("TimeoutSeconds").and_then(|v| {
         let n = v.as_f64().filter(|n| *n > 0.0);
         if n.is_none() {
@@ -208,15 +226,134 @@ pub fn parse(def: &Value, resources: ResourceCheck<'_>) -> Result<Machine, Vec<S
     }
 }
 
-fn language(o: &Map<String, Value>, at: &str, problems: &mut Vec<String>) {
+/// Whether it's JSONata: its own `QueryLanguage`, else the machine's (`inherited`). A JSONata machine's states can't
+/// go back to JSONPath.
+fn language(o: &Map<String, Value>, at: &str, inherited: bool, problems: &mut Vec<String>) -> bool {
     match o.get("QueryLanguage").and_then(Value::as_str) {
-        None | Some("JSONPath") => {}
-        Some("JSONata") => problems.push(format!(
-            "{at}: JSONata isn't supported yet; write this state machine with JSONPath (JSONata comes in a later stage)"
-        )),
-        Some(other) => problems.push(format!("{at}: '{other}' isn't a query language (JSONPath or JSONata)")),
+        None => inherited,
+        Some("JSONPath") => {
+            if inherited {
+                problems.push(format!(
+                    "{at}.QueryLanguage: a state can't use JSONPath when the state machine uses JSONata"
+                ));
+            }
+            false
+        }
+        Some("JSONata") => true,
+        Some(other) => {
+            problems.push(format!(
+                "{at}: '{other}' isn't a query language (JSONPath or JSONata)"
+            ));
+            inherited
+        }
     }
 }
+
+/// The `$states` fields an expression may read in a field.
+const BEFORE: [&str; 2] = ["input", "context"];
+const AFTER: [&str; 3] = ["input", "result", "context"];
+const CAUGHT: [&str; 3] = ["input", "errorOutput", "context"];
+
+/// JSONata's `Assign`: an object of variable names, values with expressions in them.
+fn jsonata_assign(
+    o: &Map<String, Value>,
+    at: &str,
+    allowed: &[&str],
+    problems: &mut Vec<String>,
+) -> Option<Value> {
+    let v = o.get("Assign")?;
+    let Some(m) = v.as_object() else {
+        problems.push(format!("{at}.Assign: must be an object of variable names"));
+        return None;
+    };
+    for k in m.keys() {
+        if !var_name_ok(k) {
+            problems.push(format!(
+                "{at}.Assign: '{k}' isn't a variable name (a letter or _, then letters, digits or _)"
+            ));
+        }
+    }
+    crate::jsonata::check(v, &format!("{at}.Assign"), allowed, problems);
+    Some(v.clone())
+}
+
+/// A JSONata field that may hold expressions.
+fn jsonata_field(
+    o: &Map<String, Value>,
+    f: &str,
+    at: &str,
+    allowed: &[&str],
+    problems: &mut Vec<String>,
+) -> Option<Value> {
+    let v = o.get(f)?;
+    crate::jsonata::check(v, &format!("{at}.{f}"), allowed, problems);
+    Some(v.clone())
+}
+
+/// A JSONata number of seconds: a number, or an expression.
+fn jsonata_secs(
+    o: &Map<String, Value>,
+    f: &str,
+    at: &str,
+    problems: &mut Vec<String>,
+) -> Option<Secs> {
+    match o.get(f)? {
+        Value::String(t) if crate::jsonata::expr_of(t).is_some() => {
+            crate::jsonata::check(&o[f], &format!("{at}.{f}"), &BEFORE, problems);
+            Some(Secs::Expr(o[f].clone()))
+        }
+        v => match v.as_f64().filter(|n| *n >= 0.0 && n.is_finite()) {
+            Some(n) => Some(Secs::Fixed(n)),
+            None => {
+                problems.push(format!(
+                    "{at}.{f}: must be a number of seconds, 0 or more, or a {{% %}} expression"
+                ));
+                None
+            }
+        },
+    }
+}
+
+/// A JSONata text: itself, or an expression.
+fn jsonata_text(
+    o: &Map<String, Value>,
+    f: &str,
+    at: &str,
+    problems: &mut Vec<String>,
+) -> Option<TextField> {
+    match o.get(f)? {
+        Value::String(t) if crate::jsonata::expr_of(t).is_some() => {
+            crate::jsonata::check(&o[f], &format!("{at}.{f}"), &BEFORE, problems);
+            Some(TextField::Expr(o[f].clone()))
+        }
+        Value::String(t) => Some(TextField::Fixed(t.clone())),
+        _ => {
+            problems.push(format!("{at}.{f}: must be a text or a {{% %}} expression"));
+            None
+        }
+    }
+}
+
+/// The fields only JSONPath has.
+const JSONPATH_ONLY: [&str; 17] = [
+    "InputPath",
+    "OutputPath",
+    "Parameters",
+    "ResultSelector",
+    "ResultPath",
+    "Result",
+    "TimeoutSecondsPath",
+    "HeartbeatSecondsPath",
+    "SecondsPath",
+    "TimestampPath",
+    "ItemsPath",
+    "MaxConcurrencyPath",
+    "ErrorPath",
+    "CausePath",
+    "Iterator",
+    "ToleratedFailurePercentagePath",
+    "ToleratedFailureCountPath",
+];
 
 fn known(o: &Map<String, Value>, fields: &[&str], at: &str, problems: &mut Vec<String>) {
     for k in o.keys() {
@@ -230,6 +367,7 @@ fn machine(
     o: &Map<String, Value>,
     at: &str,
     rc: ResourceCheck<'_>,
+    jsonata: bool,
     problems: &mut Vec<String>,
 ) -> Option<Machine> {
     let where_ = |f: &str| {
@@ -267,7 +405,7 @@ fn machine(
                 "{here}: a state's name must be 1 to {MOST_NAME} characters"
             ));
         }
-        if let Some(s) = state(name, v, &here, rc, problems) {
+        if let Some(s) = state(name, v, &here, rc, jsonata, problems) {
             states.insert(name.clone(), s);
         }
     }
@@ -542,7 +680,12 @@ fn last_all<'a>(
     }
 }
 
-fn catchers(v: Option<&Value>, at: &str, problems: &mut Vec<String>) -> Vec<Catcher> {
+fn catchers(
+    v: Option<&Value>,
+    at: &str,
+    jsonata: bool,
+    problems: &mut Vec<String>,
+) -> Vec<Catcher> {
     let Some(v) = v else { return Vec::new() };
     let Some(a) = v.as_array() else {
         problems.push(format!("{at}.Catch: must be a list"));
@@ -555,12 +698,12 @@ fn catchers(v: Option<&Value>, at: &str, problems: &mut Vec<String>) -> Vec<Catc
             problems.push(format!("{here}: must be an object"));
             continue;
         };
-        known(
-            o,
-            &["ErrorEquals", "Next", "ResultPath", "Assign", "Comment"],
-            &here,
-            problems,
-        );
+        let fields: &[&str] = if jsonata {
+            &["ErrorEquals", "Next", "Output", "Assign", "Comment"]
+        } else {
+            &["ErrorEquals", "Next", "ResultPath", "Assign", "Comment"]
+        };
+        known(o, fields, &here, problems);
         let next = o
             .get("Next")
             .and_then(Value::as_str)
@@ -569,11 +712,25 @@ fn catchers(v: Option<&Value>, at: &str, problems: &mut Vec<String>) -> Vec<Catc
                 problems.push(format!("{here}.Next: name the state to go to"));
                 String::new()
             });
+        let (result_path, assign, output) = if jsonata {
+            (
+                PathField::Default,
+                jsonata_assign(o, &here, &CAUGHT, problems),
+                jsonata_field(o, "Output", &here, &CAUGHT, problems),
+            )
+        } else {
+            (
+                path_field(o, "ResultPath", &here, problems, true),
+                assign_field(o, &here, problems),
+                None,
+            )
+        };
         out.push(Catcher {
             error_equals: errors_list(o.get("ErrorEquals"), &here, problems),
             next,
-            result_path: path_field(o, "ResultPath", &here, problems, true),
-            assign: assign_field(o, &here, problems),
+            result_path,
+            assign,
+            output,
         });
     }
     last_all(
@@ -625,6 +782,7 @@ fn sub_machine(
     v: Option<&Value>,
     at: &str,
     rc: ResourceCheck<'_>,
+    jsonata: bool,
     problems: &mut Vec<String>,
 ) -> Option<Machine> {
     let Some(o) = v.and_then(Value::as_object) else {
@@ -648,7 +806,7 @@ fn sub_machine(
             )),
         }
     }
-    machine(o, at, rc, problems)
+    machine(o, at, rc, jsonata, problems)
 }
 
 const COMMON: [&str; 5] = [
@@ -664,13 +822,16 @@ fn state(
     v: &Value,
     at: &str,
     rc: ResourceCheck<'_>,
+    top: bool,
     problems: &mut Vec<String>,
 ) -> Option<State> {
     let Some(o) = v.as_object() else {
         problems.push(format!("{at}: must be an object"));
         return None;
     };
-    language(o, at, problems);
+    if language(o, at, top, problems) {
+        return jsonata_state(name, o, at, rc, top, problems);
+    }
     let ty = o.get("Type").and_then(Value::as_str).unwrap_or_default();
     let mut allowed: Vec<&str> = COMMON.to_vec();
     let flow = ["Next", "End"];
@@ -730,7 +891,12 @@ fn state(
                                     .to_string();
                                 let assign =
                                     c.as_object().and_then(|m| assign_field(m, &here, problems));
-                                choices.push(ChoiceRule { rule, next, assign });
+                                choices.push(ChoiceRule {
+                                    rule,
+                                    next,
+                                    assign,
+                                    output: None,
+                                });
                             }
                             Err(es) => problems.extend(es),
                         }
@@ -813,7 +979,7 @@ fn state(
                 Some(a) if !a.is_empty() => {
                     for (i, b) in a.iter().enumerate() {
                         if let Some(m) =
-                            sub_machine(Some(b), &format!("{at}.Branches[{i}]"), rc, problems)
+                            sub_machine(Some(b), &format!("{at}.Branches[{i}]"), rc, top, problems)
                         {
                             branches.push(m);
                         }
@@ -865,7 +1031,7 @@ fn state(
                     None
                 }
             };
-            let processor = sub_machine(proc_v, &format!("{at}.ItemProcessor"), rc, problems);
+            let processor = sub_machine(proc_v, &format!("{at}.ItemProcessor"), rc, top, problems);
             let item_selector = match (o.get("ItemSelector"), o.get("Parameters")) {
                 (Some(_), Some(_)) => {
                     problems.push(format!("{at}: set ItemSelector or Parameters, not both"));
@@ -882,6 +1048,7 @@ fn state(
                 timeout_s: None,
             }));
             Kind::Map {
+                items: None,
                 items_path: path_field(o, "ItemsPath", at, problems, false),
                 item_selector,
                 processor,
@@ -920,6 +1087,9 @@ fn state(
     Some(State {
         name: name.to_string(),
         kind,
+        jsonata: false,
+        arguments: None,
+        output: None,
         next,
         end,
         input_path: path_field(o, "InputPath", at, problems, false),
@@ -929,7 +1099,291 @@ fn state(
         result_path: path_field(o, "ResultPath", at, problems, true),
         assign: assign_field(o, at, problems),
         retry: retriers(o.get("Retry"), at, problems),
-        catch: catchers(o.get("Catch"), at, problems),
+        catch: catchers(o.get("Catch"), at, false, problems),
+    })
+}
+
+/// A state in JSONata: `Arguments` and `Output` in place of the five path fields, `{% %}` in place of `…Path`.
+fn jsonata_state(
+    name: &str,
+    o: &Map<String, Value>,
+    at: &str,
+    rc: ResourceCheck<'_>,
+    top: bool,
+    problems: &mut Vec<String>,
+) -> Option<State> {
+    for f in JSONPATH_ONLY {
+        if o.contains_key(f) {
+            problems.push(format!(
+                "{at}.{f}: JSONPath's; with JSONata use Arguments, Output, Assign and {{% %}} expressions"
+            ));
+        }
+    }
+    let ty = o.get("Type").and_then(Value::as_str).unwrap_or_default();
+    let mut allowed: Vec<&str> = vec!["Type", "Comment", "QueryLanguage", "Output", "Assign"];
+    allowed.extend(JSONPATH_ONLY);
+    let flow = ["Next", "End"];
+    let errs = ["Retry", "Catch"];
+    // what Output and Assign may read: the result too, on states that do work
+    let mut after: &[&str] = &BEFORE;
+    let mut arguments = None;
+    let kind = match ty {
+        "Pass" => {
+            allowed.extend(flow);
+            Kind::Pass { result: None }
+        }
+        "Task" => {
+            allowed.extend(flow);
+            allowed.extend(errs);
+            allowed.extend([
+                "Resource",
+                "Arguments",
+                "TimeoutSeconds",
+                "HeartbeatSeconds",
+                "Credentials",
+            ]);
+            after = &AFTER;
+            let resource = o
+                .get("Resource")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            if resource.is_empty() {
+                problems.push(format!("{at}.Resource: name what the Task runs (fusion:step:<kind>, fusion:flow:<id>, ...)"));
+            } else if let Err(e) = rc(&resource) {
+                problems.push(format!("{at}.Resource: {e}"));
+            }
+            arguments = jsonata_field(o, "Arguments", at, &BEFORE, problems);
+            Kind::Task {
+                resource,
+                timeout: jsonata_secs(o, "TimeoutSeconds", at, problems),
+                heartbeat: jsonata_secs(o, "HeartbeatSeconds", at, problems),
+            }
+        }
+        "Choice" => {
+            allowed.extend(["Choices", "Default"]);
+            let mut choices = Vec::new();
+            match o.get("Choices").and_then(Value::as_array) {
+                Some(a) if !a.is_empty() => {
+                    for (i, c) in a.iter().enumerate() {
+                        let here = format!("{at}.Choices[{i}]");
+                        let Some(co) = c.as_object() else {
+                            problems.push(format!("{here}: must be an object"));
+                            continue;
+                        };
+                        known(
+                            co,
+                            &["Condition", "Next", "Assign", "Output", "Comment"],
+                            &here,
+                            problems,
+                        );
+                        let condition = match co.get("Condition") {
+                            Some(v @ (Value::Bool(_) | Value::String(_))) => {
+                                crate::jsonata::check(
+                                    v,
+                                    &format!("{here}.Condition"),
+                                    &BEFORE,
+                                    problems,
+                                );
+                                v.clone()
+                            }
+                            _ => {
+                                problems.push(format!(
+                                    "{here}.Condition: give a {{% %}} expression that gives true or false"
+                                ));
+                                Value::Bool(false)
+                            }
+                        };
+                        let next = co
+                            .get("Next")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string();
+                        if next.is_empty() {
+                            problems.push(format!("{here}.Next: name the state to go to"));
+                        }
+                        choices.push(ChoiceRule {
+                            rule: Rule::Condition(condition),
+                            next,
+                            assign: jsonata_assign(co, &here, &BEFORE, problems),
+                            output: jsonata_field(co, "Output", &here, &BEFORE, problems),
+                        });
+                    }
+                }
+                _ => problems.push(format!("{at}.Choices: list at least one rule")),
+            }
+            let default = o.get("Default").and_then(Value::as_str).map(str::to_string);
+            Kind::Choice { choices, default }
+        }
+        "Wait" => {
+            allowed.extend(flow);
+            allowed.extend(["Seconds", "Timestamp"]);
+            match (o.get("Seconds"), o.get("Timestamp")) {
+                (Some(_), None) => Kind::Wait(Wait::Seconds(
+                    jsonata_secs(o, "Seconds", at, problems).unwrap_or(Secs::Fixed(0.0)),
+                )),
+                (None, Some(Value::String(t))) if crate::jsonata::expr_of(t).is_some() => {
+                    crate::jsonata::check(
+                        &o["Timestamp"],
+                        &format!("{at}.Timestamp"),
+                        &BEFORE,
+                        problems,
+                    );
+                    Kind::Wait(Wait::TimestampExpr(o["Timestamp"].clone()))
+                }
+                (None, Some(Value::String(t))) => {
+                    if crate::choice::timestamp(t).is_none() {
+                        problems.push(format!(
+                            "{at}.Timestamp: '{t}' isn't an RFC 3339 time like 2026-12-14T10:00:00Z"
+                        ));
+                    }
+                    Kind::Wait(Wait::Timestamp(t.clone()))
+                }
+                _ => {
+                    problems.push(format!("{at}: set exactly one of Seconds or Timestamp"));
+                    Kind::Wait(Wait::Seconds(Secs::Fixed(0.0)))
+                }
+            }
+        }
+        "Succeed" => Kind::Succeed,
+        "Fail" => {
+            allowed.retain(|f| !matches!(*f, "Output" | "Assign"));
+            allowed.extend(["Error", "Cause"]);
+            Kind::Fail {
+                error: jsonata_text(o, "Error", at, problems),
+                cause: jsonata_text(o, "Cause", at, problems),
+            }
+        }
+        "Parallel" => {
+            allowed.extend(flow);
+            allowed.extend(errs);
+            allowed.extend(["Branches", "Arguments"]);
+            after = &AFTER;
+            arguments = jsonata_field(o, "Arguments", at, &BEFORE, problems);
+            let mut branches = Vec::new();
+            match o.get("Branches").and_then(Value::as_array) {
+                Some(a) if !a.is_empty() => {
+                    for (i, b) in a.iter().enumerate() {
+                        if let Some(m) =
+                            sub_machine(Some(b), &format!("{at}.Branches[{i}]"), rc, top, problems)
+                        {
+                            branches.push(m);
+                        }
+                    }
+                }
+                _ => problems.push(format!("{at}.Branches: list at least one branch")),
+            }
+            Kind::Parallel { branches }
+        }
+        "Map" => {
+            allowed.extend(flow);
+            allowed.extend(errs);
+            allowed.extend([
+                "Items",
+                "ItemSelector",
+                "ItemProcessor",
+                "MaxConcurrency",
+                "Label",
+            ]);
+            after = &AFTER;
+            for f in [
+                "ItemReader",
+                "ItemBatcher",
+                "ResultWriter",
+                "ToleratedFailurePercentage",
+                "ToleratedFailureCount",
+            ] {
+                if o.contains_key(f) {
+                    problems.push(format!(
+                        "{at}.{f}: belongs to Distributed Map, which isn't supported yet"
+                    ));
+                    allowed.push(f);
+                }
+            }
+            let processor = match o.get("ItemProcessor") {
+                Some(p) => sub_machine(Some(p), &format!("{at}.ItemProcessor"), rc, top, problems),
+                None => {
+                    problems.push(format!(
+                        "{at}.ItemProcessor: the states each item runs through are missing"
+                    ));
+                    None
+                }
+            };
+            let items = match o.get("Items") {
+                None => None,
+                Some(v @ Value::Array(_)) => {
+                    crate::jsonata::check(v, &format!("{at}.Items"), &BEFORE, problems);
+                    Some(v.clone())
+                }
+                Some(v @ Value::String(t)) if crate::jsonata::expr_of(t).is_some() => {
+                    crate::jsonata::check(v, &format!("{at}.Items"), &BEFORE, problems);
+                    Some(v.clone())
+                }
+                Some(_) => {
+                    problems.push(format!(
+                        "{at}.Items: a list, or a {{% %}} expression that gives one"
+                    ));
+                    None
+                }
+            };
+            // ItemSelector sees $states.context.Map.Item
+            let item_selector = jsonata_field(o, "ItemSelector", at, &BEFORE, problems);
+            Kind::Map {
+                items,
+                items_path: PathField::Default,
+                item_selector,
+                processor: Box::new(processor.unwrap_or(Machine {
+                    start_at: String::new(),
+                    states: BTreeMap::new(),
+                    timeout_s: None,
+                })),
+                max_concurrency: jsonata_secs(o, "MaxConcurrency", at, problems),
+            }
+        }
+        "" => {
+            problems.push(format!(
+                "{at}.Type: missing (Pass, Task, Choice, Wait, Succeed, Fail, Parallel or Map)"
+            ));
+            return None;
+        }
+        other => {
+            problems.push(format!("{at}.Type: '{other}' isn't a state type (Pass, Task, Choice, Wait, Succeed, Fail, Parallel or Map)"));
+            return None;
+        }
+    };
+    known(o, &allowed, at, problems);
+    let next = o.get("Next").and_then(Value::as_str).map(str::to_string);
+    let end = o.get("End") == Some(&Value::Bool(true));
+    if !matches!(ty, "Choice" | "Succeed" | "Fail") && next.is_some() == end {
+        problems.push(format!(
+            "{at}: set Next (the state after) or End: true, one of them"
+        ));
+    }
+    let errs_ok = matches!(ty, "Task" | "Parallel" | "Map");
+    Some(State {
+        name: name.to_string(),
+        kind,
+        jsonata: true,
+        arguments,
+        output: jsonata_field(o, "Output", at, after, problems),
+        next,
+        end,
+        input_path: PathField::Default,
+        output_path: PathField::Default,
+        parameters: None,
+        result_selector: None,
+        result_path: PathField::Default,
+        assign: jsonata_assign(o, at, after, problems),
+        retry: if errs_ok {
+            retriers(o.get("Retry"), at, problems)
+        } else {
+            Vec::new()
+        },
+        catch: if errs_ok {
+            catchers(o.get("Catch"), at, true, problems)
+        } else {
+            Vec::new()
+        },
     })
 }
 
@@ -973,7 +1427,7 @@ mod tests {
             }
         };
         let e = parse(
-            &json!({"StartAt": "Nope", "QueryLanguage": "JSONata", "States": {
+            &json!({"StartAt": "Nope", "QueryLanguage": "YAML", "States": {
                 "A": {"Type": "Task", "Resource": "x", "Next": "Gone", "Bogus": 1},
                 "B": {"Type": "Pass"},
                 "C": {"Type": "Wait", "Seconds": 1, "Timestamp": "2026-01-01T00:00:00Z", "End": true},
@@ -986,7 +1440,7 @@ mod tests {
         .unwrap_or_default();
         let all = e.join("\n");
         for want in [
-            "JSONata",
+            "'YAML' isn't a query language",
             "StartAt: there's no state 'Nope'",
             "there's no x here",
             "'Bogus' isn't allowed",

@@ -9,6 +9,7 @@ pub mod asl;
 pub mod choice;
 pub mod error;
 pub mod intrinsic;
+pub mod jsonata;
 pub mod path;
 pub mod run;
 pub mod template;

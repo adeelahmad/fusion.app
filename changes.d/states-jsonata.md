@@ -1,0 +1,1 @@
+- State machines in JSONata: `QueryLanguage: "JSONata"` on the machine or a state runs `Arguments`, `Output`, `Assign`, `{% %}` expressions, Choice `Condition`, Map `Items` and Step Functions' `$partition`, `$range`, `$hash`, `$random`, `$uuid` and `$parse` as AWS does; a failing expression is `States.QueryEvaluationError` (ADR-106, docs/nodes/state-machines.md).

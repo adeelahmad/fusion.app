@@ -153,7 +153,7 @@ Automate anything on a visual canvas, no code needed.
 - **Visual canvas** (Developed and tested): Drag steps, connect them (wrong connections are refused), dry run and keep every version.
 - **Ready-made steps** (Developed and tested): Small steps for audio, pictures, video, sound, text and export that you combine freely.
 - **If, switch and loops** (Developed and tested): Branches, for-each and repeat-until loops, and workflows inside workflows.
-- **AWS Step Functions** (Developed, not yet tested for real): Run Step Functions state machines as written, on your own machines: Tasks call Fusion steps, workflows and functions, and wait for callbacks.
+- **AWS Step Functions** (Developed, not yet tested for real): Run Step Functions state machines as written, on your own machines: Tasks call Fusion steps, workflows and functions, wait for callbacks, and data is shaped with JSONPath or JSONata.
 - **AI steps** (Developed and tested): Prompt a model with earlier steps' results, map and reduce, and have a model judge answers.
 - **AI agents** (Developed, not yet tested for real): Give an AI agent an objective and the tools you pick, with a sandboxed shell and limits on turns, time and tokens. A built-in Ask an AI agent workflow runs in three clicks once AI is set up.
 - **Pose, gaze and cut-outs** (Developed, not yet tested for real): Body pose, where people look, and object cut-outs as steps.
@@ -341,7 +341,7 @@ Private by default, one app, running on your own hardware.
 - Body pose (ViTPose), where people look (MobileGaze), Segment Anything cut-outs (SlimSAM); built-in flows bodies-and-gaze and video-bodies-and-gaze, run by hand
 - Sound search (CLAP): every new recording and video listened to every ten seconds, tagged (speech, music, applause, dog barking…); Search page 'Moments that sound like…', 'Listen to my recordings' backfill, MCP search_sounds
 - Loop nodes: For each and Repeat (while / until, most rounds, cancel), each running a body flow
-- State machines: run AWS Step Functions (Amazon States Language) definitions as written, one node (flow.states): every state but Distributed Map, Retry/Catch, JSONPath, all 18 intrinsic functions; Tasks run Fusion steps, workflows and functions, and wait for callbacks (.waitForTaskToken, heartbeats, SendTaskSuccess/Failure through the API or an AWS SDK); the place is kept after every state
+- State machines: run AWS Step Functions (Amazon States Language) definitions as written, one node (flow.states): every state but Distributed Map, Retry/Catch, JSONPath and JSONata (Arguments/Output, {% %} expressions, $partition/$hash/$uuid…), all 18 intrinsic functions; Tasks run Fusion steps, workflows and functions, and wait for callbacks (.waitForTaskToken, heartbeats, SendTaskSuccess/Failure through the API or an AWS SDK); the place is kept after every state
 - Workflows page: workflows, runs, webhooks tabs; per-workflow page; Steps table; item inspector with Retry and Replay from here
 - Webhooks: start or resume runs (hook.wait), called locally or through the Cloudflare tunnel, per-hook token in the keychain; tag.added triggers
 - Inngest-style flow control: concurrency, throttle, rate limit, debounce, priority, cancel on an event, retries; event triggers; sleep and wait-for-event steps

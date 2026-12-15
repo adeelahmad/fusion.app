@@ -76,7 +76,7 @@ jobs:
           python3 -m pip install -q playwright==1.66.0
           python3 -m playwright install --with-deps chromium
           python3 rust/tools/a11y_check.py site _site
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

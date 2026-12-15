@@ -1,12 +1,14 @@
 //! The people graph: who is heard in the same recordings, each person's rank in it (PageRank) and
 //! the cluster they belong to (Leiden). `GET /api/graph/people`.
 //!
-//! People are the named voices. Two people are linked once for every recording both are heard in.
+//! People are the named people (`voices` rows, the one person record). Two people are linked once for every occasion
+//! they share: a recording both are heard in, a picture or video both are seen or tagged in, an email both are on, a
+//! document about both (a recording's faces and voices are one occasion).
 //! The graph is a petgraph `UnGraph`; islands (people who never share a recording, even through
 //! others) come from petgraph. The rank is the map's own weighted PageRank (graph_ops::pagerank,
 //! checked bit for bit against the Python app): petgraph's `page_rank` ignores how often two people
 //! meet and takes n² steps a round. Clusters are the map's Leiden (graph_groups::leiden), the same
-//! seed every time, so a person keeps their cluster until the recordings change.
+//! seed every time, so a person keeps their cluster until what they share changes.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -181,7 +183,46 @@ pub fn cluster_name(members: &[&str]) -> String {
     }
 }
 
-/// Every named person and how many recordings each pair shares, from the catalogue.
+/// Where two people are together, as `(key, voice_id)` rows: a key names one occasion (a recording, a picture, an
+/// email, a document), so a pair counts each occasion once however many ways it shows them together. A resource that
+/// is a recording's (`resources.media_id`) shares the recording's key, so a face in a video and a voice in its sound
+/// are one occasion. Only the parts whose tables this catalogue has are used.
+fn together_sql(has: &dyn Fn(&str) -> bool) -> String {
+    let occasion = "CASE WHEN r.media_id IS NOT NULL THEN 'm' || r.media_id ELSE 'r' || r.id END";
+    let mut parts = vec![
+        "SELECT 'm' || media_id AS k, voice_id AS v FROM speakers WHERE voice_id IS NOT NULL"
+            .to_string(),
+    ];
+    if has("resources") {
+        // Faces named or matched to a person (not the ones the user said aren't them: those have no voice).
+        for table in ["face_prints", "tagged_people", "resource_people"] {
+            if has(table) {
+                parts.push(format!(
+                    "SELECT {occasion} AS k, t.voice_id AS v FROM {table} t \
+                     JOIN resources r ON r.id = t.resource_id WHERE t.voice_id IS NOT NULL"
+                ));
+            }
+        }
+    }
+    // An email's senders and recipients, through the addresses that are a person (not one the user unlinked).
+    if has("mail_people") && has("mail_addresses") {
+        parts.push(
+            "SELECT 'r' || p.resource_id AS k, a.voice_id AS v FROM mail_people p \
+             JOIN mail_addresses a ON a.address = p.address \
+             WHERE a.voice_id IS NOT NULL AND COALESCE(a.how, '') <> 'unlinked'"
+                .to_string(),
+        );
+    }
+    format!(
+        "WITH t AS ({}) \
+         SELECT a.v AS a, b.v AS b, COUNT(DISTINCT a.k) AS n \
+         FROM t a JOIN t b ON b.k = a.k AND b.v > a.v GROUP BY a.v, b.v",
+        parts.join(" UNION ")
+    )
+}
+
+/// Every named person and how many occasions each pair shares, from the catalogue: recordings both are heard in,
+/// pictures and videos both are seen or tagged in, emails both are on and documents about both.
 pub fn read(st: &Store) -> Result<(Vec<String>, Vec<Pair>)> {
     let voices = db::all(st, "SELECT id, name FROM voices ORDER BY name", &[])?;
     let mut names = Vec::with_capacity(voices.len());
@@ -196,13 +237,16 @@ pub fn read(st: &Store) -> Result<(Vec<String>, Vec<Pair>)> {
         at_id.insert(id, names.len());
         names.push(name);
     }
-    let rows = db::all(
+    let tables: Vec<String> = db::all(
         st,
-        "SELECT a.voice_id AS a, b.voice_id AS b, COUNT(DISTINCT a.media_id) AS n \
-         FROM speakers a JOIN speakers b ON b.media_id = a.media_id AND b.voice_id > a.voice_id \
-         WHERE a.voice_id IS NOT NULL GROUP BY a.voice_id, b.voice_id",
+        "SELECT name FROM sqlite_master WHERE type = 'table'",
         &[],
-    )?;
+    )?
+    .iter()
+    .map(|r| pstr(at(r, "name")))
+    .collect();
+    let has = |t: &str| tables.iter().any(|x| x == t);
+    let rows = db::all(st, &together_sql(&has), &[])?;
     let mut pairs = Vec::with_capacity(rows.len());
     for r in &rows {
         if let (Some(a), Some(b), Some(n)) = (i(at(r, "a")), i(at(r, "b")), i(at(r, "n")))
@@ -339,6 +383,92 @@ mod tests {
         assert_eq!(g.clusters.len(), 0);
         assert!(g.people.iter().all(|p| p.place == 1 && p.cluster.is_none()));
         assert_eq!(g.islands, 2);
+    }
+
+    fn store(name: &str) -> Arc<Store> {
+        let base = std::env::var("TMPDIR").unwrap_or_else(|_| {
+            format!("{}/scratch/tmp", std::env::var("HOME").unwrap_or_default())
+        });
+        let dir =
+            std::path::Path::new(&base).join(format!("people-graph-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        let path = dir.join("pytts.db").to_string_lossy().into_owned();
+        Arc::new(
+            Store::new(&path)
+                .and_then(Store::open)
+                .unwrap_or_else(|e| panic!("{e}")),
+        )
+    }
+
+    fn run(st: &Store, sql: &str) {
+        st.with(|db| db.executescript(sql))
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    fn pair(st: &Store, a: &str, b: &str) -> i64 {
+        let (names, pairs) = read(st).unwrap_or_else(|e| panic!("{e}"));
+        let k = |n: &str| names.iter().position(|x| x == n).unwrap_or(usize::MAX);
+        let (a, b) = (k(a), k(b));
+        pairs
+            .iter()
+            .find(|p| (p.0.min(p.1), p.0.max(p.1)) == (a.min(b), a.max(b)))
+            .map_or(0, |p| p.2)
+    }
+
+    #[test]
+    fn voices_only_on_an_old_catalogue() {
+        let st = store("voices");
+        run(
+            &st,
+            "INSERT INTO voices(id, name) VALUES (1, 'Ali'), (2, 'Sara');
+             INSERT INTO media(id, path) VALUES (10, 'a.m4a'), (11, 'b.m4a');
+             INSERT INTO speakers(media_id, label, voice_id) VALUES
+               (10, 'S0', 1), (10, 'S1', 2), (11, 'S0', 1), (11, 'S1', 2);",
+        );
+        assert_eq!(pair(&st, "Ali", "Sara"), 2);
+    }
+
+    #[test]
+    fn faces_tags_emails_and_documents_link_people_too() {
+        let st = store("all");
+        run(
+            &st,
+            "CREATE TABLE resources (id INTEGER PRIMARY KEY, kind TEXT, media_id INTEGER, parent_id INTEGER);
+             CREATE TABLE face_prints (id INTEGER PRIMARY KEY, resource_id INTEGER, voice_id INTEGER, how TEXT);
+             CREATE TABLE tagged_people (resource_id INTEGER, voice_id INTEGER, source TEXT);
+             CREATE TABLE resource_people (resource_id INTEGER, voice_id INTEGER, relation TEXT);
+             CREATE TABLE mail_addresses (address TEXT PRIMARY KEY, voice_id INTEGER, how TEXT);
+             CREATE TABLE mail_people (resource_id INTEGER, address TEXT, role TEXT);
+             INSERT INTO voices(id, name) VALUES (1, 'Ali'), (2, 'Sara'), (3, 'Omar'), (4, 'Nadia'), (5, 'Zed');
+             INSERT INTO media(id, path) VALUES (10, 'v.mp4');
+             -- A video: Ali heard, Sara seen in it. One occasion, however many ways.
+             INSERT INTO speakers(media_id, label, voice_id) VALUES (10, 'S0', 1);
+             INSERT INTO resources VALUES (20, 'video', 10, NULL);
+             INSERT INTO face_prints(resource_id, voice_id, how) VALUES (20, 2, 'named'), (20, 2, 'matched');
+             INSERT INTO tagged_people VALUES (20, 1, 'sidecar');
+             -- A photo with Ali and Omar; a face nobody named.
+             INSERT INTO resources VALUES (21, 'picture', NULL, NULL);
+             INSERT INTO face_prints(resource_id, voice_id, how) VALUES (21, 1, 'named'), (21, 3, 'matched'), (21, NULL, NULL);
+             -- An email from Omar to Nadia and Zed; Zed's address was unlinked by the user.
+             INSERT INTO resources VALUES (22, 'email', NULL, NULL);
+             INSERT INTO mail_addresses VALUES ('o@x', 3, 'named'), ('n@x', 4, 'matched'), ('z@x', 5, 'unlinked');
+             INSERT INTO mail_people VALUES (22, 'o@x', 'from'), (22, 'n@x', 'to'), (22, 'z@x', 'cc');
+             -- A document about Sara and Nadia.
+             INSERT INTO resources VALUES (23, 'document', NULL, NULL);
+             INSERT INTO resource_people VALUES (23, 2, 'about'), (23, 4, 'about');",
+        );
+        assert_eq!(pair(&st, "Ali", "Sara"), 1);
+        assert_eq!(pair(&st, "Ali", "Omar"), 1);
+        assert_eq!(pair(&st, "Omar", "Nadia"), 1);
+        assert_eq!(pair(&st, "Sara", "Nadia"), 1);
+        assert_eq!(pair(&st, "Omar", "Zed"), 0);
+        assert_eq!(pair(&st, "Ali", "Nadia"), 0);
+        let (names, pairs) = read(&st).unwrap_or_else(|e| panic!("{e}"));
+        let g = rank_and_cluster(&names, &pairs);
+        assert_eq!(g.links, 4);
+        let zed = g.people.iter().find(|p| p.name == "Zed").map(|p| p.links);
+        assert_eq!(zed, Some(0));
     }
 
     #[test]

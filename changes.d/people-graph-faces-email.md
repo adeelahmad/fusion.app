@@ -1,0 +1,1 @@
+- People graph: faces, picture tags, emails and documents now link people too, not only shared recordings; a video's faces and voices count as one occasion.

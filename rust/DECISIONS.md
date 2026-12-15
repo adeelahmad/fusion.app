@@ -3900,6 +3900,11 @@ inside budgets).**
   replaced on the same volume up to 6 times, and the trainer (`train.py`) keeps its state in `FUSION_CHECKPOINT_DIR`
   after each epoch and resumes from it. Lambda has no spot. Fusion's own GPU steps on rented machines need a way to
   send a step to a node that has no catalogue: not built.
+- **Amended 2026-12-15: your own machines first.** A run asking for `pool:<id>` first goes to one of the owner's own
+  nodes that can run sandboxes (the nodes' `Remote::machines`, rented ones left out) and has room; a machine is
+  rented only when none has. Two new keys in `pools.json`, both with defaults so older files read unchanged:
+  `own_first` (default `true`) and `own_slots` (runs of the pools one own machine takes at once, default 1). Room on
+  own machines is counted in memory only. The pool's log says where each run went.
 
 ## ADR-110: The built-in `ask-agent` flow, and Fusion signing in to its own Label Studio for the owner
 

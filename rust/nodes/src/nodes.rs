@@ -1754,8 +1754,33 @@ async fn put_fusion(
             .await
         }
     };
-    // the newest release's build for that platform comes first; CUDA is built there (releases are CPU)
-    if device != "cuda" {
+    // why the node's own line said a build won't start there, in plain words
+    let wont_run = |e: &PyError| {
+        let line = e
+            .message
+            .split(WONT_RUN)
+            .nth(1)
+            .unwrap_or_default()
+            .split(" / ")
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        crossbuild::too_new(&line).unwrap_or(line)
+    };
+    let has_source = crossbuild::has_source();
+    // this Fusion's own release (else the newest) for that platform comes first. A CUDA build can only be
+    // made there from source (releases run on the processor), so a CUDA node skips it, unless this Fusion
+    // is an installed release with no source to send, when the released build is the one there is.
+    let mut problem: Option<String> = None;
+    if device != "cuda" || !has_source {
+        if device == "cuda" {
+            note(format!(
+                "{host} has an NVIDIA graphics card, but a CUDA build of Fusion is made there from source, and \
+                 this Fusion is an installed release with no source. {host} gets the released build, which runs \
+                 on the processor."
+            ));
+        }
         let home = ctx.home();
         let say = emit.clone();
         let (o, a) = (os.to_string(), arch.to_string());
@@ -1767,36 +1792,66 @@ async fn put_fusion(
         .await?;
         match got {
             Ok((file, tag)) => match copy_build(file).await {
-                Ok(_) => {
-                    return Ok(format!(
-                        "Fusion {tag}, the newest release for {os} on {arch}"
-                    ));
+                Ok(_) => return Ok(format!("Fusion {tag}, released for {os} on {arch}")),
+                Err(e) if e.message.contains(WONT_RUN) => {
+                    let why = format!(
+                        "the released Fusion {tag} doesn't start on {host}: {}",
+                        wont_run(&e)
+                    );
+                    note(format!("{}.", capitalised(&why)));
+                    problem = Some(why);
                 }
-                Err(e) if e.message.contains(WONT_RUN) => note(format!(
-                    "The released Fusion {tag} doesn't run on {host} ({}), so it's built there instead.",
-                    e.message
-                        .split(WONT_RUN)
-                        .nth(1)
-                        .unwrap_or_default()
-                        .split(" / ")
-                        .next()
-                        .unwrap_or_default()
-                        .trim()
-                )),
                 Err(e) => return Err(e),
             },
-            Err(why) => note(format!(
-                "No released Fusion for {os} on {arch} could be used: {why}. Trying a kept build or building it there."
-            )),
+            Err(why) => {
+                note(format!(
+                    "No released Fusion for {os} on {arch} could be used: {why}."
+                ));
+                problem = Some(format!(
+                    "no released Fusion for {os} on {arch} could be used: {why}"
+                ));
+            }
         }
     }
+    let put_one_there = |why: &str| {
+        PyError::new(
+            "RuntimeError",
+            format!(
+                "{host} couldn't get Fusion: {why}. This Fusion is an installed release, so it has no source to \
+                 build one there. Put a {os} {arch} build of Fusion that runs there ({}) in {} and try again, or \
+                 install Fusion on {host} yourself and add it as a node.",
+                crossbuild::artifact_name(os, arch),
+                ctx.home().join("node-builds").display()
+            ),
+        )
+    };
     if let Some(kept) = crossbuild::prebuilt(&ctx.home(), os, arch) {
         note(format!(
             "{host} is {os} on {arch}: copying the {os} {arch} build kept in {}",
             kept.display()
         ));
-        copy_build(kept.clone()).await?;
-        return Ok(format!("the {os} {arch} build from {}", kept.display()));
+        match copy_build(kept.clone()).await {
+            Ok(_) => return Ok(format!("the {os} {arch} build from {}", kept.display())),
+            Err(e) if e.message.contains(WONT_RUN) => {
+                let why = format!(
+                    "the build in {} doesn't start there: {}",
+                    kept.display(),
+                    wont_run(&e)
+                );
+                if !has_source {
+                    return Err(put_one_there(&why));
+                }
+                note(format!("{}.", capitalised(&why)));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    if !has_source {
+        return Err(put_one_there(
+            problem
+                .as_deref()
+                .unwrap_or("there's no released or kept build for it"),
+        ));
     }
     note(format!(
         "{host} is {os} on {arch} and this Fusion is built for {} on {}: building Fusion {} there from its \
@@ -1874,6 +1929,14 @@ async fn put_fusion(
 
 /// What the node prints when a copied build won't start there (too new a glibc, another CPU).
 const WONT_RUN: &str = "FUSION_WONT_RUN";
+
+/// `text` with its first letter in capitals, to start a sentence.
+fn capitalised(text: &str) -> String {
+    let mut c = text.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
 
 /// This program's own file (the binary itself, when it was started through a link).
 fn this_binary() -> Result<PathBuf> {

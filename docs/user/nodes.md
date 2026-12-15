@@ -22,26 +22,32 @@ The dialog shows each step as it goes, for example:
 A Mac's Fusion can't run on Linux. When the node's system or processor differs from this computer's,
 Fusion gets a matching Fusion onto the node in one of three ways, trying them in this order:
 
-1. **The newest release (the default).** Fusion asks GitHub for the newest Fusion release at
-   [adeelahmad/fusion.app](https://github.com/adeelahmad/fusion.app/releases) that has a build for the
-   node (pre-releases included: every public alpha is one), downloads its
+1. **This Fusion's release (the default).** Fusion asks GitHub for the release of its own version at
+   [adeelahmad/fusion.app](https://github.com/adeelahmad/fusion.app/releases), so the node runs the same
+   version as this computer, or the newest release when its own has no build for the node (pre-releases
+   included: every public alpha is one). It downloads the
    build for the node's platform (`fusion-Linux-X64.tar.gz` for Linux on Intel or AMD), checks it against
    the SHA-256 the release publishes, and keeps it in `node-builds/releases/<version>/` in Fusion's home so
    the next node doesn't download it again. It's unpacked on the node next to the old one and started once
-   (`fusion --version`) before it replaces anything: a node whose system is too old for it (the Linux build
-   needs glibc 2.39, Ubuntu 24.04 or newer) keeps what it had and gets a build made there instead (3).
+   (`fusion --version`) before it replaces anything: a node whose system is too old for it keeps what it
+   had and Fusion says so ("it needs a newer Linux (glibc 2.39 or later)"). Linux builds after 0.4.0 are
+   made on Ubuntu 22.04 and need glibc 2.35 (Ubuntu 22.04, Debian 12 or newer); 0.4.0's needs glibc 2.43.
    - The releases are public, so no GitHub sign-in is needed. Set `FUSION_RELEASES_REPO` (owner/name)
      to use another repository's releases; when it is private, Fusion uses a GitHub token from this
      computer: `GH_TOKEN` or `GITHUB_TOKEN`, else the GitHub CLI's (`gh auth login` once). The token goes
      only to GitHub and is never logged.
    - Released Linux builds use the CPU. Set **Device** to *CUDA (NVIDIA)* to skip the release and build
-     with CUDA on the node instead.
+     with CUDA on the node instead. That needs a Fusion built from source (`make`): an installed release
+     has no source to send, so a CUDA node gets the released build and Fusion says so.
 2. **A build you keep here.** If the `node-builds` folder in Fusion's home (`~/.config/fusion/node-builds/`
    on a new install) holds a build for the node's platform, Fusion copies it over (started once there first, the same way).
    The file is named as CI names it: `fusion-Linux-X64.tar.gz` (Linux on Intel or AMD) or
    `fusion-Linux-ARM64.tar.gz` (Linux on ARM). It's the `.tar.gz` from a CI run's artifacts.
 3. **A build made on the node.** Otherwise Fusion sends the source it was built from (the checkout `make`
-   ran in) and builds Fusion on the node:
+   ran in) and builds Fusion on the node. An installed release (the DMG, Homebrew, install.sh) has no
+   source, so when neither 1 nor 2 works it stops and says why, for example "the released Fusion v0.4.0
+   doesn't start on 10.0.20.11: it needs a newer Linux (glibc 2.43 or later)". Put a build that runs there in
+   `node-builds`, or install Fusion on the node and add it as a node.
    - Rust goes into `<install folder>/build`, just for this build. Nothing is installed system-wide.
    - If the C build tools (cmake, clang, a C++ compiler) are missing and `sudo` there needs no password,
      Fusion installs them with `apt-get` or `dnf`. If `sudo` asks for a password, the setup stops and shows
@@ -64,7 +70,7 @@ Fusion gets a matching Fusion onto the node in one of three ways, trying them in
    - The first build takes 10 to 30 minutes. The build folder is kept, so **Update** rebuilds only what
      changed.
 
-**Update** on a node works the same way: the newest release, or a kept build, or a rebuild on the node.
+**Update** on a node works the same way: this Fusion's release, or a kept build, or a rebuild on the node.
 
 What Fusion downloads for this: the release build from GitHub (1), and for a build on the node only Rust
 (from rustup.rs), the system's build tools (from its package manager), CMake from Kitware when the node's

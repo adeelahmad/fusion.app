@@ -16,7 +16,7 @@ check the model, and ask you before anything that touches your files, deletes or
 **Knowledge transfer from humans to AI. Turn your knowledge into AI models you own.** Most AI apps help people use
 what AI knows. Fusion works the other way: it helps AI learn what you know, on machines you own.
 
-> **Public alpha (0.4.0).** Mac and Linux today; Windows coming soon. The learning loop is built in. Fusion works
+> **Public alpha (0.5.0).** Mac and Linux today; Windows coming soon. The learning loop is built in. Fusion works
 > every day for its maintainer, but it is early: expect rough edges, read [what is verified](docs/FEATURES.md)
 > before relying on a feature, and keep backups of anything that matters.
 

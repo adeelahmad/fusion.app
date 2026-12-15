@@ -16,7 +16,7 @@ set -eu
 REPO=${FUSION_REPO:-adeelahmad/fusion.app}
 API=${FUSION_API:-https://api.github.com/repos/$REPO/releases?per_page=20}
 SITE=https://fusion.app.adeelahmad.net
-MIN_GLIBC=2.39
+MIN_GLIBC=2.35
 MIN_MACOS=13.4
 
 say() { printf '%s\n' "$*"; }
@@ -161,7 +161,7 @@ install_linux() {
   [ -n "$libc" ] || libc=$(ldd --version 2>/dev/null | head -n 1 | grep -o '[0-9][0-9.]*$' || true)
   [ -n "$libc" ] || stop "the Linux build needs glibc $MIN_GLIBC or newer, and this system has no glibc (Alpine and other musl systems can build from source)."
   ver_ge "$libc" "$MIN_GLIBC" ||
-    stop "the Linux build needs glibc $MIN_GLIBC or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later); this system has $libc. Update the system, or build Fusion from source: https://github.com/$REPO#download-and-install"
+    stop "the Linux build needs glibc $MIN_GLIBC or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later); this system has $libc. Update the system, or build Fusion from source: https://github.com/$REPO#download-and-install"
 
   DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
   APPDIR="$DATA/fusion"
@@ -177,6 +177,10 @@ install_linux() {
     mkdir -p "$WORK/new"
     tar -xzf "$WORK/fusion.tar.gz" -C "$WORK/new" || stop "could not unpack the download."
     [ -f "$WORK/new/fusion" ] || stop "the download has no fusion program in it."
+    # started once before it replaces anything: a release built for a newer system says so here
+    if ! v=$("$WORK/new/fusion" --version 2>&1); then
+      stop "Fusion ${TAG#v} doesn't start on this system ($(printf '%s' "$v" | head -n 1)). Nothing was changed. Update the system, or build Fusion from source: https://github.com/$REPO#download-and-install"
+    fi
     printf '%s\n' "$TAG" >"$WORK/new/.release"
     step "Putting Fusion in $APPDIR"
     mkdir -p "$DATA"

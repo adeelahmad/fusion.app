@@ -5,19 +5,19 @@
 class Fusion < Formula
   desc "Local-first archive of your recordings, documents and pictures"
   homepage "https://fusion.app.adeelahmad.net/"
-  version "0.3.0"
+  version "0.5.0"
   license "MIT"
 
   on_macos do
     on_arm do
       url "https://github.com/adeelahmad/fusion.app/releases/download/v#{version}/fusion-macOS-ARM64.tar.gz"
-      sha256 "02be47e132a4844af0b2b7c57479a49c1e02d3a4e5781dcd69a9546029bc337c"
+      sha256 "dca3254edabbf57a9a10f62b6793ef801944aa41123bfe02edb97ca263cda4c8"
     end
   end
   on_linux do
     on_intel do
       url "https://github.com/adeelahmad/fusion.app/releases/download/v#{version}/fusion-Linux-X64.tar.gz"
-      sha256 "6c8f5afd98e61b721710fa096bf19653cd78e9d565059c639672f5f43c4e8ebc"
+      sha256 "3ad365c5f8ec15c6b473fc86fe3850f3baccda919d1c59691e44fb8822429cba"
     end
   end
 

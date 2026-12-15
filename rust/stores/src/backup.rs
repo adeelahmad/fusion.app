@@ -33,6 +33,10 @@ pub const CHUNK: usize = 1 << 20;
 /// Pieces staged before rclone sends them to a remote.
 const BATCH: usize = 256 << 20;
 pub const CONTENTS: [&str; 4] = ["catalogue", "settings", "transcripts", "recordings"];
+/// Contents the original app didn't have, kept apart so its defaults (and parity) stay as they were. `email` (every
+/// message the watched accounts took, relevant or held back, ADR-122) also goes with `recordings` (the source files),
+/// so the default and every backup place set up before it came take it.
+pub const MORE_CONTENTS: [&str; 1] = ["email"];
 const KEEP: [(&str, i64); 4] = [("last", 7), ("daily", 7), ("weekly", 4), ("monthly", 12)];
 const KINDS: [&str; 4] = ["hours", "daily", "weekly", "manual"];
 const SCRYPT_LOG_N: u8 = 15;
@@ -845,6 +849,7 @@ pub fn clean_destination(d: &Py, keep_id: bool) -> Result<Py> {
     let given: Vec<Py> = match at(d, "contents") {
         Py::Dict(c) => CONTENTS
             .iter()
+            .chain(MORE_CONTENTS.iter())
             .filter(|k| c.get_str(k).is_some_and(Py::truthy))
             .map(|k| s(*k))
             .collect(),
@@ -853,7 +858,9 @@ pub fn clean_destination(d: &Py, keep_id: bool) -> Result<Py> {
     };
     let mut contents: Vec<Py> = given
         .into_iter()
-        .filter(|c| matches!(c, Py::Str(t) if CONTENTS.contains(&t.as_str())))
+        .filter(|c| {
+            matches!(c, Py::Str(t) if CONTENTS.contains(&t.as_str()) || MORE_CONTENTS.contains(&t.as_str()))
+        })
         .collect();
     if contents.is_empty() {
         contents.push(s("catalogue"));
@@ -1191,6 +1198,26 @@ pub fn gather(h: &Here, contents: &[String], work: &Path, log: Log) -> Result<Ve
                 copy2(&f, &dest).map_err(|e| os(&e, &f))?;
                 out.extend(entry(format!("settings/{rel}"), "settings", dest, None));
             }
+        }
+    }
+    if has(contents, "email") || has(contents, "recordings") {
+        let con = db.as_ref().and_then(|d| {
+            Connection::open_with_flags(d, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()
+        });
+        for (account, f) in crate::mail_archive::messages(&h.home) {
+            let path = f.to_string_lossy().into_owned();
+            let k = con
+                .as_ref()
+                .map(|c| crate::mail_archive::known(c, &path))
+                .unwrap_or_default();
+            let Ok(rel) = f.strip_prefix(h.home.join("mail")) else {
+                continue;
+            };
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            let dest = work.join("email").join(&rel);
+            crate::mail_archive::write_copy(&f, &dest, &crate::mail_archive::headers(&account, &k))
+                .map_err(|e| os(&e, &f))?;
+            out.extend(entry(format!("email/{rel}"), "email", dest, Some(path)));
         }
     }
     let Some(db) = db.filter(|_| has(contents, "transcripts") || has(contents, "recordings"))
@@ -2555,7 +2582,9 @@ mod tests {
             clean_destination(&pycompat::json_loads(r#"{"target": ""}"#).unwrap(), true).is_err()
         );
         assert!(is_remote("gdrive:pytts") && !is_remote("C:\\x") && !is_remote("/a:b"));
-        assert_eq!(normal("/a//b/./c/"), "/a/b/c");
+        // the platform's own separators, as Python's os.path.normpath gives them
+        let want = if cfg!(windows) { r"\a\b\c" } else { "/a/b/c" };
+        assert_eq!(normal("/a//b/./c/"), want);
     }
 
     #[test]

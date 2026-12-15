@@ -1,7 +1,8 @@
 // Screen capture: Fusion records the screen (and the microphone, for meetings) as short video files and hands each
 // to the watcher like any recording, so its sound is transcribed and its keyframes kept beside the transcript.
 // Off until turned on; pause for a while; apps and window titles that stop recording while they're in front;
-// old files deleted after a number of days. Saved apart from the settings above (capture.json).
+// old files deleted after a number of days. On a Mac with ScreenCaptureKit, private windows are cut out of the
+// picture instead (recording goes on) and the computer's own sound can be recorded too (ADR-115). Saved apart from the settings above (capture.json).
 import {useEffect, useState} from 'react';
 import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
@@ -22,6 +23,8 @@ interface CaptureSettingsView {
   fps: number;
   segment_min: number;
   audio: boolean;
+  system_audio: boolean;
+  engine: 'auto' | 'ffmpeg';
   display: number | null;
   exclude_apps: string[];
   exclude_titles: string[];
@@ -32,17 +35,20 @@ interface CaptureSettingsView {
 
 interface CaptureView {
   settings: CaptureSettingsView;
-  status: {state: 'off' | 'paused' | 'excluded' | 'recording' | 'failed'; until?: number | null; because?: string; file?: string; since?: number; error?: string};
+  status: {state: 'off' | 'paused' | 'excluded' | 'recording' | 'failed'; until?: number | null; because?: string; file?: string; since?: number; error?: string; left_out?: string[]};
   folder: string;
-  platform: {os: string; excludes_by_title: boolean; can_tell_front_app: boolean};
+  platform: {os: string; excludes_by_title: boolean; can_tell_front_app: boolean; screencapturekit?: boolean; screencapturekit_here?: boolean; leaves_windows_out?: boolean; system_audio?: boolean};
   files: number;
 }
 
 function statusText(c: CaptureView): {variant: 'positive' | 'notice' | 'negative' | 'neutral'; text: string} {
   let s = c.status;
   switch (s.state) {
-    case 'recording':
-      return {variant: 'positive', text: `Recording${c.files ? ` (${c.files} file${c.files === 1 ? '' : 's'} so far)` : ''}`};
+    case 'recording': {
+      let so = c.files ? ` (${c.files} file${c.files === 1 ? '' : 's'} so far)` : '';
+      let out = s.left_out?.length ? `, leaving out ${s.left_out.join(', ')}` : '';
+      return {variant: 'positive', text: `Recording${so}${out}`};
+    }
     case 'paused':
       return {variant: 'notice', text: s.until ? `Paused until ${timeOfDay(s.until)}` : 'Paused until you resume'};
     case 'excluded':
@@ -110,9 +116,12 @@ export function CaptureSettings() {
         </ButtonGroup>
       </div>
       {c.status.state === 'failed' && <InlineAlert variant="negative"><Heading>Screen capture can't record</Heading><Content>{c.status.error}</Content></InlineAlert>}
-      {!c.platform.can_tell_front_app && <InlineAlert variant="notice"><Heading>Excluded apps can't be told here</Heading><Content>On this computer Fusion can't see which app is in front, so the lists below don't stop recording. Pause instead when something private is on screen.</Content></InlineAlert>}
+      {!c.platform.can_tell_front_app && !c.platform.leaves_windows_out && <InlineAlert variant="notice"><Heading>Excluded apps can't be told here</Heading><Content>On this computer Fusion can't see which app is in front, so the lists below don't stop recording. Pause instead when something private is on screen.</Content></InlineAlert>}
       <span className="fu-muted">{`Files go to ${c.folder}, in 5-minute pieces by default, and are transcribed and given keyframes like any recording.`}</span>
+      {c.platform.leaves_windows_out && <span className="fu-muted">Recording with ScreenCaptureKit: windows of the apps and titles below are cut out of the picture, and everything else goes on being recorded.</span>}
       <Switch isSelected={s.audio} onChange={v => save({audio: v})}>Record the microphone too (for meetings)</Switch>
+      {c.platform.system_audio && <Switch isSelected={s.system_audio} onChange={v => save({system_audio: v})}>Record the computer's sound too (the other side of a call, videos)</Switch>}
+      {c.platform.screencapturekit_here && <Switch isSelected={s.engine === 'ffmpeg'} onChange={v => save({engine: v ? 'ffmpeg' : 'auto'})}>Record with ffmpeg instead (pauses while a private app is in front; no computer sound)</Switch>}
       <div className={style({display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end'})}>
         <NumberField label="Frames a second" value={s.fps} minValue={0.2} maxValue={30} step={0.5} onChange={v => Number.isFinite(v) && v !== s.fps && save({fps: v})} />
         <NumberField label="Minutes a file" value={s.segment_min} minValue={0.1} maxValue={120} step={1} onChange={v => Number.isFinite(v) && v !== s.segment_min && save({segment_min: v})} />
@@ -122,7 +131,7 @@ export function CaptureSettings() {
         </form>
       </div>
       <form onSubmit={e => { e.preventDefault(); save({exclude_apps: lines(apps), exclude_titles: lines(titles)}); }} className={style({display: 'flex', flexDirection: 'column', gap: 8})}>
-        <TextArea label="Don't record while these apps are in front (one a line)" value={apps} onChange={setApps} styles={style({width: 'full'})} />
+        <TextArea label={c.platform.leaves_windows_out ? "Leave these apps' windows out of the recording (one a line)" : "Don't record while these apps are in front (one a line)"} value={apps} onChange={setApps} styles={style({width: 'full'})} />
         <TextArea label={c.platform.excludes_by_title ? "…or a window whose title has these words" : "…or a window whose title has these words (not on this computer yet: apps only)"} value={titles} onChange={setTitles} styles={style({width: 'full'})} />
         {(apps !== s.exclude_apps.join('\n') || titles !== s.exclude_titles.join('\n')) && <div><Button type="submit" variant="accent">Save the lists</Button></div>}
       </form>

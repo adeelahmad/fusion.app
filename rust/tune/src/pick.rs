@@ -35,6 +35,8 @@ pub enum Why {
     Random,
     /// A free label from the graph (not asked: the graph found the thing in the passage's lines).
     Graph,
+    /// One of the passages nearest to a passage the owner chose (a similarity set, ADR-117).
+    Seed,
 }
 
 impl Why {
@@ -45,6 +47,7 @@ impl Why {
             Why::Topic => "topic",
             Why::Random => "random",
             Why::Graph => "graph",
+            Why::Seed => "seed",
         }
     }
 }

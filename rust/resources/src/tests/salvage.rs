@@ -67,11 +67,15 @@ fn salvage_keeps_the_resources() -> Result<()> {
     };
     let out = fusion_catalogue::dbcare::salvage(&db, true, &log)?;
     let st = Store::new(&db)?.open()?;
-    assert_eq!(schema::here(&st)?.version, 6, "{out:?}");
+    assert_eq!(
+        schema::here(&st)?.version,
+        crate::schema::SCHEMA.latest(),
+        "{out:?}"
+    );
     assert!(schema::here(&st)?.fts);
     assert_eq!(
         scalar(&st, "SELECT value FROM meta WHERE key = ?", &[s(KEY)])?,
-        s("6")
+        s(&crate::schema::SCHEMA.latest().to_string())
     );
     assert_eq!(scalar(&st, "SELECT COUNT(*) FROM resources", &[])?, int(3));
     assert_eq!(

@@ -14,7 +14,7 @@ import {comment, mag} from '@react-spectrum/ai/loader';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Button} from '@react-spectrum/s2/Button';
 import {Checkbox} from '@react-spectrum/s2/Checkbox';
-import {DialogTrigger} from '@react-spectrum/s2/Dialog';
+import {DialogContainer, DialogTrigger} from '@react-spectrum/s2/Dialog';
 import {NumberField} from '@react-spectrum/s2/NumberField';
 import {Header, Heading, Picker, PickerItem, PickerSection} from '@react-spectrum/s2/Picker';
 import {Popover} from '@react-spectrum/s2/Popover';
@@ -38,6 +38,7 @@ import {Markdown} from './Markdown';
 import {useFit} from './ChatPanel';
 import {download} from '../download';
 import {RunOnPicker} from './RunOn';
+import {ChatPick, CollectFromChatsDialog, ExportChatsDialog} from './AskExport';
 
 interface Message {
   id: string;
@@ -217,6 +218,10 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   let [value, setValue] = useState<PromptFieldValue>(() => new PromptFieldValue(initial ? [{type: 'text', text: initial}] : []));
   let [showList, setShowList] = useState(true);
   let [listOpen, setListOpen] = useState(false);
+  // picking conversations to export or to make a collection from
+  let [selecting, setSelecting] = useState(false);
+  let [picked, setPicked] = useState<Set<number>>(new Set());
+  let [dialog, setDialog] = useState<{kind: 'export' | 'collect'; chats: ChatPick} | null>(null);
   let [run, setRun] = useState<{id: string; events: JobEvent[]; text: string; label: string} | null>(null);
   let [files, setFiles] = useState<AskAttachment[]>([]);
   let [newDir, setNewDir] = useState('');
@@ -494,18 +499,62 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
     return '';
   };
 
+  let togglePick = (id: number, on: boolean) => setPicked(p => {
+    let next = new Set(p);
+    if (on) {
+      next.add(id);
+    } else {
+      next.delete(id);
+    }
+    return next;
+  });
+  let pickedList = list.filter(c => picked.has(c.id)).map(c => c.id);
+
+  let selectBar = list.length > 0 && (
+    <div className={style({display: 'flex', flexDirection: 'column', gap: 4})}>
+      <div className={style({display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap'})}>
+        <ActionButton size="S" isQuiet onPress={() => {
+          setSelecting(!selecting);
+          setPicked(new Set());
+        }}>{selecting ? 'Done' : 'Select'}</ActionButton>
+        {!selecting && <ActionButton size="S" isQuiet onPress={() => setDialog({kind: 'export', chats: scope ? list.map(c => c.id) : 'all'})}>Export all</ActionButton>}
+        {selecting && (
+          <ActionButton size="S" isQuiet onPress={() => setPicked(pickedList.length === list.length ? new Set() : new Set(list.map(c => c.id)))}>
+            {pickedList.length === list.length ? 'Clear' : 'Select all'}
+          </ActionButton>
+        )}
+      </div>
+      {selecting && (
+        <div className={style({display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap'})}>
+          <span aria-live="polite" className={style({font: 'ui-xs', color: 'neutral-subdued'})}>{`${pickedList.length} selected`}</span>
+          <ActionButton size="S" isDisabled={!pickedList.length} onPress={() => setDialog({kind: 'export', chats: pickedList})}>Export</ActionButton>
+          <ActionButton size="S" isDisabled={!pickedList.length} onPress={() => setDialog({kind: 'collect', chats: pickedList})}>Make a collection</ActionButton>
+        </div>
+      )}
+    </div>
+  );
+
   let historyList = (
     <>
+      {selectBar}
       {!list.length && <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>Conversations are kept here.</span>}
-      {list.map(c => (
-        <button key={c.id} type="button" onClick={() => {
-          setListOpen(false);
-          open(c.id);
-        }} aria-current={c.id === chatId ? 'true' : undefined} className={historyItem({isCurrent: c.id === chatId})}>
-          <span className={style({font: 'ui-sm', display: 'block', truncate: true})}>{c.title}</span>
-          <span className={style({font: 'ui-xs', color: 'neutral-subdued'})}>{ago(c.updated)}{c.questions ? ` · ${plural(c.questions, 'question')}` : ''}</span>
-        </button>
-      ))}
+      {list.map(c => {
+        let item = (
+          <button key={c.id} type="button" onClick={() => {
+            setListOpen(false);
+            open(c.id);
+          }} aria-current={c.id === chatId ? 'true' : undefined} className={historyItem({isCurrent: c.id === chatId})}>
+            <span className={style({font: 'ui-sm', display: 'block', truncate: true})}>{c.title}</span>
+            <span className={style({font: 'ui-xs', color: 'neutral-subdued'})}>{ago(c.updated)}{c.questions ? ` · ${plural(c.questions, 'question')}` : ''}</span>
+          </button>
+        );
+        return selecting ? (
+          <div key={c.id} className={style({display: 'flex', alignItems: 'center', gap: 4, minWidth: 0})}>
+            <Checkbox aria-label={`Select ${c.title || `conversation ${c.id}`}`} isSelected={picked.has(c.id)} onChange={on => togglePick(c.id, on)} />
+            <div className={style({flexGrow: 1, minWidth: 0})}>{item}</div>
+          </div>
+        ) : item;
+      })}
     </>
   );
 
@@ -659,6 +708,12 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
           )}
           {!side && !listing && (messages.length > 0 || chatId != null) && <ActionButton isQuiet onPress={startNew}><Add /><Text>New conversation</Text></ActionButton>}
           {!listing && controls}
+          {!listing && chatId != null && (
+            <>
+              <ActionButton isQuiet onPress={() => setDialog({kind: 'export', chats: [chatId]})}><Text>Export</Text></ActionButton>
+              <ActionButton isQuiet onPress={() => setDialog({kind: 'collect', chats: [chatId]})}><Text>Make a collection</Text></ActionButton>
+            </>
+          )}
         </div>
         {listing ? (
           <nav aria-label="Earlier conversations" className={style({flexGrow: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4})}>
@@ -785,6 +840,10 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
           </div>
         )}
       </div>
+      <DialogContainer onDismiss={() => setDialog(null)}>
+        {dialog?.kind === 'export' && <ExportChatsDialog chats={dialog.chats} />}
+        {dialog?.kind === 'collect' && <CollectFromChatsDialog chats={dialog.chats} />}
+      </DialogContainer>
     </div>
   );
 }

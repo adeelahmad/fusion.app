@@ -1169,19 +1169,107 @@ impl<'a> Resolver<'a> {
     }
 }
 
+/// The most pieces of a resource's text read for names.
+pub const RESOURCE_PIECES: i64 = 4000;
+
+/// The names a document, an email or a web page says (ADR-121): its text read as a recording's lines are (the names
+/// the graph knows, your named voices, capitalised names; dates left out: a document has no clock to pin them to),
+/// each kept in `kg_resource_evidence` with the piece of text and where in it. Done again from scratch each time:
+/// how many names it found, and how many of them are people.
+pub fn build_resource(st: &Store, resource_id: i64, ctx: &Context) -> Result<(i64, i64)> {
+    ensure(st)?;
+    let pieces = db::all(
+        st,
+        "SELECT id, page, t0, text FROM resource_text WHERE resource_id = ? AND kind IN \
+         ('page', 'body', 'subject', 'cell', 'ocr') ORDER BY COALESCE(page, 0), id LIMIT ?",
+        &[int(resource_id), int(RESOURCE_PIECES)],
+    )?;
+    db::exec(
+        st,
+        "DELETE FROM kg_resource_evidence WHERE resource_id = ? AND origin = 'rules'",
+        &[int(resource_id)],
+    )?;
+    let mut res = Resolver::new(st, ctx);
+    let mut keys: HashMap<i64, (String, String)> = HashMap::new();
+    let mut rows: Vec<Vec<Py>> = Vec::new();
+    let mut people = 0;
+    let t = now();
+    for p in &pieces {
+        let text = str_or_empty(at(p, "text"));
+        for f in found_in_line(&text, ctx) {
+            if f.typ == "Date" {
+                continue;
+            }
+            let Some(eid) = res.entity(&f.name, &f.typ, None, f.uri.as_ref(), "rules", None)?
+            else {
+                continue;
+            };
+            if let std::collections::hash_map::Entry::Vacant(v) = keys.entry(eid) {
+                let row = db::one(
+                    st,
+                    "SELECT key, type FROM kg_entities WHERE id = ?",
+                    &[int(eid)],
+                )?;
+                let Some(row) = row else { continue };
+                v.insert((str_or_empty(at(&row, "key")), pstr(at(&row, "type"))));
+            }
+            let Some((k, typ)) = keys.get(&eid) else {
+                continue;
+            };
+            people += i64::from(typ == "Person");
+            rows.push(vec![
+                int(resource_id),
+                at(p, "id").clone(),
+                s(k.clone()),
+                s(typ.clone()),
+                Py::None,
+                int(f.a as i64),
+                int(f.b as i64),
+                at(p, "t0").clone(),
+                at(p, "page").clone(),
+                s(f.name.clone()),
+                s("rules"),
+                s(f.how),
+                Py::Float(t),
+            ]);
+        }
+    }
+    db::many(
+        st,
+        "INSERT INTO kg_resource_evidence(resource_id, text_id, entity_key, entity_type, relation, a, b, t0, page, \
+         quote, origin, how, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        &rows,
+    )?;
+    db::commit(st)?;
+    Ok((rows.len() as i64, people))
+}
+
 /// `_tidy(store, entity_ids)`: entities left with nothing that says them (and none of yours) go,
 /// with their relations; relations from rules left without evidence go.
 pub fn tidy(st: &Store, entity_ids: &HashSet<i64>) -> Result<i64> {
     let mut ids: Vec<i64> = entity_ids.iter().copied().collect();
     ids.sort_unstable();
     let mut gone = 0;
+    // names documents, mail and pages say are kept too (ADR-121; by key: the documents' table outlives the graph's)
+    let in_documents = if db::one(
+        st,
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kg_resource_evidence'",
+        &[],
+    )?
+    .is_some()
+    {
+        " AND NOT EXISTS (SELECT 1 FROM kg_resource_evidence x WHERE x.entity_key = e.key)"
+    } else {
+        ""
+    };
     for part in ids.chunks(500) {
         let rows = db::all(
             st,
             &format!(
                 "SELECT e.id FROM kg_entities e WHERE e.id IN ({}) AND e.kept = 0 AND e.voice_id IS NULL AND \
-                 COALESCE(e.notes, '') = '' AND NOT EXISTS (SELECT 1 FROM kg_evidence v WHERE v.entity_id = e.id)",
-                crate::graph::qs(part.len())
+                 COALESCE(e.notes, '') = '' AND NOT EXISTS (SELECT 1 FROM kg_evidence v WHERE v.entity_id = e.id){}",
+                crate::graph::qs(part.len()),
+                in_documents
             ),
             &db::ints(part),
         )?;

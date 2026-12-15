@@ -23,6 +23,8 @@
 //!   examples for vision models (a picture, a prompt, the text on it), the pictures copied beside the export.
 //! - [`vision`]: pictures (P10, P11; ADR-046): `image.ocr`, the text on keyframes or a picture (ocrs, pure Rust),
 //!   kept as `ocr` results and searchable text at the frame's time.
+//! - [`language`]: `lang.detect` and `text.names` (ADR-121): a file's language as a BCP-47 tag, and the names a
+//!   document says read into the graph.
 //! - [`meaning`]: `text.embed` (ADR-075): the text found in a file (pages, emails, OCR, captions) kept for search by
 //!   meaning, beside the recordings' passages; in the default `document`, `email` and `video-frames` flows.
 //! - [`audio`]: transcription as atomic nodes (ADR-061): `audio.decode`, `audio.measure`, `audio.restore`,
@@ -93,12 +95,14 @@ pub mod evals;
 pub mod events;
 pub mod export;
 pub mod faces;
+pub mod facts;
 pub mod files;
 pub mod functions;
 pub mod hooks;
 pub mod http;
 pub mod image;
 pub mod judge;
+pub mod language;
 pub mod llm;
 pub mod lookalike;
 pub mod loops;
@@ -192,6 +196,9 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     out.extend(restore::steps());
     out.extend(metadata::steps());
     out.extend(meaning::steps());
+    // facts and questions in a file's text (ADR-118)
+    out.extend(facts::steps());
+    out.extend(language::steps());
     out.extend(search::steps());
     out.extend(voices::steps());
     out.extend(budget::steps());

@@ -12,9 +12,9 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 164 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
+- 182 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 39 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
-- **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 20 and 20 (v0.1.0: 41 and 37).
+- **Median from nothing to a feature:** 11 steps on a Mac, 11 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 20 and 20 (v0.1.0: 41 and 37).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 17 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
 - **Compute plugins and AI need no setup:** the plugins are built into the release (14 steps fewer on a Mac), and AI features use Fusion's own small model when nothing is set up (6 steps and a key become one wait for a 1.1 GB download).
 
@@ -59,7 +59,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | A second machine as a node | 9 | 9 | On this computer: `ssh-copy-id you@other-machine`; Type that machine's password; Press Cmd+, (Ctrl+,); Open **Nodes**; Click **Add a node**; Type its address; Type the SSH user; Click **Set it up**; Wait (copy or build, trust, first sync) | SSH to the other machine. The release build is copied (Linux needs glibc 2.39, Ubuntu 24.04+); otherwise Fusion builds there, which needs passwordless sudo |
 | Label Studio | 5 | 5 | Open **Data › Datasets**; Open a dataset; Click **Open in Label Studio** (top of the dataset); Wait (the first time: 355 MB image, about 1.5 GB unpacked); Label, then close the tab (Fusion signed you in, and brings the answers back) | about 2 GB free; the demo ships a dataset to open |
 | OpenRefine | 6 | 6 | Open **Data › Datasets**; Open a dataset; Open **Finish and use**; Click **Open in OpenRefine**; Wait (a Java image); Edit, then bring it back as a new draft | none |
-| Screen capture | 6 | 6 | Press Cmd+,; Open **Screen capture**; Turn it on; Click Open System Settings when macOS asks (?); Turn Fusion on under Screen Recording (?); Quit and reopen Fusion (?)<br>Linux: Log out (?); Pick an Xorg session at the login screen (capture uses x11grab, not Wayland) (?); Log in (?); Press Ctrl+,; Open **Screen capture**; Turn it on | Linux: an X11 session |
+| Screen capture | 6 | 6 | Press Cmd+,; Open **Screen capture**; Turn it on; Click Open System Settings when macOS asks (?); Turn Fusion on under Screen & System Audio Recording (?); Quit and reopen Fusion (?)<br>Linux: Log out (?); Pick an Xorg session at the login screen (capture uses x11grab, not Wayland) (?); Log in (?); Press Ctrl+,; Open **Screen capture**; Turn it on | Linux: an X11 session |
 | A storage remote (rclone) | 7 | 7 | Press Cmd+, (Ctrl+,); Open **Storage**; Click **Set up a new remote**; Pick its kind; Type its account or key (?); Type its secret (?); Save | an account at a storage service (S3, Drive, B2, SFTP...) |
 
 ## Every feature
@@ -79,6 +79,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Settings in the native place | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do. |
 | rclone config encrypted, its password in the OS secret store | 11 (4+7) ? | 11 (4+7) ? | Blocks: A storage remote (rclone). an account at a storage service (S3, Drive, B2, SFTP...). |  |
 | Memory limit | 4 (4+0) ? | 4 (4+0) ? | None. | On by default; change it in Settings › Memory (3 steps). |
+| Fusion's metadata written into archived copies | 14 (4+10) ? | 14 (4+10) ? | Blocks: A storage remote (rclone). an account at a storage service (S3, Drive, B2, SFTP...). | Own steps: Open **Library › Storage**; Pick the default store's remote; Click **Save**. Then nothing more: every copy gets the metadata. |
 | Local storage limit | 17 (4+13) ? | 17 (4+13) ? | Blocks: A watched folder, A storage remote (rclone). files of your own; about 4 GB free for models; an account at a storage service (S3, Drive, B2, SFTP...). | Own steps: Set the storage limit; Save.  |
 | Pins, streaming cache, datasets and fine-tuning files counted inside the storage limit | 16 (4+12) ? | 16 (4+12) ? | Blocks: A watched folder, A storage remote (rclone). files of your own; about 4 GB free for models; an account at a storage service (S3, Drive, B2, SFTP...). | Own steps: Open **Library › Storage**.  |
 | Streaming through rclone's VFS cache | 14 (4+10) ? | 14 (4+10) ? | Blocks: A storage remote (rclone). an account at a storage service (S3, Drive, B2, SFTP...). | Own steps: Add a folder on the remote (remote:path); Click Add; Play a recording.  |
@@ -109,6 +110,8 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Homebrew tap in the fusion.app repository | 4 (4+0) ? | 4 (4+0) ? | None. | Another way to the base install, for people who have Homebrew (2 commands then a wait). |
 | Models page (docs/models.md) | 4 (4+0) ? | 4 (4+0) ? | None. | A docs page; `fusion doctor` lists the same (needs the full path on a DMG install). |
 | Work spread over nodes | 17 (4+13) ? | 17 (4+13) ? | Blocks: A watched folder, A second machine as a node. files of your own; about 4 GB free for models; SSH to the other machine. The release build is copied (Linux needs glibc 2.39, Ubuntu 24.04+); otherwise Fusion builds there, which needs passwordless sudo. |  |
+| Anonymous usage statistics, only if you say yes | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Click **Send anonymous statistics** on the first-run banner. Off by default; Settings › Privacy or `fusion usage-stats on\|off` changes it. |
+| Docs site on MkDocs Material at /docs | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open fusion.app.adeelahmad.net/docs. Nothing to install: the docs are on the website. |
 
 ### Workflows and canvas
 
@@ -140,6 +143,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Model as judge (llm.judge) and the 'Entities, judged, doubtful ones to an agent' flow | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Workflows**; Open 'Entities, judged'; Click **Run**.  |
 | AI spend ledger and budgets | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Press Cmd+, (Ctrl+,); Open **AI budgets**; Set a monthly budget; Save.  |
 | Costs as one layer | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Press Cmd+, (Ctrl+,); Open **Costs**; Click **Yes** on what waits. Something must ask first: a training run or a rented machine (their own blocks). |
+| Cheap model for bulk work | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Press Cmd+, (Ctrl+,); Open **AI**; Turn on **Use a cheap model for bulk work**; Paste the DeepSeek API key; Click **Save**. Local instead: pick Ollama and type a model you pulled (Ollama install + pull are 2 more, no key). |
 
 ### Plugins and sandbox
 
@@ -161,6 +165,8 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Several models in Ask | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Find › Ask**; Open **Sources and models**; Add a second model; Save. A local second model needs Ollama (install + pull). |
 | A shell per conversation in a microVM, Fusion's tools as commands | 11 (4+7) ? | 13 (4+9) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI), The sandbox (microVM). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama); Mac: Apple silicon. Linux: KVM (most PCs have it; most cloud VMs don't). | Own steps: Open **Find › Ask**; Turn the shell on for the chat (?); Ask for something that needs it.  |
 | Ask searches documents, emails and on-screen text by meaning too, citing pages | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder, An AI model (Fusion's own, or Settings › AI). files of your own; about 4 GB free for models; none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Find › Ask**; Type a question; Press Return. A folder with documents. |
+| Export Ask conversations | 12 (4+8) ? | 12 (4+8) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Find › Ask**; Ask a question; Click **Export**; Pick a format; Click **Export**. Several at once: **Select** in the history, tick them (2 more). |
+| Make a collection from conversations | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Find › Ask**; Ask a question; Click **Make a collection**; Click **Create**.  |
 
 ### Audio (the original app, kept)
 
@@ -182,6 +188,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Feature | Mac steps | Linux steps | Prerequisites | Notes |
 |---|---|---|---|---|
 | Screen and meeting capture (source.screen) | 11 (4+7) ? | 11 (4+7) ? | Blocks: Screen capture. Linux: an X11 session. | Own steps: Wait for the first piece.  |
+| Mac screen capture through ScreenCaptureKit | 11 (4+7) ? | n/a | Blocks: Screen capture. Linux: an X11 session. | Own steps: Turn on **Record the computer's sound too**. macOS 15 or later (older Macs pause instead). |
 | Every video node runs by itself on keyframes (video-frames v5) | 9 (4+5) ? | 9 (4+5) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a video. A folder with videos. |
 | OCR on keyframes and pictures (image.ocr), searchable at its time, MCP on_screen | 9 (4+5) ? | 9 (4+5) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Search for words seen on screen.  |
 | Picture search finds moments in videos (CLIP on keyframes) | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Find › Search**; Pick **Pictures**; Type what you see.  |
@@ -223,8 +230,14 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 |---|---|---|---|---|
 | Document nodes | 9 (4+5) ? | 9 (4+5) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a document. A folder with documents. |
 | Search by meaning over documents, emails and OCR text (text.embed in the document, email… | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Search; Pick **By meaning**. MiniLM downloads on first use. |
+| Documents, emails and web pages read like transcripts | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Library › Files**; Open a document. A folder with documents. |
+| A language on every file and recording (BCP-47: en, ur, ur-Latn for Roman Urdu,… | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Library › Files**; Click **All files**; Pick a **Language**.  |
 | Watched email accounts over IMAP | 11 (4+7) ? | 11 (4+7) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. |  |
 | Kinds of file and flows per watched folder (and per mailbox) | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Edit the folder; Pick kinds and flows; Save.  |
+| Email Inbox | 12 (4+8) ? | 12 (4+8) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Own steps: Open **Library › Inbox**.  |
+| Assign a document or an email to one or more people | 15 (4+11) ? | 15 (4+11) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Own steps: Open **Library › Inbox**; Open an email; Type a name in **Assign to a person**; Click **Assign**. A document: open it, then the same two steps. |
+| Search by type | 15 (4+11) ? | 15 (4+11) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Own steps: Open **Find › Search**; Pick **Type › Email**; Type words; Press Return.  |
+| Every email backed up, held back or not, its archived copy carrying Fusion's details as… | 18 (4+14) ? | 18 (4+14) ? | Blocks: An email account (IMAP), A storage remote (rclone). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet; an account at a storage service (S3, Drive, B2, SFTP...). | Backups that take recordings take email too. |
 
 ### Search, tags and graph
 
@@ -245,6 +258,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Knowledge editor | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open a recording; Open **Notes**; Type /.  |
 | Visual whiteboards | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open a notes page; Switch to the whiteboard.  |
 | Connected notes | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open a notes page; Type @ and a name.  |
+| People graph | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **People**; Click the **Rank** column.  |
 
 ### Datasets and evals
 
@@ -263,6 +277,10 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Eval questions (true/false, single choice, multiple choice, short answer, open) from… | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder, An AI model (Fusion's own, or Settings › AI). files of your own; about 4 GB free for models; none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Data › Make data**; Pick **Eval questions**; Click **Make**.  |
 | Genre and audience pairs per document, and every dataset prompt editable for the home… | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder, An AI model (Fusion's own, or Settings › AI). files of your own; about 4 GB free for models; none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Data › Make data › Prompts**; Edit a prompt; Save.  |
 | Topics word cloud and grid per namespace, a page per topic, and datasets generated from… | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Data › Topics**; Pick topics; Click **Generate**.  |
+| Similarity sets from Search | 12 (4+8) ? | 12 (4+8) ? | Blocks: Demo data. | Own steps: Open **Search**; Type words, press Return; Tick lines; Click **Build similarity set**; Answer pairs (repeat); Click **Save as dataset**. Uses the passages search by meaning has indexed (?). |
+| Facts and questions on every recording and file | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open a document or recording; Open **Facts** or **Questions**; Wait (the first time the models download) (?). English text only. |
+| Which passage answers? (reranking) | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Open a recording; Open **Questions**; Click **Rank passages**; Press 1 to 5 (repeat); Click **Save as dataset**. Needs search by meaning built (Settings › Ask) (?). |
+| Build Q&A | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Search**; Tick recordings; Click **Build Q&A**; Wait (?). English text only. |
 
 ### Fine-tuning and training
 
@@ -297,9 +315,9 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Mesh part 1 | 18 (4+14) ? | 18 (4+14) ? | The mesh, with one phone |
 | Mesh part 2 | 18 (4+14) ? | 18 (4+14) ? | The mesh, with one phone |
 | AWS steps for workflows | 18 (4+14) ? | 18 (4+14) ? | A watched folder, Compute plugins (built in) |
+| Every email backed up, held back or not, its archived copy carrying Fusion's details as… | 18 (4+14) ? | 18 (4+14) ? | An email account (IMAP), A storage remote (rclone) |
 | Datasets v1 | 18 (4+14) ? | 18 (4+14) ? | Demo data, An AI model (Fusion's own, or Settings › AI) |
 | Train on a rented GPU | 18 (4+14) ? | 18 (4+14) ? | A watched folder, Compute plugins (built in) |
-| Local storage limit | 17 (4+13) ? | 17 (4+13) ? | A watched folder, A storage remote (rclone) |
 
 ## Since v0.1.0
 
@@ -309,7 +327,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Compute plugins (built in) | 14 → 0 | 4 + 11 for the source base → 0 |
 | An AI model (Fusion's own, or Settings › AI) | 6 → 1 | 6 → 1 |
 | Base install (the install line) | 9 → 4 | 7 → 4 |
-| Median, every feature | 16 → 10 | 14 → 10 |
+| Median, every feature | 16 → 11 | 14 → 11 |
 | Most, any feature | 41 → 20 | 37 → 20 |
 
 - **One install line** (site/install.sh, [Installing Fusion](install.md)): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release, checks its SHA-256, installs without sudo, links `fusion` into ~/.local/bin and opens Fusion; run again, it updates. The Mac base drops from 9 steps to 4 (a curl download isn't quarantined, so no xattr or Open Anyway) and Linux from 7 to 4.
@@ -338,5 +356,5 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 ## Not counted
 
 - 7 rows with nothing for a user to set up: Branding kit; Releases; Security updates; CI; Real-server proofs; North star; Competitor scan.
-- 37 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
+- 39 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
 

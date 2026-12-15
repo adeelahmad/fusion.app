@@ -112,7 +112,8 @@ fn changed(api: &Api, out: Py) -> Py {
 /// The AI model guesses what the names with no kind are, as a background job (nothing is classed): `{job}`. 400
 /// when Settings › AI has no model.
 fn ask_ai(api: &Arc<Api>) -> Result<Reply> {
-    let client = fusion_reads::llm::Client::from_settings(&*api.cfg()?)?;
+    // guessing kinds is bulk labelling: the cheap model when it is on for labels (ADR-123)
+    let client = fusion_reads::cheap::client_for(&*api.cfg()?, "labels")?;
     let problem = client.problem();
     if !problem.is_empty() {
         return Err(fusion_reads::db::value_error(format!(
@@ -122,7 +123,7 @@ fn ask_ai(api: &Arc<Api>) -> Result<Reply> {
     let a = Arc::clone(api);
     let work: fusion_reads::jobs::Work = Arc::new(move |job: &Arc<fusion_reads::jobs::Job>| {
         let st = a.store()?;
-        let by = fusion_reads::graph_review::model_of(&*a.cfg()?);
+        let by = fusion_reads::cheap::by(&client, &*a.cfg()?);
         let mut c = client.clone();
         let mut ask = fusion_reads::graph_review::client_ask_for(&mut c, "kinds");
         let j = Arc::clone(job);

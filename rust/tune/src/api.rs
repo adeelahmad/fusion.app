@@ -76,7 +76,9 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>
     let topics = crate::topicdata::api::ROUTES.contains(&route);
     let build = crate::build::ROUTES.contains(&route);
     let learn = crate::learn::api::ROUTES.contains(&route);
+    let sets = crate::sets::ROUTES.contains(&route);
     if !ROUTES.contains(&route)
+        && !sets
         && !speech
         && !same
         && !chat
@@ -123,6 +125,8 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>
         crate::build::answer(api, route, req)
     } else if learn {
         crate::learn::api::answer(api, route, req)
+    } else if sets {
+        crate::sets::answer(api, route, req)
     } else {
         answer(api, route, req)
     };
@@ -161,6 +165,22 @@ pub(crate) fn number(
             .map(|n| n.clamp(lo, hi))
             .ok_or_else(|| value_error(format!("{k}: a whole number"))),
     }
+}
+
+/// The base model a pair's vectors are from.
+fn pair_model(st: &fusion_catalogue::Store, id: i64) -> Result<String> {
+    Ok(st
+        .with(|db| {
+            db.first(
+                "SELECT model FROM tune_pairs WHERE id = ?",
+                &[pycompat::Py::Int(id.into())],
+            )
+        })?
+        .and_then(|r| match r.values.into_iter().next() {
+            Some(pycompat::Py::Str(s)) => Some(s),
+            _ => None,
+        })
+        .unwrap_or_default())
 }
 
 fn home(api: &Api) -> PathBuf {
@@ -234,6 +254,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 Some("undo" | "clear")
             ) {
                 store::unlabel(&st, id)?;
+                crate::sets::after(&st, &home(api), &pair_model(&st, id)?, id, None)?;
                 let row = store::pair(&st, id)?
                     .ok_or_else(|| lookup_error(format!("there's no pair {id}")))?;
                 return Ok(ok(
@@ -250,6 +271,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 })
                 .ok_or_else(|| value_error("label: similar, not_similar or skip"))?;
             store::label(&st, id, label, "owner", "api")?;
+            crate::sets::after(&st, &home(api), &pair_model(&st, id)?, id, Some(label))?;
             let row = store::pair(&st, id)?
                 .ok_or_else(|| lookup_error(format!("there's no pair {id}")))?;
             Ok(ok(

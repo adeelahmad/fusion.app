@@ -38,6 +38,8 @@ export interface Pool {
   /** When a standing grant ends, seconds since 1970 (0: it doesn't). */
   grant_until: number;
   spot: boolean;
+  own_first: boolean;
+  own_slots: number;
 }
 
 interface PoolMachine {
@@ -65,7 +67,7 @@ interface PoolsView {
 const NEW: Pool = {
   id: 'gpu', name: 'Rented machines', plugin: 'aws', node: 'machine', machine_type: '', min: 0, max: 1, slots: 2,
   idle_minutes: 10, max_hours: 8, boot_minutes: 15, binary_url: '', binary_sha256: '', enabled: true,
-  grant: 'ask', grant_until: 0, spot: false,
+  grant: 'ask', grant_until: 0, spot: false, own_first: true, own_slots: 1,
 };
 
 /** A date field's text (YYYY-MM-DD) from seconds since 1970, and back (the end of that day, local time). */
@@ -111,6 +113,10 @@ function PoolForm({pool, onChange}: {pool: Pool; onChange: (p: Pool) => void}) {
             description="Empty: until you change it" />
         )}
       </div>
+      <Switch isSelected={pool.own_first} onChange={v => set('own_first', v)}>Use my own machines first (a node with room takes the run; a machine is rented only when none has)</Switch>
+      {pool.own_first && (
+        <NumberField label="Runs at once on each of my machines" value={pool.own_slots} minValue={1} maxValue={16} onChange={v => set('own_slots', v || 1)} styles={style({width: 260})} />
+      )}
       <Switch isSelected={pool.spot} onChange={v => set('spot', v)}>Spot machines (cheaper; the provider may take one back, and a run on it is tried again)</Switch>
       <Switch isSelected={pool.enabled} onChange={v => set('enabled', v)}>On (off: nothing new starts; idle machines stop)</Switch>
     </div>

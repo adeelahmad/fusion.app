@@ -11,8 +11,12 @@ import {AnalysisView} from '../resources/AnalysisView';
 import {StepsReview} from '../resources/StepsReview';
 import {TagsEditor} from '../resources/Tags';
 import {FacesOf} from '../resources/PeopleInPicture';
+import {FactsPanel} from './file/Facts';
 import {LikeThis} from '../components/LikeThis';
+import {DocumentReader} from './DocumentPage';
 import {resourceHref} from '../resources/model';
+import {AssignPeople} from '../resources/AssignPeople';
+import {EmailOf} from '../resources/EmailOf';
 import '../resources/resources.css';
 
 interface Resource {
@@ -32,6 +36,8 @@ interface Resource {
   description: string | null;
   author: string | null;
   language: string | null;
+  language_name?: string | null;
+  translations?: string[];
   dated: number | null;
   lat: number | null;
   lon: number | null;
@@ -56,6 +62,8 @@ const KIND: Record<string, string> = {
   audio: 'Audio', video: 'Video', image: 'Picture', sequence: 'Frames', document: 'Document', email: 'Email',
   mailbox: 'Mailbox', webpage: 'Web page', archive: 'Archive', other: 'File',
 };
+/** The kinds read like a transcript (ADR-121). */
+const READ_LIKE_TRANSCRIPTS = ['document', 'email', 'webpage'];
 const ORIGIN: Record<string, string> = {found: 'Found', part: 'A part', imported: 'Added by hand', made: 'Made in Fusion'};
 
 function link(href: string) {
@@ -93,7 +101,8 @@ export default function ResourcePage({target}: {target: string}) {
     ['Kind', KIND[r.kind] || r.kind],
     ['Dated', r.dated ? date(r.dated) : null],
     ['Author', r.author],
-    ['Language', r.language],
+    ['Language', r.language ? `${r.language_name || r.language} (${r.language})` : null],
+    ['Translated into', r.translations?.length ? r.translations.join(', ') : null],
     ['Description', r.description],
     ['Size', r.size != null ? size(r.size) : null],
     ['Length', r.duration ? duration(r.duration) : null],
@@ -109,11 +118,45 @@ export default function ResourcePage({target}: {target: string}) {
     ['State', r.state !== 'ok' ? `${r.state}${r.error ? `: ${r.error}` : ''}` : null],
   ];
   let derived = Object.entries(r.derivatives || {});
+  let aboutIt = (
+    <dl className="fu-meta-grid">
+      {curated.filter(([, v]) => v != null && v !== '').map(([k, v]) => (
+        <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
+      ))}
+    </dl>
+  );
+  // documents, email and web pages read like a recording's transcript, with the same panels beside them
+  if (READ_LIKE_TRANSCRIPTS.includes(r.kind)) {
+    return (
+      <Page width="full">
+        <PageHeader title={name} description={`${KIND[r.kind] || r.kind} · ${r.ref}`}
+          before={r.parent_id ? <a href={`/resource/x${r.parent_id}`} onClick={link(`/resource/x${r.parent_id}`)}>‹ Part of x{r.parent_id}</a> : undefined} />
+        <DocumentReader target={r.ref} about={aboutIt} />
+        {r.parts > 0 && (
+          <Section title={`Parts (${r.parts})`}>
+            <ul className="fu-hits">
+              {(parts.data?.parts || []).map(p => (
+                <li key={p.ref} className="fu-hit" style={{gridTemplateColumns: '1fr auto'}}>
+                  <a href={resourceHref(p.ref)} onClick={link(resourceHref(p.ref))}>{p.title || p.name || p.ref}</a>
+                  <span className="fu-muted">{KIND[p.kind] || p.kind}</span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+      </Page>
+    );
+  }
   return (
     <Page width="wide">
       <PageHeader title={name} description={`${KIND[r.kind] || r.kind} · ${r.ref}`}
         before={r.parent_id ? <a href={`/resource/x${r.parent_id}`} onClick={link(`/resource/x${r.parent_id}`)}>‹ Part of x{r.parent_id}</a> : undefined} />
-      {r.path && <Viewer r={r} />}
+      {r.kind === 'email' ? <EmailOf target={r.ref} /> : r.path && <Viewer r={r} />}
+      {r.kind !== 'email' && r.resource_id != null && (
+        <Section title="People" description="Who it’s about. Each person’s page lists it under Resources.">
+          <AssignPeople target={r.ref} />
+        </Section>
+      )}
       <Section title="About it" description="What Fusion curated: the best source wins for each field.">
         <dl className="fu-meta-grid">
           {curated.filter(([, v]) => v != null && v !== '').map(([k, v]) => (
@@ -140,6 +183,16 @@ export default function ResourcePage({target}: {target: string}) {
         <Section title="Like this" description="Pictures and video moments that look like it, its near-copies, and what was taken near it in time or place.">
           <LikeThis resource={r.ref} />
         </Section>
+      )}
+      {r.texts > 0 && r.ref.startsWith('x') && (
+        <>
+          <Section title="Facts in the text" description="Sentences of its text that state something, found by a local model. Change, add or take them out; every change is kept.">
+            <FactsPanel target={r.ref} kind="facts" />
+          </Section>
+          <Section title="Questions it answers" description="Each checked by a second model that finds the same answer in the text.">
+            <FactsPanel target={r.ref} kind="questions" />
+          </Section>
+        </>
       )}
       <Section title="What the nodes found" description="Each node in its own lane. The slider dims results under it.">
         <AnalysisView target={r.ref} />

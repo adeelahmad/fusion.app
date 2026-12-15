@@ -400,6 +400,97 @@ async fn a_quick_question_over_every_source() {
         msgs.iter().any(|m| m["content"] == "When is the launch?"),
         "{msgs:?}"
     );
+    // the conversation exported (ADR-116): OpenAI messages with the tool calls and their results
+    use fusion_ask::export::{Format, Options};
+    let json_opts = Options {
+        format: Format::Json,
+        ..Options::default()
+    };
+    let file = h.ask.export_chats(&json!([chat]), &json_opts).unwrap();
+    assert!(file.name.starts_with(&format!("ask-{chat}-")) && file.name.ends_with(".json"));
+    let v: Value = serde_json::from_slice(&file.bytes).unwrap();
+    let msgs = v["messages"].as_array().unwrap();
+    assert_eq!(msgs[0]["role"], "system");
+    assert_eq!(
+        msgs[1],
+        json!({"role": "user", "content": "When is the launch?"})
+    );
+    let calls: Vec<String> = msgs
+        .iter()
+        .flat_map(|m| m["tool_calls"].as_array().cloned().unwrap_or_default())
+        .map(|c| c["function"]["name"].as_str().unwrap_or("").to_string())
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            "search_recordings",
+            "web_search",
+            "search_files",
+            "read_recording",
+            "read_file"
+        ]
+    );
+    assert_eq!(msgs.iter().filter(|m| m["role"] == "tool").count(), 5);
+    assert!(
+        msgs.iter()
+            .filter(|m| m["role"] == "tool")
+            .all(|m| m["tool_call_id"].is_string())
+    );
+    let roles: Vec<&str> = msgs.iter().map(|m| m["role"].as_str().unwrap()).collect();
+    assert_eq!(&roles[roles.len() - 2..], ["user", "assistant"]);
+    assert_eq!(msgs.last().unwrap()["content"], "Bundu Khan [F1].");
+    assert_eq!(v["metadata"]["conversation_id"], chat);
+    // Markdown, and all of them together as JSON Lines
+    let md = h
+        .ask
+        .export_chats(&json!(chat.to_string()), &Options::default())
+        .unwrap();
+    let md = String::from_utf8(md.bytes).unwrap();
+    assert!(
+        md.contains("## Question 2") && md.contains("`read_recording`"),
+        "{md}"
+    );
+    let all = h
+        .ask
+        .export_chats(
+            &json!("all"),
+            &Options {
+                format: Format::Jsonl,
+                combine: true,
+                ..Options::default()
+            },
+        )
+        .unwrap();
+    assert!(String::from_utf8(all.bytes).unwrap().lines().count() >= 1);
+    assert!(
+        h.ask
+            .export_chats(&json!("999999"), &Options::default())
+            .is_err()
+    );
+    // what the AI read, and a collection of it
+    let read = h.ask.chats_read(&json!([chat]), false).unwrap();
+    let ids: Vec<i64> = read["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, [1], "{read}");
+    let made = h
+        .ask
+        .collection_from_chats(&json!({"chats": [chat]}))
+        .unwrap();
+    assert_eq!(made["count"], 1);
+    assert_eq!(made["name"], "Read in: When is the launch?");
+    let again = h
+        .ask
+        .collection_from_chats(&json!({"chats": [chat], "name": "Launch reading"}))
+        .unwrap();
+    assert_eq!(again["name"], "Launch reading");
+    assert_eq!(
+        h.ask.chat_list().unwrap().as_array().unwrap()[0]["id"],
+        chat
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

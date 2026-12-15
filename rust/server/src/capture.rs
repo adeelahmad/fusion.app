@@ -6,6 +6,10 @@
 //! ffmpeg Fusion already uses (on PATH, set, or downloaded on first use: ADR-032), so nothing new is installed. The
 //! grabber arguments are ported from anytopdf (`crates/anytopdf-builtin/src/capture.rs`, MIT).
 //!
+//! On a Mac with macOS 15 or later the recording goes through ScreenCaptureKit instead (ADR-115, `capture/mac.rs`):
+//! the windows the owner keeps private are cut out of the picture while everything else goes on being recorded, and
+//! the computer's own sound (a call, a video) can be recorded with the microphone. `engine: "ffmpeg"` keeps ffmpeg.
+//!
 //! The owner decides (ADR-045): off until turned on; pause for a while or until resumed; apps and window titles
 //! that stop recording while they're in front (password managers and private browser windows by default); files
 //! older than `keep_days` deleted from the capture folder (only files this module made there). Settings are
@@ -21,6 +25,9 @@ use std::time::{Duration, Instant, SystemTime};
 use fusion_config::{PyError, Result};
 use fusion_reads::api::{Api, Reply, Request};
 use serde_json::{Map, Value, json};
+
+#[cfg(target_os = "macos")]
+mod mac;
 
 pub const ROUTES: [&str; 6] = [
     "GET /api/capture",
@@ -63,6 +70,11 @@ pub struct Settings {
     pub segment_min: f64,
     /// The microphone too (a meeting); off by default.
     pub audio: bool,
+    /// The computer's own sound too (the other side of a call, a video); Macs through ScreenCaptureKit only; off by
+    /// default.
+    pub system_audio: bool,
+    /// `auto` (ScreenCaptureKit on a Mac that has it, else ffmpeg) or `ffmpeg`.
+    pub engine: String,
     /// Which screen (macOS screen index, Windows output, X11 display number); None: the main one.
     pub display: Option<u32>,
     pub exclude_apps: Vec<String>,
@@ -83,6 +95,8 @@ impl Default for Settings {
             fps: 1.0,
             segment_min: 5.0,
             audio: false,
+            system_audio: false,
+            engine: "auto".into(),
             display: None,
             exclude_apps: DEFAULT_EXCLUDE_APPS.iter().map(|s| s.to_string()).collect(),
             exclude_titles: DEFAULT_EXCLUDE_TITLES
@@ -129,6 +143,17 @@ impl Settings {
                     s.audio = v
                         .as_bool()
                         .ok_or_else(|| value_error("audio: true or false"))?
+                }
+                "system_audio" => {
+                    s.system_audio = v
+                        .as_bool()
+                        .ok_or_else(|| value_error("system_audio: true or false"))?
+                }
+                "engine" => {
+                    s.engine = match v.as_str().map(str::trim) {
+                        Some(e @ ("auto" | "ffmpeg")) => e.to_string(),
+                        _ => return Err(value_error("engine: \"auto\" or \"ffmpeg\"")),
+                    };
                 }
                 "fps" => s.fps = v.as_f64().ok_or_else(|| value_error("fps: a number"))?,
                 "segment_min" => {
@@ -196,6 +221,7 @@ impl Settings {
     pub fn to_json(&self) -> Value {
         json!({
             "on": self.on, "fps": self.fps, "segment_min": self.segment_min, "audio": self.audio,
+            "system_audio": self.system_audio, "engine": self.engine,
             "display": self.display, "exclude_apps": self.exclude_apps, "exclude_titles": self.exclude_titles,
             "keep_days": self.keep_days, "folder": self.folder, "source": self.source,
         })
@@ -262,6 +288,53 @@ const FILE: &str = "capture.json";
 pub struct Front {
     pub app: String,
     pub title: String,
+}
+
+/// A window the system lists (ScreenCaptureKit): its number, its app and its title.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Window {
+    pub id: u32,
+    pub app: String,
+    pub title: String,
+}
+
+/// The windows these settings cut out of the picture (their numbers, sorted) and what they are (each said once):
+/// an excluded app's windows, and windows whose titles hold an excluded word.
+pub fn left_out(s: &Settings, windows: &[Window]) -> (Vec<u32>, Vec<String>) {
+    let mut ids = Vec::new();
+    let mut why: Vec<String> = Vec::new();
+    for w in windows {
+        let front = Front {
+            app: w.app.clone(),
+            title: w.title.clone(),
+        };
+        if let Some(because) = s.excludes(&front) {
+            ids.push(w.id);
+            if !why.contains(&because) {
+                why.push(because);
+            }
+        }
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    (ids, why)
+}
+
+/// Whether these settings record through ScreenCaptureKit here (`sck`: this Mac has it).
+pub fn uses_sck(s: &Settings, os: &str, sck: bool) -> bool {
+    os == "macos" && sck && s.source.is_none() && s.engine != "ffmpeg"
+}
+
+/// Whether this Mac records through ScreenCaptureKit (macOS 15 and later); false elsewhere.
+pub fn sck_available() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        mac::available()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
 }
 
 /// The ffmpeg input for this computer's screen (and microphone).
@@ -362,7 +435,7 @@ pub fn ffmpeg_args(s: &Settings, os: &str, x264: bool, seconds: f64, out: &Path)
     } else {
         a.extend(["-c:v", "mjpeg", "-q:v", "4"].iter().map(|x| x.to_string()));
     }
-    if has_sound(s, os) {
+    if has_sound(s, os, false) {
         a.extend(["-c:a", "aac", "-b:a", "64k"].iter().map(|x| x.to_string()));
     } else {
         a.push("-an".into());
@@ -482,6 +555,8 @@ pub enum State {
     Recording {
         file: String,
         since: f64,
+        /// What's cut out of the picture now (ScreenCaptureKit only).
+        left_out: Vec<String>,
     },
     /// It couldn't record; tries again after a while.
     Failed(String),
@@ -493,8 +568,12 @@ impl State {
             State::Off => json!({"state": "off"}),
             State::Paused { until } => json!({"state": "paused", "until": until}),
             State::Excluded(why) => json!({"state": "excluded", "because": why}),
-            State::Recording { file, since } => {
-                json!({"state": "recording", "file": file, "since": since})
+            State::Recording {
+                file,
+                since,
+                left_out,
+            } => {
+                json!({"state": "recording", "file": file, "since": since, "left_out": left_out})
             }
             State::Failed(why) => json!({"state": "failed", "error": why}),
         }
@@ -506,8 +585,11 @@ pub type Frontmost = Arc<dyn Fn() -> Option<Front> + Send + Sync>;
 /// be transcribed; without, catalogued as a video at once.
 pub type OnFile = Arc<dyn Fn(&Path, bool) + Send + Sync>;
 
-/// Whether files recorded with these settings here have sound.
-pub fn has_sound(s: &Settings, os: &str) -> bool {
+/// Whether files recorded with these settings here have sound (`sck`: through ScreenCaptureKit).
+pub fn has_sound(s: &Settings, os: &str, sck: bool) -> bool {
+    if sck {
+        return s.audio || s.system_audio;
+    }
     s.audio && s.source.is_none() && os != "windows"
 }
 
@@ -536,8 +618,9 @@ fn now() -> f64 {
         .map_or(0.0, |d| d.as_secs_f64())
 }
 
-/// A file's name for a recording started at `t` (local time is the OS's; UTC here keeps names sortable).
-pub fn file_name(t: SystemTime) -> (String, String) {
+/// A file's name for a recording started at `t`, ending in `ext` (local time is the OS's; UTC here keeps names
+/// sortable).
+pub fn file_name(t: SystemTime, ext: &str) -> (String, String) {
     let secs = t
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -546,7 +629,7 @@ pub fn file_name(t: SystemTime) -> (String, String) {
     (
         format!("{y:04}-{m:02}-{d:02}"),
         format!(
-            "screen-{y:04}{m:02}{d:02}-{:02}{:02}{:02}.mkv",
+            "screen-{y:04}{m:02}{d:02}-{:02}{:02}{:02}.{ext}",
             s / 3600,
             s % 3600 / 60,
             s % 60
@@ -613,8 +696,8 @@ impl Recorder {
         *lock(&self.paused_until) = None;
     }
 
-    /// Why it shouldn't record now (None: it should).
-    fn hold(&self) -> Option<State> {
+    /// Why it shouldn't record now (None: it should). `sck`: excluded windows are cut out, so they don't hold it.
+    fn hold(&self, sck: bool) -> Option<State> {
         let s = self.settings();
         if !s.on {
             return Some(State::Off);
@@ -627,7 +710,8 @@ impl Recorder {
                 None => {}
             }
         }
-        if let Some(front) = (self.frontmost)()
+        if !sck
+            && let Some(front) = (self.frontmost)()
             && let Some(why) = s.excludes(&front)
         {
             return Some(State::Excluded(why));
@@ -636,7 +720,7 @@ impl Recorder {
     }
 
     /// Deletes this module's files older than `keep_days` from the capture folder (at most once an hour): only
-    /// `screen-*.mkv` files, and day folders left empty.
+    /// `screen-*.mkv` and `screen-*.mp4` files, and day folders left empty.
     pub fn sweep(&self, force: bool) -> usize {
         {
             let mut last = lock(&self.swept);
@@ -666,7 +750,8 @@ impl Recorder {
             for f in files.filter_map(std::result::Result::ok) {
                 let p = f.path();
                 let name = f.file_name().to_string_lossy().into_owned();
-                let ours = name.starts_with("screen-") && name.ends_with(".mkv");
+                let ours = name.starts_with("screen-")
+                    && (name.ends_with(".mkv") || name.ends_with(".mp4"));
                 let old = f
                     .metadata()
                     .and_then(|m| m.modified())
@@ -686,13 +771,24 @@ impl Recorder {
         let mut backoff_until: Option<Instant> = None;
         while !self.stop.load(Ordering::SeqCst) {
             self.sweep(false);
-            if let Some(held) = self.hold() {
+            let sck = uses_sck(&self.settings(), std::env::consts::OS, sck_available());
+            if let Some(held) = self.hold(sck) {
                 *lock(&self.state) = held;
                 std::thread::sleep(Duration::from_millis(500));
                 continue;
             }
             if backoff_until.is_some_and(|t| Instant::now() < t) {
                 std::thread::sleep(Duration::from_millis(500));
+                continue;
+            }
+            if sck {
+                match self.one_file_sck() {
+                    Ok(()) => backoff_until = None,
+                    Err(why) => {
+                        *lock(&self.state) = State::Failed(why);
+                        backoff_until = Some(Instant::now() + Duration::from_secs(30));
+                    }
+                }
                 continue;
             }
             let exe = match fusion_reads::tools::need_ffmpeg(&self.ffmpeg_setting) {
@@ -723,7 +819,7 @@ impl Recorder {
     fn one_file(&self, exe: &str, x264: bool) -> std::result::Result<(), String> {
         let s = self.settings();
         let started = SystemTime::now();
-        let (day, name) = file_name(started);
+        let (day, name) = file_name(started, "mkv");
         let dir = s.folder_in(&self.home).join(day);
         std::fs::create_dir_all(&dir)
             .map_err(|e| format!("the capture folder {}: {e}", dir.display()))?;
@@ -747,6 +843,7 @@ impl Recorder {
         *lock(&self.state) = State::Recording {
             file: out.to_string_lossy().into_owned(),
             since: now(),
+            left_out: Vec::new(),
         };
         let t0 = Instant::now();
         let status = loop {
@@ -756,7 +853,7 @@ impl Recorder {
                 Err(e) => return Err(format!("ffmpeg: {e}")),
             }
             let over = t0.elapsed().as_secs_f64() > seconds + 30.0;
-            if over || self.stop.load(Ordering::SeqCst) || self.hold().is_some() {
+            if over || self.stop.load(Ordering::SeqCst) || self.hold(false).is_some() {
                 break finish(&mut child);
             }
             std::thread::sleep(Duration::from_millis(250));
@@ -777,8 +874,81 @@ impl Recorder {
             return Err(explain(&last));
         }
         lock(&self.made).push(out.clone());
-        (self.on_file)(&out, has_sound(&s, std::env::consts::OS));
+        (self.on_file)(&out, has_sound(&s, std::env::consts::OS, false));
         Ok(())
+    }
+
+    /// One file through ScreenCaptureKit: the windows the settings keep private are cut out (checked twice a
+    /// second, so a private window that opens is gone within half a second), until its length, a hold or a failure.
+    #[cfg(target_os = "macos")]
+    fn one_file_sck(&self) -> std::result::Result<(), String> {
+        let s = self.settings();
+        let (day, name) = file_name(SystemTime::now(), "mp4");
+        let dir = s.folder_in(&self.home).join(day);
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("the capture folder {}: {e}", dir.display()))?;
+        let out = dir.join(name);
+        let seconds = s.segment_min * 60.0;
+        let (mut hidden, mut why) = left_out(&s, &mac::windows().map_err(|e| explain(&e))?);
+        let mut session = mac::Session::start(&s, &out, &hidden).map_err(|e| explain(&e))?;
+        let since = now();
+        let file = out.to_string_lossy().into_owned();
+        *lock(&self.state) = State::Recording {
+            file: file.clone(),
+            since,
+            left_out: why.clone(),
+        };
+        let t0 = Instant::now();
+        let mut failed = None;
+        while t0.elapsed().as_secs_f64() < seconds
+            && !self.stop.load(Ordering::SeqCst)
+            && self.hold(true).is_none()
+        {
+            if let Some(e) = session.failed() {
+                failed = Some(e);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+            let Ok(windows) = mac::windows() else {
+                continue;
+            };
+            let (ids, now_why) = left_out(&self.settings(), &windows);
+            if ids != hidden {
+                if let Err(e) = session.hide(&ids) {
+                    failed = Some(e);
+                    break;
+                }
+                hidden = ids;
+            }
+            if now_why != why {
+                why = now_why;
+                *lock(&self.state) = State::Recording {
+                    file: file.clone(),
+                    since,
+                    left_out: why.clone(),
+                };
+            }
+        }
+        let finished = session.finish();
+        let size = std::fs::metadata(&out).map_or(0, |m| m.len());
+        if let Some(e) = failed.or(finished.err())
+            && size == 0
+        {
+            let _ = std::fs::remove_file(&out);
+            return Err(explain(&e));
+        }
+        if size == 0 {
+            let _ = std::fs::remove_file(&out);
+            return Err("ScreenCaptureKit stopped before it recorded anything.".to_string());
+        }
+        lock(&self.made).push(out.clone());
+        (self.on_file)(&out, has_sound(&s, std::env::consts::OS, true));
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn one_file_sck(&self) -> std::result::Result<(), String> {
+        Err("ScreenCaptureKit is on Macs only.".to_string())
     }
 }
 
@@ -803,6 +973,7 @@ fn finish(child: &mut Child) -> Option<std::process::ExitStatus> {
 pub fn explain(said: &str) -> String {
     let l = said.to_lowercase();
     if l.contains("not authorized")
+        || l.contains("declined")
         || l.contains("permission")
         || l.contains("operation not permitted")
     {
@@ -836,8 +1007,9 @@ pub fn catalogue(api: &Api, p: &Path) -> Result<i64> {
     let mut r = NewResource::new(Kind::Video, Origin::Found);
     r.path = Some(p.to_string_lossy().into_owned());
     r.name = p.file_name().map(|n| n.to_string_lossy().into_owned());
-    r.ext = Some("mkv".into());
-    r.mime = Some("video/x-matroska".into());
+    let mp4 = p.extension().is_some_and(|e| e == "mp4");
+    r.ext = Some(if mp4 { "mp4" } else { "mkv" }.into());
+    r.mime = Some(if mp4 { "video/mp4" } else { "video/x-matroska" }.into());
     r.size = i64::try_from(meta.len()).ok();
     r.mtime_ns = meta
         .modified()
@@ -867,6 +1039,7 @@ pub fn start(home: &Path, ffmpeg_setting: &str, on_file: OnFile) -> Arc<Recorder
 
 fn reply(r: &Recorder) -> Reply {
     let s = r.settings();
+    let sck = uses_sck(&s, std::env::consts::OS, sck_available());
     let mut out = Map::new();
     out.insert("settings".into(), s.to_json());
     out.insert("status".into(), r.state().to_json());
@@ -878,8 +1051,13 @@ fn reply(r: &Recorder) -> Reply {
         "platform".into(),
         json!({
             "os": std::env::consts::OS,
-            "excludes_by_title": std::env::consts::OS == "linux",
+            "excludes_by_title": std::env::consts::OS == "linux" || sck,
             "can_tell_front_app": matches!(std::env::consts::OS, "macos" | "linux"),
+            // ScreenCaptureKit: private windows cut out instead of a pause, and the computer's own sound
+            "screencapturekit": sck,
+            "screencapturekit_here": sck_available(),
+            "leaves_windows_out": sck,
+            "system_audio": sck,
         }),
     );
     out.insert("files".into(), json!(lock(&r.made).len()));

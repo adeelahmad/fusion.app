@@ -3900,6 +3900,11 @@ inside budgets).**
   replaced on the same volume up to 6 times, and the trainer (`train.py`) keeps its state in `FUSION_CHECKPOINT_DIR`
   after each epoch and resumes from it. Lambda has no spot. Fusion's own GPU steps on rented machines need a way to
   send a step to a node that has no catalogue: not built.
+- **Amended 2026-12-15: your own machines first.** A run asking for `pool:<id>` first goes to one of the owner's own
+  nodes that can run sandboxes (the nodes' `Remote::machines`, rented ones left out) and has room; a machine is
+  rented only when none has. Two new keys in `pools.json`, both with defaults so older files read unchanged:
+  `own_first` (default `true`) and `own_slots` (runs of the pools one own machine takes at once, default 1). Room on
+  own machines is counted in memory only. The pool's log says where each run went.
 
 ## ADR-110: The built-in `ask-agent` flow, and Fusion signing in to its own Label Studio for the owner
 
@@ -4157,3 +4162,346 @@ own ADR or amendment.
 **Consequences:** the names in 2-5 (fields, error names, routes, VM name) are one-way doors once flows and scripts
 use them. Tested end to end against AWS's emulator built from its source (`FUSION_TEST_RIE`), with a shell custom
 runtime; the real images in a real microVM need a machine with KVM or the Mac.
+
+## ADR-115: Screen capture on Macs through ScreenCaptureKit: private windows cut out, the computer's own sound (unit SC)
+Status: accepted (2026-12-14; the owner approved adopting screencapturekit-rs for Mac capture after the Rust crates
+evaluation the same day: "leave private windows out instead of pausing, and record system audio").
+Context: ADR-045 records the Mac screen with ffmpeg's avfoundation grabber. avfoundation can't record the computer's own
+sound (the other side of a call), and it can't leave a window out, so an excluded app in front stops the whole file.
+Apple's ScreenCaptureKit does both: a content filter cuts chosen windows out of a display's picture, and a stream can
+carry system audio and (macOS 15) the microphone; SCRecordingOutput (macOS 15) writes an MP4 with the system's encoder.
+screencapturekit-rs (MIT or Apache-2.0, pinned `=12.0.2`) wraps it through a small Swift bridge built by its build
+script with Xcode's `swift` and linked into the binary; the framework is weak-linked, so the binary still starts on
+older macOS.
+Decision:
+- **On a Mac with macOS 15 or later, capture goes through ScreenCaptureKit** (`rust/server/src/capture/mac.rs`); older
+  Macs, a `source` of the owner's own, and the new setting `engine: "ffmpeg"` keep ADR-045's ffmpeg path unchanged.
+  Linux and Windows are unchanged. The crate is a macOS-only dependency of fusion-server (always built on Macs, no
+  feature flag), with `macos_15_0`.
+- **Private windows are cut out, not a pause.** The same `exclude_apps` and `exclude_titles` lists select windows from
+  the system's window list (app name any case; a title holding a word); the stream's filter is the display minus
+  those windows. The list is read again every 500 ms and the filter updated when it changes, so a private window that
+  opens is out of the picture within about half a second. Excluded apps no longer hold recording on this path; pause,
+  off and stop still do. `status.left_out` names what's cut out now.
+- **Sound:** new setting `system_audio` (off by default) records the computer's own sound (Fusion's own excluded);
+  `audio` records the microphone through the same stream. A file with either is handed to the watcher to be
+  transcribed, as before.
+- **Files** are `screen-<UTC time>.mp4` (H.264, the stream's audio as AAC) beside the `.mkv` files of the ffmpeg path,
+  sized in pixels (points times the display's scale), `fps` as the minimum frame interval, cursor shown. The sweep
+  deletes `screen-*.mp4` as well as `screen-*.mkv`; catalogued silent files carry `video/mp4`.
+- `GET /api/capture` adds `platform.screencapturekit` (this computer records through it now),
+  `platform.screencapturekit_here` (it could), `leaves_windows_out` and `system_audio`; Settings › Screen capture
+  shows the computer-sound switch, the ffmpeg switch and the new wording only where they apply.
+Consequences: the Mac build needs Xcode's command line tools (`swift`), already needed for Tauri and whisper's Metal
+build. A private window may show for up to half a second after it opens (the list is polled; ScreenCaptureKit has no
+window-opened callback). Names that saved settings carry (`system_audio`, `engine` with `auto`/`ffmpeg`) are one-way
+doors. Not tested on a real Mac from the cloud: the Swift bridge and the stream are type-checked for aarch64-apple-darwin
+only; the pure parts (which windows, which engine, sound, file names, the sweep) are unit-tested.
+
+## ADR-117: Similarity sets: passages the owner chooses, each judged beside its nearest; the answers as a dataset and an audit trail
+Status: accepted (2026-12-14; the owner asked for it: "go to Search, find some messages, build a similarity index …
+two similar passages shown left or right … if they're not similar find another … if they are similar save that as a
+dataset for fine-tuning"). First slice of the owner's similarity / facts and questions / reranking / Build Q&A ask;
+the later slices get ADRs of their own.
+Context: search by meaning's fine-tuning (ADR-034) already asks "similar?" about passage pairs (`tune_pairs`,
+`tune_labels`) on Same or not? › Passages (ADR-082) and trains an adapter from them, but Fusion picks every pair. The
+owner wants to start from passages they choose, see the nearest first, move on to the next nearest when it isn't
+similar, keep what they said as a dataset they own, and have every change versioned, audited and traced.
+Decision:
+- **A similarity set** (`tune_sets`, `tune_set_seeds`, `tune_set_pairs`, fusion_tune schema v6, tables only added) is
+  the passages the owner chose: lines in Search (the index passage holding the line; the line's words when it isn't
+  indexed), whole recordings or files (3 passages spread over each) or words given, at most 200. Each keeps its text
+  and its vector of the base model (search by meaning's embedder without an adapter).
+- **The nearest come from the index Fusion already has** (`chunks` of recordings, `text_chunks` of files, one pass for
+  all chosen passages, scored through the adapter in use), never the passage itself, lines overlapping it, the same
+  text, or a pair already asked. 2 are asked about first; the pairs are ordinary passage pairs (`why = seed`, the
+  chosen passage on the left), so training, Label Studio and the old queue see them as any other.
+- **Not similar** (or skipped) with none waiting brings the next nearest, up to 12 a passage; **similar** closes the
+  passage and deletes its pairs never shown (a pair another set also holds stays); **taken back** opens it again when
+  nothing else said similar.
+- **Names:** passage refs `m<recording>:<first>-<last>` (ADR-034's), `x<file>:c<text passage>` (the index row of a
+  file passage; the pair keeps its text and vector, so a later re-index doesn't change what an answer meant) and
+  `w:<12 hex of SHA-256>` (words given); routes `/api/tune/sets…`, `POST /api/tune/dataset`,
+  `GET /api/tune/pairs/{id}/history`; `why` value `seed`.
+- **The dataset `similar-passages`** (title Similar passages, task pair-classification): every owner answer about two
+  passages (sets and Fusion's own picks; topic pairs left out), row kind `text_pair`, input the left passage, output
+  `similar` or `not_similar`, and `data.sentence1`, `data.sentence2`, `data.label` (1/0), as sentence-transformers
+  reads pairs, plus both refs, their resources and recordings, the pair, the model and the sets. Split by the left
+  passage (`store::split_of`, as training splits). Staged as kept rows in the draft per resource (lineage: Origin
+  resource and recording, trace step `similar.answer@1`, model `embed`); a row whose answer changed is dropped from the
+  draft; frozen versions never change (fusion-datasets' versioning).
+- **The audit trail** `tune_label_log`: every answer given or taken back about a passage pair, in order (label, by, via,
+  at). `tune_labels` keeps only the answer as it is now.
+Consequences: a recording's passage in the dataset makes its resource row if it had none (`for_media`). The nearest
+search reads the whole index once per set and once per "not similar" that runs out: fine for tens of thousands of
+passages; an ANN index is for later (as for search by meaning). The names above (refs, `text_pair`, `similar-passages`,
+`data.sentence1/2/label`, `seed`) are one-way doors, picked by this thread under the owner's standing autonomy.
+## ADR-116: Ask's conversations exported, and collections of what the AI read in them
+Status: accepted (2026-12-14; the owner asked for exports as JSON in "the standard conversation format with the role
+system, role user, tool calls and everything in between", Markdown, HTML or PDF, of one, several or all conversations,
+combined or not, and for a collection made of the resources the agent read in them).
+Context: Ask keeps each conversation in the catalogue (`chats`, `chat_messages`: the question, the answer, and in the
+answer's meta its sources, the last 120 steps cut to 1,500 characters, the run id) and each question's full
+conversation with the model in Ask's own store (`checkpoints.state.messages`, already in OpenAI's chat shape). Nothing
+could take a conversation out, and what the AI read was only visible step by step.
+Decision:
+- **JSON is OpenAI's chat messages shape, not a new one.** `messages`: `system` (the first question's instructions,
+  only when asked for), then per question `user`, the `assistant` messages with `tool_calls`
+  (`{id, type: "function", function: {name, arguments}}`, arguments a JSON string) and a `tool` message per call
+  (`tool_call_id`, `content`), then the `assistant` answer. Fusion's own facts go under `metadata` (`source:
+  "fusion.ask"`, `conversation_id`, `title`, ISO times, `recording_id`, `collection_id`, `turns[]` with model, status,
+  sources, report, attachments). **JSON Lines** is one `{"messages": [...]}` row per conversation with nothing else,
+  so it is a dataset as it is. The steps come from the checkpoint (what the model was sent after the question,
+  assistant tool calls and their tool results only); a question with no checkpoint falls back to the kept steps with
+  ids `call_<question>_<n>`. JSON-mode runs (a model without tool calls) take that fallback too.
+- **Markdown, HTML and PDF** show each question, its steps (optional), the answer, its sources and its report (the
+  saved report's Markdown, headings moved under the question). HTML is one self-contained page (light and dark, `lang`,
+  landmarks, steps in `<details>`); any HTML in an answer is shown as text and `javascript:`/`data:` links are cut. PDF
+  uses the transcript exporter's writer (`fusion_reads::pdf`) with a system font when there is one, else Latin-1.
+  Times are UTC, 24-hour.
+- **Several conversations** go in one file (`combine`) or a zip of one file each; JSON Lines is always one file.
+  Names: `ask-<id>-<slug>.<ext>`, `ask-conversations-<n>.<ext>`, `ask-conversations-<n>-<ext>.zip`.
+- **What the AI read** is the library files it opened through its tools: `read_recording` and `recording_info`
+  (`file_id`), and `read_file` (and read folder sources) when that path is in the library; `cited` adds the recordings
+  the answers cite. Search hits alone don't count. **Make a collection** puts them in a new hand-made collection
+  (`collect.create`, the same as Ask's Build a collection), named `Read in: <title>` or `Read in <n> conversations`
+  unless given; its members are fixed.
+- Routes: `GET|POST /api/ask/export` (`chats` ids or `all`, `format` json|jsonl|md|html|pdf, `combine`, `system`,
+  `steps`, `inline` for text as JSON), `GET /api/ask/chats`, `GET /api/ask/read`, `POST /api/ask/collection`. CLI:
+  `fusion chats ls|export|read|collect` (reads the files directly; the app needn't run). MCP: `list_chats`,
+  `export_chat` (json, jsonl, md; read-only like every MCP tool, so no collection tool there).
+Consequences: zip and pulldown-cmark (both already in the binary) are now fusion-ask dependencies. The `metadata`
+field names, the routes and the CLI words are one-way doors once scripts use them. Usage statistics count these under
+the existing `ask` name (no new name). The instructions (system prompt) are off by default in the UI, on by default in the CLI and API (`--no-system`,
+`system=0`).
+
+## ADR-118: Facts and questions on every resource: two small local models, each question checked; editable, versioned, audited
+Status: accepted (2026-12-14; the owner asked for it: "the capability to find the questions and answers from the text
+… deepset RoBERTa … extractive question answer generator, we won't be using LLM … by default questions and facts
+extracted … additional tabs like facts and questions … editable … versioned … audit … lineage"). Second slice of the
+ask that ADR-117 started.
+Context: Fusion keeps every resource's text (a recording's lines and their translation, a file's `resource_text`),
+but nothing says what that text states or which questions it answers. The owner wants that by default, on every
+resource, with small local models and no LLM, so it can become reranking and Q&A data later (ADR-119+).
+Decision:
+- **Two models, no LLM**, on candle in this binary (`fusion_candle::qa`), downloaded on first use at pinned revisions,
+  checked by size and SHA-256, into `<cache>/qa`: `lmqg/t5-small-squad-qg-ae` (T5-small, CC-BY-4.0, rev cfdfef7) picks
+  the answers a highlighted sentence holds and writes the question each answers; `deepset/tinyroberta-squad2`
+  (CC-BY-4.0, rev 12b287c), an extractive SQuAD 2.0 reader, reads the passage for each question. **A question is kept
+  only when the reader's answer matches the writer's (SQuAD F1 ≥ 0.5)**; the sentence it came from is then a fact. So
+  every fact is a sentence of the text and every question is answered by it.
+- **What is read**: a recording's lines (their English translation where there is one) in passages of about 700
+  characters (`m<rec>:<first>-<last>`), a file's text as search by meaning cuts it (`x<file>:<n>`); English passages
+  only (the models are English); at most 12 passages, 4 sentences a passage, 24 questions a resource. Read again only
+  when the passages (or the models) change (`facts_runs.digest`).
+- **Where it runs**: the node `text.facts` (own file, one registration line) at the end of the `document` (v3) and
+  `email` (v3) flows, after `text.embed`; it never fails a flow (what went wrong is its `note` output). Recordings are
+  read when their Facts or Questions tab first opens: the transcription flow is parity-gated and unchanged.
+- **The `fusion_facts` catalogue extension** (new crate `rust/facts`, tables only added): `facts_items` (kind
+  fact|question, text, answer, passage ref, the passage's words as read, byte span, time or page, the fact a question
+  was asked about, the reader's score, source model|owner, the models, the run, state auto|edited|added|removed|
+  replaced, version), `facts_log` (every change: version, action made|edited|added|removed|restored|replaced, the
+  fields before and after as JSON, by owner|flow|api, via page|api|flow, at), `facts_runs` (each resource's last read).
+- **The owner's word wins**: a read again replaces only what the models made that nobody touched (kept as
+  `replaced`, logged); what the owner edited, added or took out stays, and neither the words they removed nor the
+  words they replaced are said again.
+- **Names:** routes `/api/facts…` (8), node `text.facts` (outputs facts, questions, note; param force), item kinds
+  `fact`/`question`, the states and actions above, usage-stats feature `facts`.
+Consequences: about 570 MB of models on first use; a resource takes seconds to read on a CPU (three model calls a
+question). English only: Urdu read in Latin letters is skipped, and the tab says why. The names above are one-way
+doors, picked by this thread under the owner's standing autonomy.
+
+## ADR-119: Reranking picks and Build Q&A: the owner's questions as `reranking` and `grounded-qa` datasets
+Status: accepted (2026-12-14; the owner asked for it: "once we get the question then we can use the DPR technique or
+similarity index technique to find the similar messages and ask us which one is the right answer … select
+vertically which one is closer … that's how we'll be building ranking data" and "a button for building Q&A right out
+of that, factual grounded pairs, from any resource"). Third and fourth slices of the ask ADR-117 started.
+Context: ADR-118 gives every resource checked questions with their passage. Search by meaning (the dense index of
+ADR-075, a DPR-style bi-encoder) finds the passages nearest any question. The owner wants to say which passage
+answers best, and to turn chosen resources' questions into a dataset in one press.
+Decision:
+- **A ranking** (`facts_ranks`, fusion_facts schema v2, tables only added): a question (an item, or words typed), its
+  answer, and up to 5 passages in the order shown: the question's own passage (when the models made it) placed at a
+  spot fixed by the question's words among the nearest others from the recordings' and the files' index (overlapping
+  lines and the same file's overlapping words left out). Each candidate keeps its ref, its words, its resource and
+  recording, its score, and whether it was the own passage. `picked` is the candidate's place, -1 none of them, null
+  not yet; `state` waiting|answered|skipped; `version` counts the picks. **Every pick, change and undo** is in
+  `facts_rank_log` (action asked|picked|none|skipped|taken back, before and after, by, via, at).
+- **The `reranking` dataset** (title Reranking, task reranking): a row per pick (none-of-them left out), kind
+  `rerank`, input the question, output the passage picked, `data.query`, `data.pos` [text], `data.neg` [texts], their
+  refs, `own_picked`, the question, the ranking, the embedding model; trace step `rerank.pick@1`; split by the
+  question's words (10% test, 10% validation); a changed pick drops its old row from the draft.
+- **Build Q&A**: `POST /api/facts/dataset {resources}` reads each resource that wasn't read (ADR-118) and stages its
+  questions as they stand now in **`grounded-qa`** (title Grounded Q&A, task question-answering): kind `qa`, input the
+  question, output the answer, `data.question`, `data.answer`, `data.context` (the passage as read), `data.answer_start`
+  (characters, -1 when an edited answer isn't in the passage) and SQuAD's `data.answers {text, answer_start}`, plus the
+  fact, passage ref, item, version, state, score and models; trace step `facts.question@1` (or `qa.owner@1` for the
+  owner's own); a question changed or taken out drops its old row from the draft. It runs as a background job (kind
+  `facts`); `wait: true` answers at once.
+- **Names:** routes `/api/facts/ranks…` (5) and `POST /api/facts/dataset`; the page `/rank` (Data › Which passage
+  answers?); the datasets `reranking` and `grounded-qa`; the row kinds `rerank` and `qa`.
+Consequences: rankings need search by meaning built (a question with no other passage to compare isn't put up, and
+the reply says how many). The nearest are found through the adapter in use, so reranking data reflects the search
+the owner has now. The names above are one-way doors, picked by this thread under the owner's standing autonomy.
+
+## ADR-120: Fusion's metadata written into the archive's copies as XMP, in pure Rust, with Fusion's own namespace
+Status: accepted (2026-12-14; the owner asked for archived items to carry Fusion's metadata "directly into the files
+so that we have the lineage and all that stuff including our internal IDs", with exiftool named as the way. The
+namespace URI and property names are a one-way door picked by the thread: owner to confirm).
+Context: the default store (archive_store, unit 6) keeps a copy of every transcribed recording; the owner wants the
+archive to stand on its own: a copy opened anywhere, years later, should say what it was in Fusion (its ids, where it
+came from, its tags, people, homes and collections, and the original's checksum). exiftool is Perl: shipping it would
+break "one binary". The owner's originals must never change.
+Decision:
+- **A new pure-Rust crate `rust/xmp` (fusion-xmp)** writes an XMP packet into a COPY of a file: JPEG (APP1, after the
+  JFIF/Exif segments), PNG (uncompressed `iTXt` `XML:com.adobe.xmp` before the first `IDAT`), MP4/MOV/M4A (a top-level
+  `uuid` box BE7ACFCB-97A9-42E8-9C71-999491E3AFAC appended at the end, so no offset moves), WAV (a `_PMX` chunk
+  appended, RIFF size set), MP3 (ID3v2.3/2.4 `PRIV` frame owned by `XMP`, the tag rewritten with its other frames as
+  they were), PDF (the catalogue's `/Metadata` stream, uncompressed, in an incremental update after the original's
+  bytes, through lopdf 0.44, already in the binary). The file's own XMP is never lost: Fusion's part is one
+  `rdf:Description` between `<!--fusion:begin-->` and `<!--fusion:end-->` added to the file's packet (replaced, not
+  doubled, when a copy is archived again); an old top-level XMP box, QuickTime `moov/udta/XMP_` atom or `_PMX` chunk is
+  renamed `free`/`JUNK` in place (bytes kept) so readers see one live packet. Anything else (HEIC/AVIF, Office files,
+  text, odd or cut-off files, encrypted or >512 MiB PDFs) is copied byte for byte with `<copy>.xmp` beside it.
+- **Namespace:** `https://fusion.app.adeelahmad.net/ns/archive/1.0/`, prefix `fusion`. Properties: `resourceId`,
+  `resourceUid`, `mediaId`, `kind`, `origin`, `parentUid` (lineage), `originalPath`, `originalName`, `originalSize`,
+  `originalSha256`, `contentKey`, `dated`, `archivedAt`, `archivedBy`, `tags` (Bag), `people` (Bag of `personId`,
+  `name`, `how` = voice|face|tagged; `personId` is the one person record, the `voices` row), `homes` (Bag of `homeId`,
+  `name`, `homeKind`), `collections` (Bag of `collectionId`, `name`). Standard properties other programs show are added
+  only where the file has none of its own: `dc:subject` (tags), `Iptc4xmpExt:PersonInImage` (people),
+  `xmpMM:DocumentID` = `fusion:<uid>`, `xmpMM:DerivedFrom` (the original's path and id), `dc:title`,
+  `xmp:MetadataDate`, `xmp:CreatorTool`.
+- **The default store writes them** (rust/stores/src/archive.rs): each recording copied there, and now pictures,
+  videos, sounds and documents with files of their own (resources of kind image|video|audio|document, not parts, not
+  recordings: those go through the recordings' copier as before; the same content key is copied once), is first
+  written to `<home>/archive-staging/` with the record inside, then sent with rclone `copyto`, and the staging file
+  removed. People are only those the owner named (`voices.auto = 0`, faces, tagged people); homes only confirmed
+  filings. A staging file that can't be written (a full disk) sends the original as before, without metadata, and the
+  log says so; a recording only in a remote is copied remote to remote without it.
+- **Checksums of the originals are kept:** the SHA-256 and size of the original, read while the copy is made, go into
+  the copy (`fusion:originalSha256`) and into a new catalogue extension `fusion_archive` (table `archive_copies`: one
+  row per resource and store with path, size, the original's sha256 and size, `format` = where the XMP is inside, or
+  NULL = beside, `why`, errors and tries). `GET /api/storage/copies` and `fusion storage` status add
+  `metadata_inside`, `metadata_beside`, `metadata_missing`, `other_copied`, `other_failing` once that table exists.
+- **Backups are not changed:** a backup must give back the owner's files byte for byte, so its recordings stay as they
+  are; the archive (default store) is where the metadata lives.
+Consequences: the archive's copies differ from the originals by design (rclone's check against an original no longer
+matches; Fusion's own `copies` rows were never compared that way). Copying a recording now reads it twice for formats
+whose packet is near the start (JPEG, PNG, MP3: a checksum pass first) and needs room for one staging copy in the home.
+Metadata is as it was when the copy was made; refreshing archived copies when tags or people change is the next step.
+Checked against exiftool 13.10 (`-validate`: OK for every format, the file's own XMP kept) and ffmpeg (every written
+media file still decodes); exiftool is a test oracle only, never shipped or called. Names in the namespace are a
+one-way door: archived files carry them for good.
+## ADR-123: A cheap model for bulk work: endpoint `cheap`, hosted (DeepSeek) or local (Ollama), metered either way
+
+**Date:** 2026-12-14 · **Status:** accepted (the owner asked for "a very cheap model" for cleaning up the graph,
+classifying, finding questions and answers and ranking at scale, hosted or free through Ollama, with a cost value per
+100,000 tokens for the local one, on 2026-12-14). Builds on ADR-065, ADR-096 and ADR-112.
+
+**Context:** bulk work (name review, the daily guesses of homes and kinds, labels and tags for datasets, questions and
+answers, judging) runs thousands of small, simple calls on the main model in Settings › AI, which is often a large,
+paid one. A small model (DeepSeek's at about $0.14 in and $0.28 out per million tokens, or a free one through
+Ollama) does these well enough. Local models count as free in the spend ledger, so their use was never seen.
+
+**Decision:**
+- **One setting, not a subsystem:** `<home>/cheap-model.json` (`on`, `provider` = `deepseek` | `ollama` | `fusion` |
+  `custom`, `base_url`, `model`, `use_for`); the key in the secret store as `cheap-model-secrets.json` (`api_key`;
+  `DEEPSEEK_API_KEY` too). DeepSeek is an OpenAI-compatible `custom` server for the clients, so `ai_provider`'s list
+  (parity with the Python reference) is unchanged. Code: `fusion_reads::cheap`; routes `GET`/`PUT /api/ai/cheap`,
+  `POST /api/ai/cheap/test`; Settings › AI › Cheap model.
+- **Tasks:** `use_for` names `names` (graph name review and Refine graph), `labels` (homes, kinds, `data.topics`,
+  `data.labels`, `data.tag`), `qa` (`data.questions`, `data.answers`), `rank` (`data.judge`, and the reranking
+  datasets that come next). Off, not ready, or the task not listed: the main model, as before.
+- **Nodes:** `endpoint: "cheap"` on any model node picks it; the bulk nodes above take it by themselves when it is on
+  for their task and they name no endpoint, provider or model (`fusion_steps::llm::choose_for`, `Model::for_bulk`).
+  Make data's and Better answer?'s model pickers list it as `cheap`.
+- **Cost (ADR-112):** its calls go through the same guard and ledger as every model call, endpoint `cheap`. Its price
+  is `endpoints.cheap` in `prices.json` (USD per million, shown per 100,000 tokens), else the default table (DeepSeek
+  added, read 2026-12-14), else the fallback. A local one (Ollama, Fusion's own model, a LAN server) gets
+  `endpoints.cheap` = $0.01 per 100,000 tokens in and out the first time it is used or saved, so local use is metered;
+  the owner edits it.
+
+**Consequences:** the endpoint id `cheap` (saved in flows' `endpoint` and in the ledger), the file names and the task
+names are one-way doors: the owner to confirm. Switching it on changes which model bulk nodes call, so their memo
+keys change and they run again once. Not yet: a per-task model (one cheap model for all tasks), prices read from
+DeepSeek's off-peak hours.
+
+
+## ADR-122: Email comes in only when it's relevant: the Inbox, people a file is about, every message archived (unit P14b)
+Status: accepted (2026-12-14; the owner asked for it: "email should be very very relevant … attachments of PDF,
+documents, voice calls or video … otherwise not, like everyday junk"; "a page called inbox … show the rest of email
+but dim them or hide them by default"; "assign it to one or more people … under resources, just like transcripts";
+and "everything goes to the archive, whether we show that email or not").
+Context: ADR-058 catalogues every message a watched account takes as an email resource, so newsletters and notices
+fill the catalogue, search and the graph. A person's page lists only recordings. Backups hold the catalogue, settings,
+transcripts and recordings, not the mail itself.
+Decision:
+- **A relevance rule decides before anything enters the catalogue** (`rust/mail/src/relevance.rs`). Relevant: a
+  meaningful attachment (PDF, documents, spreadsheets, slides, RTF, CSV, ePub, audio, video, or a picture of 200 KB or
+  more), or an address linked to a person (the account's own address doesn't count), or, unless it's bulk mail
+  (`List-Id`, `List-Unsubscribe`, `Precedence: bulk|list|junk`, `Auto-Submitted`), a named person's name or a graph
+  name (not hidden; 4 letters or more; not one lower-case word) in its subject or body, whole words, any case. The
+  verdict keeps its reasons in plain words. A cheap-model judge can come later behind the same `Verdict`.
+- **Held-back mail is not a resource.** Every message is still fetched once and kept on disk as before
+  (`<home>/mail/<account>/spool`), and gets a row in the new **`mail_inbox`** table (fusion_mail schema v2): file,
+  headers, attachments, the verdict, and its resource when it has one. Relevant mail is catalogued at once (and goes
+  through the `email` flow as before); held-back mail becomes a resource only when the user takes it in.
+- **The account setting `filter`** (in `mail.json`): `relevant` (the default, also for accounts saved before) or `all`
+  (every message catalogued, as before).
+- **People a resource is about:** new table **`resource_people(resource_id, voice_id, relation, by, at)`**
+  (fusion_resources schema v7), pointing at the one person record (`voices`). The one relation name is **`about`**;
+  `by` is `you` or `step:<kind>`. A person's resources are those rows plus the email they're in through addresses
+  linked to them (`how`: `about` or `in the email`).
+- **Routes:** `GET /api/mail/inbox`, `GET /api/mail/inbox/{id}`, `POST /api/mail/inbox/{id}/import`,
+  `GET|PUT /api/resources/{id}/people`, `GET /api/people/{name}/resources`. Pages: **Library › Inbox** (relevant
+  shown; All dims the rest with muted ink and the words "Held back"; Held back shows only those), people on a file's
+  page, a person's **Resources** tab, and a **Type** picker on Search (recordings, email, documents, pictures, videos,
+  every file).
+- **Every email is archived.** Backups can take a new content, **`email`** (kept apart from the original app's four
+  so their defaults stay the same), and it's also taken whenever `recordings` is, so the default and backup places
+  set up before it take mail too: every kept message, relevant or held back. The copy in the backup
+  starts with `X-Fusion-…` headers (Archived, Account, Resource `x<id>`, Inbox id, Status taken in/held back, Why,
+  People; non-ASCII as RFC 2047 encoded words); the message on disk is never changed.
+Consequences: the names `mail_inbox`, `resource_people`, the relation `about`, the `filter` values and the backup
+content `email` are kept by saved settings and catalogues from now on. Migrations are forward-only (two new tables,
+nothing rewritten); email catalogued before this stays a resource and is added to the Inbox as it's first listed.
+A message restored from a backup carries the `X-Fusion-…` headers, so its checksum differs from the catalogue's;
+it still reads as the same email. Writing Fusion's metadata into other archived files (XMP in PDFs, pictures and
+video) is a separate unit. The rules can miss relevant plain-text mail from people not yet linked; All and Held back
+in the Inbox show it, and taking it in (or linking the sender on People) fixes that sender from then on.
+
+## ADR-121: A language on every resource (BCP-47), and documents read like transcripts
+Status: accepted (2026-12-14; the owner asked for documents "displayed exactly as we display transcripts" with no
+player, and "a standard first class attribute on every resource called language", native and translated, filled in by
+language detection everywhere).
+Context: resources already had a `language` column (fusion-resources v1), filled from whatever a source said
+(`English`, `en_US`, `roman-urdu`) or left empty. Recordings keep the Python app's labels in `results.language`
+(`english`, `roman-urdu`, `urdu`, `mixed`) for parity. Documents, email and web pages opened as a plain details page;
+the names they say never reached the graph (`kg_resource_evidence`, v5, was never written).
+Decision:
+- **`language` is a BCP-47 tag** (`en`, `ur`, `ur-Latn`, `pa-Arab`, `en-GB`; `mul` for several languages): language
+  lowercase (ISO 639-1 where it has one, else 639-3), script Titlecase, region uppercase. It is the resource's own
+  (native) language. Any label Fusion knows (`English`, `roman-urdu`, `farsi`, `mixed`) becomes a tag when the
+  canonical columns are recomputed; facts keep what the source said.
+- **`translations`** (new column, fusion-resources step 8) is a JSON list of tags the resource has been translated
+  into, the union of every source's `translations` fact, its own language left out. A recording with a translation
+  counts as translated into `en`.
+- Recordings keep their labels in `results.language` (parity); reads map them to tags (`roman-urdu` → `ur-Latn`).
+- **Detection is local**: `whatlang` 0.18 (MIT, pure Rust) over the first 20,000 characters, plus a Roman Urdu word
+  list it can't tell from English. Kept as a `derived` fact (`language`, `language_by`) by producer `lang.detect@1`,
+  so a user's, an embedded or a sidecar language always wins. Too little text (under 20 letters): no language.
+- New nodes `lang.detect` and `text.names` (app-only) run in the `document` (v4) and `email` (v4) flows; a backfill
+  pass in the app does the same for files read before this, a few hundred at a time.
+- **Names into the graph**: `text.names` reads a document's text with the transcript rules and writes
+  `kg_resource_evidence` (origin `rules`, offsets in characters), producer `graph.document@1`. Graph tidy keeps an
+  entity that a document evidences.
+- Routes: `GET /api/resources/{id}/reader` (the text in blocks by page, names marked with UTF-16 offsets, the names
+  it says), `POST /api/resources/names`, `GET /api/languages` (each tag with its English name and counts),
+  `POST /api/languages/detect`; `language=` filters on `/api/resources` and `/api/resources/search` (RFC 4647 basic
+  filtering: `ur` takes `ur-Latn`). Ask's `read_document`; MCP `read_document`, `list_files`, `list_languages`.
+- The resource page shows a document, an email or a web page like a recording's page with no player: the reader
+  (pages, find, names highlighted, `lang` attributes) beside the people, mentioned, graph, ask, tags, notes,
+  language, datasets and analysis panels.
+Consequences: the tag format, the `translations` column, the step and producer names and the routes are one-way doors.
+Detection is a guess: short or mixed text may be wrong, and the owner can set a language (a `user` fact) that
+overrides it. No new trait is inferred from people; language is about text.

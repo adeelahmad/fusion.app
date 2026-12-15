@@ -88,6 +88,8 @@ The meanings of Fusion's own nouns are in the [glossary](concepts/glossary.md).
 | **Stop** | Ending something that's running | Abort, Kill, Terminate |
 | **Undo** | Taking back the last change | Revert (in the app), Roll back (except for models) |
 | **Open** | Going to a page or file | View, Navigate to, Go to |
+| **Take it in** | Bringing a held-back email (or another file Fusion held back) into your library | Import (in the app), Accept, Approve |
+| **Assign to** | Saying who a file or an email is about ("Assign to a person") | Tag (for people on files), Link, Attach |
 
 ### Things
 
@@ -99,11 +101,19 @@ The meanings of Fusion's own nouns are in the [glossary](concepts/glossary.md).
 | person, people | user (for someone in a recording), contact |
 | address (an email address, a web address), URL (in technical docs and settings that take one) | link (for an address you type) |
 | allow list, block list | whitelist, blacklist |
+| Inbox (the page), held back (email Fusion kept out of your library), relevant | spam, junk (in the app), filtered, quarantined |
+| library (everything Fusion has taken in) | catalogue (in the app; fine in technical docs) |
 | time zone | timezone, TZ |
 | sign-in (noun, "the sign-in page") | login (noun) |
 | folder | directory (in the app; fine in CLI docs) |
+| default store (the place), archive (what it holds), copy (a file in it) | backup (for the default store: a backup is something else), mirror |
+| original (the person's own file) | source file, master |
+| Fusion's metadata (what Fusion writes into a copy), XMP (in technical docs) | tags (for all of it), sidecar (in the app: say "a .xmp file beside it") |
 | Settings › AI | Settings > AI, Settings / AI |
+| main model (Settings › AI's), cheap model (the second, small one for bulk work: Settings › AI › Cheap model) | bulk model, mini model, budget model, secondary LLM |
 | macOS (the system), Mac (the computer), Linux, Windows | OS X, Macintosh |
+| language, in words ("Urdu (Latin script)"); the tag (`ur-Latn`) beside it or in technical docs | locale, lang code (in the app) |
+| Roman Urdu (in prose) | roman-urdu, Urdu-Latin |
 
 ## Grammar and mechanics
 

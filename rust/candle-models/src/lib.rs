@@ -23,6 +23,7 @@ pub mod chat;
 pub mod fetch;
 pub mod inavamos;
 pub mod pystr;
+pub mod qa;
 pub mod translator;
 pub mod urdu;
 pub mod viterbi;

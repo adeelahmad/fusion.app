@@ -239,6 +239,131 @@ async fn put_chat_settings(
     }
 }
 
+/// A request's fields: a JSON body's, else the query's (as text).
+fn given(q: &std::collections::HashMap<String, String>, b: &Bytes) -> Result<Value, Denied> {
+    if !b.is_empty() {
+        return body(b);
+    }
+    Ok(Value::Object(
+        q.iter().map(|(k, v)| (k.clone(), json!(v))).collect(),
+    ))
+}
+
+/// Conversations exported (ADR-116): GET ?chats=1,2|all&format=json|jsonl|md|html|pdf&combine=1&system=0&steps=0,
+/// or the same as a JSON body. The file comes back to save; with inline=1 a text format comes back as JSON
+/// ({name, mime, text}), for the MCP tools.
+async fn export(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    Query(q): Query<std::collections::HashMap<String, String>>,
+    b: Bytes,
+) -> Response {
+    guarded!(s, m, h);
+    let v = match given(&q, &b) {
+        Ok(v) => v,
+        Err(r) => return r.into_response(),
+    };
+    let o = match fusion_ask::export::Options::from_json(&v) {
+        Ok(o) => o,
+        Err(e) => return fail(StatusCode::BAD_REQUEST, &e),
+    };
+    let inline = fusion_ask::export::flag(&v["inline"], false);
+    let ask = s.ask.clone();
+    let chats = v.get("chats").cloned().unwrap_or(Value::Null);
+    let made = tokio::task::spawn_blocking(move || ask.export_chats(&chats, &o)).await;
+    let file = match made {
+        Ok(Ok(f)) => f,
+        Ok(Err(e)) => return refused(e),
+        Err(_) => {
+            return fail(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "the export stopped part way: try again",
+            );
+        }
+    };
+    if inline {
+        return match String::from_utf8(file.bytes) {
+            Ok(text) => ok(json!({"name": file.name, "mime": file.mime, "text": text})),
+            Err(_) => fail(
+                StatusCode::BAD_REQUEST,
+                "this export isn't text (a PDF or a zip): download it instead of asking for it inline",
+            ),
+        };
+    }
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, file.mime.to_string()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{}\"", file.name.replace('"', "")),
+            ),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        file.bytes,
+    )
+        .into_response()
+}
+
+/// Every conversation that has a message (Ask's, a recording's, a collection's), newest first.
+async fn chat_list(State(s): State<AskState>, m: Method, h: HeaderMap) -> Response {
+    guarded!(s, m, h);
+    let ask = s.ask.clone();
+    match tokio::task::spawn_blocking(move || ask.chat_list()).await {
+        Ok(Ok(v)) => ok(v),
+        Ok(Err(e)) => refused(e),
+        Err(_) => fail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "couldn't list the conversations: try again",
+        ),
+    }
+}
+
+/// What the AI read in these conversations: GET ?chats=1,2|all&cited=1.
+async fn chats_read(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    Query(q): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    guarded!(s, m, h);
+    let chats = q.get("chats").map_or(Value::Null, |c| json!(c));
+    let cited = fusion_ask::export::flag(&q.get("cited").map_or(Value::Null, |c| json!(c)), false);
+    let ask = s.ask.clone();
+    match tokio::task::spawn_blocking(move || ask.chats_read(&chats, cited)).await {
+        Ok(Ok(v)) => ok(v),
+        Ok(Err(e)) => refused(e),
+        Err(_) => fail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "couldn't read the conversations: try again",
+        ),
+    }
+}
+
+/// A collection of what the AI read in these conversations: POST {chats, name?, description?, cited?}.
+async fn chats_collection(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    b: Bytes,
+) -> Response {
+    guarded!(s, m, h);
+    let v = match body(&b) {
+        Ok(v) => v,
+        Err(r) => return r.into_response(),
+    };
+    let ask = s.ask.clone();
+    match tokio::task::spawn_blocking(move || ask.collection_from_chats(&v)).await {
+        Ok(Ok(v)) => ok(v),
+        Ok(Err(e)) => refused(e),
+        Err(_) => fail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "the collection wasn't made: try again",
+        ),
+    }
+}
+
 /// The whole archive's index of meanings: how much is indexed, and its build.
 async fn meaning(State(s): State<AskState>, m: Method, h: HeaderMap) -> Response {
     guarded!(s, m, h);
@@ -357,7 +482,7 @@ fn sse(
 
 /// The Ask routes; every other request still goes to the original.
 /// Ask's routes (for the 405 answers' Allow when the front door runs without the original).
-pub const ROUTES: [&str; 17] = [
+pub const ROUTES: [&str; 22] = [
     "POST /api/ask",
     "GET /api/ask/options",
     "GET /api/ask/models",
@@ -374,6 +499,11 @@ pub const ROUTES: [&str; 17] = [
     "GET /api/ask/meaning",
     "POST /api/ask/meaning/build",
     "POST /api/ask/meaning/stop",
+    "GET /api/ask/chats",
+    "GET /api/ask/export",
+    "POST /api/ask/export",
+    "GET /api/ask/read",
+    "POST /api/ask/collection",
     "GET /api/events",
 ];
 
@@ -400,5 +530,9 @@ pub fn router(state: AskState) -> Router<Original> {
         .route("/api/ask/meaning", get(meaning))
         .route("/api/ask/meaning/build", post(build_meaning))
         .route("/api/ask/meaning/stop", post(stop_meaning))
+        .route("/api/ask/chats", get(chat_list))
+        .route("/api/ask/export", get(export).post(export))
+        .route("/api/ask/read", get(chats_read))
+        .route("/api/ask/collection", post(chats_collection))
         .with_state(state)
 }

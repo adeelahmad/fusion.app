@@ -47,6 +47,11 @@ pub struct Pool {
     /// Ask the provider for spot (interruptible) machines: cheaper, but the provider may take one back at any
     /// time; a run on it is then tried again on another.
     pub spot: bool,
+    /// Try the owner's own machines first: a run asking for this pool goes to one of the owner's nodes that can
+    /// run sandboxes and has room (`own_slots`), and only when none has is a machine rented. On by default.
+    pub own_first: bool,
+    /// Runs of the pools one of the owner's own machines takes at once (it has its own work too).
+    pub own_slots: u32,
 }
 
 /// Who says a pool may start a machine.
@@ -80,6 +85,8 @@ impl Default for Pool {
             grant: Grant::Ask,
             grant_until: 0.0,
             spot: false,
+            own_first: true,
+            own_slots: 1,
         }
     }
 }

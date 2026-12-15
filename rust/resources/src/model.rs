@@ -779,6 +779,13 @@ pub(crate) fn write_facts_in(
     recompute_in(db, resource_id)
 }
 
+/// A resource's canonical columns worked out again from its facts (a stored language that isn't a BCP-47 tag yet
+/// becomes one; ADR-121).
+pub fn recompute(st: &Store, resource_id: i64) -> Result<()> {
+    schema::ensure(st)?;
+    in_txn(st, |db| recompute_in(db, resource_id))
+}
+
 /// The canonical columns from the facts.
 fn recompute_in(db: &mut Db, resource_id: i64) -> Result<()> {
     let mut rows: Vec<(usize, f64, String, Py)> = db
@@ -803,12 +810,39 @@ fn recompute_in(db: &mut Db, resource_id: i64) -> Result<()> {
         let value = rows
             .iter()
             .find_map(|(_, _, _, data)| {
-                fusion_reads::py::get(data, column).and_then(|v| as_column(v, want))
+                let v = fusion_reads::py::get(data, column).and_then(|v| as_column(v, want))?;
+                // languages are BCP-47 tags (ADR-121), whatever label a source gave
+                if column == "language" {
+                    return fusion_reads::lang::tag(&v.to_str()).map(Py::Str);
+                }
+                Some(v)
             })
             .unwrap_or(Py::None);
         sets.push(format!("{column} = ?"));
         params.push(value);
     }
+    // translations: every source's, as tags, the resource's own language left out (ADR-121)
+    let own = params.get(3).map(Py::to_str);
+    let mut translations: Vec<String> = Vec::new();
+    for (_, _, _, data) in &rows {
+        let said = match fusion_reads::py::get(data, "translations") {
+            Some(Py::List(l)) => l.iter().map(Py::to_str).collect(),
+            Some(Py::Str(t)) => t.split(',').map(str::to_string).collect(),
+            _ => Vec::new(),
+        };
+        for t in said.iter().filter_map(|t| fusion_reads::lang::tag(t)) {
+            if own.as_deref() != Some(t.as_str()) && !translations.contains(&t) {
+                translations.push(t);
+            }
+        }
+    }
+    translations.sort();
+    sets.push("translations = ?".into());
+    params.push(if translations.is_empty() {
+        Py::None
+    } else {
+        s(serde_json::to_string(&translations).unwrap_or_default())
+    });
     params.push(Py::Float(clock::time()));
     params.push(int(resource_id));
     db.execute(

@@ -1,0 +1,25 @@
+[package]
+name = "fusion-facts"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's facts and questions on every resource (ADR-118): the facts a resource's text states and the questions it answers, from small local models (no LLM), each checked by an extractive reader; editable, versioned, with an audit trail and lineage; /api/facts"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+# a recording's resource, and replies as the other Fusion routes give them (JSON <-> Py)
+fusion-resources = { path = "../resources" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+# the reranking answers and Build Q&A go in datasets of the owner's (ADR-119)
+fusion-datasets = { path = "../datasets" }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

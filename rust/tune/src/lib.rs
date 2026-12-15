@@ -16,6 +16,8 @@
 //!   microsandbox VM.
 //! - [`hub`]: an adapter published to the Hugging Face Hub (private by default).
 //! - [`speech`]: the speech model (whisper) fine-tuned on the lines the owner corrected (ADR-038).
+//! - [`sets`]: similarity sets: passages the owner chose and the passages nearest to each, asked about one at a
+//!   time; the answers as the `similar-passages` dataset, every answer kept in order (ADR-117).
 //! - [`same`]: "Same or not?": faces, voices and pictures judged in pairs, an adapter for each (ADR-082).
 //! - [`prefer`]: "Better answer?": prompts and answers about a topic from several models, picked best and worst by
 //!   the owner, as SFT and DPO rows at once (ADR-084).
@@ -53,6 +55,7 @@ pub mod playground;
 pub mod prefer;
 pub mod same;
 pub mod schema;
+pub mod sets;
 pub mod sources;
 pub mod speech;
 pub mod store;

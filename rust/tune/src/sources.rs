@@ -21,7 +21,7 @@ fn sql(e: &rusqlite::Error) -> PyError {
 }
 
 /// The index's file, opened when it's there (None: nothing indexed yet).
-fn vectors(home: &Path) -> Result<Option<rusqlite::Connection>> {
+pub(crate) fn vectors(home: &Path) -> Result<Option<rusqlite::Connection>> {
     let p = fusion_reads::rag::vectors_path(home);
     if !p.is_file() {
         return Ok(None);
@@ -33,7 +33,7 @@ fn vectors(home: &Path) -> Result<Option<rusqlite::Connection>> {
 }
 
 /// The recordings that are in the catalogue and aren't music.
-fn live(st: &Store) -> Result<HashSet<i64>> {
+pub(crate) fn live(st: &Store) -> Result<HashSet<i64>> {
     st.with(|db| {
         Ok(db
             .all(

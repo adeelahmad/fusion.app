@@ -28,7 +28,7 @@ pub use env::Env;
 pub use settings::{Paths, Settings};
 
 /// pytts's version: pytts/__init__.py's `__version__` (a test keeps the two the same).
-pub const VERSION: &str = "0.2.0";
+pub const VERSION: &str = "0.3.0";
 
 /// A Python exception: its class (`ValueError`, `yaml.parser.ParserError`; `SystemExit` for the
 /// original's `raise SystemExit(text)`) and its text (`str(e)`).

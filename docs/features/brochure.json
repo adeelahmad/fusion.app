@@ -114,7 +114,7 @@
    [
     "🖥️",
     "Screen and meeting capture",
-    "Records your screen or meetings only when you turn it on. Pause anytime and exclude apps or windows.",
+    "Records your screen or meetings only when you turn it on. On a Mac, private windows are cut out of the picture and the computer's sound can be recorded too.",
     "u"
    ],
    [
@@ -298,6 +298,18 @@
     "u"
    ],
    [
+    "📖",
+    "Read like a transcript",
+    "Open a document, email or web page and read it page by page, with Find, the names it says highlighted and linked, and the same panels as a recording.",
+    "u"
+   ],
+   [
+    "🌐",
+    "A language on every file",
+    "Each file and recording knows its own language and its translations, found on your computer, Roman Urdu included. Filter Files by language.",
+    "u"
+   ],
+   [
     "🖨️",
     "Searchable PDFs",
     "Turn scans into archival PDF/A files with selectable text.",
@@ -312,7 +324,25 @@
    [
     "📧",
     "Your mailboxes",
-    "Watch email accounts over IMAP. New mail arrives like any file, with its people and text found.",
+    "Watch email accounts over IMAP. Mail worth keeping arrives like any file, with its people and text found.",
+    "u"
+   ],
+   [
+    "📥",
+    "An Inbox that keeps out junk",
+    "Only mail with a PDF, a document, a recording or a video attached, or someone or something you know in it, comes in. The rest waits, dimmed, until you take it in.",
+    "u"
+   ],
+   [
+    "🧑‍🤝‍🧑",
+    "Files about people",
+    "Assign a document or an email to one or more people, and it's listed on their page beside the recordings they speak in.",
+    "u"
+   ],
+   [
+    "🗄️",
+    "Every email archived",
+    "Every message goes into your backups, with Fusion's details written into its headers.",
     "u"
    ],
    [
@@ -416,6 +446,12 @@
     "Knowledge graph",
     "An interactive map of people, places and things, with groups, claims and snapshots.",
     "v"
+   ],
+   [
+    "🧭",
+    "Who matters most, and who goes together",
+    "Each person's rank among your people, and the cluster of people heard with them most, on the People page and every person's page.",
+    "u"
    ],
    [
     "🧊",
@@ -580,6 +616,12 @@
     "u"
    ],
    [
+    "📤",
+    "Export and collect conversations",
+    "Save any conversations as OpenAI-style JSON to train on, Markdown, HTML or PDF, and gather what the AI read into a collection.",
+    "u"
+   ],
+   [
     "🧠",
     "Several models",
     "Your main model plus Ollama on this computer or a second provider, with a fallback. Ask can also read folders you allow and search the web.",
@@ -715,6 +757,12 @@
     "v"
    ],
    [
+    "🪙",
+    "A cheap model for bulk work",
+    "Clean up names, label, make questions and answers and rank at scale with a small model: DeepSeek for cents, or free on your own computer with Ollama, every call counted.",
+    "u"
+   ],
+   [
     "🛠️",
     "Run any program",
     "Use a command-line tool as a step, safely inside a sandbox.",
@@ -836,6 +884,30 @@
     "A simpler Datasets page",
     "Browse examples as cards, keep or fix them, have a model make more, and finish in one place.",
     "v"
+   ],
+   [
+    "🔁",
+    "Similarity sets",
+    "Tick passages in Search and judge each beside its nearest: “not similar” shows the next one. Your answers fine-tune search by meaning and become a dataset.",
+    "u"
+   ],
+   [
+    "❓",
+    "Facts and questions",
+    "Every recording, document and email gets the facts it states and the questions it answers, found by two small local models and checked against the text. Change any of them: every version is kept.",
+    "u"
+   ],
+   [
+    "🥇",
+    "Which passage answers?",
+    "A question and the passages search found for it, stacked: pick the one that answers it. Your picks become a reranking dataset.",
+    "u"
+   ],
+   [
+    "🧩",
+    "Build Q&A",
+    "Pick recordings or files and get every question they answer, with its answer and passage, as a ready-to-train Q&A dataset.",
+    "u"
    ],
    [
     "📦",
@@ -1105,6 +1177,18 @@
     "s"
    ],
    [
+    "📊",
+    "Anonymous statistics, only if you say yes",
+    "Fusion asks once whether to send anonymous counts (version, system, which pages are used). Off by default; you can preview exactly what is sent.",
+    "u"
+   ],
+   [
+    "🍺",
+    "Install with Homebrew",
+    "brew install for the Mac app and the fusion command, updated with each release.",
+    "u"
+   ],
+   [
     "⚙️",
     "Native settings",
     "Settings are stored the way your system expects them to be.",
@@ -1186,6 +1270,12 @@
     "♿",
     "Accessible to everyone",
     "Works by keyboard and screen reader, with clear contrast in light and dark and text up to 150%. Checked on every page.",
+    "u"
+   ],
+   [
+    "🗄️",
+    "Metadata in your archive",
+    "Every file Fusion copies to your archive carries its tags, people, homes and the original's checksum inside it, readable by any photo or media app. Your originals never change.",
     "u"
    ]
   ]

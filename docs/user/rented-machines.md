@@ -44,6 +44,7 @@ and nothing here runs.
 | Stop when idle | A machine with nothing to do for this many minutes is stopped. |
 | Stop after | Every machine stops after this many hours, busy or not. The machine also turns itself off after that long, even if your Fusion is off. |
 | Starting a machine | **Asks me each time** (the default): every start waits for your approval. **Allowed without asking**: starts need no approval, until the date you set (empty: until you change it). Either way, starts must fit your AI budgets. |
+| Use my own machines first | On by default. A run goes to one of your own machines (Settings › Nodes) that runs sandboxes and has room, and a machine is rented only when none has. **Runs at once on each of my machines** says how many runs of the pools one of your machines takes (1 by default, since it has its own work). |
 | Spot machines | Ask for spot machines: cheaper, but the provider can take one back at any time. With AWS, the price you set is the most a spot machine may cost. |
 
 4. Press **Save**.
@@ -56,6 +57,9 @@ and nothing here runs.
 Wherever you can pick where something runs, pick the pool. This works for the chat's shell, a workflow's command or
 agent, OpenRefine, Label Studio and speech training. The first run waits while a machine starts, downloads Fusion and
 joins, which usually takes a few minutes. Later runs use a machine that's already running, if it has room.
+
+With **Use my own machines first** on, your own nodes are tried before anything is rented: a run that fits on one
+of them costs nothing, and the pool's log says "runs on your own machine".
 
 ## Your grant
 

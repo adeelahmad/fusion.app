@@ -187,6 +187,7 @@ pub fn specs(s: &Sources) -> Vec<Value> {
         out.push(function("read_recording", "Read a recording's transcript from a time on ('hh:mm:ss' or seconds); long ones come in pages: call again with the start it gives you.", json!({"file_id": {"type": "integer"}, "start": {"type": "string"}, "max_chars": {"type": "integer"}}), &["file_id"]));
         out.push(function("recording_info", "Facts about one recording: date, length, speakers, and the AI notes (summaries) saved for it.", json!({"file_id": {"type": "integer"}}), &["file_id"]));
         out.push(function("list_recordings", "List recordings by their facts (no words needed): newest, oldest, longest or shortest, in a language, a year, a folder.", json!({"sort": {"type": "string", "enum": ["newest", "oldest", "longest", "shortest"]}, "limit": {"type": "integer", "description": "max 50"}, "language": {"type": "string"}, "year": {"type": "string"}, "folder": {"type": "string"}}), &[]));
+        out.push(function("read_document", "Read a document, an email or a web page Fusion took in (a file x12 that search_meaning or search_files found): its kind, language, the names it says, then its text page by page from a page on; cite it as [x12 p.3].", json!({"file": {"type": "string", "description": "the file, like x12"}, "page": {"type": "integer", "description": "the page to start at (default the first)"}, "max_chars": {"type": "integer"}}), &["file"]));
         out.push(function(
             "list_speakers",
             "The named voices (people) in the recordings, with how much each speaks.",
@@ -380,6 +381,23 @@ async fn call(
             let q = s(a, "query").to_string();
             let text =
                 blocking(move || finding::meaning(&rec, &m, scope.as_deref(), &q, limit)).await?;
+            Ok((text, false))
+        }
+        "read_document" => {
+            let rec = src
+                .recordings
+                .clone()
+                .ok_or("this question wasn't given the recordings")?;
+            let file = s(a, "file")
+                .trim()
+                .trim_start_matches(['x', 'X'])
+                .to_string();
+            let id: i64 = file
+                .parse()
+                .map_err(|_| "file is a file's x number, like x12".to_string())?;
+            let page = n(a, "page").unwrap_or(0);
+            let max = n(a, "max_chars").unwrap_or(6000).max(500) as usize;
+            let text = blocking(move || rec.read_document(id, page, max)).await?;
             Ok((text, false))
         }
         "graph_find" | "graph_walk" => {

@@ -52,6 +52,7 @@ interface MailAccount {
   ca_file: string | null;
   kinds: string[];
   flows: Record<string, boolean>;
+  filter: 'relevant' | 'all';
   has_secret: boolean;
   problems: string[];
   status: MailStatus;
@@ -230,6 +231,11 @@ function Account({a, kinds, flows, reload}: {a: MailAccount; kinds: string[]; fl
           <Button type="submit" variant="accent" isDisabled={!secret}>Save</Button>
         </form>
       )}
+      <Picker label="Which mail becomes part of your library" value={a.filter || 'relevant'} onChange={k => save({filter: k as MailAccount['filter']})}
+        styles={style({width: 360})}>
+        <PickerItem id="relevant">Only relevant mail (the rest waits in the Inbox)</PickerItem>
+        <PickerItem id="all">All mail</PickerItem>
+      </Picker>
       <CheckboxGroup label="Take these attachments (none ticked: all)" orientation="horizontal" value={a.kinds} onChange={v => save({kinds: v})}>
         {kinds.filter(k => k !== 'mailbox' && k !== 'sequence').map(k => <Checkbox key={k} value={k}>{KIND_LABEL[k] || k}</Checkbox>)}
       </CheckboxGroup>

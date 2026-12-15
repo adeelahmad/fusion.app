@@ -25,14 +25,16 @@ DATA = ROOT / "docs" / "features" / "features.json"
 OUT = ROOT / "docs" / "FEATURES.md"
 
 STATUS = {
-    "v": ("🟢", "Verified"),
-    "d": ("🟡", "Built, not yet verified"),
+    "v": ("🟢", "Developed and tested"),
+    "d": ("🟡", "Developed, not yet tested for real"),
     "m": ("🟠", "Needs a Mac test"),
     "w": ("🩷", "Built, never runs by itself"),
-    "p": ("🔴", "In progress"),
-    "l": ("🔵", "Planned"),
-    "i": ("🟣", "Idea"),
+    "p": ("🔴", "Open: in progress"),
+    "l": ("🔵", "Open: planned"),
+    "i": ("🟣", "Open: idea"),
 }
+# What a journey's mark says: a journey stands where its feature stands.
+JOURNEY = {"v": "developed and tested", "d": "developed, not yet tested for real"}
 BUILT = {"d", "m", "w"}
 
 
@@ -56,6 +58,8 @@ def feature_cell(row: dict, jmap: list) -> str:
     found = journeys(row, jmap)
     if found:
         label = f"User journeys ({len(found)})" if len(found) > 1 else "User journey"
+        s = status(row)
+        label += f" · {STATUS[s][0]} {JOURNEY.get(s, 'open')}"
         parts = []
         for title, steps in found:
             flow = " → ".join(esc(s) for s in steps.split(" › "))
@@ -95,12 +99,15 @@ def render(data: dict) -> str:
         "",
         f"{legend}",
         "",
-        "- **🟢 Verified**: built, and used for real by a person on a real device (the maintainer's Mac in daily use),",
-        "  with real accounts where it needs one.",
-        "- **🟡 Built, not yet verified**: built and covered by automated tests (often end to end, with real models, in",
-        "  CI or a Linux container), but not yet used for real on a device or with a real account. The small print says",
-        "  what is missing. Expect rough edges here.",
-        "- **🔵 Planned** and **🟣 Idea**: not built.",
+        "- **🟢 Developed and tested**: built, and used for real by a person on a real device (the maintainer's Mac in",
+        "  daily use), with real accounts where it needs one.",
+        "- **🟡 Developed, not yet tested for real**: built and covered by automated tests (often end to end, with real",
+        "  models, in CI or a Linux container), but not yet used for real on a device or with a real account. The small",
+        "  print says what is missing. Expect rough edges here.",
+        "- **🔴 Open: in progress**, **🔵 Open: planned** and **🟣 Open: idea**: not built, or not merged yet.",
+        "",
+        "Every user journey carries its feature's mark. [Open items](#open-items) lists what is left: every feature",
+        "not built yet, then every built one still waiting for a real test.",
         "",
         "Each feature shows where it landed (pull request and decision record), every way to use it as named user",
         "journeys (open *User journeys*), and in small print what is missing or not yet checked. \"pre-PR\" means built",
@@ -116,7 +123,7 @@ def render(data: dict) -> str:
         lines += [
             f"## {area['area']}",
             "",
-            f"{built} of {len(area['rows'])} built, {verified} verified",
+            f"{built} of {len(area['rows'])} developed, {verified} of them tested for real",
             "",
             "| Status | Feature | Where |",
             "|---|---|---|",
@@ -127,7 +134,32 @@ def render(data: dict) -> str:
                 f"| {icon}&nbsp;{name.replace(' ', '&nbsp;')} | {feature_cell(r, jmap)} | {esc(r['where'])} |"
             )
         lines.append("")
+    lines += open_items(areas)
     return "\n".join(lines)
+
+
+def open_items(areas: list) -> list:
+    """What is left: features not built, then built ones still waiting for a real test."""
+    todo = [(a["area"], r) for a in areas for r in a["rows"] if r["status"] not in BUILT]
+    untested = [(a["area"], r) for a in areas for r in a["rows"] if status(r) == "d"]
+    out = [
+        "## Open items",
+        "",
+        f"**{len(todo)} not built yet** and **{len(untested)} built but not yet tested for real.**",
+        "",
+        "### Not built yet",
+        "",
+    ]
+    for area, r in todo:
+        icon, name = STATUS[r["status"]]
+        gap = f" <sub>{esc(r['gap'])}</sub>" if r.get("gap") else ""
+        out.append(f"- {icon} {esc(r['feature'])} ({esc(area)}; {name}){gap}")
+    out += ["", "### Built, waiting for a real test", ""]
+    for area, r in untested:
+        gap = esc(r["gap"]) if r.get("gap") else "Not yet used for real on a device."
+        out.append(f"- 🟡 {esc(r['feature'][:140])}{'…' if len(r['feature']) > 140 else ''} ({esc(area)}): {gap}")
+    out.append("")
+    return out
 
 
 def main() -> int:

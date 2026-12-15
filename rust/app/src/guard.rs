@@ -25,6 +25,18 @@ pub fn is_hook_call(path: &str) -> bool {
         .is_some_and(|id| !id.is_empty() && !id.contains('/'))
 }
 
+/// A state machine Task's token coming back (`POST /api/states`, `/api/states/task-*`, ADR-106): the task token is
+/// the check, as Step Functions' own SendTask* calls carry no other (an AWS SDK can't send Fusion's sign-in).
+pub fn is_task_token_call(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/states"
+            | "/api/states/task-success"
+            | "/api/states/task-failure"
+            | "/api/states/task-heartbeat"
+    )
+}
+
 #[derive(Clone)]
 pub struct Guard {
     local: bool,
@@ -120,7 +132,7 @@ impl Guard {
     pub fn check_at(&self, method: &Method, headers: &HeaderMap, path: &str) -> Result<(), Denied> {
         // a webhook's call (ADR-062) comes from outside, through a tunnel or another program: its own token is the
         // check (fusion-steps' hooks answer 401 without it), not the sign-in, the Host or X-Fusion
-        if *method == Method::POST && is_hook_call(path) {
+        if *method == Method::POST && (is_hook_call(path) || is_task_token_call(path)) {
             return Ok(());
         }
         let host = headers
@@ -221,8 +233,19 @@ mod tests {
             (Method::POST, "/hooks/"),
             (Method::POST, "/hooks/h1/x"),
             (Method::POST, "/api/hooks/h1/test"),
+            (Method::GET, "/api/states/tasks"),
+            (Method::GET, "/api/states"),
+            (Method::POST, "/api/states/other"),
         ] {
             assert!(g.check_at(&m, &h, p).is_err(), "{m} {p}");
+        }
+        // a Task's token coming back is its own check
+        for p in [
+            "/api/states",
+            "/api/states/task-success",
+            "/api/states/task-heartbeat",
+        ] {
+            assert!(g.check_at(&Method::POST, &h, p).is_ok(), "{p}");
         }
     }
 

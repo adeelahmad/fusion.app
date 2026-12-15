@@ -693,7 +693,7 @@
    [
     "🧩",
     "AWS Step Functions",
-    "Run Step Functions state machines as written, on your own machines: Tasks call Fusion steps, workflows and functions.",
+    "Run Step Functions state machines as written, on your own machines: Tasks call Fusion steps, workflows and functions, and wait for callbacks.",
     "u"
    ],
    [

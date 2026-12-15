@@ -37,9 +37,10 @@ The definition is checked before anything runs. Every problem is listed at once 
 | Choice | every comparison (`String*`, `Numeric*`, `Boolean*`, `Timestamp*`, their `Path` forms, `StringMatches`), `Is*` tests, `And`, `Or`, `Not`, `Default` |
 | Errors | `Retry` (`IntervalSeconds`, `MaxAttempts`, `BackoffRate`, `MaxDelaySeconds`, `JitterStrategy`), `Catch` with `ResultPath`, `States.ALL`, `States.TaskFailed`, `States.Timeout`, `TimeoutSeconds`/`TimeoutSecondsPath` on Tasks and on the whole machine |
 
-Not yet: JSONata (`QueryLanguage: JSONata`), Distributed Map (`ItemReader`, `ItemBatcher`, `ResultWriter`, tolerated
-failures), `.waitForTaskToken`, `HeartbeatSeconds` (accepted, not enforced). A definition that uses them is refused
-with a message saying so.
+Callbacks: `.waitForTaskToken` with `HeartbeatSeconds`/`HeartbeatSecondsPath` (see *Wait for a callback* below).
+
+Not yet: JSONata (`QueryLanguage: JSONata`) and Distributed Map (`ItemReader`, `ItemBatcher`, `ResultWriter`,
+tolerated failures). A definition that uses them is refused with a message saying so.
 
 ## Tasks
 
@@ -56,6 +57,44 @@ can open it, see its trace and debug it alone.
 
 A failed Fusion step is the error `States.TaskFailed`; its cause is `{"kind": ..., "message": ...}`. A function keeps
 its own error name (Lambda's `errorType`), so `"ErrorEquals": ["ValueError"]` works as on AWS.
+
+## Wait for a callback
+
+Add `.waitForTaskToken` to a Task's resource and the Task waits, after its work, until someone hands its token back:
+a person who approves, another program, a function that finishes later. Pass the token on in `Parameters` with
+`"token.$": "$$.Task.Token"`.
+
+It works on `arn:aws:states:::<service>:<action>.waitForTaskToken` (for example `lambda:invoke.waitForTaskToken` or
+`sqs:sendMessage.waitForTaskToken`), and on `fusion:step:<kind>.waitForTaskToken` and `fusion:flow:<id>.waitForTaskToken`.
+
+The token comes back by one of three calls, with the same names and fields as Step Functions:
+
+| Call | Body | What the Task does |
+|---|---|---|
+| `POST /api/states/task-success` | `{"taskToken": "...", "output": {...}}` | Ends with `output` as its result (JSON, or JSON text as AWS sends it). |
+| `POST /api/states/task-failure` | `{"taskToken": "...", "error": "Order.Rejected", "cause": "no stock"}` | Fails with that error, so `Catch` and `Retry` see it (`States.TaskFailed` when `error` is empty). |
+| `POST /api/states/task-heartbeat` | `{"taskToken": "..."}` | Keeps waiting: the `HeartbeatSeconds` clock starts again. |
+
+```sh
+curl -X POST http://localhost:8765/api/states/task-success -H 'content-type: application/json' \
+  -d '{"taskToken": "6f1c…", "output": {"approved": true}}'
+```
+
+The token is the check: these three calls need no sign-in, so a program that only has the token can answer. Keep
+tokens as you would a password.
+
+An AWS SDK works unchanged: point its Step Functions endpoint at Fusion, for example
+`AWS_ENDPOINT_URL_SFN=http://localhost:8765/api/states` (in a local function, set it under the function's `env`), and
+`SendTaskSuccess`, `SendTaskFailure` and `SendTaskHeartbeat` go to Fusion. The keys the SDK signs with aren't checked.
+
+`GET /api/states/tasks` lists the Tasks waiting now (token, state, resource, since when, heartbeat).
+
+The wait ends with `States.Timeout` after the Task's `TimeoutSeconds`, and with `States.HeartbeatTimeout` when
+`HeartbeatSeconds` pass, after its work, without a heartbeat. An answer to a token nobody waits for any more is
+refused (`TaskDoesNotExist`).
+
+A waiting Task holds its run, as a running one does. Tokens live in memory: if the app stops, the run takes up at the
+Task, which runs again and hands out a new token.
 
 ## Stopping and taking up again
 

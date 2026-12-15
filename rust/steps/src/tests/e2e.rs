@@ -197,6 +197,7 @@ fn the_flows_api_end_to_end() -> Result<()> {
         fusion_reads::api::add_handler(crate::api::route);
         fusion_reads::api::add_handler(crate::hooks::route);
         fusion_reads::api::add_handler(crate::approve::route);
+        fusion_reads::api::add_handler(crate::task_tokens::route);
     });
     let told = Arc::new(Told::default());
     crate::approve::set_messenger(told.clone());
@@ -1089,6 +1090,101 @@ fn the_flows_api_end_to_end() -> Result<()> {
         json!({"total": 4, "who": "shop"}),
         "{got:?}"
     );
+
+    // a Task that waits for its token (.waitForTaskToken): its work runs, then it waits; the token comes back
+    // through the API (Step Functions' own call shape) as its result, or as a failure the machine catches; a quiet
+    // Task times out on HeartbeatSeconds; an answer to a token nobody waits for is refused
+    let callback = json!({"title": "Callback", "triggers": ["manual"],
+        "nodes": [{"id": "in", "step": "flow.input"},
+                  {"id": "sm", "step": "flow.states", "params": {"on_fail": "output", "definition":
+                      {"StartAt": "Ask", "States": {"Ask": {"Type": "Task",
+                       "Resource": "fusion:step:control.pick.waitForTaskToken",
+                       "Parameters": {"value.$": "$$.Task.Token", "path": ""},
+                       "HeartbeatSecondsPath": "$.hb", "ResultPath": "$.answer",
+                       "Catch": [{"ErrorEquals": ["Order.Rejected"], "ResultPath": "$.why", "Next": "Rejected"}],
+                       "End": true},
+                       "Rejected": {"Type": "Pass", "Parameters": {"rejected.$": "$.why.Cause"}, "End": true}}}}}],
+        "edges": [{"from": "in.value", "to": "sm.input"}]});
+    post(&api, "PUT /api/flows/{id}", &[("id", "callback")], callback)?;
+    let waiting_token = |api: &Arc<Api>| -> Option<String> {
+        get(api, "GET /api/states/tasks", &[], &[])
+            .ok()
+            .and_then(|v| v["tasks"].as_array().cloned())
+            .and_then(|t| t.first().cloned())
+            .and_then(|t| t["token"].as_str().map(str::to_string))
+    };
+    let start = |input: Value| -> Result<String> {
+        let run = post(
+            &api,
+            "POST /api/flows/{id}/runs",
+            &[("id", "callback")],
+            json!({"scope": {"by": "none"}, "input": input}),
+        )?;
+        Ok(run["run"].as_str().unwrap_or_default().to_string())
+    };
+    let run = start(json!({"hb": 30, "order": 7}))?;
+    let mut token = None;
+    until(30.0, "a Task waiting for its token", || {
+        token = waiting_token(&api);
+        token.is_some()
+    })?;
+    let token = token.unwrap_or_default();
+    post(
+        &api,
+        "POST /api/states/task-heartbeat",
+        &[],
+        json!({"taskToken": token}),
+    )?;
+    post(
+        &api,
+        "POST /api/states/task-success",
+        &[],
+        json!({"taskToken": token, "output": "{\"shipped\": true}"}),
+    )?;
+    until(30.0, "the answered Task", || state_of(&api, &run) == "done")?;
+    assert_eq!(
+        out_of(&run, "sm")["output"],
+        json!({"hb": 30, "order": 7, "answer": {"shipped": true}})
+    );
+    let (status, v) = call(
+        &api,
+        "POST /api/states/task-success",
+        &[],
+        &[],
+        json!({"taskToken": token, "output": {}}),
+    );
+    assert_eq!(
+        (status, v["kind"].clone()),
+        (404, json!("TaskDoesNotExist"))
+    );
+
+    let run = start(json!({"hb": 30}))?;
+    let mut token = None;
+    until(30.0, "a second waiting Task", || {
+        token = waiting_token(&api);
+        token.is_some()
+    })?;
+    post(
+        &api,
+        "POST /api/states/task-failure",
+        &[],
+        json!({"taskToken": token, "error": "Order.Rejected", "cause": "no stock"}),
+    )?;
+    until(30.0, "the rejected Task", || state_of(&api, &run) == "done")?;
+    assert_eq!(
+        out_of(&run, "sm")["output"],
+        json!({"rejected": "no stock"})
+    );
+
+    let run = start(json!({"hb": 0.3}))?;
+    until(30.0, "the quiet Task", || state_of(&api, &run) == "done")?;
+    let sm = out_of(&run, "sm");
+    assert_eq!(
+        (sm["status"].clone(), sm["error"].clone()),
+        (json!("FAILED"), json!("States.HeartbeatTimeout")),
+        "{sm}"
+    );
+    assert_eq!(waiting_token(&api), None);
 
     // a person's approval: the run waits at flow.approve (pending, no worker held), the notification and Telegram
     // are told, an answer through the API wakes it and it goes on down the branch answered; a second answer is

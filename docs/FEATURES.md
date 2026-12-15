@@ -7,7 +7,7 @@ claim is. Back to the [README](../README.md).
 
 🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵🔵
 
-🟢 Developed and tested **79** · 🟡 Developed, not yet tested for real **109** · 🔴 Open: in progress **2** · 🔵 Open: planned **36** · 🟣 Open: idea **2**
+🟢 Developed and tested **79** · 🟡 Developed, not yet tested for real **110** · 🔴 Open: in progress **1** · 🔵 Open: planned **36** · 🟣 Open: idea **2**
 
 - **🟢 Developed and tested**: built, and used for real by a person on a real device (the maintainer's Mac in
   daily use), with real accounts where it needs one.
@@ -28,7 +28,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Platform and core
 
-47 of 55 developed, 25 of them tested for real
+48 of 55 developed, 25 of them tested for real
 
 | Status | Feature | Where |
 |---|---|---|
@@ -79,13 +79,13 @@ before pull request numbering began. The same list with search and filters is on
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Start Fusion with nothing in it → the Dashboard shows Welcome → press Explore the demo → Fusion restarts on the Demo namespace → search, people and the graph show the invented meetings → switch back to Main and your own data is untouched</details> | second-review PR |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clippy with the sandbox feature, an unsigned DMG with READ ME FIRST)<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Run Actions → Desktop with a tag → the release gets the DMG, a Mac tarball and a Linux tarball with checksums → open the DMG, drag Fusion to Applications, Open Anyway once → Fusion starts its own bundled fusion</details><br><sub>Ad-hoc signed, not notarised.</sub> | second-review PR |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | One-line install and update for Mac and Linux (site/install.sh): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh &#124; sh` finds the newest release (pre-releases too), checks its SHA-256, installs without sudo and opens Fusion; an optional folder becomes a watched folder<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Open the website → copy the install line → paste it in Terminal → Fusion opens (Mac: Fusion.app in Applications; Linux: the browser tab, signed in, and an apps-menu entry) → paste it again later to update</details><br><sub>Linux run against a stand-in release only; not yet run on a real Mac.</sub> | site/install.sh · docs/install.md |
+| 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Homebrew tap in the fusion.app repository: a cask for Fusion.app (with `fusion` on PATH, quarantine cleared) and a formula for the command line on Mac and Linux (with `brew services`), pointed at each release by a pull request the Desktop workflow opens<details><summary>User journey · 🟡 developed, not yet tested for real</summary>brew tap adeelahmad/fusion https://github.com/adeelahmad/fusion.app → brew install --cask adeelahmad/fusion/fusion → Fusion.app in Applications and fusion on PATH → brew upgrade after the next release</details><br><sub>Not yet installed with a real brew; Ruby syntax and the version rewrite checked only.</sub> | Casks/fusion.rb · Formula/fusion.rb · scripts/brew.sh · docs/install.md |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Open the site → Models → read what each model does, its size and licence → fusion doctor lists the same with licences</details> | docs/models.md · fusion doctor |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Work spread over nodes: watched recordings are shared, each claimed once; a slower node waits node_defer_minutes for a faster free one (weight: GPU 10, Apple silicon 5, CPU 1, or node_weight); Send to sends a folder's recordings to a node<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Add a GPU node → both watch the same recordings → the GPU node takes them first → a busy node is skipped → each is transcribed once</details> | Settings › Nodes, Watched folders › Send to |
 | 🔵&nbsp;Open:&nbsp;planned | Coming soon: real auto-scaling, starting more machines (own first, then cloud within budget) as the queue grows |  |
 | 🔵&nbsp;Open:&nbsp;planned | Mesh next: IPv6 inside the mesh; tested on two physical machines |  |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Anonymous usage statistics, only if you say yes: one question on first run (off by default), a fixed set of fields (version, system, which pages and nodes are used, counts), Settings › Privacy and fusion usage-stats on&#124;off&#124;status&#124;preview<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Open Fusion the first time → a banner asks to send anonymous statistics → No thanks leaves it off → Settings → Privacy turns it on or off later → fusion usage-stats preview shows exactly what would be sent</details><br><sub>Built 14 Dec; tested with a stand-in collector; not yet seen on the Mac or in GA4 with a real install.</sub> | PR 158 (ADR-107) |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Docs site on MkDocs Material at /docs: user guides, architecture and flow diagrams, the threat model, security scan, network list, extending guides (build a node, a plugin); docs as pages on the website with a sitemap<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Open fusion.app.adeelahmad.net → Docs → search a topic → read the guide with its screenshots → Extend → Build a node</details><br><sub>Live on the website; the a11y gate passes; not yet read through by the owner.</sub> | PR 147, 159 (fusion.app PR 22) |
-| 🔴&nbsp;Open:&nbsp;in&nbsp;progress | Homebrew: a tap with a cask for Fusion.app and a formula for the fusion command, updated by each release<details><summary>User journey · 🔴 open</summary>brew install adeelahmad/fusion/fusion → fusion opens → brew upgrade brings the next release</details><br><sub>Open: two PRs do the same thing; one must be picked and merged, and the tap repository created.</sub> | PR 175, PR 178 (open, two versions of the same work) |
 | 🔵&nbsp;Open:&nbsp;planned | Windows download: the desktop app and installer for Windows<details><summary>User journey · 🔵 open</summary>Download Fusion for Windows → open the installer → Fusion opens with the same pages as on the Mac</details><br><sub>Builds and clippy pass in CI; the tests are not all green on Windows and no installer is published.</sub> | CI builds Windows; no release yet |
 
 ## Workflows and canvas
@@ -354,7 +354,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Open items
 
-**40 not built yet** and **109 built but not yet tested for real.**
+**39 not built yet** and **110 built but not yet tested for real.**
 
 ### Not built yet
 
@@ -364,7 +364,6 @@ before pull request numbering began. The same list with search and filters is on
 - 🔵 Storage leftovers: sweep orphaned offloaded copies, offload the inbox (Platform and core; Open: planned)
 - 🔵 Coming soon: real auto-scaling, starting more machines (own first, then cloud within budget) as the queue grows (Platform and core; Open: planned)
 - 🔵 Mesh next: IPv6 inside the mesh; tested on two physical machines (Platform and core; Open: planned)
-- 🔴 Homebrew: a tap with a cask for Fusion.app and a formula for the fusion command, updated by each release (Platform and core; Open: in progress) <sub>Open: two PRs do the same thing; one must be picked and merged, and the tap repository created.</sub>
 - 🔵 Windows download: the desktop app and installer for Windows (Platform and core; Open: planned) <sub>Builds and clippy pass in CI; the tests are not all green on Windows and no installer is published.</sub>
 - 🔵 hook.wait time limit, fusion hooks CLI, per-hook rate limits (Workflows and canvas; Open: planned)
 - 🔵 Quorum approvals, desktop notification actions (Workflows and canvas; Open: planned)
@@ -419,6 +418,7 @@ before pull request numbering began. The same list with search and filters is on
 - 🟡 Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo … (Platform and core): Not yet used for real on a device.
 - 🟡 Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clipp… (Platform and core): Ad-hoc signed, not notarised.
 - 🟡 One-line install and update for Mac and Linux (site/install.sh): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh &#124; sh` finds the ne… (Platform and core): Linux run against a stand-in release only; not yet run on a real Mac.
+- 🟡 Homebrew tap in the fusion.app repository: a cask for Fusion.app (with `fusion` on PATH, quarantine cleared) and a formula for the command l… (Platform and core): Not yet installed with a real brew; Ruby syntax and the version rewrite checked only.
 - 🟡 Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model reg… (Platform and core): Not yet used for real on a device.
 - 🟡 Work spread over nodes: watched recordings are shared, each claimed once; a slower node waits node_defer_minutes for a faster free one (weig… (Platform and core): Not yet used for real on a device.
 - 🟡 Anonymous usage statistics, only if you say yes: one question on first run (off by default), a fixed set of fields (version, system, which p… (Platform and core): Built 14 Dec; tested with a stand-in collector; not yet seen on the Mac or in GA4 with a real install.

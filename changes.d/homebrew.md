@@ -1,0 +1,1 @@
+- Homebrew: `brew tap adeelahmad/fusion https://github.com/adeelahmad/fusion.app`, then `brew install --cask adeelahmad/fusion/fusion` for the Mac app (`fusion` on PATH, quarantine cleared) or `brew install adeelahmad/fusion/fusion` for the command line on Mac or Linux; each release opens a pull request that points them at it (docs/install.md).

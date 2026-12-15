@@ -188,6 +188,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -219,3 +220,19 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Fusion $v (public alpha)" --prerelease --notes-file notes.md \
             Fusion-*.dmg Fusion-*.dmg.sha256 fusion-*.tar.gz fusion-*.tar.gz.sha256 SHA256SUMS
+      - name: Point Homebrew at this release
+        # a pull request that rewrites Casks/fusion.rb and Formula/fusion.rb (scripts/brew.sh); master takes no pushes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          v="${TAG#v}"; b="brew/v$v"
+          scripts/brew.sh "$v" dist
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$b" && git add Casks/fusion.rb Formula/fusion.rb
+          git commit -m "chore(brew): point the Homebrew cask and formula at $v"
+          git push origin "$b" && gh pr create --base master --head "$b" \
+            --title "chore(brew): point the Homebrew cask and formula at $v" \
+            --body "Made by the Desktop workflow after publishing $TAG. Merge it so \`brew upgrade\` offers $v." ||
+            echo "::warning::could not open the Homebrew pull request; run scripts/brew.sh $v with the release's .sha256 files"

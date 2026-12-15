@@ -18,6 +18,20 @@ curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh -s -- ~/Recordings
 
 To update Fusion, paste the same line again.
 
+## Homebrew
+
+If you use [Homebrew](https://brew.sh), Fusion has its own tap (in the fusion.app repository):
+
+```sh
+brew tap adeelahmad/fusion https://github.com/adeelahmad/fusion.app
+brew install --cask adeelahmad/fusion/fusion     # the Mac app, with `fusion` on your PATH
+brew install adeelahmad/fusion/fusion            # or only the command line (Mac or Linux)
+```
+
+`brew upgrade` updates it. The cask clears macOS's quarantine flag after installing, because the alpha isn't
+notarised ([why](install-macos.md#why-macos-asks)). With the formula, `brew services start fusion` keeps
+`fusion serve` running in the background. Use one or the other, not both: they both put `fusion` on your PATH.
+
 ## What the script does
 
 It's [one short shell script](https://github.com/adeelahmad/fusion.app/blob/master/site/install.sh) you can read first.

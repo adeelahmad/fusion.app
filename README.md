@@ -60,6 +60,8 @@ curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh
 
 It finds the newest release, checks its SHA-256, installs Fusion without sudo and opens it; paste it again to update.
 Add a folder's path (`| sh -s -- ~/Recordings`) to watch it straight away. What it does: [docs/install.md](docs/install.md).
+With Homebrew: `brew tap adeelahmad/fusion https://github.com/adeelahmad/fusion.app && brew install --cask adeelahmad/fusion/fusion`
+(or `brew install adeelahmad/fusion/fusion` for the command line alone, Mac or Linux).
 
 Or by hand:
 

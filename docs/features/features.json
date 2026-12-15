@@ -375,6 +375,14 @@
      "verified": false
     },
     {
+     "status": "m",
+     "feature": "Homebrew tap in the fusion.app repository: a cask for Fusion.app (with `fusion` on PATH, quarantine cleared) and a formula for the command line on Mac and Linux (with `brew services`), pointed at each release by a pull request the Desktop workflow opens",
+     "where": "Casks/fusion.rb · Formula/fusion.rb · scripts/brew.sh · docs/install.md",
+     "gap": "Not yet installed with a real brew; Ruby syntax and the version rewrite checked only.",
+     "journey": "brew tap adeelahmad/fusion https://github.com/adeelahmad/fusion.app › brew install --cask adeelahmad/fusion/fusion › Fusion.app in Applications and fusion on PATH › brew upgrade after the next release",
+     "verified": false
+    },
+    {
      "status": "d",
      "feature": "Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained",
      "where": "docs/models.md · fusion doctor",
@@ -421,14 +429,6 @@
      "gap": "Live on the website; the a11y gate passes; not yet read through by the owner.",
      "journey": "Open fusion.app.adeelahmad.net › Docs › search a topic › read the guide with its screenshots › Extend › Build a node",
      "verified": false
-    },
-    {
-     "status": "p",
-     "feature": "Homebrew: a tap with a cask for Fusion.app and a formula for the fusion command, updated by each release",
-     "where": "PR 175, PR 178 (open, two versions of the same work)",
-     "gap": "Open: two PRs do the same thing; one must be picked and merged, and the tap repository created.",
-     "journey": "brew install adeelahmad/fusion/fusion › fusion opens › brew upgrade brings the next release",
-     "verified": null
     },
     {
      "status": "l",

@@ -1,0 +1,41 @@
+# Homebrew formula for the fusion command line, Mac (Apple silicon) and Linux (x86-64, glibc 2.39 or newer).
+# The Mac app is the cask (Casks/fusion.rb). scripts/brew.sh updates version and sha256 per release.
+#   brew tap adeelahmad/fusion https://github.com/adeelahmad/fusion.app
+#   brew install adeelahmad/fusion/fusion
+class Fusion < Formula
+  desc "Local-first archive of your recordings, documents and pictures"
+  homepage "https://fusion.app.adeelahmad.net/"
+  version "0.3.0"
+  license "MIT"
+
+  on_macos do
+    on_arm do
+      url "https://github.com/adeelahmad/fusion.app/releases/download/v#{version}/fusion-macOS-ARM64.tar.gz"
+      sha256 "02be47e132a4844af0b2b7c57479a49c1e02d3a4e5781dcd69a9546029bc337c"
+    end
+  end
+  on_linux do
+    on_intel do
+      url "https://github.com/adeelahmad/fusion.app/releases/download/v#{version}/fusion-Linux-X64.tar.gz"
+      sha256 "6c8f5afd98e61b721710fa096bf19653cd78e9d565059c639672f5f43c4e8ebc"
+    end
+  end
+
+
+  def install
+    # fusion loads its bundled libraries from its own folder, so they stay together in libexec
+    libexec.install Dir["*"]
+    bin.install_symlink libexec/"fusion"
+  end
+
+  service do
+    run [opt_bin/"fusion", "serve"]
+    keep_alive true
+    log_path var/"log/fusion.log"
+    error_log_path var/"log/fusion.log"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/fusion --version")
+  end
+end

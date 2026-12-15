@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 181 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 40 are planned and not built yet).
+- 182 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 39 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 11 steps on a Mac, 11 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 20 and 20 (v0.1.0: 41 and 37).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 17 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -107,6 +107,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Built-in demo | 6 (4+2) ? | 6 (4+2) ? | Blocks: Demo data. |  |
 | Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release… | 4 (4+0) ? | n/a | None. | This is the Mac base install. |
 | One-line install and update for Mac and Linux (site/install.sh) | 4 (4+0) ? | 4 (4+0) ? | None. | This is the base install (docs/install.md). |
+| Homebrew tap in the fusion.app repository | 4 (4+0) ? | 4 (4+0) ? | None. | Another way to the base install, for people who have Homebrew (2 commands then a wait). |
 | Models page (docs/models.md) | 4 (4+0) ? | 4 (4+0) ? | None. | A docs page; `fusion doctor` lists the same (needs the full path on a DMG install). |
 | Work spread over nodes | 17 (4+13) ? | 17 (4+13) ? | Blocks: A watched folder, A second machine as a node. files of your own; about 4 GB free for models; SSH to the other machine. The release build is copied (Linux needs glibc 2.39, Ubuntu 24.04+); otherwise Fusion builds there, which needs passwordless sudo. |  |
 | Anonymous usage statistics, only if you say yes | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Click **Send anonymous statistics** on the first-run banner. Off by default; Settings › Privacy or `fusion usage-stats on\|off` changes it. |
@@ -355,5 +356,5 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 ## Not counted
 
 - 7 rows with nothing for a user to set up: Branding kit; Releases; Security updates; CI; Real-server proofs; North star; Competitor scan.
-- 40 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
+- 39 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
 

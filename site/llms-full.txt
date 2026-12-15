@@ -230,7 +230,7 @@ Make new things from what you know.
 Private by default, one app, running on your own hardware.
 
 - **One app, nothing to install** (Developed and tested): A single download for Mac and Linux. Everything it needs comes on first use, checked against its checksum.
-- **Install with one line** (Developed, not yet tested for real): Paste one line in Terminal on a Mac or Linux: it fetches the newest release, checks it, installs it without a password and opens Fusion. Paste it again to update.
+- **Install with one line** (Developed, not yet tested for real): Paste one line in Terminal on a Mac or Linux: it fetches the newest release, checks it, installs it without a password and opens Fusion. Paste it again to update, or use Homebrew.
 - **Local first** (Developed and tested): Your data and models stay on your computer, with cloud AI only if you choose it.
 - **Secrets in your keychain** (Developed, not yet tested for real): Passwords and keys live in your system's secure store.
 - **Crash-safe** (Developed and tested): Nothing is lost or written twice after a crash.
@@ -249,7 +249,7 @@ Private by default, one app, running on your own hardware.
 - **Desktop app** (Developed and tested): A native app with the Fusion mark in the menu bar, and Settings on Cmd+,.
 - **Windows app** (Open (coming soon)): Fusion for Windows. It builds today, and the download comes once its checks pass.
 - **Anonymous statistics, only if you say yes** (Developed, not yet tested for real): Fusion asks once whether to send anonymous counts (version, system, which pages are used). Off by default; you can preview exactly what is sent.
-- **Install with Homebrew** (Open (coming soon)): brew install for the Mac app and the fusion command, updated with each release.
+- **Install with Homebrew** (Developed, not yet tested for real): brew install for the Mac app and the fusion command, updated with each release.
 - **Native settings** (Developed and tested): Settings are stored the way your system expects them to be.
 - **Clean navigation** (Developed and tested): Pages grouped in menus, and pages fixed so nothing shows errors for no reason.
 - **Quick restarts** (Developed and tested): Fusion closes within seconds when you quit or restart.
@@ -317,13 +317,13 @@ Private by default, one app, running on your own hardware.
 - Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)
 - Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clippy with the sandbox feature, an unsigned DMG with READ ME FIRST)
 - One-line install and update for Mac and Linux (site/install.sh): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release (pre-releases too), checks its SHA-256, installs without sudo and opens Fusion; an optional folder becomes a watched folder
+- Homebrew tap in the fusion.app repository: a cask for Fusion.app (with `fusion` on PATH, quarantine cleared) and a formula for the command line on Mac and Linux (with `brew services`), pointed at each release by a pull request the Desktop workflow opens
 - Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained
 - Work spread over nodes: watched recordings are shared, each claimed once; a slower node waits node_defer_minutes for a faster free one (weight: GPU 10, Apple silicon 5, CPU 1, or node_weight); Send to sends a folder's recordings to a node
 - Coming soon: real auto-scaling, starting more machines (own first, then cloud within budget) as the queue grows
 - Mesh next: IPv6 inside the mesh; tested on two physical machines
 - Anonymous usage statistics, only if you say yes: one question on first run (off by default), a fixed set of fields (version, system, which pages and nodes are used, counts), Settings › Privacy and fusion usage-stats on|off|status|preview
 - Docs site on MkDocs Material at /docs: user guides, architecture and flow diagrams, the threat model, security scan, network list, extending guides (build a node, a plugin); docs as pages on the website with a sitemap
-- Homebrew: a tap with a cask for Fusion.app and a formula for the fusion command, updated by each release
 - Windows download: the desktop app and installer for Windows
 
 ### Workflows and canvas

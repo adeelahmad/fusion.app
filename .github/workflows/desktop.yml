@@ -199,7 +199,8 @@ jobs:
             echo "::error::fusion needs $need, newer than Ubuntu 22.04's GLIBC_2.35"; exit 1; }
       - name: The compute plugins are built in
         run: |
-          strings rust/app/target/release/fusion | grep -q 'Trains on a RunPod GPU' || {
+          # grep reads it all: with -q it stops at the first match, strings gets SIGPIPE and pipefail fails the step
+          strings rust/app/target/release/fusion | grep 'Trains on a RunPod GPU' >/dev/null || {
             echo "::error::fusion was built without its compute plugins"; exit 1; }
       - name: Pack
         run: |

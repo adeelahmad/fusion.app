@@ -181,7 +181,7 @@ jobs:
         run: >-
           rm -rf rust/app/target/sherpa-onnx-prebuilt rust/app/target/release/sherpa-onnx-prebuilt
           rust/app/target/release/build/sherpa-onnx-sys* rust/app/target/release/.fingerprint/sherpa-onnx-sys*
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: linux-web
           path: web/dist
@@ -224,7 +224,7 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

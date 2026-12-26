@@ -26,6 +26,7 @@ they grant nothing.
 | Advisory | Package | Status |
 |---|---|---|
 | RUSTSEC-2026-0649, -0650, -0659 | serde_json 1.0.154 | **Fixed**: every lockfile moved to 1.0.157 |
+| RUSTSEC-2026-0691, -0692, -0693 | wasmtime 51.0.1 (runs WebAssembly plugins) | **Fixed**: every lockfile moved to 51.0.2 |
 | 13 advisories (DNSSEC validation, parser panics, O(n²) encoding) | hickory-proto / hickory-resolver 0.24.4 | Only through `cloudflare-quick-tunnel` 0.3.1, used by the optional MCP tunnel (off by default). Fusion doesn't use DNSSEC. Waits for the tunnel crate to move to hickory 0.26 |
 | RUSTSEC-2026-0346, -0349 | rustls 0.21.12 | Same path (the tunnel). Waits for upstream |
 | RUSTSEC-2026-0098, -0099, -0104, -0382 | rustls-webpki 0.101.7 | Same path (the tunnel). Waits for upstream |

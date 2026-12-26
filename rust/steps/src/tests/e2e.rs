@@ -1417,6 +1417,21 @@ fn the_flows_api_end_to_end() -> Result<()> {
         edges.push(json!({"from": "level.audio", "to": "whisper.audio"}));
         edges.push(json!({"from": "vad.spans", "to": "whisper.spans"}));
     }
+    // whisper on other machines (ADR-134): a node, and a pool whose first machine is taken back
+    let far = Arc::new(Far::default());
+    fusion_sandbox::set_remote(Some(far.clone()));
+    fusion_sandbox::set_pools(Some(far.clone()));
+    let model = home.join("stand-in.bin");
+    std::fs::write(&model, "a model").map_err(|e| fail(e.to_string()))?;
+    let model = whisper
+        .clone()
+        .unwrap_or_else(|| model.to_string_lossy().into_owned());
+    for (id, at) in [("away", "node:GPU"), ("rented", "pool:gpu")] {
+        nodes.push(json!({"id": id, "step": "asr.whisper",
+            "params": {"model": model, "language": "en", "run_on": at}}));
+        edges.push(json!({"from": "level.audio", "to": format!("{id}.audio")}));
+        edges.push(json!({"from": "vad.spans", "to": format!("{id}.spans")}));
+    }
     let stages = json!({"title": "Stages", "triggers": ["manual"], "nodes": nodes, "edges": edges});
     post(&api, "PUT /api/flows/{id}", &[("id", "stages")], stages)?;
     let run = post(
@@ -1490,6 +1505,40 @@ fn the_flows_api_end_to_end() -> Result<()> {
             )? > 0
         );
     }
+
+    // what came back from the other machines, on the recording's clock and kept as text
+    for id in ["away", "rented"] {
+        let lines = out(id)["transcript"]["lines"].clone();
+        assert!(
+            lines.as_array().is_some_and(|l| !l.is_empty()),
+            "{id}: {lines}"
+        );
+        if whisper.is_some() {
+            assert_eq!(lines, out("whisper")["transcript"]["lines"], "{id}");
+        } else {
+            let first = kept["map"][0][0].as_f64().unwrap_or(-1.0);
+            assert_eq!(lines[0]["text"], json!("hello from there"));
+            assert!(
+                lines[0]["t0"].as_f64().is_some_and(|t| t >= first),
+                "{lines}"
+            );
+        }
+    }
+    assert!(
+        count(
+            &api,
+            "SELECT COUNT(*) FROM resource_text WHERE kind = 'speech'"
+        )? > 0
+    );
+    let mut went = far.went.lock().map(|w| w.clone()).unwrap_or_default();
+    went.sort();
+    assert_eq!(
+        went,
+        ["GPU", "POOL-1", "POOL-2"],
+        "the pool's run went again"
+    );
+    fusion_sandbox::set_remote(None);
+    fusion_sandbox::set_pools(None);
 
     // webhooks (ADR-062): a call with the hook's token starts a run named for the hook; another lets the items waiting
     // at a hook.wait step go on with the call's body; off, deleted and old tokens refused
@@ -1682,4 +1731,102 @@ fn the_flows_api_end_to_end() -> Result<()> {
     fusion_flow::set_runner(None);
     rt.block_on(runner.stop(Duration::from_secs(5)));
     Ok(())
+}
+
+/// Pretend other machines: the node `GPU`, and a pool whose first machine is taken back under its run. With a real
+/// model they do the real work; else they answer with a line.
+#[derive(Default)]
+struct Far {
+    went: std::sync::Mutex<Vec<String>>,
+    started: std::sync::atomic::AtomicU32,
+}
+
+impl fusion_sandbox::Remote for Far {
+    fn exec(&self, _: &str) -> std::result::Result<Arc<dyn fusion_sandbox::Exec>, String> {
+        Err("no sandboxes there".into())
+    }
+    fn machines(&self) -> Vec<fusion_sandbox::Machine> {
+        Vec::new()
+    }
+    fn manage(&self, _: &str, _: &str, _: &str, _: usize) -> std::result::Result<Value, String> {
+        Err("no sandboxes there".into())
+    }
+    fn run_step<'a>(
+        &'a self,
+        node: &'a str,
+        task: &'a fusion_sandbox::native::Task,
+    ) -> fusion_sandbox::native::TaskFuture<'a> {
+        use fusion_sandbox::native::{Order, TaskError, Worker};
+        Box::pin(async move {
+            if let Ok(mut w) = self.went.lock() {
+                w.push(node.to_string());
+            }
+            if node == "POOL-1" {
+                return Err(TaskError::away("the link dropped"));
+            }
+            let (kind, version) = (task.kind.as_str(), task.version);
+            if !crate::away::Steps
+                .offers()
+                .contains(&(kind.into(), version))
+            {
+                return Err(TaskError::cant(format!("no {kind}@{version}")));
+            }
+            let named: Vec<(&str, bool)> = task
+                .files
+                .iter()
+                .map(|f| (f.name.as_str(), f.keep))
+                .collect();
+            assert_eq!(named, [("audio", false), ("model", true)]);
+            // nothing of the catalogue, not even where things are here
+            assert!(!task.params.to_string().contains("resource"));
+            assert_eq!(task.params["model"], json!(""));
+            if std::env::var("FUSION_TEST_WHISPER_MODEL").is_ok_and(|m| !m.is_empty()) {
+                let order = Order {
+                    kind: task.kind.clone(),
+                    params: task.params.clone(),
+                    files: task
+                        .files
+                        .iter()
+                        .map(|f| (f.name.clone(), f.path.clone()))
+                        .collect(),
+                };
+                return tokio::task::spawn_blocking(move || {
+                    crate::away::Steps.run(&order, &Arc::default())
+                })
+                .await
+                .unwrap_or_else(|e| Err(TaskError::failed(e.to_string())));
+            }
+            Ok(json!([[0.5, [[0.0, 1.0, "hello from there"]]]]))
+        })
+    }
+}
+
+impl fusion_sandbox::Pools for Far {
+    fn acquire<'a>(&'a self, _: &'a str, _: &'a str) -> fusion_sandbox::LeaseFuture<'a> {
+        Box::pin(async { Err("not a sandbox".into()) })
+    }
+    fn acquire_step<'a>(
+        &'a self,
+        pool: &'a str,
+        _: &'a str,
+        kind: &'a str,
+    ) -> fusion_sandbox::LeaseFuture<'a> {
+        Box::pin(async move {
+            assert_eq!((pool, kind), ("gpu", "asr.whisper"));
+            let n = self
+                .started
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                + 1;
+            Ok(fusion_sandbox::Lease {
+                node: format!("POOL-{n}"),
+                guard: Box::new(()),
+            })
+        })
+    }
+    fn machines(&self) -> Vec<fusion_sandbox::Machine> {
+        Vec::new()
+    }
+    fn lost<'a>(&'a self, node: &'a str) -> fusion_sandbox::LostFuture<'a> {
+        Box::pin(async move { node == "POOL-1" })
+    }
 }

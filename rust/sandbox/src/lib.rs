@@ -13,9 +13,12 @@
 //! - **In a pool** (ADR-107, the serverless track): any machine of a pool of rented machines that Fusion starts when
 //!   work waits and stops when it's idle (`fusion-scale`); the run goes to one that has room, as to a node.
 //!
+//! Fusion's own steps (whisper) go to a node or a pool too, outside any sandbox: [`native`] (ADR-134).
+//!
 //! A saved flow or setting carries a place as text: `""` (the default), `here`, `node:<node id>` or `pool:<pool id>`
 //! ([`Place`]).
 
+pub mod native;
 pub mod route;
 pub mod sync;
 
@@ -286,6 +289,20 @@ pub trait Remote: Send + Sync {
     /// The node's Sandboxes page: `verb` as [`Manager::act`] takes it (blocking; call it off the async runtime or
     /// from any thread).
     fn manage(&self, node: &str, verb: &str, name: &str, tail: usize) -> Result<Value, String>;
+    /// The nodes, and whether each can run this step of Fusion's own ([`native`]).
+    fn step_machines(&self, kind: &str) -> Vec<native::StepMachine> {
+        let _ = kind;
+        Vec::new()
+    }
+    /// Runs a step's work on a node.
+    fn run_step<'a>(&'a self, node: &'a str, task: &'a native::Task) -> native::TaskFuture<'a> {
+        let _ = (node, task);
+        Box::pin(async {
+            Err(native::TaskError::cant(
+                "steps can't run on other machines in this process",
+            ))
+        })
+    }
 }
 
 /// A machine of a pool, held for one run: the node it is. Dropping it gives the room back (and starts the pool's
@@ -302,6 +319,12 @@ pub trait Pools: Send + Sync {
     /// A machine of the pool with room for one more run, started first when none has (it waits while one boots
     /// and joins). `what` says what the run is, for the pool's log.
     fn acquire<'a>(&'a self, pool: &'a str, what: &'a str) -> LeaseFuture<'a>;
+    /// The same for one of Fusion's own steps (`kind`): of the owner's own machines, only one that runs that step
+    /// on a GPU is tried before renting.
+    fn acquire_step<'a>(&'a self, pool: &'a str, what: &'a str, kind: &'a str) -> LeaseFuture<'a> {
+        let _ = kind;
+        self.acquire(pool, what)
+    }
     /// The pools, for pickers (`pool:<id>`).
     fn machines(&self) -> Vec<Machine>;
     /// After a run on `node` failed: whether its machine was taken back by the provider (a spot machine

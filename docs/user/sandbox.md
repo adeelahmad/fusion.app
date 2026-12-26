@@ -91,7 +91,7 @@ Add `--json` for the same answers as the API. The API (signed in, as every route
 | `POST /api/sandboxes/images/remove` `{image, force?}` | 409 while a VM uses it |
 | `POST /api/sandboxes/prune` `{sandboxes?, images?}` | `{removed, images_removed, freed_bytes}` |
 | `GET`/`PUT /api/sandboxes/pools` `{pools}`; `POST /api/sandboxes/pools/{id}/stop`, `…/check` | the pools of rented machines, their machines and log; stop every machine of a pool now; check the provider plugin's settings ([Rented machines](rented-machines.md)) |
-| `GET`/`PUT /api/sandboxes/settings` `{keep_days?, place?, serve_nodes?}` | the automatic clean-up (0: never, up to 365) and its last check; where sandboxes run (`here` or `node:<id>`), the `machines` they can run on, and whether this machine runs them for other Fusions |
+| `GET`/`PUT /api/sandboxes/settings` `{keep_days?, place?, serve_nodes?}` | the automatic clean-up (0: never, up to 365) and its last check; where sandboxes run (`here` or `node:<id>`), the `machines` they can run on, whether this machine runs them (and transcription steps) for other Fusions, and `step_machines`: where each of Fusion's own steps that can travel can run, by step |
 | `POST /api/sandboxes/check` `{place?}` | boots a VM where `place` says and runs `uname`: `{ok, about, seconds, stdout, stderr}` |
 
 Add `?node=<id>` to any route above but `settings` and `check` to ask a node's Fusion instead (its own VMs, images

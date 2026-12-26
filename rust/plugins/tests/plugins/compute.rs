@@ -134,8 +134,8 @@ async fn the_runpod_plugin_trains_through_the_host() {
     )
     .unwrap()
     .replace(
-        r#"network: ["api.runpod.io", "*.runpod.io"]"#,
-        r#"network: ["api.runpod.io", "*.runpod.io", "127.0.0.1"]"#,
+        r#"network: ["api.runpod.io", "*.runpod.io", "*.proxy.runpod.net"]"#,
+        r#"network: ["api.runpod.io", "*.runpod.io", "*.proxy.runpod.net", "127.0.0.1"]"#,
     );
     std::fs::write(dir.join("plugin.yml"), yml).unwrap();
 

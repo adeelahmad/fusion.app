@@ -88,13 +88,28 @@ pub fn idle(sandboxes: &[Value], days: u64, now: i64) -> Vec<String> {
     prunable(&old)
 }
 
+/// Where each of Fusion's own steps that can travel can run (ADR-134), by its kind.
+fn step_machines() -> Value {
+    let kinds = fusion_sandbox::native::worker().map_or_else(Vec::new, |w| w.offers());
+    Value::Object(
+        kinds
+            .into_iter()
+            .map(|(k, _)| {
+                let list = json!(fusion_sandbox::native::machines(&k));
+                (k, list)
+            })
+            .collect(),
+    )
+}
+
 fn settings(home: &Path) -> Value {
     json!({"keep_days": keep_days(home), "default_keep_days": KEEP_DAYS, "last": vm::last_cleanup(),
            // where sandboxes run unless one says otherwise, the machines they can run on, and whether this machine
-           // runs them for other nodes (ADR-100)
+           // runs them, and Fusion's own steps, for other nodes (ADR-100, ADR-134)
            "place": fusion_sandbox::default_place(home).text(),
            "machines": fusion_sandbox::machines(),
-           "serve_nodes": fusion_nodes::sandboxes::serves(home)})
+           "serve_nodes": fusion_nodes::sandboxes::serves_others(home),
+           "step_machines": step_machines()})
 }
 
 /// `POST /api/sandboxes/check` (`{place}`): boots the check VM where `place` says and runs `uname` in it (ADR-100).

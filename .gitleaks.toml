@@ -14,4 +14,9 @@ regexes = [
   '''0123456789abcdefXYZ''',
   # a list of key names in the maintainers' notes, not a key
   '''MCP/Telegram/HF/Label''',
+  # the secret finders' own test samples (rust/datasets/src/secrets.rs, rust/steps/src/pii.rs): an alphabet, a counted-up
+  # key and the sample token from jwt.io. Exact values, so a real key of the same kind is still found
+  '''^AIzaSyA1234567890abcdefghijklmnopqrstuv$''',
+  '''^AKIAABCDEFGHIJKLMNOP$''',
+  '''w5N_XgL0n3I9PlFUP0THsR8U''',
 ]

@@ -72,7 +72,7 @@ them on.*
 | Mesh | off | A Nebula host on UDP 4242; devices with a certificate reach the web app, API and node ports at 10.73.0.1 |
 | Plugins' programs | not allowed | An allowed plugin's programs run as you, with no OS sandbox |
 | Plugin hooks | off | Hooks run as flows |
-| *Run sandboxes for other Fusions* (`serve_nodes`) | on | Linked nodes may run sandboxes on this machine |
+| *Run sandboxes and transcription steps for other Fusions* (`serve_nodes`) | on | Linked nodes may run sandboxes on this machine, and `asr.whisper` with the sound and model they send |
 | `FUSION_SECRET_STORE` | `os` for the usual home | `file` keeps secrets in owner-only files |
 | DBpedia | off on a new install | *names* or *text* send names or lines to DBpedia ([network](../../network.md)) |
 | Face recognition | off | Faces are matched to people, locally |

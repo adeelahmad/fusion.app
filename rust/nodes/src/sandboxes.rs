@@ -43,11 +43,11 @@ pub const MAX_SEND: u64 = 16 * 1024 * 1024 * 1024;
 /// Cached folders unused this long are dropped from a node.
 const CACHE_DAYS: u64 = 7;
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn d(pairs: Vec<(&str, Py)>) -> Dict {
+pub(crate) fn d(pairs: Vec<(&str, Py)>) -> Dict {
     let mut out = Dict::new();
     for (k, v) in pairs {
         out.insert(s(k), v);
@@ -55,7 +55,7 @@ fn d(pairs: Vec<(&str, Py)>) -> Dict {
     out
 }
 
-fn text(m: &Dict, k: &str) -> String {
+pub(crate) fn text(m: &Dict, k: &str) -> String {
     match m.get_str(k) {
         Some(Py::Str(t)) => t.clone(),
         Some(v) if v.truthy() => v.to_str(),
@@ -63,11 +63,11 @@ fn text(m: &Dict, k: &str) -> String {
     }
 }
 
-fn number(m: &Dict, k: &str) -> i64 {
+pub(crate) fn number(m: &Dict, k: &str) -> i64 {
     m.get_str(k).and_then(|v| py_int(v).ok()).unwrap_or(0)
 }
 
-fn bad(m: impl Into<String>) -> PyError {
+pub(crate) fn bad(m: impl Into<String>) -> PyError {
     PyError::new("ValueError", m)
 }
 
@@ -81,11 +81,11 @@ fn unb64(m: &Dict, k: &str) -> Result<Vec<u8>> {
         .map_err(|e| bad(format!("bad data: {e}")))
 }
 
-fn hex_id(t: &str, len: usize) -> bool {
+pub(crate) fn hex_id(t: &str, len: usize) -> bool {
     t.len() == len && t.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     let mut b = [0u8; 8];
     let _ = getrandom::fill(&mut b);
     peer::hex(&b)
@@ -131,12 +131,16 @@ pub fn mesh_network(home: &Path) -> (Ipv4Addr, u8) {
 
 /// Whether this node runs sandboxes other nodes ask for (Settings › Sandboxes; on unless turned off).
 pub fn serves(home: &Path) -> bool {
-    sb::local().is_some()
-        && std::fs::read_to_string(sb::settings_path(home))
-            .ok()
-            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-            .and_then(|v| v.get("serve_nodes").and_then(serde_json::Value::as_bool))
-            .unwrap_or(true)
+    sb::local().is_some() && serves_others(home)
+}
+
+/// The setting itself: whether other nodes may run things here (sandboxes, and Fusion's own steps, ADR-134).
+pub fn serves_others(home: &Path) -> bool {
+    std::fs::read_to_string(sb::settings_path(home))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("serve_nodes").and_then(serde_json::Value::as_bool))
+        .unwrap_or(true)
 }
 
 // ------------------------------------------------------------------------------------------------ the wire
@@ -234,7 +238,7 @@ impl Remote {
     }
 }
 
-fn peer_name(p: &Dict) -> String {
+pub(crate) fn peer_name(p: &Dict) -> String {
     match text(p, "name") {
         n if n.is_empty() => crate::replicate::head(&text(p, "id"), 7),
         n => n,
@@ -324,6 +328,29 @@ impl sb::Remote for Remote {
             .collect()
     }
 
+    fn step_machines(&self, kind: &str) -> Vec<sb::native::StepMachine> {
+        let mesh = mesh_network(&self.home);
+        self.peers()
+            .iter()
+            .filter(|p| !crate::rented::row_is_rented(p))
+            .map(|p| crate::steps::machine(p, kind, mesh))
+            .collect()
+    }
+
+    fn run_step<'a>(
+        &'a self,
+        node: &'a str,
+        task: &'a sb::native::Task,
+    ) -> sb::native::TaskFuture<'a> {
+        Box::pin(async move {
+            let api = self
+                .api
+                .upgrade()
+                .ok_or_else(|| sb::native::TaskError::away("the nodes aren't running"))?;
+            crate::steps::run_on(&api, &self.home, node, task).await
+        })
+    }
+
     fn manage(
         &self,
         node: &str,
@@ -355,7 +382,7 @@ impl sb::Remote for Remote {
 }
 
 /// A session with a node at an allowed address only.
-async fn connect(
+pub(crate) async fn connect(
     api: &Arc<NodesApi>,
     home: &Path,
     node: &str,
@@ -429,13 +456,13 @@ impl Drop for StopOnDrop {
 }
 
 /// A folder to send: its manifest, fingerprint and where it is here.
-struct Outgoing {
-    dir: PathBuf,
-    manifest: sb::sync::Manifest,
-    fp: String,
+pub(crate) struct Outgoing {
+    pub dir: PathBuf,
+    pub manifest: sb::sync::Manifest,
+    pub fp: String,
 }
 
-fn outgoing(dir: &Path, only: &[String], skip: &[&str]) -> Outgoing {
+pub(crate) fn outgoing(dir: &Path, only: &[String], skip: &[&str]) -> Outgoing {
     let manifest = sb::sync::manifest(dir, only, skip);
     let fp = sb::sync::fingerprint(&manifest);
     Outgoing {
@@ -445,11 +472,13 @@ fn outgoing(dir: &Path, only: &[String], skip: &[&str]) -> Outgoing {
     }
 }
 
-async fn send_folder(
+/// Sends a folder in pieces, each as a request `t` (`sandbox.put`, `step.put`).
+pub(crate) async fn send_folder(
     session: &Session,
     home: &Path,
     run: &str,
     f: &Outgoing,
+    t: &str,
 ) -> std::result::Result<(), String> {
     let out = root(home).join("out");
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -467,7 +496,7 @@ async fn send_folder(
     })
     .await
     .map_err(|e| e.to_string())??;
-    let sent = send_file(session, &tar, "sandbox.put", vec![("fp", s(&f.fp))]).await;
+    let sent = send_file(session, &tar, t, vec![("fp", s(&f.fp))]).await;
     let _ = std::fs::remove_file(&tar);
     sent
 }
@@ -554,7 +583,7 @@ impl Exec for RemoteExec {
                 if have.contains(&o.fp) || sent.contains(&o.fp) {
                     continue;
                 }
-                send_folder(&session, &self.home, &run, o).await?;
+                send_folder(&session, &self.home, &run, o, "sandbox.put").await?;
                 sent.push(o.fp.clone());
             }
             let wire = WirePlan {
@@ -901,7 +930,7 @@ fn manage_allowed(serves: bool, verb: &str) -> bool {
     serves || verb == "overview"
 }
 
-fn cache_dir(home: &Path, fp: &str) -> PathBuf {
+pub(crate) fn cache_dir(home: &Path, fp: &str) -> PathBuf {
     root(home).join("cache").join(fp)
 }
 
@@ -909,7 +938,7 @@ fn run_dir(home: &Path, run: &str) -> PathBuf {
     root(home).join("runs").join(run)
 }
 
-fn touch(p: &Path) {
+pub(crate) fn touch(p: &Path) {
     let _ = std::fs::File::open(p).and_then(|f| f.set_modified(SystemTime::now()));
 }
 
@@ -936,7 +965,7 @@ fn free_port() -> Result<u16> {
         .map_err(|e| bad(e.to_string()))
 }
 
-fn drop_old_cache(home: &Path) {
+pub(crate) fn drop_old_cache(home: &Path) {
     let Ok(rd) = std::fs::read_dir(root(home).join("cache")) else {
         return;
     };
@@ -953,6 +982,65 @@ fn drop_old_cache(home: &Path) {
             let _ = std::fs::remove_file(e.path());
         }
     }
+}
+
+/// Which of these folders this node already holds.
+pub(crate) fn have(home: &Path, msg: &Dict) -> Dict {
+    drop_old_cache(home);
+    let fps: Vec<String> = match msg.get_str("fps") {
+        Some(Py::List(l)) => l.iter().map(Py::to_str).collect(),
+        _ => Vec::new(),
+    };
+    let have: Vec<Py> = fps
+        .into_iter()
+        .filter(|fp| hex_id(fp, 32) && cache_dir(home, fp).join(".fusion-ok").is_file())
+        .map(s)
+        .collect();
+    d(vec![("have", Py::List(have))])
+}
+
+/// A piece of a folder; whole, it's unpacked into the cache.
+pub(crate) async fn put(home: &Path, msg: &Dict) -> Result<Dict> {
+    let fp = text(msg, "fp");
+    if !hex_id(&fp, 32) {
+        return Err(bad("a bad folder fingerprint"));
+    }
+    let data = unb64(msg, "data")?;
+    let offset = number(msg, "offset").max(0) as u64;
+    let cache = root(home).join("cache");
+    std::fs::create_dir_all(&cache).map_err(|e| bad(e.to_string()))?;
+    let part = cache.join(format!("{fp}.part"));
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(offset == 0)
+        .open(&part)
+        .map_err(|e| bad(e.to_string()))?;
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    if len != offset {
+        return Err(bad(format!(
+            "the folder's pieces are out of step ({len} ≠ {offset})"
+        )));
+    }
+    f.seek(SeekFrom::End(0)).map_err(|e| bad(e.to_string()))?;
+    f.write_all(&data).map_err(|e| bad(e.to_string()))?;
+    drop(f);
+    if msg.get_str("last").is_some_and(Py::truthy) {
+        let dir = cache_dir(home, &fp);
+        let tmp = cache.join(format!("{fp}.unpacking"));
+        blocking(move || {
+            let _ = std::fs::remove_dir_all(&tmp);
+            let file = std::fs::File::open(&part).map_err(|e| bad(e.to_string()))?;
+            sb::sync::unpack(std::io::BufReader::new(file), &tmp).map_err(bad)?;
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::rename(&tmp, &dir).map_err(|e| bad(e.to_string()))?;
+            std::fs::write(dir.join(".fusion-ok"), "").map_err(|e| bad(e.to_string()))?;
+            let _ = std::fs::remove_file(&part);
+            Ok(())
+        })
+        .await?;
+    }
+    Ok(Dict::new())
 }
 
 /// A node's answers to the machine running a sandbox here.
@@ -997,61 +1085,8 @@ pub async fn on_node(
         return Err(bad("this node doesn't run sandboxes for other nodes"));
     }
     match t {
-        "sandbox.have" => {
-            drop_old_cache(&home);
-            let fps: Vec<String> = match msg.get_str("fps") {
-                Some(Py::List(l)) => l.iter().map(Py::to_str).collect(),
-                _ => Vec::new(),
-            };
-            let have: Vec<Py> = fps
-                .into_iter()
-                .filter(|fp| hex_id(fp, 32) && cache_dir(&home, fp).join(".fusion-ok").is_file())
-                .map(s)
-                .collect();
-            Ok(d(vec![("have", Py::List(have))]))
-        }
-        "sandbox.put" => {
-            let fp = text(&msg, "fp");
-            if !hex_id(&fp, 32) {
-                return Err(bad("a bad folder fingerprint"));
-            }
-            let data = unb64(&msg, "data")?;
-            let offset = number(&msg, "offset").max(0) as u64;
-            let cache = root(&home).join("cache");
-            std::fs::create_dir_all(&cache).map_err(|e| bad(e.to_string()))?;
-            let part = cache.join(format!("{fp}.part"));
-            let mut f = std::fs::OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(offset == 0)
-                .open(&part)
-                .map_err(|e| bad(e.to_string()))?;
-            let len = f.metadata().map(|m| m.len()).unwrap_or(0);
-            if len != offset {
-                return Err(bad(format!(
-                    "the folder's pieces are out of step ({len} ≠ {offset})"
-                )));
-            }
-            f.seek(SeekFrom::End(0)).map_err(|e| bad(e.to_string()))?;
-            f.write_all(&data).map_err(|e| bad(e.to_string()))?;
-            drop(f);
-            if msg.get_str("last").is_some_and(Py::truthy) {
-                let dir = cache_dir(&home, &fp);
-                let tmp = cache.join(format!("{fp}.unpacking"));
-                blocking(move || {
-                    let _ = std::fs::remove_dir_all(&tmp);
-                    let file = std::fs::File::open(&part).map_err(|e| bad(e.to_string()))?;
-                    sb::sync::unpack(std::io::BufReader::new(file), &tmp).map_err(bad)?;
-                    let _ = std::fs::remove_dir_all(&dir);
-                    std::fs::rename(&tmp, &dir).map_err(|e| bad(e.to_string()))?;
-                    std::fs::write(dir.join(".fusion-ok"), "").map_err(|e| bad(e.to_string()))?;
-                    let _ = std::fs::remove_file(&part);
-                    Ok(())
-                })
-                .await?;
-            }
-            Ok(Dict::new())
-        }
+        "sandbox.have" => Ok(have(&home, &msg)),
+        "sandbox.put" => put(&home, &msg).await,
         "sandbox.run" => run_here(svc, session, peer_id, &home, &msg).await,
         "sandbox.get" => {
             let run = text(&msg, "run");

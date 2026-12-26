@@ -12,6 +12,15 @@ use std::sync::{Arc, Mutex, OnceLock};
 use fusion_reads::text::Seg;
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
+/// What this build's whisper.cpp runs on: `cuda`, `metal` or `cpu`.
+pub const DEVICE: &str = if cfg!(feature = "cuda") {
+    "cuda"
+} else if cfg!(feature = "metal") {
+    "metal"
+} else {
+    "cpu"
+};
+
 /// What a whisper run is told (the run's settings).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Opts {

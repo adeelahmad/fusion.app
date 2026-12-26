@@ -364,6 +364,11 @@ pub fn hello_info(ctx: &Ctx) -> Dict {
         // runs sandboxes for other nodes (ADR-100)
         ("sandbox", Py::Bool(crate::sandboxes::serves(&ctx.home()))),
     ]);
+    // Fusion's own steps it runs for other nodes, and on what (ADR-134)
+    if let Some((steps, device)) = crate::steps::hello(&ctx.home()) {
+        out.insert(s("steps"), steps);
+        out.insert(s("steps_device"), device);
+    }
     // what it is on the mesh (ADR-102)
     if let Some(m) = crate::meshlink::hello(&ctx.home()) {
         out.insert(s("mesh"), m);
@@ -756,6 +761,10 @@ impl NodeService {
             t if t.starts_with("sandbox.") => {
                 let session = holder.get().and_then(Weak::upgrade);
                 crate::sandboxes::on_node(self, session, peer_id, t, msg).await
+            }
+            // one of Fusion's own steps, run here for another node (ADR-134)
+            t if t.starts_with("step.") => {
+                crate::steps::on_node(&self.ctx.home(), peer_id, t, msg).await
             }
             // is there such a folder here (one to watch on this node)?
             "folder" => {

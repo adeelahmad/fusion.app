@@ -84,6 +84,16 @@ flowchart LR
 
 </details>
 
+<details markdown="1">
+<summary>Fusion's own GPU steps on a node (1 minute)</summary>
+
+- **What travels.** Only steps registered in `fusion_steps::away::JOBS`: today `asr.whisper`. Its `run_on` is `""` (here), `node:<id>` or `pool:<id>`. The other side gets the sound, the model and the step's settings. It never sees the catalogue, the flow or the recording's name.
+- **On the wire.** Messages `step.hello`, `have`, `put`, `run`, `wait`, `done` on the same node link, at the same private and mesh addresses as sandboxes. Files are cached by fingerprint. The sound's fingerprint is salted per run and the copy is deleted after it; the model is kept. A dropped link is dialled again and the work goes on.
+- **One way.** A rented machine may only answer. Its own `step.*` requests are refused.
+- **Machines.** `fusion_sandbox::native::machines(kind)` lists the nodes and pools that can run a step. A pool tries your own nodes that report a GPU for that step before it rents one.
+
+</details>
+
 ## See also
 
 - [Nodes](../user/nodes.md), [The mesh](../user/mesh.md), [Remote access](../user/remote-access.md), [Sandboxes](../user/sandbox.md)

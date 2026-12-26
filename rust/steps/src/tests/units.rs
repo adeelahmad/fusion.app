@@ -367,6 +367,19 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
         tplan.node("whisper").map(|n| n.lane.clone()),
         Some("gpu".to_string())
     );
+    // whisper sent elsewhere (ADR-134) waits for that machine, not for this one's GPU; a node that says nothing of
+    // where it runs keeps the memo key it had
+    let mut away = ts.clone();
+    for n in away.nodes.iter_mut().filter(|n| n.id == "whisper") {
+        n.params = json!({"run_on": "pool:gpu"});
+    }
+    let aplan = away.compile(&cat).map_err(|p| fail(format!("{p:?}")))?;
+    let w = aplan.node("whisper");
+    assert_eq!(w.map(|n| n.lane.as_str()), Some("remote:pool:gpu"));
+    assert_eq!(w.and_then(|n| n.step.memory_mb(&n.params)), None);
+    let here = tplan.node("whisper");
+    assert_eq!(here.map(|n| n.params["run_on"].clone()), Some(json!("")));
+    assert!(here.is_some_and(|n| n.memo_params.get("run_on").is_none()));
     assert_eq!(tplan.node("denoise").map(|n| n.go.len()), Some(1));
     assert_eq!(tplan.nodes.len(), 14);
     // entities judged, the doubtful ones to an agent: by hand, from the entities' prompt, the agent gated by the if

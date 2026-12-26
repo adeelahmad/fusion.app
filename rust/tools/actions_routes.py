@@ -98,8 +98,14 @@ def body_keys(rest: str):
     return seen
 
 
+def in_order(f: pathlib.Path):
+    """The same order on every system: Windows sorts paths without looking at case, and the first file to name a route
+    decides what its parts are called."""
+    return f.relative_to(ROOT).parts
+
+
 def from_web(routes):
-    for f in sorted((ROOT / "web" / "src").rglob("*.ts*")):
+    for f in sorted((ROOT / "web" / "src").rglob("*.ts*"), key=in_order):
         if "vendor" in f.parts:
             continue
         text = f.read_text(encoding="utf-8", errors="replace")
@@ -119,7 +125,7 @@ def from_web(routes):
 
 
 def from_rust(routes):
-    for f in sorted((ROOT / "rust" / "app" / "src").rglob("*.rs")):
+    for f in sorted((ROOT / "rust" / "app" / "src").rglob("*.rs"), key=in_order):
         text = f.read_text(encoding="utf-8", errors="replace")
         for block in re.findall(r"pub const ROUTES: \[&str; \d+\] = \[(.*?)\];", text, re.S):
             for r in re.findall(r'"([A-Z]+) (/api/[^"]+)"', block):

@@ -49,7 +49,8 @@ def page() -> str:
     for s in steps:
         if s["group"] != group:
             group = s["group"]
-            out += ["", f"## {group}", "", "| Step | What it does |", "|---|---|"]
+            # a step with no group still gets a heading: an empty one is a link nobody can read out
+            out += ["", f"## {group or 'general'}", "", "| Step | What it does |", "|---|---|"]
         doc = (s["doc"] or "").replace("|", "&#124;").replace("\n", " ")
         out.append(f"| **{s['title']}** `{s['kind']}` | {doc} |")
     return "\n".join(out) + "\n"

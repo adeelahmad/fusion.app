@@ -48,7 +48,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Search everything by meaning | `meaning` | 6 | manual |
 
 
-## 
+## general
 
 | Step | What it does |
 |---|---|

@@ -5073,3 +5073,91 @@ with `x-step`, `step.*` and the hello fields `steps` and `steps_device`, `plugin
 
 **Consequences:** tested over a real node link on loopback, with pretend pools and a stand-in Lambda API. Never run on a
 real GPU or a paid machine. Transcription outside flows still uses the nodes as before.
+
+## ADR-135: Google's MediaPipe models run on the ONNX Runtime Fusion already has, converted in Rust
+
+**Date:** 2026-12-26. **Status:** accepted (the owner: "We need all of these features", of Google's MediaPipe guides).
+
+**Context.** The guides' models come as LiteRT (`.tflite`) files and `.task` or `.litertlm` bundles, made for Google's
+own C++ runtime. Shipping that runtime would add a second engine beside ONNX Runtime, on every platform. Most models
+have no official ONNX export, and exports by others differ from Google's.
+
+**Decision.**
+1. **Google's own files, converted here.** `rust/litert` (fusion-litert, no dependencies) reads a `.tflite` graph or a
+   bundle's part and writes the same graph as ONNX bytes in memory, which the one ONNX Runtime runs. The files are
+   downloaded as Google publishes them, pinned by commit, size and SHA-256, under ids that start with `mp-`.
+2. **Weights stay as small as they came.** 4 and 8-bit weights become `MatMulNBits` or `DequantizeLinear`, half-size
+   floats stay so; sparse ones are filled in.
+3. **What surrounds the models is ours**, written from the guides and checked against the results Google publishes for
+   its own test pictures: `fusion_images::mediapipe` (hands, face, body, cut-outs, classes, following),
+   `fusion_ml::yamnet`, `slm`, `spm`, `sentiment`. Not Google's one-person holistic bundle: `image.whole_body` puts the
+   body, hands and face models together, for everyone in the picture.
+4. **They join, they don't replace.** YOLOX stays the detector unless another is picked (`image.detect` gained `model`
+   with no default, so kept results stay valid), SFace and YuNet stay the ones that match faces to people, VADER stays
+   the tone of a text. The new workflows (`picture-detail`, `video-follow`, `sound-classes`) run by hand.
+5. **No traits.** The face's 51 movements are given only when asked for, as shapes for an avatar, and never named as a
+   mood. YAMNet's laughter, crying, sighs and child or adult voices are left out or folded into Speech and Singing.
+
+**One-way doors:** the node ids `image.hands`, `image.face_boxes`, `image.face_mesh`, `image.pose3d`,
+`image.whole_body`, `image.classify`, `image.look`, `image.cutout`, `image.touch`, `image.background`,
+`objects.follow`, `sound.classify`; `image.detect`'s `model` values `yolox`, `rf-detr`, `efficientdet`; the schema key
+`x-names` (what an enum's choices are called on the canvas); `POST /api/pictures/cutout`.
+
+**Consequences:** a new model from Google needs its entry in `models.rs` and, if it uses an operation not met before,
+that operation in `rust/litert/src/convert.rs`, which says which one is missing.
+
+## ADR-136: One search over everything, and decisions, with EmbeddingGemma 2 and Laya
+
+**Date:** 2026-12-26. **Status:** accepted (as ADR-135).
+
+**Context.** The guides for the semantic retriever, the universal embedder and the decision maker. Fusion searched
+words, passages, pictures (CLIP), scenes and sounds (CLAP) each on its own, and asked a chat model for every judgement.
+
+**Decision.**
+1. **EmbeddingGemma 2 also sees and hears.** `media.embed` keeps what a picture, a stretch of a video's keyframes or half
+   a minute of sound means, beside the passages, in the same vector space (`fusion_reads::rag_media`). The workflow
+   `meaning` fills it and runs by hand: reading a whole library takes hours, and nobody asked for that by updating.
+2. **Answers come in groups** (recordings, files, pictures, videos, sounds). How close words are to a picture and to a
+   passage are not the same measure, so one ranked list would put one kind always last. Dates, tags and collection
+   narrow all of them.
+3. **CLIP and CLAP stay** for the searches and tags built on them.
+4. **Decisions:** `decide.choice`, `decide.yes_no`, `decide.score`. Laya (many languages) reads texts, its results
+   within 0.0015 of Google's own on their 201 test rows; EmbeddingGemma 2 compares pictures and sounds with the
+   answers, and a few examples of each answer fit a small classifier on the spot. Nothing is trained or kept.
+5. Laya is the text model; GLiNER2.5-Decide, the guide's alternative for the same three questions, isn't built in.
+
+**One-way doors:** the node ids `media.embed`, `search.everything`, `decide.choice`, `decide.yes_no`, `decide.score`, the
+workflow id `meaning`; `GET` and `POST /api/search/everything`, `POST /api/decide` (questions as Google's Decision Maker
+or a JSON schema writes them); the MCP tools `search_everything` and `decide`; the derivative kind `decision` (one for
+each node, under its name).
+
+## ADR-137: Proofreading, summaries and tone from small local models
+
+**Date:** 2026-12-26. **Status:** accepted (as ADR-135).
+
+**Context.** The guides' text tasks: proofread, summarise, classify. Fusion does the first two with whatever model
+Settings › AI names; with none set up they didn't work.
+
+**Decision.** `text.proofread` and `text.summarise` run Google's 200-million-weight models (118 MB each, Gemma Terms of
+Use) with no AI set up; the LLM steps stay for other languages and own instructions. English only: a text in another
+language comes out as it was, with a note. Proofreading goes line by line, at most 256 pieces at once, and an answer
+much shorter or longer than its line is thrown away. A long text is summarised in parts, then the summaries.
+`text.sentiment` gained `model` (`words` or `mobilebert`, no default, so kept results stay valid). Google's
+average-of-words classifier is left out: MobileBERT does the same better.
+
+**One-way doors:** the ids `text.proofread` and `text.summarise`, their outputs (`text`, `changes`, `pieces`, `note`;
+`summary`, `points`, `note`), the derivative and text kind `summary`.
+
+**Amended 2026-12-26, speech.** `text.speak` reads text aloud with Kokoro (Apache-2.0) and `asr.parakeet` transcribes with
+Parakeet TDT 0.6b v3 (CC-BY-4.0), both through the sherpa-onnx already in Fusion. whisper stays what transcribes
+recordings: Parakeet knows 25 European languages and none of the owner's others. Voice chat can speak with Kokoro
+(`voice.json` `engine: "kokoro"`), on every system, when picked. Kokoro's usual English front end (espeak-ng) is GPL and
+needs data files, so `fusion_ml::speech` has its own: the model's pronouncing dictionary, numbers in words, and
+letter-to-sound rules for names. For Hindi, whose spelling says nearly everything, rules drop the vowels nobody says
+(`fusion_ml::hindi`); for Japanese, `fusion_ml::japanese` reads MeCab's IPA dictionary (13 MB, downloaded once) to know
+how kanji are read. French, German, Spanish, Italian, Portuguese and Dutch, and eight more English voices, are Pocket
+TTS's (Kyutai, CC BY 4.0), written on candle (`fusion_candle::pocket`) and read from the file Google publishes for
+MediaPipe: only the byte ranges a voice needs are downloaded (about 125 MB a language, of 760), each with its SHA-256.
+It has the fixed voices only: Fusion doesn't copy a voice from a recording. Phonon, a smaller English-only model, is not
+needed beside these. One-way doors: the ids `text.speak` and `asr.parakeet`, their
+outputs (`speech`, `note`; `transcript`), the derivative kind `speech`, the voice names.

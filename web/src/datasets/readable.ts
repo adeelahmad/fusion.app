@@ -24,6 +24,8 @@ export const TOOL_WORDS: Record<string, string> = {
   search_faces: 'Find faces',
   search_pictures: 'Find pictures',
   search_scenes: 'Find scenes in videos',
+  search_everything: 'Search everything by meaning',
+  decide: 'Decide about a text',
   similar_pictures: 'Find look-alike pictures',
   nearby_pictures: 'Find pictures taken nearby',
   find_duplicates: 'Find duplicates',

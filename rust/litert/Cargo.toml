@@ -1,0 +1,15 @@
+[package]
+name = "fusion-litert"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Google's LiteRT (TensorFlow Lite) and MediaPipe model files read in Rust and turned into ONNX in memory, so ONNX Runtime, which Fusion already carries, runs them (ADR-135)"
+
+[dependencies]
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

@@ -24,6 +24,13 @@ impl LayerNorm {
         })
     }
 
+    pub(crate) fn of(weight: Tensor, bias: Tensor, eps: f64) -> LayerNorm {
+        LayerNorm {
+            affine: Some((weight, bias)),
+            eps,
+        }
+    }
+
     /// `elementwise_affine=False`.
     pub(crate) fn plain(eps: f64) -> LayerNorm {
         LayerNorm { affine: None, eps }

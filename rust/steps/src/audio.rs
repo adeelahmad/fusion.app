@@ -14,6 +14,7 @@
 //! - `audio.speech_check`: speech or music (inaVAMOS).
 //! - `audio.print`: the sound's print, for parts heard before.
 //! - `asr.whisper`: whisper's lines, on the recording's clock, kept as searchable text.
+//! - `asr.parakeet`: the same from NVIDIA's Parakeet, for 25 European languages, quick without a graphics card.
 //! - `asr.sensevoice`: what SenseVoice hears in each line: its language, sounds (laughter, music, applause) and words.
 //!   The emotion it also hears isn't put out (no new node infers emotion; the existing line tags stay as they are).
 //! - `voice.prints`: who speaks when (CAM++ voiceprints clustered into speakers).
@@ -31,6 +32,7 @@ use fusion_flow::step::{
     StepOutputs, StepSpec,
 };
 use fusion_flow::{FactSource, Port, PortType, StepError};
+use fusion_ml::parakeet;
 use fusion_reads::db;
 use fusion_resources::derived::DerivedStore;
 use fusion_sandbox::native::{Fault, Task, TaskError, TaskFile};
@@ -53,6 +55,7 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
         Arc::new(Node::new(Stage::SpeechCheck)),
         Arc::new(Node::new(Stage::Print)),
         Arc::new(Node::new(Stage::Whisper)),
+        Arc::new(Node::new(Stage::Parakeet)),
         Arc::new(Node::new(Stage::SenseVoice)),
         Arc::new(Node::new(Stage::Voices)),
         Arc::new(Compare::new()),
@@ -190,6 +193,7 @@ enum Stage {
     SpeechCheck,
     Print,
     Whisper,
+    Parakeet,
     SenseVoice,
     Voices,
 }
@@ -344,6 +348,20 @@ impl Stage {
                 "model": {"type": "string", "default": "", "description": "a ggml model file; empty: the setting's"},
                 "run_on": crate::away::run_on_param("asr.whisper")}}))
             .memory_mb(1500),
+            Stage::Parakeet => base(
+                "asr.parakeet",
+                Class::Cpu,
+                "Transcribe (Parakeet)",
+                "What was said, with full stops and capitals, by NVIDIA's Parakeet (670 MB, downloaded once): \
+                 several times faster than whisper on a computer without a graphics card, and it tells the language \
+                 by itself. It knows 25 European languages, English among them; for Punjabi, Urdu, Hindi, Arabic or \
+                 Chinese use Transcribe (whisper). Connect spans to hear only those (VAD speech).",
+                Role::Extract,
+            )
+            .input(pcm_in())
+            .input(Port::new("spans", PortType::Spans).optional().doc("only these spans (none: all of it)"))
+            .output(Port::new("transcript", PortType::Transcript).doc("`{\"lines\": [{t0, t1, text}], \"language\"}`"))
+            .memory_mb(1400),
             Stage::SenseVoice => base(
                 "asr.sensevoice",
                 Class::Cpu,
@@ -669,6 +687,59 @@ fn seg_lines(segs: &[fusion_reads::text::Seg], map: &[(f64, f64)], offset: f64) 
             json!({"t0": at(a), "t1": at(b), "text": t})
         })
         .collect()
+}
+
+/// Spans (seconds) of at most `most` seconds covering `spans` (none: all of the audio), long ones cut where it is
+/// quietest in their last third.
+fn at_quiet(x: &[f32], sr: f64, spans: &[(f64, f64)], most: f64) -> Vec<(f64, f64)> {
+    let total = x.len() as f64 / sr;
+    let all = [(0.0, total)];
+    let mut out = Vec::new();
+    for &(a, b) in if spans.is_empty() { &all[..] } else { spans } {
+        let (mut a, b) = (a.max(0.0), b.min(total));
+        while b - a > most {
+            // tenths of a second, the quietest of them
+            let tenth = (sr / 10.0).max(1.0) as usize;
+            let from = ((a + most * 2.0 / 3.0) * sr) as usize;
+            let to = (((a + most) * sr) as usize).min(x.len());
+            let cut = x[from.min(to)..to]
+                .chunks_exact(tenth)
+                .map(|c| c.iter().map(|v| v * v).sum::<f32>())
+                .enumerate()
+                .min_by(|p, q| p.1.total_cmp(&q.1))
+                .map_or(a + most, |(n, _)| {
+                    (from + n * tenth + tenth / 2) as f64 / sr
+                });
+            out.push((a, cut));
+            a = cut;
+        }
+        if b > a {
+            out.push((a, b));
+        }
+    }
+    out
+}
+
+/// Words and when each starts, as lines: a sentence each, or up to a second's pause; `end` is where the audio ends.
+fn sentence_lines(words: &[(f64, String)], end: f64) -> Vec<fusion_reads::text::Seg> {
+    let mut out: Vec<fusion_reads::text::Seg> = Vec::new();
+    let mut line: Vec<&str> = Vec::new();
+    let mut start = 0.0;
+    for (n, (at, w)) in words.iter().enumerate() {
+        if line.is_empty() {
+            start = *at;
+        }
+        line.push(w);
+        let next = words.get(n + 1).map_or(end, |w| w.0);
+        // a word is over within half a second or so of its start, a long one a little later
+        let over = next.min(at + 0.3 + 0.05 * w.chars().count() as f64);
+        let ends = w.ends_with(['.', '?', '!', '…']);
+        if ends || next - at > 1.5 || n + 1 == words.len() {
+            out.push((Some(start), Some(over.max(start)), line.join(" ")));
+            line.clear();
+        }
+    }
+    out
 }
 
 /// Whisper's own part of `asr.whisper`, needing no catalogue: what it's told, as JSON when it's done on another
@@ -1235,6 +1306,55 @@ impl Node {
         Ok(out.value("transcript", json!({"lines": lines, "language": language})))
     }
 
+    async fn parakeet(
+        &self,
+        ctx: &StepCtx<'_>,
+        pcm: Pcm,
+        inputs: &Inputs,
+    ) -> Result<StepOutputs, StepError> {
+        let spans = spans_of(inputs.get("spans"));
+        let file = pcm.file.clone();
+        let cancel = ctx.cancel.clone();
+        let heard = blocking(move || {
+            let (audio, _) = fusion_pipeline::work::read_mono(&file).map_err(py_err)?;
+            let sr = f64::from(A::SR);
+            let spans = windows(&spans, parakeet::LONGEST);
+            let cache = fusion_pipeline::work::cache_dir();
+            let mut heard: Heard = Vec::new();
+            for (a, b) in at_quiet(&audio, sr, &spans, parakeet::LONGEST) {
+                if cancel.is_cancelled() {
+                    return Err(StepError::cancelled());
+                }
+                let (i, j) = ((a * sr) as usize, ((b * sr) as usize).min(audio.len()));
+                // too short to hold a word
+                if j < i + A::SR as usize / 10 {
+                    continue;
+                }
+                for h in parakeet::hear(&cache, &[&audio[i..j]])
+                    .map_err(|e| StepError::permanent(e.to_string()))?
+                {
+                    heard.push((a, sentence_lines(&h.words, b - a)));
+                }
+            }
+            Ok(heard)
+        })
+        .await?;
+        let lines: Vec<Value> = heard
+            .iter()
+            .flat_map(|(at, segs)| seg_lines(segs, &pcm.map, *at))
+            .collect();
+        let mut out = StepOutputs::default();
+        for l in &lines {
+            out.texts.push(NewText {
+                kind: "speech".into(),
+                text: l["text"].as_str().unwrap_or("").to_string(),
+                t0: l["t0"].as_f64(),
+                ..NewText::default()
+            });
+        }
+        Ok(out.value("transcript", json!({"lines": lines, "language": "auto"})))
+    }
+
     async fn sensevoice(
         &self,
         ctx: &StepCtx<'_>,
@@ -1438,6 +1558,7 @@ impl Step for Node {
                 | Stage::SpeechCheck
                 | Stage::Print
                 | Stage::Whisper
+                | Stage::Parakeet
                 | Stage::SenseVoice
                 | Stage::Voices
                 | Stage::Cut
@@ -1453,7 +1574,13 @@ impl Step for Node {
 
     async fn run(&self, ctx: StepCtx<'_>, inputs: Inputs) -> Result<StepOutputs, StepError> {
         if self.stage == Stage::Decode {
-            return self.decode(&ctx).await;
+            return match self.decode(&ctx).await {
+                // a silent video isn't a fault: what listens after it is skipped
+                Err(e) if e.kind == "no audio" && ctx.resource.kind == "video" => {
+                    Ok(StepOutputs::default().value("audio", Value::Null))
+                }
+                done => done,
+            };
         }
         let pcm = read_pcm(&ctx, &inputs)?;
         let out = match self.stage {
@@ -1471,6 +1598,7 @@ impl Step for Node {
             Stage::SpeechCheck => self.speech_check(&ctx, pcm).await,
             Stage::Print => self.print(pcm).await,
             Stage::Whisper => self.whisper(&ctx, pcm, &inputs).await,
+            Stage::Parakeet => self.parakeet(&ctx, pcm, &inputs).await,
             Stage::SenseVoice => self.sensevoice(&ctx, pcm, &inputs).await,
             Stage::Voices => self.voices(&ctx, pcm, &inputs).await,
         };
@@ -1486,6 +1614,46 @@ fn unreachable_decode() -> Result<StepOutputs, StepError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_audio_is_cut_where_it_is_quiet() {
+        // 50 s of sound with a pause at 24 to 24.5 s
+        let sr = 1000.0;
+        let x: Vec<f32> = (0..50_000)
+            .map(|i| {
+                if (24_000..24_500).contains(&i) {
+                    0.0
+                } else {
+                    0.5
+                }
+            })
+            .collect();
+        let got = at_quiet(&x, sr, &[], 30.0);
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert!((24.0..24.5).contains(&got[0].1), "{got:?}");
+        assert_eq!(got[1], (got[0].1, 50.0));
+        // short spans stay as they are
+        let short = [(1.0, 3.0), (5.0, 9.0)];
+        assert_eq!(at_quiet(&x, sr, &short, 30.0), short);
+    }
+
+    #[test]
+    fn words_become_sentences() {
+        let w: Vec<(f64, String)> = [
+            (0.0, "Good"),
+            (0.3, "morning."),
+            (0.9, "We"),
+            (1.2, "start"),
+            (4.0, "now"),
+        ]
+        .map(|(t, w)| (t, w.to_string()))
+        .to_vec();
+        let got = sentence_lines(&w, 5.0);
+        let said: Vec<&str> = got.iter().map(|l| l.2.as_str()).collect();
+        assert_eq!(said, ["Good morning.", "We start", "now"]);
+        assert_eq!(got[1].0, Some(0.9));
+        assert!(got[0].1 <= got[1].0 && got[2].1 <= Some(5.0), "{got:?}");
+    }
 
     #[test]
     fn lines_agree_by_their_words() {

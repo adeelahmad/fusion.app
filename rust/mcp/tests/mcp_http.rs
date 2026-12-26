@@ -195,6 +195,13 @@ async fn fake_api(
                         "labels": [{"group": "colour", "label": "warm colours", "p": 0.8}], "clip": null,
                         "similarity": 0.33}]
         })),
+        ("POST", "/api/decide") => ok(json!({"answers": {"decision": {
+            "type": "choice", "choice": "billing", "confidence": 0.9, "model": "laya",
+            "probabilities": {"billing": 0.93, "delivery": 0.07}}}})),
+        ("GET", "/api/search/everything") => ok(json!({
+            "indexed": {"pictures": 1, "videos": 0, "sounds": 0}, "model": "m", "media_model": "m",
+            "groups": [{"kind": "pictures", "hits": [{"resource": "x7", "media_id": null, "name": "sea.jpg",
+                "title": "", "t0": null, "t1": null, "key": "", "image": null, "score": 0.71}]}]})),
         ("GET", "/api/pictures/search") => ok(json!({
             "q": "a red card", "pictures": [{"resource": "x9", "key": "", "title": "street.jpg", "similarity": 0.31},
                 {"resource": "x4", "key": "t=000012.500", "title": "", "kind": "video", "t": 12.5,
@@ -614,6 +621,39 @@ async fn the_tools_answer_over_streamable_http() {
         sc.get("image").is_none() && sc.get("key").is_none(),
         "cut down: {sc}"
     );
+    // everything by meaning: each kind's hits cut down, and nothing asked for is refused in words
+    let r = call(
+        port,
+        "mcptok",
+        "search_everything",
+        json!({"query": "the sea", "tag": "family"}),
+    )
+    .await;
+    let g = &r["structuredContent"]["groups"][0];
+    assert_eq!(
+        (
+            g["kind"].as_str(),
+            g["hits"][0]["ref"].as_str(),
+            g["hits"][0]["closeness"].as_f64()
+        ),
+        (Some("pictures"), Some("x7"), Some(0.71)),
+        "{r}"
+    );
+    assert!(
+        g["hits"][0].get("image").is_none() && g["hits"][0].get("start").is_none(),
+        "{r}"
+    );
+    let r = call(port, "mcptok", "search_everything", json!({})).await;
+    assert_eq!(r["isError"], json!(true), "{r}");
+    // a decision: the answer and how sure; a kind there isn't is refused in words
+    let about = |kind: &str| {
+        json!({"text": "I was charged twice", "kind": kind, "question": "Which team?",
+               "answers": ["billing: money", "delivery"]})
+    };
+    let r = call(port, "mcptok", "decide", about("choice")).await;
+    assert_eq!(r["structuredContent"]["choice"], "billing", "{r}");
+    let r = call(port, "mcptok", "decide", about("essay")).await;
+    assert_eq!(r["isError"], true, "{r}");
     let r = call(port, "mcptok", "search_scenes", json!({})).await;
     assert_eq!(r["isError"], true, "{r}");
     let r = call(port, "mcptok", "search_pictures", json!({"query": "  "})).await;
@@ -1351,18 +1391,12 @@ async fn the_real_client_speaks_cloudflares_api() {
 #[cfg(unix)]
 fn fake_cloudflared(dir: &std::path::Path) -> std::path::PathBuf {
     let exe = std::env::current_exe().unwrap();
+    // beside the test's own folder, or further up where cargo keeps each crate's files apart
     let fake = exe
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("examples")
-        .join("fake_cloudflared");
-    assert!(
-        fake.exists(),
-        "{} isn't built (cargo test builds the examples)",
-        fake.display()
-    );
+        .ancestors()
+        .map(|a| a.join("examples").join("fake_cloudflared"))
+        .find(|p| p.exists())
+        .expect("fake_cloudflared isn't built (cargo test builds the examples)");
     std::fs::create_dir_all(dir).unwrap();
     let link = dir.join("cloudflared");
     let _ = std::fs::remove_file(&link);

@@ -10,6 +10,7 @@ import {NotesPage} from '../notes/NotesPage';
 import {AnalysisView} from '../resources/AnalysisView';
 import {StepsReview} from '../resources/StepsReview';
 import {TagsEditor} from '../resources/Tags';
+import {CutOut} from '../resources/CutOut';
 import {FacesOf} from '../resources/PeopleInPicture';
 import {FactsPanel} from './file/Facts';
 import {LikeThis} from '../components/LikeThis';
@@ -177,6 +178,11 @@ export default function ResourcePage({target}: {target: string}) {
       {r.kind === 'image' && (
         <Section title="People in this picture" description="Type a name under a face and press Enter to tag them, as with voices.">
           <FacesOf resource={r.ref} />
+        </Section>
+      )}
+      {r.kind === 'image' && (
+        <Section title="Cut out" description="Draw over a thing to cut it out of the picture. The picture itself stays as it is.">
+          <CutOut resource={r.ref} name={r.name || r.title || 'picture'} />
         </Section>
       )}
       {(r.kind === 'image' || r.kind === 'video') && (

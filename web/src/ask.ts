@@ -83,6 +83,8 @@ export interface MeaningIndexInfo {
   recordings: number;
   files: number;
   passages: number;
+  /** pictures, videos and sounds read into it (ADR-136) */
+  media?: number;
   in_use: boolean;
   costs: boolean;
 }
@@ -94,6 +96,9 @@ export function indexName(model: string): string {
   let [base, adapter] = name.split('+');
   let known: Record<string, string> = {
     'google/embeddinggemma-2': 'EmbeddingGemma 2 (Google, on this computer)',
+    'google/embeddinggemma-2-512d': 'EmbeddingGemma 2, smaller index (512 numbers a passage)',
+    'google/embeddinggemma-2-256d': 'EmbeddingGemma 2, smallest index (256 numbers a passage)',
+    'google/embeddinggemma-300m': 'EmbeddingGemma 300M (Google, on this computer; quicker, text only)',
     'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2': 'Multilingual MiniLM (on this computer, the model before)'
   };
   let label = known[base] ?? (kind === 'ai' ? `${base} (${rest[0]})` : `${base} (on this computer)`);

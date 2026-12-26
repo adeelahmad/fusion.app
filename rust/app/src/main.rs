@@ -865,6 +865,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_steps::pictures::route);
     // sounds found by words and sounds like a moment (`/api/sounds…`, ADR-088)
     fusion_reads::api::add_handler(fusion_steps::sounds::route);
+    fusion_reads::api::add_handler(fusion_steps::everything::route);
+    fusion_reads::api::add_handler(fusion_steps::decide::route);
     // scene search (`/api/scenes/search`, ADR-089): a video's shots found by words or by a picture
     fusion_reads::api::add_handler(fusion_steps::scenes::route);
     // the Sandboxes page (`/api/sandboxes…`): the microVMs, what started each, their images and disk

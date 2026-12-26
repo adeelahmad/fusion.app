@@ -48,6 +48,9 @@
 //! - [`bodies`]: `image.pose` (17 points per person, ViTPose), `image.gaze` (where each face looks, who at whom;
 //!   MobileGaze), `image.masks` (cut-outs, Segment Anything); [`sounds`]: `sound.embed` (CLAP vectors and sound
 //!   tags every 10 seconds), `search.sounds` and `/api/sounds…` (ADR-088).
+//! - [`mediapipe`] (ADR-135): Google's MediaPipe models: `image.hands`, `image.face_boxes`, `image.face_mesh`,
+//!   `image.pose3d`, `image.whole_body`, `image.classify`, `image.look`, `image.cutout`, `image.touch`,
+//!   `image.background` and `objects.follow`; [`sounds`] has `sound.classify`.
 //! - [`judge`]: `llm.judge` ("Judge with a model"): each item scored 0 to 1 against the text, the doubtful ones on `low`.
 //! - [`builtin`]: the built-in flows: `transcription`, today's pipeline as the engine shows it (read-only, cloneable,
 //!   run by the watcher; the engine runs it only when asked, over a scope, by handing recordings to the watcher), and
@@ -93,13 +96,16 @@ pub mod cli;
 pub mod clips;
 pub mod control;
 pub mod data;
+pub mod decide;
 pub mod evals;
 pub mod events;
+pub mod everything;
 pub mod export;
 pub mod faces;
 pub mod facts;
 pub mod files;
 pub mod functions;
+pub mod gemma;
 pub mod hooks;
 pub mod http;
 pub mod image;
@@ -110,6 +116,7 @@ pub mod lookalike;
 pub mod loops;
 pub mod makedata;
 pub mod meaning;
+pub mod mediapipe;
 pub mod meta;
 pub mod metadata;
 pub mod objects;
@@ -127,12 +134,14 @@ pub mod shots;
 pub mod sidecar;
 pub mod sound;
 pub mod sounds;
+pub mod speak;
 pub mod states;
 pub mod task_tokens;
 pub mod video;
 pub mod vision;
 pub mod voices;
 pub mod words;
+pub mod writing;
 
 use std::sync::Arc;
 
@@ -217,10 +226,16 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     out.extend(picture_ops::steps());
     out.extend(sound::steps());
     out.extend(words::steps());
+    out.extend(writing::steps());
+    out.extend(speak::steps());
     out.extend(export::steps());
     // pose, gaze, cut-outs and sound search (ADR-088)
     out.extend(bodies::steps());
     out.extend(sounds::steps());
+    out.extend(everything::steps());
+    out.extend(decide::steps());
+    // Google's MediaPipe models (ADR-135)
+    out.extend(mediapipe::steps());
     out.extend(shots::steps());
     out.extend(scenes::steps());
     // making datasets from documents, topics and pictures (ADR-090)

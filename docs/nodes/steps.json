@@ -1,6 +1,30 @@
 {
  "steps": [
   {
+   "kind": "lang.detect",
+   "version": 1,
+   "title": "Find the language",
+   "group": "",
+   "role": "extract",
+   "doc": "Finds the language of this file's text on this computer (nothing is sent anywhere, nothing downloads) and keeps it as the file's language, a tag such as en, ur or ur-Latn (Urdu in Latin letters). The file's own metadata, when it names a language, still wins. Put it after the nodes that find the text (connect any of their outputs to After), or connect a text to Text."
+  },
+  {
+   "kind": "text.facts",
+   "version": 1,
+   "title": "Facts and questions",
+   "group": "",
+   "role": "extract",
+   "doc": "Finds the facts this file's text states and the questions it answers, with two small local models (no AI provider, no LLM): a question writer, and a reader that checks each question is answered by the text. Only English text is read (a recording's English translation counts). They show in the file's Facts and Questions tabs, where you can change, add or take them out. Read again only when the text changes, unless Read again is on."
+  },
+  {
+   "kind": "text.names",
+   "version": 1,
+   "title": "Find names (people, places)",
+   "group": "",
+   "role": "extract",
+   "doc": "Reads the names this document, email or web page says (your people, places, organisations and what the graph already knows, and capitalised names) into the graph, as a recording's are: its page marks them in the text, and the person and topic pages list it. Put it after the nodes that find the text (connect any of their outputs to After)."
+  },
+  {
    "kind": "budget.check",
    "version": 1,
    "title": "Within AI budget?",
@@ -110,7 +134,7 @@
    "title": "Loop input",
    "group": "control",
    "role": "control",
-   "doc": "Starts a loop's body: what the loop handed it, the element (For each) or the last round's result (Repeat) on `value`, and its place on `index` (0 first). Run by itself, the body gets the test value set here."
+   "doc": "Starts a loop's body: what the loop handed it, the element (For each) or the last round's result (Repeat) on `value`, and its place on `index` (0 first). Run by itself, the body gets the test value set here. A run with no resource (ADR-113) gets what it was handed on `value`."
   },
   {
    "kind": "flow.output",
@@ -175,6 +199,14 @@
    "group": "control",
    "role": "control",
    "doc": "Works out an expression over its inputs: + - * / % ^, comparisons (< <= == != >= >), && || !, min(), max(), floor(), round(), if(cond, a, b), text in quotes. The inputs are `a` to `d`; a number, true/false or text is the variable itself, and an object (Estimate AI cost's `estimate`, AI budget's `state`) gives each of its fields by name too (`usd`, `remaining_month`, `days_left`). Today's date is there as `year`, `month_num`, `day_of_month`, `weekday` (1 Monday) and `hour`. A budget not set is infinite. When the result is true or false the value goes on `then` or `else`."
+  },
+  {
+   "kind": "prefer.fill",
+   "version": 1,
+   "title": "Fill Better answer?",
+   "group": "datasets",
+   "role": "dataset",
+   "doc": "Keeps Better answer?'s queue topped up: when fewer than `keep` prompts wait for your picks, the models write questions about a topic from your archive and answer them, as Write about it does on the page. With no topic it takes the next one with the fewest prompts so far, so a schedule goes round your topics. With no models named it uses every model set up (Settings › AI, Settings › Ask › Models)."
   },
   {
    "kind": "bench.improve",
@@ -441,6 +473,30 @@
    "doc": "Passages around what you said: a few of your lines with the others' between them, and the others' lines just before (what you were answering). A long silence starts a new passage; a passage where you say too little is left out. Lines are written `Me:` and `Other 1:`, never by name."
   },
   {
+   "kind": "decide.choice",
+   "version": 1,
+   "title": "Choose one",
+   "group": "decide",
+   "role": "extract",
+   "doc": "Picks which of your answers fits best, and says how likely each is: what an email is about, who should see it, what a photo is for. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2. With a few examples for every answer it learns yours instead: 4 to 8 each do better than a description. Send the choice to Switch to do something different for each."
+  },
+  {
+   "kind": "decide.score",
+   "version": 1,
+   "title": "Score",
+   "group": "decide",
+   "role": "extract",
+   "doc": "Places what comes in on a scale you describe, from the lowest level to the highest, such as how urgent a message is. The score lies between levels when the model is between them. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2."
+  },
+  {
+   "kind": "decide.yes_no",
+   "version": 1,
+   "title": "Yes or no",
+   "group": "decide",
+   "role": "extract",
+   "doc": "Checks whether a statement is true of what comes in, such as \"The sender asks for a refund\", and passes the value on `then` when it is, else on `else`, as If / else does. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2. Say one thing, and say it as true: \"The user wants the newsletter\", not \"The user does not want to leave\"."
+  },
+  {
    "kind": "http.request",
    "version": 1,
    "title": "HTTP request",
@@ -601,12 +657,28 @@
    "doc": "The notifier tells of finished and failed recordings by itself (and Telegram, when it's set up). As a node it has nothing to add."
   },
   {
+   "kind": "media.embed",
+   "version": 1,
+   "title": "Index media by meaning",
+   "group": "search",
+   "role": "extract",
+   "doc": "Reads a picture, a video (its keyframes, a few at a time) or a sound (half a minute at a time) with Google's EmbeddingGemma 2 on this computer, and keeps what it means beside your text, so one search finds a photo, a moment of a video, a sound or a passage. Connect one of the three. A picture takes a few seconds. The parts of the model that see and hear download once (about 150 MB)."
+  },
+  {
    "kind": "search.content",
    "version": 1,
    "title": "Search everything",
    "group": "search",
    "role": "query",
    "doc": "Words anywhere: in the transcripts (each recording with its lines), in what nodes found (labels, text read from pictures and pages, facts and metadata) and in file names. Fuzzy (on by default) also finds words spelled otherwise or cut short. The words take the search box's filters too (speaker:Ali, node:image.ocr, label:car, confidence:>0.8)."
+  },
+  {
+   "kind": "search.everything",
+   "version": 1,
+   "title": "Search everything by meaning",
+   "group": "search",
+   "role": "query",
+   "doc": "Finds what is close in meaning to words, or to this file, among recordings' words, files' text, pictures, moments of videos and sounds. Each kind comes in its own group, the closest first. Dates, tags and a collection narrow it. Pictures, videos and sounds are found once Index media by meaning has read them."
   },
   {
    "kind": "search.graph",
@@ -655,6 +727,14 @@
    "group": "take-in/audio",
    "role": "extract",
    "doc": "Checks whisper's lines against what SenseVoice heard in them: how far the words agree (0 to 1), and the lines below `min_agree` as doubtful, for review or a second pass."
+  },
+  {
+   "kind": "asr.parakeet",
+   "version": 1,
+   "title": "Transcribe (Parakeet)",
+   "group": "take-in/audio",
+   "role": "extract",
+   "doc": "What was said, with full stops and capitals, by NVIDIA's Parakeet (670 MB, downloaded once): several times faster than whisper on a computer without a graphics card, and it tells the language by itself. It knows 25 European languages, English among them; for Punjabi, Urdu, Hindi, Arabic or Chinese use Transcribe (whisper). Connect spans to hear only those (VAD speech)."
   },
   {
    "kind": "asr.sensevoice",
@@ -767,6 +847,14 @@
    "group": "take-in/audio",
    "role": "derive",
    "doc": "Where speech is, by Silero's voice activity detector, with the settings' pause and padding."
+  },
+  {
+   "kind": "sound.classify",
+   "version": 1,
+   "title": "Which sounds",
+   "group": "take-in/audio",
+   "role": "extract",
+   "doc": "Names the sounds heard, second by second, from 521 kinds (speech, music, dog, doorbell, siren, keyboard, rain...) with Google's YAMNet on this computer (its model, 4 MB, downloads once): each stretch of a sound with its times and how sure it is, as results and words. Quicker and finer in time than What it sounds like, which also finds sounds by any words. A voice is only ever Speech or Singing: whose voice it is, how old they are or how they feel is never said."
   },
   {
    "kind": "sound.embed",
@@ -897,6 +985,14 @@
    "doc": "The graph keeper reads new and changed recordings by itself (people, places and things, DBpedia links) unless it's turned off. As a node it asks the keeper to look now."
   },
   {
+   "kind": "image.background",
+   "version": 1,
+   "title": "Change the background",
+   "group": "take-in/image",
+   "role": "derive",
+   "doc": "Clears, blurs or paints over everything but the cut-outs it is given (from Cut out people and things, Cut out what I mark or Segment Anything), as a copy: the picture itself is never changed. Cleared, the copy is a PNG with nothing behind."
+  },
+  {
    "kind": "image.boxes",
    "version": 1,
    "title": "Draw boxes",
@@ -911,6 +1007,14 @@
    "group": "take-in/image",
    "role": "extract",
    "doc": "Asks a vision language model what the picture shows and what is going on in it, and what people or animals are doing (cooking, presenting slides...). Kept as results and as words, so \"a birthday cake on a table\" finds it. Uses Settings › AI's model unless the node names another; it must read pictures. It never guesses anything about a person beyond what they are doing."
+  },
+  {
+   "kind": "image.classify",
+   "version": 1,
+   "title": "What kind of thing",
+   "group": "take-in/image",
+   "role": "extract",
+   "doc": "Says what the picture is of, from ImageNet's 1,000 kinds (cheeseburger, violin, golden retriever, lighthouse...), each with how likely it is. For a picture of one thing; Objects finds several and where they are. Google's EfficientNet-Lite on this computer (its model, 19 MB, downloads once). Kept as results and words, so \"violin\" finds the picture. Given a video's keyframes, does the same on each, at its time."
   },
   {
    "kind": "image.codes",
@@ -937,6 +1041,14 @@
    "doc": "Finds corners, where edges meet (Harris; no model): how busy or textured a picture is (a blank wall has few, a page of text many), and points a later node can follow from frame to frame."
   },
   {
+   "kind": "image.cutout",
+   "version": 1,
+   "title": "Cut out people and things",
+   "group": "take-in/image",
+   "role": "extract",
+   "doc": "Cuts out everyone from what is behind them; or hair, skin, clothes and accessories each on its own; or hair alone; or twenty everyday things (cars, cats, chairs, sofas...). Quick: Google's MediaPipe and DeepLab on this computer (each model, under 17 MB, downloads once). Wire it into Change the background to clear, blur or paint what is behind. Says where things are, never who anyone is. Given a video's keyframes, does the same on each, at its time."
+  },
+  {
    "kind": "image.decode",
    "version": 1,
    "title": "Open the picture",
@@ -958,7 +1070,7 @@
    "title": "Objects",
    "group": "take-in/image",
    "role": "extract",
-   "doc": "Finds everyday objects in the picture (people, cars, cups, laptops, dogs...: 80 kinds) with YOLOX on this computer (its model, 36 MB, downloads once), each with its box. Kept as results, as the fact objects (how many of each) and as words, so \"laptop\" finds the picture. Given a video's keyframes, does the same on each, at its time. A person is only ever \"person\"."
+   "doc": "Finds everyday objects in the picture (people, cars, cups, laptops, dogs...: 80 kinds) with YOLOX on this computer (its model, 36 MB, downloads once), each with its box. Kept as results, as the fact objects (how many of each) and as words, so \"laptop\" finds the picture. Given a video's keyframes, does the same on each, at its time. Two more models can be picked: RF-DETR, better on small, crowded and half-hidden things, and EfficientDet, small and quick. A person is only ever \"person\"."
   },
   {
    "kind": "image.embed",
@@ -967,6 +1079,22 @@
    "group": "take-in/image",
    "role": "extract",
    "doc": "Reads what the picture shows with CLIP (run on this computer; its models, 154 MB, download once): keeps a vector of it, so words find it (\"a beach at sunset\") and so do pictures like it, and tags it from a list of everyday subjects (people, beach, receipt, screenshot...). Given a video's keyframes, does the same for each one, so words find the moment in the video. The tags say what a picture is of, never anything about a person in it."
+  },
+  {
+   "kind": "image.face_boxes",
+   "version": 1,
+   "title": "Find faces (quick)",
+   "group": "take-in/image",
+   "role": "extract",
+   "doc": "Finds where the faces are, each with its box and six points (eyes, nose, mouth, ears), with Google's BlazeFace on this computer (its model, 1 MB, downloads once). Quicker than Faces, which is the one that can also match a face to a person: this one only says where a face is, never whose. Given a video's keyframes, does the same on each, at its time."
+  },
+  {
+   "kind": "image.face_mesh",
+   "version": 1,
+   "title": "Face mesh",
+   "group": "take-in/image",
+   "role": "extract",
+   "doc": "Puts 478 points on each face, in three dimensions, and says how the head is turned (up and down, left and right, tilted) as angles and as the matrix that lays Google's standard face over it, for effects, masks and avatars. When asked, also gives how far each of 51 parts of the face is moved (jawOpen, eyeBlinkLeft...), for moving an avatar: those are shapes, not feelings, and Fusion never reads a mood from them. Google's MediaPipe on this computer (its model, 4 MB, downloads once). Never says whose face it is. Given a video's keyframes, does the same on each, at its time."
   },
   {
    "kind": "image.faces",
@@ -1001,6 +1129,22 @@
    "doc": "Finds each face (YuNet) and where it is looking (MobileGaze on this computer; its model, 5 MB, downloads once): at the camera, left, right, up, down or away, as angles and words, and which other face in the picture it looks at, so a meeting's keyframes show who looks at whom. Left and right are the picture's. Kept as results and words (\"at the camera\"). Given a video's keyframes, does the same on each, at its time. Only the direction of a look: never who the person is, nor how they feel."
   },
   {
+   "kind": "image.hands",
+   "version": 1,
+   "title": "Hands and gestures",
+   "group": "take-in/image",
+   "role": "extract",
+   "doc": "Finds each hand and puts 21 points on it (the wrist and four on each finger), in the picture and in metres, says whether it is a left or a right hand, and names its gesture: closed fist, open palm, pointing up, thumb down, thumb up, victory or I love you. Google's MediaPipe on this computer (its model, 9 MB, downloads once). Kept as results and words, so \"thumb up\" finds the picture. Given a video's keyframes, does the same on each, at its time."
+  },
+  {
+   "kind": "image.look",
+   "version": 1,
+   "title": "How alike two pictures look",
+   "group": "take-in/image",
+   "role": "extract",
+   "doc": "Turns the picture into a vector of how it looks with Google's MobileNetV3 on this computer (its model, 4 MB, downloads once) and, given another picture's vector, says how alike the two look, from 0 to 1: the same thing photographed again is near 1. Wire one of these into the other's \"compare with\". What it shows (CLIP) is the one that finds pictures by words."
+  },
+  {
    "kind": "image.masks",
    "version": 1,
    "title": "Cut out (Segment Anything)",
@@ -1033,6 +1177,14 @@
    "doc": "Finds each person in the picture (YOLOX) and puts 17 points on their body: nose, eyes, ears, shoulders, elbows, wrists, hips, knees and ankles (ViTPose on this computer; its model, 87 MB, downloads once). Left and right are the person's own. Kept as results, so a flow can tell raised hands or who is standing at the whiteboard. Given a video's keyframes, does the same on each, at its time. Says where a body's parts are, never who it is or anything about them."
   },
   {
+   "kind": "image.pose3d",
+   "version": 1,
+   "title": "Body pose in 3D",
+   "group": "take-in/image",
+   "role": "extract",
+   "doc": "Finds each person and puts 33 points on their body, down to the fingers, heels and toes, each with how likely it is to be in sight, and the same points in metres around the hips, so the angle of a knee or the length of a step can be worked out. When asked, also cuts each person out. Google's MediaPipe on this computer (its model downloads once). Body pose gives 17 points and copes better with a crowd. Says where a body's parts are, never who it is or anything about them. Given a video's keyframes, does the same on each, at its time."
+  },
+  {
    "kind": "image.resize",
    "version": 1,
    "title": "Resize",
@@ -1057,12 +1209,28 @@
    "doc": "Cuts the picture into regions of like colour (SLIC superpixels, no model): each with its box, its share of the picture and its mean colour, and a picture of the regions. A first step for masks, labelling and finding the parts of a screen."
   },
   {
+   "kind": "image.touch",
+   "version": 1,
+   "title": "Cut out what I mark",
+   "group": "take-in/image",
+   "role": "extract",
+   "doc": "Cuts out the thing under a stroke or a dot, whatever it is; a second stroke, on what isn't the thing, takes that part away. Google's MagicTouch on this computer (its model, 31 MB, downloads once). The strokes are places on the picture from 0 to 1, across and down. On a picture's page, Cut out does the same by drawing. Given a video's keyframes, uses the same strokes on each; Follow things keeps to one thing as it moves."
+  },
+  {
    "kind": "image.upscale",
    "version": 1,
    "title": "Upscale",
    "group": "take-in/image",
    "role": "derive",
    "doc": "Makes a picture, or each of a video's keyframes, 2 or 4 times larger and sharper with Real-ESRGAN (BSD-3-Clause), on this computer. The model (70 MB) downloads the first time. A large picture is worked on in tiles, so it needs no more memory than one tile; the result's longest side is capped. \"Only smaller than\" leaves keyframes that are already large alone."
+  },
+  {
+   "kind": "image.whole_body",
+   "version": 1,
+   "title": "Whole body",
+   "group": "take-in/image",
+   "role": "extract",
+   "doc": "Each person's body (33 points), both hands (21 points each and the gesture) and face (478 points and how the head is turned) together, as one result per person, for reading sign language, exercise or how a tool is held. Google's MediaPipe on this computer (its models, 22 MB, download once); it finds everyone in the picture. Never says who anyone is or how they feel. Given a video's keyframes, does the same on each, at its time."
   },
   {
    "kind": "search.images",
@@ -1257,6 +1425,14 @@
    "doc": "Finds where a text has personal details: names the graph knows, email addresses, phone numbers, card, bank and tax numbers, addresses and secrets. Gives each one's place, type and the rule that found it, and a count per type, never the details themselves. Local rules only."
   },
   {
+   "kind": "text.proofread",
+   "version": 1,
+   "title": "Proofread",
+   "group": "take-in/text",
+   "role": "derive",
+   "doc": "Puts English spelling and grammar right with a small model on this computer (Google's, 118 MB, downloaded once), and lists every change. The file itself isn't touched: the corrected text comes out for the next node. English only; text in another language comes out as it was, and Note says so."
+  },
+  {
    "kind": "text.redact",
    "version": 1,
    "title": "Remove personal details",
@@ -1278,7 +1454,23 @@
    "title": "Tone of the text",
    "group": "take-in/text",
    "role": "extract",
-   "doc": "How positive or negative a document, email or web page reads, from its words alone (VADER's lexicon, English, built in; no model): -1 to 1 with positive, negative or neutral, and the most positive and negative sentences. It never reads a face or a voice."
+   "doc": "How positive or negative a document, email or web page reads, from its words alone (VADER's lexicon, English, built in; or a small local model, MobileBERT): -1 to 1 with positive, negative or neutral, and the most positive and negative sentences. It never reads a face or a voice."
+  },
+  {
+   "kind": "text.speak",
+   "version": 1,
+   "title": "Read aloud",
+   "group": "take-in/text",
+   "role": "make",
+   "doc": "Reads text aloud in one of 59 voices, made on this computer: English, Chinese, Hindi and Japanese by Kokoro (157 MB, downloaded once), and French, German, Spanish, Italian, Portuguese and Dutch by Pocket TTS (about 125 MB for each language). Pick a voice that speaks the text's own language. The recording is kept beside the file as a WAV. Connect Summarise to hear a long document in a minute. Kokoro's voices are made up; Pocket TTS's (Kyutai, CC BY 4.0) were made from openly licensed recordings."
+  },
+  {
+   "kind": "text.summarise",
+   "version": 1,
+   "title": "Summarise",
+   "group": "take-in/text",
+   "role": "extract",
+   "doc": "Says what an English text is about, in a sentence or two or as key points, with a small model on this computer (Google's, 118 MB, downloaded once): no AI provider needed. The summary shows on the file's page and is found by search. A long text is read in parts and their summaries summarised. For other languages or your own instructions, use Prompt with a model from Settings › AI. A small model can get a detail wrong: check names and numbers against the text."
   },
   {
    "kind": "frames.dedupe",
@@ -1319,6 +1511,14 @@
    "group": "take-in/video",
    "role": "extract",
    "doc": "The text on a video's keyframes (slides, documents and apps on a screen recording or a meeting) or on a picture, read on this computer. Each line is kept with where it is on the picture, and the text is searchable at the frame's time, beside what was said."
+  },
+  {
+   "kind": "objects.follow",
+   "version": 1,
+   "title": "Follow things",
+   "group": "take-in/video",
+   "role": "extract",
+   "doc": "Follows things through a video's frames: shown a thing once, by its box or cut-out (from Objects, Find in picture or a cut-out node on the same frames) or by a place on the first frame, it cuts the same thing out of every frame after, and says when it goes out of sight and comes back. A thing found later is followed from there. EdgeTAM on this computer (its model, 37 MB, downloads once), about a second a frame. Works best on frames close together (Frames every second or less). It follows a shape and never says who a person is."
   },
   {
    "kind": "objects.track",

@@ -542,6 +542,62 @@
     },
     {
      "status": "d",
+     "feature": "Hands, face mesh, 3D bodies and 521 sounds (MediaPipe) on this computer: gestures, quick face finding, whole body, what kind of thing, how alike two pictures look; Objects with RF-DETR or EfficientDet; flows picture-detail and sound-classes",
+     "where": "PR 235 (ADR-135)",
+     "gap": "Checked against Google's published results in the cloud; not yet on the Mac. No identity, mood, age or gender.",
+     "journey": "Workflows › 'Pictures in detail' › Run › hands with their gesture, bodies in 3D, the face mesh and the kind of thing land on the picture's page and in search › 'Which sounds, second by second' does the same for a recording",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Cut-outs: draw over anything in a picture, or let a step find people, hair, clothes and everyday things; change the background; follow a thing through a video (EdgeTAM)",
+     "where": "PR 235 (ADR-135)",
+     "gap": "Real models tested in the cloud, not yet on the Mac.",
+     "journey": "Open a picture › Cut out › draw over the thing › Save as PNG › or Workflows › 'Follow things through a video' › Run",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Proofread and Summarise with no AI set up (Google's 200M models, English), and MobileBERT for the tone of a text",
+     "where": "PR 235 (ADR-137)",
+     "gap": "English only, and says so. Not yet on the Mac.",
+     "journey": "On the canvas add Proofread or Summarise after any step with text › Run › the corrected text with each change, or the summary on the file's page",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Search everything by meaning at once: recordings, files, pictures, moments of videos and sounds, from a sentence, a picture or a file like it, narrowed by date, tag or collection (EmbeddingGemma 2); node, MCP tool and Ask too",
+     "where": "PR 238 (ADR-136)",
+     "gap": "Pictures, videos and sounds are read when you ask for it, not by themselves. Not yet on the Mac.",
+     "journey": "Find › Search › Everything, by meaning › Read my pictures, videos and sounds › type a sentence › More like this on any result",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Decisions without a chat model: Choose one, Yes or no and Score nodes over text, pictures and sound, with how likely each answer is, taught by a few examples if you like; POST /api/decide and MCP decide",
+     "where": "PR 238 (ADR-136)",
+     "gap": "Real models tested in the cloud, not yet on the Mac.",
+     "journey": "On the canvas add Yes or no after any step with text › write the statement › connect then and else › Run",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Read aloud: text spoken in one of 59 voices and ten languages, made on this computer (Kokoro, Pocket TTS), kept beside the file; the same voices in voice chat on every system",
+     "where": "PR 238 (ADR-137)",
+     "gap": "Every language made and heard back in the cloud, not yet on the Mac. No Punjabi or Urdu voice: neither model has one.",
+     "journey": "On the canvas add Read aloud after any step with text › pick a voice › Run › or Settings › Voice › Fusion's own voices › Try the voice",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Transcribe with Parakeet: a quick speech-to-text node for 25 European languages, no graphics card needed",
+     "where": "PR 238 (ADR-137)",
+     "gap": "No Punjabi, Urdu, Hindi, Arabic or Chinese; whisper stays the default. Not yet on the Mac.",
+     "journey": "On the canvas connect Decode to Transcribe (Parakeet) › Run › the lines land on the file and in search",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Sound search (CLAP): every new recording and video listened to every ten seconds, tagged (speech, music, applause, dog barking…); Search page 'Moments that sound like…', 'Listen to my recordings' backfill, MCP search_sounds",
      "where": "PR 93 (ADR-088)",
      "gap": "Merged 8 Dec; runs by itself; about 160 MB of models on first use. Not yet on the Mac.",
@@ -836,7 +892,7 @@
      "status": "d",
      "feature": "Search by meaning on Google's EmbeddingGemma 2 (local, the default), an index per embedding model kept side by side: pick which one search uses, add or remove one; MCP search_meaning takes an index",
      "where": "ADR-125",
-     "gap": "Merged 15 Dec. The real model ranks the model card's test the same in the cloud; not yet run on the Mac's archive. Gemma's picture, video and sound embeddings and shorter (Matryoshka) vectors are not used yet.",
+     "gap": "Merged 15 Dec. The real model ranks the model card's test the same in the cloud; not yet run on the Mac's archive.",
      "journey": "Update Fusion › search by meaning downloads EmbeddingGemma 2 once › your recordings and files are indexed again in the background, the old index kept › Settings › Ask › Search by meaning › Indexes › Use for search on either",
      "verified": false
     },

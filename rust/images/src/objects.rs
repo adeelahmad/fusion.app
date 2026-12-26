@@ -143,7 +143,7 @@ impl Object {
     }
 
     /// Clipped to a picture `w` × `h`; None when nothing of it is left.
-    fn inside(mut self, w: f32, h: f32) -> Option<Object> {
+    pub(crate) fn inside(mut self, w: f32, h: f32) -> Option<Object> {
         let (x0, y0) = (self.x.clamp(0.0, w), self.y.clamp(0.0, h));
         let (x1, y1) = (
             (self.x + self.width).clamp(0.0, w),
@@ -288,6 +288,45 @@ pub fn detect(img: &DynamicImage, min_score: f32) -> Result<Vec<Object>> {
         })
         .collect();
     Ok(nms(found, OVERLAP))
+}
+
+/// Which model looks for everyday objects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Detector {
+    /// YOLOX-S, the one used unless another is picked.
+    Yolox,
+    /// RF-DETR Nano: better on small, crowded and half-hidden things.
+    RfDetr,
+    /// EfficientDet-Lite0: small and quick.
+    EfficientDet,
+}
+
+impl Detector {
+    pub fn named(s: &str) -> Detector {
+        match s {
+            "rf-detr" => Detector::RfDetr,
+            "efficientdet" => Detector::EfficientDet,
+            _ => Detector::Yolox,
+        }
+    }
+
+    /// The name its results are stored under.
+    pub fn model_name(self) -> &'static str {
+        match self {
+            Detector::Yolox => DETECT_MODEL_NAME,
+            Detector::RfDetr => "rf-detr-nano-384",
+            Detector::EfficientDet => "efficientdet-lite0",
+        }
+    }
+
+    /// Everyday objects in a picture, the most certain first, certain at least `min_score`.
+    pub fn detect(self, img: &DynamicImage, min_score: f32) -> Result<Vec<Object>> {
+        match self {
+            Detector::Yolox => detect(img, min_score),
+            Detector::RfDetr => crate::mediapipe::things::rf_detr(img, min_score),
+            Detector::EfficientDet => crate::mediapipe::things::efficient_det(img, min_score),
+        }
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ OWLv2

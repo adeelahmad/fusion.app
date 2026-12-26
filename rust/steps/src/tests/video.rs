@@ -347,7 +347,7 @@ fn keyframe_outputs_sit_at_their_frames() {
         ),
         (p(10.0), vec![o("person")], 320, 240),
     ];
-    let out = crate::objects::detect_frames(&found);
+    let out = crate::objects::detect_frames(&found, "yolox");
     assert_eq!(
         out.values["facts"],
         json!({"objects": {"laptop": 1, "person": 2}})

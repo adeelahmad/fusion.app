@@ -15,6 +15,8 @@
 //! - [`faces`]: faces (YuNet through [`infer`]), their landmarks, aligned crops, pose and shot quality; no traits.
 //! - [`pose`]: body pose, 17 points per person (ViTPose); [`gaze`]: where each face looks and who looks at whom
 //!   (MobileGaze); [`masks`]: cut-outs of things (Segment Anything, SlimSAM). ADR-088; no traits.
+//! - [`mediapipe`]: Google's MediaPipe models (ADR-135): hands and gestures, face meshes, 3D bodies, people cut out,
+//!   a cut-out followed through a video, picture classes; no traits.
 //! - [`sidecar`]: what other apps wrote about a picture: XMP inside it or beside it, Google Takeout's JSON.
 //! - [`exif`]: a picture's EXIF as facts (camera, lens, exposure, time taken, GPS).
 //! - [`place`]: a GPS fix named offline ("City, Region, Country") from GeoNames' cities1000, embedded; place names
@@ -56,6 +58,7 @@ pub mod gaze;
 pub mod imageio;
 pub mod infer;
 pub mod masks;
+pub mod mediapipe;
 pub mod moderate;
 pub mod objects;
 pub mod phash;

@@ -18,6 +18,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
         [
             "agent.run",
             "asr.compare",
+            "asr.parakeet",
             "asr.sensevoice",
             "asr.whisper",
             "audio.cut",
@@ -65,6 +66,9 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "data.topics",
             "data.version",
             "data.window",
+            "decide.choice",
+            "decide.score",
+            "decide.yes_no",
             "eval.compare",
             "eval.questions",
             "eval.set",
@@ -95,30 +99,40 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "hook.wait",
             "http.request",
             "image.aesthetic",
+            "image.background",
             "image.boxes",
             "image.caption",
+            "image.classify",
             "image.codes",
             "image.colors",
             "image.corners",
+            "image.cutout",
             "image.decode",
             "image.describe",
             "image.detect",
             "image.embed",
+            "image.face_boxes",
+            "image.face_mesh",
             "image.faces",
             "image.find",
             "image.flatten",
             "image.gaze",
+            "image.hands",
+            "image.look",
             "image.masks",
             "image.meta",
             "image.moderate",
             "image.ocr",
             "image.phash",
             "image.pose",
+            "image.pose3d",
             "image.resize",
             "image.restore_faces",
             "image.segments",
+            "image.touch",
             "image.upscale",
             "image.watermark",
+            "image.whole_body",
             "index.extra",
             "index.spelling",
             "lang.detect",
@@ -128,6 +142,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "llm.prompt",
             "llm.reduce",
             "math.expr",
+            "media.embed",
             "meta.fs",
             "meta.get",
             "meta.place",
@@ -135,11 +150,13 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "meta.put",
             "meta.sidecar",
             "meta.update",
+            "objects.follow",
             "objects.track",
             "out.archive_store",
             "out.notify",
             "pipeline.transcribe",
             "search.content",
+            "search.everything",
             "search.face",
             "search.graph",
             "search.images",
@@ -153,6 +170,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "shots.filter",
             "shots.frames",
             "shots.motion",
+            "sound.classify",
             "sound.embed",
             "source.watched_folders",
             "tag.add",
@@ -167,9 +185,12 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "text.links",
             "text.names",
             "text.pii",
+            "text.proofread",
             "text.redact",
             "text.secrets",
             "text.sentiment",
+            "text.speak",
+            "text.summarise",
             "transcript.speakers",
             "video.actions",
             "video.clip",
@@ -186,7 +207,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
         ]
     );
     let flows = builtin::flows().map_err(|p| fail(format!("{p:?}")))?;
-    assert_eq!(flows.len(), 34);
+    assert_eq!(flows.len(), 38);
     // sounds (ADR-088): by itself on each new recording and video, decode then CLAP
     let snd = &flows[21];
     assert_eq!(snd.id.as_str(), builtin::SOUNDS);
@@ -201,6 +222,17 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
     for (i, id, entries, nodes) in [
         (22, builtin::BODIES, vec!["gaze", "objects", "pose"], 4),
         (23, builtin::VIDEO_BODIES, vec!["keyframes"], 5),
+        // MediaPipe's models (ADR-135)
+        (34, builtin::PICTURE_DETAIL, vec!["decode"], 7),
+        (35, builtin::VIDEO_FOLLOW, vec!["frames"], 3),
+        (36, builtin::SOUND_CLASSES, vec!["decode"], 2),
+        // one search over everything (ADR-136)
+        (
+            37,
+            builtin::MEANING,
+            vec!["keyframes", "picture", "sound"],
+            6,
+        ),
     ] {
         let f = &flows[i];
         assert_eq!(f.id, id);

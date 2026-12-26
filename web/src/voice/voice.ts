@@ -12,7 +12,7 @@ export interface VoiceSettings {
   mode: VoiceMode;
   speak_replies: boolean;
   language: string;
-  engine: 'fusion' | 'browser';
+  engine: 'fusion' | 'browser' | 'kokoro';
 }
 
 export interface VoiceState {
@@ -149,7 +149,7 @@ async function fusionAudio(text: string, s: VoiceSettings, signal?: AbortSignal)
   let res = await fetch('/api/voice/speak', {
     method: 'POST',
     headers: {'X-Fusion': '1', 'X-Pytts': '1', 'Content-Type': 'application/json'},
-    body: JSON.stringify({text, voice: s.voice, rate: s.rate, markdown: false}),
+    body: JSON.stringify({text, voice: s.voice, engine: s.engine, rate: s.rate, markdown: false}),
     credentials: 'same-origin',
     signal
   });
@@ -208,7 +208,7 @@ export async function speakReply(markdown: string): Promise<void> {
   }
   let mine = ++turn;
   setSpeaking(true);
-  let viaFusion = s.engine === 'fusion' && !!v?.system_voice;
+  let viaFusion = s.engine === 'kokoro' || (s.engine === 'fusion' && !!v?.system_voice);
   try {
     if (viaFusion) {
       let next: Promise<Blob> | null = fusionAudio(parts[0], s);

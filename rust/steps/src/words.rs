@@ -835,13 +835,37 @@ pub fn sentences(text: &str) -> Vec<String> {
 
 /// A whole text's feeling: the mean of its sentences' (each sentence weighed alike), and the sentences'.
 pub fn text_feeling(text: &str) -> (Feeling, Vec<(String, Feeling)>) {
-    let each: Vec<(String, Feeling)> = sentences(text)
-        .into_iter()
-        .map(|s| {
-            let f = sentence_feeling(&s);
-            (s, f)
-        })
-        .collect();
+    whole(
+        sentences(text)
+            .into_iter()
+            .map(|s| {
+                let f = sentence_feeling(&s);
+                (s, f)
+            })
+            .collect(),
+    )
+}
+
+/// The same by MobileBERT, which knows only positive and negative.
+fn model_feeling(text: &str) -> Result<(Feeling, Vec<(String, Feeling)>), StepError> {
+    let all = sentences(text);
+    let yes = fusion_ml::sentiment::positive(&all)
+        .map_err(|e| StepError::transient(e.0).with_kind("model"))?;
+    let r = |x: f64| (x * 1000.0).round() / 1000.0;
+    let each = all.into_iter().zip(yes).map(|(s, p)| {
+        let p = f64::from(p);
+        let f = Feeling {
+            compound: r(2.0 * p - 1.0),
+            positive: r(p),
+            negative: r(1.0 - p),
+            neutral: 0.0,
+        };
+        (s, f)
+    });
+    Ok(whole(each.collect()))
+}
+
+fn whole(each: Vec<(String, Feeling)>) -> (Feeling, Vec<(String, Feeling)>) {
     let n = each.len().max(1) as f64;
     let mean = |g: fn(&Feeling) -> f64| {
         (each.iter().map(|(_, f)| g(f)).sum::<f64>() / n * 1000.0).round() / 1000.0
@@ -873,8 +897,8 @@ impl Sentiment {
                 .title("Tone of the text")
                 .doc(
                     "How positive or negative a document, email or web page reads, from its words alone (VADER's \
-                     lexicon, English, built in; no model): -1 to 1 with positive, negative or neutral, and the most \
-                     positive and negative sentences. It never reads a face or a voice.",
+                     lexicon, English, built in; or a small local model, MobileBERT): -1 to 1 with positive, negative or \
+                     neutral, and the most positive and negative sentences. It never reads a face or a voice.",
                 )
                 .group(GROUP)
                 .role(Role::Extract)
@@ -885,7 +909,11 @@ impl Sentiment {
                 .params(json!({
                     "type": "object",
                     "properties": {
-                        "examples": {"type": "integer", "minimum": 0, "maximum": 20, "default": 3, "title": "Sentences shown each way"}
+                        "examples": {"type": "integer", "minimum": 0, "maximum": 20, "default": 3, "title": "Sentences shown each way"},
+                        "model": {"type": "string", "enum": ["words", "mobilebert"], "x-names": {"words": "Word list (built in)",
+                                  "mobilebert": "MobileBERT (26 MB)"}, "title": "Read by",
+                                  "description": "The word list unless you pick another. MobileBERT, a small English \
+                                                  model, reads each sentence as a whole, so it follows turns of phrase"}
                     }
                 })),
         }
@@ -913,7 +941,13 @@ impl Step for Sentiment {
         )
         .unwrap_or(3)
         .min(20);
-        let (all, mut each) = text_feeling(&the_text(&ctx, &inputs)?);
+        let text = the_text(&ctx, &inputs)?;
+        let by_model = ctx.params["model"].as_str() == Some("mobilebert");
+        let (all, mut each) = if by_model {
+            crate::meta::blocking(&ctx, move || model_feeling(&text)).await?
+        } else {
+            text_feeling(&text)
+        };
         each.sort_by(|a, b| b.1.compound.total_cmp(&a.1.compound));
         let cut = |s: &str| s.chars().take(240).collect::<String>();
         let most_pos: Vec<Value> = each
@@ -931,7 +965,7 @@ impl Step for Sentiment {
             .collect();
         let v = json!({"compound": all.compound, "label": all.label(), "positive": all.positive, "negative": all.negative,
                        "neutral": all.neutral, "sentences": each.len(), "most_positive": most_pos, "most_negative": most_neg,
-                       "method": "vader"});
+                       "method": if by_model { fusion_ml::sentiment::MODEL_NAME } else { "vader" }});
         let facts = json!({"sentiment": {"compound": all.compound, "label": all.label()}});
         let mut out = StepOutputs::default();
         out.facts.push(NewFacts {

@@ -20,7 +20,9 @@ fn main() {
     for f in &args[2..] {
         let bytes = std::fs::read(f).unwrap_or_default();
         let audio: Vec<f32> = bytes
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
             .collect();
         let spans = vad

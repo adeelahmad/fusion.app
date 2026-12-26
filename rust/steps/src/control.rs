@@ -58,7 +58,7 @@ fn predicate(v: Option<&Value>, at: &str) -> Result<Option<Predicate>, StepError
 }
 
 /// What a branch passes on: the value it was given, or `true` when it was given none (so `go` edges still fire).
-fn passed(inputs: &Inputs) -> Value {
+pub(crate) fn passed(inputs: &Inputs) -> Value {
     match inputs.get("value") {
         Some(v) if !v.is_null() => v.clone(),
         _ => Value::Bool(true),

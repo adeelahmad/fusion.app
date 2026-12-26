@@ -39,7 +39,13 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
 }
 
 /// A derivative of `kind` holding the items, and the words, under the picture's key.
-fn outputs(kind: &str, key: &str, model: &str, items: &[Value], words: &str) -> StepOutputs {
+pub(crate) fn outputs(
+    kind: &str,
+    key: &str,
+    model: &str,
+    items: &[Value],
+    words: &str,
+) -> StepOutputs {
     let mut out = StepOutputs::default();
     if items.is_empty() {
         return out;
@@ -65,7 +71,7 @@ fn outputs(kind: &str, key: &str, model: &str, items: &[Value], words: &str) -> 
 type Read = (Picture, (Vec<Value>, String), u32, u32);
 
 /// What a node does to one picture: its items and searchable words.
-type Look =
+pub(crate) type Look =
     Arc<dyn Fn(&DynamicImage, &str) -> Result<(Vec<Value>, String), StepError> + Send + Sync>;
 
 /// Each keyframe's results at its time and under it, and every item in `detections` with its key and time.
@@ -87,7 +93,7 @@ fn frames_outputs(kind: &str, model: &str, read: Vec<Read>) -> StepOutputs {
 }
 
 /// "label ×n" for each label, most first.
-fn counted(labels: impl Iterator<Item = String>) -> String {
+pub(crate) fn counted(labels: impl Iterator<Item = String>) -> String {
     let mut by: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     for l in labels {
         *by.entry(l).or_default() += 1;
@@ -100,7 +106,7 @@ fn counted(labels: impl Iterator<Item = String>) -> String {
         .join(", ")
 }
 
-fn most(params: &Value, default: u64) -> usize {
+pub(crate) fn most(params: &Value, default: u64) -> usize {
     params
         .get("max")
         .and_then(Value::as_u64)
@@ -109,7 +115,7 @@ fn most(params: &Value, default: u64) -> usize {
 }
 
 /// Runs `look` on a picture, or on each keyframe given on `frames` (a video given none has nothing to look at).
-async fn on_pictures(
+pub(crate) async fn on_pictures(
     ctx: &StepCtx<'_>,
     inputs: &Inputs,
     kind: &'static str,

@@ -221,6 +221,7 @@ nav:
       - AI agent and judge: nodes/ai-agent.md
       - Small analysis nodes: nodes/analysis-atoms.md
       - Pose, gaze and sounds: nodes/bodies-and-sounds.md
+      - Hands, faces, cut-outs and writing: nodes/google-models.md
       - AWS: nodes/aws.md
       - Documents: nodes/documents.md
       - Loops: nodes/loops.md

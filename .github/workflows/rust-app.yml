@@ -161,6 +161,14 @@ jobs:
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
 
+      # Google's LiteRT models as ONNX (ADR-135): every reader and operation over invented graphs
+      - name: Tests (LiteRT to ONNX)
+        run: |
+          cargo clippy --release --locked --manifest-path rust/litert/Cargo.toml --all-targets -- -D warnings
+          cargo test --release --locked --manifest-path rust/litert/Cargo.toml
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/app/target
+
       # Documents (P13, ADR-072): every reader over invented files, PDF/A made and read back, the doc.* nodes
       - name: Tests (documents)
         run: |

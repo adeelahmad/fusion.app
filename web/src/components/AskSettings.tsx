@@ -122,7 +122,7 @@ function MeaningIndexes({s, busy, act, reload}: {s: AskMeaning; busy: boolean; a
                 <strong>{indexName(i.model)}</strong>
                 {i.in_use && ' · In use'}
                 <br />
-                <span className={note}>{`${plural(i.recordings, 'recording')}, ${plural(i.files, 'file')}, ${plural(i.passages, 'passage')}`}</span>
+                <span className={note}>{`${plural(i.recordings, 'recording')}, ${plural(i.files, 'file')}, ${plural(i.passages, 'passage')}${i.media ? `, ${plural(i.media, 'picture, video or sound', 'pictures, videos and sounds')}` : ''}`}</span>
               </span>
               {!i.in_use && !i.model.includes('+') && <Button variant="secondary" isPending={busy} onPress={() => use(i.model)}>Use for search</Button>}
               {!i.in_use && <ActionButton isDisabled={busy || running} aria-label={`Remove the index ${indexName(i.model)}`} onPress={() => act(() => removeMeaningIndex(i.model))}><Delete /></ActionButton>}

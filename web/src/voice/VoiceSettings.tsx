@@ -40,20 +40,22 @@ export function VoiceSettingsCard() {
   let v = useVoiceState();
   let speaking = useSpeaking();
   let [system, setSystem] = useState<SystemVoice[] | null>(null);
+  let [own, setOwn] = useState<SystemVoice[]>([]);
   let [language, setLanguage] = useState<string | null>(null);
   let browser = useBrowserVoices();
 
   useEffect(() => {
     loadVoice(true).catch(e => ToastQueue.negative(e?.message || 'The voice settings couldn’t be read.', {timeout: 6000}));
     get<SystemVoice[]>('/api/voice/voices').then(setSystem, () => setSystem([]));
+    get<SystemVoice[]>('/api/voice/voices?from=kokoro').then(setOwn, () => setOwn([]));
   }, []);
 
   let s = v?.settings;
-  let engine = s && (s.engine === 'browser' || !v?.system_voice) ? 'browser' : 'fusion';
+  let engine: VoiceSettings['engine'] = s?.engine === 'kokoro' ? 'kokoro' : s && (s.engine === 'browser' || !v?.system_voice) ? 'browser' : 'fusion';
   // voices by language, the page's own language first
   let groups = useMemo(() => {
-    let items: {id: string; name: string; language: string}[] = engine === 'fusion'
-      ? (system || []).map(x => ({id: x.id, name: `${x.name}${QUALITY[x.quality] || ''}`, language: x.language}))
+    let items: {id: string; name: string; language: string}[] = engine !== 'browser'
+      ? (engine === 'kokoro' ? own : system || []).map(x => ({id: x.id, name: `${x.name}${QUALITY[x.quality] || ''}`, language: x.language}))
       : browser.map(x => ({id: x.voiceURI, name: x.name, language: x.lang}));
     let by = new Map<string, typeof items>();
     for (let i of items) {
@@ -61,7 +63,7 @@ export function VoiceSettingsCard() {
     }
     let mine = navigator.language.split('-')[0];
     return [...by.entries()].sort(([a], [b]) => Number(!a.startsWith(mine)) - Number(!b.startsWith(mine)) || a.localeCompare(b));
-  }, [engine, system, browser]);
+  }, [engine, system, own, browser]);
 
   if (!v || !s) {
     return null;
@@ -90,12 +92,13 @@ export function VoiceSettingsCard() {
           <Radio value="hands-free">Hands-free: Fusion listens, a pause sends, and talking over an answer stops it</Radio>
         </RadioGroup>
         <Switch isSelected={s.speak_replies} onChange={on => change({speak_replies: on})}>Speak answers to questions asked by voice</Switch>
-        <RadioGroup label="Voices from" value={engine} onChange={e => change({engine: e as VoiceSettings['engine'], voice: ''})} isDisabled={!v.system_voice}>
-          <Radio value="fusion">This computer’s system voices, through Fusion</Radio>
+        <RadioGroup label="Voices from" value={engine} onChange={e => change({engine: e as VoiceSettings['engine'], voice: ''})}>
+          <Radio value="kokoro">Fusion’s own voices, made on the computer Fusion runs on (125 to 160 MB for a language, downloaded once)</Radio>
+          <Radio value="fusion" isDisabled={!v.system_voice}>This computer’s system voices, through Fusion</Radio>
           <Radio value="browser">The browser’s voices</Radio>
         </RadioGroup>
-        {!v.system_voice && <span className="fu-muted">Fusion speaks with the system’s voices on macOS. Here, the browser’s voices are used.</span>}
-        <Picker label="Voice" placeholder="The system’s default" selectedKey={s.voice || null} onSelectionChange={k => change({voice: String(k ?? '')})}
+        {!v.system_voice && <span className="fu-muted">The system’s voices work on macOS only. Fusion’s own voices speak English, Chinese, Hindi, Japanese, French, German, Spanish, Italian, Portuguese and Dutch.</span>}
+        <Picker label="Voice" placeholder={engine === 'kokoro' ? 'Heart' : 'The system’s default'} selectedKey={s.voice || null} onSelectionChange={k => change({voice: String(k ?? '')})}
           description={engine === 'fusion' ? 'More voices, and better ones, in System Settings › Accessibility › Spoken Content › System voice › Manage Voices.' : undefined}
           isDisabled={!groups.length} styles={style({width: 'full'})}>
           {groups.map(([lang, items]) => (

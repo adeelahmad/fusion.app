@@ -17,7 +17,9 @@ fn main() {
     for pair in args[1..].chunks(2) {
         let audio: Vec<f32> = std::fs::read(&pair[0])
             .unwrap_or_default()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
             .collect();
         let spans: Option<Vec<(usize, usize)>> = (pair[1] != "-")

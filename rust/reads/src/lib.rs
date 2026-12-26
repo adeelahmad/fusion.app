@@ -76,6 +76,7 @@ pub mod people_merge;
 pub mod py;
 pub mod pyfmt;
 pub mod rag;
+pub mod rag_media;
 pub mod rag_texts;
 pub mod repair;
 pub mod rules;

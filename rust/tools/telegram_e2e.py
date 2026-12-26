@@ -330,8 +330,8 @@ def api_part(app, bot, llm, host):
     check(bool(commands) and [c["command"] for c in commands[-1]["body"]["commands"]] == ["start", "help", "search", "status", "new"],
           "the commands are set as the bot starts")
     polls = bot.of("getUpdates")
-    check(bool(polls) and polls[0]["body"].get("timeout") == 50 and polls[0]["body"].get("allowed_updates") == ["message"],
-          "getUpdates: a 50-second long poll for messages")
+    check(bool(polls) and polls[0]["body"].get("timeout") == 50 and polls[0]["body"].get("allowed_updates") == ["message", "callback_query"],
+          "getUpdates: a 50-second long poll for messages and button presses")
 
     # pairing: the link, a wrong code, a group, then the owner
     status, v = app.api("POST", "/api/telegram/pair")
@@ -363,7 +363,7 @@ def api_part(app, bot, llm, host):
     r = wait("the test message", lambda: [t for t in bot.sent_to(OWNER) if t[0] == "Fusion is connected."])
     check(status == 200 and bool(r), "Send a test: 'Fusion is connected.'")
     status, _ = app.api("POST", "/api/notifications/test")
-    alert = "<b>Notifications work</b>\nThis is how pytts tells you things."
+    alert = "<b>Notifications work</b>\nThis is how Fusion tells you things."
     r = wait("the notification as an alert", lambda: [t for t in bot.sent_to(OWNER) if t[0] == alert])
     check(status == 200 and bool(r) and r[0][1] == "HTML", "a notification reaches the chat (HTML, its title bold)")
 

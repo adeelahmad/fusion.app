@@ -24,6 +24,8 @@ fusion-vision = { path = "../vision" }
 # (ADR-059): the pipeline's restoration chain; the model list for image.upscale and image.restore_faces
 fusion-audio = { path = "../audio" }
 fusion-ml = { path = "../ml" }
+# WAV files and text made ready to be read aloud (text.speak)
+fusion-voice = { path = "../voice" }
 fusion-pipeline = { path = "../pipeline" }
 fusion-server = { path = "../server" }
 # exec.cli: programs run in the chat shell's microVM (ADR-031), when the build has the sandbox

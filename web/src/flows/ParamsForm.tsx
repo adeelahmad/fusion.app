@@ -73,7 +73,9 @@ function ParamField({name, schema: s, value, required, readOnly, onChange}: {
   let label = s.title || words(name);
   let t = typeOf(s);
   let has = value !== undefined;
-  let description = [s.description, s.default !== undefined ? `Default: ${shown(s.default)}.` : required ? 'Needed.' : ''].filter(Boolean).join(' ');
+  // (a choice is shown by its name in `x-names`, when it has one)
+  let named = (v: unknown) => (typeof v === 'string' && s['x-names']?.[v]) || shown(v);
+  let description = [s.description, s.default !== undefined ? `Default: ${named(s.default)}.` : required ? 'Needed.' : ''].filter(Boolean).join(' ');
   let reset = has && !readOnly && (
     <ActionButton size="XS" isQuiet onPress={() => onChange(undefined)}>{s.default !== undefined ? 'Use the default' : 'Clear'}</ActionButton>
   );
@@ -86,7 +88,7 @@ function ParamField({name, schema: s, value, required, readOnly, onChange}: {
     field = (
       <Picker label={label} description={description} isDisabled={readOnly} value={at >= 0 ? String(at) : null}
         onChange={k => onChange(k == null ? undefined : choices[Number(k)])}>
-        {choices.map((c, i) => <PickerItem key={i} id={String(i)}>{shown(c)}</PickerItem>)}
+        {choices.map((c, i) => <PickerItem key={i} id={String(i)}>{named(c)}</PickerItem>)}
       </Picker>
     );
   } else if (t === 'boolean') {

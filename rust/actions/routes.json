@@ -1805,7 +1805,7 @@
   },
   {
    "method": "POST",
-   "path": "/api/flows/{v_i_d_e_o_s__f_l_o_w}/runs",
+   "path": "/api/flows/{m_e_a_n_i_n_g__f_l_o_w}/runs",
    "query": [],
    "body": [
     "backfill",
@@ -3431,6 +3431,15 @@
   },
   {
    "method": "POST",
+   "path": "/api/pictures/cutout",
+   "query": [],
+   "body": [
+    "resource",
+    "strokes"
+   ]
+  },
+  {
+   "method": "POST",
    "path": "/api/pii/credentials",
    "query": [],
    "body": []
@@ -5050,7 +5059,9 @@
   {
    "method": "GET",
    "path": "/api/voice/voices",
-   "query": [],
+   "query": [
+    "from"
+   ],
    "body": []
   },
   {

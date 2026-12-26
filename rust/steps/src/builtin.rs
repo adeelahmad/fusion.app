@@ -110,6 +110,14 @@ pub const SOUNDS: &str = "sounds";
 pub const BODIES: &str = "bodies-and-gaze";
 /// The same on a video's keyframes (ADR-088); by hand.
 pub const VIDEO_BODIES: &str = "video-bodies-and-gaze";
+/// Hands, faces, bodies, kinds and cut-outs in a picture (MediaPipe, ADR-135; by hand).
+pub const PICTURE_DETAIL: &str = "picture-detail";
+/// The objects of a video followed from frame to frame (ADR-135; by hand).
+pub const VIDEO_FOLLOW: &str = "video-follow";
+/// The sounds of a recording second by second (ADR-135; by hand).
+pub const SOUND_CLASSES: &str = "sound-classes";
+/// Pictures, videos and sounds read by EmbeddingGemma 2 for one search over everything (ADR-136), by hand.
+pub const MEANING: &str = "meaning";
 
 /// The benchmark loop (ADR-083): simulate, judge, improve, run.
 pub const BENCH_LOOP: &str = "bench-loop";
@@ -220,7 +228,7 @@ pub const DOC_EVAL_DATASET: &str = "doc-eval";
 pub const DISTILL_DATASET: &str = "distilled";
 pub const IMAGE_QA_DATASET: &str = "image-qa";
 /// Ids no user flow can have: the built-in flows', and the routes' own words under `/api/flows/`.
-pub const RESERVED: [&str; 42] = [
+pub const RESERVED: [&str; 46] = [
     TRANSCRIPTION,
     DATASET_WORK_TECH,
     VIDEO_FRAMES,
@@ -245,6 +253,10 @@ pub const RESERVED: [&str; 42] = [
     SOUNDS,
     BODIES,
     VIDEO_BODIES,
+    PICTURE_DETAIL,
+    VIDEO_FOLLOW,
+    SOUND_CLASSES,
+    MEANING,
     VIDEO_BY_FRAMES,
     VIDEO_BY_SHOTS,
     VIDEO_SCENES,
@@ -1103,6 +1115,122 @@ pub fn video_bodies_json() -> Value {
     })
 }
 
+/// `picture-detail` (ADR-135): on a picture, the hands and their gestures, each person whole, the mesh of each face,
+/// what the picture is of, and everyone cut out with the background cleared. Run by hand.
+pub fn picture_detail_json() -> Value {
+    json!({
+        "format": 1,
+        "id": PICTURE_DETAIL,
+        "version": 1,
+        "title": "Pictures in detail: hands, faces, bodies, cut-outs",
+        "enabled": true,
+        "triggers": ["manual"],
+        "takes": {"op": "kind", "any": ["image"]},
+        "nodes": [
+            {"id": "decode", "step": "image.decode", "title": "Viewable picture"},
+            {"id": "hands", "step": "image.hands", "title": "Hands and gestures"},
+            {"id": "whole", "step": "image.whole_body", "title": "Whole body"},
+            {"id": "mesh", "step": "image.face_mesh", "title": "Face mesh"},
+            {"id": "kind", "step": "image.classify", "title": "What kind of thing"},
+            {"id": "cutout", "step": "image.cutout", "title": "Cut out people"},
+            {"id": "background", "step": "image.background", "title": "Clear the background"}
+        ],
+        "edges": [
+            {"from": "decode.image", "to": "hands.image"},
+            {"from": "decode.image", "to": "whole.image"},
+            {"from": "decode.image", "to": "mesh.image"},
+            {"from": "decode.image", "to": "kind.image"},
+            {"from": "decode.image", "to": "cutout.image"},
+            {"from": "decode.image", "to": "background.image"},
+            {"from": "cutout.detections", "to": "background.cutouts"}
+        ],
+        "layout": {"nodes": {
+            "decode": {"x": 0, "y": 220}, "hands": {"x": 280, "y": 0}, "whole": {"x": 280, "y": 110},
+            "mesh": {"x": 280, "y": 220}, "kind": {"x": 280, "y": 330}, "cutout": {"x": 280, "y": 440},
+            "background": {"x": 560, "y": 440}
+        }}
+    })
+}
+
+/// `video-follow` (ADR-135): a frame every second, the objects on each, and each object cut out and followed from
+/// frame to frame. Run by hand.
+pub fn video_follow_json() -> Value {
+    json!({
+        "format": 1,
+        "id": VIDEO_FOLLOW,
+        "version": 1,
+        "title": "Follow things through a video",
+        "enabled": true,
+        "triggers": ["manual"],
+        "takes": {"op": "kind", "any": ["video"]},
+        "nodes": [
+            {"id": "frames", "step": "video.frames", "title": "A frame every second"},
+            {"id": "objects", "step": "image.detect", "title": "Objects", "params": {"model": "rf-detr", "min_confidence": 0.5}},
+            {"id": "follow", "step": "objects.follow", "title": "Follow them"}
+        ],
+        "edges": [
+            {"from": "frames.frames", "to": "objects.frames"},
+            {"from": "frames.frames", "to": "follow.frames"},
+            {"from": "objects.detections", "to": "follow.objects"}
+        ],
+        "layout": {"nodes": {
+            "frames": {"x": 0, "y": 0}, "objects": {"x": 280, "y": 110}, "follow": {"x": 560, "y": 0}
+        }}
+    })
+}
+
+/// `sound-classes` (ADR-135): the sounds of a recording or a video, second by second. Run by hand.
+pub fn sound_classes_json() -> Value {
+    json!({
+        "format": 1,
+        "id": SOUND_CLASSES,
+        "version": 1,
+        "title": "Which sounds, second by second",
+        "enabled": true,
+        "triggers": ["manual"],
+        "takes": {"op": "kind", "any": ["audio", "video"]},
+        "nodes": [
+            {"id": "decode", "step": "audio.decode", "title": "Decode"},
+            {"id": "sounds", "step": "sound.classify", "title": "Which sounds"}
+        ],
+        "edges": [
+            {"from": "decode.audio", "to": "sounds.audio"}
+        ],
+        "layout": {"nodes": {"decode": {"x": 0, "y": 0}, "sounds": {"x": 280, "y": 0}}}
+    })
+}
+
+/// `meaning` (ADR-136): each picture, each video (what it shows and what it sounds like) and each recording read by
+/// EmbeddingGemma 2, for one search over everything. Run by hand: a long video takes a while.
+pub fn meaning_json() -> Value {
+    json!({
+        "format": 1,
+        "id": MEANING,
+        "version": 1,
+        "title": "Search everything by meaning",
+        "enabled": true,
+        "triggers": ["manual"],
+        "takes": {"op": "kind", "any": ["image", "video", "audio"]},
+        "nodes": [
+            {"id": "picture", "step": "image.decode", "title": "Viewable picture"},
+            {"id": "keyframes", "step": "video.keyframes", "title": "Keyframes"},
+            {"id": "sound", "step": "audio.decode", "title": "Its sound"},
+            {"id": "pictures", "step": "media.embed", "title": "Index pictures"},
+            {"id": "videos", "step": "media.embed", "title": "Index what videos show"},
+            {"id": "sounds", "step": "media.embed", "title": "Index sounds"}
+        ],
+        "edges": [
+            {"from": "picture.image", "to": "pictures.image"},
+            {"from": "keyframes.frames", "to": "videos.frames"},
+            {"from": "sound.audio", "to": "sounds.audio"}
+        ],
+        "layout": {"nodes": {
+            "picture": {"x": 0, "y": 0}, "keyframes": {"x": 0, "y": 110}, "sound": {"x": 0, "y": 220},
+            "pictures": {"x": 280, "y": 0}, "videos": {"x": 280, "y": 110}, "sounds": {"x": 280, "y": 220}
+        }}
+    })
+}
+
 /// The sound of a video, transcribed: decode, speech found, whisper. Shared by the frame and shot workflows.
 fn sound_nodes() -> (Vec<Value>, Vec<Value>) {
     (
@@ -1530,6 +1658,10 @@ pub fn flows() -> Result<Vec<Flow>, Vec<Problem>> {
         Flow::from_json(&distill_json().to_string())?,
         Flow::from_json(&image_qa_json().to_string())?,
         Flow::from_json(&ask_agent_json().to_string())?,
+        Flow::from_json(&picture_detail_json().to_string())?,
+        Flow::from_json(&video_follow_json().to_string())?,
+        Flow::from_json(&sound_classes_json().to_string())?,
+        Flow::from_json(&meaning_json().to_string())?,
     ])
 }
 
@@ -1558,6 +1690,10 @@ pub fn is_builtin(id: &str) -> bool {
         || id == SOUNDS
         || id == BODIES
         || id == VIDEO_BODIES
+        || id == PICTURE_DETAIL
+        || id == VIDEO_FOLLOW
+        || id == SOUND_CLASSES
+        || id == MEANING
         || id == VIDEO_BY_FRAMES
         || id == VIDEO_BY_SHOTS
         || id == VIDEO_SCENES

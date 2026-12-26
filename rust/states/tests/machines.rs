@@ -422,7 +422,10 @@ async fn wait_then_go_on() {
         .await,
     );
     assert_eq!(out, json!({"s": 30}));
-    assert!(started.elapsed() >= Duration::from_secs(30));
+    // a Wait ends at a time of day (kept for a restart), while this clock is paused: what really passed before the
+    // sleep began, some milliseconds, is not on it
+    let waited = started.elapsed();
+    assert!(waited >= Duration::from_secs(29), "{waited:?}");
 }
 
 #[tokio::test]

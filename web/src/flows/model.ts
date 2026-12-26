@@ -65,6 +65,8 @@ export interface StepSpec {
 export interface JsonSchema {
   /** a list's usual values, offered as checkboxes (others typed in stay valid: the agent's tool groups) */
   'x-choices'?: string[];
+  /** What each value of an `enum` is called in the form. */
+  'x-names'?: Record<string, string>;
   /** With the format `step-place`: the step whose machines are listed. */
   'x-step'?: string;
   /** picked from a list the app knows ('flow': one of the workflows, for flow.call and the loops' body) */

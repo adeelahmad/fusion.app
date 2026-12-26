@@ -5073,3 +5073,52 @@ with `x-step`, `step.*` and the hello fields `steps` and `steps_device`, `plugin
 
 **Consequences:** tested over a real node link on loopback, with pretend pools and a stand-in Lambda API. Never run on a
 real GPU or a paid machine. Transcription outside flows still uses the nodes as before.
+
+## ADR-135: Google's MediaPipe models run on the ONNX Runtime Fusion already has, converted in Rust
+
+**Date:** 2026-12-26. **Status:** accepted (the owner: "We need all of these features", of Google's MediaPipe guides).
+
+**Context.** The guides' models come as LiteRT (`.tflite`) files and `.task` or `.litertlm` bundles, made for Google's
+own C++ runtime. Shipping that runtime would add a second engine beside ONNX Runtime, on every platform. Most models
+have no official ONNX export, and exports by others differ from Google's.
+
+**Decision.**
+1. **Google's own files, converted here.** `rust/litert` (fusion-litert, no dependencies) reads a `.tflite` graph or a
+   bundle's part and writes the same graph as ONNX bytes in memory, which the one ONNX Runtime runs. The files are
+   downloaded as Google publishes them, pinned by commit, size and SHA-256, under ids that start with `mp-`.
+2. **Weights stay as small as they came.** 4 and 8-bit weights become `MatMulNBits` or `DequantizeLinear`, half-size
+   floats stay so; sparse ones are filled in.
+3. **What surrounds the models is ours**, written from the guides and checked against the results Google publishes for
+   its own test pictures: `fusion_images::mediapipe` (hands, face, body, cut-outs, classes, following),
+   `fusion_ml::yamnet`, `slm`, `spm`, `sentiment`. Not Google's one-person holistic bundle: `image.whole_body` puts the
+   body, hands and face models together, for everyone in the picture.
+4. **They join, they don't replace.** YOLOX stays the detector unless another is picked (`image.detect` gained `model`
+   with no default, so kept results stay valid), SFace and YuNet stay the ones that match faces to people, VADER stays
+   the tone of a text. The new workflows (`picture-detail`, `video-follow`, `sound-classes`) run by hand.
+5. **No traits.** The face's 51 movements are given only when asked for, as shapes for an avatar, and never named as a
+   mood. YAMNet's laughter, crying, sighs and child or adult voices are left out or folded into Speech and Singing.
+
+**One-way doors:** the node ids `image.hands`, `image.face_boxes`, `image.face_mesh`, `image.pose3d`,
+`image.whole_body`, `image.classify`, `image.look`, `image.cutout`, `image.touch`, `image.background`,
+`objects.follow`, `sound.classify`; `image.detect`'s `model` values `yolox`, `rf-detr`, `efficientdet`; the schema key
+`x-names` (what an enum's choices are called on the canvas); `POST /api/pictures/cutout`.
+
+**Consequences:** a new model from Google needs its entry in `models.rs` and, if it uses an operation not met before,
+that operation in `rust/litert/src/convert.rs`, which says which one is missing.
+
+## ADR-137: Proofreading, summaries and tone from small local models
+
+**Date:** 2026-12-26. **Status:** accepted (as ADR-135).
+
+**Context.** The guides' text tasks: proofread, summarise, classify. Fusion does the first two with whatever model
+Settings › AI names; with none set up they didn't work.
+
+**Decision.** `text.proofread` and `text.summarise` run Google's 200-million-weight models (118 MB each, Gemma Terms of
+Use) with no AI set up; the LLM steps stay for other languages and own instructions. English only: a text in another
+language comes out as it was, with a note. Proofreading goes line by line, at most 256 pieces at once, and an answer
+much shorter or longer than its line is thrown away. A long text is summarised in parts, then the summaries.
+`text.sentiment` gained `model` (`words` or `mobilebert`, no default, so kept results stay valid). Google's
+average-of-words classifier is left out: MobileBERT does the same better.
+
+**One-way doors:** the ids `text.proofread` and `text.summarise`, their outputs (`text`, `changes`, `pieces`, `note`;
+`summary`, `points`, `note`), the derivative and text kind `summary`.

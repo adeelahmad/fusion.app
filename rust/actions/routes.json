@@ -3431,6 +3431,15 @@
   },
   {
    "method": "POST",
+   "path": "/api/pictures/cutout",
+   "query": [],
+   "body": [
+    "resource",
+    "strokes"
+   ]
+  },
+  {
+   "method": "POST",
    "path": "/api/pii/credentials",
    "query": [],
    "body": []

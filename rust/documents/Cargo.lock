@@ -2272,6 +2272,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-litert"
+version = "0.1.0"
+
+[[package]]
 name = "fusion-memory"
 version = "0.1.0"
 dependencies = [
@@ -2309,6 +2313,7 @@ name = "fusion-ml"
 version = "0.1.0"
 dependencies = [
  "docling-onnx",
+ "fusion-litert",
  "fusion-memory",
  "kaldi-native-fbank",
  "libloading 0.9.1",

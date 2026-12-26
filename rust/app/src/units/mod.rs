@@ -1585,6 +1585,10 @@ pub fn router() -> Router<Original> {
                 .fallback(original::proxy),
         )
         .route(
+            "/api/pictures/cutout",
+            post(route_pictures_cutout).fallback(original::proxy),
+        )
+        .route(
             "/api/pictures/nearby",
             get(route_pictures_nearby).fallback(original::proxy),
         )
@@ -7955,6 +7959,13 @@ async fn route_library_duplicates_distinct(
         return original::proxy(State(original), req).await;
     }
     fusion_reads::handle("POST /api/library/duplicates/distinct", HashMap::new(), req).await
+}
+
+async fn route_pictures_cutout(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/pictures/cutout", HashMap::new(), req).await
 }
 
 async fn route_library_duplicates_look(State(original): State<Original>, req: Request) -> Response {

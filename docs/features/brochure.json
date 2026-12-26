@@ -733,6 +733,24 @@
     "u"
    ],
    [
+    "✋",
+    "Hands, face mesh and 3D bodies",
+    "Hands with their gesture, 478 points on a face, bodies in 3D and 521 sounds, from Google's small models on your computer.",
+    "u"
+   ],
+   [
+    "✂️",
+    "Cut out anything",
+    "Draw over a thing in a picture and save it with nothing behind it, change a background, or follow a thing through a video.",
+    "u"
+   ],
+   [
+    "✏️",
+    "Proofread and summarise",
+    "English text corrected or summed up by small local models, with no AI set up.",
+    "u"
+   ],
+   [
     "⏯️",
     "Run control",
     "Pause, resume, cancel, retry a failed item or replay from any step, and see a file's path through a run.",

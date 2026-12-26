@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 197 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
+- 200 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 24 and 24 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -130,6 +130,9 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Run a program (exec.cli) | 14 (4+10) ? | 16 (4+12) ? | Blocks: Demo data, The sandbox (microVM). Mac: Apple silicon. Linux: KVM (most PCs have it; most cloud VMs don't). | Own steps: Open **Workflows**; Copy a workflow; Drag in **Run a command**; Type the command; Connect it; Save; Click **Run**.  |
 | More small nodes (PR 88) | 12 (4+8) ? | 12 (4+8) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Copy a workflow; Drag in the node; Connect it; Save; Click **Run**.  |
 | Body pose (ViTPose), where people look (MobileGaze), Segment Anything cut-outs (SlimSAM) | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Open `bodies-and-gaze`; Click **Run**. Folder of pictures; models (vitpose, gaze, slimsam) download in the wait. |
+| Hands, face mesh, 3D bodies and 521 sounds (MediaPipe) on this computer | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Open `picture-detail`; Click **Run**. Folder of pictures; Google's small models download in the wait. |
+| Cut-outs | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a picture; Click **Cut out**; Draw over the thing; Click **Save as PNG**. Its model (31 MB) downloads the first time. |
+| Proofread and Summarise with no AI set up (Google's 200M models, English), and MobileBERT… | 14 (4+10) ? | 14 (4+10) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Copy a workflow; Drag in **Proofread** or **Summarise**; Connect it; Save; Click **Run**. English; 118 MB each, downloaded on first use. |
 | Sound search (CLAP) | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Find › Search**; Pick **Moments**; Type a sound (applause). CLAP (160 MB) downloads on first use. |
 | Loop nodes | 13 (4+9) ? | 13 (4+9) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Copy a workflow; Drag in **For each**; Pick its body flow; Connect it; Save; Click **Run**.  |
 | State machines | 12 (4+8) ? | 12 (4+8) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Copy a workflow; Drag in **State machine**; Paste the definition; Save; Click **Run**.  |
@@ -232,7 +235,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | image.moderate | 8 (4+4) ? | 8 (4+4) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. |  |
 | Restore faces (GFPGAN; CodeFormer opt-in, non-commercial) and upscale (Real-ESRGAN x2/x4,… | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a picture; Open **⋯**; Click **Restore faces** or **Upscale**.  |
 | People in this picture | 15 (4+11) ? | 15 (4+11) ? | Blocks: A watched folder, Face recognition on. files of your own; about 4 GB free for models. | Own steps: Open a picture; Click a face; Type the name.  |
-| A person's page suggests 'Looks like them' faces and 'Sounds like them' voices, with… | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **People**; Open a person; Click **It's them**.  |
+| A person's page suggests 'Looks like them' faces and 'Sounds like them' voices (from… | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **People**; Open a person; Click **It's them**.  |
 | Text read off photos searchable by meaning | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Search for words in a photo; Click **Show where**.  |
 | OCR in Urdu and other scripts | 9 (4+5) ? | 9 (4+5) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Search for words seen on a picture or a scan. Arabic script (Urdu) and the file's own language are read by default; the canvas node's Scripts picks others. |
 

@@ -71,8 +71,76 @@ impl Mask {
             "confidence": r(self.score),
             "box": self.bbox.iter().map(|v| r(*v)).collect::<Vec<_>>(),
             "area": r(self.area),
-            "mask": {"size": [self.size.1, self.size.0], "counts": self.counts},
+            "mask": self.rle(),
         })
+    }
+
+    /// The outline itself, as COCO writes it.
+    pub fn rle(&self) -> Json {
+        json!({"size": [self.size.1, self.size.0], "counts": self.counts})
+    }
+
+    /// A mask from its rows of booleans (None when nothing is in it).
+    pub fn of(label: &str, score: f32, rows: &[bool], size: (usize, usize)) -> Option<Mask> {
+        let (counts, [x, y, w, h], n) = encode(rows, size)?;
+        let (fw, fh) = (size.0.max(1) as f32, size.1.max(1) as f32);
+        Some(Mask {
+            label: label.to_string(),
+            score,
+            bbox: [x as f32 / fw, y as f32 / fh, w as f32 / fw, h as f32 / fh],
+            area: n as f32 / (fw * fh),
+            size,
+            counts,
+        })
+    }
+
+    /// A mask read back from its result item (None: the item has none, or one that doesn't add up).
+    pub fn read(item: &Json) -> Option<Mask> {
+        const MOST: u64 = 1 << 28;
+        let rle = item.get("mask")?;
+        let size = rle.get("size")?.as_array()?;
+        let (h, w) = (size.first()?.as_u64()?, size.get(1)?.as_u64()?);
+        let all = w.checked_mul(h).filter(|n| (1..=MOST).contains(n))?;
+        let counts: Vec<u32> = rle
+            .get("counts")?
+            .as_array()?
+            .iter()
+            .map(|c| c.as_u64().and_then(|c| u32::try_from(c).ok()))
+            .collect::<Option<_>>()?;
+        if counts.iter().map(|c| u64::from(*c)).sum::<u64>() != all {
+            return None;
+        }
+        let number = |v: Option<&Json>| v.and_then(Json::as_f64).unwrap_or_default() as f32;
+        let on: u64 = counts
+            .iter()
+            .skip(1)
+            .step_by(2)
+            .map(|c| u64::from(*c))
+            .sum();
+        Some(Mask {
+            label: item
+                .get("label")
+                .and_then(Json::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            score: number(item.get("confidence")),
+            bbox: std::array::from_fn(|i| number(item.get("box").and_then(|b| b.get(i)))),
+            area: on as f32 / all as f32,
+            size: (w as usize, h as usize),
+            counts,
+        })
+    }
+
+    /// The mask stretched to a square of `side`: 1 on the thing, 0 elsewhere.
+    pub fn square(&self, side: usize) -> Vec<f32> {
+        let rows = self.decode();
+        let (w, h) = self.size;
+        (0..side * side)
+            .map(|i| {
+                let at = |v: usize, n: usize| ((2 * v + 1) * n / (2 * side)).min(n.max(1) - 1);
+                f32::from(u8::from(rows[at(i / side, h) * w + at(i % side, w)]))
+            })
+            .collect()
     }
 
     /// The mask back as rows of booleans (`size.1` rows of `size.0`).
@@ -201,7 +269,6 @@ pub fn segment(img: &DynamicImage, prompts: &[Prompt]) -> Result<Vec<Mask>> {
     emb.name = "image_embeddings".into();
     let mut pos = pick("image_positional_embeddings", 1)?;
     pos.name = "image_positional_embeddings".into();
-    let (w, h) = size;
     let mut out = Vec::new();
     for p in prompts {
         let points = Tensor {
@@ -248,23 +315,7 @@ pub fn segment(img: &DynamicImage, prompts: &[Prompt]) -> Result<Vec<Mask>> {
             )
         });
         let m = upscale(low, size, within);
-        let Some((counts, b, n)) = encode(&m, size) else {
-            continue;
-        };
-        let (wf, hf) = (w as f32, h as f32);
-        out.push(Mask {
-            label: p.label.clone(),
-            score: score.clamp(0.0, 1.0),
-            bbox: [
-                b[0] as f32 / wf,
-                b[1] as f32 / hf,
-                b[2] as f32 / wf,
-                b[3] as f32 / hf,
-            ],
-            area: n as f32 / (wf * hf),
-            size,
-            counts,
-        });
+        out.extend(Mask::of(&p.label, score.clamp(0.0, 1.0), &m, size));
     }
     Ok(out)
 }

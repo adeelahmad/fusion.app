@@ -281,6 +281,30 @@
     "manual"
    ],
    "nodes": 1
+  },
+  {
+   "id": "picture-detail",
+   "title": "Pictures in detail: hands, faces, bodies, cut-outs",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 7
+  },
+  {
+   "id": "video-follow",
+   "title": "Follow things through a video",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 3
+  },
+  {
+   "id": "sound-classes",
+   "title": "Which sounds, second by second",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
   }
  ]
 }

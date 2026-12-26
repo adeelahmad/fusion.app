@@ -6,6 +6,7 @@
 //! - `sound.embed` (extract): each window's vector, kept for search, and its sound tags from a fixed list of everyday
 //!   sounds (`dog barking`, `applause`, `rain`, `traffic`, `music`...) as results at their times and as words, so
 //!   a keyword search for "applause" finds the moment too.
+//! - `sound.classify` (extract, ADR-135): the sounds heard second by second, of YAMNet's 521 kinds.
 //! - `search.sounds` (query), `GET /api/sounds/search?q=`: the recordings whose sound is closest to words ("a
 //!   crowd cheering", "rain on a window"), each at its closest moment; `GET /api/sounds/similar?resource=&t=`:
 //!   the recordings that sound like one moment of another.
@@ -20,10 +21,10 @@ use fusion_catalogue::Store;
 use fusion_catalogue::extend::{Column, Extension, Schema, Step as SchemaStep};
 use fusion_config::{PyError, Result};
 use fusion_flow::step::{
-    Class, Inputs, NewDerivative, NewText, Step, StepCtx, StepOutputs, StepSpec,
+    Class, Inputs, NewDerivative, NewFacts, NewText, Step, StepCtx, StepOutputs, StepSpec,
 };
-use fusion_flow::{Port, PortType, Predicate, Role, StepError};
-use fusion_ml::clap;
+use fusion_flow::{FactSource, Port, PortType, Predicate, Role, StepError};
+use fusion_ml::{clap, yamnet};
 use fusion_reads::api::{Api, Reply, Request};
 use fusion_reads::db;
 use fusion_resources::model::py_of_json;
@@ -465,7 +466,11 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
 // ------------------------------------------------------------------------------------------------ the nodes
 
 pub fn steps() -> Vec<Arc<dyn Step>> {
-    vec![Arc::new(Embed::new()), Arc::new(SearchSounds::new())]
+    vec![
+        Arc::new(Embed::new()),
+        Arc::new(Classify::new()),
+        Arc::new(SearchSounds::new()),
+    ]
 }
 
 fn model_error(e: &fusion_ml::MlError) -> StepError {
@@ -586,6 +591,182 @@ impl Step for Embed {
     }
 }
 
+/// `sound.classify`: what is heard, second by second.
+pub struct Classify {
+    spec: StepSpec,
+}
+
+impl Classify {
+    fn new() -> Classify {
+        Classify {
+            spec: StepSpec::new("sound.classify", 1, Class::Cpu)
+                .title("Which sounds")
+                .doc(
+                    "Names the sounds heard, second by second, from 521 kinds (speech, music, dog, doorbell, siren, \
+                     keyboard, rain...) with Google's YAMNet on this computer (its model, 4 MB, downloads once): \
+                     each stretch of a sound with its times and how sure it is, as results and words. Quicker and \
+                     finer in time than What it sounds like, which also finds sounds by any words. A voice is only \
+                     ever Speech or Singing: whose voice it is, how old they are or how they feel is never said.",
+                )
+                .group("take-in/audio")
+                .role(Role::Extract)
+                .input(Port::new("audio", PortType::Pcm).doc("16 kHz mono audio (audio.decode's)"))
+                .output(
+                    Port::new("detections", PortType::Detections)
+                        .doc("[{label, confidence, t0, t1}]: each stretch of each sound"),
+                )
+                .output(
+                    Port::new("facts", PortType::Facts).doc("sounds: {label: seconds heard}"),
+                )
+                .params(json!({
+                    "type": "object",
+                    "properties": {
+                        "min_confidence": {"type": "number", "minimum": 0.01, "maximum": 1, "default": 0.3,
+                                           "title": "At least this sure"},
+                        "max": {"type": "integer", "minimum": 1, "maximum": 20, "default": 3,
+                                "title": "At most this many sounds at once"},
+                        "only": {"type": "array", "items": {"type": "string"}, "default": [],
+                                 "title": "Only these sounds", "description": "Empty: all of them"},
+                        "never": {"type": "array", "items": {"type": "string"}, "default": ["Silence"],
+                                  "title": "Never these sounds"}
+                    }
+                }))
+                .accepts(Predicate::Kind {
+                    any: vec!["audio".into(), "video".into()],
+                }),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl Step for Classify {
+    fn spec(&self) -> &StepSpec {
+        &self.spec
+    }
+
+    async fn run(
+        &self,
+        ctx: StepCtx<'_>,
+        inputs: Inputs,
+    ) -> std::result::Result<StepOutputs, StepError> {
+        let pcm = crate::audio::read_pcm(&ctx, &inputs)?;
+        let at = crate::objects::certainty(ctx.params, 0.3);
+        let most = crate::bodies::most(ctx.params, 3).min(20);
+        let only = crate::mediapipe::names(ctx.params, "only");
+        let never = match ctx.params.get("never") {
+            None => vec!["silence".to_string()],
+            Some(_) => crate::mediapipe::names(ctx.params, "never"),
+        };
+        let cancel = ctx.cancel.clone();
+        let windows: Vec<Tagged> = blocking(&ctx, move || {
+            let (x, sr) = fusion_pipeline::work::read_mono(&pcm.file)
+                .map_err(|e| StepError::permanent(format!("the audio: {}", e.message)))?;
+            let x = if sr == yamnet::RATE {
+                x
+            } else {
+                fusion_audio::resample::resample(&x, sr.max(1), yamnet::RATE)
+                    .map_err(|e| StepError::permanent(format!("resampling: {}", e.message)))?
+            };
+            let time =
+                |i: usize| crate::audio::to_original(&pcm.map, i as f64 / f64::from(yamnet::RATE));
+            let mut out = Vec::new();
+            for (n, piece) in x.chunks(yamnet::WINDOW).enumerate() {
+                if cancel.is_cancelled() {
+                    return Err(StepError::cancelled());
+                }
+                // (a last bit shorter than a third of a second says little)
+                if n > 0 && piece.len() < yamnet::WINDOW / 3 {
+                    break;
+                }
+                let mut heard =
+                    yamnet::classify(piece, at, usize::MAX).map_err(|e| model_error(&e))?;
+                heard.retain(|(l, _)| crate::mediapipe::wanted(l, &only, &never));
+                heard.truncate(most);
+                let from = n * yamnet::WINDOW;
+                out.push((time(from), time(from + piece.len()), heard));
+            }
+            Ok(out)
+        })
+        .await?;
+        (ctx.progress)(1.0);
+        Ok(classified(&windows))
+    }
+}
+
+/// `sound.classify`'s outputs: the stretches as results at their times and as words, and how long each was heard.
+fn classified(windows: &[Tagged]) -> StepOutputs {
+    let mut out = StepOutputs::default();
+    let found = stretches(windows);
+    let items = stretch_items(&found);
+    let mut long: std::collections::BTreeMap<&str, f64> = std::collections::BTreeMap::new();
+    for s in &found {
+        *long.entry(s.label).or_default() += s.t1 - s.t0;
+    }
+    let seconds: serde_json::Map<String, Value> = long
+        .into_iter()
+        .map(|(l, s)| (l.to_string(), json!((s * 10.0).round() / 10.0)))
+        .collect();
+    keep_stretches(
+        &mut out,
+        "sound_classes",
+        yamnet::MODEL_NAME,
+        &found,
+        &items,
+    );
+    let facts = json!({"sounds": seconds});
+    out.facts.push(NewFacts {
+        source: FactSource::Derived,
+        data: facts.clone(),
+        confidence: None,
+    });
+    out.value("detections", Value::Array(items))
+        .value("facts", facts)
+}
+
+/// Stretches as result items.
+fn stretch_items(found: &[Stretch]) -> Vec<Value> {
+    let r3 = |x: f64| (x * 1000.0).round() / 1000.0;
+    found
+        .iter()
+        .map(|s| {
+            json!({"label": s.label, "confidence": r3(f64::from(s.confidence)), "t0": r3(s.t0), "t1": r3(s.t1)})
+        })
+        .collect()
+}
+
+/// Stretches kept as a derivative of `kind`, and as words at each one's start, so a keyword search lands on the
+/// moment.
+fn keep_stretches(
+    out: &mut StepOutputs,
+    kind: &str,
+    model: &str,
+    found: &[Stretch],
+    items: &[Value],
+) {
+    if items.is_empty() {
+        return;
+    }
+    out.derivatives.push(NewDerivative {
+        kind: kind.into(),
+        key: String::new(),
+        data: Some(json!({"items": items, "model": model})),
+        ..NewDerivative::default()
+    });
+    let mut at: std::collections::BTreeMap<i64, Vec<&str>> = std::collections::BTreeMap::new();
+    for s in found {
+        at.entry((s.t0 * 1000.0) as i64).or_default().push(s.label);
+    }
+    for (ms, labels) in at {
+        out.texts.push(NewText {
+            kind: "sound".into(),
+            text: labels.join(", "),
+            t0: Some(ms as f64 / 1000.0),
+            derivative: Some(format!("{kind}:")),
+            ..NewText::default()
+        });
+    }
+}
+
 /// The step's outputs: a `sounds` derivative of the tags' stretches (their times), words per stretch at its time,
 /// every stretch in `detections`, and the windows' mean vector as `embedding`.
 fn outputs(heard: &[Heard]) -> StepOutputs {
@@ -595,36 +776,8 @@ fn outputs(heard: &[Heard]) -> StepOutputs {
         .map(|(a, b, _, t)| (*a, *b, t.clone()))
         .collect();
     let found = stretches(&windows);
-    let r3 = |x: f64| (x * 1000.0).round() / 1000.0;
-    let items: Vec<Value> = found
-        .iter()
-        .map(|s| {
-            json!({"label": s.label, "confidence": (f64::from(s.confidence) * 1000.0).round() / 1000.0,
-                   "t0": r3(s.t0), "t1": r3(s.t1)})
-        })
-        .collect();
-    if !items.is_empty() {
-        out.derivatives.push(NewDerivative {
-            kind: "sounds".into(),
-            key: String::new(),
-            data: Some(json!({"items": items, "model": clap::MODEL_NAME})),
-            ..NewDerivative::default()
-        });
-        // the words at each stretch's start, so a keyword search lands on the moment
-        let mut at: std::collections::BTreeMap<i64, Vec<&str>> = std::collections::BTreeMap::new();
-        for s in &found {
-            at.entry((s.t0 * 1000.0) as i64).or_default().push(s.label);
-        }
-        for (ms, labels) in at {
-            out.texts.push(NewText {
-                kind: "sound".into(),
-                text: labels.join(", "),
-                t0: Some(ms as f64 / 1000.0),
-                derivative: Some("sounds:".into()),
-                ..NewText::default()
-            });
-        }
-    }
+    let items = stretch_items(&found);
+    keep_stretches(&mut out, "sounds", clap::MODEL_NAME, &found, &items);
     let mut mean: Vec<f32> = Vec::new();
     for (_, _, v, _) in heard {
         if mean.is_empty() {

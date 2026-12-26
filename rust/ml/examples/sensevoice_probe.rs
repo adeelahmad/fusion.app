@@ -4,7 +4,9 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let x: Vec<f32> = std::fs::read(&a[2])
         .unwrap_or_default()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect();
     let batch: usize = a[3].parse().unwrap_or(16);

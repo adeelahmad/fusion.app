@@ -39,13 +39,33 @@ struct Spec {
     max_tokens: Option<usize>,
 }
 
-struct Pinned {
-    commit: &'static str,
-    files: &'static [(&'static str, u64, &'static str)],
+/// EmbeddingGemma's shorter vectors (Matryoshka representation learning): a name ending in one of these is the
+/// same model with only the first numbers of each vector kept, an index of its own that takes less room.
+const CUTS: [(&str, usize); 3] = [("-512d", 512), ("-256d", 256), ("-128d", 128)];
+
+/// The model a name means, and how many numbers of its vectors to keep (None: all).
+fn named(model: &str) -> Option<(&'static Spec, Option<usize>)> {
+    let same = |m: &str| MODELS.iter().find(|s| s.name.eq_ignore_ascii_case(m));
+    if let Some(s) = same(model) {
+        return Some((s, None));
+    }
+    let lower = model.to_ascii_lowercase();
+    CUTS.iter().find_map(|(end, n)| {
+        let s = same(lower.strip_suffix(end)?)?;
+        s.output.is_some().then_some((s, Some(*n)))
+    })
+}
+
+pub(crate) struct Pinned {
+    pub(crate) commit: &'static str,
+    pub(crate) files: &'static [(&'static str, u64, &'static str)],
 }
 
 /// The Hugging Face name of Google's EmbeddingGemma 2, the default local embedding model (ADR-125).
 pub const GEMMA: &str = "google/embeddinggemma-2";
+
+/// Google's first EmbeddingGemma (300 million weights, text only): an extra index to pick, never the default.
+pub const GEMMA_300M: &str = "google/embeddinggemma-300m";
 
 /// The local model Fusion used before EmbeddingGemma 2 (its index is kept, and it can be picked again).
 pub const MINILM: &str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2";
@@ -90,6 +110,43 @@ const MODELS: &[Spec] = &[
         max_tokens: Some(2048),
     },
     Spec {
+        name: GEMMA_300M,
+        repo: "onnx-community/embeddinggemma-300m-ONNX",
+        file: "onnx/model_quantized.onnx",
+        pinned: Some(Pinned {
+            commit: "5090578d9565bb06545b4552f76e6bc2c93e4a66",
+            files: &[
+                (
+                    "onnx/model_quantized.onnx",
+                    567_874,
+                    "172efde319fe1542dc41f31be6154910b05b78f7a861c265c4600eec906bd6d8",
+                ),
+                (
+                    "onnx/model_quantized.onnx_data",
+                    308_890_624,
+                    "705626e28e4c23c82ade34566b4197d97f534c12275fa406dfb71e9937d388c0",
+                ),
+                (
+                    "tokenizer.json",
+                    20_323_312,
+                    "4dda02faaf32bc91031dc8c88457ac272b00c1016cc679757d1c441b248b9c47",
+                ),
+                (
+                    "tokenizer_config.json",
+                    1_156_830,
+                    "3ca953eea6c3c9fcda9cf3df22949ff18b216f7c74bd6459230f3f1013953f3a",
+                ),
+                (
+                    "config.json",
+                    1_765,
+                    "6e1f06404b7163e0325ed2ea3e6781cde50f4a50b31780a95ad0d30e8404d77b",
+                ),
+            ],
+        }),
+        output: Some("sentence_embedding"),
+        max_tokens: Some(2048),
+    },
+    Spec {
         name: MINILM,
         repo: "Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q",
         file: "model_optimized.onnx",
@@ -117,7 +174,7 @@ const GEMMA_BATCH: usize = 16;
 
 fn spec(model: &str) -> Option<&'static Spec> {
     // fastembed compares model names without case
-    MODELS.iter().find(|m| m.name.eq_ignore_ascii_case(model))
+    named(model).map(|(s, _)| s)
 }
 
 /// Whether `model` (a fastembed model name) runs here.
@@ -258,6 +315,58 @@ impl TextEmbedder {
     }
 }
 
+impl TextEmbedder {
+    /// EmbeddingGemma 2's vector for one thing that isn't text: `kind` (`image`, `video` or `audio`), and what the
+    /// model's encoder made of it, as blocks (a picture and a sound are one, a video is one a frame) of 512 numbers a
+    /// token. Laid out as Google's processor does: a start mark, a place for each token, an end mark, for each block.
+    pub(crate) fn embed_media(&mut self, kind: &str, blocks: Vec<Vec<f32>>) -> Result<Vec<f32>> {
+        let (start, place, end): (i64, i64, i64) = match kind {
+            "audio" => (256_000, 258_881, 258_883),
+            "video" => (255_999, 258_884, 258_882),
+            _ => (255_999, 258_880, 258_882),
+        };
+        let mut ids: Vec<i64> = vec![2];
+        for b in &blocks {
+            ids.push(start);
+            ids.extend(std::iter::repeat_n(place, b.len() / WIDTH));
+            ids.push(end);
+        }
+        ids.push(1);
+        let n = ids.len();
+        let mut feed: Vec<(String, ort::session::SessionInputValue<'_>)> = vec![
+            (
+                "input_ids".into(),
+                Tensor::from_array(([1, n], ids))?.into(),
+            ),
+            (
+                "attention_mask".into(),
+                Tensor::from_array(([1, n], vec![1i64; n]))?.into(),
+            ),
+        ];
+        let mut blocks = Some(blocks.concat());
+        for name in ["image", "video", "audio"] {
+            let v = if name == kind {
+                blocks.take().unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            feed.push((
+                format!("{name}_features"),
+                Tensor::from_array(([v.len() / WIDTH, WIDTH], v))?.into(),
+            ));
+        }
+        let res = self.session.run(feed)?;
+        let (_, v) = res
+            .get("sentence_embedding")
+            .ok_or_else(|| MlError("the embedding model gave no vector".into()))?
+            .try_extract_tensor::<f32>()?;
+        Ok(v.to_vec())
+    }
+}
+
+/// The numbers a token of a picture or a sound is given to EmbeddingGemma 2 as.
+pub(crate) const WIDTH: usize = 512;
+
 /// The model's snapshot in the cache: refs/main's when it has every file, else any snapshot that does;
 /// downloaded into `snapshots/<commit>` (and refs/main) when none has.
 fn files(spec: &Spec, cache: &Path, log: &dyn Fn(&str)) -> Result<PathBuf> {
@@ -307,7 +416,12 @@ fn files(spec: &Spec, cache: &Path, log: &dyn Fn(&str)) -> Result<PathBuf> {
 
 /// A pinned model's snapshot (`snapshots/<commit>`): each file kept once it's there at its size, else downloaded
 /// and checked against its size and SHA-256 (a mismatch is refused and nothing is kept).
-fn pinned_files(repo: &str, p: &Pinned, repo_dir: &Path, log: &dyn Fn(&str)) -> Result<PathBuf> {
+pub(crate) fn pinned_files(
+    repo: &str,
+    p: &Pinned,
+    repo_dir: &Path,
+    log: &dyn Fn(&str),
+) -> Result<PathBuf> {
     let dir = repo_dir.join("snapshots").join(p.commit);
     let mut said = false;
     for (name, size, sha256) in p.files {
@@ -503,8 +617,53 @@ pub fn fastembed(
     cache: &Path,
     texts: &[String],
 ) -> Option<std::result::Result<Vec<Vec<f32>>, String>> {
-    let spec = spec(model)?;
-    let key = (model.to_ascii_lowercase(), cache.to_path_buf());
+    let (spec, cut) = named(model)?;
+    Some(
+        with_model(spec, cache, |e| e.embed(texts))
+            .map(|mut all| {
+                for v in &mut all {
+                    shorten(v, cut);
+                }
+                all
+            })
+            .map_err(|e| e.0),
+    )
+}
+
+/// Only the first numbers of a vector, when the index keeps short ones (whoever keeps them makes them unit length).
+fn shorten(v: &mut Vec<f32>, cut: Option<usize>) {
+    if let Some(n) = cut {
+        v.truncate(n);
+    }
+}
+
+/// The vector of a picture, a video or a sound from EmbeddingGemma 2 (see [`crate::gemma`]), as long as `model`'s.
+pub(crate) fn media(
+    model: &str,
+    cache: &Path,
+    kind: &str,
+    blocks: Vec<Vec<f32>>,
+) -> Result<Vec<f32>> {
+    let (spec, cut) = named(model)
+        .filter(|(s, _)| s.name == GEMMA)
+        .ok_or_else(|| MlError(format!("{model} reads text only")))?;
+    let mut v = with_model(spec, cache, |e| e.embed_media(kind, blocks))?;
+    shorten(&mut v, cut);
+    Ok(v)
+}
+
+/// Whether `model` also takes pictures, videos and sounds.
+pub fn sees_and_hears(model: &str) -> bool {
+    named(model).is_some_and(|(s, _)| s.name == GEMMA)
+}
+
+/// Gives `f` the loaded model (it loads once per process, when there is room for it).
+fn with_model<T>(
+    spec: &'static Spec,
+    cache: &Path,
+    f: impl FnOnce(&mut TextEmbedder) -> Result<T>,
+) -> Result<T> {
+    let key = (spec.name.to_ascii_lowercase(), cache.to_path_buf());
     let here = loaded()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -513,32 +672,31 @@ pub fn fastembed(
         None
     } else {
         // room for it under the memory limit before it loads (waiting for other work to finish)
-        match fusion_memory::admit(
-            &format!("the embedding model {model}"),
-            estimate(spec, cache),
-            std::time::Duration::from_secs(15 * 60),
-        ) {
-            Ok(l) => Some(l),
-            Err(e) => return Some(Err(e.to_string())),
-        }
+        Some(
+            fusion_memory::admit(
+                &format!("the embedding model {}", spec.name),
+                estimate(spec, cache),
+                std::time::Duration::from_secs(15 * 60),
+            )
+            .map_err(|e| MlError(e.to_string()))?,
+        )
     };
     let mut map = loaded()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(lease) = lease.filter(|_| !map.contains_key(&key)) {
         let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
-        match TextEmbedder::new(model, cache, threads, &|line| eprintln!("{line}")) {
-            Ok(e) => {
-                let k = key.clone();
-                let kept = lease.keep(move || unload(&k));
-                map.insert(key.clone(), (e, kept));
-            }
-            Err(e) => return Some(Err(e.0)),
-        }
+        let e = TextEmbedder::new(spec.name, cache, threads, &|line| eprintln!("{line}"))?;
+        let k = key.clone();
+        let kept = lease.keep(move || unload(&k));
+        map.insert(key.clone(), (e, kept));
     }
-    let (embedder, kept) = map.get_mut(&key)?;
+    // (let go of between the two locks: the next try loads it again)
+    let (embedder, kept) = map
+        .get_mut(&key)
+        .ok_or_else(|| MlError("the embedding model was let go of: try again".into()))?;
     kept.touch();
-    Some(embedder.embed(texts).map_err(|e| e.0))
+    f(embedder)
 }
 
 #[cfg(test)]
@@ -605,6 +763,24 @@ mod tests {
             .map(|x| x.0);
         assert_eq!(best, Some(1));
         assert!((scores[1] - 0.854).abs() < 0.03, "{scores:?}");
+    }
+
+    #[test]
+    fn shorter_vectors_are_names_of_their_own() {
+        let cut = |m: &str| named(m).map(|(s, n)| (s.name, n));
+        assert_eq!(cut("google/embeddinggemma-2"), Some((GEMMA, None)));
+        assert_eq!(
+            cut("Google/EmbeddingGemma-2-256d"),
+            Some((GEMMA, Some(256)))
+        );
+        assert_eq!(
+            cut("google/embeddinggemma-300m-128d"),
+            Some((GEMMA_300M, Some(128)))
+        );
+        assert_eq!(cut("google/embeddinggemma-2-300d"), None);
+        assert_eq!(cut(&format!("{MINILM}-256d")), None);
+        assert!(sees_and_hears("google/embeddinggemma-2-512d"));
+        assert!(!sees_and_hears(GEMMA_300M));
     }
 
     #[test]

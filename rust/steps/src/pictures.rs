@@ -308,7 +308,11 @@ fn tag_vectors() -> std::result::Result<Vec<Vec<f32>>, fusion_images::Error> {
 
 // ------------------------------------------------------------------------------------------------ /api/pictures
 
-pub const ROUTES: [&str; 2] = ["GET /api/pictures/search", "GET /api/pictures/similar"];
+pub const ROUTES: [&str; 3] = [
+    "GET /api/pictures/search",
+    "GET /api/pictures/similar",
+    "POST /api/pictures/cutout",
+];
 
 /// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
 pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>> {
@@ -320,6 +324,9 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>
 
 fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
     let st = api.store()?;
+    if route == "POST /api/pictures/cutout" {
+        return cutout(api, &st, req);
+    }
     let limit = req.int_query("limit", 50)?.clamp(1, 500) as usize;
     let sort = req.q("sort").unwrap_or_default().trim().to_string();
     let mut found = match route {
@@ -379,6 +386,51 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
         }
     }
     Ok(Reply::ok(py_of_json(&found)))
+}
+
+/// `POST /api/pictures/cutout {resource, key, strokes: [{on, places: [[x, y], ...]}]}`: the thing under the strokes
+/// drawn on a picture (or a video's keyframe, `key`) cut out, as `image.touch` does it: `{cutout: {confidence, box,
+/// area, mask}}`, null when there's nothing there. Nothing is kept.
+fn cutout(api: &Arc<Api>, st: &Store, req: &Request) -> Result<Reply> {
+    let body: Value = serde_json::from_slice(&req.body)
+        .map_err(|e| PyError::new("ValueError", format!("the body isn't JSON: {e}")))?;
+    let given = body
+        .get("resource")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let fusion_resources::Ref::Resource(rid) = fusion_resources::Ref::parse(given)? else {
+        return Err(PyError::new("ValueError", "resource: a picture's x<id>"));
+    };
+    let strokes = crate::mediapipe::strokes(body.get("strokes"));
+    if !strokes.iter().any(|s| s.on) {
+        return Err(PyError::new(
+            "ValueError",
+            "strokes: at least one place on the thing to cut out",
+        ));
+    }
+    let key = body.get("key").and_then(Value::as_str).unwrap_or_default();
+    let path = file_for(api, st, rid, key).ok_or_else(|| {
+        PyError::new(
+            "LookupError",
+            format!("x{rid}'s picture isn't on this computer"),
+        )
+    })?;
+    let ffmpeg = decode::needs_ffmpeg(&path)
+        .then(|| fusion_reads::tools::need_ffmpeg(""))
+        .transpose()?
+        .map(std::path::PathBuf::from);
+    let said = |e: fusion_images::Error| {
+        let kind = match e.kind {
+            ErrorKind::Needs => "RuntimeError",
+            _ => "ValueError",
+        };
+        PyError::new(kind, e.message)
+    };
+    let img = decode::first(&path, ffmpeg.as_deref()).map_err(said)?;
+    let found =
+        fusion_images::mediapipe::cutouts::touched(&img, &strokes, "thing").map_err(said)?;
+    let item = found.map_or(Value::Null, |m| m.item());
+    Ok(Reply::ok(py_of_json(&json!({"cutout": item}))))
 }
 
 /// How many of the closest pictures `boxes=1` looks in by default: OWLv2 takes about a second a picture on a CPU.

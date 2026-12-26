@@ -8,6 +8,8 @@ license = "MIT"
 [dependencies]
 # Fusion's memory limit (ADR-053): room for the text embedder before it loads, unloaded when idle
 fusion-memory = { path = "../memory" }
+# Google's LiteRT (MediaPipe) models turned into ONNX in memory (ADR-135)
+fusion-litert = { path = "../litert" }
 # ONNX Runtime through ort: loaded at run time by default (`ort-dynamic`), or sherpa-onnx's static copy
 # (`ort-static`, macOS and Windows; see the features)
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-22"] }

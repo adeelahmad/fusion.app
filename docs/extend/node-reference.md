@@ -168,6 +168,7 @@ A node's settings are a JSON Schema object in `params`. The engine checks a flow
 | `format: "textarea"` | | A text area |
 | `"x-pick": "flow"` | | A picker of the workflows (used by `flow.call` and the loops) |
 | `"x-choices": [...]` on an array | | A row of checkboxes |
+| `"x-names": {"value": "Name"}` on an `enum` | | Each choice shown by its name |
 
 Unknown keywords are left alone. A setting left at its default is not written to the flow, and is left out of the memo key.
 

@@ -20,6 +20,8 @@
 //! - `vitpose`: body pose, 17 points per person (ViTPose base, Apache-2.0), quantized (87 MB); `gaze`: where a face
 //!   looks (MobileGaze MobileOne-S0, MIT; 5 MB); `slimsam-encoder` and `slimsam-decoder`: Segment Anything's
 //!   cut-outs (SlimSAM-77, Apache-2.0; 14 MB in all). Downloaded the same way (ADR-088).
+//! - `mp-...`: Google's MediaPipe models (ADR-135), downloaded the same way, turned into ONNX in memory
+//!   ([`crate::litert`]).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -53,7 +55,12 @@ pub(crate) fn downloaded(id: &str) -> Result<PathBuf> {
         .get()
         .ok_or_else(|| MlError(format!("{id} has no models folder to be downloaded into")))?;
     let dest = dir.join(m.file);
-    crate::models::get(id, &dest, 1_000_000, &|line| eprintln!("fusion: {line}"))
+    // (a file at least this long is taken as whole: a small model's own size)
+    let least = match m.source {
+        crate::models::Source::Download { size, .. } => size.min(1_000_000),
+        _ => 1_000_000,
+    };
+    crate::models::get(id, &dest, least, &|line| eprintln!("fusion: {line}"))
 }
 
 fn sessions() -> &'static Mutex<HashMap<String, Shared>> {
@@ -93,7 +100,7 @@ fn unload_heavy(id: &str) -> bool {
     map.remove(id).is_some()
 }
 
-fn threads() -> usize {
+pub(crate) fn threads() -> usize {
     std::thread::available_parallelism()
         .map_or(1, std::num::NonZeroUsize::get)
         .min(4)
@@ -154,6 +161,7 @@ pub(crate) fn load(id: &str) -> Result<Shared> {
         | "gaze" | "slimsam-encoder" | "slimsam-decoder" => {
             crate::session(Model::File(&downloaded(id)?), threads)?
         }
+        _ if id.starts_with(crate::litert::PREFIX) => crate::litert::session(id, threads)?,
         _ => return Err(MlError(format!("{id} isn't a picture model Fusion runs"))),
     };
     let s = Arc::new(Mutex::new(session));
@@ -167,11 +175,18 @@ enum Wide {
     No,
     F64,
     I64,
+    I32,
+    Bool,
 }
 
 /// Runs the picture model `id`: each input goes to the model's input of its name (an empty name: the input in that
 /// place); the outputs come back in the model's order, with their names.
 pub fn run(id: &str, inputs: Vec<Named>) -> Result<Vec<Named>> {
+    if id.starts_with(crate::litert::PREFIX)
+        && let Some(tables) = crate::litert::tables(id)?
+    {
+        return Ok(tables);
+    }
     let shared = load(id)?;
     let mut session = shared
         .lock()
@@ -184,6 +199,8 @@ pub fn run(id: &str, inputs: Vec<Named>) -> Result<Vec<Named>> {
             let wide = match i.dtype().tensor_type() {
                 Some(ort::value::TensorElementType::Float64) => Wide::F64,
                 Some(ort::value::TensorElementType::Int64) => Wide::I64,
+                Some(ort::value::TensorElementType::Int32) => Wide::I32,
+                Some(ort::value::TensorElementType::Bool) => Wide::Bool,
                 _ => Wide::No,
             };
             (i.name().to_string(), wide)
@@ -213,6 +230,14 @@ pub fn run(id: &str, inputs: Vec<Named>) -> Result<Vec<Named>> {
             Wide::I64 => {
                 let whole: Vec<i64> = data.into_iter().map(|v| v.round() as i64).collect();
                 Tensor::from_array((shape, whole))?.into_dyn()
+            }
+            Wide::I32 => {
+                let whole: Vec<i32> = data.into_iter().map(|v| v.round() as i32).collect();
+                Tensor::from_array((shape, whole))?.into_dyn()
+            }
+            Wide::Bool => {
+                let yes: Vec<bool> = data.into_iter().map(|v| v != 0.0).collect();
+                Tensor::from_array((shape, yes))?.into_dyn()
             }
             Wide::No => Tensor::from_array((shape, data))?.into_dyn(),
         };

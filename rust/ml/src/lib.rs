@@ -11,17 +11,23 @@ pub mod campplus;
 pub mod clap;
 pub mod fetch;
 pub mod florence;
+pub mod gemma;
 pub mod gtcrn;
+pub mod litert;
 pub mod models;
 #[expect(
     unsafe_code,
     reason = "SenseVoice's emotion and event are only in sherpa-onnx's C API (its JSON result)"
 )]
 pub mod sensevoice;
+pub mod sentiment;
 pub mod silero;
+pub mod slm;
+pub mod spm;
 pub mod textembed;
 pub mod vision;
 pub mod voice;
+pub mod yamnet;
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;

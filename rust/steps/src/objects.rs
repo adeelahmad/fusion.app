@@ -31,7 +31,7 @@ use fusion_flow::{FactSource, Port, PortType, Predicate, ResourceView, Role, Ste
 use fusion_images::ErrorKind;
 use fusion_images::image::{DynamicImage, ImageFormat};
 use fusion_images::moderate;
-use fusion_images::objects::{self, Object};
+use fusion_images::objects::{self, Detector, Object};
 use fusion_reads::py::{dict, s};
 use serde_json::{Value, json};
 
@@ -157,7 +157,7 @@ pub(crate) fn at_frame(all: &mut StepOutputs, mut one: StepOutputs, p: &Picture)
 pub(crate) fn each_frame<T>(
     pictures: Vec<Picture>,
     cancel: &tokio_util::sync::CancellationToken,
-    look: impl Fn(&DynamicImage) -> Result<T, StepError>,
+    mut look: impl FnMut(&DynamicImage) -> Result<T, StepError>,
 ) -> Result<Vec<(Picture, T, u32, u32)>, StepError> {
     let mut out = Vec::new();
     for p in pictures {
@@ -194,7 +194,9 @@ impl Detect {
                     "Finds everyday objects in the picture (people, cars, cups, laptops, dogs...: 80 kinds) with \
                      YOLOX on this computer (its model, 36 MB, downloads once), each with its box. Kept as results, \
                      as the fact objects (how many of each) and as words, so \"laptop\" finds the picture. Given a \
-                     video's keyframes, does the same on each, at its time. A person is only ever \"person\".",
+                     video's keyframes, does the same on each, at its time. Two more models can be picked: RF-DETR, \
+                     better on small, crowded and half-hidden things, and EfficientDet, small and quick. A person is \
+                     only ever \"person\".",
                 )
                 .group(GROUP)
                 .role(Role::Extract)
@@ -205,6 +207,11 @@ impl Detect {
                 .params(json!({
                     "type": "object",
                     "properties": {
+                        "model": {"type": "string", "enum": ["yolox", "rf-detr", "efficientdet"],
+                                  "title": "Model", "description": "YOLOX unless another is picked",
+                                  "x-names": {"yolox": "YOLOX (36 MB)",
+                                              "rf-detr": "RF-DETR (small and crowded things, 56 MB)",
+                                              "efficientdet": "EfficientDet (quickest, 14 MB)"}},
                         "min_confidence": {"type": "number", "minimum": 0.01, "maximum": 1,
                                            "default": objects::DETECT_AT, "title": "At least this sure"}
                     }
@@ -223,27 +230,33 @@ impl Step for Detect {
     async fn run(&self, ctx: StepCtx<'_>, inputs: Inputs) -> Result<StepOutputs, StepError> {
         let key = key_of(&inputs);
         let at = certainty(ctx.params, objects::DETECT_AT);
+        let model = Detector::named(
+            ctx.params
+                .get("model")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        );
         if let Some(frames) = frames_of(&inputs) {
             let pictures = crate::vision::keyframes(&ctx, &frames)?;
             let cancel = ctx.cancel.clone();
             let found = blocking(&ctx, move || {
                 each_frame(pictures, &cancel, |img| {
-                    objects::detect(img, at).map_err(model_error)
+                    model.detect(img, at).map_err(model_error)
                 })
             })
             .await?;
             (ctx.progress)(1.0);
-            return Ok(detect_frames(&found));
+            return Ok(detect_frames(&found, model.model_name()));
         }
         if ctx.resource.kind == "video" {
             // a video is looked at on its keyframes: without them there's no picture
-            return Ok(detect_frames(&[]));
+            return Ok(detect_frames(&[], model.model_name()));
         }
         let path = picture(&ctx, &inputs)?;
         let img = first_frame(&ctx, path).await?;
         let (w, h) = (img.width(), img.height());
-        let found = blocking(&ctx, move || objects::detect(&img, at).map_err(model_error)).await?;
-        let (items, mut out) = results("objects", &key, objects::DETECT_MODEL_NAME, &found, w, h);
+        let found = blocking(&ctx, move || model.detect(&img, at).map_err(model_error)).await?;
+        let (items, mut out) = results("objects", &key, model.model_name(), &found, w, h);
         let counts: serde_json::Map<String, Value> = objects::counts(&found)
             .into_iter()
             .map(|(l, n)| (l, json!(n)))
@@ -262,12 +275,12 @@ impl Step for Detect {
 
 /// `image.detect`'s outputs for keyframes: each keyframe's objects at its time, every one in `detections` with its
 /// key and time, and the fact objects as the most of each seen on one keyframe.
-pub fn detect_frames(found: &[(Picture, Vec<Object>, u32, u32)]) -> StepOutputs {
+pub fn detect_frames(found: &[(Picture, Vec<Object>, u32, u32)], model: &str) -> StepOutputs {
     let mut out = StepOutputs::default();
     let mut all = Vec::new();
     let mut most: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     for (p, objs, w, h) in found {
-        let (items, one) = results("objects", &p.key, objects::DETECT_MODEL_NAME, objs, *w, *h);
+        let (items, one) = results("objects", &p.key, model, objs, *w, *h);
         at_frame(&mut out, one, p);
         for (label, n) in objects::counts(objs) {
             let m = most.entry(label).or_insert(0);

@@ -542,6 +542,30 @@
     },
     {
      "status": "d",
+     "feature": "Hands, face mesh, 3D bodies and 521 sounds (MediaPipe) on this computer: gestures, quick face finding, whole body, what kind of thing, how alike two pictures look; Objects with RF-DETR or EfficientDet; flows picture-detail and sound-classes",
+     "where": "PR 235 (ADR-135)",
+     "gap": "Checked against Google's published results in the cloud; not yet on the Mac. No identity, mood, age or gender.",
+     "journey": "Workflows › 'Pictures in detail' › Run › hands with their gesture, bodies in 3D, the face mesh and the kind of thing land on the picture's page and in search › 'Which sounds, second by second' does the same for a recording",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Cut-outs: draw over anything in a picture, or let a step find people, hair, clothes and everyday things; change the background; follow a thing through a video (EdgeTAM)",
+     "where": "PR 235 (ADR-135)",
+     "gap": "Real models tested in the cloud, not yet on the Mac.",
+     "journey": "Open a picture › Cut out › draw over the thing › Save as PNG › or Workflows › 'Follow things through a video' › Run",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Proofread and Summarise with no AI set up (Google's 200M models, English), and MobileBERT for the tone of a text",
+     "where": "PR 235 (ADR-137)",
+     "gap": "English only, and says so. Not yet on the Mac.",
+     "journey": "On the canvas add Proofread or Summarise after any step with text › Run › the corrected text with each change, or the summary on the file's page",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Sound search (CLAP): every new recording and video listened to every ten seconds, tagged (speech, music, applause, dog barking…); Search page 'Moments that sound like…', 'Listen to my recordings' backfill, MCP search_sounds",
      "where": "PR 93 (ADR-088)",
      "gap": "Merged 8 Dec; runs by itself; about 160 MB of models on first use. Not yet on the Mac.",

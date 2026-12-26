@@ -189,16 +189,17 @@
      "status": "d",
      "feature": "Rented machine pools: sandboxes that wait go to your own machines first, then start cloud machines (EC2 through plugin.aws.machine, on demand or spot), which join the mesh and stop when idle or after their hours; each start needs your grant (asked on the Approvals page and in Telegram, or allowed until a date) and fits your AI budgets; a spot machine taken back is replaced and its run tried again",
      "where": "PR 162 (SL5, ADR-109), own machines first 15 Dec",
-     "gap": "Tested with a pretend provider and a stand-in AWS only, never a real account. Fusion's own GPU steps don't run on rented machines yet (sandboxes only, which need KVM: C8i, M8i, R8i). Private builds need a download link for the machines.",
+     "gap": "Tested with a pretend provider and a stand-in AWS only, never a real account. Sandboxes need KVM on the machine (C8i, M8i, R8i). Private builds need a download link for the machines.",
      "journey": "Settings › Plugins › AWS › image, security group, price › Workflows › Sandboxes › Rented machines › Add a pool (asks me each time, spot or not) › Save › a sandbox on pool:<id> waits › approve the start › it runs on the rented machine › idle machines stop",
      "verified": false
     },
     {
-     "status": "l",
-     "feature": "Auto-scaling, rest: Fusion's own GPU steps on rented GPU machines (RunPod, Lambda)",
-     "where": "plan",
-     "gap": "Your own machines are used before rented ones since 15 Dec (pools, own machines first).",
-     "journey": "(Planned) A long queue starts work on your idle nodes first, then on a rented pool › GPU steps go to a rented GPU › everything stops when the queue is empty"
+     "status": "d",
+     "feature": "Whisper on another machine's GPU: a Transcribe (whisper) node runs on one of your nodes or a pool; a pool tries your own GPU machines first, then rents one from Lambda Cloud (plugin.lambda.machine) with your grant; only the sound, the model and the settings go there",
+     "where": "ADR-134, 26 Dec",
+     "gap": "Tested with pretend machines and a stand-in Lambda only, never a real GPU or account. Whisper is the only step that travels. The machines need a CUDA build you make (make linux-gpu).",
+     "journey": "Settings › Plugins › Lambda › API key, SSH key name, let the instance end itself, firewall ruleset › Workflows › Sandboxes › Rented machines › Add a pool › Save › a flow's Transcribe (whisper) node › Run on: the pool › Run › approve the start › the lines come back › the idle machine stops",
+     "verified": false
     },
     {
      "status": "d",

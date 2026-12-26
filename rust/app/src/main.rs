@@ -206,6 +206,8 @@ fn main() -> ExitCode {
         let (call, spend) = plugin::machine_hooks();
         fusion_scale::set_hooks(call, Some(spend));
     }
+    // Fusion's own steps done here for another of the owner's machines (ADR-134)
+    fusion_sandbox::native::set_worker(Some(std::sync::Arc::new(fusion_steps::away::Steps)));
     // Fusion's memory limit (ADR-053): what the owner set, or what the app gave this run
     memory::start();
     // the picture nodes' models (faces, ADR-048) on this binary's ONNX Runtime

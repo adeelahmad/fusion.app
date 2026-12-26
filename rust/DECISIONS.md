@@ -3913,7 +3913,7 @@ inside budgets).**
   early 2027, so this moves when v2 gains it), on the run's network volume; a pod that ends without a result is
   replaced on the same volume up to 6 times, and the trainer (`train.py`) keeps its state in `FUSION_CHECKPOINT_DIR`
   after each epoch and resumes from it. Lambda has no spot. Fusion's own GPU steps on rented machines need a way to
-  send a step to a node that has no catalogue: not built.
+  send a step to a node that has no catalogue: built 2026-12-26 for `asr.whisper` (ADR-134).
 - **Amended 2026-12-15: your own machines first.** A run asking for `pool:<id>` first goes to one of the owner's own
   nodes that can run sandboxes (the nodes' `Remote::machines`, rented ones left out) and has room; a machine is
   rented only when none has. Two new keys in `pools.json`, both with defaults so older files read unchanged:
@@ -5019,3 +5019,39 @@ had corrected.
 **Consequences:** the names `fill_gaps`/`--fill-gaps`, `--partial`, `filled_gaps`, `is:partial` and the reprocess
 action `rest` are kept from now on. New lines get no translation until the recording is translated again. Dataset
 rows made from a recording's lines keep the line numbers they were made from (the datasets database isn't moved).
+
+## ADR-134: Fusion's own GPU steps on another machine: `run_on` on `asr.whisper`, `step.*` on the node link, Lambda GPU pools
+
+**Date:** 2026-12-26. **Status:** accepted.
+
+**Context.** Pools (ADR-109) ran sandboxes only, and a sandbox can't use a GPU. A rented machine has no catalogue, so a
+flow's step can't simply run there. The owner ruled AWS's GPUs out. The one built-in step of class Gpu is `asr.whisper`.
+
+**Decision.**
+1. **A step travels as an order, not as a flow.** `fusion_sandbox::native`: a `Task` (kind, version, params, files
+   by name) goes out, a JSON answer comes back. A step that can travel is one line in `fusion_steps::away::JOBS` and a
+   function that works from the order alone. The engine, the memo and the writing stay here.
+2. **Same road as sandboxes.** The node link, mesh and private addresses only, `serve_nodes` as the switch. Messages
+   `step.hello|have|put|run|wait|done`. Files go by fingerprint. A recording's sound gets a fingerprint salted per
+   run and is deleted after it; the model is kept. The link is dialled again up to 3 times and the run goes on; the far
+   side gives up work nobody asked after for 180 s. One order at a time per machine. A rented machine may never send
+   `step.*`.
+3. **Default is here.** `run_on` defaults to `""` and stays out of the memo key then, so flows and kept results are
+   unchanged. The sandboxes' default place doesn't move steps: sound leaves this computer only when a node says so.
+4. **Pools.** `Pools::acquire_step(pool, what, kind)`: own nodes that report a GPU for the step first (when
+   `own_first`), then a rented machine. Only a machine its provider took back earns another try (`POOL_TRIES`).
+   Lanes `remote:pool:*` take as many runs as the io lanes, since the pool itself decides what runs at once.
+5. **GPUs come from Lambda.** `plugin.lambda.machine` in the lambda plugin (0.2.0): price and capacity from the API,
+   instances tagged with the pool, no spot. Lambda doesn't say a powered-off instance stops costing money, so the
+   machine must end itself through the API at its hour limit: `end_itself` is required, and it puts the API key on
+   the machine. The check refuses when the firewall rules don't let in TCP 8790 and UDP 4242. RunPod pods are left out:
+   containers with no UDP, which the mesh needs.
+6. **The build.** Release builds have no CUDA. `make linux-gpu` packs one for the pool's `binary_url`. A rented machine
+   with a graphics card and a CPU-only build is refused with that advice, so nobody pays for a GPU that isn't used.
+
+**One-way doors:** `run_on` on `asr.whisper` (`""`, `here`, `node:<id>`, `pool:<id>`), the schema format `step-place`
+with `x-step`, `step.*` and the hello fields `steps` and `steps_device`, `plugin.lambda.machine`, the lambda settings
+`machine_region` and `machine_firewall`.
+
+**Consequences:** tested over a real node link on loopback, with pretend pools and a stand-in Lambda API. Never run on a
+real GPU or a paid machine. Transcription outside flows still uses the nodes as before.

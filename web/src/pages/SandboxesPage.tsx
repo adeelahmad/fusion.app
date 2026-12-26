@@ -415,8 +415,8 @@ function WherePanel({view, reload}: {view: SandboxesView; reload: () => void}) {
       <RunOnPicker label="Run sandboxes on" noDefault value={c.place || 'here'}
         description="Where the chat's shell, workflow commands, OpenRefine, Label Studio and training run unless you pick another machine for one of them. A node is reached over the mesh or your private network, never the internet."
         onChange={p => save({place: p}, `Sandboxes now run on ${name(p || 'here')} unless you pick another machine.`)} />
-      <Switch isSelected={c.serve_nodes} onChange={v => save({serve_nodes: v}, v ? 'Other Fusions you added as nodes may run sandboxes here.' : 'This machine no longer runs sandboxes for other Fusions.')}>
-        Run sandboxes for other Fusions that use this machine as a node
+      <Switch isSelected={c.serve_nodes} onChange={v => save({serve_nodes: v}, v ? 'Other Fusions you added as nodes may run sandboxes and transcription steps here.' : 'This machine no longer runs anything for other Fusions.')}>
+        Run sandboxes and transcription steps for other Fusions that use this machine as a node
       </Switch>
       <div className={row}>
         <RunOnPicker label="Check a machine" value={checkOn} onChange={setCheckOn} />

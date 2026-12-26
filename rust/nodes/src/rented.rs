@@ -54,7 +54,7 @@ fn mark(node: &str, on: bool) {
 }
 
 /// What a rented machine may ask of this one: its hello, the mesh's requests, and the sandboxes' answers while a
-/// sandbox runs there. Never the catalogue.
+/// sandbox runs there. Never the catalogue, and never a step run here for it (`step.*`, ADR-134).
 pub fn allows(t: &str) -> bool {
     t == "hello" || t.starts_with("mesh.") || t.starts_with("sandbox.")
 }
@@ -183,7 +183,7 @@ impl Joiner for Rented {
             let on_mesh = ok
                 .first()
                 .is_some_and(|(_, how)| how.starts_with("over the mesh"));
-            on_mesh && get(&info, "sandbox").truthy()
+            on_mesh && (get(&info, "sandbox").truthy() || get(&info, "steps").truthy())
         })
     }
 
@@ -262,6 +262,8 @@ mod tests {
             "remotes",
             "dbpedia",
             "workers",
+            "step.run",
+            "step.put",
         ] {
             assert!(!allows(no), "{no}");
         }

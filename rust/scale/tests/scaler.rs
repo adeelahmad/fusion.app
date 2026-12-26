@@ -113,7 +113,7 @@ async fn a_run_starts_a_machine_waits_for_it_to_join_and_gives_it_back() {
     let keeper = tokio::spawn(s.clone().run());
 
     let s2 = s.clone();
-    let run = tokio::spawn(async move { s2.acquire_machine("gpu", "a test run").await });
+    let run = tokio::spawn(async move { s2.acquire_machine("gpu", "a test run", None).await });
     // the keeper starts one machine for the waiting run
     for _ in 0..50 {
         if fake.state().launched.len() == 1 {
@@ -183,7 +183,7 @@ async fn a_start_that_would_break_the_budget_is_refused_and_the_run_hears_why() 
         clock,
     );
     let keeper = tokio::spawn(s.clone().run());
-    let err = tokio::time::timeout(Duration::from_secs(10), s.acquire_machine("gpu", "x"))
+    let err = tokio::time::timeout(Duration::from_secs(10), s.acquire_machine("gpu", "x", None))
         .await
         .unwrap()
         .err()
@@ -330,7 +330,7 @@ async fn a_pool_that_asks_starts_a_machine_only_once_the_owner_approves() {
     let owner = Arc::new(Owner::default());
     s.set_grants(Some(owner.grants()));
     let s2 = s.clone();
-    let run = tokio::spawn(async move { s2.acquire_machine("gpu", "a run").await });
+    let run = tokio::spawn(async move { s2.acquire_machine("gpu", "a run", None).await });
     until(|| !owner.asked.lock().unwrap().is_empty()).await;
     s.tick().await;
     s.tick().await;
@@ -379,7 +379,7 @@ async fn a_declined_start_fails_the_waiting_run_with_why() {
     s.set_grants(Some(owner.grants()));
     let keeper = tokio::spawn(s.clone().run());
     let s2 = s.clone();
-    let run = tokio::spawn(async move { s2.acquire_machine("gpu", "a run").await });
+    let run = tokio::spawn(async move { s2.acquire_machine("gpu", "a run", None).await });
     until(|| !owner.asked.lock().unwrap().is_empty()).await;
     owner.answer("1", false);
     let err = tokio::time::timeout(Duration::from_secs(10), run)
@@ -408,7 +408,7 @@ async fn a_pool_that_asks_with_nobody_to_ask_starts_nothing() {
     let (_t, clock) = Time::new();
     let s = Scaler::new(&h, fake.clone(), Arc::new(FakeJoin::default()), None, clock);
     let keeper = tokio::spawn(s.clone().run());
-    let err = tokio::time::timeout(Duration::from_secs(10), s.acquire_machine("gpu", "x"))
+    let err = tokio::time::timeout(Duration::from_secs(10), s.acquire_machine("gpu", "x", None))
         .await
         .unwrap()
         .err()
@@ -433,7 +433,7 @@ async fn a_standing_grant_that_ended_starts_nothing() {
     let fake = Fake::new(0.5);
     let s = Scaler::new(&h, fake.clone(), Arc::new(FakeJoin::default()), None, clock);
     let keeper = tokio::spawn(s.clone().run());
-    let err = tokio::time::timeout(Duration::from_secs(10), s.acquire_machine("gpu", "x"))
+    let err = tokio::time::timeout(Duration::from_secs(10), s.acquire_machine("gpu", "x", None))
         .await
         .unwrap()
         .err()
@@ -473,7 +473,7 @@ async fn a_spot_machine_taken_back_is_recorded_replaced_and_its_runs_hear_it() {
     let s = Scaler::new(&h, fake.clone(), join, Some(spend), clock);
     s.tick().await;
     s.tick().await;
-    let lease = s.acquire_machine("gpu", "a run").await.unwrap();
+    let lease = s.acquire_machine("gpu", "a run", None).await.unwrap();
     assert_eq!(lease.node, "NODE-fusion-gpu-1");
     t.add(1800.0);
     fake.interrupt("i-fake0001");
@@ -578,11 +578,11 @@ async fn the_owners_own_machines_are_used_before_anything_is_rented() {
     });
     let (_t, clock) = Time::new();
     let s = Scaler::new(&h, fake.clone(), join, None, clock);
-    s.set_own_machines(Arc::new(|| vec!["MY-MAC".to_string()]));
+    s.set_own_machines(Arc::new(|_| vec!["MY-MAC".to_string()]));
     let keeper = tokio::spawn(s.clone().run());
 
     // the first run goes to the owner's own machine: nothing rented
-    let first = s.acquire_machine("gpu", "run one").await.unwrap();
+    let first = s.acquire_machine("gpu", "run one", None).await.unwrap();
     assert_eq!(first.node, "MY-MAC");
     s.tick().await;
     assert_eq!(fake.state().launched.len(), 0);
@@ -594,16 +594,19 @@ async fn the_owners_own_machines_are_used_before_anything_is_rented() {
     );
 
     // the own machine is full (one run at once): the next run rents a machine
-    let second = tokio::time::timeout(Duration::from_secs(10), s.acquire_machine("gpu", "run two"))
-        .await
-        .unwrap()
-        .unwrap();
+    let second = tokio::time::timeout(
+        Duration::from_secs(10),
+        s.acquire_machine("gpu", "run two", None),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     assert_eq!(second.node, "NODE-fusion-gpu-1");
     assert_eq!(fake.state().launched.len(), 1);
 
     // given back: the own machine takes the next run again
     drop(first);
-    let third = s.acquire_machine("gpu", "run three").await.unwrap();
+    let third = s.acquire_machine("gpu", "run three", None).await.unwrap();
     assert_eq!(third.node, "MY-MAC");
     drop((second, third));
     keeper.abort();
@@ -624,13 +627,59 @@ async fn a_pool_told_not_to_use_own_machines_rents_straight_away() {
     });
     let (_t, clock) = Time::new();
     let s = Scaler::new(&h, fake.clone(), join, None, clock);
-    s.set_own_machines(Arc::new(|| vec!["MY-MAC".to_string()]));
+    s.set_own_machines(Arc::new(|_| vec!["MY-MAC".to_string()]));
     let keeper = tokio::spawn(s.clone().run());
-    let lease = tokio::time::timeout(Duration::from_secs(10), s.acquire_machine("gpu", "a run"))
-        .await
-        .unwrap()
-        .unwrap();
+    let lease = tokio::time::timeout(
+        Duration::from_secs(10),
+        s.acquire_machine("gpu", "a run", None),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     assert_eq!(lease.node, "NODE-fusion-gpu-1");
     drop(lease);
+    keeper.abort();
+}
+
+#[tokio::test]
+async fn a_step_tries_an_own_gpu_machine_before_renting() {
+    let h = home("own-step");
+    fusion_scale::pool::save_pools(&h, &[gpu()]).unwrap();
+    let fake = Fake::new(1.0);
+    let join = Arc::new(FakeJoin {
+        eager: true,
+        ..FakeJoin::default()
+    });
+    let (_t, clock) = Time::new();
+    let s = Scaler::new(&h, fake.clone(), join, None, clock);
+    // one own machine runs sandboxes, another has whisper on its GPU
+    s.set_own_machines(Arc::new(|step| {
+        vec![
+            match step {
+                None => "MY-MAC",
+                Some("asr.whisper") => "MY-GPU-BOX",
+                Some(_) => return Vec::new(),
+            }
+            .to_string(),
+        ]
+    }));
+    let keeper = tokio::spawn(s.clone().run());
+    let first = s
+        .acquire_step("gpu", "whisper one", "asr.whisper")
+        .await
+        .unwrap();
+    assert_eq!(first.node, "MY-GPU-BOX");
+    s.tick().await;
+    assert!(fake.state().launched.is_empty(), "nothing rented");
+    // it's busy: the next one rents
+    let second = tokio::time::timeout(
+        Duration::from_secs(10),
+        s.acquire_step("gpu", "whisper two", "asr.whisper"),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(second.node, "NODE-fusion-gpu-1");
+    drop((first, second));
     keeper.abort();
 }

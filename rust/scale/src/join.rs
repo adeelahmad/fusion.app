@@ -25,7 +25,8 @@ pub trait Joiner: Send + Sync {
     fn prepare<'a>(&'a self, pool: &'a Pool, name: &'a str) -> BoxFut<'a, Result<Ticket, String>>;
     /// Where the machine is at the provider (its public address), so this machine can make the first link.
     fn seen<'a>(&'a self, node: &'a str, address: &'a str) -> BoxFut<'a, ()>;
-    /// Whether it has joined: it answered on the nodes link, it's on the mesh, and it can run sandboxes.
+    /// Whether it has joined: it answered on the nodes link, it's on the mesh, and it can run sandboxes or Fusion's
+    /// own steps (ADR-134).
     fn ready<'a>(&'a self, node: &'a str) -> BoxFut<'a, bool>;
     /// It's gone: stop trusting its key, drop it from the mesh.
     fn forget<'a>(&'a self, node: &'a str) -> BoxFut<'a, ()>;
@@ -79,7 +80,7 @@ pub fn user_data(b: &Boot) -> Result<String, String> {
     let minutes = (b.max_hours.clamp(0.1, 72.0) * 60.0).ceil() as u64;
     Ok(format!(
         r#"#!/bin/sh
-# Fusion: rented machine {name} of the pool {pool}. It joins {hub_name}'s Fusion as a node and runs its sandboxes.
+# Fusion: rented machine {name} of the pool {pool}. It joins {hub_name}'s Fusion as a node and runs its sandboxes and steps.
 # Made by Fusion (ADR-109). It turns itself off after {minutes} minutes whatever happens.
 set -eu
 shutdown -h +{minutes} || true

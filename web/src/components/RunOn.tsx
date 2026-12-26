@@ -21,6 +21,14 @@ export interface SandboxSettings {
   place: string;
   machines: SandboxMachine[];
   serve_nodes: boolean;
+  /** Fusion's own steps that can run on another machine (`asr.whisper`), and where. */
+  step_machines?: Record<string, StepMachine[]>;
+}
+
+/** A machine one of Fusion's own steps can run on. */
+export interface StepMachine extends SandboxMachine {
+  /** its Fusion runs the step on a GPU */
+  gpu: boolean;
 }
 
 export const useSandboxSettings = () => useApi<SandboxSettings>('/api/sandboxes/settings');
@@ -58,5 +66,34 @@ export function RunOnPicker({value, onChange, label = 'Run on', description, noD
         ]}
       </Picker>
     </div>
+  );
+}
+
+/**
+ * Picks where one of Fusion's own steps runs (ADR-134): `''` is this computer (the setting for sandboxes doesn't move
+ * these), else `node:<id>` or `pool:<id>`. A saved place that's no longer there stays shown, so it can be changed.
+ */
+export function StepRunOnPicker({step, value, onChange, label = 'Run on', description, isDisabled}: {
+  step: string;
+  value: string | undefined;
+  onChange: (place: string) => void;
+  label?: string;
+  description?: string;
+  isDisabled?: boolean;
+}) {
+  let res = useSandboxSettings();
+  let machines = (res.data?.step_machines?.[step] ?? []).filter(m => m.place !== 'here');
+  let v = value || 'here';
+  let picked = machines.find(m => m.place === v);
+  let lost = v !== 'here' && !picked;
+  return (
+    <Picker label={label} isDisabled={isDisabled} value={v} onChange={k => onChange(k == null || k === 'here' ? '' : String(k))}
+      description={lost && res.data ? 'This machine or pool is no longer there: pick another.' : picked?.note || description} styles={style({width: 280})}>
+      {[
+        <PickerItem key="here" id="here">This computer</PickerItem>,
+        ...machines.map(m => <PickerItem key={m.place} id={m.place}>{m.ready ? m.name : `${m.name} (can't now)`}</PickerItem>),
+        ...(lost ? [<PickerItem key={v} id={v}>{v}</PickerItem>] : []),
+      ]}
+    </Picker>
   );
 }

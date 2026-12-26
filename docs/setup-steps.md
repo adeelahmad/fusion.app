@@ -12,10 +12,10 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 195 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 38 are planned and not built yet).
+- 197 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
-- **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 20 and 20 (v0.1.0: 38 and 34).
-- **No source build for anything on Linux any more:** the tarball has the sandbox, so the 19 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
+- **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 24 and 24 (v0.1.0: 43 and 39).
+- **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
 - **Compute plugins and AI need no setup:** the plugins are built into the release (14 steps fewer on a Mac), and AI features use Fusion's own small model when nothing is set up (6 steps and a key become one wait for a 1.1 GB download).
 
 ## The base install
@@ -91,6 +91,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Mesh part 2 | 18 (4+14) ? | 18 (4+14) ? | Blocks: The mesh, with one phone. a phone; for use away from home, a forwarded UDP port (4242). |  |
 | Mesh part 3 (PR 132, 141) | 16 (4+12) ? | 16 (4+12) ? | Blocks: A second machine as a node. SSH to the other machine. The release build is copied (Linux needs glibc 2.35, Ubuntu 22.04+); otherwise Fusion builds there, which needs passwordless sudo. | Own steps: Press Cmd+, (Ctrl+,); Open **Mesh**; Turn on **Take part in the mesh**. Other Fusion machines join by themselves over the node link; no phone needed. |
 | Rented machine pools | 17 (4+13) ? | 17 (4+13) ? | Blocks: Compute plugins (built in). none: they come built into the release and show in Settings › Plugins. | Own steps: Press Cmd+, (Ctrl+,); Open **Plugins › AWS**; Paste the access key id; Paste the secret; Type the image (AMI id) (?); Type the security group (?); Type the price an hour (?); Save; Open **Sandboxes › Rented machines**; Click **Add a pool**; Click **Save**; Run a sandbox on the pool (?); Approve the start (?). Making the security group and picking the image happen in AWS's console (about 8 more steps there). Tried with a pretend provider only. |
+| Whisper on another machine's GPU | 24 (4+20) ? | 24 (4+20) ? | Blocks: A watched folder, Compute plugins (built in). files of your own; about 4 GB free for models; none: they come built into the release and show in Settings › Plugins. | Own steps: Press Cmd+, (Ctrl+,); Open **Plugins › Lambda**; Paste the API key; Type the SSH key name; Turn on **Let the instance end itself**; Type the firewall ruleset id (?); Save; Open **Sandboxes › Rented machines**; Click **Add a pool**; Pick **lambda** as the plugin; Paste the build address and its SHA-256 (?); Click **Save**; Open a flow and its **Transcribe (whisper)** node; Set **Run on** to the pool; Click **Run**; Approve the start (?). With a GPU node of your own: only the last four, without the approval. Making the CUDA build (make linux-gpu), putting it online and the firewall ruleset are more steps. Tried with pretend machines only. |
 | Namespaces (Work, Home and more) | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Open the namespace switcher; Click **New**; Type a name; Click **Create**.  |
 | Homes, the PARA way | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Library › Homes**; Open **Needs a home**; Pick a home for one.  |
 | Kinds of things (the ontology) | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Library › Kinds**; Open **Needs a kind**; Pick a kind for one.  |
@@ -191,6 +192,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Waveform player with people at their timecodes (their face, else a letter), under the… | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open a recording; Press Play.  |
 | Emotion analysis | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a recording; Open **Mood**; Click to run SenseVoice. SenseVoice (240 MB) downloads on first use. |
 | Sentiment analysis | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open a recording; Open **Mood**.  |
+| Transcribe the rest | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a recording marked **Transcribed in part**; Click **Transcribe the rest**. Only recordings transcribed where a known voice spoke. For all of them: Search, then **Transcribe the rest of all**. |
 
 ### Screen, meetings and video
 
@@ -323,6 +325,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 
 | Feature | Mac | Linux | Why |
 |---|---|---|---|
+| Whisper on another machine's GPU | 24 (4+20) ? | 24 (4+20) ? | A watched folder, Compute plugins (built in) |
 | Real Telegram buttons for approvals (bot linked) | 20 (4+16) ? | 20 (4+16) ? | The Telegram bot, Demo data |
 | Spot GPUs for training on RunPod | 19 (4+15) ? | 19 (4+15) ? | A watched folder, Compute plugins (built in) |
 | Mesh part 1 | 18 (4+14) ? | 18 (4+14) ? | The mesh, with one phone |
@@ -330,7 +333,6 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | AWS steps for workflows | 18 (4+14) ? | 18 (4+14) ? | A watched folder, Compute plugins (built in) |
 | Every email backed up, held back or not, its archived copy carrying Fusion's details as… | 18 (4+14) ? | 18 (4+14) ? | An email account (IMAP), A storage remote (rclone) |
 | Datasets v1 | 18 (4+14) ? | 18 (4+14) ? | Demo data, An AI model (Fusion's own, or Settings › AI) |
-| Local storage limit | 17 (4+13) ? | 17 (4+13) ? | A watched folder, A storage remote (rclone) |
 
 ## Since v0.1.0
 
@@ -341,7 +343,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | An AI model (Fusion's own, or Settings › AI) | 6 → 1 | 6 → 1 |
 | Base install (the install line) | 9 → 4 | 7 → 4 |
 | Median, every feature | 16 → 10 | 14 → 10 |
-| Most, any feature | 38 → 20 | 34 → 20 |
+| Most, any feature | 43 → 24 | 39 → 24 |
 
 - **One install line** (site/install.sh, [Installing Fusion](install.md)): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release, checks its SHA-256, installs without sudo, links `fusion` into ~/.local/bin and opens Fusion; run again, it updates. The Mac base drops from 9 steps to 4 (a curl download isn't quarantined, so no xattr or Open Anyway) and Linux from 7 to 4.
 - **The Linux tarball has the sandbox** (desktop.yml builds it with `--features sandbox`, as the Mac job does): Label Studio, OpenRefine, Run a command, the AI agent, Ask's shell and Whisper fine-tuning need no source build. The microsandbox runtime downloads on first use (`ensure_runtime`).
@@ -360,7 +362,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 
 - v0.1.0's Linux release tarball has no sandbox (desktop.yml built it without `--features sandbox`), but docs (sandbox.md) only say `make FEATURES=sandbox` and don't say the release lacks it (fixed after v0.1.0).
 - README's Linux line said `./fusion ui` (the web app alone, by the guide); the release notes say `./fusion serve`, which starts the API and the web app and prints the signed-in link. The README now says `./fusion serve --open`.
-- docs/install-macos.md and the README link to github.com/adeelahmad/fusion.app/releases (private); the public copies are rewritten to fusion.app, but `rust/nodes/src/releases.rs` in v0.1.0 still names adeelahmad/fusion.app (fixed after v0.1.0).
+- docs/install-macos.md and the README link to github.com/adeelahmad/Fusion/releases (private); the public copies are rewritten to fusion.app, but `rust/nodes/src/releases.rs` in v0.1.0 still names adeelahmad/Fusion (fixed after v0.1.0).
 - The Linux build needed glibc 2.39 (2.43 in v0.4.0, so it started on almost no node); built on Ubuntu 22.04 after v0.4.0, it needs glibc 2.35 (fixed after v0.4.0).
 - Ubuntu's own Node.js (18) is older than the web build allows (20-22), so a Linux source build needs nvm or NodeSource.
 - The desktop app starts `fusion serve` without `--watch`, but adding a folder starts watching by itself (`POST /api/watch` with start defaulting to true), so no extra step is needed.
@@ -368,5 +370,5 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 ## Not counted
 
 - 7 rows with nothing for a user to set up: Branding kit; Releases; Security updates; CI; Real-server proofs; North star; Competitor scan.
-- 38 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
+- 37 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
 

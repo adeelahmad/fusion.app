@@ -378,9 +378,9 @@ Private by default, one app, running on your own hardware.
 - AWS steps for workflows: S3 as a source (import a prefix, or every object an S3 event names, on a schedule with no item), get, put, list, delete and share (presign) S3 objects, invoke Lambda functions, SQS, SNS and EventBridge messages, Step Functions executions, DynamoDB items and queries, AWS Batch jobs, ECS (Fargate) tasks and SageMaker processing and batch transform jobs, waited for when asked (plugin.aws.*), on one AWS layer generated from AWS's own models (any operation, an assumed role, AWS errors as retry or fix-it)
 - Python node: CPython 3.12 for WASI in the sandbox, pinned, approved by code hash, fuel / memory / time caps
 - microsandbox VMs for tools (Label Studio, OpenRefine, Run a program, chat shell, agent shell)
-- Functions: AWS Lambda handlers run unchanged in sandboxes from AWS's own runtime images (Python, Node.js, Java, Ruby, custom), warm between runs, Lambda's error types kept; Workflows › Functions, the Run a function node, fusion functions
+- Functions: AWS Lambda handlers run unchanged in sandboxes from AWS's own runtime images (Python, Node.js, Java, Ruby, custom), warm between runs, several at once when you allow it, Lambda's error types kept; Workflows › Functions, the Run a function node, fusion functions
 - Function layers: Lambda layers (a .zip of shared code and libraries) kept once, up to 5 per function, laid over each other in order at /opt; Functions › Layers, fusion functions layers
-- Function invoke address: Lambda's own Invoke API (POST /2015-03-31/functions/NAME/invocations) so AWS SDKs and aws lambda invoke --endpoint-url call your functions; private and mesh routes only, never a tunnel; invoke keys signed as AWS signs (or a Bearer secret), limited to some functions; Event and DryRun invocations, log tails
+- Function invoke address: Lambda's own Invoke API (POST /2015-03-31/functions/NAME/invocations) so AWS SDKs and aws lambda invoke --endpoint-url call your functions; private and mesh routes only, never a tunnel; invoke keys signed as AWS signs (or a Bearer secret), limited to some functions; Event invocations (tried again when they fail) and DryRun, log tails
 - Plugin screens and themes in sandboxed frames, scoped API tokens, OS sandbox for programs, hot reload
 - Python node: network through the host, packages, typed ports per node, a code editor on the canvas
 
@@ -451,7 +451,7 @@ Private by default, one app, running on your own hardware.
 - image.moderate: flag sensitive pictures (nudity, violence, weapons), also a dataset filter
 - Restore faces (GFPGAN; CodeFormer opt-in, non-commercial) and upscale (Real-ESRGAN x2/x4, pictures and keyframes)
 - People in this picture: tag a person by their face; person page Faces tab
-- A person's page suggests 'Looks like them' faces and 'Sounds like them' voices, with clips; It's them, Not them, Undo
+- A person's page suggests 'Looks like them' faces and 'Sounds like them' voices (from recordings and from your workflows), with clips; It's them, Not them, Undo
 - Text read off photos searchable by meaning; Show where draws a box around the words or thing you searched for in a picture (MCP search_pictures show_where)
 - source.scan node: other kinds of file in watched folders as resources
 - OCR in Urdu and other scripts: lines also read by PP-OCRv5 recognisers for Arabic script (Urdu, Shahmukhi Punjabi, Persian, Arabic), Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu and Chinese/Japanese, local, pinned models of 8 to 17 MB; image.ocr and doc.ocr `scripts` (auto: Arabic script and the file's language)
@@ -509,7 +509,7 @@ Private by default, one app, running on your own hardware.
 - Refine a dataset in OpenRefine (in a VM) or with Python, back as a new draft, re-masked
 - Make data from documents: split into chunks (by headings, paragraphs, size or code; fix cuts by hand on Make data › Chunks), domain label tree and tagging, questions in a style you pick, answers with reasoning and an improve pass, multi-turn conversations; flows dataset-doc-qa and dataset-doc-dialogue, run by hand
 - Picture questions and answers (pictures, or a PDF's pages as pictures) and distilling a topic with no documents (topic tree, questions per area, answers with reasoning); flows dataset-image-qa, dataset-pdf-qa, dataset-distill
-- Eval questions (true/false, single choice, multiple choice, short answer, open) from documents; a Leaderboard (Elo) from your blind picks on Better answer?; a Playground that asks up to three models side by side
+- Eval questions (true/false, single choice, multiple choice, short answer, open) from documents, each scored by its own rule in Compare models; a Leaderboard (Elo) from your blind picks on Better answer?; a Playground that asks up to three models side by side
 - Genre and audience pairs per document, and every dataset prompt editable for the home (Make data › Prompts); tokens and cost per model, day and source on the AI spend page
 - Topics word cloud and grid per namespace, a page per topic, and datasets generated from picked topics: review the grounded data first, OpenRefine round trip with automatic re-import, then models, sample count, grounded or general, and your own prompt; the Refine tab goes and each dataset opens in OpenRefine (new version) or Label Studio with a template
 - Parquet export, Hugging Face dataset export and card, picture rows

@@ -1,6 +1,7 @@
-//! Warm sandboxes: one per function, started by its first invocation, kept for the next ones until it's idle for
+//! Warm sandboxes: each started by an invocation that finds none free, kept for the next ones until it's idle for
 //! the function's `idle_s`, replaced when the function's settings or code change, and replaced after a timeout (a
-//! fresh execution environment, as Lambda does). One invocation at a time per sandbox.
+//! fresh execution environment, as Lambda does). One invocation at a time per sandbox; a function has up to its
+//! `concurrency` of them (one unless it says), and an invocation past that waits its turn, first come first served.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -9,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use fusion_sandbox::{Exec, Mount, Net as SbNet, Output, Place, Plan, Publish};
 use serde_json::Value;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 use tokio::task::JoinHandle;
 
 use crate::runtimes::{RIE, TASK_ROOT};
@@ -38,12 +39,20 @@ pub enum Layout {
     Host { rie: PathBuf },
 }
 
+/// A sandbox's run, stopped when this is dropped: nothing that gives up on one leaves it running.
+struct Running(JoinHandle<Result<Output, String>>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 struct Warm {
-    version: String,
+    /// Which of the function's sandboxes it is, from 0: its VM's name and its log.
+    index: usize,
     port: u16,
-    task: JoinHandle<Result<Output, String>>,
-    /// One invocation at a time.
-    turn: Mutex<()>,
+    task: Running,
     last: StdMutex<Instant>,
     log: PathBuf,
     /// Its runner and VM name, to stop it and wait for that.
@@ -53,29 +62,156 @@ struct Warm {
 
 impl Warm {
     fn alive(&self) -> bool {
-        !self.task.is_finished()
+        !self.task.0.is_finished()
     }
 
     fn touch(&self) {
-        *self.last.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
+        *locked(&self.last) = Instant::now();
     }
 
     fn idle_for(&self) -> Duration {
-        self.last
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .elapsed()
+        locked(&self.last).elapsed()
     }
 }
 
-type Slot = Arc<Mutex<Option<Arc<Warm>>>>;
+/// The lock, whatever a thread that panicked left behind.
+fn locked<T>(m: &StdMutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One function's sandboxes, all of one version of it: a new version gets a new fleet.
+struct Fleet {
+    version: String,
+    /// A permit for each sandbox it may have. Holding one means a sandbox is free or another may start.
+    turns: Arc<Semaphore>,
+    state: StdMutex<Fleeting>,
+    /// Whether its layers are laid out in its `opt/` (locked while they are being laid).
+    laid: Mutex<bool>,
+}
+
+#[derive(Default)]
+struct Fleeting {
+    /// Stopped or replaced: nothing starts in it any more.
+    closed: bool,
+    /// Waiting for an invocation.
+    free: Vec<Arc<Warm>>,
+    /// Running one.
+    busy: Vec<Arc<Warm>>,
+    /// Being started, by their index.
+    starting: Vec<usize>,
+}
+
+impl Fleeting {
+    fn drop_dead(&mut self) {
+        self.free.retain(|w| w.alive());
+        self.busy.retain(|w| w.alive());
+    }
+
+    /// The lowest index no sandbox has.
+    fn next(&self) -> usize {
+        let taken = |i: &usize| {
+            self.starting.contains(i) || self.free.iter().chain(&self.busy).any(|w| w.index == *i)
+        };
+        (0..).find(|i| !taken(i)).unwrap_or(0)
+    }
+}
+
+/// What an invocation gets once it has its turn.
+enum Turn {
+    Warm(Arc<Warm>),
+    /// None free: start one, with this index.
+    Start(usize),
+    /// The fleet was stopped or replaced meanwhile.
+    Closed,
+}
+
+impl Fleet {
+    fn new(version: String, concurrency: usize) -> Fleet {
+        Fleet {
+            version,
+            turns: Arc::new(Semaphore::new(concurrency)),
+            state: StdMutex::default(),
+            laid: Mutex::new(false),
+        }
+    }
+
+    fn turn(&self) -> Turn {
+        let mut g = locked(&self.state);
+        if g.closed {
+            return Turn::Closed;
+        }
+        g.drop_dead();
+        // the one used last: the others go idle and stop when there's less to do
+        let last = g
+            .free
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, w)| w.idle_for())
+            .map(|(i, _)| i);
+        if let Some(i) = last {
+            let w = g.free.swap_remove(i);
+            g.busy.push(w.clone());
+            return Turn::Warm(w);
+        }
+        let i = g.next();
+        g.starting.push(i);
+        Turn::Start(i)
+    }
+
+    /// Closes it: every sandbox it had, to stop.
+    fn close(&self) -> Vec<Arc<Warm>> {
+        let mut g = locked(&self.state);
+        g.closed = true;
+        let mut all = std::mem::take(&mut g.free);
+        all.append(&mut g.busy);
+        for w in &all {
+            w.task.0.abort();
+        }
+        all
+    }
+}
+
+/// An index being started: free again when the start fails or is given up.
+struct Starting {
+    fleet: Arc<Fleet>,
+    index: usize,
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        let index = self.index;
+        locked(&self.fleet.state).starting.retain(|i| *i != index);
+    }
+}
+
+/// A sandbox running an invocation. Dropped before the answer came (the caller gave up), or when the sandbox is no
+/// good any more, the sandbox stops, so the next invocation never waits behind one nobody wants.
+struct InUse {
+    fleet: Arc<Fleet>,
+    warm: Arc<Warm>,
+    keep: bool,
+    _turn: OwnedSemaphorePermit,
+}
+
+impl Drop for InUse {
+    fn drop(&mut self) {
+        let mut g = locked(&self.fleet.state);
+        g.busy.retain(|w| !Arc::ptr_eq(w, &self.warm));
+        if self.keep && !g.closed && self.warm.alive() {
+            self.warm.touch();
+            g.free.push(self.warm.clone());
+        } else {
+            self.warm.task.0.abort();
+        }
+    }
+}
 
 /// The warm sandboxes.
 pub struct Pool {
     /// A fixed runner (tests); None: the one for the function's `run_on`.
     exec: Option<Arc<dyn Exec>>,
     layout: Layout,
-    slots: StdMutex<HashMap<String, Slot>>,
+    fleets: StdMutex<HashMap<String, Arc<Fleet>>>,
 }
 
 /// The runtime the sandboxes live on, so they outlast the run or request that started them (None: it couldn't
@@ -129,7 +265,7 @@ impl Pool {
         Pool {
             exec,
             layout,
-            slots: StdMutex::new(HashMap::new()),
+            fleets: StdMutex::new(HashMap::new()),
         }
     }
 
@@ -139,37 +275,99 @@ impl Pool {
         P.get_or_init(|| Pool::new(None, Layout::Sandbox))
     }
 
-    fn slot(&self, key: &str) -> Slot {
-        let mut g = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
-        g.entry(key.to_string()).or_default().clone()
+    /// The function's fleet at this version: made, or in place of one of another version (whose sandboxes stop).
+    fn fleet(&self, key: &str, version: &str, concurrency: usize) -> Arc<Fleet> {
+        let mut g = locked(&self.fleets);
+        if let Some(f) = g.get(key).filter(|f| f.version == version) {
+            return f.clone();
+        }
+        let f = Arc::new(Fleet::new(version.to_string(), concurrency));
+        if let Some(old) = g.insert(key.to_string(), f.clone()) {
+            old.close();
+        }
+        f
     }
 
-    /// The functions with a warm sandbox now: `(home's function key, version, idle seconds)`.
+    /// The warm sandboxes now, one entry each: `(home's function key, version, idle seconds)`.
     pub async fn warm(&self) -> Vec<(String, String, u64)> {
-        let slots: Vec<(String, Slot)> = self
-            .slots
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
         let mut out = Vec::new();
-        for (k, s) in slots {
-            if let Some(w) = s.lock().await.as_ref().filter(|w| w.alive()) {
-                out.push((k, w.version.clone(), w.idle_for().as_secs()));
+        for (k, f) in locked(&self.fleets).iter() {
+            let g = locked(&f.state);
+            for w in g.free.iter().chain(&g.busy).filter(|w| w.alive()) {
+                out.push((k.clone(), f.version.clone(), w.idle_for().as_secs()));
             }
         }
         out.sort();
         out
     }
 
-    /// Stops the function's warm sandbox, if it has one.
+    /// Stops the function's warm sandboxes, if it has any.
     pub async fn stop(&self, home: &Path, name: &str) {
-        let slot = self.slot(&key(home, name));
-        if let Some(w) = slot.lock().await.take() {
-            w.task.abort();
+        let fleet = locked(&self.fleets).remove(&key(home, name));
+        for w in fleet.map(|f| f.close()).unwrap_or_default() {
             // and wait for the VM to stop, so a process that ends next leaves none behind
             let _ = w.exec.stop(&w.vm).await;
+        }
+    }
+
+    /// A sandbox for one invocation: a free one, or a new one (`true`), once it's this invocation's turn. `f` is the
+    /// function; when it was saved again while this waited, `f` is what it is now.
+    async fn enter(
+        &self,
+        home: &Path,
+        name: &str,
+        f: &mut Function,
+    ) -> Result<(InUse, bool), FnError> {
+        loop {
+            let version = store::version(home, name, f);
+            let fleet = self.fleet(&key(home, name), &version, f.sandboxes());
+            let turn = fleet
+                .turns
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|e| FnError::service(e.to_string()))?;
+            let index = match fleet.turn() {
+                Turn::Closed => {
+                    // stopped, or replaced by a newer version of the function: this invocation runs that one
+                    drop(turn);
+                    *f = store::get(home, name).map_err(FnError::service)?;
+                    f.check().map_err(FnError::service)?;
+                    continue;
+                }
+                Turn::Warm(warm) => {
+                    let used = InUse {
+                        fleet,
+                        warm,
+                        keep: false,
+                        _turn: turn,
+                    };
+                    return Ok((used, false));
+                }
+                Turn::Start(i) => i,
+            };
+            let starting = Starting {
+                fleet: fleet.clone(),
+                index,
+            };
+            let warm = Arc::new(self.start(home, name, f, &fleet, index).await?);
+            {
+                let mut g = locked(&fleet.state);
+                if g.closed {
+                    drop(g);
+                    continue; // stopped while it started
+                }
+                g.busy.push(warm.clone());
+            }
+            drop(starting);
+            reap_when_idle(fleet.clone(), warm.clone(), f.idle());
+            let used = InUse {
+                fleet,
+                warm,
+                keep: false,
+                _turn: turn,
+            };
+            return Ok((used, true));
         }
     }
 
@@ -181,7 +379,7 @@ impl Pool {
         payload: &Value,
     ) -> Result<Invoked, FnError> {
         let name = crate::bare_name(given);
-        let f = store::get(home, name).map_err(|e| {
+        let mut f = store::get(home, name).map_err(|e| {
             if store::exists(home, name) {
                 FnError::service(e)
             } else {
@@ -189,24 +387,8 @@ impl Pool {
             }
         })?;
         f.check().map_err(FnError::service)?;
-        let version = store::version(home, name, &f);
-        let slot = self.slot(&key(home, name));
-        let (warm, cold) = {
-            let mut g = slot.lock().await;
-            match g.as_ref() {
-                Some(w) if w.alive() && w.version == version => (w.clone(), false),
-                _ => {
-                    if let Some(old) = g.take() {
-                        old.task.abort();
-                    }
-                    let w = Arc::new(self.start(home, name, &f, &version).await?);
-                    reap_when_idle(slot.clone(), w.clone(), f.idle());
-                    *g = Some(w.clone());
-                    (w, true)
-                }
-            }
-        };
-        let _turn = warm.turn.lock().await;
+        let (mut used, cold) = self.enter(home, name, &mut f).await?;
+        let warm = used.warm.clone();
         warm.touch();
         let from = std::fs::metadata(&warm.log).map_or(0, |m| m.len());
         let body = serde_json::to_vec(payload).map_err(|e| FnError::service(e.to_string()))?;
@@ -214,7 +396,6 @@ impl Pool {
         let limit = Duration::from_secs(u64::from(f.timeout_s) + 15);
         let answer = wire::request(warm.port, "POST", INVOKE, &body, limit).await;
         let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        warm.touch();
         // the emulator writes its REPORT line just after answering
         tokio::time::sleep(Duration::from_millis(60)).await;
         let logs = read_from(&warm.log, from);
@@ -230,6 +411,11 @@ impl Pool {
                 format!("the function's sandbox stopped: {e}")
             })),
         };
+        // after a timeout or a failure of the sandbox's own, a fresh one for the next invocation
+        used.keep = !out
+            .as_ref()
+            .is_err_and(|e| e.error_type == TIMED_OUT || e.error_type == SERVICE);
+        drop(used);
         match out {
             Ok(result) => Ok(Invoked {
                 result,
@@ -238,17 +424,48 @@ impl Pool {
                 cold,
             }),
             Err(mut e) => {
-                if e.error_type == TIMED_OUT || e.error_type == SERVICE {
-                    // a fresh sandbox for the next invocation
-                    warm.task.abort();
-                    let mut g = slot.lock().await;
-                    if g.as_ref().is_some_and(|w| Arc::ptr_eq(w, &warm)) {
-                        *g = None;
-                    }
-                }
                 e.logs = logs;
                 Err(e)
             }
+        }
+    }
+
+    /// An asynchronous invocation (Lambda's `Event`): when the function fails, it's run again after each of `waits`
+    /// (as many of them as the function's `event_retries`), as Lambda does. What it did in the end goes to the
+    /// function's `events.log`; the outcome is also returned.
+    pub async fn event(
+        &self,
+        home: &Path,
+        given: &str,
+        payload: &Value,
+        waits: &[Duration],
+    ) -> Result<Invoked, FnError> {
+        let name = crate::bare_name(given);
+        let mut tries = 0;
+        loop {
+            let done = self.invoke(home, name, payload).await;
+            tries += 1;
+            let Err(e) = &done else {
+                if tries > 1 {
+                    note_event(home, name, &format!("try {tries} worked"));
+                }
+                return done;
+            };
+            // read again each time: the owner may have turned retries off, or removed the function
+            let more = store::get(home, name).map_or(0, |f| f.event_retries as usize);
+            let wait = waits
+                .get(tries - 1)
+                .filter(|_| tries <= more && e.error_type != NOT_FOUND);
+            let Some(wait) = wait else {
+                note_event(home, name, &format!("try {tries} failed, gave up: {e}"));
+                return done;
+            };
+            note_event(
+                home,
+                name,
+                &format!("try {tries} failed, again in {} s: {e}", wait.as_secs()),
+            );
+            tokio::time::sleep(*wait).await;
         }
     }
 
@@ -257,7 +474,8 @@ impl Pool {
         home: &Path,
         name: &str,
         f: &Function,
-        version: &str,
+        fleet: &Fleet,
+        index: usize,
     ) -> Result<Warm, FnError> {
         let exec = match self.exec.clone() {
             Some(e) => e,
@@ -267,23 +485,35 @@ impl Pool {
         let logs = store::dir(home, name).join("logs");
         std::fs::create_dir_all(&logs)
             .map_err(|e| FnError::service(format!("{}: {e}", logs.display())))?;
-        let log = logs.join("invocations.log");
+        let log = logs.join(log_name(index));
         if std::fs::metadata(&log).is_ok_and(|m| m.len() > MAX_LOG) {
             let _ = std::fs::remove_file(&log);
         }
-        // its layers, laid into its own opt/ (mounted at /opt)
-        crate::layers::build_opt(home, name, f).map_err(FnError::service)?;
+        // its layers, laid into its own opt/ (mounted at /opt): once for the sandboxes that share it, and afresh when
+        // there are none
+        {
+            let mut laid = fleet.laid.lock().await;
+            let alone = {
+                let g = locked(&fleet.state);
+                g.free.is_empty() && g.busy.is_empty() && g.starting.iter().all(|i| *i == index)
+            };
+            if alone || !*laid {
+                *laid = false;
+                crate::layers::build_opt(home, name, f).map_err(FnError::service)?;
+                *laid = true;
+            }
+        }
         let port = free_port().map_err(FnError::service)?;
-        let (plan, script) = plan(home, name, f, port, &self.layout)?;
+        let (plan, script) = plan(home, name, f, index, port, &self.layout)?;
         let (runner, vm) = (exec.clone(), plan.name.clone());
         let life = MAX_LIFE;
         let rt = background()
             .ok_or_else(|| FnError::service("the functions' runner couldn't start a thread"))?;
-        let task = rt.spawn(async move { exec.run(&plan, &script, life).await });
+        let mut task = Running(rt.spawn(async move { exec.run(&plan, &script, life).await }));
         let deadline = Instant::now() + FIRST_START;
         loop {
-            if task.is_finished() {
-                let why = match task.await {
+            if task.0.is_finished() {
+                let why = match (&mut task.0).await {
                     Ok(Ok(o)) => {
                         let tail = log_tail(&log);
                         let said = [o.stderr.trim(), o.stdout.trim(), tail.trim()]
@@ -306,7 +536,6 @@ impl Pool {
                 break;
             }
             if Instant::now() > deadline {
-                task.abort();
                 return Err(FnError::service(format!(
                     "the function's sandbox didn't answer within {} minutes",
                     FIRST_START.as_secs() / 60
@@ -315,10 +544,9 @@ impl Pool {
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
         Ok(Warm {
-            version: version.to_string(),
+            index,
             port,
             task,
-            turn: Mutex::new(()),
             last: StdMutex::new(Instant::now()),
             log,
             exec: runner,
@@ -337,7 +565,7 @@ fn free_port() -> Result<u16, String> {
 }
 
 /// Stops the sandbox once it's been idle long enough (never during an invocation).
-fn reap_when_idle(slot: Slot, w: Arc<Warm>, idle_s: u32) {
+fn reap_when_idle(fleet: Arc<Fleet>, w: Arc<Warm>, idle_s: u32) {
     let idle = Duration::from_secs(u64::from(idle_s.max(1)));
     let Some(rt) = background() else {
         return;
@@ -345,19 +573,95 @@ fn reap_when_idle(slot: Slot, w: Arc<Warm>, idle_s: u32) {
     rt.spawn(async move {
         loop {
             tokio::time::sleep(idle.min(Duration::from_secs(15))).await;
-            if !w.alive() {
+            let mut g = locked(&fleet.state);
+            g.drop_dead();
+            if !w.alive() || g.closed {
                 break;
             }
-            if w.idle_for() >= idle && w.turn.try_lock().is_ok() {
-                let mut g = slot.lock().await;
-                if g.as_ref().is_some_and(|x| Arc::ptr_eq(x, &w)) {
-                    *g = None;
-                }
-                w.task.abort();
+            let waiting = g.free.iter().position(|x| Arc::ptr_eq(x, &w));
+            if let Some(i) = waiting.filter(|_| w.idle_for() >= idle) {
+                g.free.swap_remove(i);
+                w.task.0.abort();
                 break;
             }
         }
     });
+}
+
+/// What the function's sandbox `index` prints goes to this file in its `logs/`: a file each, so what one invocation
+/// printed is never mixed with another's.
+fn log_name(index: usize) -> String {
+    match index {
+        0 => "invocations.log".into(),
+        i => format!("invocations-{}.log", i + 1),
+    }
+}
+
+/// A line in the function's `logs/events.log`: how its asynchronous invocations went.
+fn note_event(home: &Path, name: &str, what: &str) {
+    use std::io::Write as _;
+    if !store::exists(home, name) {
+        return;
+    }
+    let logs = store::dir(home, name).join("logs");
+    let _ = std::fs::create_dir_all(&logs);
+    let file = logs.join("events.log");
+    if std::fs::metadata(&file).is_ok_and(|m| m.len() > MAX_LOG) {
+        let _ = std::fs::remove_file(&file);
+    }
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)
+    {
+        let _ = writeln!(f, "{} Event: {}", utc(at), what.replace('\n', " "));
+    }
+}
+
+/// `2026-12-26T06:27:28Z` from seconds since 1970 (Howard Hinnant's civil-from-days).
+fn utc(secs: u64) -> String {
+    let (days, s) = (secs / 86_400, secs % 86_400);
+    let z = days + 719_468;
+    let (era, doe) = (z / 146_097, z % 146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + u64::from(m <= 2);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        s / 3600,
+        s % 3600 / 60,
+        s % 60
+    )
+}
+
+/// The last `lines` the function printed, its sandboxes' logs one after another, the one written last at the end.
+pub fn printed(home: &Path, name: &str, lines: usize) -> String {
+    let Ok(rd) = std::fs::read_dir(store::dir(home, name).join("logs")) else {
+        return String::new();
+    };
+    let mut files: Vec<_> = rd
+        .filter_map(Result::ok)
+        .filter(|e| e.path().extension().is_some_and(|x| x == "log"))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    files.sort();
+    let all: Vec<String> = files
+        .iter()
+        .flat_map(|(_, p)| {
+            let len = std::fs::metadata(p).map_or(0, |m| m.len());
+            read_from(p, len.saturating_sub(64 * 1024))
+                .lines()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    all[all.len().saturating_sub(lines)..].join("\n")
 }
 
 fn read_from(path: &Path, from: u64) -> String {
@@ -394,11 +698,12 @@ fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-/// The function's sandbox and the command that starts its emulator.
+/// The function's sandbox `index` (from 0) and the command that starts its emulator.
 pub fn plan(
     home: &Path,
     name: &str,
     f: &Function,
+    index: usize,
     port: u16,
     layout: &Layout,
 ) -> Result<(Plan, String), FnError> {
@@ -442,7 +747,8 @@ pub fn plan(
                  PATH=/var/lang/bin:/usr/local/bin:/usr/bin/:/bin:/opt/bin \
                  LD_LIBRARY_PATH=/var/lang/lib:/lib64:/usr/lib64:/var/runtime:/var/runtime/lib:/var/task:/var/task/lib:/opt/lib; \
                  cd {TASK_ROOT} && exec {RIE} --runtime-interface-emulator-address 0.0.0.0:{GUEST_PORT} {boot} \
-                 >> {GUEST_LOGS}/invocations.log 2>&1",
+                 >> {GUEST_LOGS}/{log} 2>&1",
+                log = log_name(index),
                 h = quote(&f.handler),
                 boot = rt.bootstrap,
             );
@@ -477,13 +783,13 @@ pub fn plan(
                 c = quote(&code.to_string_lossy()),
                 o = quote(&crate::layers::opt_dir(home, name).to_string_lossy()),
                 r = quote(&rie.to_string_lossy()),
-                l = quote(&logs.join("invocations.log").to_string_lossy()),
+                l = quote(&logs.join(log_name(index)).to_string_lossy()),
             );
             (script, Vec::new(), Vec::new(), None)
         }
     };
     let plan = Plan {
-        name: format!("fusion-fn-{}", name.to_ascii_lowercase().replace('_', "-")),
+        name: vm_name(name, index),
         mounts,
         image,
         labels: vec![
@@ -507,9 +813,36 @@ pub fn plan(
     Ok((plan, script))
 }
 
+/// The VM's name. A function's name has no dot, so a second sandbox's is never another function's.
+fn vm_name(name: &str, index: usize) -> String {
+    let first = format!("fusion-fn-{}", name.to_ascii_lowercase().replace('_', "-"));
+    match index {
+        0 => first,
+        i => format!("{first}.{}", i + 1),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_sandbox_has_its_own_name_and_log() {
+        assert_eq!(vm_name("Orders_API", 0), "fusion-fn-orders-api");
+        assert_eq!(vm_name("Orders_API", 1), "fusion-fn-orders-api.2");
+        let f = Function::default();
+        let (p, script) = plan(Path::new("/h"), "x", &f, 2, 1, &Layout::Sandbox)
+            .unwrap_or_else(|_| (Plan::default(), String::new()));
+        assert_eq!(p.name, "fusion-fn-x.3");
+        assert!(script.contains("/invocations-3.log"), "{script}");
+    }
+
+    #[test]
+    fn times_read_as_utc() {
+        assert_eq!(utc(0), "1970-01-01T00:00:00Z");
+        assert_eq!(utc(1_798_266_448), "2026-12-26T06:27:28Z");
+        assert_eq!(utc(1_709_164_800), "2024-02-29T00:00:00Z");
+    }
 
     #[test]
     fn the_sandbox_is_awss_image_with_the_code_read_only() {
@@ -520,7 +853,7 @@ mod tests {
             ..Function::default()
         };
         f.env.insert("TABLE".into(), "orders".into());
-        let (p, script) = plan(&home, "Orders_API", &f, 4321, &Layout::Sandbox)
+        let (p, script) = plan(&home, "Orders_API", &f, 0, 4321, &Layout::Sandbox)
             .unwrap_or_else(|_| (Plan::default(), String::new()));
         assert_eq!(p.name, "fusion-fn-orders-api");
         assert!(
@@ -544,12 +877,12 @@ mod tests {
         assert!(script.contains("exec /usr/local/bin/aws-lambda-rie --runtime-interface-emulator-address 0.0.0.0:8080 /var/runtime/bootstrap"));
         assert!(script.contains("_HANDLER='app.handler'"));
         f.runtime = "provided.al2023".into();
-        let (_, script) = plan(&home, "x", &f, 1, &Layout::Sandbox)
+        let (_, script) = plan(&home, "x", &f, 0, 1, &Layout::Sandbox)
             .unwrap_or_else(|_| (Plan::default(), String::new()));
         assert!(script.contains(" /var/task/bootstrap "));
         assert_eq!(p.mounts.len(), 2, "no layers: no /opt");
         f.layers = vec!["pandas".into()];
-        let (p, _) = plan(&home, "x", &f, 1, &Layout::Sandbox)
+        let (p, _) = plan(&home, "x", &f, 0, 1, &Layout::Sandbox)
             .unwrap_or_else(|_| (Plan::default(), String::new()));
         let opt = p.mounts.iter().find(|m| m.guest == "/opt");
         assert!(opt.is_some_and(|m| !m.write && m.host.ends_with("functions/x/opt")));

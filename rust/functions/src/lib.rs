@@ -7,7 +7,7 @@
 //!
 //! The first invocation starts the sandbox (a cold start); it then stays warm for the next ones until it's idle for
 //! the function's `idle_s` ([`pool`]). One sandbox serves one invocation at a time, as a Lambda execution
-//! environment does; the rest wait their turn.
+//! environment does; a function may have several (`concurrency`), and the rest wait their turn.
 //!
 //! What a handler raises comes back as [`FnError`] with Lambda's own `errorType` (`ValueError`,
 //! `Runtime.ExitError`, `Sandbox.Timedout`, …): Step Functions' `Retry`/`Catch` (flow.states) match on it.
@@ -20,6 +20,7 @@ pub mod store;
 mod wire;
 
 use std::path::Path;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -108,21 +109,28 @@ pub fn invoke_blocking(home: &Path, name: &str, payload: &Value) -> Result<Invok
         .unwrap_or_else(|| Err(FnError::service("the function's runner stopped")))
 }
 
-/// Starts [`invoke`] and doesn't wait (Lambda's `Event` invocation): what it returns or raises goes only to its log.
+/// How long Lambda waits before it runs a failed `Event` invocation again: a minute, then two.
+pub const EVENT_WAITS: [Duration; 2] = [Duration::from_secs(60), Duration::from_secs(120)];
+
+/// Starts [`invoke`] and doesn't wait (Lambda's `Event` invocation): what it returns or raises goes only to its logs,
+/// and a failure is run again up to the function's `event_retries` times ([`Pool::event`]). The ones waiting are kept
+/// in memory only: closing Fusion drops them.
 pub fn invoke_later(home: &Path, name: &str, payload: &Value) {
     let (home, name, payload) = (home.to_path_buf(), name.to_string(), payload.clone());
     pool::spawn_background(async move {
-        let _ = invoke(&home, &name, &payload).await;
+        let _ = Pool::shared()
+            .event(&home, &name, &payload, &EVENT_WAITS)
+            .await;
     });
 }
 
-/// Stops the function's warm sandbox, if it has one (from code that isn't async).
+/// Stops the function's warm sandboxes, if it has any (from code that isn't async).
 pub fn stop_blocking(home: &Path, name: &str) {
     let (home, name) = (home.to_path_buf(), name.to_string());
     let _ = pool::on_background(async move { Pool::shared().stop(&home, &name).await });
 }
 
-/// The functions with a warm sandbox now, by name, with how long each has been idle (seconds), for `home`.
+/// The warm sandboxes now for `home`, one entry each: the function's name and how long it has been idle (seconds).
 pub fn warm_blocking(home: &Path) -> Vec<(String, u64)> {
     let prefix = format!("{}#", home.display());
     pool::on_background(async move { Pool::shared().warm().await })

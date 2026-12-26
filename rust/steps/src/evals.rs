@@ -203,6 +203,171 @@ pub fn exact(answer: &str, reference: &str) -> bool {
     evalset::normalized(answer) == evalset::normalized(reference)
 }
 
+/// The letters an answer picks out of `n` choices, in order; None when it doesn't say. `B`, `B.`, `(B) Paris`,
+/// `The answer is B`, `A and C`; or, with no letter, the text of exactly one of the `choices`.
+pub fn letters(answer: &str, choices: &[String]) -> Option<Vec<char>> {
+    let n = choices.len();
+    let choice = |w: &str| -> Option<char> {
+        let mut cs = w.chars();
+        let (c, more) = (cs.next()?.to_ascii_uppercase(), cs.next());
+        (more.is_none() && c.is_ascii_uppercase() && (c as usize - 'A' as usize) < n).then_some(c)
+    };
+    // a list of letters and nothing else ("a, c", "A and C", "(B)")
+    let tokens = |s: &str| -> Vec<String> {
+        s.split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    let list = |s: &str| -> Option<Vec<char>> {
+        let ws = tokens(s);
+        let ls: Vec<char> = ws
+            .iter()
+            .filter(|w| !w.eq_ignore_ascii_case("and"))
+            .map(|w| choice(w))
+            .collect::<Option<_>>()?;
+        (!ls.is_empty()).then_some(ls)
+    };
+    let tidy = |mut ls: Vec<char>| {
+        ls.sort_unstable();
+        ls.dedup();
+        ls
+    };
+    let answer = answer.trim();
+    // what comes after the last "answer is" / "answers are" / "answer:" is what it settled on (ASCII lower-casing
+    // keeps the places the same)
+    let low = answer.to_ascii_lowercase();
+    let settled = ["answer is", "answers are", "answer:", "answers:"]
+        .iter()
+        .filter_map(|m| low.rfind(m).map(|i| i + m.len()))
+        .max()
+        .map_or(answer, |i| &answer[i..]);
+    let first = settled
+        .trim_start_matches(|c: char| !c.is_alphanumeric())
+        .lines()
+        .next()
+        .unwrap_or("");
+    if let Some(ls) = list(first) {
+        return Some(tidy(ls));
+    }
+    // each choice picked on a line of its own, or first in the line with its text after it: "B. Paris", "C) …"
+    let led = |line: &str| -> Option<char> {
+        let line = line.trim_start_matches(|c: char| !c.is_alphanumeric());
+        let end = line.find(|c: char| !c.is_alphanumeric())?;
+        let mark = line[end..].chars().next()?;
+        matches!(mark, '.' | ')' | ':' | ',' | '*').then(|| choice(&line[..end]))?
+    };
+    let from: Vec<char> = settled.lines().filter_map(led).collect();
+    if !from.is_empty() {
+        return Some(tidy(from));
+    }
+    // capital letters standing alone in a sentence; "A" before a word is the article
+    let ws = tokens(settled);
+    let alone: Vec<char> = ws
+        .iter()
+        .enumerate()
+        .filter(|(i, w)| {
+            w.as_str() != "A"
+                || ws
+                    .get(i + 1)
+                    .is_none_or(|next| next.len() == 1 || matches!(next.as_str(), "and" | "or"))
+        })
+        .filter(|(_, w)| w.chars().all(|c| c.is_ascii_uppercase()))
+        .filter_map(|(_, w)| choice(w))
+        .collect();
+    if !alone.is_empty() {
+        return Some(tidy(alone));
+    }
+    let said = evalset::normalized(answer);
+    let mut by_text = choices.iter().zip('A'..).filter(|(c, _)| {
+        let c = evalset::normalized(c);
+        !c.is_empty() && format!(" {said} ").contains(&format!(" {c} "))
+    });
+    match (by_text.next(), by_text.next()) {
+        (Some((_, l)), None) => Some(vec![l]),
+        _ => None,
+    }
+}
+
+/// `true` or `false`, whichever an answer says: its first word, else the one word of the two it has ("not true" is
+/// false). None when it says neither, or both.
+pub fn verdict(answer: &str) -> Option<bool> {
+    let ws = words(answer);
+    let of = |w: &str| match w {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    };
+    if let Some(v) = ws.first().and_then(|w| of(w)) {
+        return Some(v);
+    }
+    let mut said: Vec<bool> = ws
+        .iter()
+        .enumerate()
+        .filter_map(|(i, w)| {
+            let not = i > 0 && ws[i - 1] == "not";
+            of(w).map(|v| v != not)
+        })
+        .collect();
+    said.dedup();
+    match said[..] {
+        [v] => Some(v),
+        _ => None,
+    }
+}
+
+/// An answer scored by its question's kind: whether it's right, and how close (0 to 1). True or false and one choice
+/// are right or wrong whatever words are around the answer; several choices are right when every right one and no
+/// other is picked, and as close as those sets overlap (F1); a short or open answer is right when it says the
+/// reference, and as close as its words overlap.
+pub fn score(question: &str, answer: &str, reference: &str) -> (bool, f64) {
+    let whole = |right: bool| (right, if right { 1.0 } else { 0.0 });
+    let (kind, choices) = crate::makedata::asked_as(question);
+    match kind {
+        "true_false" => match verdict(reference) {
+            Some(r) => whole(verdict(answer) == Some(r)),
+            None => (exact(answer, reference), f1(answer, reference)),
+        },
+        "single_choice" | "multiple_choice" => {
+            let Some(right) = letters(reference, &choices) else {
+                return (exact(answer, reference), f1(answer, reference));
+            };
+            let got = letters(answer, &choices).unwrap_or_default();
+            if kind == "single_choice" {
+                return whole(got == right);
+            }
+            let common = got.iter().filter(|c| right.contains(c)).count() as f64;
+            let close = 2.0 * common / (got.len() + right.len()).max(1) as f64;
+            (got == right, close)
+        }
+        _ => (exact(answer, reference), f1(answer, reference)),
+    }
+}
+
+/// Each kind of question on its own, in [`crate::makedata::EVAL_TYPES`]' order: `[{type, rows, base, tuned}]`; empty
+/// when the set has open questions only (there's nothing to tell apart).
+fn by_type(kinds: &[&'static str], base: &[(bool, f64)], tuned: &[(bool, f64)]) -> Vec<Value> {
+    if kinds.iter().all(|k| *k == "open") {
+        return Vec::new();
+    }
+    crate::makedata::EVAL_TYPES
+        .iter()
+        .filter_map(|t| {
+            let of = |s: &[(bool, f64)]| -> Vec<(bool, f64)> {
+                kinds
+                    .iter()
+                    .zip(s)
+                    .filter(|(k, _)| *k == t)
+                    .map(|(_, s)| *s)
+                    .collect()
+            };
+            let (b, f) = (of(base), of(tuned));
+            (!b.is_empty())
+                .then(|| json!({"type": t, "rows": b.len(), "base": means(&b), "tuned": means(&f)}))
+        })
+        .collect()
+}
+
 /// Means over the scored rows: `{exact, f1}`, 0 to 1, three decimals.
 fn means(scores: &[(bool, f64)]) -> Value {
     let n = scores.len().max(1) as f64;
@@ -274,8 +439,9 @@ impl Compare {
                 .title("Compare base and fine-tuned")
                 .doc(
                     "Asks a base model and a fine-tuned one every question of an eval set and scores both against \
-                     the set's answers: exact match and word overlap (F1), and a model as judge if asked. Made once \
-                     per set and models: every item of a run gets the same report, and asked again, it costs nothing.",
+                     the set's answers: right or not and word overlap (F1), each kind of eval question by its own \
+                     rule and on its own line, and a model as judge if asked. Made once per set \
+                     and models: every item of a run gets the same report, and asked again, it costs nothing.",
                 )
                 .group("datasets/evals")
                 .role(Role::Dataset)
@@ -286,7 +452,7 @@ impl Compare {
                         .doc("the fine-tuned model ({model}, as a fine-tune's model.json)"),
                 )
                 .output(Port::new("report", PortType::Json).doc(
-                    "{set, dataset, version, rows, base: {model, exact, f1}, tuned: {...}, judge, better, examples, file}",
+                    "{set, dataset, version, rows, base: {model, exact, f1}, tuned: {...}, judge, by_type: [{type, rows, base, tuned}], better, examples, file}",
                 ))
                 .output(Port::new("better", PortType::Json).doc(
                     "`tuned`, `base` or `tie`: for an if",
@@ -336,7 +502,7 @@ fn runs_dir(home: &Path) -> PathBuf {
 }
 
 /// What decides a comparison: the set, both models, the prompt, the rows and the judge.
-fn key_of(set: &Value, base: &Value, tuned: &Value, params: &Value, rows: usize) -> String {
+fn key_of(set: &Value, base: &Value, tuned: &Value, params: &Value, rows: &[Value]) -> String {
     let pick = |p: &Value| {
         json!([
             p["endpoint"],
@@ -348,16 +514,23 @@ fn key_of(set: &Value, base: &Value, tuned: &Value, params: &Value, rows: usize)
         ])
     };
     let judge = params["judge"].as_bool().unwrap_or(false);
-    let k = json!([
+    let mut k = json!([
         set["digest"],
         set["id"],
         pick(base),
         pick(tuned),
         text_param(params, "system"),
-        rows,
+        rows.len(),
         judge,
         judge.then(|| text_param(params, "judge_model"))
     ]);
+    // a set of typed questions is scored by kind: a report made before that isn't this one
+    let typed = rows
+        .iter()
+        .any(|r| crate::makedata::asked_as(r["input"].as_str().unwrap_or("")).0 != "open");
+    if let (true, Some(a)) = (typed, k.as_array_mut()) {
+        a.push(json!("by type"));
+    }
     let mut h = Sha256::new();
     h.update(k.to_string().as_bytes());
     let d = h.finalize();
@@ -462,7 +635,7 @@ pub fn plan(
         }
         jp
     });
-    let key = key_of(set, &base, &tuned, params, rows.len());
+    let key = key_of(set, &base, &tuned, params, &rows);
     let system = match params.get("system") {
         None | Some(Value::Null) => SYSTEM.to_string(),
         Some(_) => text_param(params, "system"),
@@ -523,14 +696,19 @@ pub fn execute(
         abouts.push(model.about());
         answers.push(got);
     }
-    let score = |a: &[String]| -> Vec<(bool, f64)> {
+    let scored = |a: &[String]| -> Vec<(bool, f64)> {
         a.iter()
             .zip(&reference)
-            .map(|(x, r)| (exact(x, r), f1(x, r)))
+            .zip(&questions)
+            .map(|((x, r), q)| score(q, x, r))
             .collect()
     };
-    let base_s = score(&answers[0]);
-    let tuned_s = score(&answers[1]);
+    let base_s = scored(&answers[0]);
+    let tuned_s = scored(&answers[1]);
+    let kinds: Vec<&'static str> = questions
+        .iter()
+        .map(|q| crate::makedata::asked_as(q).0)
+        .collect();
     let mut verdicts: Vec<Value> = vec![Value::Null; n];
     let mut judge = Value::Null;
     if let Some(jp) = &p.judge {
@@ -595,9 +773,10 @@ pub fn execute(
     let r3 = |x: f64| (x * 1000.0).round() / 1000.0;
     let examples: Vec<Value> = (0..n)
         .map(|i| {
-            json!({"id": p.rows[i]["id"], "input": questions[i], "reference": reference[i],
+            json!({"id": p.rows[i]["id"], "type": kinds[i], "input": questions[i], "reference": reference[i],
                    "base": answers[0][i], "tuned": answers[1][i],
-                   "base_f1": r3(base_s[i].1), "tuned_f1": r3(tuned_s[i].1), "judge": verdicts[i]})
+                   "base_f1": r3(base_s[i].1), "tuned_f1": r3(tuned_s[i].1),
+                   "base_right": base_s[i].0, "tuned_right": tuned_s[i].0, "judge": verdicts[i]})
         })
         .collect();
     let mut report = Map::new();
@@ -612,6 +791,7 @@ pub fn execute(
     report.insert("base".into(), base_m);
     report.insert("tuned".into(), tuned_m);
     report.insert("judge".into(), judge);
+    report.insert("by_type".into(), json!(by_type(&kinds, &base_s, &tuned_s)));
     report.insert("better".into(), json!(better));
     report.insert("tokens".into(), json!(tokens));
     report.insert("made".into(), json!(now()));

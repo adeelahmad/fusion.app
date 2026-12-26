@@ -53,6 +53,16 @@ CREATE TABLE IF NOT EXISTS speaker_rejects (
   PRIMARY KEY (speaker_id, voice_id));
 "#;
 
+/// v3: the same answers for the speakers workflows found: "isn't this person" for their prints, whether the person said
+/// who it is themselves (a workflow run again keeps that), and a clip to listen to (their longest turn).
+const V3: &str = r#"
+CREATE TABLE IF NOT EXISTS voice_print_rejects (
+  print_id INTEGER NOT NULL REFERENCES voice_prints(id) ON DELETE CASCADE,
+  voice_id INTEGER NOT NULL REFERENCES voices(id) ON DELETE CASCADE,  -- the person they aren't
+  created REAL,
+  PRIMARY KEY (print_id, voice_id));
+"#;
+
 const STEPS: &[SchemaStep] = &[
     SchemaStep {
         version: 1,
@@ -64,9 +74,18 @@ const STEPS: &[SchemaStep] = &[
         sql: V2,
         tolerate: false,
     },
+    SchemaStep {
+        version: 3,
+        sql: V3,
+        tolerate: false,
+    },
 ];
 
-const COLUMNS: &[Column] = &[];
+const COLUMNS: &[Column] = &[
+    (3, "voice_prints", "confirmed", "INTEGER"),
+    (3, "voice_prints", "t0", "REAL"),
+    (3, "voice_prints", "t1", "REAL"),
+];
 
 pub const SCHEMA: Schema = Schema {
     key: KEY,
@@ -74,7 +93,7 @@ pub const SCHEMA: Schema = Schema {
     columns: COLUMNS,
 };
 
-pub const TABLES: [&str; 2] = ["voice_prints", "speaker_rejects"];
+pub const TABLES: [&str; 3] = ["voice_prints", "speaker_rejects", "voice_print_rejects"];
 
 pub const EXTENSION: Extension = Extension {
     name: "fusion_voices",
@@ -193,6 +212,58 @@ fn seconds_of(speakers: Option<&Value>, who: &str) -> Option<f64> {
     (s > 0.0).then_some(s)
 }
 
+/// A clip of a speaker to listen to, from `voice.prints`' turns: the start of their longest one, at most
+/// [`CLIP_SECONDS`].
+fn clip_of(speakers: Option<&Value>, who: &str) -> Option<(f64, f64)> {
+    speakers?
+        .get("turns")?
+        .as_array()?
+        .iter()
+        .filter(|t| t["speaker"] == who)
+        .filter_map(|t| Some((t["t0"].as_f64()?, t["t1"].as_f64()?)))
+        .filter(|(a, b)| b > a)
+        .max_by(|x, y| (x.1 - x.0).total_cmp(&(y.1 - y.0)))
+        .map(|(a, b)| (a, b.min(a + CLIP_SECONDS)))
+}
+
+/// A print kept again is still the same voice when it's at least this alike; under it, what the person said about the
+/// old one (it's them, it isn't) no longer holds.
+const SAME_VOICE: f64 = 0.9;
+
+/// What a person said about the print `(rid, speaker, model)` before it's kept again as `now`: who they confirmed it
+/// is, and who it isn't. Dropped when the voice under that label is another one now.
+fn said_before(st: &Store, rid: i64, p: &Print) -> Result<(Option<i64>, Vec<i64>)> {
+    let Some(r) = db::one(
+        st,
+        "SELECT id, emb, voice_id, confirmed FROM voice_prints WHERE resource_id = ? AND speaker = ? AND model = ?",
+        &[int(rid), text(&p.speaker), text(&p.model)],
+    )?
+    else {
+        return Ok((None, Vec::new()));
+    };
+    let id = db::at(&r, "id").clone();
+    if !v::vec(db::at(&r, "emb")).is_ok_and(|old| cosine(&old, &p.vector) >= SAME_VOICE) {
+        db::exec(
+            st,
+            "DELETE FROM voice_print_rejects WHERE print_id = ?",
+            std::slice::from_ref(&id),
+        )?;
+        return Ok((None, Vec::new()));
+    }
+    let not = db::all(
+        st,
+        "SELECT voice_id FROM voice_print_rejects WHERE print_id = ?",
+        &[id],
+    )?
+    .iter()
+    .filter_map(|x| db::i(db::at(x, "voice_id")))
+    .collect();
+    let is = (db::i(db::at(&r, "confirmed")) == Some(1))
+        .then(|| db::i(db::at(&r, "voice_id")))
+        .flatten();
+    Ok((is, not))
+}
+
 /// The named people with a voice of this length: (id, name, print).
 fn people(st: &Store, dim: usize) -> Result<Vec<(i64, String, Vec<f32>)>> {
     Ok(db::all(
@@ -213,50 +284,72 @@ fn people(st: &Store, dim: usize) -> Result<Vec<(i64, String, Vec<f32>)>> {
 pub type Indexed = (i64, String, Option<String>, Option<f64>);
 
 /// Keeps a resource's voiceprints in the index, each named after the closest person at least `name_at` alike (one
-/// person per resource once): what was kept, a speaker each `(print id, speaker, person, similarity)`.
+/// person per resource once): what was kept, a speaker each `(print id, speaker, person, similarity)`. What the
+/// person said themselves stands: a speaker they named keeps that name, and one they said isn't someone isn't named
+/// after them. `clips`: where to listen to each, if known.
 pub fn index(
     st: &Store,
     rid: i64,
     prints: &[Print],
     seconds: &[Option<f64>],
+    clips: &[Option<(f64, f64)>],
     name_at: f64,
 ) -> Result<Vec<Indexed>> {
     ensure(st)?;
     let t = now();
     let mut out = Vec::new();
-    let mut taken: Vec<i64> = Vec::new();
     let dim = prints.first().map_or(0, |p| p.vector.len());
     let ps = people(st, dim)?;
-    for (p, secs) in prints
+    let said: Vec<(Option<i64>, Vec<i64>)> = prints
         .iter()
-        .zip(seconds.iter().chain(std::iter::repeat(&None)))
-    {
-        let best = ps
+        .map(|p| said_before(st, rid, p))
+        .collect::<Result<_>>()?;
+    // the people already said to be someone here are taken before any guess
+    let mut taken: Vec<i64> = said.iter().filter_map(|(is, _)| *is).collect();
+    for ((i, p), (is, not)) in prints.iter().enumerate().zip(&said) {
+        let mut near = ps
             .iter()
-            .filter(|(id, _, _)| !taken.contains(id))
-            .map(|(id, name, print)| (cosine(&p.vector, print), *id, name.clone()))
-            .max_by(|a, b| a.0.total_cmp(&b.0))
-            .filter(|(s, _, _)| *s >= name_at);
+            .map(|(id, name, print)| (cosine(&p.vector, print), *id, name.clone()));
+        let best = match is {
+            Some(is) => match near.find(|(_, id, _)| id == is) {
+                Some(x) => Some(x),
+                // someone with no voice of their own yet: the name alone
+                None => name_of(st, *is)?.map(|n| (1.0, *is, n)),
+            },
+            None => near
+                .filter(|(_, id, _)| !taken.contains(id) && !not.contains(id))
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .filter(|(s, _, _)| *s >= name_at),
+        };
         if let Some((_, id, _)) = &best {
             taken.push(*id);
         }
+        let clip = clips.get(i).copied().flatten();
         let f64s: Vec<f64> = unit(&p.vector).iter().map(|x| f64::from(*x)).collect();
         db::exec(
             st,
-            "INSERT INTO voice_prints(resource_id, speaker, model, emb, seconds, voice_id, score, created, updated) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(resource_id, speaker, model) DO UPDATE SET \
-             emb = excluded.emb, seconds = excluded.seconds, voice_id = excluded.voice_id, score = excluded.score, \
-             updated = excluded.updated",
+            "INSERT INTO voice_prints(resource_id, speaker, model, emb, seconds, voice_id, score, created, updated, \
+             confirmed, t0, t1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(resource_id, speaker, model) \
+             DO UPDATE SET emb = excluded.emb, seconds = excluded.seconds, voice_id = excluded.voice_id, score = \
+             excluded.score, updated = excluded.updated, confirmed = excluded.confirmed, t0 = excluded.t0, t1 = \
+             excluded.t1",
             &[
                 int(rid),
                 text(&p.speaker),
                 text(&p.model),
                 Py::Bytes(v::blob(&f64s)),
-                secs.map_or(Py::None, Py::Float),
+                seconds
+                    .get(i)
+                    .copied()
+                    .flatten()
+                    .map_or(Py::None, Py::Float),
                 best.as_ref().map_or(Py::None, |b| int(b.1)),
                 best.as_ref().map_or(Py::None, |b| Py::Float(b.0)),
                 Py::Float(t),
                 Py::Float(t),
+                int(i64::from(is.is_some() && best.is_some())),
+                clip.map_or(Py::None, |c| Py::Float(c.0)),
+                clip.map_or(Py::None, |c| Py::Float(c.1)),
             ],
         )?;
         let id = db::i(&db::scalar(
@@ -272,8 +365,30 @@ pub fn index(
             best.map(|b| b.0),
         ));
     }
+    // speakers an earlier run found and this one didn't, unless someone said whose voice it is or isn't
+    if let Some(p) = prints.first() {
+        let mut args = vec![int(rid), text(&p.model)];
+        args.extend(out.iter().map(|(id, ..)| int(*id)));
+        db::exec(
+            st,
+            &format!(
+                "DELETE FROM voice_prints WHERE resource_id = ? AND model = ? AND id NOT IN ({}) AND \
+                 COALESCE(confirmed, 0) = 0 AND NOT EXISTS (SELECT 1 FROM voice_print_rejects r WHERE r.print_id = \
+                 voice_prints.id)",
+                vec!["?"; out.len()].join(", ")
+            ),
+            &args,
+        )?;
+    }
     db::commit(st)?;
     Ok(out)
+}
+
+fn name_of(st: &Store, voice: i64) -> Result<Option<String>> {
+    Ok(
+        db::one(st, "SELECT name FROM voices WHERE id = ?", &[int(voice)])?
+            .map(|r| db::at(&r, "name").to_str()),
+    )
 }
 
 /// A person's voiceprint (their voice's), if they have one.
@@ -442,9 +557,40 @@ fn speaker_json(st: &Store, r: &pycompat::Dict) -> Result<Value> {
 const SPEAKER_COLS: &str = "sp.id, sp.media_id, sp.label, sp.seconds, sp.centroid, sp.model, m.duration, \
                             m.dated, m.name AS file, v.name AS person, COALESCE(v.auto, 0) AS auto";
 
-/// The recordings' speakers whose voices sound most like this person's, and aren't theirs: unnamed speakers and
-/// other people's, at least `min` alike, most alike first, each with a clip to listen to. A speaker said not to be
-/// them is never suggested again.
+/// The speakers workflows found (`voice.index`) that may be suggested for the person `vid`: not theirs, not said not to
+/// be them, and not the sound of a recording whose own speakers are suggested already.
+fn found_by_flows(st: &Store, vid: i64) -> Result<Vec<pycompat::Dict>> {
+    db::all(
+        st,
+        "SELECT vp.id, vp.resource_id, vp.speaker AS label, vp.seconds, vp.emb AS centroid, vp.model, vp.t0, vp.t1, \
+         r.name AS file, r.dated, v.name AS person, COALESCE(v.auto, 0) AS auto \
+         FROM voice_prints vp JOIN resources r ON r.id = vp.resource_id LEFT JOIN voices v ON v.id = vp.voice_id \
+         WHERE (vp.voice_id IS NULL OR vp.voice_id != ?1) \
+         AND vp.id NOT IN (SELECT print_id FROM voice_print_rejects WHERE voice_id = ?1) \
+         AND (r.media_id IS NULL OR NOT EXISTS (SELECT 1 FROM speakers sp WHERE sp.media_id = r.media_id AND \
+         sp.centroid IS NOT NULL))",
+        &[int(vid)],
+    )
+}
+
+fn print_json(r: &pycompat::Dict) -> Value {
+    let num = |k: &str| fusion_reads::py::number(db::at(r, k));
+    json!({
+        "print": db::i(db::at(r, "id")),
+        "ref": format!("x{}", db::i(db::at(r, "resource_id")).unwrap_or(0)),
+        "file": match db::at(r, "file") { Py::None => Value::Null, n => Value::String(n.to_str()) },
+        "dated": num("dated"),
+        "label": db::at(r, "label").to_str(),
+        "seconds": num("seconds"),
+        "person": match db::at(r, "person") { Py::None => Value::Null, p => Value::String(p.to_str()) },
+        "named": db::i(db::at(r, "auto")) == Some(0),
+        "clip": num("t0").zip(num("t1")).map(|(a, b)| json!({"t0": a, "t1": b})),
+    })
+}
+
+/// The speakers whose voices sound most like this person's, and aren't theirs: unnamed speakers and other people's, in
+/// the recordings (`id`, `media_id`) and in the files workflows listened to (`print`, `ref`), at least `min` alike,
+/// most alike first, each with a clip to listen to. A speaker said not to be them is never suggested again.
 pub fn suggestions(st: &Store, name: &str, min: f64, limit: usize) -> Result<Value> {
     let Some(vid) = voice_of(st, name)? else {
         return Err(PyError::new(
@@ -468,22 +614,83 @@ pub fn suggestions(st: &Store, name: &str, min: f64, limit: usize) -> Result<Val
         ),
         &[int(vid), int(vid)],
     )?;
-    let mut scored: Vec<(f64, &pycompat::Dict)> = rows
+    let prints = found_by_flows(st, vid)?;
+    let mut scored: Vec<(f64, bool, &pycompat::Dict)> = rows
         .iter()
-        .filter_map(|r| {
+        .map(|r| (false, r))
+        .chain(prints.iter().map(|r| (true, r)))
+        .filter_map(|(flow, r)| {
             let p = v::vec(db::at(r, "centroid")).ok()?;
-            (p.len() == q.len()).then(|| (alike_as(&model_name(db::at(r, "model")), &q, &p), r))
+            (p.len() == q.len())
+                .then(|| (alike_as(&model_name(db::at(r, "model")), &q, &p), flow, r))
         })
-        .filter(|(s, _)| *s >= min)
+        .filter(|(s, _, _)| *s >= min)
         .collect();
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut out = Vec::new();
-    for (s, r) in scored.into_iter().take(limit) {
-        let mut x = speaker_json(st, r)?;
+    for (s, flow, r) in scored.into_iter().take(limit) {
+        let mut x = if flow {
+            print_json(r)
+        } else {
+            speaker_json(st, r)?
+        };
         x["similarity"] = json!((s * 1000.0).round() / 1000.0);
         out.push(x);
     }
     Ok(json!({"person": name.trim(), "suggestions": out}))
+}
+
+/// The voiceprints `prints` (found by workflows) are this person, said by the user: a workflow run again keeps it.
+/// With `undo`, no longer: back to `was` (who Fusion took them for, not confirmed), or to nobody.
+pub fn confirm(
+    st: &Store,
+    name: &str,
+    prints: &[i64],
+    undo: bool,
+    was: Option<&str>,
+) -> Result<Value> {
+    let who = |n: &str| -> Result<i64> {
+        voice_of(st, n)?.ok_or_else(|| PyError::new("LookupError", format!("no one is called {n}")))
+    };
+    let vid = who(name)?;
+    let to = match (undo, was) {
+        (false, _) => Some(vid),
+        (true, Some(w)) => Some(who(w)?),
+        (true, None) => None,
+    };
+    ensure(st)?;
+    let t = now();
+    let mut n = 0;
+    for p in prints {
+        // an undo touches only what is still theirs
+        let mine = if undo { " AND voice_id = ?5" } else { "" };
+        let mut args = vec![
+            to.map_or(Py::None, int),
+            int(i64::from(!undo)),
+            Py::Float(t),
+            int(*p),
+        ];
+        if undo {
+            args.push(int(vid));
+        }
+        n += db::exec(
+            st,
+            &format!(
+                "UPDATE voice_prints SET voice_id = ?1, confirmed = ?2, updated = ?3 WHERE id = ?4{mine}"
+            ),
+            &args,
+        )?
+        .rowcount;
+        if !undo {
+            db::exec(
+                st,
+                "DELETE FROM voice_print_rejects WHERE print_id = ? AND voice_id = ?",
+                &[int(*p), int(vid)],
+            )?;
+        }
+    }
+    db::commit(st)?;
+    Ok(json!({"person": name.trim(), "changed": n}))
 }
 
 /// A clip to listen to for each of this person's own speakers: `{clips: {speaker id: {t0, t1}}}`.
@@ -548,13 +755,50 @@ pub fn unreject(st: &Store, name: &str, ids: &[i64]) -> Result<Value> {
     Ok(json!({"person": name.trim(), "restored": ids.len()}))
 }
 
+/// The voiceprints `prints` (found by workflows) aren't this person: as [`reject`]. `back`: takes that back.
+pub fn reject_prints(st: &Store, name: &str, prints: &[i64], back: bool) -> Result<()> {
+    if prints.is_empty() {
+        return Ok(());
+    }
+    let Some(vid) = voice_of(st, name)? else {
+        return Err(PyError::new(
+            "LookupError",
+            format!("no one is called {name}"),
+        ));
+    };
+    ensure(st)?;
+    for p in prints {
+        if back {
+            db::exec(
+                st,
+                "DELETE FROM voice_print_rejects WHERE print_id = ? AND voice_id = ?",
+                &[int(*p), int(vid)],
+            )?;
+            continue;
+        }
+        db::exec(
+            st,
+            "INSERT OR IGNORE INTO voice_print_rejects(print_id, voice_id, created) \
+             SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM voice_prints WHERE id = ?1)",
+            &[int(*p), int(vid), Py::Float(now())],
+        )?;
+        db::exec(
+            st,
+            "UPDATE voice_prints SET voice_id = NULL, score = NULL, confirmed = 0 WHERE id = ? AND voice_id = ?",
+            &[int(*p), int(vid)],
+        )?;
+    }
+    db::commit(st)
+}
+
 // ------------------------------------------------------------------------------------------------ /api/voices/{name}/…
 
-pub const ROUTES: [&str; 4] = [
+pub const ROUTES: [&str; 5] = [
     "GET /api/voices/{name}/suggestions",
     "GET /api/voices/{name}/clips",
     "POST /api/voices/{name}/reject",
     "POST /api/voices/{name}/unreject",
+    "POST /api/voices/{name}/prints",
 ];
 
 /// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
@@ -569,26 +813,31 @@ pub fn route(
     Some(answer(api, route, req))
 }
 
-fn ids_of(req: &fusion_reads::api::Request) -> Result<Vec<i64>> {
-    let b: Value = if req.body.is_empty() {
-        json!({})
-    } else {
-        serde_json::from_slice(&req.body)
-            .map_err(|e| PyError::new("ValueError", format!("the body isn't JSON: {e}")))?
+fn body_of(req: &fusion_reads::api::Request) -> Result<Value> {
+    if req.body.is_empty() {
+        return Ok(json!({}));
+    }
+    serde_json::from_slice(&req.body)
+        .map_err(|e| PyError::new("ValueError", format!("the body isn't JSON: {e}")))
+}
+
+/// The body's `ids` (recordings' speakers) and `prints` (speakers workflows found): at least one of either.
+fn ids_of(b: &Value) -> Result<(Vec<i64>, Vec<i64>)> {
+    let list = |k: &str| -> Vec<i64> {
+        b[k].as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_i64)
+            .collect()
     };
-    let ids: Vec<i64> = b["ids"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_i64)
-        .collect();
-    if ids.is_empty() {
+    let (ids, prints) = (list("ids"), list("prints"));
+    if ids.is_empty() && prints.is_empty() {
         return Err(PyError::new(
             "ValueError",
-            "ids: the speakers, as a list of their ids",
+            "ids: the speakers, as a list of their ids (prints: the ones workflows found)",
         ));
     }
-    Ok(ids)
+    Ok((ids, prints))
 }
 
 fn answer(
@@ -610,8 +859,31 @@ fn answer(
             suggestions(&st, &name, min, limit)?
         }
         "GET /api/voices/{name}/clips" => clips(&st, &name)?,
-        "POST /api/voices/{name}/reject" => reject(&st, &name, &ids_of(req)?)?,
-        "POST /api/voices/{name}/unreject" => unreject(&st, &name, &ids_of(req)?)?,
+        "POST /api/voices/{name}/reject" => {
+            let (ids, prints) = ids_of(&body_of(req)?)?;
+            reject_prints(&st, &name, &prints, false)?;
+            let mut v = reject(&st, &name, &ids)?;
+            v["rejected"] = json!(ids.len() + prints.len());
+            v
+        }
+        "POST /api/voices/{name}/unreject" => {
+            let (ids, prints) = ids_of(&body_of(req)?)?;
+            reject_prints(&st, &name, &prints, true)?;
+            let mut v = unreject(&st, &name, &ids)?;
+            v["restored"] = json!(ids.len() + prints.len());
+            v
+        }
+        "POST /api/voices/{name}/prints" => {
+            let b = body_of(req)?;
+            let (_, prints) = ids_of(&b)?;
+            confirm(
+                &st,
+                &name,
+                &prints,
+                b["undo"].as_bool().unwrap_or(false),
+                b["was"].as_str(),
+            )?
+        }
         _ => return Err(PyError::new("LookupError", route.to_string())),
     };
     Ok(fusion_reads::api::Reply::ok(
@@ -698,9 +970,13 @@ impl Step for VoiceIndex {
             .iter()
             .map(|p| seconds_of(inputs.get("speakers"), &p.speaker))
             .collect();
+        let clips: Vec<Option<(f64, f64)>> = prints
+            .iter()
+            .map(|p| clip_of(inputs.get("speakers"), &p.speaker))
+            .collect();
         let rid = ctx.resource.id;
         let done = blocking(&ctx, move || {
-            index(&st, rid, &prints, &seconds, name_at)
+            index(&st, rid, &prints, &seconds, &clips, name_at)
                 .map_err(|e| StepError::transient(format!("voice prints: {e}")))
         })
         .await?;

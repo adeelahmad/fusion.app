@@ -52,7 +52,12 @@ interface FunctionView {
   description: string;
   idle_s: number;
   layers?: string[];
+  /** Left out when it's the default: one sandbox. */
+  concurrency?: number;
+  /** Left out when it's the default: two. */
+  event_retries?: number;
   warm: boolean;
+  sandboxes?: number;
   idle_for_s: number | null;
   error?: string;
   files?: {path: string; size: number; text: string | null}[];
@@ -189,7 +194,7 @@ export default function FunctionsPage() {
                 <Row id={f.name}>
                   <Cell>{f.name}</Cell>
                   <Cell>{f.runtime}</Cell>
-                  <Cell>{f.error ? <StatusLight variant="negative">Broken</StatusLight> : f.warm ? <StatusLight variant="positive">Warm</StatusLight> : <StatusLight variant="neutral">Idle</StatusLight>}</Cell>
+                  <Cell>{f.error ? <StatusLight variant="negative">Broken</StatusLight> : f.warm ? <StatusLight variant="positive">{(f.sandboxes || 1) > 1 ? `Warm (${f.sandboxes})` : 'Warm'}</StatusLight> : <StatusLight variant="neutral">Idle</StatusLight>}</Cell>
                 </Row>
               )}
             </TableBody>
@@ -301,7 +306,8 @@ function Editor({name, runtimes, onChanged, onRemoved}: {name: string; runtimes:
     setSaving(true);
     try {
       let body = {runtime: draft.runtime, handler: draft.handler, memory_mb: draft.memory_mb, timeout_s: draft.timeout_s,
-        env: envOf(envDraft), net: netOf(netDraft), run_on: draft.run_on, description: draft.description, idle_s: draft.idle_s, layers: listOf(layersDraft), files: edits};
+        env: envOf(envDraft), net: netOf(netDraft), run_on: draft.run_on, description: draft.description, idle_s: draft.idle_s,
+        concurrency: draft.concurrency ?? 1, event_retries: draft.event_retries ?? 2, layers: listOf(layersDraft), files: edits};
       let saved = await put<FunctionView>(`/api/functions/${encodeURIComponent(name)}`, body);
       fn.setData(saved);
       ToastQueue.positive('Saved. The next run starts a fresh sandbox with these changes.', {timeout: 4000});
@@ -368,7 +374,7 @@ function Editor({name, runtimes, onChanged, onRemoved}: {name: string; runtimes:
     <div className={style({display: 'flex', flexDirection: 'column', gap: 24, minWidth: 0})}>
       <Section title={name} actions={
         <div className={style({display: 'flex', gap: 8})}>
-          {fn.data?.warm && <ActionButton onPress={stop}><StopIcon /><Text>Stop sandbox</Text></ActionButton>}
+          {fn.data?.warm && <ActionButton onPress={stop}><StopIcon /><Text>{(fn.data.sandboxes || 1) > 1 ? 'Stop sandboxes' : 'Stop sandbox'}</Text></ActionButton>}
           <ActionButton onPress={remove}><DeleteIcon /><Text>Remove</Text></ActionButton>
           <Button variant="accent" isDisabled={!dirty} isPending={saving} onPress={save}>Save</Button>
         </div>
@@ -387,6 +393,10 @@ function Editor({name, runtimes, onChanged, onRemoved}: {name: string; runtimes:
           <RunOnPicker value={draft.run_on} onChange={v => set('run_on', v)} description="Where its sandbox runs." />
           <NumberField label="Keep warm for (seconds idle)" minValue={0} maxValue={86400} value={draft.idle_s} onChange={v => set('idle_s', v)}
             description="0: five minutes. A warm sandbox answers without starting again." />
+          <NumberField label="Sandboxes at once" minValue={1} maxValue={20} value={draft.concurrency ?? 1} onChange={v => set('concurrency', v)}
+            description="How many runs go side by side; more wait their turn. Each sandbox takes the memory above." />
+          <NumberField label="Retries for background calls" minValue={0} maxValue={2} value={draft.event_retries ?? 2} onChange={v => set('event_retries', v)}
+            description="How often a failed Event call is run again, after 1 and 2 minutes. Set 0 if running twice would do harm." />
           <TextField label="Layers" value={layersDraft} onChange={setLayersDraft}
             description="Up to 5 layer names, in order, separated by commas. Their files are at /opt; a later layer's file wins." />
         </div>

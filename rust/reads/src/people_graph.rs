@@ -253,7 +253,13 @@ fn together_sql(has: &dyn Fn(&str) -> bool) -> String {
     ];
     if has("resources") {
         // Faces named or matched to a person (not the ones the user said aren't them: those have no voice).
-        for table in ["face_prints", "tagged_people", "resource_people"] {
+        // Voices workflows found (`voice_prints`), the same way.
+        for table in [
+            "face_prints",
+            "tagged_people",
+            "resource_people",
+            "voice_prints",
+        ] {
             if has(table) {
                 parts.push(format!(
                     "SELECT {occasion} AS k, t.voice_id AS v FROM {table} t \

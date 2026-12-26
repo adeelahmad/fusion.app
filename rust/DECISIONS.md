@@ -2078,6 +2078,13 @@ Confirming uses the existing `POST /api/speakers/name` and `POST /api/faces/name
 from its start, at most 8 s (`turns`, else their first voiceprint window). Nothing about a person is inferred beyond
 whose voice or face it is.
 
+**Amended 2026-12-26: voices a workflow found are suggested too.** `fusion_voices` v3 (additive, forward-only):
+`voice_prints` gains `confirmed`, `t0`, `t1` (the clip), and `voice_print_rejects(print_id, voice_id)` plays
+`speaker_rejects`' part. A suggestion carries `print` in place of a speaker's `id`. New route `POST
+/api/voices/{name}/prints` (`{prints, undo?, was?}`); `reject` and `unreject` take `prints` beside `ids`. A name the
+owner confirmed, or turned down, outlives the workflow indexing that file again (matched by voice, cosine 0.9). A
+confirmed print links the file to the person's Resources tab, the people graph and the archive copy's metadata.
+
 ## ADR-067: Sensitive content in pictures (P10): `image.moderate`
 
 **Date:** 2026-12-04. **Status:** accepted (owner's standing go-ahead for P10; owner can still veto before release).
@@ -4207,9 +4214,15 @@ beyond the ADR's fields, the error names a flow sees, the sandbox's lifetime, an
    /api/functions/{name}/stop`. CLI `fusion functions ls|add|show|invoke|stop|rm`. Page Workflows › Functions.
 
 **Not decided here:** a Lambda-compatible invoke address for outside callers (`POST /2015-03-31/functions/{name}/
-invocations` with its own tokens, so AWS SDKs and `aws lambda invoke --endpoint-url` work); several sandboxes per
-function (concurrency); layers; container-image functions; asynchronous invocation (`Event`). Each comes with its
-own ADR or amendment.
+invocations` with its own tokens, so AWS SDKs and `aws lambda invoke --endpoint-url` work); layers;
+container-image functions; asynchronous invocation (`Event`). Each comes with its own ADR or amendment.
+
+**Amended 2026-12-26: several sandboxes per function.** `function.json` gains `concurrency` (1 to 20, default 1, left
+out when 1, so existing folders keep their version digest). An invocation takes a free sandbox (the one used last), else
+starts another while the function has fewer than `concurrency`, else waits its turn, first come first served. The first
+sandbox keeps the name `fusion-fn-<name>` and `logs/invocations.log`; the others are `fusion-fn-<name>.2`, `.3`… and
+`logs/invocations-2.log`…. All sandboxes of one version share its `opt/`; a new version stops the old ones. `GET
+/api/functions` gains `sandboxes` (how many are warm); CLI `--concurrency`. One invocation at a time per sandbox stays.
 
 **Consequences:** the names in 2-5 (fields, error names, routes, VM name) are one-way doors once flows and scripts
 use them. Tested end to end against AWS's emulator built from its source (`FUSION_TEST_RIE`), with a shell custom
@@ -4787,8 +4800,13 @@ shares libraries between functions with layers. The feature audit listed both as
    `PUT|DELETE /api/function-layers/{name}`, `PUT /api/function-layers/{name}/content` (.zip, up to 256 MB); CLI
    `fusion functions layers ls|add|rm`, `fusion functions add --layers`.
 
-**Not decided here:** several sandboxes per function (concurrency), keeping old layer versions, Lambda's other
-management APIs (CreateFunction, PublishLayerVersion, …), retries for `Event` invocations, container-image functions.
+**Not decided here:** keeping old layer versions, Lambda's other management APIs (CreateFunction,
+PublishLayerVersion, …), container-image functions, a dead-letter target for `Event` invocations.
+
+**Amended 2026-12-26: `Event` invocations are retried**, as Lambda's are: after 1 and 2 minutes, `function.json`
+`event_retries` times (0 to 2, default 2, left out when 2; CLI `--event-retries`). A missing function isn't retried.
+Each failed try and its end go to `logs/events.log`. Waiting tries are in memory only and end with the app: no queue is
+added (rule 4). Existing functions get the default, so a handler called with `Event` may now run up to three times.
 
 **Consequences:** the route, header and error names are AWS's own (not ours to change); `layers`, `.layers/`,
 `.keys.json` and the `FKIA` prefix are one-way once scripts and copied function folders carry them. Tested: the

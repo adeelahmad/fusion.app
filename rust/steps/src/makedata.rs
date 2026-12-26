@@ -1561,6 +1561,48 @@ pub const EVAL_TYPES: [&str; 5] = [
 
 const LETTERS: [char; 6] = ['A', 'B', 'C', 'D', 'E', 'F'];
 
+/// How each kind of question ends when it's asked ([`eval_row`]); an eval set's rows keep only the question, so
+/// comparing models reads its kind back from here ([`asked_as`]).
+const HOW_TRUE_FALSE: &str = "Answer with true or false.";
+const HOW_SINGLE: &str = "Answer with the letter of the right choice.";
+const HOW_MULTIPLE: &str = "Answer with the letters of every right choice, like A, C.";
+const HOW_SHORT: &str = "Answer in a few words.";
+
+/// The kind of eval question a row's input asks, and its choices in order (none unless it's a choice): `open` for
+/// anything [`eval_row`] didn't write as another kind.
+pub fn asked_as(input: &str) -> (&'static str, Vec<String>) {
+    let input = input.trim_end();
+    let kind = if input.ends_with(HOW_TRUE_FALSE) {
+        "true_false"
+    } else if input.ends_with(HOW_SINGLE) {
+        "single_choice"
+    } else if input.ends_with(HOW_MULTIPLE) {
+        "multiple_choice"
+    } else if input.ends_with(HOW_SHORT) {
+        "short_answer"
+    } else {
+        "open"
+    };
+    if !matches!(kind, "single_choice" | "multiple_choice") {
+        return (kind, Vec::new());
+    }
+    // the choices are the last run of lines "A. …", "B. …" above how to answer (a question may have such lines too)
+    let lines: Vec<&str> = input.lines().collect();
+    let body = &lines[..lines.len().saturating_sub(1)];
+    let choices = body
+        .iter()
+        .rposition(|l| l.starts_with("A. "))
+        .map(|at| {
+            body[at..]
+                .iter()
+                .zip(LETTERS)
+                .map_while(|(l, c)| l.strip_prefix(&format!("{c}. ")).map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    (kind, choices)
+}
+
 /// An eval question as a row: the question as asked (choices and how to answer included), and its reference answer
 /// in the form an exact match checks (`true`, `B`, `A, C`); None when the model's question doesn't hold up.
 pub fn eval_row(q: &Value, allowed: &[String]) -> Option<(String, String, Value)> {
@@ -1615,7 +1657,7 @@ pub fn eval_row(q: &Value, allowed: &[String]) -> Option<(String, String, Value)
                 return None;
             };
             (
-                format!("True or false: {question}\nAnswer with true or false."),
+                format!("True or false: {question}\n{HOW_TRUE_FALSE}"),
                 a.to_string(),
             )
         }
@@ -1627,10 +1669,7 @@ pub fn eval_row(q: &Value, allowed: &[String]) -> Option<(String, String, Value)
             if l.len() != 1 {
                 return None;
             }
-            (
-                render("Answer with the letter of the right choice."),
-                l[0].to_string(),
-            )
+            (render(HOW_SINGLE), l[0].to_string())
         }
         "multiple_choice" => {
             if !(3..=6).contains(&choices.len()) {
@@ -1641,7 +1680,7 @@ pub fn eval_row(q: &Value, allowed: &[String]) -> Option<(String, String, Value)
                 return None;
             }
             (
-                render("Answer with the letters of every right choice, like A, C."),
+                render(HOW_MULTIPLE),
                 l.iter().map(char::to_string).collect::<Vec<_>>().join(", "),
             )
         }
@@ -1649,7 +1688,7 @@ pub fn eval_row(q: &Value, allowed: &[String]) -> Option<(String, String, Value)
             if answer_text.is_empty() {
                 return None;
             }
-            (format!("{question}\nAnswer in a few words."), answer_text)
+            (format!("{question}\n{HOW_SHORT}"), answer_text)
         }
         _ => {
             if answer_text.is_empty() {

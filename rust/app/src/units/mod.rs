@@ -2341,6 +2341,10 @@ pub fn router() -> Router<Original> {
             post(route_voices_name_unreject_post).fallback(original::proxy),
         )
         .route(
+            "/api/voices/{name}/prints",
+            post(route_voices_name_prints_post).fallback(original::proxy),
+        )
+        .route(
             "/api/voices/{name}/rename",
             post(route_1).fallback(original::proxy),
         )
@@ -8289,6 +8293,18 @@ async fn route_voices_name_unreject_post(
     fusion_reads::handle(
         "POST /api/voices/{name}/unreject",
         path_params("/api/voices/{name}/unreject", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_voices_name_prints_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/voices/{name}/prints",
+        path_params("/api/voices/{name}/prints", req.uri().path()),
         req,
     )
     .await

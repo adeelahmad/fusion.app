@@ -177,7 +177,7 @@ function PersonResources({name}: {name: string}) {
     );
   }
   return (
-    <Section title={plural(res.data.total, 'resource')} description="Documents and email about them, and email they’re in, newest first.">
+    <Section title={plural(res.data.total, 'resource')} description="Documents and email about them, files a workflow heard them in, and email they’re in, newest first.">
       <ul className="fu-hits">
         {res.data.items.map(r => (
           <li key={r.ref} className="fu-hit" style={{gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr)'}}>
@@ -187,7 +187,7 @@ function PersonResources({name}: {name: string}) {
                 navigate(`/resource/${r.ref}`);
               }
             }}>{r.title || r.name || r.ref}</a>
-            <span>{`${KIND_NAME[r.kind] || r.kind}${r.how === 'about' ? '' : ' · they’re in it'}`}</span>
+            <span>{`${KIND_NAME[r.kind] || r.kind}${r.how === 'about' ? '' : r.how === 'heard in it' ? ' · heard in it' : ' · they’re in it'}`}</span>
             <span className="fu-muted">{r.dated || r.first_seen ? date((r.dated || r.first_seen)!) : ''}</span>
           </li>
         ))}

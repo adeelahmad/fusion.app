@@ -5073,11 +5073,18 @@
   },
   {
    "method": "POST",
-   "path": "/api/voices/{id}/unreject",
+   "path": "/api/voices/{id}/prints",
    "query": [],
    "body": [
-    "ids"
+    "undo",
+    "was"
    ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/voices/{id}/unreject",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",

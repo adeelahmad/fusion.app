@@ -751,9 +751,9 @@
     },
     {
      "status": "m",
-     "feature": "Functions: AWS Lambda handlers run unchanged in sandboxes from AWS's own runtime images (Python, Node.js, Java, Ruby, custom), warm between runs, Lambda's error types kept; Workflows › Functions, the Run a function node, fusion functions",
+     "feature": "Functions: AWS Lambda handlers run unchanged in sandboxes from AWS's own runtime images (Python, Node.js, Java, Ruby, custom), warm between runs, several at once when you allow it, Lambda's error types kept; Workflows › Functions, the Run a function node, fusion functions",
      "where": "serverless track unit 4 (ADR-106, ADR-114)",
-     "gap": "Tested end to end against AWS's emulator built from source; the real images in a microVM need the Mac (no KVM in the cloud). Not yet: several sandboxes per function.",
+     "gap": "Tested end to end against AWS's emulator built from source; the real images in a microVM need the Mac (no KVM in the cloud).",
      "journey": "Workflows › Functions › New function (or upload your Lambda .zip) › type a test event › Run › see what it returned, its logs and time › use it in a workflow with Run a function, or from a Step Functions file by name",
      "verified": false
     },
@@ -767,9 +767,9 @@
     },
     {
      "status": "m",
-     "feature": "Function invoke address: Lambda's own Invoke API (POST /2015-03-31/functions/NAME/invocations) so AWS SDKs and aws lambda invoke --endpoint-url call your functions; private and mesh routes only, never a tunnel; invoke keys signed as AWS signs (or a Bearer secret), limited to some functions; Event and DryRun invocations, log tails",
+     "feature": "Function invoke address: Lambda's own Invoke API (POST /2015-03-31/functions/NAME/invocations) so AWS SDKs and aws lambda invoke --endpoint-url call your functions; private and mesh routes only, never a tunnel; invoke keys signed as AWS signs (or a Bearer secret), limited to some functions; Event invocations (tried again when they fail) and DryRun, log tails",
      "where": "serverless track, ADR-128",
-     "gap": "Signatures tested against AWS's Signature Version 4 rules (unit tests); not yet run against boto3 or the aws command on the Mac. Event invocations aren't retried.",
+     "gap": "Signatures tested against AWS's Signature Version 4 rules (unit tests); not yet run against boto3 or the aws command on the Mac.",
      "journey": "Workflows › Functions › Invoke address › New invoke key › copy its secret › on a machine on your network or the mesh, aws lambda invoke --endpoint-url http://<address>:8767 --function-name NAME out.json",
      "verified": false
     },
@@ -1252,9 +1252,9 @@
     },
     {
      "status": "d",
-     "feature": "A person's page suggests 'Looks like them' faces and 'Sounds like them' voices, with clips; It's them, Not them, Undo",
+     "feature": "A person's page suggests 'Looks like them' faces and 'Sounds like them' voices (from recordings and from your workflows), with clips; It's them, Not them, Undo",
      "where": "PR 73",
-     "gap": "In the Mac build; not confirmed used. Voiceprints found by flows aren't suggested yet.",
+     "gap": "In the Mac build; not confirmed used.",
      "journey": "Open a person › Voices tab: 'Sounds like them' with Play clip › Faces tab: 'Looks like them' › It's them / Not them / Undo",
      "verified": false
     },
@@ -1650,9 +1650,9 @@
     },
     {
      "status": "d",
-     "feature": "Eval questions (true/false, single choice, multiple choice, short answer, open) from documents; a Leaderboard (Elo) from your blind picks on Better answer?; a Playground that asks up to three models side by side",
+     "feature": "Eval questions (true/false, single choice, multiple choice, short answer, open) from documents, each scored by its own rule in Compare models; a Leaderboard (Elo) from your blind picks on Better answer?; a Playground that asks up to three models side by side",
      "where": "PR 95 (ADR-090)",
-     "gap": "Merged 8 Dec; not yet on the Mac. Compare models still scores exact match, F1 and a judge, not per question type.",
+     "gap": "Merged 8 Dec; not yet on the Mac.",
      "journey": "Playground › tick up to three models › type a question › Ask › compare replies, time and tokens › keep chatting · Better answer? › Leaderboard shows which model wins your picks",
      "verified": false
     },

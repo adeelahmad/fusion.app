@@ -19,7 +19,7 @@ From a terminal:
 ```sh
 fusion functions add hello --code ./hello --runtime python3.12 --handler app.handler
 fusion functions add resize --code resize.zip --runtime nodejs22.x --handler index.handler \
-  --memory 1024 --timeout 60 --env BUCKET=pictures --net api.example.com
+  --memory 1024 --timeout 60 --env BUCKET=pictures --net api.example.com --concurrency 3 --event-retries 1
 fusion functions ls
 ```
 
@@ -49,8 +49,17 @@ fusion functions ls
 The first run starts the function's sandbox (a **cold start**: a second or two, longer the first time while the
 image downloads). It then stays **warm** and answers the next runs straight away, until it has been idle for
 **Keep warm for** (5 minutes unless you change it). One sandbox runs one invocation at a time, as a Lambda execution
-environment does; others wait their turn. Saving new settings or code, or a run that goes over its time limit, gives
-the next run a fresh sandbox. **Stop sandbox** on the page (or `fusion functions stop NAME`) stops it now.
+environment does; others wait their turn. Saving new settings or code gives the next run a fresh sandbox, and so does
+a run that goes over its time limit. **Stop sandbox** on the page (or `fusion functions stop NAME`) stops it now.
+
+### Several runs at once
+
+Set **Sandboxes at once** (1 unless you change it, up to 20) to let a function answer several calls side by side.
+Another sandbox starts only when every one it has is busy, and each stops by itself once it's idle; calls past the
+limit wait their turn. Each sandbox takes the function's whole **Memory**: 5 sandboxes of 1,024 MB can take 5 GB. As on
+Lambda, two sandboxes share nothing but the code, so don't count on what a handler keeps in memory between runs.
+The first sandbox writes what it prints to `logs/invocations.log`, the others to `logs/invocations-2.log` and so on;
+the page shows them together.
 
 `fusion functions invoke` from a terminal starts its own sandbox each time (it ends when the command does); the app's
 warm sandboxes serve the page, workflows and state machines.
@@ -112,8 +121,12 @@ Plain HTTP works too, with the secret as a Bearer token:
   off. Keys are kept in `<Fusion home>/functions/.keys.json`, readable only by you.
 - **Lambda's answers.** What the handler returned, with status 200. A handler's error comes with 200 and
   `X-Amz-Function-Error: Unhandled`, as on Lambda. `--log-type Tail` (`X-Amz-Log-Type: Tail`) returns the last 4 KB of
-  what it printed. `--invocation-type Event` answers 202 at once and runs it in the background (no retries; what it
-  returns goes to its log); `DryRun` checks the call would be let in (204).
+  what it printed. `--invocation-type Event` answers 202 at once and runs it in the background; `DryRun` checks the
+  call would be let in (204).
+- **Background calls are tried again.** When an `Event` call fails, Fusion runs it again after 1 minute and once more
+  after 2 minutes, as Lambda does. **Retries for background calls** sets how often (0, 1 or 2). Set it to 0 when
+  running twice would do harm. Failed tries and what came of them are in the function's `logs/events.log`. Calls
+  waiting for another try are kept in memory only: closing Fusion drops them.
 - From the command line: `fusion functions keys add --label billing --only hello`, `fusion functions keys ls`,
   `fusion functions keys rm FKIA...`.
 
@@ -139,7 +152,7 @@ Plain HTTP works too, with the secret as a Bearer token:
 ## Where it's kept
 
 Each function is a folder: `<Fusion home>/functions/<name>/` with `function.json` (its settings), `code/` (its code)
-and `logs/invocations.log` (what it printed). Copy the folder to move a function.
+and `logs/` (what it printed, and `events.log` for background calls that failed). Copy the folder to move a function.
 
 ```json
 {
@@ -152,11 +165,14 @@ and `logs/invocations.log` (what it printed). Copy the folder to move a function
   "run_on": "",
   "description": "",
   "idle_s": 0,
-  "layers": ["pandas"]
+  "layers": ["pandas"],
+  "concurrency": 3,
+  "event_retries": 1
 }
 ```
 
-`net` is `"none"` or a list of HTTPS hosts; `layers` (optional) up to five layer names. Memory is 128 to 10,240 MB (a second CPU from 1,769 MB, as on Lambda),
+`net` is `"none"` or a list of HTTPS hosts; `layers` (optional) up to five layer names; `concurrency` (optional, 1) how many
+sandboxes at once, 1 to 20; `event_retries` (optional, 2) how often a failed background call is run again, 0 to 2. Memory is 128 to 10,240 MB (a second CPU from 1,769 MB, as on Lambda),
 the time limit 1 to 900 seconds.
 
 ## When something's wrong

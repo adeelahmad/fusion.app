@@ -11,7 +11,8 @@
 //!   `Authorization: Bearer <secret>`. A key may be limited to some functions. With no keys the address is off.
 //! - **Lambda's answers:** the handler's result with 200; a handler's error with 200 and `X-Amz-Function-Error:
 //!   Unhandled` (Lambda's error body); `X-Amz-Log-Type: Tail` gives the last 4 KB of its output in
-//!   `X-Amz-Log-Result`; `X-Amz-Invocation-Type: Event` answers 202 and runs it in the background, `DryRun` 204.
+//!   `X-Amz-Log-Result`; `X-Amz-Invocation-Type: Event` answers 202 and runs it in the background (a failure up to
+//!   twice more, as Lambda does), `DryRun` 204.
 //!   Refusals carry `x-amzn-ErrorType` (`ResourceNotFoundException`, `AccessDeniedException`, …).
 
 use std::net::IpAddr;

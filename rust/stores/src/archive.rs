@@ -199,6 +199,16 @@ pub fn record_of(
             )?;
             add(&mut rec, rows, "face");
         }
+        // a voice a workflow heard in it (a recording's own speakers are above)
+        if has_table(st, "voice_prints")? {
+            let rows = db::all(
+                st,
+                "SELECT DISTINCT v.id, v.name FROM voice_prints p JOIN voices v ON v.id = p.voice_id WHERE \
+                 p.resource_id = ? AND COALESCE(v.auto, 0) = 0 ORDER BY v.name",
+                &[int(id)],
+            )?;
+            add(&mut rec, rows, "voice");
+        }
         if has_table(st, "tagged_people")? {
             let rows = db::all(
                 st,

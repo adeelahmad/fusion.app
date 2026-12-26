@@ -214,7 +214,7 @@
    "title": "Compare base and fine-tuned",
    "group": "datasets/evals",
    "role": "dataset",
-   "doc": "Asks a base model and a fine-tuned one every question of an eval set and scores both against the set's answers: exact match and word overlap (F1), and a model as judge if asked. Made once per set and models: every item of a run gets the same report, and asked again, it costs nothing."
+   "doc": "Asks a base model and a fine-tuned one every question of an eval set and scores both against the set's answers: right or not and word overlap (F1), each kind of eval question by its own rule and on its own line, and a model as judge if asked. Made once per set and models: every item of a run gets the same report, and asked again, it costs nothing."
   },
   {
    "kind": "eval.questions",

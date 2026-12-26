@@ -33,7 +33,7 @@ fn wait_done(runner: &Runner, run: &RunId) -> Result<Vec<ItemInfo>> {
     Err(fail("timed out waiting for the run"))
 }
 
-fn added(st: &fusion_catalogue::Store, path: &std::path::Path) -> Result<i64> {
+pub(super) fn added(st: &fusion_catalogue::Store, path: &std::path::Path) -> Result<i64> {
     let got = fusion_resources::model::find_path(st, &path.to_string_lossy(), true)?;
     let r = pycompat::to_json(&got);
     r["ref"]
@@ -360,7 +360,14 @@ fn the_graph_words_and_voices_found() -> Result<()> {
             vector: ali.iter().map(|x| -x).collect(),
         },
     ];
-    let kept = crate::voices::index(&st, rid, &prints, &[Some(12.0)], crate::voices::NAME_AT)?;
+    let kept = crate::voices::index(
+        &st,
+        rid,
+        &prints,
+        &[Some(12.0)],
+        &[],
+        crate::voices::NAME_AT,
+    )?;
     assert_eq!(kept.len(), 2, "{kept:?}");
     assert_eq!(
         (kept[0].2.as_deref(), kept[1].2.as_deref()),

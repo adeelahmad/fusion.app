@@ -136,9 +136,9 @@ pub fn set(st: &Store, r: Ref, names: &[String], by: &str) -> Result<Vec<Py>> {
     of_resource(st, Ref::Resource(id))
 }
 
-/// The person's resources, newest first: the ones assigned to them, then the emails they're in through their
-/// addresses, each once: `{total, items: [{ref, resource_id, kind, name, title, dated, mime, how}]}`. `how` is
-/// `about` (assigned) or `in the email` (from, to or cc through a linked address).
+/// The person's resources, newest first: the ones assigned to them, the files a workflow heard them in, then the emails
+/// they're in through their addresses, each once: `{total, items: [{ref, resource_id, kind, name, title, dated, mime, how}]}`. `how` is
+/// `about` (assigned), `heard in it` (a workflow's voiceprint is theirs) or `in the email` (from, to or cc through a linked address).
 pub fn of_person(st: &Store, name: &str, kind: Option<&str>, limit: i64) -> Result<Py> {
     let empty = || {
         let mut d = Dict::new();
@@ -164,6 +164,10 @@ pub fn of_person(st: &Store, name: &str, kind: Option<&str>, limit: i64) -> Resu
     let mut args = Vec::new();
     if schema::here(st)?.has(7) {
         parts.push("SELECT resource_id AS rid, 'about' AS how, 0 AS rank FROM resource_people WHERE voice_id = ?");
+        args.push(int(v));
+    }
+    if table_there(st, "voice_prints")? {
+        parts.push("SELECT DISTINCT resource_id AS rid, 'heard in it' AS how, 1 AS rank FROM voice_prints WHERE voice_id = ?");
         args.push(int(v));
     }
     if table_there(st, "mail_people")? && table_there(st, "mail_addresses")? {

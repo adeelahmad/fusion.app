@@ -20,6 +20,9 @@ in through an address you linked to them ("they're in it"). To add one, open the
   - **Play** plays a short clip: the start of that speaker's longest turn.
   - **It's them** adds that speaker to this person.
   - **Not them** is remembered: that speaker is never suggested for this person again.
+  - Speakers your own workflows found (with **Speakers** then **Index voices**) are suggested too, marked **found by a
+    workflow**. **It's them** puts the file on their **Resources** tab, counts it in the people graph, and stays when
+    the workflow runs again.
   - Both can be taken back with **Undo** on the message that appears.
 - **People merged into them**: each person merged into this one; **Take out** makes it its own person again, with
   the recordings, faces, tagged pictures, email addresses, names and mentions it brought.
@@ -91,8 +94,8 @@ The same through the API:
 |---|---|
 | Voices that sound like a person | `GET /api/voices/{name}/suggestions?min=0.45&limit=24` |
 | A clip of each of their own speakers | `GET /api/voices/{name}/clips` (`{clips: {speaker id: {t0, t1}}}`; play `/media/{media_id}` from `t0`) |
-| It's them | `POST /api/speakers/name` `{ids, name}` |
-| Not them, and taking it back | `POST /api/voices/{name}/reject` `{ids}`, `POST /api/voices/{name}/unreject` `{ids}` |
+| It's them | `POST /api/speakers/name` `{ids, name}`; a suggestion with `print` in place of `id` (found by a workflow): `POST /api/voices/{name}/prints` `{prints}`, with `undo: true` to take it back |
+| Not them, and taking it back | `POST /api/voices/{name}/reject` `{ids}`, `POST /api/voices/{name}/unreject` `{ids}` (both take `prints` too) |
 | Faces that look like a person or a group | `GET /api/faces/suggestions?person=<name>` or `?group=<n>`, with `&min=<0..1>&limit=24` (`min` defaults to the Faces page's "group" setting; a person's score is the mean of their three closest faces) |
 | Put faces in a group, or each in a group of its own | `POST /api/faces/group` `{prints, group?}` |
 | Match every face again by the rules in use | `POST /api/faces/rematch` |

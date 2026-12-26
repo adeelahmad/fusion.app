@@ -71,6 +71,35 @@ pub struct Function {
     /// Its layers (up to 5, by name or layer ARN), laid over each other in this order at `/opt` ([`crate::layers`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<String>,
+    /// How many sandboxes it may have at once, so how many invocations run side by side (1..[`MAX_CONCURRENCY`]);
+    /// more wait their turn.
+    #[serde(skip_serializing_if = "is_one")]
+    pub concurrency: u32,
+    /// How many times an asynchronous invocation (`Event`) that failed is run again (0..2, Lambda's own limit).
+    #[serde(skip_serializing_if = "is_two")]
+    pub event_retries: u32,
+}
+
+/// The most sandboxes one function may have: each is a VM with the function's memory on one person's machine.
+pub const MAX_CONCURRENCY: u32 = 20;
+/// The most times an `Event` invocation is run again, Lambda's own limit (and its default).
+pub const MAX_EVENT_RETRIES: u32 = 2;
+
+// (left out of function.json when they're the defaults, so folders written before these fields read the same)
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde calls it with a reference"
+)]
+fn is_one(n: &u32) -> bool {
+    *n == 1
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde calls it with a reference"
+)]
+fn is_two(n: &u32) -> bool {
+    *n == MAX_EVENT_RETRIES
 }
 
 impl Default for Function {
@@ -86,6 +115,8 @@ impl Default for Function {
             description: String::new(),
             idle_s: 0,
             layers: Vec::new(),
+            concurrency: 1,
+            event_retries: MAX_EVENT_RETRIES,
         }
     }
 }
@@ -116,6 +147,18 @@ impl Function {
             return Err(format!(
                 "the time limit is {} s; it must be from 1 to {MAX_TIMEOUT_S} s",
                 self.timeout_s
+            ));
+        }
+        if !(1..=MAX_CONCURRENCY).contains(&self.concurrency) {
+            return Err(format!(
+                "sandboxes at once is {}; it must be from 1 to {MAX_CONCURRENCY}",
+                self.concurrency
+            ));
+        }
+        if self.event_retries > MAX_EVENT_RETRIES {
+            return Err(format!(
+                "retries for background calls is {}; it must be from 0 to {MAX_EVENT_RETRIES}",
+                self.event_retries
             ));
         }
         for k in self.env.keys() {
@@ -156,7 +199,12 @@ impl Function {
         })
     }
 
-    /// How long a warm sandbox waits.
+    /// How many sandboxes it may have at once.
+    pub fn sandboxes(&self) -> usize {
+        self.concurrency.clamp(1, MAX_CONCURRENCY) as usize
+    }
+
+    /// How long a warm sandbox waits, in seconds.
     pub fn idle(&self) -> u32 {
         if self.idle_s == 0 { 300 } else { self.idle_s }
     }

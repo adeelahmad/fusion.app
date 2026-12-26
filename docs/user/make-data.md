@@ -65,7 +65,6 @@ you picked as best, a loss for the worst's, with an Elo score (from 1000). See [
 
 - Pictures from a ZIP: import the ZIP into Files first, then run the picture flow on them.
 - Latency per model on the AI spend page.
-- Scoring each eval question type separately in **Compare models** (it scores exact match, F1 and with a judge).
 
 A recording's page lists the datasets that use it (through its transcript, keyframes, parts and the files
 made from it) on its Datasets tab: see [A recording's Faces and Datasets tabs](recording-faces-datasets.md).

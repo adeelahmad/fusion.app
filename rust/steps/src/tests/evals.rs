@@ -241,3 +241,178 @@ fn word_overlap_and_the_verdict() {
         "base"
     );
 }
+
+#[test]
+fn each_kind_of_question_is_scored_by_its_own_rule() -> Result<()> {
+    use crate::makedata::{EVAL_TYPES, asked_as, eval_row};
+    let all: Vec<String> = EVAL_TYPES.iter().map(|t| (*t).to_string()).collect();
+    let ask = |q: Value| {
+        eval_row(&q, &all)
+            .map(|(i, o, _)| (i, o))
+            .ok_or_else(|| fail("the question doesn't hold up"))
+    };
+    let tf =
+        ask(json!({"type": "true_false", "question": "Lahore is in Punjab.", "answer": true}))?;
+    let one = ask(
+        json!({"type": "single_choice", "question": "Capital of France?\nA. is not a choice",
+               "choices": ["Rome", "Paris", "Berlin", "Bern"], "answer": "B"}),
+    )?;
+    let many = ask(
+        json!({"type": "multiple_choice", "question": "Which are primes?",
+               "choices": ["two", "four", "five", "six"], "answer": ["A", "C"]}),
+    )?;
+    let short =
+        ask(json!({"type": "short_answer", "question": "Who called?", "answer": "Sara Khan"}))?;
+    let open = ask(json!({"type": "open", "question": "Why?", "answer": "The road was closed."}))?;
+    // the kind and the choices are read back from the question as it's asked
+    assert_eq!(asked_as(&tf.0), ("true_false", vec![]));
+    let (kind, choices) = asked_as(&one.0);
+    assert_eq!((kind, choices.len()), ("single_choice", 4), "{choices:?}");
+    assert_eq!(choices[1], "Paris");
+    assert_eq!(asked_as(&many.0).0, "multiple_choice");
+    assert_eq!(asked_as(&short.0).0, "short_answer");
+    assert_eq!(asked_as(&open.0).0, "open");
+
+    let right = |q: &(String, String), a: &str| evals::score(&q.0, a, &q.1).0;
+    for a in [
+        "true",
+        "True.",
+        "That's true",
+        "True, it isn't false",
+        "It is not false",
+    ] {
+        assert!(right(&tf, a), "{a}");
+    }
+    for a in [
+        "false",
+        "False, it's not in Punjab",
+        "not true",
+        "I don't know",
+        "true or false",
+    ] {
+        // "true or false" starts with true: the one answer here that a model could game
+        assert_eq!(right(&tf, a), a == "true or false", "{a}");
+    }
+    for a in [
+        "B",
+        "b",
+        "(B)",
+        "**B**",
+        "B. Paris",
+        "The answer is B",
+        "The answer is B because A is wrong",
+        "A good question. The answer: B) Paris",
+        "I'd go with B",
+        "Paris",
+        "It's Paris, of course.",
+        "B\n\nA. Rome is in Italy.",
+        "A. Rome\nB. Paris\nAnswer: B",
+    ] {
+        assert!(right(&one, a), "{a}");
+    }
+    for a in [
+        "A",
+        "C. Berlin",
+        "Rome or Paris",
+        "",
+        "A and B",
+        "E",
+        "No idea",
+    ] {
+        assert!(!right(&one, a), "{a}");
+    }
+    for a in [
+        "A, C",
+        "C and A",
+        "a,c",
+        "A. two\nC. five",
+        "The answers are A and C.",
+    ] {
+        assert!(right(&many, a), "{a}");
+    }
+    let (ok, close) = evals::score(&many.0, "A", &many.1);
+    assert!(!ok && (close - 2.0 / 3.0).abs() < 1e-9, "{close}");
+    assert!(!right(&many, "A, B, C"));
+    assert!(right(&short, "sara khan.") && !right(&short, "Sara"));
+    assert!(evals::score(&short.0, "Sara", &short.1).1 > 0.6);
+    assert!(evals::score(&open.0, "Because the road was closed", &open.1).1 > 0.8);
+    Ok(())
+}
+
+/// Typed questions compared: a chatty base is right where an exact match said it wasn't, and the report has a line
+/// for each kind.
+#[test]
+fn a_comparison_has_a_line_for_each_kind() -> Result<()> {
+    let _turn = model_turn_blocking();
+    let model = Fake::start(Arc::new(|g: &Got| {
+        if g.path.ends_with("/api/show") {
+            return Answer::json(200, &json!({"parameters": "num_ctx 8192"}));
+        }
+        let body = g.json();
+        let model = body["model"].as_str().unwrap_or("").to_string();
+        let q = body["messages"]
+            .as_array()
+            .and_then(|m| m.last())
+            .and_then(|x| x["content"].as_str())
+            .unwrap_or("")
+            .to_string();
+        let tuned = model == "ft:tuned";
+        let answer = if q.starts_with("True or false") {
+            "That is true."
+        } else if q.contains("right choice.") {
+            if tuned { "B" } else { "The answer is A." }
+        } else if tuned {
+            "Sara Khan"
+        } else {
+            "Khan"
+        };
+        sse(answer, &model)
+    }));
+    let d = dir("evals-types")?;
+    let (home, api) = home_with_model(&d, &model.url, "")?;
+    let file = home.join("typed.jsonl");
+    let rows = [
+        json!({"id": "1", "input": "True or false: it rained.\nAnswer with true or false.", "output": "true", "kind": "eval"}),
+        json!({"id": "2", "input": "Capital?\nA. Rome\nB. Paris\nC. Bern\nAnswer with the letter of the right choice.", "output": "B", "kind": "eval"}),
+        json!({"id": "3", "input": "Who called?\nAnswer in a few words.", "output": "Sara Khan", "kind": "eval"}),
+    ];
+    let text: Vec<String> = rows.iter().map(Value::to_string).collect();
+    std::fs::write(&file, text.join("\n")).map_err(os)?;
+    let env = env_for(&api, &d);
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(os)?;
+    let r2 = recording(&api, 2)?;
+    let set = json!({"id": "typed", "digest": "d1", "dataset": "typed", "version": 1, "split": "test",
+                     "file": file.to_string_lossy()});
+    let out = rt
+        .block_on(run_step(
+            &*step("eval.compare")?,
+            &env,
+            &r2,
+            json!({"tuned_model": "ft:tuned"}),
+            Values::from([("set".to_string(), set)]),
+            &Kept::default(),
+        ))
+        .map_err(|e| fail(e.message))?;
+    let r = &out.values["report"];
+    let line = |t: &str| {
+        r["by_type"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|x| x["type"] == t)
+            .cloned()
+            .unwrap_or_default()
+    };
+    assert_eq!(r["by_type"].as_array().map(Vec::len), Some(3), "{r}");
+    assert_eq!(line("true_false")["base"]["exact"], json!(1.0), "{r}");
+    assert_eq!(line("single_choice")["base"]["exact"], json!(0.0));
+    assert_eq!(line("single_choice")["tuned"]["exact"], json!(1.0));
+    assert_eq!(line("short_answer")["rows"], json!(1));
+    assert!(line("short_answer")["base"]["f1"].as_f64() > Some(0.6));
+    assert_eq!(r["examples"][0]["base_right"], json!(true));
+    assert_eq!(r["better"], json!("tuned"));
+    Ok(())
+}

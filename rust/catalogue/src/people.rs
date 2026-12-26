@@ -42,12 +42,13 @@ pub const SCHEMA: Schema = Schema {
 
 /// Every table whose rows point at a person, with the column that does. A table a catalogue doesn't have yet is
 /// skipped.
-pub const LINKS: [(&str, &str); 7] = [
+pub const LINKS: [(&str, &str); 8] = [
     ("face_prints", "voice_id"),
     ("face_rejects", "voice_id"),
     ("tagged_people", "voice_id"),
     ("voice_prints", "voice_id"),
     ("speaker_rejects", "voice_id"),
+    ("voice_print_rejects", "voice_id"),
     ("mail_addresses", "voice_id"),
     ("kg_entities", "voice_id"),
 ];

@@ -575,3 +575,110 @@ fn faces_matched_to_strangers_are_matched_again_by_the_new_rules() -> Result<()>
     assert_eq!(members, vec![ali_again]);
     Ok(())
 }
+
+/// Speakers a workflow found (`voice.index`), in a file that isn't a recording: suggested with the recordings', named
+/// and turned down, and what the person said stands when the workflow runs again.
+#[test]
+fn voices_a_workflow_found_are_suggested_too() -> Result<()> {
+    use crate::voices::{self, NAME_AT, Print, SUGGEST_AT};
+    let d = dir("suggest-prints")?;
+    let (_home, api) = fixture(&d)?;
+    let st = engine::open(&api.db_path())?;
+    let route: Route = voices::route;
+    let docs = d.0.join("docs");
+    std::fs::create_dir_all(&docs).map_err(os)?;
+    let clip = docs.join("visit.txt");
+    std::fs::write(&clip, "a visit\n").map_err(os)?;
+    let rid = super::search::added(&st, &clip)?;
+    let ali = voices::person_print(&st, "Ali")?.ok_or_else(|| fail("Ali has no voice"))?;
+    let print = |v: &[f32]| Print {
+        speaker: "S1".into(),
+        model: "demo".into(),
+        vector: v.to_vec(),
+    };
+    // a bar no voice reaches: kept, named after nobody
+    let index = |v: &[f32], at: f64| {
+        voices::index(
+            &st,
+            rid,
+            &[print(v)],
+            &[Some(12.0)],
+            &[Some((3.0, 9.0))],
+            at,
+        )
+    };
+    let id = index(&ali, 1.1)?[0].0;
+    let ask = |who: &str| -> Result<Vec<Value>> {
+        Ok(
+            voices::suggestions(&st, who, SUGGEST_AT, 200)?["suggestions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|s| s["print"].is_i64())
+                .cloned()
+                .collect(),
+        )
+    };
+    let said = |path: &str, body: Value| call(&api, route, path, &[("name", "Ali")], &[], body);
+    let found = ask("Ali")?;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0]["print"], json!(id));
+    assert_eq!(found[0]["ref"], json!(format!("x{rid}")));
+    assert_eq!(found[0]["clip"], json!({"t0": 3.0, "t1": 9.0}));
+    assert_eq!(found[0]["person"], Value::Null);
+    // it's Ali: no longer suggested, the file is one of his, and a run that finds nobody close enough keeps it
+    let (code, done) = said("POST /api/voices/{name}/prints", json!({"prints": [id]}));
+    assert_eq!((code, done["changed"].clone()), (200, json!(1)), "{done}");
+    assert!(ask("Ali")?.is_empty());
+    let theirs = fusion_resources::people::of_person(&st, "Ali", None, 50)?;
+    let theirs = pycompat::to_json(&theirs);
+    assert_eq!(theirs["items"][0]["how"], json!("heard in it"), "{theirs}");
+    assert_eq!(index(&ali, 1.1)?[0].2.as_deref(), Some("Ali"));
+    // and counts in the people graph, with someone else heard in the same file
+    let hina = voices::person_print(&st, "Hina")?.ok_or_else(|| fail("Hina has no voice"))?;
+    let together = || -> Result<i64> {
+        let (names, pairs) = fusion_reads::people_graph::read(&st)?;
+        let is = |i: usize, who: &str| names.get(i).is_some_and(|n| n == who);
+        Ok(pairs
+            .iter()
+            .filter(|(a, b, _)| is(*a, "Ali") && is(*b, "Hina") || is(*a, "Hina") && is(*b, "Ali"))
+            .map(|(_, _, n)| *n)
+            .sum())
+    };
+    let before = together()?;
+    let two = [
+        print(&ali),
+        Print {
+            speaker: "S2".into(),
+            ..print(&hina)
+        },
+    ];
+    let named = voices::index(&st, rid, &two, &[None, None], &[None, None], 0.99)?;
+    assert_eq!(named[1].2.as_deref(), Some("Hina"));
+    assert_eq!(together()?, before + 1);
+    index(&ali, 1.1)?;
+    assert_eq!(together()?, before);
+    // taken back: nobody's, suggested again
+    let (code, _) = said(
+        "POST /api/voices/{name}/prints",
+        json!({"prints": [id], "undo": true}),
+    );
+    assert_eq!(code, 200);
+    assert_eq!(ask("Ali")?.len(), 1);
+    // not Ali: never suggested, nor named after him by a later run, however alike
+    let (code, _) = said("POST /api/voices/{name}/reject", json!({"prints": [id]}));
+    assert_eq!(code, 200);
+    assert!(ask("Ali")?.is_empty());
+    assert_ne!(index(&ali, NAME_AT)?[0].2.as_deref(), Some("Ali"));
+    // until it's taken back
+    let (code, _) = said("POST /api/voices/{name}/unreject", json!({"prints": [id]}));
+    assert_eq!(code, 200);
+    assert_eq!(index(&ali, NAME_AT)?[0].2.as_deref(), Some("Ali"));
+    // another voice under the same label: what was said about the old one doesn't hold for it
+    said("POST /api/voices/{name}/prints", json!({"prints": [id]}));
+    let other: Vec<f32> = ali.iter().map(|x| -x).collect();
+    assert_eq!(index(&other, 0.99)?[0].2, None);
+    let (code, _) = said("POST /api/voices/{name}/prints", json!({}));
+    assert_eq!(code, 400);
+    Ok(())
+}

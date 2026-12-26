@@ -64,10 +64,25 @@ nodes you can also use in your own workflows:
   manifest and a digest, so the same set is asked every time. It waits while the version isn't frozen.
 - **Compare base and fine-tuned** (`eval.compare`): asks the base model (the node's model settings, Settings › AI by
   default) and the fine-tuned one (the newest one made from the set's dataset, unless you name one) every question,
-  and scores both against the set's answers: exact match and word overlap (F1). Turn on **Judge with a model** to also
+  and scores both against the set's answers: right or not, and word overlap (F1). Turn on **Judge with a model** to also
   have a model say which answer is better, shown in a mixed order. The report (`evals/runs/`) says which is better and
   shows every question with both answers. It is made once per set and models: the other items of the run, and a run
   again, read it without asking the models again. Model calls count against your AI budgets like every model node's.
+
+### How each kind of question is scored
+
+A set made with **Eval questions** mixes kinds, and each is scored by its own rule. The report shows a line for each
+kind, so you can see where the fine-tuned model got better and where it didn't.
+
+| Kind | Right when | Word overlap (F1) |
+|---|---|---|
+| True or false | the answer says the right one of the two, whatever words are around it | 100% or 0% |
+| One right choice | it picks the right letter (`B`, `B. Paris`, `The answer is B`), or gives that choice's text | 100% or 0% |
+| Several right choices | it picks every right letter and no other | how far the two sets of letters overlap |
+| Short answer | it says the reference (case and punctuation aside) | how far the words overlap |
+| Open | it says the reference word for word, which is rare: go by the overlap, or turn on the judge | how far the words overlap |
+
+A set you carved earlier works too. Compare it again to get the lines by kind (the models are asked again).
 
 ## For agents
 

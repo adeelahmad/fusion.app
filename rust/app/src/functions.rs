@@ -1,7 +1,7 @@
 //! Workflows › Functions (`/api/functions…`) and `fusion functions ls|add|show|invoke|stop|rm` (ADR-106, ADR-114):
 //! AWS Lambda handlers kept in `<home>/functions/<name>/` and run unchanged in sandboxes (fusion-functions).
 //!
-//! - `GET /api/functions`: `{available, runtimes, functions: [{name, ...function.json, warm, idle_s, error?}]}`.
+//! - `GET /api/functions`: `{available, runtimes, functions: [{name, ...function.json, warm, sandboxes, idle_for_s, error?}]}`.
 //! - `GET /api/functions/{name}`: the function, its code files (names and sizes; text files up to 64 KB with their
 //!   text) and its last log lines.
 //! - `PUT /api/functions/{name}`: saves `function.json` from the body (`{runtime, handler, …}`); `files` (`{"app.py":
@@ -90,9 +90,15 @@ fn function_json(name: &str, f: &Result<Function, String>, warm: &[(String, u64)
         Err(e) => json!({"error": e}),
     };
     v["name"] = json!(name);
-    let w = warm.iter().find(|(n, _)| n == name);
-    v["warm"] = json!(w.is_some());
-    v["idle_for_s"] = json!(w.map(|(_, s)| *s));
+    // its sandboxes: how many are warm, and how long since the last one was used
+    let idle: Vec<u64> = warm
+        .iter()
+        .filter(|(n, _)| n == name)
+        .map(|(_, s)| *s)
+        .collect();
+    v["warm"] = json!(!idle.is_empty());
+    v["sandboxes"] = json!(idle.len());
+    v["idle_for_s"] = json!(idle.iter().min());
     v
 }
 
@@ -143,10 +149,7 @@ fn show(home: &Path, name: &str) -> Done<Value> {
     let mut code = Vec::new();
     files(&store::code_dir(home, name), Path::new(""), &mut code);
     v["files"] = Value::Array(code);
-    let log = std::fs::read_to_string(store::dir(home, name).join("logs/invocations.log"))
-        .unwrap_or_default();
-    let tail: Vec<&str> = log.lines().rev().take(200).collect();
-    v["log"] = json!(tail.into_iter().rev().collect::<Vec<_>>().join("\n"));
+    v["log"] = json!(fusion_functions::pool::printed(home, name, 200));
     Ok(v)
 }
 
@@ -169,7 +172,7 @@ fn save(home: &Path, name: &str, body: &Map<String, Value>) -> Done<Value> {
     let mut settings = body.clone();
     let sent_files = settings.remove("files");
     settings.remove("name");
-    for k in ["warm", "idle_for_s", "log", "error"] {
+    for k in ["warm", "sandboxes", "idle_for_s", "log", "error"] {
         settings.remove(k);
     }
     let f: Function = serde_json::from_value(Value::Object(settings))
@@ -466,7 +469,7 @@ const USAGE: &str = "fusion functions: AWS Lambda handlers run unchanged in sand
   fusion functions show NAME               its settings and code files
   fusion functions invoke NAME [EVENT_JSON | --event FILE] [--logs]
                                            run it once and print what it returned
-  fusion functions stop NAME               stop its warm sandbox
+  fusion functions stop NAME               stop its warm sandboxes
   fusion functions rm NAME                 remove it and its code
   fusion functions layers ls               every layer, and the functions that use it
   fusion functions layers add NAME --code DIR|ZIP [--runtimes python3.12,...] [--description TEXT]
@@ -476,7 +479,8 @@ const USAGE: &str = "fusion functions: AWS Lambda handlers run unchanged in sand
   fusion functions keys add [--label TEXT] [--only NAME,NAME]
                                            make an invoke key (its secret is printed once)
   fusion functions keys rm ID              remove an invoke key
-  (add takes --layers NAME,NAME too: up to 5, laid at /opt in that order)
+  (add takes --layers NAME,NAME too: up to 5, laid at /opt in that order; --concurrency N, how many sandboxes at
+   once, 1 to 20; and --event-retries 0|1|2, how often a failed background call is run again)
 Invoke address (private and mesh routes only): POST http://127.0.0.1:<api port>/2015-03-31/functions/NAME/invocations
 Runtimes: python3.13, python3.12, nodejs22.x, nodejs20.x, java21, ruby3.3, provided.al2023";
 
@@ -543,6 +547,14 @@ fn add(home: &Path, words: &[String]) -> Result<String, String> {
     }
     if let Some(p) = flag(words, "--run-on") {
         f.run_on = p.into();
+    }
+    for (option, to) in [
+        ("--concurrency", &mut f.concurrency),
+        ("--event-retries", &mut f.event_retries),
+    ] {
+        if let Some(n) = flag(words, option) {
+            *to = n.parse().map_err(|_| format!("{option} {n}: a number"))?;
+        }
     }
     if let Some(l) = flag(words, "--layers") {
         f.layers = l

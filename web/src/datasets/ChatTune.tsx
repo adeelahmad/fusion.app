@@ -25,14 +25,18 @@ type Chat = {places: Place[]; runs: ChatRun[]};
 type EvalSet = {id: string; dataset: string; title: string; version: number; split: string; size: number; rows: number;
   left_out: {in_train: number}; digest: string};
 type Side = {model: string; exact: number; f1: number};
-type Report = {key: string; set: string; dataset: string; version: number; rows: number; base: Side; tuned: Side;
+type Score = {exact: number; f1: number};
+type Report = {by_type?: {type: string; rows: number; base: Score; tuned: Score}[]; key: string; set: string; dataset: string; version: number; rows: number; base: Side; tuned: Side;
   judge: {model: string; tuned_wins: number; base_wins: number; ties: number} | null; better: string; tokens: number; made: number;
   examples?: {id: string; input: string; reference: string; base: string; tuned: string; base_f1: number; tuned_f1: number;
+    base_right?: boolean; tuned_right?: boolean;
     judge: {better: string; reason: string} | null}[]};
 type Running = {key: string; set: string; state: string; message: string};
 type Evals = {sets: EvalSet[]; reports: Report[]; running: Running[]; tuned: {model: string; dataset: string; version: number; name: string}[];
   frozen: Frozen[]};
 
+const KINDS: Record<string, string> = {true_false: 'True or false', single_choice: 'One right choice', multiple_choice: 'Several right choices',
+  short_answer: 'Short answer', open: 'Open'};
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 const usd = (x: number) => x < 0.1 ? `$${x.toFixed(4)}` : `$${x.toFixed(2)}`;
 const key = (f: Frozen) => `${f.dataset}@${f.version}`;
@@ -300,13 +304,26 @@ function EvalsSection({e, reload}: {e: Evals; reload: () => void}) {
             </Button>
           </div>
           <table className="fu-table" style={{maxWidth: 640}}>
-            <thead><tr><th>Model</th><th>Exact</th><th>Word overlap (F1)</th>{r.judge && <th>Judge's pick</th>}</tr></thead>
+            <thead><tr><th>Model</th><th>Right</th><th>Word overlap (F1)</th>{r.judge && <th>Judge's pick</th>}</tr></thead>
             <tbody>
               <tr><td>Base: {r.base.model}</td><td>{pct(r.base.exact)}</td><td>{pct(r.base.f1)}</td>{r.judge && <td>{r.judge.base_wins}</td>}</tr>
               <tr><td>Fine-tuned: {r.tuned.model}</td><td>{pct(r.tuned.exact)}</td><td>{pct(r.tuned.f1)}</td>{r.judge && <td>{r.judge.tuned_wins}</td>}</tr>
             </tbody>
           </table>
           {r.judge && <div className="fu-secdesc">Judge {r.judge.model}: {r.judge.ties} ties.</div>}
+          {!!r.by_type?.length && (
+            <table className="fu-table" style={{maxWidth: 640}} aria-label="Scores by kind of question">
+              <thead><tr><th>Kind of question</th><th>Questions</th><th>Base: right</th><th>Base: F1</th><th>Fine-tuned: right</th><th>Fine-tuned: F1</th></tr></thead>
+              <tbody>
+                {r.by_type.map(t => (
+                  <tr key={t.type}>
+                    <td>{KINDS[t.type] || t.type}</td><td>{t.rows}</td><td>{pct(t.base.exact)}</td><td>{pct(t.base.f1)}</td>
+                    <td>{pct(t.tuned.exact)}</td><td>{pct(t.tuned.f1)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
           {open === r.key && <Answers k={r.key} />}
         </div>
       ))}
@@ -326,8 +343,8 @@ function Answers({k}: {k: string}) {
         {(r.data.examples || []).map(x => (
           <tr key={x.id}>
             <td>{x.input}</td><td>{x.reference}</td>
-            <td>{x.base} <span className="fu-secdesc">({pct(x.base_f1)})</span></td>
-            <td>{x.tuned} <span className="fu-secdesc">({pct(x.tuned_f1)})</span></td>
+            <td>{x.base} <span className="fu-secdesc">({x.base_right ? 'right, ' : ''}{pct(x.base_f1)})</span></td>
+            <td>{x.tuned} <span className="fu-secdesc">({x.tuned_right ? 'right, ' : ''}{pct(x.tuned_f1)})</span></td>
             <td>{x.judge ? x.judge.better : ''}</td>
           </tr>
         ))}

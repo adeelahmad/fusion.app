@@ -118,7 +118,7 @@ def sweep(page, base, more=()):
             state["errs"].append(f"didn't load: {e}")
         page.wait_for_timeout(700)
         shown = page.get_by_text("That didn't work").count()
-        if path in MORE and page.get_by_text(re.compile(r"^No rows in ")).count() == 0:
+        if path in MORE and page.get_by_text(re.compile(r"^Nothing in .* yet$")).count() == 0:
             state["errs"].append("a dataset not made yet isn't shown as empty")
         if shown:
             texts = page.locator("[role=alert], .spectrum-InlineAlert, div").filter(has_text="That didn't work").last.inner_text()

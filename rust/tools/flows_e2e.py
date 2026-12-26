@@ -304,10 +304,10 @@ def connect(page, a, b, hold=None):
 
 def editor_part(page, base, app):
     page.goto(f"{base}/flows", wait_until="networkidle")
-    page.get_by_role("button", name="New flow", exact=True).click()
+    page.get_by_role("button", name="New workflow", exact=True).click()
     page.get_by_label("Name", exact=True).fill("Probe everything")
     page.get_by_role("button", name="Open the canvas").click()
-    page.wait_for_url(re.compile(rf"/flows/{FLOW}\?"), timeout=20000)
+    page.wait_for_url(re.compile(rf"/workflows/{FLOW}/edit\?"), timeout=20000)
     page.locator("aside[aria-label='Steps you can add']").wait_for(timeout=20000)
     for name in ("Watched folders", "Probe (ffprobe)", "Inspect the file"):
         page.get_by_role("button", name=f"Add {name}").click()
@@ -368,7 +368,7 @@ def editor_part(page, base, app):
     (WORK / "shim/delay").write_text("1.5")
     page.get_by_role("button", name="Run…", exact=True).click()
     page.get_by_role("button", name="Start the run").click()
-    page.wait_for_url(re.compile(r"/flows/runs/[0-9a-f]+$"), timeout=20000)
+    page.wait_for_url(re.compile(r"/(?:flows|workflows)/runs/[0-9a-f]+$"), timeout=20000)
     return page.url.rsplit("/", 1)[1]
 
 
@@ -403,7 +403,7 @@ def run_part(page, base, app, run):
     until("running again", lambda: run_of(app, run).get("state"), lambda s: s == "running", 20)
     until("the page says running again", lambda: pill(page), lambda t: t == "Running", 20)
     until("some more done", lambda: len(items_of(app, run, "done")), lambda n: n >= 8, 30)
-    page.get_by_role("button", name="Cancel this run", exact=True).click()
+    page.get_by_role("button", name=re.compile(r"^Cancel( this)? run$")).click()
     page.get_by_role("button", name="Cancel the run", exact=True).click()
     until("cancelled", lambda: run_of(app, run).get("state"), lambda s: s == "cancelled", 30)
     until("the page says cancelled", lambda: pill(page), lambda t: t == "Cancelled", 20)

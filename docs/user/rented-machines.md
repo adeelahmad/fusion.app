@@ -2,7 +2,8 @@
 
 Fusion can rent machines from your cloud account when work is waiting, use them as your nodes, and stop them when
 they have nothing to do. You set up a **pool** of machines. Then a sandbox that asks for `pool:<id>` gets a machine
-from that pool, and Fusion starts one if none has room.
+from that pool, and Fusion starts one if none has room. A **Transcribe (whisper)** node can use a pool of GPU
+machines the same way: see [GPU pools](#gpu-pools).
 
 This is part of the serverless track (ADR-106). It's off until you make a pool. With no pool, Fusion rents nothing
 and nothing here runs.
@@ -36,11 +37,11 @@ and nothing here runs.
 | Field | What it does |
 |---|---|
 | Id | The name that picks the pool, as `pool:<id>` (in Run on pickers, `run_on` and the chat's sandbox place). |
-| Plugin | The plugin that rents the machines (`aws`). |
+| Plugin | The plugin that rents the machines: `aws` (EC2, for sandboxes) or `lambda` (GPUs, for transcription). |
 | Machine type | The instance type to ask for. Leave it empty to use the plugin's setting. |
 | Kept running | How many machines stay on even when idle. 0 means an idle pool costs nothing. |
 | Most at once | The most machines the pool runs at the same time. |
-| Sandboxes per machine | How many runs share one machine. |
+| Runs per machine | How many runs share one machine. On a GPU machine, transcriptions sent to it at the same time still run one after another, so 1 is right there. |
 | Stop when idle | A machine with nothing to do for this many minutes is stopped. |
 | Stop after | Every machine stops after this many hours, busy or not. The machine also turns itself off after that long, even if your Fusion is off. |
 | Starting a machine | **Asks me each time** (the default): every start waits for your approval. **Allowed without asking**: starts need no approval, until the date you set (empty: until you change it). Either way, starts must fit your AI budgets. |
@@ -60,6 +61,44 @@ joins, which usually takes a few minutes. Later runs use a machine that's alread
 
 With **Use my own machines first** on, your own nodes are tried before anything is rented: a run that fits on one
 of them costs nothing, and the pool's log says "runs on your own machine".
+
+## GPU pools
+
+The built-in **Transcribe (whisper)** node can run on another machine's GPU: one of your own nodes, or a rented one.
+It's the only GPU step that can, so far. Transcription outside flows stays on this computer.
+
+On the canvas, open the node and set **Run on**:
+
+- **This computer** (the default). Nothing changes for a flow that doesn't set it.
+- **One of your nodes.** It does the work with its own build of Fusion.
+- **A pool.** With **Use my own machines first** on, a node of yours with a GPU is tried first. A machine is rented
+  only when none has room.
+
+If the link drops for a moment, Fusion connects again and the work goes on. If the provider takes a spot machine
+back, the run starts again on another one, up to 3 tries. A machine that hears nothing from Fusion for 3 minutes
+stops the work.
+
+### Rent GPUs from Lambda
+
+AWS's GPU types aren't used here. Lambda Cloud has no spot machines.
+
+1. In Settings › Plugins › **Lambda**, set:
+   - the **API key** and the **SSH key name** (Lambda needs one on every instance);
+   - **Let the instance end itself when it's done**: on. A Lambda instance that turns itself off may keep costing
+     money, so a rented one ends itself through Lambda's API at its hour limit. This puts your API key on the machine.
+   - **Rented machines: region**, if it isn't the training region;
+   - **Rented machines: firewall ruleset id**: a ruleset in that region that lets in TCP 8790 and UDP 4242. You make
+     it in Lambda's console, under Firewall. It can stay empty when your account's global rules let both in.
+2. Make a Fusion build that uses the GPU. The public Linux release has no GPU support. On a Linux x86_64 machine
+   with NVIDIA's CUDA toolkit and Fusion's source, run `make linux-gpu`. Use the same Ubuntu version as Lambda's
+   image, or an older one. Put the file it makes on an https address the machine can download.
+3. In Workflows › Sandboxes › **Rented machines**, add a pool: plugin `lambda`, a machine type such as `gpu_1x_a10`,
+   one run per machine, and the build's address and SHA-256.
+4. Press **Save**, then **Check the plugin's settings**. The check starts nothing and costs nothing.
+
+Then set a Transcribe (whisper) node's **Run on** to the pool. The machine waits for your approval like any other.
+
+GPU pools were tested with pretend machines only. No real Lambda machine has run one yet.
 
 ## Your grant
 
@@ -108,7 +147,10 @@ without spot.
 
 ## What goes to a rented machine
 
-- Only the folders that a sandbox is given, as with any node.
+- For a sandbox: only the folders it is given, as with any node.
+- For a transcription: the recording's sound as the node before it made it, the whisper model, and the node's
+  language and hearing settings. Not the recording's name, where it is or who is in it. The machine deletes the sound
+  when the work is done and keeps the model for the next one. The lines come back and are saved here.
 - Never your catalogue, recordings, people or settings. Fusion refuses a rented machine's requests for those.
 - The machine's start-up data holds a key made for that one machine. Anyone who can read instance start-up data in
   your cloud account can read it. Fusion forgets the key and revokes the machine's mesh certificate when the machine
@@ -126,3 +168,5 @@ without spot.
 | "you declined starting a machine" | You rejected the request. The next waiting run asks again. |
 | "set the machines' price an hour" | Set **Rented machines: price an hour** in Settings › Plugins › AWS. |
 | "taken back by its provider 3 times" | Spot capacity is scarce now. Use a pool without spot for this work. |
+| "has a GPU … but its Fusion can't use it" | Set the pool's build address to one made with `make linux-gpu`. |
+| "Let the instance end itself" is asked for | Turn it on in Settings › Plugins › Lambda. Without it, a forgotten machine could keep costing money. |

@@ -1,5 +1,5 @@
 // Settings › Sandboxes › Rented machines (ADR-109, the serverless track): pools of machines Fusion rents from a
-// cloud through a plugin (AWS EC2), starts when a sandbox waits for one, joins to the mesh as nodes, and stops when
+// cloud through a plugin (AWS EC2, Lambda), starts when a sandbox or a transcription step waits for one, joins to the mesh as nodes, and stops when
 // they've had nothing to do for a while, inside the AI budgets and only with the owner's grant (asked each time, or
 // standing until a date). Spot machines may be taken back; a run on one is tried again. Off until a pool is made.
 import {useState} from 'react';
@@ -87,20 +87,20 @@ function PoolForm({pool, onChange}: {pool: Pool; onChange: (p: Pool) => void}) {
         <TextField label="Id (pool:<id> picks it)" value={pool.id} onChange={v => set('id', v)} styles={style({width: 160})} />
         <TextField label="Name" value={pool.name} onChange={v => set('name', v)} styles={style({width: 200})} />
         <TextField label="Plugin" value={pool.plugin} onChange={v => set('plugin', v)} styles={style({width: 120})}
-          description="It rents the machines (aws: EC2)" />
+          description="It rents the machines. aws: EC2, no GPUs; lambda: GPUs" />
         <TextField label="Machine type" value={pool.machine_type} onChange={v => set('machine_type', v)} styles={style({width: 180})}
           description="Empty: the plugin's setting" />
       </div>
       <div className={row}>
         <NumberField label="Kept running" value={pool.min} minValue={0} maxValue={50} onChange={v => set('min', v || 0)} styles={style({width: 140})} />
         <NumberField label="Most at once" value={pool.max} minValue={1} maxValue={50} onChange={v => set('max', v || 1)} styles={style({width: 140})} />
-        <NumberField label="Sandboxes per machine" value={pool.slots} minValue={1} maxValue={64} onChange={v => set('slots', v || 1)} styles={style({width: 180})} />
+        <NumberField label="Runs per machine" value={pool.slots} minValue={1} maxValue={64} onChange={v => set('slots', v || 1)} styles={style({width: 180})} />
         <NumberField label="Stop when idle (minutes)" value={pool.idle_minutes} minValue={1} maxValue={1440} onChange={v => set('idle_minutes', v || 10)} styles={style({width: 200})} />
         <NumberField label="Stop after (hours)" value={pool.max_hours} minValue={0.1} maxValue={72} onChange={v => set('max_hours', v || 8)} styles={style({width: 160})} />
       </div>
       <div className={row}>
         <TextField label="Fusion build for the machines (https)" value={pool.binary_url} onChange={v => set('binary_url', v)} styles={style({width: 420})}
-          description="A Linux build with the sandbox. Empty: the latest public release" />
+          description="Empty: the latest public release, which has no GPU support. For GPUs, one made with make linux-gpu" />
         <TextField label="Its SHA-256" value={pool.binary_sha256} onChange={v => set('binary_sha256', v)} styles={style({width: 300})} />
       </div>
       <div className={row}>
@@ -139,7 +139,7 @@ export function RentedMachines() {
     setBusy('save');
     try {
       await put('/api/sandboxes/pools', {pools});
-      ToastQueue.positive(pools.length ? 'Saved. A machine starts when a sandbox waits for one of these pools.' : 'Saved. No pools: nothing is rented.', {timeout: 5000});
+      ToastQueue.positive(pools.length ? 'Saved. A machine starts when work waits for one of these pools.' : 'Saved. No pools: nothing is rented.', {timeout: 5000});
       setDraft(null);
     } catch (e: any) {
       ToastQueue.negative(e.message);
@@ -168,8 +168,9 @@ export function RentedMachines() {
   return (
     <div className={style({display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 960})}>
       <Text>
-        Machines rented from your cloud account, started when a sandbox asks for a pool and none has room, joined to the mesh as your
-        nodes, and stopped when they've had nothing to do. Your catalogue never goes to them: only the folders a sandbox is given.
+        Machines rented from your cloud account, started when a sandbox or a Transcribe (whisper) node asks for a pool and none has room, joined to
+        the mesh as your nodes, and stopped when they've had nothing to do. Your catalogue never goes to them: only the folders a sandbox
+        is given, or the audio and model a transcription needs.
         Each start is checked against your AI budgets first and needs your grant: the pool asks you in Settings › Costs, or you
         allow it ahead until a date. Each machine is metered there by the hour, and stops when your grant's cap or a budget is reached. Every machine turns itself off after the pool's hours.
       </Text>

@@ -29,7 +29,7 @@ NODE_MAX := 26
 ZIP ?= $(firstword $(wildcard $(HOME)/Downloads/fusion.zip) $(wildcard $(HOME)/Downloads/pytts.zip) $(HOME)/Downloads/fusion.zip)
 
 .DEFAULT_GOAL := all
-.PHONY: all help tools web app desktop plugins plugins-wasm builtin-plugins run sandbox install update test clean signing hooks commits fmt version changelog release features scan a11y dmg dock-icon
+.PHONY: all help tools web app desktop plugins plugins-wasm builtin-plugins linux-gpu run sandbox install update test clean signing hooks commits fmt version changelog release features scan a11y dmg dock-icon
 LINK := $(HOME)/.local/bin/fusion
 OLD_LINK := $(HOME)/.local/bin/pytts
 
@@ -135,6 +135,9 @@ plugins-wasm: ## Only the compute plugins' .wasm files, beside their plugin.yml 
 	  w=train; [ $$p = openai ] && w=finetune; \
 	  cp rust/app/target/wasm32-wasip1/release/fusion-$$p.wasm rust/plugins/compute/$$p/$$w.wasm || exit 1; \
 	done
+
+linux-gpu: plugins-wasm ## On a Linux machine with NVIDIA's CUDA toolkit: the Fusion build that rented GPU machines download (dist/fusion-Linux-X64-cuda.tar.gz and its SHA-256)
+	scripts/linux-gpu.sh dist
 
 run: app ## Start Fusion (the server and the web app) from this folder
 	$(BIN) serve

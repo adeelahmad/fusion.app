@@ -94,16 +94,27 @@ struct Inner {
     own: HashMap<String, u32>,
 }
 
-/// The owner's own machines that can run sandboxes now (node ids), for [`Pool::own_first`]. The app's comes from
-/// the nodes ([`fusion_sandbox::remote`]), which leave rented machines out.
-pub type OwnMachines = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
+/// The owner's own machines (node ids) that can do the work now, for [`Pool::own_first`]: a sandbox (None), or one
+/// of Fusion's own steps by its kind (ADR-134). The app's comes from the nodes ([`fusion_sandbox::remote`]), which
+/// leave rented machines out.
+pub type OwnMachines = Arc<dyn Fn(Option<&str>) -> Vec<String> + Send + Sync>;
 
-/// The nodes that answer and run sandboxes, rented ones aside.
-pub fn own_nodes() -> Vec<String> {
-    fusion_sandbox::remote()
-        .map(|r| r.machines())
-        .unwrap_or_default()
-        .into_iter()
+/// The nodes that answer and run sandboxes, or run the step on a GPU, rented ones aside.
+pub fn own_nodes(step: Option<&str>) -> Vec<String> {
+    let Some(r) = fusion_sandbox::remote() else {
+        return Vec::new();
+    };
+    let list = match step {
+        None => r.machines(),
+        // a pool is picked for its GPUs: an own machine that would use its processor doesn't stand in for one
+        Some(kind) => r
+            .step_machines(kind)
+            .into_iter()
+            .filter(|m| m.gpu)
+            .map(|m| m.machine)
+            .collect(),
+    };
+    list.into_iter()
         .filter(|m| m.ready)
         .filter_map(|m| m.place.strip_prefix("node:").map(str::to_string))
         .collect()
@@ -168,12 +179,12 @@ impl Scaler {
     }
 
     /// One of the owner's own machines with room for a run of the pool, held; None when none has.
-    fn take_own(&self, p: &Pool, what: &str) -> Option<String> {
+    fn take_own(&self, p: &Pool, what: &str, step: Option<&str>) -> Option<String> {
         if !p.own_first {
             return None;
         }
         let list = self.own_machines.read().ok().map(|f| f.clone())?;
-        let nodes = list();
+        let nodes = list(step);
         let now = self.now();
         let mut g = self.lock();
         let rented: std::collections::HashSet<&str> =
@@ -785,7 +796,13 @@ impl Scaler {
         Some((m.id.clone(), m.node.clone()))
     }
 
-    pub async fn acquire_machine(&self, pool_id: &str, what: &str) -> Result<Lease, String> {
+    /// A machine for a sandbox run, or for one of Fusion's own steps (`step`, its kind).
+    pub async fn acquire_machine(
+        &self,
+        pool_id: &str,
+        what: &str,
+        step: Option<&str>,
+    ) -> Result<Lease, String> {
         let p = self
             .pools()
             .into_iter()
@@ -807,7 +824,7 @@ impl Scaler {
         let me = self.me.upgrade().ok_or("the pools are shutting down")?;
         let out = loop {
             // the owner's own machines first: nothing is rented while one of them has room
-            if let Some(node) = self.take_own(&p, what) {
+            if let Some(node) = self.take_own(&p, what, step) {
                 break Ok(Lease {
                     node: node.clone(),
                     guard: Box::new(ReleaseOwn {
@@ -900,7 +917,11 @@ impl Drop for Release {
 
 impl Pools for Scaler {
     fn acquire<'a>(&'a self, pool: &'a str, what: &'a str) -> LeaseFuture<'a> {
-        Box::pin(self.acquire_machine(pool, what))
+        Box::pin(self.acquire_machine(pool, what, None))
+    }
+
+    fn acquire_step<'a>(&'a self, pool: &'a str, what: &'a str, kind: &'a str) -> LeaseFuture<'a> {
+        Box::pin(self.acquire_machine(pool, what, Some(kind)))
     }
 
     fn lost<'a>(&'a self, node: &'a str) -> fusion_sandbox::LostFuture<'a> {

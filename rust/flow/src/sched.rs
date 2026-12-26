@@ -3379,7 +3379,12 @@ impl Sched {
                         .remote
                         .get(name)
                         .copied()
-                        .unwrap_or(lanes.remote_default)
+                        // a pool of machines keeps its own count of what runs at once (fusion-scale)
+                        .unwrap_or(if name.starts_with("pool:") {
+                            lanes.io.max(lanes.remote_default)
+                        } else {
+                            lanes.remote_default
+                        })
                 })
                 .unwrap_or(1),
         }

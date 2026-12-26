@@ -10,6 +10,9 @@ Fusion's own sandbox; it reaches only its provider's hosts.
 | `lambda` | A Lambda GPU instance, with a filesystem made for the run (reached through the Filesystem S3 Adapter) | Cloud API key, Filesystem S3 Adapter key and secret, region (one with the adapter), instance type, an SSH key name |
 | `azure` | An Azure Machine Learning command job (serverless, or your compute cluster) | Service principal (tenant, client id, secret), subscription, resource group, workspace, datastore, VM size or cluster, price per hour (optional) |
 
+`lambda` has a second node, `machine` (`compute/machine`, ADR-134). It rents GPU instances for a pool that runs Fusion's
+own GPU steps: docs/user/rented-machines.md, GPU pools.
+
 They come built into Fusion's releases: Fusion unpacks them into `plugins/.bundled/` in its home on start (a copy of
 your own, installed or linked, wins). Built from source, `make plugins` builds them as WebAssembly and into `fusion`;
 restart Fusion and set the keys. Then

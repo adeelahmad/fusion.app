@@ -30,6 +30,7 @@
 //! - [`audio`]: transcription as atomic nodes (ADR-061): `audio.decode`, `audio.measure`, `audio.restore`,
 //!   `audio.denoise`, `audio.silence`, `audio.vad`, `audio.level`, `audio.cut`, `audio.speech_check`, `audio.print`,
 //!   `asr.whisper`, `asr.sensevoice`, `voice.prints`; the audio between them is a `pcm` derivative.
+//! - [`away`]: the steps that can run on a node or a rented machine instead of here (`run_on`; ADR-134).
 //! - [`control`]: control flow (ADR-061): `control.if`, `control.switch`, `control.by_kind`, `control.merge`,
 //!   `control.pick` and `flow.call` (another flow as a sub-flow); with the engine's `each` and `go`.
 //! - [`approve`]: a person's approval (`flow.approve`): the run waits until someone approves or rejects (the
@@ -82,6 +83,7 @@ pub mod agent;
 pub mod api;
 pub mod approve;
 pub mod audio;
+pub mod away;
 pub mod bench;
 pub mod bodies;
 pub mod budget;

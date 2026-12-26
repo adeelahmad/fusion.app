@@ -1,13 +1,15 @@
-# Fusion's Lambda compute plugin (ADR-041): trains a job folder (a speech fine-tune) on a Lambda GPU instance.
+# Fusion's Lambda compute plugin (ADR-041): trains a job folder (a speech fine-tune) on a Lambda GPU instance, and
+# rents GPU instances for a pool (ADR-134).
 # Build: make plugins-wasm (built into fusion by its next build), or cargo build --release --target wasm32-wasip1, then copy the .wasm here as train.wasm.
 id: lambda
 name: Lambda
-version: 0.1.0
+version: 0.2.0
 fusion: ">=0.1"  # the public releases start at 0.1.0, this repository at 2.x: both take it
 description: >-
   Trains on a Lambda GPU instance. Fusion makes a filesystem for the run, uploads the job to it through Lambda's
   Filesystem S3 Adapter, launches an instance that trains and writes the result back, downloads the result, then
-  ends the instance and deletes the filesystem.
+  ends the instance and deletes the filesystem. It can also rent GPU instances for a pool (Settings › Sandboxes ›
+  Rented machines) that runs Fusion's own GPU steps, started only with your approval.
 permissions:
   network: ["*.lambda.com"]
 settings:
@@ -19,7 +21,9 @@ settings:
   ssh_key: {type: string, default: "", label: "SSH key name (Lambda needs one on every instance; Fusion doesn't use it)"}
   image_family: {type: string, default: "", label: "Image family (left empty: the latest Lambda Stack)"}
   max_hours: {type: number, default: 4, label: "Stop after this many hours"}
-  end_itself: {type: boolean, default: false, label: "Let the instance end itself when it's done (puts the API key on it)"}
+  end_itself: {type: boolean, default: false, label: "Let the instance end itself when it's done (puts the API key on it; rented machines need it)"}
+  machine_region: {type: string, default: "", label: "Rented machines: region (left empty: the region above)"}
+  machine_firewall: {type: string, default: "", label: "Rented machines: firewall ruleset id (one in that region that lets in TCP 8790 and UDP 4242)"}
   api: {type: string, default: "https://cloud.lambda.com/api/v1", label: API address}
   s3: {type: string, default: "", label: "S3 Adapter address (left empty: the region's)"}
 nodes:
@@ -32,3 +36,13 @@ nodes:
     outputs: {result: Text}
     timeout_s: 21600
     max_wait_s: 259200
+  - id: machine
+    role: make
+    group: compute/machine
+    title: Rent a Lambda GPU machine (for a pool)
+    doc: >-
+      What a pool of rented machines calls (ADR-109): Lambda's price, a check of the settings, and starting, listing
+      and ending GPU instances tagged with the pool. A flow doesn't use it.
+    wasm: train.wasm
+    outputs: {result: Json}
+    timeout_s: 120

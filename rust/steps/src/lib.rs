@@ -96,8 +96,10 @@ pub mod cli;
 pub mod clips;
 pub mod control;
 pub mod data;
+pub mod decide;
 pub mod evals;
 pub mod events;
+pub mod everything;
 pub mod export;
 pub mod faces;
 pub mod facts;
@@ -132,6 +134,7 @@ pub mod shots;
 pub mod sidecar;
 pub mod sound;
 pub mod sounds;
+pub mod speak;
 pub mod states;
 pub mod task_tokens;
 pub mod video;
@@ -224,10 +227,13 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     out.extend(sound::steps());
     out.extend(words::steps());
     out.extend(writing::steps());
+    out.extend(speak::steps());
     out.extend(export::steps());
     // pose, gaze, cut-outs and sound search (ADR-088)
     out.extend(bodies::steps());
     out.extend(sounds::steps());
+    out.extend(everything::steps());
+    out.extend(decide::steps());
     // Google's MediaPipe models (ADR-135)
     out.extend(mediapipe::steps());
     out.extend(shots::steps());

@@ -282,27 +282,37 @@ impl SoundFile {
                 .map(|&b| (i32::from(b) - 128) as f32 * (1.0 / 128.0))
                 .collect(),
             Encoding::Pcm(16) => raw
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|c| f32::from(i16::from_le_bytes([c[0], c[1]])) * (1.0 / 32768.0))
                 .collect(),
             Encoding::Pcm(24) => raw
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .map(|c| {
                     (i32::from_le_bytes([0, c[0], c[1], c[2]]) as f32) * (1.0 / 2_147_483_648.0)
                 })
                 .collect(),
             Encoding::Pcm(_) => raw
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|c| {
                     (i32::from_le_bytes([c[0], c[1], c[2], c[3]]) as f32) * (1.0 / 2_147_483_648.0)
                 })
                 .collect(),
             Encoding::Float(32) => raw
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
                 .collect(),
             Encoding::Float(_) => raw
-                .chunks_exact(8)
+                .as_chunks::<8>()
+                .0
+                .iter()
                 .map(|c| {
                     f64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]) as f32
                 })
@@ -335,23 +345,33 @@ impl SoundFile {
                 .map(|&b| ((i32::from(b) - 128) << 8) as i16)
                 .collect(),
             Encoding::Pcm(16) => raw
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|c| i16::from_le_bytes([c[0], c[1]]))
                 .collect(),
             Encoding::Pcm(24) => raw
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .map(|c| i16::from_le_bytes([c[1], c[2]]))
                 .collect(),
             Encoding::Pcm(_) => raw
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|c| i16::from_le_bytes([c[2], c[3]]))
                 .collect(),
             Encoding::Float(32) => raw
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|c| lrint(f64::from(f32::from_le_bytes([c[0], c[1], c[2], c[3]]))))
                 .collect(),
             Encoding::Float(_) => raw
-                .chunks_exact(8)
+                .as_chunks::<8>()
+                .0
+                .iter()
                 .map(|c| {
                     lrint(f64::from_le_bytes([
                         c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7],

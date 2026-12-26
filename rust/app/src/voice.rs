@@ -107,6 +107,41 @@ fn scratch(home: &Path) -> PathBuf {
     home.join("voice")
 }
 
+/// Fusion's own voices (Kokoro's and Pocket TTS's, [`fusion_ml::speech`]), as the system's are listed.
+fn own_voices() -> Vec<fusion_voice::Voice> {
+    fusion_ml::speech::VOICES
+        .iter()
+        .map(|v| fusion_voice::Voice {
+            id: v.id.into(),
+            name: v.name(),
+            language: v.language.into(),
+            quality: "default".into(),
+        })
+        .collect()
+}
+
+/// `words` as a WAV in one of Fusion's own voices, or what went wrong and its status.
+fn own(words: &str, voice: &str, rate: f32) -> Result<Vec<u8>, (String, u16)> {
+    use fusion_ml::speech;
+    let voice = speech::Voice::of(voice)
+        .ok_or_else(|| (format!("There's no voice called {voice}."), 400))?;
+    let cache = fusion_pipeline::work::cache_dir();
+    let said = speech::speak(&cache, words, voice, rate, &|| false)
+        .map_err(|e| (format!("That couldn't be read aloud: {e}"), 500))?;
+    Ok(fusion_voice::wav::encode(&said, speech::RATE))
+}
+
+fn spoken(wav: Vec<u8>) -> Reply {
+    Reply::Raw {
+        status: 200,
+        headers: vec![
+            ("Content-Type".into(), "audio/wav".into()),
+            ("Cache-Control".into(), "no-store".into()),
+        ],
+        body: wav,
+    }
+}
+
 fn view(home: &Path, cfg: Option<&fusion_config::Settings>) -> Py {
     let settings = fusion_voice::settings::load(home);
     let mut d = Dict::new();
@@ -144,6 +179,9 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
         "GET /api/voice" => {
             let cfg = api.cfg().ok();
             Some(Ok(Reply::ok(view(&home, cfg.as_deref()))))
+        }
+        "GET /api/voice/voices" if req.q("from") == Some("kokoro") => {
+            Some(Ok(Reply::ok(json(&own_voices()))))
         }
         "GET /api/voice/voices" => Some(Ok(Reply::ok(json(&fusion_voice::voices())))),
         "PUT /api/voice/settings" => {
@@ -257,6 +295,16 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
                 .get("rate")
                 .and_then(serde_json::Value::as_f64)
                 .map_or(saved.rate, |r| r as f32);
+            let engine = body
+                .get("engine")
+                .and_then(|v| v.as_str())
+                .unwrap_or(&saved.engine);
+            if engine == "kokoro" {
+                return Some(Ok(match own(&words, &voice, rate) {
+                    Ok(wav) => spoken(wav),
+                    Err((e, code)) => fusion_reads::api::fail(&e, code),
+                }));
+            }
             if !fusion_voice::available() {
                 return fail(
                     "This computer has no speech synthesizer Fusion can use: replies are spoken by the browser.",
@@ -265,14 +313,7 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
             }
             Some(Ok(
                 match fusion_voice::speak(&words, &voice, rate, &scratch(&home)) {
-                    Ok(wav) => Reply::Raw {
-                        status: 200,
-                        headers: vec![
-                            ("Content-Type".into(), "audio/wav".into()),
-                            ("Cache-Control".into(), "no-store".into()),
-                        ],
-                        body: wav,
-                    },
+                    Ok(wav) => spoken(wav),
                     Err(e) => fusion_reads::api::fail(&e, 500),
                 },
             ))
@@ -290,6 +331,16 @@ mod tests {
             assert!(is_noise(t), "{t}");
         }
         assert!(!is_noise("Who called on Monday?"));
+    }
+
+    #[test]
+    fn fusions_own_voices_are_listed_and_checked() {
+        assert!(
+            own_voices()
+                .iter()
+                .any(|v| v.id == "bf_emma" && v.name == "Emma")
+        );
+        assert_eq!(own("Hello.", "nobody", 1.0).map_err(|e| e.1), Err(400));
     }
 
     #[test]

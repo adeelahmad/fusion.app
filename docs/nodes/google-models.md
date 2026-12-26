@@ -1,4 +1,4 @@
-# Hands, faces, bodies, cut-outs, sounds and writing
+# Hands, faces, bodies, cut-outs, sounds, writing, decisions and speech
 
 Google publishes a set of small models under the name MediaPipe. Fusion runs them itself, on this computer, inside the
 same single program: there is nothing else to install. Each model downloads the first time a step needs it (most are
@@ -47,6 +47,53 @@ Enter to mark.
 Proofread and Summarise need no AI provider. Their models read English only: a text in another language comes out as it
 was, and *Note* says so. For other languages, or your own instructions, use *Prompt* with a model from Settings › AI.
 They are small models (200 million weights), so check names and numbers in a summary against the text.
+
+## Decisions
+
+Three steps that answer a question about a text, a picture or a sound without a chat model. The answer is always one
+of yours, and comes with how likely each one is.
+
+| Step | Title | What you get |
+|---|---|---|
+| `decide.choice` | Choose one | the answer that fits best, of up to 20, and the likeliest few |
+| `decide.yes_no` | Yes or no | whether a statement is true; the flow goes on through *then* or *else* |
+| `decide.score` | Score | a place on a scale whose levels you describe |
+
+Each answer is kept with the file, under the node's name, and found in *Search › Results*. The model takes words
+literally: "I was charged twice" is not quite "The sender asks for a refund". When it misses, say the statement in the
+words people use, give a few examples, or lower *Yes from*.
+
+Describe each answer in a few words (`billing: invoices, payments, refunds`), or give two or three examples of each and
+the step learns them on the spot. Texts are read by Laya, which knows many languages (678 MB, downloaded once);
+pictures and sounds, or texts when you pick it, by EmbeddingGemma 2, which compares: it is good at choosing between
+answers and weaker at a plain yes or no, so for a picture or a sound *Choose one* is the safer step. Look at the probabilities before you let a step
+do something that can't be undone, or put *Wait for approval* after it.
+
+From a program, `POST /api/decide` takes the questions as Google's Decision Maker writes them, or a JSON schema's
+properties:
+
+```json
+{"text": "I was charged twice", "questions": {
+  "team": {"type": "choice", "instructions": "Who should answer?", "criteria": {"billing": "money", "support": "a fault"}},
+  "refund": {"type": "noul", "condition": "The sender asks for their money back"}}}
+```
+
+AI apps connected over MCP have the same as the tool `decide`.
+
+## Speech
+
+| Step | Title | What you get |
+|---|---|---|
+| `text.speak` | Read aloud | a recording of the text in one of 59 voices and ten languages, kept beside the file as a WAV |
+| `asr.parakeet` | Transcribe (Parakeet) | what was said, with full stops and capitals and the time of each sentence, in 25 European languages |
+
+- **Read aloud** has Kokoro's voices for English, Chinese, Hindi and Japanese (157 MB; Japanese also takes a 13 MB
+  dictionary), and Pocket TTS's for French, German, Spanish, Italian, Portuguese, Dutch and more English (about 125 MB a
+  language; by Kyutai, CC BY 4.0). Pick a voice that speaks the text's own language. Fusion doesn't copy a voice from a
+  recording. The same voices can read answers in [voice chat](../user/voice.md).
+- **Transcribe (Parakeet)** is much faster than whisper on a computer without a graphics card. It doesn't know Punjabi,
+  Urdu, Hindi, Arabic or Chinese, so your recordings are still transcribed by whisper unless you put this step in a
+  workflow of your own.
 
 ## Ready workflows
 

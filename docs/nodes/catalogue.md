@@ -1,8 +1,8 @@
 # Every workflow step
 
-All 200 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
+All 207 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
 
-## The 37 built-in workflows
+## The 38 built-in workflows
 
 Ready-made workflows (Workflows page): copy one to change it.
 
@@ -45,6 +45,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Pictures in detail: hands, faces, bodies, cut-outs | `picture-detail` | 7 | manual |
 | Follow things through a video | `video-follow` | 3 | manual |
 | Which sounds, second by second | `sound-classes` | 2 | manual |
+| Search everything by meaning | `meaning` | 6 | manual |
 
 
 ## 
@@ -201,6 +202,14 @@ Ready-made workflows (Workflows page): copy one to change it.
 |---|---|
 | **Cut into passages** `data.window` | Passages around what you said: a few of your lines with the others' between them, and the others' lines just before (what you were answering). A long silence starts a new passage; a passage where you say too little is left out. Lines are written `Me:` and `Other 1:`, never by name. |
 
+## decide
+
+| Step | What it does |
+|---|---|
+| **Choose one** `decide.choice` | Picks which of your answers fits best, and says how likely each is: what an email is about, who should see it, what a photo is for. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2. With a few examples for every answer it learns yours instead: 4 to 8 each do better than a description. Send the choice to Switch to do something different for each. |
+| **Score** `decide.score` | Places what comes in on a scale you describe, from the lowest level to the highest, such as how urgent a message is. The score lies between levels when the model is between them. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2. |
+| **Yes or no** `decide.yes_no` | Checks whether a statement is true of what comes in, such as "The sender asks for a refund", and passes the value on `then` when it is, else on `else`, as If / else does. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2. Say one thing, and say it as true: "The user wants the newsletter", not "The user does not want to leave". |
+
 ## external/http
 
 | Step | What it does |
@@ -265,7 +274,9 @@ Ready-made workflows (Workflows page): copy one to change it.
 
 | Step | What it does |
 |---|---|
+| **Index media by meaning** `media.embed` | Reads a picture, a video (its keyframes, a few at a time) or a sound (half a minute at a time) with Google's EmbeddingGemma 2 on this computer, and keeps what it means beside your text, so one search finds a photo, a moment of a video, a sound or a passage. Connect one of the three. A picture takes a few seconds. The parts of the model that see and hear download once (about 150 MB). |
 | **Search everything** `search.content` | Words anywhere: in the transcripts (each recording with its lines), in what nodes found (labels, text read from pictures and pages, facts and metadata) and in file names. Fuzzy (on by default) also finds words spelled otherwise or cut short. The words take the search box's filters too (speaker:Ali, node:image.ocr, label:car, confidence:>0.8). |
+| **Search everything by meaning** `search.everything` | Finds what is close in meaning to words, or to this file, among recordings' words, files' text, pictures, moments of videos and sounds. Each kind comes in its own group, the closest first. Dates, tags and a collection narrow it. Pictures, videos and sounds are found once Index media by meaning has read them. |
 | **Search the graph** `search.graph` | People, places, organisations and things in the graph by a name: exactly (case, accents and punctuation aside), holding the words, or spelled otherwise (Fuzzy, the default: "Muhamad" finds Muhammad). Other names count. Type keeps one kind (person, location, organization, ...). The most alike come first, then the most heard. |
 | **Search scenes** `search.scenes` | Finds the shots of your videos closest to words ("a dog running on a beach"), from the scene index Shot vectors keeps (CLIP, on this computer). Each comes with its video, number, start and end, and its caption, labels and clip when those ran. |
 | **Find sounds by words** `search.sounds` | The recordings and videos whose sound is most like what the words say ("a crowd cheering", "rain on a window"), each at its closest moment, among those "What it sounds like" has heard, most similar first. |
@@ -277,6 +288,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Step | What it does |
 |---|---|
 | **Check the transcript** `asr.compare` | Checks whisper's lines against what SenseVoice heard in them: how far the words agree (0 to 1), and the lines below `min_agree` as doubtful, for review or a second pass. |
+| **Transcribe (Parakeet)** `asr.parakeet` | What was said, with full stops and capitals, by NVIDIA's Parakeet (670 MB, downloaded once): several times faster than whisper on a computer without a graphics card, and it tells the language by itself. It knows 25 European languages, English among them; for Punjabi, Urdu, Hindi, Arabic or Chinese use Transcribe (whisper). Connect spans to hear only those (VAD speech). |
 | **SenseVoice** `asr.sensevoice` | What SenseVoice hears in each line: its language, sounds (laughter, music, applause) and words. Lines from a transcript, else speech spans, else 20-second pieces. |
 | **Transcribe (whisper)** `asr.whisper` | Whisper's lines (whisper.cpp in Fusion, the model and language of Settings › Transcription), on the recording's clock, kept as searchable text. Connect spans to hear only those (VAD speech). |
 | **Keep spans** `audio.cut` | Only the spans given, back to back (the pauses cut out). What comes after still tells the time on the recording's own clock. |
@@ -422,6 +434,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Remove personal details** `text.redact` | Masks every personal detail and secret in a text the way dataset masking does: names, emails and phones become steady pseudonyms (the same person reads the same everywhere), the rest become [TYPE]. Set how to redact to replace everything with [TYPE]. |
 | **Find secrets** `text.secrets` | Finds API keys, access tokens, private keys and passwords in a text (code, logs, notes, chats), each with its place and kind, never the secret itself. Local rules only. |
 | **Tone of the text** `text.sentiment` | How positive or negative a document, email or web page reads, from its words alone (VADER's lexicon, English, built in; or a small local model, MobileBERT): -1 to 1 with positive, negative or neutral, and the most positive and negative sentences. It never reads a face or a voice. |
+| **Read aloud** `text.speak` | Reads text aloud in one of 59 voices, made on this computer: English, Chinese, Hindi and Japanese by Kokoro (157 MB, downloaded once), and French, German, Spanish, Italian, Portuguese and Dutch by Pocket TTS (about 125 MB for each language). Pick a voice that speaks the text's own language. The recording is kept beside the file as a WAV. Connect Summarise to hear a long document in a minute. Kokoro's voices are made up; Pocket TTS's (Kyutai, CC BY 4.0) were made from openly licensed recordings. |
 | **Summarise** `text.summarise` | Says what an English text is about, in a sentence or two or as key points, with a small model on this computer (Google's, 118 MB, downloaded once): no AI provider needed. The summary shows on the file's page and is found by search. A long text is read in parts and their summaries summarised. For other languages or your own instructions, use Prompt with a model from Settings › AI. A small model can get a detail wrong: check names and numbers against the text. |
 
 ## take-in/video

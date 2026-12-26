@@ -33,12 +33,28 @@ pub const GEMMA: &str = "google/embeddinggemma-2";
 pub const MINILM: &str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2";
 
 /// The local models that run inside Fusion, the default first.
-pub const BUILT_IN: [&str; 2] = [GEMMA, MINILM];
+pub const BUILT_IN: [&str; 5] = [GEMMA, GEMMA_512, GEMMA_256, GEMMA_300M, MINILM];
+
+/// EmbeddingGemma 2 with only the first numbers of each vector kept (it's trained so they carry the most): an index
+/// half or a third as big, a little less sure.
+pub const GEMMA_512: &str = "google/embeddinggemma-2-512d";
+pub const GEMMA_256: &str = "google/embeddinggemma-2-256d";
+
+/// The first EmbeddingGemma (300 million weights): text only, half the size and quicker.
+pub const GEMMA_300M: &str = "google/embeddinggemma-300m";
+
+/// Whether a model is EmbeddingGemma 2, whatever the length its vectors are kept at.
+pub fn gemma_two(model: &str) -> bool {
+    let m = model.to_ascii_lowercase();
+    m == GEMMA
+        || m.strip_prefix(GEMMA)
+            .is_some_and(|r| matches!(r, "-512d" | "-256d" | "-128d"))
+}
 
 /// What a model is told a text is: EmbeddingGemma is trained with a task prefix on queries and a title on
 /// documents (its model card); other models take the text as it is. Returns (query prefix, document prefix).
 pub fn prefixes(model: &str) -> (&'static str, &'static str) {
-    if model.eq_ignore_ascii_case(GEMMA) {
+    if gemma_two(model) || model.eq_ignore_ascii_case(GEMMA_300M) {
         ("task: search result | query: ", "title: none | text: ")
     } else {
         ("", "")
@@ -499,6 +515,20 @@ impl Embedder {
         Ok(e)
     }
 
+    /// This one on another local index (`fastembed:<model>`), without an adapter.
+    #[must_use]
+    pub fn of_index(&self, id: &str) -> Embedder {
+        Embedder {
+            id: id.to_string(),
+            base_id: id.to_string(),
+            adapter: None,
+            kind: "fastembed".into(),
+            model: id.strip_prefix("fastembed:").unwrap_or(id).to_string(),
+            client: None,
+            home: self.home.clone(),
+        }
+    }
+
     fn of_id(cfg: &Settings, home: &std::path::Path, id: String) -> Result<Embedder> {
         let kind = id.split(':').next().unwrap_or_default().to_string();
         let model = if kind == "ai" {
@@ -860,10 +890,27 @@ pub fn search_ids(
         .into_iter()
         .next()
         .unwrap_or_default();
-    let con = vectors(&emb.home)?;
+    search_vec(st, ids, &emb.home, &emb.id, &qv, k, per_recording)
+}
+
+/// [`search_ids`] with the query's vector already made (one search over recordings, files and media embeds it once).
+pub fn search_vec(
+    st: &Arc<Store>,
+    ids: Option<&[i64]>,
+    home: &std::path::Path,
+    model: &str,
+    qv: &[f32],
+    k: usize,
+    per_recording: usize,
+) -> Result<Py> {
+    if ids.is_some_and(<[i64]>::is_empty) || !vectors_path(home).is_file() {
+        return Ok(Py::List(Vec::new()));
+    }
+    let con = vectors(home)?;
     let cols =
         "SELECT media_id, t0, t1, first, last, speakers, text, vector FROM chunks WHERE model = ?";
-    let mut args: Vec<rusqlite::types::Value> = vec![rusqlite::types::Value::Text(emb.id.clone())];
+    let mut args: Vec<rusqlite::types::Value> =
+        vec![rusqlite::types::Value::Text(model.to_string())];
     let (sql, allowed) = match ids {
         Some(ids) => {
             args.extend(ids.iter().map(|i| rusqlite::types::Value::Integer(*i)));
@@ -922,7 +969,7 @@ pub fn search_ids(
             .collect();
         let dot: f64 = v
             .iter()
-            .zip(&qv)
+            .zip(qv)
             .map(|(a, b)| f64::from(*a) * f64::from(*b))
             .sum();
         if hits.len() >= cap

@@ -540,6 +540,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "block2"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cdeb9d870516001442e364c5220d3574d2da8dc765554b4a617230d33fa58ef5"
+dependencies = [
+ "objc2",
+]
+
+[[package]]
 name = "blocking"
 version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2146,6 +2155,8 @@ name = "fusion-ml"
 version = "0.1.0"
 dependencies = [
  "docling-onnx",
+ "flate2",
+ "fusion-candle",
  "fusion-litert",
  "fusion-memory",
  "kaldi-native-fbank",
@@ -2396,6 +2407,7 @@ dependencies = [
  "fusion-spend",
  "fusion-states",
  "fusion-vision",
+ "fusion-voice",
  "getrandom 0.3.4",
  "hmac 0.12.1",
  "log",
@@ -2459,6 +2471,18 @@ dependencies = [
  "pycompat",
  "sysinfo",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "fusion-voice"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-avf-audio",
+ "objc2-foundation",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4056,6 +4080,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8"
 dependencies = [
  "objc2-encode",
+]
+
+[[package]]
+name = "objc2-avf-audio"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13a380031deed8e99db00065c45937da434ca987c034e13b87e4441f9e4090be"
+dependencies = [
+ "bitflags 2.13.2",
+ "block2",
+ "objc2",
+ "objc2-foundation",
 ]
 
 [[package]]

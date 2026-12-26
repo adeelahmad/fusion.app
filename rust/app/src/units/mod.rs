@@ -1592,6 +1592,13 @@ pub fn router() -> Router<Original> {
             "/api/pictures/nearby",
             get(route_pictures_nearby).fallback(original::proxy),
         )
+        .route("/api/decide", post(route_decide_post))
+        .route(
+            "/api/search/everything",
+            get(route_search_everything_get)
+                .post(route_search_everything_post)
+                .fallback(original::proxy),
+        )
         .route(
             "/api/sounds/search",
             get(route_sounds_search).fallback(original::proxy),
@@ -7928,6 +7935,27 @@ async fn route_pictures_nearby(State(original): State<Original>, req: Request) -
         return original::proxy(State(original), req).await;
     }
     fusion_reads::handle("GET /api/pictures/nearby", HashMap::new(), req).await
+}
+
+async fn route_decide_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/decide", HashMap::new(), req).await
+}
+
+async fn route_search_everything_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/search/everything", HashMap::new(), req).await
+}
+
+async fn route_search_everything_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/search/everything", HashMap::new(), req).await
 }
 
 async fn route_sounds_search(State(original): State<Original>, req: Request) -> Response {

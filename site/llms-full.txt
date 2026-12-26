@@ -163,6 +163,9 @@ Automate anything on a visual canvas, no code needed.
 - **Hands, face mesh and 3D bodies** (Developed, not yet tested for real): Hands with their gesture, 478 points on a face, bodies in 3D and 521 sounds, from Google's small models on your computer.
 - **Cut out anything** (Developed, not yet tested for real): Draw over a thing in a picture and save it with nothing behind it, change a background, or follow a thing through a video.
 - **Proofread and summarise** (Developed, not yet tested for real): English text corrected or summed up by small local models, with no AI set up.
+- **Search everything at once** (Developed, not yet tested for real): One sentence or picture finds what was said, written, photographed, filmed or heard.
+- **Decisions you can count on** (Developed, not yet tested for real): Choose one, yes or no, or a score, by a small local model that says how sure it is.
+- **Read aloud** (Developed, not yet tested for real): Any text spoken in one of 59 voices and ten languages, made on your computer.
 - **Run control** (Developed and tested): Pause, resume, cancel, retry a failed item or replay from any step, and see a file's path through a run.
 - **Webhooks and triggers** (Developed and tested): Start or resume runs from webhooks, events, tags or new files.
 - **Flow control** (Developed, not yet tested for real): Limits, throttles, debounce, priorities, waits and scheduled sleeps.
@@ -355,6 +358,10 @@ Private by default, one app, running on your own hardware.
 - Hands, face mesh, 3D bodies and 521 sounds (MediaPipe) on this computer: gestures, quick face finding, whole body, what kind of thing, how alike two pictures look; Objects with RF-DETR or EfficientDet; flows picture-detail and sound-classes
 - Cut-outs: draw over anything in a picture, or let a step find people, hair, clothes and everyday things; change the background; follow a thing through a video (EdgeTAM)
 - Proofread and Summarise with no AI set up (Google's 200M models, English), and MobileBERT for the tone of a text
+- Search everything by meaning at once: recordings, files, pictures, moments of videos and sounds, from a sentence, a picture or a file like it, narrowed by date, tag or collection (EmbeddingGemma 2); node, MCP tool and Ask too
+- Decisions without a chat model: Choose one, Yes or no and Score nodes over text, pictures and sound, with how likely each answer is, taught by a few examples if you like; POST /api/decide and MCP decide
+- Read aloud: text spoken in one of 59 voices and ten languages, made on this computer (Kokoro, Pocket TTS), kept beside the file; the same voices in voice chat on every system
+- Transcribe with Parakeet: a quick speech-to-text node for 25 European languages, no graphics card needed
 - Sound search (CLAP): every new recording and video listened to every ten seconds, tagged (speech, music, applause, dog barking…); Search page 'Moments that sound like…', 'Listen to my recordings' backfill, MCP search_sounds
 - Loop nodes: For each and Repeat (while / until, most rounds, cancel), each running a body flow
 - State machines: run AWS Step Functions (Amazon States Language) definitions as written, one node (flow.states): every state, Distributed Map included (S3 CSV/JSON/JSONL readers, batches, tolerated failures, result writers), Retry/Catch, JSONPath and JSONata (Arguments/Output, {% %} expressions, $partition/$hash/$uuid…), all 18 intrinsic functions; Tasks run Fusion steps, workflows and functions, and wait for callbacks (.waitForTaskToken, heartbeats, SendTaskSuccess/Failure through the API or an AWS SDK); the place is kept after every state

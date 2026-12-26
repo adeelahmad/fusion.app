@@ -14,7 +14,7 @@ import '../resources/resources.css';
 
 /** The types Search looks in; `recordings` is the transcripts' own search. */
 export const SEARCH_TYPES: [string, string][] = [
-  ['recordings', 'Recordings'], ['email', 'Email'], ['document', 'Documents'], ['image', 'Pictures'],
+  ['recordings', 'Recordings'], ['everything', 'Everything, by meaning'], ['email', 'Email'], ['document', 'Documents'], ['image', 'Pictures'],
   ['video', 'Videos'], ['files', 'Every file']
 ];
 
@@ -23,8 +23,8 @@ const ALIASES: Record<string, string> = {documents: 'document', pictures: 'image
 
 export function TypePicker({value}: {value: string}) {
   return (
-    <Picker label="Type" labelPosition="side" value={value} styles={style({width: 220})}
-      onChange={k => setParams({type: k === 'recordings' ? null : String(k), page: null})}>
+    <Picker label="Type" labelPosition="side" value={value} styles={style({width: 260})}
+      onChange={k => setParams({type: k === 'recordings' ? null : String(k), page: null, like: null, t: null, kind: null, only: null})}>
       {SEARCH_TYPES.map(([id, label]) => <PickerItem key={id} id={id}>{label}</PickerItem>)}
     </Picker>
   );

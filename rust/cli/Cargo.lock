@@ -1956,6 +1956,8 @@ name = "fusion-ml"
 version = "0.1.0"
 dependencies = [
  "docling-onnx",
+ "flate2",
+ "fusion-candle",
  "fusion-litert",
  "fusion-memory",
  "kaldi-native-fbank",

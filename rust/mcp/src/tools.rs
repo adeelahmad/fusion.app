@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 use crate::app_api::AppApi;
 
 /// The tools that ask the app's API, as tools/list gives them (Ask's come beside them).
-pub const API_TOOLS: [&str; 39] = [
+pub const API_TOOLS: [&str; 41] = [
     "list_collections",
     "get_day",
     "list_homes",
@@ -46,6 +46,8 @@ pub const API_TOOLS: [&str; 39] = [
     "search_faces",
     "search_pictures",
     "search_scenes",
+    "search_everything",
+    "decide",
     "similar_pictures",
     "nearby_pictures",
     "find_duplicates",
@@ -77,7 +79,7 @@ things and how they connect); open a recording with recording_info and read it w
 recordings as [#id @ hh:mm:ss] and files as [x12 p.3]. Beyond recordings, \
 search_results finds what Fusion's nodes found in every file (labels, faces, text, facts; filters like \
 node:image.ocr label:car confidence:>0.8), search_faces finds a person's face, search_pictures finds photos by what \
-they show, search_scenes finds the shots of videos by words or like a picture, similar_pictures finds pictures and video moments like one (or its near-copies), nearby_pictures what was \
+they show, search_scenes finds the shots of videos by words or like a picture, search_everything finds recordings' words, files' text, pictures, moments of videos and sounds by meaning at once, decide answers a choice, a yes or no or a score about a text by a small local model, similar_pictures finds pictures and video moments like one (or its near-copies), nearby_pictures what was \
 taken near it in time or place, find_duplicates the library's duplicates, search_sounds finds moments by how they \
 sound (applause, rain, a dog barking), resource_info opens a file, read_document reads a document, an email or a \
 web page page by page with the names it says, list_files lists files by kind and language (BCP-47 tags such as en, \
@@ -566,6 +568,73 @@ pub struct ScenesArgs {
     pub key: Option<String>,
     /// How many: 20 unless given, at most 200.
     pub limit: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DecideArgs {
+    /// The text the decision is about.
+    pub text: String,
+    /// "choice" (one of the answers), "yes_no" or "score" (the answers are steps, the lowest first).
+    pub kind: String,
+    /// What to decide, in a sentence: "Is this an invoice?", "Which team should answer this?".
+    pub question: String,
+    /// The answers to choose from, each with a colon and what it means if the name doesn't say it
+    /// ("billing: money, invoices and refunds"). A yes or no needs none.
+    #[serde(default)]
+    pub answers: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct EverythingArgs {
+    /// What you're looking for, in a sentence ("children playing by the sea"). Or give like.
+    pub query: Option<String>,
+    /// What is like this file instead: its ref (x12), once it has been read by meaning.
+    pub like: Option<String>,
+    /// Which kinds, comma-separated: recordings, files, pictures, videos, sounds (default all).
+    pub kinds: Option<String>,
+    /// Dated from this day (2026-01-31).
+    pub from: Option<String>,
+    /// Dated up to this day, the day included.
+    pub to: Option<String>,
+    /// With all these tags, comma-separated.
+    pub tag: Option<String>,
+    /// In this collection: its name or number.
+    pub collection: Option<String>,
+    /// How many of each kind: 8 unless given, at most 50.
+    pub limit: Option<u32>,
+}
+
+/// A search over everything (/api/search/everything), cut down: each kind's hits with where they are and how close.
+pub fn everything_view(v: &Value) -> Value {
+    let groups: Vec<Value> = list(&v["groups"])
+        .iter()
+        .map(|g| {
+            let hits: Vec<Value> = list(&g["hits"])
+                .iter()
+                .map(|h| {
+                    let mut o = json!({});
+                    for (from, to) in [
+                        ("resource", "ref"),
+                        ("media_id", "recording"),
+                        ("title", "title"),
+                        ("name", "name"),
+                        ("t0", "start"),
+                        ("t1", "end"),
+                        ("page", "page"),
+                        ("text", "text"),
+                        ("score", "closeness"),
+                    ] {
+                        if !h[from].is_null() && h[from] != "" {
+                            o[to] = h[from].clone();
+                        }
+                    }
+                    o
+                })
+                .collect();
+            json!({"kind": g["kind"], "hits": hits})
+        })
+        .collect();
+    json!({"groups": groups, "read": v["indexed"], "problem": v["problem"]})
 }
 
 /// A scene search (/api/scenes/search), cut down to what a model needs: the video, the shot, when, how close, and
@@ -1471,6 +1540,78 @@ impl Tools {
                 .get(&["api", "scenes", "search"], &query)
                 .await
                 .map(|v| scenes_view(&v)),
+        )
+    }
+
+    #[tool(
+        description = "Search everything by meaning at once: what was said in recordings, text in files (documents, \
+                       emails, text read from pictures), pictures by what they show, moments of videos and stretches \
+                       of sound. Give words, or a file's ref for what is like it. Each kind comes in its own group, \
+                       the closest first (closeness compares only within a group), with its ref, recording and times. \
+                       Dates, tags and a collection narrow it. Pictures, videos and sounds are found once the meaning \
+                       workflow has read them (`read` says how many have been).",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn search_everything(
+        &self,
+        Parameters(a): Parameters<EverythingArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let mut query = vec![("limit".to_string(), capped(a.limit, 8, 50).to_string())];
+        for (k, v) in [
+            ("q", &a.query),
+            ("like", &a.like),
+            ("kinds", &a.kinds),
+            ("from", &a.from),
+            ("to", &a.to),
+            ("tag", &a.tag),
+            ("collection", &a.collection),
+        ] {
+            if let Some(v) = v.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+                query.push((k.into(), v.to_string()));
+            }
+        }
+        if !query.iter().any(|(k, _)| k == "q" || k == "like") {
+            return Ok(failed(
+                "what are you looking for? (query, or like for what is like a file)",
+            ));
+        }
+        answer(
+            self.api
+                .get(&["api", "search", "everything"], &query)
+                .await
+                .map(|v| everything_view(&v)),
+        )
+    }
+
+    #[tool(
+        description = "Decides something about a text with a small model on the owner's computer, quicker and cheaper \
+                       than a chat model: picks one of up to 20 answers, says yes or no, or scores it on steps you \
+                       name. Gives each answer's probability, so you can see how sure it is.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn decide(
+        &self,
+        Parameters(a): Parameters<DecideArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let kind = match a.kind.trim() {
+            k @ ("choice" | "yes_no" | "score") => k,
+            _ => return Ok(failed("kind is choice, yes_no or score")),
+        };
+        if a.text.trim().is_empty() {
+            return Ok(failed("what is the decision about? (text)"));
+        }
+        let mut q = json!({"type": kind, "instructions": a.question});
+        if kind != "yes_no" {
+            q["criteria"] = json!(a.answers);
+        }
+        answer(
+            self.api
+                .post(
+                    &["api", "decide"],
+                    &json!({"text": a.text, "questions": {"decision": q}}),
+                )
+                .await
+                .map(|v| v["answers"]["decision"].clone()),
         )
     }
 

@@ -12,9 +12,9 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 200 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
+- 204 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
-- **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 24 and 24 (v0.1.0: 43 and 39).
+- **Median from nothing to a feature:** 11 steps on a Mac, 11 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 24 and 24 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
 - **Compute plugins and AI need no setup:** the plugins are built into the release (14 steps fewer on a Mac), and AI features use Fusion's own small model when nothing is set up (6 steps and a key become one wait for a 1.1 GB download).
 
@@ -133,6 +133,10 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Hands, face mesh, 3D bodies and 521 sounds (MediaPipe) on this computer | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Open `picture-detail`; Click **Run**. Folder of pictures; Google's small models download in the wait. |
 | Cut-outs | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a picture; Click **Cut out**; Draw over the thing; Click **Save as PNG**. Its model (31 MB) downloads the first time. |
 | Proofread and Summarise with no AI set up (Google's 200M models, English), and MobileBERT… | 14 (4+10) ? | 14 (4+10) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Copy a workflow; Drag in **Proofread** or **Summarise**; Connect it; Save; Click **Run**. English; 118 MB each, downloaded on first use. |
+| Search everything by meaning at once | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Find › Search**; Pick **Everything, by meaning**; Click **Read my pictures, videos and sounds**; Type a sentence. The parts of EmbeddingGemma 2 that see and hear download the first time. |
+| Decisions without a chat model | 15 (4+11) ? | 15 (4+11) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Copy a workflow; Drag in **Yes or no**; Write the statement; Connect it; Save; Click **Run**. Laya (678 MB) downloads on first use. |
+| Read aloud | 14 (4+10) ? | 14 (4+10) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Copy a workflow; Drag in **Read aloud**; Connect it; Save; Click **Run**. The voice (125 to 160 MB for a language) downloads on first use. |
+| Transcribe with Parakeet | 14 (4+10) ? | 14 (4+10) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Copy a workflow; Drag in **Transcribe (Parakeet)**; Connect it to **Decode**; Save; Click **Run**. Parakeet (670 MB) downloads on first use. |
 | Sound search (CLAP) | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Find › Search**; Pick **Moments**; Type a sound (applause). CLAP (160 MB) downloads on first use. |
 | Loop nodes | 13 (4+9) ? | 13 (4+9) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Copy a workflow; Drag in **For each**; Pick its body flow; Connect it; Save; Click **Run**.  |
 | State machines | 12 (4+8) ? | 12 (4+8) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Copy a workflow; Drag in **State machine**; Paste the definition; Save; Click **Run**.  |
@@ -345,7 +349,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Compute plugins (built in) | 14 → 0 | 4 + 11 for the source base → 0 |
 | An AI model (Fusion's own, or Settings › AI) | 6 → 1 | 6 → 1 |
 | Base install (the install line) | 9 → 4 | 7 → 4 |
-| Median, every feature | 16 → 10 | 14 → 10 |
+| Median, every feature | 16 → 11 | 14 → 11 |
 | Most, any feature | 43 → 24 | 39 → 24 |
 
 - **One install line** (site/install.sh, [Installing Fusion](install.md)): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release, checks its SHA-256, installs without sudo, links `fusion` into ~/.local/bin and opens Fusion; run again, it updates. The Mac base drops from 9 steps to 4 (a curl download isn't quarantined, so no xattr or Open Anyway) and Linux from 7 to 4.

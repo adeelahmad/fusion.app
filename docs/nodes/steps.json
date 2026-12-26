@@ -473,6 +473,30 @@
    "doc": "Passages around what you said: a few of your lines with the others' between them, and the others' lines just before (what you were answering). A long silence starts a new passage; a passage where you say too little is left out. Lines are written `Me:` and `Other 1:`, never by name."
   },
   {
+   "kind": "decide.choice",
+   "version": 1,
+   "title": "Choose one",
+   "group": "decide",
+   "role": "extract",
+   "doc": "Picks which of your answers fits best, and says how likely each is: what an email is about, who should see it, what a photo is for. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2. With a few examples for every answer it learns yours instead: 4 to 8 each do better than a description. Send the choice to Switch to do something different for each."
+  },
+  {
+   "kind": "decide.score",
+   "version": 1,
+   "title": "Score",
+   "group": "decide",
+   "role": "extract",
+   "doc": "Places what comes in on a scale you describe, from the lowest level to the highest, such as how urgent a message is. The score lies between levels when the model is between them. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2."
+  },
+  {
+   "kind": "decide.yes_no",
+   "version": 1,
+   "title": "Yes or no",
+   "group": "decide",
+   "role": "extract",
+   "doc": "Checks whether a statement is true of what comes in, such as \"The sender asks for a refund\", and passes the value on `then` when it is, else on `else`, as If / else does. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2. Say one thing, and say it as true: \"The user wants the newsletter\", not \"The user does not want to leave\"."
+  },
+  {
    "kind": "http.request",
    "version": 1,
    "title": "HTTP request",
@@ -633,12 +657,28 @@
    "doc": "The notifier tells of finished and failed recordings by itself (and Telegram, when it's set up). As a node it has nothing to add."
   },
   {
+   "kind": "media.embed",
+   "version": 1,
+   "title": "Index media by meaning",
+   "group": "search",
+   "role": "extract",
+   "doc": "Reads a picture, a video (its keyframes, a few at a time) or a sound (half a minute at a time) with Google's EmbeddingGemma 2 on this computer, and keeps what it means beside your text, so one search finds a photo, a moment of a video, a sound or a passage. Connect one of the three. A picture takes a few seconds. The parts of the model that see and hear download once (about 150 MB)."
+  },
+  {
    "kind": "search.content",
    "version": 1,
    "title": "Search everything",
    "group": "search",
    "role": "query",
    "doc": "Words anywhere: in the transcripts (each recording with its lines), in what nodes found (labels, text read from pictures and pages, facts and metadata) and in file names. Fuzzy (on by default) also finds words spelled otherwise or cut short. The words take the search box's filters too (speaker:Ali, node:image.ocr, label:car, confidence:>0.8)."
+  },
+  {
+   "kind": "search.everything",
+   "version": 1,
+   "title": "Search everything by meaning",
+   "group": "search",
+   "role": "query",
+   "doc": "Finds what is close in meaning to words, or to this file, among recordings' words, files' text, pictures, moments of videos and sounds. Each kind comes in its own group, the closest first. Dates, tags and a collection narrow it. Pictures, videos and sounds are found once Index media by meaning has read them."
   },
   {
    "kind": "search.graph",
@@ -687,6 +727,14 @@
    "group": "take-in/audio",
    "role": "extract",
    "doc": "Checks whisper's lines against what SenseVoice heard in them: how far the words agree (0 to 1), and the lines below `min_agree` as doubtful, for review or a second pass."
+  },
+  {
+   "kind": "asr.parakeet",
+   "version": 1,
+   "title": "Transcribe (Parakeet)",
+   "group": "take-in/audio",
+   "role": "extract",
+   "doc": "What was said, with full stops and capitals, by NVIDIA's Parakeet (670 MB, downloaded once): several times faster than whisper on a computer without a graphics card, and it tells the language by itself. It knows 25 European languages, English among them; for Punjabi, Urdu, Hindi, Arabic or Chinese use Transcribe (whisper). Connect spans to hear only those (VAD speech)."
   },
   {
    "kind": "asr.sensevoice",
@@ -1407,6 +1455,14 @@
    "group": "take-in/text",
    "role": "extract",
    "doc": "How positive or negative a document, email or web page reads, from its words alone (VADER's lexicon, English, built in; or a small local model, MobileBERT): -1 to 1 with positive, negative or neutral, and the most positive and negative sentences. It never reads a face or a voice."
+  },
+  {
+   "kind": "text.speak",
+   "version": 1,
+   "title": "Read aloud",
+   "group": "take-in/text",
+   "role": "make",
+   "doc": "Reads text aloud in one of 59 voices, made on this computer: English, Chinese, Hindi and Japanese by Kokoro (157 MB, downloaded once), and French, German, Spanish, Italian, Portuguese and Dutch by Pocket TTS (about 125 MB for each language). Pick a voice that speaks the text's own language. The recording is kept beside the file as a WAV. Connect Summarise to hear a long document in a minute. Kokoro's voices are made up; Pocket TTS's (Kyutai, CC BY 4.0) were made from openly licensed recordings."
   },
   {
    "kind": "text.summarise",

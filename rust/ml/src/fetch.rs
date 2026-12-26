@@ -34,6 +34,27 @@ pub fn fetch_checked(
     pin: Option<(u64, &str)>,
     log: &dyn Fn(&str),
 ) -> Result<PathBuf> {
+    fetch_from(url, None, dest, pin, log)
+}
+
+/// Only a part of the file at `url`, from byte `start` on, as long as `pin` says and with its SHA-256.
+pub fn fetch_part(
+    url: &str,
+    start: u64,
+    dest: &Path,
+    pin: (u64, &str),
+    log: &dyn Fn(&str),
+) -> Result<PathBuf> {
+    fetch_from(url, Some(start), dest, Some(pin), log)
+}
+
+fn fetch_from(
+    url: &str,
+    start: Option<u64>,
+    dest: &Path,
+    pin: Option<(u64, &str)>,
+    log: &dyn Fn(&str),
+) -> Result<PathBuf> {
     use sha2::Digest as _;
     let failed = |e: &dyn std::fmt::Display| MlError(format!("download failed: {url}: {e}"));
     if let Some(dir) = dest.parent() {
@@ -45,11 +66,15 @@ pub fn fetch_checked(
         .unwrap_or_default();
     let tmp = dest.with_file_name(format!("{name}.partial"));
     let got = (|| -> Result<()> {
-        let mut resp = agent()
-            .get(url)
-            .header("User-Agent", "pytts")
-            .call()
-            .map_err(|e| failed(&e))?;
+        let mut ask = agent().get(url).header("User-Agent", "pytts");
+        if let (Some(start), Some((long, _))) = (start, pin) {
+            let end = (start + long).saturating_sub(1);
+            ask = ask.header("Range", format!("bytes={start}-{end}"));
+        }
+        let mut resp = ask.call().map_err(|e| failed(&e))?;
+        if start.is_some() && resp.status().as_u16() != 206 {
+            return Err(failed(&"the server doesn't send parts of files"));
+        }
         let total: u64 = resp
             .headers()
             .get("content-length")

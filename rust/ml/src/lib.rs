@@ -13,8 +13,13 @@ pub mod fetch;
 pub mod florence;
 pub mod gemma;
 pub mod gtcrn;
+mod hindi;
+mod japanese;
+pub mod laya;
 pub mod litert;
 pub mod models;
+pub mod parakeet;
+mod pocket;
 #[expect(
     unsafe_code,
     reason = "SenseVoice's emotion and event are only in sherpa-onnx's C API (its JSON result)"
@@ -23,6 +28,7 @@ pub mod sensevoice;
 pub mod sentiment;
 pub mod silero;
 pub mod slm;
+pub mod speech;
 pub mod spm;
 pub mod textembed;
 pub mod vision;

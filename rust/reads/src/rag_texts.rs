@@ -437,12 +437,13 @@ fn hms(t: f64) -> String {
 }
 
 /// Close in meaning: the vector a query is compared with, kept apart from the embedder so the recordings' and the
-/// files' searches embed the query once.
+/// files' searches embed the query once; `only`: among these files (None: all).
 pub fn search_vec(
     st: &Store,
     home: &std::path::Path,
     model: &str,
     qv: &[f32],
+    only: Option<&HashSet<i64>>,
     k: usize,
     per_file: usize,
 ) -> Result<Vec<Hit>> {
@@ -461,6 +462,11 @@ pub fn search_vec(
     type Found = (f64, i64, Option<i64>, Option<f64>, String, String);
     let mut hits: Vec<Found> = Vec::new();
     while let Some(r) = rows.next().map_err(|e| sql_error(&e))? {
+        if let Some(o) = only
+            && !o.contains(&r.get(0).map_err(|e| sql_error(&e))?)
+        {
+            continue;
+        }
         let blob: Vec<u8> = r.get(5).map_err(|e| sql_error(&e))?;
         let dot: f64 = blob
             .as_chunks::<4>()
@@ -554,7 +560,7 @@ pub fn search(
         .into_iter()
         .next()
         .unwrap_or_default();
-    search_vec(st, &emb.home, &emb.id, &qv, k, per_file)
+    search_vec(st, &emb.home, &emb.id, &qv, None, k, per_file)
 }
 
 /// One index of meanings: every passage kept for one embedding model (ADR-125). Indexes of several models are
@@ -567,6 +573,8 @@ pub struct Index {
     pub recordings: usize,
     pub files: usize,
     pub passages: usize,
+    /// Pictures, videos and sounds read into it (`rag_media`).
+    pub media: usize,
 }
 
 /// Every index kept here, by model id.
@@ -575,17 +583,16 @@ pub fn indexes(home: &std::path::Path) -> Result<Vec<Index>> {
         return Ok(Vec::new());
     }
     let con = open(home)?;
+    crate::rag_media::tables(&con)?;
     let mut by: std::collections::BTreeMap<String, Index> = std::collections::BTreeMap::new();
-    for (sql, recordings) in [
-        (
-            "SELECT model, COUNT(DISTINCT media_id), COUNT(*) FROM chunks GROUP BY model",
-            true,
-        ),
-        (
-            "SELECT model, COUNT(DISTINCT resource_id), COUNT(*) FROM text_chunks GROUP BY model",
-            false,
-        ),
-    ] {
+    for (n, sql) in [
+        "SELECT model, COUNT(DISTINCT media_id), COUNT(*) FROM chunks GROUP BY model",
+        "SELECT model, COUNT(DISTINCT resource_id), COUNT(*) FROM text_chunks GROUP BY model",
+        "SELECT model, COUNT(DISTINCT resource_id), COUNT(*) FROM media_chunks GROUP BY model",
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let mut stmt = con.prepare(sql).map_err(|e| sql_error(&e))?;
         let rows = stmt
             .query_map([], |r| {
@@ -603,10 +610,10 @@ pub fn indexes(home: &std::path::Path) -> Result<Vec<Index>> {
                 ..Index::default()
             });
             let things = usize::try_from(things).unwrap_or(0);
-            if recordings {
-                i.recordings = things;
-            } else {
-                i.files = things;
+            match n {
+                0 => i.recordings = things,
+                1 => i.files = things,
+                _ => i.media = things,
             }
             i.passages += usize::try_from(passages).unwrap_or(0);
         }
@@ -620,10 +627,13 @@ pub fn remove_index(st: &Store, home: &std::path::Path, model: &str) -> Result<u
     let mut gone = 0;
     if crate::rag::vectors_path(home).is_file() {
         let con = open(home)?;
+        crate::rag_media::tables(&con)?;
         for sql in [
             "DELETE FROM chunks WHERE model = ?",
             "DELETE FROM text_chunks WHERE model = ?",
             "DELETE FROM text_index WHERE model = ?",
+            "DELETE FROM media_chunks WHERE model = ?",
+            "DELETE FROM media_index WHERE model = ?",
         ] {
             gone += con
                 .execute(sql, rusqlite::params![model])

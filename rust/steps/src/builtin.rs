@@ -116,6 +116,8 @@ pub const PICTURE_DETAIL: &str = "picture-detail";
 pub const VIDEO_FOLLOW: &str = "video-follow";
 /// The sounds of a recording second by second (ADR-135; by hand).
 pub const SOUND_CLASSES: &str = "sound-classes";
+/// Pictures, videos and sounds read by EmbeddingGemma 2 for one search over everything (ADR-136), by hand.
+pub const MEANING: &str = "meaning";
 
 /// The benchmark loop (ADR-083): simulate, judge, improve, run.
 pub const BENCH_LOOP: &str = "bench-loop";
@@ -226,7 +228,7 @@ pub const DOC_EVAL_DATASET: &str = "doc-eval";
 pub const DISTILL_DATASET: &str = "distilled";
 pub const IMAGE_QA_DATASET: &str = "image-qa";
 /// Ids no user flow can have: the built-in flows', and the routes' own words under `/api/flows/`.
-pub const RESERVED: [&str; 45] = [
+pub const RESERVED: [&str; 46] = [
     TRANSCRIPTION,
     DATASET_WORK_TECH,
     VIDEO_FRAMES,
@@ -254,6 +256,7 @@ pub const RESERVED: [&str; 45] = [
     PICTURE_DETAIL,
     VIDEO_FOLLOW,
     SOUND_CLASSES,
+    MEANING,
     VIDEO_BY_FRAMES,
     VIDEO_BY_SHOTS,
     VIDEO_SCENES,
@@ -1197,6 +1200,37 @@ pub fn sound_classes_json() -> Value {
     })
 }
 
+/// `meaning` (ADR-136): each picture, each video (what it shows and what it sounds like) and each recording read by
+/// EmbeddingGemma 2, for one search over everything. Run by hand: a long video takes a while.
+pub fn meaning_json() -> Value {
+    json!({
+        "format": 1,
+        "id": MEANING,
+        "version": 1,
+        "title": "Search everything by meaning",
+        "enabled": true,
+        "triggers": ["manual"],
+        "takes": {"op": "kind", "any": ["image", "video", "audio"]},
+        "nodes": [
+            {"id": "picture", "step": "image.decode", "title": "Viewable picture"},
+            {"id": "keyframes", "step": "video.keyframes", "title": "Keyframes"},
+            {"id": "sound", "step": "audio.decode", "title": "Its sound"},
+            {"id": "pictures", "step": "media.embed", "title": "Index pictures"},
+            {"id": "videos", "step": "media.embed", "title": "Index what videos show"},
+            {"id": "sounds", "step": "media.embed", "title": "Index sounds"}
+        ],
+        "edges": [
+            {"from": "picture.image", "to": "pictures.image"},
+            {"from": "keyframes.frames", "to": "videos.frames"},
+            {"from": "sound.audio", "to": "sounds.audio"}
+        ],
+        "layout": {"nodes": {
+            "picture": {"x": 0, "y": 0}, "keyframes": {"x": 0, "y": 110}, "sound": {"x": 0, "y": 220},
+            "pictures": {"x": 280, "y": 0}, "videos": {"x": 280, "y": 110}, "sounds": {"x": 280, "y": 220}
+        }}
+    })
+}
+
 /// The sound of a video, transcribed: decode, speech found, whisper. Shared by the frame and shot workflows.
 fn sound_nodes() -> (Vec<Value>, Vec<Value>) {
     (
@@ -1627,6 +1661,7 @@ pub fn flows() -> Result<Vec<Flow>, Vec<Problem>> {
         Flow::from_json(&picture_detail_json().to_string())?,
         Flow::from_json(&video_follow_json().to_string())?,
         Flow::from_json(&sound_classes_json().to_string())?,
+        Flow::from_json(&meaning_json().to_string())?,
     ])
 }
 
@@ -1658,6 +1693,7 @@ pub fn is_builtin(id: &str) -> bool {
         || id == PICTURE_DETAIL
         || id == VIDEO_FOLLOW
         || id == SOUND_CLASSES
+        || id == MEANING
         || id == VIDEO_BY_FRAMES
         || id == VIDEO_BY_SHOTS
         || id == VIDEO_SCENES

@@ -417,6 +417,66 @@ pub const MODELS: &[Model] = &[
         licence_url: "https://ai.google.dev/gemma/docs/gemma_4_license",
     },
     Model {
+        id: "embeddinggemma-2-media",
+        what: "pictures, videos and sounds by meaning (media.embed, search everything)",
+        file: "embeddinggemma-2-ONNX, the parts that see and hear",
+        source: Source::Elsewhere {
+            pinned_in: "fusion-ml gemma (commit, size and SHA-256 per file)",
+        },
+        licence: "Apache-2.0",
+        licence_url: "https://ai.google.dev/gemma/docs/gemma_4_license",
+    },
+    Model {
+        id: "embeddinggemma-300m",
+        what: "search by meaning, an extra index for texts only",
+        file: "embeddinggemma-300m-ONNX (8-bit)",
+        source: Source::Elsewhere {
+            pinned_in: "fusion-ml textembed (commit, size and SHA-256 per file)",
+        },
+        licence: "Gemma Terms of Use (Google)",
+        licence_url: "https://ai.google.dev/gemma/terms",
+    },
+    Model {
+        id: "kokoro-82m",
+        what: "text read aloud in English, Chinese, Hindi and Japanese (text.speak, voice chat)",
+        file: "kokoro-int8-multi-lang-v1_0 (8-bit, 157 MB)",
+        source: Source::Elsewhere {
+            pinned_in: "fusion-ml speech (commit, size and SHA-256 per file)",
+        },
+        licence: "Apache-2.0 (hexgrad's Kokoro)",
+        licence_url: "https://huggingface.co/hexgrad/Kokoro-82M",
+    },
+    Model {
+        id: "pocket-tts",
+        what: "text read aloud in French, German, Spanish, Italian, Portuguese, Dutch and English (text.speak, voice chat)",
+        file: "parts of pocket_tts_int8.litertlm (8-bit, about 125 MB for a language)",
+        source: Source::Elsewhere {
+            pinned_in: "fusion-ml pocket (commit, byte range and SHA-256 per part)",
+        },
+        licence: "CC BY 4.0 (Kyutai's Pocket TTS)",
+        licence_url: "https://huggingface.co/kyutai/pocket-tts",
+    },
+    Model {
+        id: "mecab-ipadic",
+        what: "how Japanese kanji are read, for Kokoro's Japanese voices (text.speak, voice chat)",
+        file: "ipadic-1.0.0.tar.gz (13 MB)",
+        source: Source::Elsewhere {
+            pinned_in: "fusion-ml japanese (size and SHA-256)",
+        },
+        licence: "IPADIC's own licence (NAIST, permissive)",
+        licence_url: "https://pypi.org/project/ipadic/",
+    },
+    Model {
+        id: "parakeet-tdt-0.6b-v3",
+        what: "speech to text, 25 European languages (asr.parakeet)",
+        file: "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 (8-bit, 670 MB)",
+        source: Source::Elsewhere {
+            pinned_in: "fusion-ml parakeet (commit, size and SHA-256 per file)",
+        },
+        licence: "CC-BY-4.0 (NVIDIA)",
+        licence_url: "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+    },
+    Model {
         id: "minilm-multilingual",
         what: "search by meaning (local embeddings)",
         file: "paraphrase-multilingual-MiniLM-L12-v2-onnx-Q",
@@ -700,6 +760,18 @@ pub const MODELS: &[Model] = &[
         },
         licence: "Apache-2.0 (Google's MobileBERT)",
         licence_url: "https://huggingface.co/litert-community/MediaPipe-TextClassifier-MobileBERT",
+    },
+    Model {
+        id: "mp-laya",
+        what: "a choice, a yes or no or a score about a text, in many languages (decide.choice, decide.yes_no, decide.score)",
+        file: "laya_s256.task",
+        source: Source::Download {
+            url: "https://huggingface.co/litert-community/MediaPipe-DecisionMaker-Laya/resolve/415ff3eb5db8a0f75e6bfb1693e5f3153ad7adce/laya_s256.task",
+            size: 678_477_844,
+            sha256: "8cb730b89ef99cb5c98cdbc7936de79deab77623ce25dc0031eec9e25c64c24e",
+        },
+        licence: "Apache-2.0 (Convai Innovations' Laya, converted by Google)",
+        licence_url: "https://huggingface.co/litert-community/MediaPipe-DecisionMaker-Laya",
     },
     Model {
         id: "mp-proofread",

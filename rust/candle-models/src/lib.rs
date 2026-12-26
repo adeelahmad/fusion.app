@@ -13,6 +13,7 @@
 //!   model cache folder the caller gives ([`fetch`]), never bundled.
 //! - [`blip`]: Salesforce's BLIP-large picture captioner (BSD-3-Clause), quantized, on candle-transformers' model
 //!   code: the built-in captioner behind fusion-images' `describe` (ADR-070).
+//! - [`pocket`]: Kyutai's Pocket TTS (CC BY 4.0), text read aloud in seven languages (ADR-137).
 //!
 //! They run on the CPU, or on Metal with the `metal` feature (Macs).
 
@@ -22,6 +23,7 @@ pub mod blip;
 pub mod chat;
 pub mod fetch;
 pub mod inavamos;
+pub mod pocket;
 pub mod pystr;
 pub mod qa;
 pub mod translator;

@@ -1,7 +1,8 @@
 # Voice chat
 
 Talk to **Ask** (and the assistant) and hear the answer. What you say is heard on this computer by the speech model
-transcription already uses; the answer is spoken by your Mac's own voices. Nothing you say is kept.
+transcription already uses; the answer is spoken by your Mac's own voices, by Fusion's own voices, or by the
+browser's. Nothing you say is kept.
 
 ## Talk
 
@@ -27,7 +28,7 @@ To interrupt: start talking (hands-free), press **Talk**, press **Esc**, or pres
 |---|---|
 | How you talk | Push to talk or hands-free. |
 | Speak answers | Read answers aloud when the question was asked by voice. |
-| Voices from | This computer's system voices, through Fusion (macOS), or the browser's voices (any system, and when Fusion runs on another machine). |
+| Voices from | **Fusion's own voices** (any system; 59 of them, made where Fusion runs: English, Chinese, Hindi, Japanese, French, German, Spanish, Italian, Portuguese and Dutch; 125 to 160 MB for a language, downloaded once), this computer's system voices through Fusion (macOS), or the browser's voices (any system, and when Fusion runs on another machine). |
 | Voice | The voice answers are read in. Enhanced and premium voices sound best: add them in System Settings › Accessibility › Spoken Content › System voice › Manage Voices. |
 | Pace | How fast answers are read, from 50% to 200%. |
 | The language you speak | A language code such as `en`, `ur` or `pa`. Empty uses the transcription's language setting. |
@@ -45,6 +46,7 @@ To interrupt: start talking (hands-free), press **Talk**, press **Esc**, or pres
 The page records 16 kHz audio and sends it to `POST /api/voice/transcribe`, which runs Fusion's built-in
 whisper.cpp on it (the model loads when you first open the microphone, `POST /api/voice/warm`). Answers go to
 `POST /api/voice/speak`, which speaks them with macOS's own speech synthesizer (the engine and voices `say` uses) and
-sends back the audio: Fusion tries it in-process first and otherwise has `/usr/bin/say` write the file. On Linux and Windows Fusion has no
-speech synthesizer of its own, so the browser's voices read the answers. Settings are kept in `voice.json` in
+sends back the audio: Fusion tries it in-process first and otherwise has `/usr/bin/say` write the file. With Fusion's
+own voices picked, Kokoro or Pocket TTS makes the audio inside Fusion instead (`{"engine": "kokoro"}`; the voices:
+`GET /api/voice/voices?from=kokoro`), which works on Linux and Windows too. Settings are kept in `voice.json` in
 Fusion's home (`GET /api/voice`, `PUT /api/voice/settings`, `GET /api/voice/voices`). ADR-131.

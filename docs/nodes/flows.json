@@ -305,6 +305,14 @@
     "manual"
    ],
    "nodes": 2
+  },
+  {
+   "id": "meaning",
+   "title": "Search everything by meaning",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 6
   }
  ]
 }

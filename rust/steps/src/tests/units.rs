@@ -18,6 +18,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
         [
             "agent.run",
             "asr.compare",
+            "asr.parakeet",
             "asr.sensevoice",
             "asr.whisper",
             "audio.cut",
@@ -65,6 +66,9 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "data.topics",
             "data.version",
             "data.window",
+            "decide.choice",
+            "decide.score",
+            "decide.yes_no",
             "eval.compare",
             "eval.questions",
             "eval.set",
@@ -138,6 +142,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "llm.prompt",
             "llm.reduce",
             "math.expr",
+            "media.embed",
             "meta.fs",
             "meta.get",
             "meta.place",
@@ -151,6 +156,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "out.notify",
             "pipeline.transcribe",
             "search.content",
+            "search.everything",
             "search.face",
             "search.graph",
             "search.images",
@@ -183,6 +189,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "text.redact",
             "text.secrets",
             "text.sentiment",
+            "text.speak",
             "text.summarise",
             "transcript.speakers",
             "video.actions",
@@ -200,7 +207,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
         ]
     );
     let flows = builtin::flows().map_err(|p| fail(format!("{p:?}")))?;
-    assert_eq!(flows.len(), 37);
+    assert_eq!(flows.len(), 38);
     // sounds (ADR-088): by itself on each new recording and video, decode then CLAP
     let snd = &flows[21];
     assert_eq!(snd.id.as_str(), builtin::SOUNDS);
@@ -219,6 +226,13 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
         (34, builtin::PICTURE_DETAIL, vec!["decode"], 7),
         (35, builtin::VIDEO_FOLLOW, vec!["frames"], 3),
         (36, builtin::SOUND_CLASSES, vec!["decode"], 2),
+        // one search over everything (ADR-136)
+        (
+            37,
+            builtin::MEANING,
+            vec!["keyframes", "picture", "sound"],
+            6,
+        ),
     ] {
         let f = &flows[i];
         assert_eq!(f.id, id);

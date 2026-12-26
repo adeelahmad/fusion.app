@@ -16,7 +16,7 @@ assistant you already use, on your terms.
 
 ## The tools
 
-40 tools: 32 built into the server, and 8 for your recordings that come from Ask (they appear once you have
+49 tools: 41 built into the server, and 8 for your recordings that come from Ask (they appear once you have
 recordings). With several namespaces (Work, Home), the recordings' tools take a `namespace` argument: an id or `all`.
 
 | Capability | Tools |
@@ -24,6 +24,8 @@ recordings). With several namespaces (Work, Home), the recordings' tools take a 
 | Knowledge graph | `graph_ask` (a question answered from the graph and recordings), `graph_find`, `graph_walk` |
 | Search by words and meaning | `search_words`, `search_meaning` (optional `index`: which embedding model's index, the one in use when left out), `search_results` (what Fusion's nodes found in every file: labels, faces, text) |
 | Pictures and video | `search_faces`, `search_pictures`, `similar_pictures`, `nearby_pictures`, `video_frames` (what was on screen), `search_scenes` |
+| Everything at once | `search_everything` (recordings' words, files' text, pictures, moments of videos and sounds, by meaning or like a file) |
+| Decisions | `decide` (one of the answers you give, a yes or no, or a score, about a text, with how likely each answer is) |
 | Sound and voices | `search_sounds`, `list_speakers` |
 | People and days | `get_person`, `get_dossier` (a topic, person or place as its page shows it), `get_day` |
 | Recordings | `list_recordings`, `read_recording`, `recording_info`, `find_duplicates` |

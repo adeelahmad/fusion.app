@@ -31,6 +31,21 @@ It uses the embedding model chosen in **Settings › Ask** (the same one as for 
 Settings › Ask › Search by meaning shows how many recordings and files are indexed, and **Bring it up to date** /
 **Build it all again** cover both. A file is embedded again only when its text changes.
 
+## Everything at once: pictures, videos and sounds too
+
+**Find › Search › Everything** takes a sentence and answers from all you keep: what was said in recordings, what files
+say, pictures, moments of videos, and stretches of sound. "Children playing by the sea" finds the photo, the minute of
+the holiday video and the recording where someone talks about it. You can also search **with a picture**, or press
+**More like this** on any result.
+
+- Narrow it by kind, dates, tags or collection.
+- Each kind has its own list, because closeness to a picture and closeness to a passage are not the same measure.
+- Pictures, videos and sounds have to be read once by EmbeddingGemma 2: press **Read my pictures, videos and sounds**,
+  or run the workflow **`meaning`**. New files are read too if you put **Index media by meaning** (`media.embed`) in your own
+  workflow. The parts of the model that see and hear download the first time.
+- Ask uses it by itself when it searches by meaning, AI apps have the tool `search_everything`, workflows the node
+  **Search everything by meaning** (`search.everything`), and programs `GET /api/search/everything?q=`.
+
 ## Indexes, one per model
 
 Vectors made by two models can't be compared, so each embedding model keeps its own **index**, side by side. Changing
@@ -39,7 +54,9 @@ recordings, files and passages each holds:
 
 - **In use** marks the index search uses: EmbeddingGemma 2 unless you pick another.
 - **Use for search** switches search to another index at once (it sets the embedding model in your settings).
-- **Add an index with** and **Add and build** make an index with another built-in model, in the background.
+- **Add an index with** and **Add and build** make an index with another built-in model, in the background. For a large library,
+  EmbeddingGemma 2 also comes with 512 or 256 numbers a passage: less room on disk and a little less exact. EmbeddingGemma
+  300M is quicker and reads text only.
 - The remove button throws an index away. The one in use can't be removed; pick another first.
 
 In the background, a minute after Fusion starts, every index whose model costs nothing is brought up to date with
@@ -64,5 +81,4 @@ embedded, or empty).
 
 ## Not yet
 
-- The Search page searches by words; search by meaning is in Ask and MCP.
 - Labels and spreadsheet cells are searched by words only.

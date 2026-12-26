@@ -3874,6 +3874,8 @@ name = "fusion-ml"
 version = "0.1.0"
 dependencies = [
  "docling-onnx",
+ "flate2",
+ "fusion-candle",
  "fusion-litert",
  "fusion-memory",
  "kaldi-native-fbank",
@@ -4182,6 +4184,7 @@ dependencies = [
  "fusion-spend",
  "fusion-states",
  "fusion-vision",
+ "fusion-voice",
  "getrandom 0.3.4",
  "hmac 0.12.1",
  "log",

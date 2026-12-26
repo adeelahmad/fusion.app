@@ -10,6 +10,8 @@ license = "MIT"
 fusion-memory = { path = "../memory" }
 # Google's LiteRT (MediaPipe) models turned into ONNX in memory (ADR-135)
 fusion-litert = { path = "../litert" }
+# Pocket TTS, the voices for French, German, Spanish, Italian, Portuguese and Dutch (ADR-137)
+fusion-candle = { path = "../candle-models" }
 # ONNX Runtime through ort: loaded at run time by default (`ort-dynamic`), or sherpa-onnx's static copy
 # (`ort-static`, macOS and Windows; see the features)
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-22"] }
@@ -22,6 +24,8 @@ kaldi-native-fbank = "0.1.0"
 # CLAP's log-mel features (ADR-088): the same realfft as fusion-audio and fusion-steps
 realfft = "3.5"
 tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
+# MeCab's Japanese dictionary, unpacked in memory (ADR-137)
+flate2 = "1"
 ureq = { version = "3", features = ["platform-verifier"] }
 
 # sherpa-onnx (GTCRN, SenseVoice) and the ONNX Runtime it bundles (1.28.2): on Linux and macOS its shared

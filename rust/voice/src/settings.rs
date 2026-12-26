@@ -30,7 +30,8 @@ pub struct VoiceSettings {
     /// The language you speak (whisper's code, such as en or ur); empty or "auto": the transcription setting.
     pub language: String,
     /// Where replies are spoken: "fusion" (this computer's system voices, through Fusion) or "browser" (the
-    /// browser's own voices, for when Fusion runs elsewhere).
+    /// browser's own voices, for when Fusion runs elsewhere) or "kokoro" (Fusion's own voices, made on
+    /// the computer Fusion runs on).
     pub engine: String,
 }
 
@@ -56,7 +57,7 @@ impl VoiceSettings {
         self.rate = self.rate.clamp(0.5, 2.0);
         self.voice = self.voice.trim().chars().take(300).collect();
         self.language = self.language.trim().chars().take(20).collect();
-        if self.engine != "browser" {
+        if self.engine != "browser" && self.engine != "kokoro" {
             self.engine = "fusion".into();
         }
         self

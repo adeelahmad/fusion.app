@@ -1022,7 +1022,7 @@ impl Ask {
                 all.into_iter()
                     .map(|i| {
                         json!({"model": i.model, "recordings": i.recordings, "files": i.files,
-                               "passages": i.passages, "in_use": i.model == current,
+                               "passages": i.passages, "media": i.media, "in_use": i.model == current,
                                "costs": !fusion_reads::rag_texts::free(&i.model)})
                     })
                     .collect::<Vec<_>>()

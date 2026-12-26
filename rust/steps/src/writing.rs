@@ -35,7 +35,7 @@ fn text_in() -> Port {
 }
 
 /// What the answer depends on when the text comes from the file: that text.
-fn file_text(r: &ResourceView, inputs: &Values, env: &StepEnv) -> Option<Value> {
+pub(crate) fn file_text(r: &ResourceView, inputs: &Values, env: &StepEnv) -> Option<Value> {
     if inputs.get("text").is_some_and(|v| !v.is_null()) {
         return None;
     }

@@ -5,6 +5,10 @@
 //! The model picks among them. Each answers in text with the places to cite, [#id @ hh:mm:ss], and only
 //! ever sees the conversation's scope (a collection's recordings, or one recording) when it has one.
 
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use fusion_catalogue::Store;
 use fusion_reads::graph_walk as GW;
 use pycompat::Py;
 
@@ -64,7 +68,7 @@ pub fn guide(s: &Sources) -> String {
         ways.push("search_words finds what was said word for word (names, phrases; filters like speaker:Ali year:2024 lang:english)");
     }
     if s.meaning.is_some() {
-        ways.push("search_meaning finds the passages closest in meaning to a description, whatever words or language they use, in the recordings and in documents, emails and text read from pictures (topics, situations, feelings: when the exact words aren't known)");
+        ways.push("search_meaning finds the passages closest in meaning to a description, whatever words or language they use, in the recordings and in documents, emails and text read from pictures, and the pictures, moments of videos and sounds that show or sound like it (topics, situations, feelings: when the exact words aren't known)");
     }
     if s.graph {
         ways.push("graph_find and graph_walk use the knowledge graph: who and what (people, places, organisations, events, dates), how they connect, and the moments each link is heard");
@@ -246,6 +250,11 @@ pub fn meaning(
     }
     let st = rec.store();
     let cov = m.coverage(st, ids_of(scope))?;
+    // pictures, moments of videos and sounds, read by EmbeddingGemma 2 (ADR-136)
+    let seen = media_lines(st, m, scope, q, limit.clamp(1, 20))?;
+    if !cov.any() && !seen.is_empty() {
+        return Ok(seen.join("\n"));
+    }
     if !cov.any() {
         return Ok("nothing here is indexed by meaning yet (Settings › Ask › Search by meaning builds it): search by words or the graph".into());
     }
@@ -301,7 +310,7 @@ pub fn meaning(
         .collect();
     all.sort_by(|a, b| score(b).total_cmp(&score(a)));
     all.truncate(limit);
-    if all.is_empty() {
+    if all.is_empty() && seen.is_empty() {
         return Ok(format!("nothing close in meaning{partly}"));
     }
     let mut out = vec![format!(
@@ -353,10 +362,97 @@ pub fn meaning(
             out.push(format!("   {line}"));
         }
     }
-    if !files.is_empty() {
+    out.extend(seen.iter().cloned());
+    if !files.is_empty() || !seen.is_empty() {
         out.push("(x<id> is a file: resource_info opens it)".into());
     }
     Ok(out.join("\n"))
+}
+
+/// The pictures, moments of videos and sounds closest in meaning, a line each under their own headings (their closeness
+/// isn't on the passages' scale). None: nothing of the kind has been read.
+fn media_lines(
+    st: &Arc<Store>,
+    m: &Meaning,
+    scope: Option<&Scope>,
+    q: &str,
+    limit: usize,
+) -> Result<Vec<String>, String> {
+    use fusion_reads::rag_media::{self, Kind};
+    let emb = m.embedder()?;
+    let model = rag_media::model_for(&emb.id);
+    let counts = rag_media::counts(&m.home, &model).map_err(|e| e.message)?;
+    if counts.values().all(|n| *n == 0) {
+        return Ok(Vec::new());
+    }
+    let only: Option<HashSet<i64>> = match ids_of(scope) {
+        None => None,
+        Some(ids) => Some(
+            fusion_reads::db::all(
+                st,
+                "SELECT id FROM resources WHERE media_id IN (SELECT value FROM json_each(?))",
+                &[Py::Str(fusion_reads::db::ids_json(ids))],
+            )
+            .map_err(|e| e.message)?
+            .iter()
+            .filter_map(|r| fusion_reads::db::i(fusion_reads::db::at(r, "id")))
+            .collect(),
+        ),
+    };
+    let qv = emb
+        .of_index(&model)
+        .embed_query(&[q.to_string()])
+        .map_err(|e| e.message)?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for (kind, heading) in [
+        (Kind::Picture, "Pictures, the closest first:"),
+        (
+            Kind::Video,
+            "Moments of videos, by what they show, the closest first:",
+        ),
+        (
+            Kind::Sound,
+            "Stretches of sound, by what is heard, the closest first:",
+        ),
+    ] {
+        let hits = rag_media::search(
+            st,
+            &m.home,
+            &model,
+            &qv,
+            kind,
+            only.as_ref(),
+            limit.min(5),
+            1,
+        )
+        .map_err(|e| e.message)?;
+        if hits.is_empty() {
+            continue;
+        }
+        out.push(heading.into());
+        for h in hits {
+            let recording = h.media_id.map_or(String::new(), |id| format!(" (#{id})"));
+            let when = match (h.t0, h.t1) {
+                (Some(a), Some(b)) => format!(" · [{}-{}]", hms(a), hms(b)),
+                _ => String::new(),
+            };
+            out.push(format!(
+                "x{}{recording} {}{when} · {} · closeness {}",
+                h.resource_id,
+                if h.title.is_empty() {
+                    &h.name
+                } else {
+                    &h.title
+                },
+                date_of(&h.dated.map_or(Py::None, Py::Float)),
+                h.score
+            ));
+        }
+    }
+    Ok(out)
 }
 
 /// People, places, things and groups of the knowledge graph by name, other name or type.

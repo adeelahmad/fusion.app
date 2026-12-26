@@ -39,6 +39,7 @@ import {CLASS_LABEL, classOf} from '../components/ClassBadge';
 import {PictureSearch} from '../components/PictureSearch';
 import {SoundSearch} from '../components/SoundSearch';
 import {FileSearch, TypePicker} from '../components/FileSearch';
+import {MeaningSearch} from '../components/MeaningSearch';
 import {LinePicks} from '../components/RecordingsTable';
 import {Added, addPicks, CheckWordsDialog, Pick} from '../datasets/PickedPassages';
 import {buildSimilaritySet} from '../datasets/similarity';
@@ -100,7 +101,7 @@ function searchParams(params: URLSearchParams) {
 export default function SearchPage() {
   let {params} = useLocation();
   let type = params.get('type') || 'recordings';
-  return type === 'recordings' ? <RecordingSearch /> : <FileSearch type={type} />;
+  return type === 'recordings' ? <RecordingSearch /> : type === 'everything' ? <MeaningSearch /> : <FileSearch type={type} />;
 }
 
 function RecordingSearch() {

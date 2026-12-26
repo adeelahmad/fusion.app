@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use fusion_flow::step::{
-    Class, Inputs, NewDerivative, NewFacts, NewText, Step, StepCtx, StepOutputs, StepSpec,
+    Class, Inputs, NewDerivative, NewFacts, NewText, Step, StepCtx, StepOutputs, StepSpec, Values,
 };
 use fusion_flow::{FactSource, Port, PortType, Predicate, Role, StepError};
 use fusion_images::image::DynamicImage;
@@ -56,6 +56,14 @@ pub(crate) fn images() -> Predicate {
 pub(crate) fn image_in() -> Port {
     Port::new("image", PortType::Image)
         .doc("the picture: the resource's own file, or a frame image.decode or image.flatten made")
+}
+
+/// Whether an edge brought a picture made by another node. An `image` port nothing feeds holds the file itself,
+/// whatever kind of file it is.
+pub(crate) fn picture_made(inputs: &Values) -> bool {
+    inputs
+        .get("image")
+        .is_some_and(|v| v.get("derivative").is_some_and(|d| !d.is_null()))
 }
 
 /// A fusion-images error as a step's: damaged pictures fail for good, a missing FFmpeg blocks, reading may work

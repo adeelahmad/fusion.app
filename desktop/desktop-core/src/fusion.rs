@@ -527,6 +527,28 @@ mod api_tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
+    /// One whole request, its body too: closing with some of it unread resets the connection, and the client then sees
+    /// that instead of the answer.
+    fn request(s: &mut impl Read) -> String {
+        let (mut all, mut buf) = (Vec::new(), [0u8; 4096]);
+        loop {
+            let text = String::from_utf8_lossy(&all).to_string();
+            if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                let length = head
+                    .lines()
+                    .filter_map(|l| l.split_once(':'))
+                    .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                    .map_or(0, |(_, v)| v.trim().parse().unwrap());
+                if body.len() >= length {
+                    return text;
+                }
+            }
+            let n = s.read(&mut buf).unwrap();
+            assert!(n > 0, "the request ended early: {text}");
+            all.extend_from_slice(&buf[..n]);
+        }
+    }
+
     #[test]
     fn the_api_sends_the_token_and_reads_json_or_the_error() {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -535,9 +557,7 @@ mod api_tests {
             let mut seen = Vec::new();
             for answer in ["{\"limit\": 1}", "{\"error\": \"not watching\"}"] {
                 let (mut s, _) = l.accept().unwrap();
-                let mut buf = [0u8; 4096];
-                let n = s.read(&mut buf).unwrap();
-                seen.push(String::from_utf8_lossy(&buf[..n]).to_string());
+                seen.push(request(&mut s));
                 let status = if answer.contains("error") { "400 Bad Request" } else { "200 OK" };
                 let _ = write!(
                     s,

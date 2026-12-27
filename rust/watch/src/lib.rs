@@ -233,6 +233,17 @@ struct Claims {
     store: Option<Arc<Store>>,
 }
 
+/// Whether a run's `file` event is its last word on the file. One put off (`deferred`: English, heard after the rest)
+/// comes again; a run stopped before that hasn't finished it, so it must be taken again.
+fn ended(ev: &Dict) -> bool {
+    get(ev, "kind").str_value() != Some("deferred")
+}
+
+/// Whether a run downloads this (resolved) `model` itself when it isn't here yet, as `preflight::speech_model` does.
+fn fetched_by_the_run(model: &str) -> bool {
+    model.starts_with("hf:") || fusion_config::speech_model::own(model).is_some()
+}
+
 impl Watcher {
     pub fn new(
         ctx: Ctx,
@@ -290,14 +301,15 @@ impl Watcher {
             .collect()
     }
 
-    /// Whether a speech model is set up for a run: a file, an `hf:` model (fetched by the run), or one under
-    /// Fusion's home (a tuned model moved to the store comes back as the run starts).
+    /// Whether a speech model is set up for a run: a file, an `hf:` model or one Fusion names itself (`large-v3`,
+    /// `turbo`, `light`; the run fetches either), or one under Fusion's home (a tuned model moved to the store comes
+    /// back as the run starts).
     pub fn can_transcribe(&self) -> bool {
         let model = self.text("model");
         if model.trim().is_empty() {
             return false;
         }
-        if model.starts_with("hf:") {
+        if fetched_by_the_run(&model) {
             return true;
         }
         let p = PathBuf::from(fusion_config::path::expanduser(&model, &self.ctx.env));
@@ -2343,7 +2355,7 @@ impl Watcher {
                 let given = ev.get_str("file").cloned().unwrap_or_else(|| s(""));
                 let from = {
                     let mut st = self.st();
-                    if st.running.is_some() {
+                    if st.running.is_some() && ended(ev) {
                         st.finished.push(given.to_str());
                         if let Some(r) = st.running.as_mut() {
                             let done = py_int(get(r, "done")) + 1;
@@ -3551,6 +3563,24 @@ fn max_depth(f: &Dict) -> i64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_model_fusion_names_itself_is_one_a_run_can_use() {
+        // what `large-v3` resolves to
+        assert!(super::fetched_by_the_run(
+            "/opt/app/runs/large-v3-clean/ggml/ggml-model-whisper-large-v3-roman-urdu-v2-q5_0.bin"
+        ));
+        assert!(super::fetched_by_the_run("/opt/app/light"));
+        assert!(super::fetched_by_the_run("hf:someone/whisper"));
+        assert!(!super::fetched_by_the_run("/models/my-own.bin"));
+    }
+
+    #[test]
+    fn a_recording_put_off_has_not_ended() {
+        let said = |kind: &str| d(vec![("kind", s(kind))]);
+        assert!(!ended(&said("deferred")));
+        assert!(ended(&said("ok")) && ended(&said("failed")) && ended(&Dict::new()));
+    }
+
     #[test]
     fn folder_options_as_flags() {
         let mut prep = Dict::new();

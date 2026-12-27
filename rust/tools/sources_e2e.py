@@ -55,6 +55,16 @@ def resources(home, folder):
         con.close()
 
 
+def ran_by_itself(home, flow, rid):
+    """How many steps of a flow's automatic runs took this resource."""
+    c = sqlite3.connect(f"file:{home / 'flows.db'}?mode=ro", uri=True)
+    try:
+        return c.execute("SELECT COUNT(*) FROM items i JOIN runs r ON r.id = i.run_id WHERE r.flow = ? AND "
+                         "r.trigger != 'manual' AND i.resource_id = ?", (flow, rid)).fetchone()[0]
+    finally:
+        c.close()
+
+
 def frames_of(app, rid):
     st, v = app.api("GET", f"/api/resources/x{rid}/frames")
     return v.get("frames", []) if st == 200 and isinstance(v, dict) else []
@@ -117,7 +127,8 @@ def main():
         check(qv is not None and "whiteboard.png" not in names, f"only its video is catalogued ({rows})")
         if qv:
             time.sleep(15)  # what video-frames would have done by now for the other folder
-            check(frames_of(app, qv[0]) == [], "video-frames is kept off its files")
+            # (video-scenes, another flow, keeps frames of its own)
+            check(ran_by_itself(home, "video-frames", qv[0]) == 0, "video-frames is kept off its files")
             st, run = app.api("POST", "/api/flows/video-frames/runs", {"scope": {"by": "ids", "ids": [f"x{qv[0]}"]}})
             check(st == 200, f"run by hand on it ({st}: {str(run)[:160]})")
             fr = until("its keyframes, by hand", lambda: frames_of(app, qv[0]), lambda f: len(f) >= 1, 180)

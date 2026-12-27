@@ -138,7 +138,7 @@ def browser(app, env, work, cid):
             page.keyboard.press("Escape")
 
             # keep working meanwhile
-            page.goto(f"{site}/people")
+            page.goto(f"{site}/people?view=table")
             page.wait_for_load_state("networkidle")
             check(page.get_by_role("button", name=re.compile(r"^Jobs, 1 running")).count() == 1,
                   "another page opens and the job still shows under Jobs")

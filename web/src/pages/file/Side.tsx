@@ -169,7 +169,7 @@ export function SpeakersPanel({doc, slots, matches, onSeek, onChanged}: {doc: Fi
             </div>
             <Meter label={`${s.label} · ${plural(s.turns, 'turn')}`} value={Math.round(((s.seconds || 0) / total) * 100)}
               valueLabel={`${clock(s.seconds)} · ${Math.round(((s.seconds || 0) / total) * 100)}%`} size="S" styles={style({width: 'full'})} />
-            {m && (
+            {m && !s.auto && (
               <span className={muted}>
                 {m.score != null ? `Sounds ${m.score.toFixed(2)} like ${label}` : 'Not matched to a named voice'}
                 {sure ? ' · unsure' : ''}
@@ -184,11 +184,16 @@ export function SpeakersPanel({doc, slots, matches, onSeek, onChanged}: {doc: Fi
                 ))}
               </div>
             )}
-            <div className={style({display: 'flex', gap: 8, alignItems: 'end'})}>
+            <form className={style({display: 'flex', gap: 8, alignItems: 'end'})} onSubmit={e => {
+              e.preventDefault();
+              if ((names[s.id] || '').trim()) {
+                name([s.id], names[s.id].trim());
+              }
+            }}>
               <TextField aria-label="Who is it?" placeholder="Who is it?" size="S" styles={style({flexGrow: 1})}
                 value={names[s.id] ?? ''} onChange={v => setNames({...names, [s.id]: v})} />
-              <Button size="S" variant="secondary" isDisabled={!(names[s.id] || '').trim()} onPress={() => name([s.id], names[s.id].trim())}>Name</Button>
-            </div>
+              <Button size="S" variant="secondary" type="submit" isDisabled={!(names[s.id] || '').trim()}>Name</Button>
+            </form>
             <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap'})}>
               {s.voice && <Link href={`/people/${encodeURIComponent(s.voice)}`}>{s.voice}'s page</Link>}
               {s.voice && (

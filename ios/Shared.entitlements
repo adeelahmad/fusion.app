@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- the app's and the keyboard's shared folder, and their keychain group: a free Apple account may have it -->
+	<key>com.apple.security.application-groups</key>
+	<array><string>$(FUSION_GROUP)</string></array>
+</dict>
+</plist>

@@ -139,6 +139,12 @@ impl Endpoint {
         self.max_tokens = max_tokens.max(100);
         self.temperature = temperature;
         self.idle = idle;
+        // Fusion's own model reads less than the settings' default says
+        if self.provider == fusion_reads::llm::BUILTIN {
+            let most = fusion_reads::llm::BUILTIN_CONTEXT;
+            self.context_tokens = self.context_tokens.min(most);
+            self.max_tokens = self.max_tokens.min(most / 4);
+        }
         self
     }
 

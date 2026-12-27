@@ -1,6 +1,6 @@
 //! pytts's own connection to Cloudflare's edge for the named tunnel, with no cloudflared: the pieces of
-//! cloudflare-quick-tunnel (edge discovery, the QUIC dial, `RegisterConnection` over Cap'n Proto, the supervisor
-//! that hands each request to the MCP server), given the named tunnel's credentials. A quick tunnel is a named
+//! cloudflare-quick-tunnel (edge discovery, the QUIC dial, `RegisterConnection` over Cap'n Proto) and `proxy.rs`,
+//! which hands each request to the MCP server, given the named tunnel's credentials. A quick tunnel is a named
 //! tunnel in Cloudflare's own account, so the edge protocol is the same; only the crate's manager can't take
 //! credentials (it asks api.trycloudflare.com for its own), so this file is the small adapter in its place:
 //! a task per connection, each connecting again on its own after the edge drops it.
@@ -17,12 +17,10 @@ use base64::Engine;
 use cloudflare_quick_tunnel::TunnelError;
 use cloudflare_quick_tunnel::edge::{IpVersionFilter, discover};
 use cloudflare_quick_tunnel::manager::CLIENT_VERSION;
-use cloudflare_quick_tunnel::pool::Pool;
 use cloudflare_quick_tunnel::quic_dial::{build_endpoint, dial_any};
 use cloudflare_quick_tunnel::rpc::{
     ConnectionOptions, ControlSession, TunnelAuth, register_connection,
 };
-use cloudflare_quick_tunnel::supervisor::{self, SupervisorExit, SupervisorMetrics};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -68,8 +66,7 @@ struct Leg1 {
     auth: TunnelAuth,
     tunnel_id: Uuid,
     port: u16,
-    pool: Arc<Pool>,
-    metrics: SupervisorMetrics,
+    client: reqwest::Client,
     options: ConnectionOptions,
     all: CancellationToken,
     refused: Arc<Mutex<Option<String>>>,
@@ -96,19 +93,14 @@ impl Leg1 {
                     refusals = 0;
                     replace = true;
                     (self.report)(Leg::Up(self.index, location));
-                    let closing = conn.clone();
-                    let (tx, rx) = tokio::sync::oneshot::channel();
-                    let exit = tokio::select! {
+                    let stopped = tokio::select! {
                         biased;
-                        () = self.all.cancelled() => {
-                            let _ = tx.send(());
-                            SupervisorExit::Shutdown
-                        }
-                        exit = supervisor::run(conn, self.port, self.metrics.clone(), self.pool.clone(), rx) => exit,
+                        () = self.all.cancelled() => true,
+                        () = crate::proxy::serve(conn.clone(), self.port, self.client.clone()) => false,
                     };
-                    if exit == SupervisorExit::Shutdown {
+                    if stopped {
                         control.shutdown_graceful(Duration::from_secs(5)).await;
-                        closing.close(0u32.into(), b"client shutdown");
+                        conn.close(0u32.into(), b"client shutdown");
                         return;
                     }
                     drop(control);
@@ -165,8 +157,10 @@ impl Connector for Builtin {
         let refused = Arc::new(Mutex::new(None));
         // one client id for every connection of this run, as cloudflared has one
         let options = ConnectionOptions::default_for_quick_tunnel(CLIENT_VERSION);
-        let pool = Arc::new(Pool::new(port));
-        let metrics = SupervisorMetrics::default();
+        let client = match crate::proxy::client() {
+            Ok(c) => c,
+            Err(e) => return Ended::Failed(e),
+        };
         let legs: Vec<_> = (0..self.connections.max(1))
             .map(|index| {
                 tokio::spawn(
@@ -179,8 +173,7 @@ impl Connector for Builtin {
                         },
                         tunnel_id,
                         port,
-                        pool: pool.clone(),
-                        metrics: metrics.clone(),
+                        client: client.clone(),
                         options: options.clone(),
                         all: all.clone(),
                         refused: refused.clone(),

@@ -12,11 +12,13 @@
 //! - `GET /api/mail/people?q=&person=&limit=`: the addresses seen and who they are.
 //! - `PUT /api/mail/people`: `{address, person}` links an address to a person by name (made when new); `person: null`
 //!   says it isn't who it was linked to.
-//! - `GET /api/mail/inbox?show=relevant|all|held&q=&account=&resource=&offset=&limit=`: the Inbox, newest first (ADR-122), with
+//! - `GET /api/mail/inbox?show=relevant|all|held|waiting&q=&account=&resource=&offset=&limit=`: the Inbox, newest first (ADR-122), with
 //!   counts of relevant and held-back mail. Email catalogued before the Inbox is added to it as it's listed.
 //! - `GET /api/mail/inbox/{id}`: one message to read (headers, body, attachments) and why it was or wasn't taken in.
 //! - `POST /api/mail/inbox/{id}/import`: a held-back message taken in (`{people: [names]}` also assigns it to them):
 //!   its resource.
+//! - `POST /api/mail/inbox/{id}/leave`: a held-back message left out: `show=waiting` no longer has it (`{undo: true}`
+//!   asks again).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -28,7 +30,7 @@ use serde_json::{Map, Value, json};
 use crate::settings::{self, Account, MailSettings};
 use crate::{inbox, people, watch};
 
-pub const ROUTES: [&str; 11] = [
+pub const ROUTES: [&str; 12] = [
     "GET /api/mail",
     "POST /api/mail/accounts",
     "PUT /api/mail/accounts/{id}",
@@ -40,6 +42,7 @@ pub const ROUTES: [&str; 11] = [
     "GET /api/mail/inbox",
     "GET /api/mail/inbox/{id}",
     "POST /api/mail/inbox/{id}/import",
+    "POST /api/mail/inbox/{id}/leave",
 ];
 
 /// A failure, with its HTTP status.
@@ -222,10 +225,26 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
         "PUT /api/mail/accounts/{id}" => {
             let b = body(req)?;
             let mut s = settings::load(&home);
-            let a = apply(&the_account(&s, &id)?, &b)?;
+            let was = the_account(&s, &id)?;
+            let a = apply(&was, &b)?;
             let problems = a.problems();
             if !problems.is_empty() {
                 return Err(Failure::bad(problems.join("; ")));
+            }
+            let state = a.dir(&home).join("state.json");
+            if (&a.host, &a.user, &a.mailbox) != (&was.host, &was.user, &was.mailbox) {
+                // another mailbox: how far the last one was read says nothing about it
+                if let Err(e) = std::fs::remove_file(&state)
+                    && e.kind() != std::io::ErrorKind::NotFound
+                {
+                    return Err(Failure::server(format!(
+                        "can't start on the new mailbox ({}): {e}",
+                        state.display()
+                    )));
+                }
+            } else if a.backfill && !was.backfill {
+                crate::imap::WatchState::take_the_rest(&state)
+                    .map_err(|e| Failure::server(format!("can't take the older mail: {e:#}")))?;
             }
             if let Some(secret) = secret_in(&b)? {
                 keep_secret(&home, &id, secret.as_deref())?;
@@ -347,6 +366,15 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
                 .map_err(|e| Failure::bad(e.message))?;
             }
             inbox::get(&st, n).map_err(|e| Failure::server(e.message))
+        }
+        "POST /api/mail/inbox/{id}/leave" => {
+            let undo = body(req)?.get("undo").and_then(Value::as_bool) == Some(true);
+            let st = api.store().map_err(|e| Failure::server(e.message))?;
+            inbox::leave_out(&st, inbox_id(&id)?, !undo).map_err(|e| match e.kind {
+                "KeyError" => Failure::missing(e.message),
+                _ => Failure::server(e.message),
+            })?;
+            Ok(json!({"left_out": !undo}))
         }
         _ => Err(Failure::missing(format!("no route {route}"))),
     }

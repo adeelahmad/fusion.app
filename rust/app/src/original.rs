@@ -351,6 +351,8 @@ fn known_routes() -> &'static [(String, String)] {
         }
         for r in crate::ask::ROUTES
             .iter()
+            .chain(&crate::search::ROUTES)
+            .chain(&crate::added::ROUTES)
             .chain(&fusion_mcp::ROUTES)
             .chain(&fusion_telegram::ROUTES)
             .chain(&fusion_server::triage::ROUTES)

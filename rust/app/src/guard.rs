@@ -135,6 +135,10 @@ impl Guard {
         if *method == Method::POST && (is_hook_call(path) || is_task_token_call(path)) {
             return Ok(());
         }
+        // a paired phone's calls (ADR-139): its own token is the check, in phones.rs
+        if crate::phones::is_phone_call(path) {
+            return Ok(());
+        }
         // the functions' invoke address (ADR-128) is Lambda's own API for programs elsewhere: it checks its own
         // invoke keys (AWS's signature or a Bearer secret) and refuses anything but a private or mesh route itself
         if *method == Method::POST && fusion_functions::outside::is_invoke_path(path) {
@@ -234,6 +238,8 @@ mod tests {
                 .is_ok()
         );
         for (m, p) in [
+            (Method::GET, "/phone/v1/files"),
+            (Method::GET, "/api/dictionary/changes"),
             (Method::GET, "/hooks/h1"),
             (Method::POST, "/hooks/"),
             (Method::POST, "/hooks/h1/x"),
@@ -244,6 +250,7 @@ mod tests {
         ] {
             assert!(g.check_at(&m, &h, p).is_err(), "{m} {p}");
         }
+        assert!(g.check_at(&Method::GET, &h, "/phone/v1/hello").is_ok());
         // a Task's token coming back is its own check
         for p in [
             "/api/states",

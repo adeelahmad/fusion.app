@@ -385,11 +385,21 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     {
         return Some("sign-in, tokens and secrets stay out of the AI's reach");
     }
+    if p.starts_with("/api/phones") {
+        // (the list carries the pairing code while one waits)
+        return Some("which phones may reach Fusion is yours to set");
+    }
     if p.starts_with("/api/usage-stats") && m != "GET" {
         return Some("sharing usage statistics is your choice");
     }
     if p.starts_with("/api/ask/settings") && m != "GET" {
         return Some("which models and sources the AI may use is yours to set");
+    }
+    if p.starts_with("/api/clips") {
+        return Some("what you copy is yours alone: no AI reads the clipboard history");
+    }
+    if p.starts_with("/api/remote-app") {
+        return Some("who may sign in to Fusion is yours to set");
     }
     if p.starts_with("/api/mcp") && m != "GET" {
         return Some("who may reach Fusion from outside is yours to set");

@@ -66,9 +66,15 @@ const STEPS: &[SchemaStep] = &[
         sql: V2,
         tolerate: false,
     },
+    SchemaStep {
+        version: 3,
+        sql: "",
+        tolerate: false,
+    },
 ];
 
-const COLUMNS: &[Column] = &[];
+/// v3: when the user said to leave a held-back message out (To review stops asking about it).
+const COLUMNS: &[Column] = &[(3, "mail_inbox", "left_out", "REAL")];
 
 pub const SCHEMA: Schema = Schema {
     key: KEY,

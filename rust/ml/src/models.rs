@@ -1,7 +1,7 @@
 //! The models Fusion uses on its own (SB): one entry each, with where it comes from, its size and SHA-256 when it is
 //! downloaded, and its licence. A model downloaded here is pinned: a fixed revision or release, checked against the
-//! size and SHA-256 below before it is put in place (`get`). A model file the user picks (the whisper model, the
-//! translator folder) isn't listed: its licence is the user's choice.
+//! size and SHA-256 below before it is put in place (`get`). A model file the user picks (a whisper model of
+//! their own, the translator folder) isn't listed: its licence is the user's choice.
 //!
 //! A model already on disk from before the pins (downloaded from a repository's main branch) is kept as it is, so
 //! nothing the owner has is downloaded again or changed.
@@ -357,6 +357,30 @@ pub const MODELS: &[Model] = &[
         },
         licence: "Apache-2.0 (LAION's CLAP HTSAT unfused, Xenova's ONNX export, quantized)",
         licence_url: "https://huggingface.co/laion/clap-htsat-unfused",
+    },
+    Model {
+        id: "whisper-large-v3",
+        what: "transcription, the default (`model: large-v3`)",
+        file: "ggml-large-v3.bin",
+        source: Source::Download {
+            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3.bin",
+            size: 3_095_033_483,
+            sha256: "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
+        },
+        licence: "MIT (OpenAI's Whisper large-v3, whisper.cpp's conversion)",
+        licence_url: "https://github.com/openai/whisper/blob/main/LICENSE",
+    },
+    Model {
+        id: "whisper-turbo",
+        what: "transcription, faster (`model: turbo`)",
+        file: "ggml-large-v3-turbo.bin",
+        source: Source::Download {
+            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo.bin",
+            size: 1_624_555_275,
+            sha256: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
+        },
+        licence: "MIT (OpenAI's Whisper large-v3-turbo, whisper.cpp's conversion)",
+        licence_url: "https://github.com/openai/whisper/blob/main/LICENSE",
     },
     Model {
         id: "campplus-voxceleb",

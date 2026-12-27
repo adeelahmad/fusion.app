@@ -1,4 +1,4 @@
-// Comparing two workflows (ADR-079 part 3), Workflows › Compare: a workflow and its shadow, two A/B variants, or any
+// Comparing two workflows (ADR-079 part 3), Automate › Compare workflows: a workflow and its shadow, two A/B variants, or any
 // two. For each score their nodes keep (a node's "score") or people and agents give (POST /api/flows/scores): how many,
 // the mean, lowest and highest per workflow, and over the files both scored, how often B was higher; and for nodes both
 // have, how often they put out the same thing for the same file. Agents read the same at GET /api/flows/compare, and

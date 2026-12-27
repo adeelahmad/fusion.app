@@ -5,7 +5,7 @@ this repository as its **official** registry: everything merged here shows on ev
 
 ## Install something
 
-In Fusion, open **Workflows › Marketplace**, find it and select **Install**. Fusion shows what it asks for (the
+In Fusion, open **Automate › Marketplace**, find it and select **Install**. Fusion shows what it asks for (the
 websites it calls, the programs it runs) and installs it only once you approve. From a terminal:
 
 ```sh

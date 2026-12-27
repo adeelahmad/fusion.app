@@ -35,7 +35,7 @@ impl Invoke {
         let spec = StepSpec::new("function.invoke", 1, Class::Cpu)
             .title("Run a function")
             .doc(
-                "Runs one of your functions (Workflows › Functions): an AWS Lambda handler, unchanged, in a sandbox \
+                "Runs one of your functions (Automate › Functions): an AWS Lambda handler, unchanged, in a sandbox \
                  made from AWS's own image for its runtime. The input is the event; `result` is what the handler \
                  returned. The first run starts the sandbox; it stays warm for the next ones. A handler's error stops \
                  the flow with Lambda's error type, or goes out on `failed` when \"Stop the flow when it fails\" is off.",

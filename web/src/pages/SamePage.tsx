@@ -19,9 +19,9 @@ import {plural} from '../format';
 import {navigate} from '../router';
 import {Empty, ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
 
-type Kind = 'face' | 'voice' | 'picture' | 'passage';
+export type Kind = 'face' | 'voice' | 'picture' | 'passage';
 
-type Side = {
+export type Side = {
   ref: string;
   gone?: boolean;
   title?: string;
@@ -33,12 +33,12 @@ type Side = {
   text?: string;
   open?: string;
 };
-type Pair = {id: number; kind: Kind; question: string; a: Side; b: Side; why: string; score: number | null; rank?: number};
+export type Pair = {id: number; kind: Kind; question: string; a: Side; b: Side; why: string; score: number | null; rank?: number};
 type Counts = {pairs: number; waiting: number; same: number; not_same: number; skipped: number};
 type Measure = {pairs: {auc: number; accuracy: number}; retrieval: {recall_at_1: number; recall_at_5: number; mrr: number; queries: number}};
 type Adapter = {name: string; kind: string; base: string; answers: {train: number; test: number; free?: number}; report: {before: Measure; after: Measure; better: boolean}};
 type KindInfo = {kind: Kind; question: string; prints: number; answers: Counts; adapter: string | null; adapters: Adapter[]; dataset: string};
-type Status = {kinds: KindInfo[]; least: {each: number; held_out: number}};
+export type Status = {kinds: KindInfo[]; least: {each: number; held_out: number}};
 type TuneStatus = {answers: {similar: number; not_similar: number; skipped: number; waiting: number; pairs: number}; adapter: string | null; problem: string};
 
 const KINDS: {id: Kind; label: string}[] = [
@@ -48,7 +48,7 @@ const KINDS: {id: Kind; label: string}[] = [
   {id: 'passage', label: 'Passages'}
 ];
 
-const QUESTION: Record<Kind, string> = {
+export const QUESTION: Record<Kind, string> = {
   face: 'Same person?',
   voice: 'Same voice?',
   picture: 'Same kind of picture?',
@@ -88,7 +88,7 @@ function initialSet(): number | null {
 
 type SetInfo = {id: number; name: string; passages: number; closed: number; similar: number; not_similar: number; waiting: number};
 
-async function fetchPairs(kind: Kind, set: number | null = null): Promise<Pair[]> {
+export async function fetchPairs(kind: Kind, set: number | null = null): Promise<Pair[]> {
   if (kind === 'passage' && set) {
     // one pair per passage you chose, in the order you chose them; "not similar" brings the next nearest
     let r = await get<{pairs: any[]}>(`/api/tune/sets/${set}/pairs?limit=50`);
@@ -103,7 +103,7 @@ async function fetchPairs(kind: Kind, set: number | null = null): Promise<Pair[]
   return r.pairs.filter(p => !p.a.gone && !p.b.gone);
 }
 
-async function pickMore(kind: Kind, set: number | null = null) {
+export async function pickMore(kind: Kind, set: number | null = null) {
   if (kind === 'passage' && set) {
     return;
   }
@@ -114,7 +114,7 @@ async function pickMore(kind: Kind, set: number | null = null) {
   }
 }
 
-async function send(kind: Kind, id: number, answer: 'same' | 'not_same' | 'skip' | 'undo') {
+export async function send(kind: Kind, id: number, answer: 'same' | 'not_same' | 'skip' | 'undo') {
   if (kind === 'passage') {
     let label = answer === 'same' ? 'similar' : answer === 'not_same' ? 'not_similar' : answer;
     return post(`/api/tune/pairs/${id}/label`, {label});

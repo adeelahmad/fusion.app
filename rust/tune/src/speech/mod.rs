@@ -101,13 +101,16 @@ pub fn base_model(cfg: &Settings, home: &Path) -> Result<PathBuf> {
              file itself to fine-tune it",
         ));
     }
-    let p = PathBuf::from(&set);
-    if !p.is_file() {
-        return Err(value_error(format!(
-            "the speech model isn't there ({set}): set Settings › Speech to text › Model to a whisper.cpp .bin file"
-        )));
-    }
-    Ok(p)
+    let cache = fusion_config::speech_model::cache_dir();
+    fusion_config::speech_model::here(&set, &cache).ok_or_else(|| {
+        value_error(if fusion_config::speech_model::own(&set).is_some() {
+            "the speech model isn't on this computer yet: it downloads with the first recording you transcribe".into()
+        } else {
+            format!(
+                "the speech model isn't there ({set}): set Settings › Speech to text › Model to a whisper.cpp .bin file"
+            )
+        })
+    })
 }
 
 /// A model file's name in `base/`: its path, size and time changed (cheap; a changed file gets a new one).

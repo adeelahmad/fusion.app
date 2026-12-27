@@ -51,10 +51,13 @@ pub const FEATURES: &[&str] = &[
     "budget",
     "capture",
     "chunks",
+    // the clipboard history, and your words and snippets (ADR-138)
+    "clips",
     "collections",
     "dataset-build",
     "datasets",
     "demo",
+    "dictionary",
     "documents",
     "duplicates",
     "evals",
@@ -82,6 +85,8 @@ pub const FEATURES: &[&str] = &[
     "nodes",
     "ontology",
     "people",
+    // the iPhone and iPad app's pairing (ADR-139)
+    "phones",
     "pictures",
     // finding and masking personal details and secrets (ADR-129)
     "pii",

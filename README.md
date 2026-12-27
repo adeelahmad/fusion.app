@@ -31,7 +31,8 @@ unless you choose a service that sends it.
 **One application. Multiple machines. One private, self-managed AI infrastructure.** Spread the work over machines
 you own (works today), joined by a Nebula network Fusion runs itself (works today), with auto-scaling by workload
 and budget coming soon. A built-in Cloudflare tunnel and [MCP server](docs/user/mcp.md) (31 read-only tools, OAuth
-2.1) let ChatGPT, Claude and other assistants use your knowledge.
+2.1) let ChatGPT, Claude and other assistants use your knowledge, and let you [open Fusion from any
+browser](docs/user/remote-access.md) behind a sign-in (Google, GitHub, or a username and password).
 
 **Used every day by its builder:** 36,116 recordings, 2,016 hours of audio (1,387 transcribed), 111,999 transcript
 lines and 268 AI notes, summaries and reports, as of December 2026. Totals only; use by other people is still to be
@@ -126,7 +127,7 @@ All screens are from the demo, with invented data.
 | <img alt="The Learning page" src="docs/screenshots/brochure/learning.jpg" width="420"><br>**[Learning](docs/user/learning.md)**: in the demo, 100 answers trained a faces model that scored 1.000 on held-out answers against 0.889. | <img alt="Open in Label Studio" src="docs/screenshots/brochure/labelstudio.jpg" width="420"><br>**[OpenRefine and Label Studio](docs/user/datasets.md#finish-and-use)**, started for you in a sandbox, changes back as a new draft. |
 | <img alt="The Playground" src="docs/screenshots/brochure/playground.jpg" width="420"><br>**[The arena](docs/user/arena.md)**: ask up to three models at once, judge them blind on Better answer?, and see them ranked. | <img alt="The arena leaderboard" src="docs/screenshots/brochure/leaderboard.jpg" width="420"><br>**[Leaderboard](docs/user/arena.md#leaderboard-your-picks-rank-them)**: your picks rank the models by Elo and become fine-tuning rows (demo picks are invented). |
 | <img alt="The knowledge editor" src="docs/screenshots/brochure/notes.jpg" width="420"><br>**[Knowledge workspace](docs/user/notes.md)**: a BlockSuite editor on every recording, person and topic, whiteboards, and @ / # links with backlinks. | <img alt="Mood and sounds" src="docs/screenshots/brochure/mood.jpg" width="420"><br>**[Emotion and sentiment](docs/user/mood.md)**: the tone of each line from its words, and SenseVoice's emotion estimate from the voice. |
-| <img alt="The Sandboxes page" src="docs/screenshots/brochure/sandboxes.jpg" width="420"><br>**[Sandboxes](docs/user/sandbox.md)**: the microVMs tools run in, on this computer or another of yours. | <img alt="MCP and remote access" src="docs/screenshots/brochure/remote.jpg" width="420"><br>**[Remote access](docs/user/remote-access.md)**: a Cloudflare tunnel for AI apps, and a private mesh for your devices. |
+| <img alt="The Sandboxes page" src="docs/screenshots/brochure/sandboxes.jpg" width="420"><br>**[Sandboxes](docs/user/sandbox.md)**: the microVMs tools run in, on this computer or another of yours. | <img alt="MCP and remote access" src="docs/screenshots/brochure/remote.jpg" width="420"><br>**[Remote access](docs/user/remote-access.md)**: a Cloudflare tunnel for AI apps and for opening Fusion behind a sign-in, and a private mesh for your devices. |
 
 OpenRefine and Label Studio are separate open-source projects (Label Studio is a trademark of HumanSignal, Inc.);
 Fusion works with them and is not endorsed by either. Their logos are in [docs/logos](docs/logos/README.md).

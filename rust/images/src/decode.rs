@@ -410,6 +410,44 @@ pub fn save_viewable(img: &DynamicImage, to: &Path) -> Result<&'static str> {
     }
 }
 
+/// A picture's bytes as a small JPEG, upright, at most `side` pixels a side. None: it isn't a kind read here without
+/// help (HEIC anywhere but on a Mac), so whoever asked shows the picture as it is.
+pub fn small(bytes: &[u8], side: u32) -> Option<Vec<u8>> {
+    let img = small_image(bytes, side)?;
+    // (what's see-through stands on white)
+    let mut flat = image::RgbImage::from_pixel(img.width(), img.height(), image::Rgb([255; 3]));
+    for (to, from) in flat.pixels_mut().zip(img.to_rgba8().pixels()) {
+        let a = u32::from(from.0[3]);
+        for (t, f) in to.0.iter_mut().zip(from.0) {
+            *t = ((u32::from(f) * a + 255 * (255 - a)) / 255) as u8;
+        }
+    }
+    let mut out = Vec::new();
+    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80);
+    flat.write_with_encoder(enc).ok()?;
+    Some(out)
+}
+
+fn small_image(bytes: &[u8], side: u32) -> Option<DynamicImage> {
+    use image::ImageDecoder as _;
+    #[cfg(target_os = "macos")]
+    if is_heif(bytes) {
+        return crate::imageio::shown(bytes, i64::from(side));
+    }
+    let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_decoder()
+        .ok()?;
+    let turned = decoder.orientation().ok()?;
+    let mut img = DynamicImage::from_decoder(decoder).ok()?;
+    if img.width().max(img.height()) > side {
+        img = img.thumbnail(side, side);
+    }
+    img.apply_orientation(turned);
+    Some(img)
+}
+
 fn has_transparency(img: &DynamicImage) -> bool {
     img.to_rgba8().pixels().any(|p| p.0[3] < 255)
 }
@@ -440,6 +478,17 @@ pub(crate) mod tests {
 
     fn solid(w: u32, h: u32, c: [u8; 3]) -> DynamicImage {
         DynamicImage::ImageRgb8(RgbImage::from_pixel(w, h, Rgb(c)))
+    }
+
+    #[test]
+    fn a_small_copy_is_a_jpeg_and_a_strange_file_is_left_alone() {
+        let mut png = Vec::new();
+        solid(900, 300, [200, 10, 10])
+            .write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)
+            .unwrap();
+        let out = image::load_from_memory(&small(&png, 300).unwrap()).unwrap();
+        assert_eq!((out.width(), out.height()), (300, 100));
+        assert!(small(b"not a picture", 300).is_none());
     }
 
     #[test]

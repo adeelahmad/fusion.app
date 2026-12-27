@@ -38,8 +38,8 @@ pub fn ensure_voice_model(path: &str, cache: &Path, log: &dyn Fn(&str)) -> Resul
     .map_err(|e| format!("RuntimeError: {e}"))
 }
 
-/// `hf:<user>/<repo>/<path/in/repo>[@revision]`: a local file in the cache, downloaded once.
-pub fn hf_model(spec: &str, log: &dyn Fn(&str)) -> Result<PathBuf, String> {
+/// An `hf:<user>/<repo>/<path/in/repo>[@revision]` model: its file in the cache, its address, and its name.
+fn hf_place(spec: &str) -> Result<(PathBuf, String, String), String> {
     let rest = spec[3..].trim().trim_matches('/');
     let (r, rev) = rest.split_once('@').unwrap_or((rest, ""));
     let parts: Vec<&str> = r.split('/').collect();
@@ -57,9 +57,6 @@ pub fn hf_model(spec: &str, log: &dyn Fn(&str)) -> Result<PathBuf, String> {
         .join(&repo)
         .join(rev)
         .join(&path);
-    if dest.metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {
-        return Ok(dest);
-    }
     let quoted: String = path
         .bytes()
         .map(|b| {
@@ -71,8 +68,57 @@ pub fn hf_model(spec: &str, log: &dyn Fn(&str)) -> Result<PathBuf, String> {
         })
         .collect();
     let url = format!("https://huggingface.co/{repo}/resolve/{rev}/{quoted}");
-    log(&format!("downloading {repo}/{path}"));
+    Ok((dest, url, format!("{repo}/{path}")))
+}
+
+/// `hf:<user>/<repo>/<path/in/repo>[@revision]`: a local file in the cache, downloaded once.
+pub fn hf_model(spec: &str, log: &dyn Fn(&str)) -> Result<PathBuf, String> {
+    let (dest, url, name) = hf_place(spec)?;
+    if dest.metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {
+        return Ok(dest);
+    }
+    log(&format!("downloading {name}"));
     fusion_ml::fetch::fetch(&url, &dest, log).map_err(|e| e.to_string())
+}
+
+/// Where a resolved `model` setting's file is or will be, without downloading anything: Ok((file, whether it's
+/// there)), or Err for a path to a file that isn't there (nothing will fetch it).
+pub fn speech_model_file(set: &str) -> Result<(PathBuf, bool), String> {
+    use fusion_config::speech_model as own;
+    if set.starts_with("hf:") {
+        let (dest, ..) = hf_place(set)?;
+        let there = dest.metadata().is_ok_and(|m| m.is_file() && m.len() > 0);
+        return Ok((dest, there));
+    }
+    let cache = cache_dir();
+    if let Some(p) = own::here(set, &cache) {
+        return Ok((p, true));
+    }
+    own::own(set)
+        .map(|o| (own::place(&cache, o), false))
+        .ok_or_else(|| format!("model not found: {set}"))
+}
+
+/// The whisper model a resolved `model` setting means, on this computer: an `hf:` one and the ones Fusion names itself
+/// (`large-v3`, the default, and `turbo`, where the original's own files aren't here) are downloaded once. A path to a
+/// file that isn't there is the person's to put right.
+pub fn speech_model(set: &str, log: &dyn Fn(&str)) -> Result<PathBuf, String> {
+    use fusion_config::speech_model as own;
+    if set.starts_with("hf:") {
+        return hf_model(set, log);
+    }
+    let cache = cache_dir();
+    if let Some(p) = own::here(set, &cache) {
+        return Ok(p);
+    }
+    let Some(o) = own::own(set) else {
+        return Err(format!("model not found: {set}"));
+    };
+    log(&format!(
+        "downloading the speech model {} ({}), once",
+        o.file, o.size
+    ));
+    fusion_ml::models::get(o.id, &own::place(&cache, o), 1, log).map_err(|e| e.to_string())
 }
 
 /// The translator's files (the model and its tokenizer, exported by roman-urdu-translator).
@@ -116,10 +162,15 @@ pub fn check(cfg: &mut Settings, log: &dyn Fn(&str)) -> Result<(Features, String
     if let Err(e) = fusion_reads::budget::ensure_here(cfg, Path::new(&model)) {
         return Err(e.message);
     }
+    // the default model (or turbo) on a computer that doesn't have it: fetched now, once
+    if !Path::new(&model).is_file() && fusion_config::speech_model::own(&model).is_some() {
+        model = speech_model(&model, log)?.to_string_lossy().into_owned();
+        cfg.set("model", Py::Str(model.clone()));
+    }
     if !Path::new(&model).is_file() {
         let config = fusion_config::settings::PATHS.config_file().to_string();
         return Err(format!(
-            "model not found: {model}\n  set it once in {config} (model: /path/to/ggml.bin or hf:<user>/<repo>/<file>), or pass -m; large-v3/turbo resolve under the folder holding runs/ (PYTTS_ROOT)"
+            "model not found: {model}\n  set it once in {config} (model: /path/to/ggml.bin or hf:<user>/<repo>/<file>), or pass -m; large-v3 and turbo download themselves"
         ));
     }
     let args = text(cfg.get("whisper_args"));

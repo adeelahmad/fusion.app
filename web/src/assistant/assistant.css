@@ -1,27 +1,4 @@
-/* The assistant's dock (ADR-129): a launcher at the bottom right; open, a panel over the page's bottom right corner. */
-.fu-assist-launch {
-  position: fixed;
-  inset-block-end: 16px;
-  inset-inline-end: 16px;
-  z-index: 40;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 22px;
-  border: 1px solid var(--fu-line);
-  background: var(--fu-accent);
-  color: var(--fu-accent-ink);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: var(--fu-pop);
-}
-.fu-assist-launch:focus-visible {
-  outline: 2px solid var(--fu-accent);
-  outline-offset: 3px;
-}
+/* The assistant's dock (ADR-129): opened from the rail or the phone's top row, a panel over the page's bottom right corner. */
 .fu-assist-badge {
   min-width: 20px;
   height: 20px;
@@ -80,8 +57,7 @@
   }
 }
 @media print {
-  .fu-assist,
-  .fu-assist-launch {
+  .fu-assist {
     display: none;
   }
 }

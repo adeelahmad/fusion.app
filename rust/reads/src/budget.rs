@@ -303,10 +303,13 @@ fn in_use(c: &ST::Ctx) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let model = crate::py::str_or_empty(c.cfg.get("model"));
     if !model.trim().is_empty() {
-        out.push(PathBuf::from(fusion_config::path::expanduser(
-            model.trim(),
-            c.env,
-        )));
+        let set = fusion_config::path::expanduser(model.trim(), c.env);
+        // the default model's downloaded copy, where that's what is used
+        out.extend(fusion_config::speech_model::here(
+            &set,
+            &fusion_config::speech_model::cache_dir(),
+        ));
+        out.push(PathBuf::from(set));
     }
     let tune = c.home.join("tune");
     let read = |p: PathBuf, k: &str| -> Option<String> {

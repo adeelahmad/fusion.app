@@ -67,6 +67,7 @@ def make_home(which: str) -> Path:
 
 def env_for(home: Path, which: str) -> dict:
     e = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_", "WFT_"))}
+    e["PYTTS_WHISPER_ENGINE"] = "program"  # the fake whisper-cli, not the whisper.cpp in Fusion
     e.update(PYTTS_HOME=str(home), PYTTS_RCLONE=str(ROOT / "tests" / "bin" / "rclone"),
              PYTHONPATH=f"{WORK / 'site'}:{ROOT}", PYTTS_PYTHON=sys.executable, LANG="C.UTF-8", TZ="UTC",
              PYTTS_FRONT_DOOR="0", FUSION_BUILTIN_AI="0")

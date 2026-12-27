@@ -14,6 +14,7 @@ mod e2e;
 mod evals;
 mod executors_e2e;
 mod fake;
+mod finder;
 mod http;
 mod images;
 mod llm;

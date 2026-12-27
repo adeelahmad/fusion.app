@@ -139,7 +139,7 @@ export function FlowControlPanel({meta, onMeta, readOnly}: {meta: FlowDef; onMet
           </div>
           <div className={style({display: 'flex', flexDirection: 'column', gap: 4})}>
             <b>Experiments</b>
-            <span className="fu-sidedoc">A shadow runs on the same files as the workflow it names, at the same time, but changes nothing and sends nothing; compare the two under Workflows › Compare. Variants in the same group share the files that come in: each file goes to one of them, by weight.</span>
+            <span className="fu-sidedoc">A shadow runs on the same files as the workflow it names, at the same time, but changes nothing and sends nothing; compare the two under Automate › Compare workflows. Variants in the same group share the files that come in: each file goes to one of them, by weight.</span>
             <div className={row}>
               <TextField label="Shadow of" value={String(m.shadow_of ?? '')} isReadOnly={readOnly || !!m.variant} description="a workflow's id"
                 onChange={x => set('shadow_of', x.trim() || undefined)} styles={style({width: 170})} />

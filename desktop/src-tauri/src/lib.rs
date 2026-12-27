@@ -88,6 +88,9 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager};
 
 pub mod app_config;
+/// What's copied, for the clipboard history, and putting what Quick Search finds into the app you're in.
+#[cfg(all(desktop, feature = "web-wrapper"))]
+pub mod clipboard;
 pub mod config_layers;
 pub mod engine;
 pub mod error;
@@ -95,6 +98,9 @@ pub mod error;
 #[cfg(all(desktop, feature = "web-wrapper"))]
 pub mod fusion;
 mod guard;
+/// Fusion's keyboard: put in ~/Library/Input Methods and kept up to date from the copy inside this app.
+#[cfg(all(desktop, feature = "web-wrapper"))]
+pub mod keyboard;
 mod paths;
 mod service;
 #[cfg(all(desktop, feature = "web-wrapper"))]
@@ -1150,6 +1156,8 @@ pub fn run() {
             fusion::setup(app.handle(), wrapper::setup)?;
             // The menu bar's Fusion items follow Fusion's state; Quick Search on its global shortcut.
             fusion::watch(app.handle());
+            clipboard::watch();
+            crate::keyboard::update();
             #[cfg(feature = "tray-menu")]
             {
                 let handle = app.handle().clone();
@@ -1183,6 +1191,9 @@ pub fn run() {
         .invoke_handler(guarded(tauri::generate_handler![
             fusion::fusion_quick_search,
             fusion::fusion_quick_open,
+            fusion::fusion_quick_go,
+            fusion::fusion_quick_insert,
+            fusion::fusion_quick_keep,
             fusion::fusion_quick_hide,
             fusion::fusion_quick_shortcut,
             app_info,

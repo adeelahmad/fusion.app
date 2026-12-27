@@ -15,7 +15,8 @@ fail=0
 # hickory/rustls 0.21/rustls-webpki 0.101/capnp: only through cloudflare-quick-tunnel 0.3.1 (the optional MCP tunnel)
 # curve25519-dalek 4: through microsandbox -> age (the sandbox's own image keys), AVX-512 backend only
 # heapless 0.8: only through flacenc 0.5.1 (FLAC encoding), which uses heapless::Vec of integers, none of the advised types
-IGNORE=(RUSTSEC-2025-0143 RUSTSEC-2026-0620 RUSTSEC-2026-0119 RUSTSEC-2026-0487 RUSTSEC-2026-0489 RUSTSEC-2026-0490
+# rsa (RUSTSEC-2023-0071, the timing of private keys): through openidconnect, which only checks signatures with public keys
+IGNORE=(RUSTSEC-2023-0071 RUSTSEC-2025-0143 RUSTSEC-2026-0620 RUSTSEC-2026-0119 RUSTSEC-2026-0487 RUSTSEC-2026-0489 RUSTSEC-2026-0490
   RUSTSEC-2026-0491 RUSTSEC-2026-0505 RUSTSEC-2026-0511 RUSTSEC-2026-0512 RUSTSEC-2026-0514 RUSTSEC-2026-0530
   RUSTSEC-2026-0531 RUSTSEC-2026-0550 RUSTSEC-2026-0551 RUSTSEC-2026-0098 RUSTSEC-2026-0099 RUSTSEC-2026-0104
   RUSTSEC-2026-0382 RUSTSEC-2026-0346 RUSTSEC-2026-0349

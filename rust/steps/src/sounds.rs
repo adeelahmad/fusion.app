@@ -96,6 +96,12 @@ pub fn ensure(st: &Store) -> Result<i64> {
 pub const TAG_AT: f32 = 0.25;
 /// The cosine below which no tag is kept.
 pub const TAG_FLOOR: f32 = 0.10;
+/// The cosine below which a sound other than [`COMMON`] isn't kept. Speech CLAP doesn't recognise lands near "glass
+/// breaking" or "call to prayer" (0.11 to 0.21 on real and made voices, with a share of up to 0.85), a real dog's
+/// bark at 0.45 and more: a sound nobody would expect needs to be close, not only closest.
+pub const RARE_FLOOR: f32 = 0.22;
+/// What most recordings hold: kept from [`TAG_FLOOR`] on.
+pub const COMMON: &[&str] = &["speech", "music", "beep"];
 /// The softmax's scale over cosines.
 pub const SCALE: f32 = 30.0;
 /// A window quieter than this (RMS, about −50 dBFS) is tagged `quiet` and nothing else: CLAP guesses wildly on
@@ -209,7 +215,7 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 }
 
 /// A window's tags: each tag's share among all ([`SCALE`] softmax), those at [`TAG_AT`] or more whose cosine is at
-/// least [`TAG_FLOOR`], three at most, surest first; the share is the confidence.
+/// least [`TAG_FLOOR`] ([`RARE_FLOOR`] for all but [`COMMON`]), three at most, surest first; the share is the confidence.
 pub fn tags(v: &[f32], tag_vectors: &[Vec<f32>]) -> Vec<(&'static str, f32)> {
     let cos: Vec<f32> = tag_vectors.iter().map(|t| dot(v, t)).collect();
     let top = cos.iter().copied().fold(f32::MIN, f32::max);
@@ -219,7 +225,14 @@ pub fn tags(v: &[f32], tag_vectors: &[Vec<f32>]) -> Vec<(&'static str, f32)> {
         .iter()
         .zip(cos.iter().zip(&exp))
         .map(|((label, _), (c, e))| (*label, *c, e / sum))
-        .filter(|(_, c, p)| *c >= TAG_FLOOR && *p >= TAG_AT)
+        .filter(|(l, c, p)| {
+            let floor = if COMMON.contains(l) {
+                TAG_FLOOR
+            } else {
+                RARE_FLOOR
+            };
+            *c >= floor && *p >= TAG_AT
+        })
         .map(|(l, _, p)| (l, p))
         .collect();
     out.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -350,7 +363,8 @@ pub fn nearest(st: &Store, v: &[f32], limit: usize, skip: Option<i64>) -> Result
     }
     let rows = db::all(
         st,
-        "SELECT sv.resource_id, sv.t0, sv.t1, sv.emb, r.title, r.name, r.kind, r.media_id \
+        "SELECT sv.resource_id, sv.t0, sv.t1, sv.emb, r.title, \
+         COALESCE(r.name, (SELECT m.name FROM media m WHERE m.id = r.media_id)) AS name, r.kind, r.media_id \
          FROM sound_vectors sv LEFT JOIN resources r ON r.id = sv.resource_id WHERE sv.model = ?",
         &[Py::Str(clap::MODEL_NAME.into())],
     )?;
@@ -915,6 +929,14 @@ mod tests {
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].0, "applause");
         assert!(got[0].1 > 0.99);
+        // closest of all but not close: speech is kept, a sound nobody would expect isn't
+        let far = |label: &str| {
+            let i = TAGS.iter().position(|t| t.0 == label).unwrap_or(0);
+            let v: Vec<f32> = one(i).iter().map(|x| x * 0.15).collect();
+            tags(&v, &vectors)
+        };
+        assert_eq!(far("speech").len(), 1);
+        assert!(far("glass breaking").is_empty());
         // nothing near any tag: no tag
         assert!(tags(&vec![0.0; n], &vectors).is_empty());
         let labels: std::collections::BTreeSet<&str> = TAGS.iter().map(|t| t.0).collect();

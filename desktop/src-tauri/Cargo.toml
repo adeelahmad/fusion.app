@@ -27,7 +27,7 @@ default = ["web-wrapper", "single-instance", "tray-menu", ]
 
 # One remote site as a desktop app (src/wrapper/, desktop only): no IPC for the site, key
 # capture, certificate pinning, Preferences. The per-OS crates are the ones wry already uses.
-web-wrapper = ["desktop-core/web-wrapper", "dep:objc2", "dep:block2", "dep:webview2-com", "dep:windows", "dep:webkit2gtk", "dep:gtk"]
+web-wrapper = ["desktop-core/web-wrapper", "dep:objc2", "dep:block2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:objc2-core-graphics", "dep:webview2-com", "dep:windows", "dep:webkit2gtk", "dep:gtk"]
 # A second launch focuses the running window and exits (std only: a file lock and a loopback knock).
 single-instance = []
 # First-run wizard: choose the store and fetch the model before the main screen.
@@ -58,6 +58,10 @@ tauri-plugin-window-state = "3.0.0-alpha.2"
 # The web app wrapper's per-OS hooks (feature web-wrapper): the same versions wry uses.
 objc2 = { version = "0.6", optional = true }
 block2 = { version = "0.6", optional = true }
+# The clipboard history and inserting from Quick Search (src/clipboard.rs, ADR-138): the versions Tauri uses.
+objc2-app-kit = { version = "0.3", optional = true }
+objc2-foundation = { version = "0.3", optional = true }
+objc2-core-graphics = { version = "0.3", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 webview2-com = { version = "0.39", optional = true }

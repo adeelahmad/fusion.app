@@ -1,4 +1,4 @@
-// The workflow engine's dashboard (ADR-079 part 2), Workflows › Dashboard: runs, failures, throughput, how long steps
+// The workflow engine's dashboard (ADR-079 part 2), Automate › How runs went: runs, failures, throughput, how long steps
 // take and how many wait, over the last hour, day or week, for every workflow or one; the steps that fail most and
 // the latest errors; and bulk actions over a time range (try the failed items again, cancel, run again). Workflows ›
 // Events lists the events the engine heard. Agents read the same numbers at GET /api/flows/metrics.

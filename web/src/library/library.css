@@ -1,0 +1,32 @@
+/* The Library's views (LibraryPage.tsx). */
+.fu-place .fu-lib { padding: 0; max-width: none; display: flex; flex-direction: column; gap: 20px; }
+.fu-libbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.fu-libbody { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.fu-libbody[aria-busy="true"] { opacity: .6; }
+.fu-lib .fu-result { padding: 12px 14px; }
+.fu-lib .fu-rowpic { width: 88px; }
+.fu-lib .fu-resultbody { gap: 4px; align-self: center; }
+.fu-lib .fu-resultbody h3 { font-size: 1.0625rem; }
+.fu-lib .fu-result[data-current] { border-radius: 14px; border-top-color: transparent; }
+.fu-lib .fu-result[data-current] + .fu-result { border-top-color: transparent; }
+.fu-lib .fu-placelisthead { padding-bottom: 8px; }
+.fu-lib .fu-picgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.fu-lib .fu-picgrid li[data-current] img, .fu-lib .fu-picgrid li[data-current] .fu-nothumb { outline: 3px solid var(--fu-accent); outline-offset: 2px; }
+.fu-libstrip { padding: 12px 0; border-top: 1px solid var(--fu-line); }
+.fu-libtable { overflow-x: auto; border: 1px solid var(--fu-line); border-radius: 16px; background: var(--fu-surface); }
+.fu-libtable table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 1rem; }
+.fu-libtable th, .fu-libtable td { padding: 12px 14px; text-align: left; vertical-align: top; border-top: 1px solid var(--fu-line); font-weight: 400; }
+.fu-libtable thead th { border-top: 0; color: var(--fu-ink-2); font-weight: 600; white-space: nowrap; }
+.fu-libtable tbody th { max-width: 320px; overflow-wrap: anywhere; }
+.fu-libtable tbody th a { color: var(--fu-ink); font-weight: 600; text-decoration: none; } .fu-libtable tbody th a:hover { text-decoration: underline; }
+.fu-libtable tbody tr { cursor: pointer; } .fu-libtable tbody tr:hover { background: var(--fu-hover); } .fu-libtable tbody tr[data-current] { background: var(--fu-accent-tint); }
+.fu-libtable td { white-space: nowrap; } .fu-libtable td:last-child { white-space: normal; }
+.fu-libmonth h2 { margin: 0 0 8px; font: 800 1.1875rem/1.3 var(--fu-font); }
+.fu-libmonth ol, .fu-libmonth ul { margin: 0; padding: 0; list-style: none; }
+.fu-libmonth ol > li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 16px; padding: 8px 0; border-top: 1px solid var(--fu-line); }
+.fu-libday { padding-top: 10px; color: var(--fu-ink-2); font-size: .9375rem; } .fu-libday b { display: block; color: var(--fu-ink); font-size: 1.25rem; line-height: 1.1; }
+.fu-libmonth ul button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 8px; border: 0; border-radius: 10px; background: none; color: var(--fu-ink); font: inherit; text-align: left; cursor: pointer; }
+.fu-libmonth ul button:hover { background: var(--fu-hover); }
+.fu-libmonth ul button img { width: 56px; height: 42px; object-fit: cover; border-radius: 8px; flex: none; }
+.fu-libmonth ul button .fu-nothumb { width: 56px; height: 42px; border-radius: 8px; flex: none; }
+.fu-libmonth ul button span b, .fu-libmonth ul button span i { display: block; font-style: normal; overflow-wrap: anywhere; } .fu-libmonth ul button span i { color: var(--fu-ink-2); font-size: .9375rem; }

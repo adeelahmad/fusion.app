@@ -1,6 +1,6 @@
 # Topics: make a dataset about what your library is about
 
-Open **Data › Topics** (or **Datasets › Topics**). Everything your library is about, in the namespace that's open,
+Open **Teach › Topics** (or **Datasets › Topics**). Everything your library is about, in the namespace that's open,
 shows as a **word cloud**: the bigger a topic, the more of your library is about it. Topics come from the graph (the
 things, places and events your recordings and files mention, not people or dates), the topics you add yourself (under
 **Topics for flows** at the bottom of the tab), and the graph's groups. Switch namespace (Work, Home…) and you see

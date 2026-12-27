@@ -24,7 +24,7 @@ model if you pick one.
 
 - **Recordings**: by their words, their meaning, or the knowledge graph.
 - **Folders**: folders you add are searched and read, and only those (hidden files and anything ignored are skipped).
-- **Web search**: your own SearXNG, the Brave Search API, the model's own web search, or DuckDuckGo. Hosts on your
+- **Web search**: your own SearXNG (Fusion can also show its results beside a [search](search.md#web-results)), the Brave Search API, the model's own web search, or DuckDuckGo. Hosts on your
   network can be allowed too.
 - **Models**: **Settings › AI** is the main one. Add others (Ollama on this computer, a second provider); each
   question picks one, and the **fallback** model takes over when one can't be reached after its retries.

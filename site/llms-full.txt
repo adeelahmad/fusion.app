@@ -103,6 +103,7 @@ People are the centre: their voices, faces and names in one place.
 Find anything, then see how it all connects.
 
 - **Search everything** (Developed and tested): Words, meaning and file names, with spelling variants, filters, sorting and paging.
+- **Google's operators** (Developed, not yet tested for real): Quotes, minus, OR, intitle:, filetype:, site: and 2019..2023 work in the search box, with person:, tag: and folder: for your own archive.
 - **Knowledge graph** (Developed and tested): An interactive map of people, places and things, with groups, claims and snapshots.
 - **Who matters most, and who goes together** (Developed, not yet tested for real): Each person's rank among your people, and the cluster of people heard with them most, on the People page and every person's page.
 - **3D graph and other views** (Developed and tested): Turn the map in 3D, or lay it out as groups, trees or a list and table. Walk from item to item, box or lasso a selection, find the path between two, export it.
@@ -132,6 +133,9 @@ Write, draw and link your own thinking next to everything Fusion found.
 - **Knowledge editor** (Developed and tested): A rich editor (BlockSuite, the editor AFFiNE is built on) on every recording, person, topic, collection and name in the graph: headings, lists, quotes, code, tables, pictures and files, kept as you type.
 - **Visual whiteboards** (Developed, not yet tested for real): Switch any page to an endless canvas: place notes, shapes, pictures and links side by side and arrange your thinking in space.
 - **Connected notes** (Developed, not yet tested for real): Type @ for people and names, # for recordings and collections. Each page lists the pages that link to it, so notes, people and sources stay connected.
+- **Your own dictionary** (Developed, not yet tested for real): Words and snippets with shortcuts, and ideas for more from your own recordings, documents and email.
+- **Clipboard history** (Developed, not yet tested for real): Everything you copy on your Mac, searchable, pictures too. Forbid apps, set a limit or keep it all. It stays on your computer.
+- **A keyboard for your archive** (Developed, not yet tested for real): Type your snippets, what you copied and lines of your archive into any app, with Quick Search or Fusion's own Mac keyboard.
 
 ## Agents, chat and AI apps
 
@@ -255,7 +259,7 @@ Private by default, one app, running on your own hardware.
 - **Sandboxed tools** (Developed, not yet tested for real): Tools run in small isolated virtual machines, on by default on the Mac.
 - **Sandboxes page** (Developed, not yet tested for real): See every sandbox, its disk use and logs, and clean up idle ones.
 - **Private network** (Developed, not yet tested for real): Add phones and laptops by QR and reach Fusion securely from anywhere, no public IP.
-- **Remote access** (Developed and tested): A Cloudflare quick tunnel or your own domain makes the AI-app connection reachable from anywhere. The app itself never goes behind a tunnel.
+- **Remote access** (Developed and tested): Open Fusion from any browser behind a sign-in (Google, GitHub, or a username and password), and connect AI apps, over a Cloudflare tunnel.
 - **Plugins** (Developed and tested): Add capabilities safely with sandboxed plugins, installed with your approval.
 - **Any API, program or MCP tool as a node** (Developed, not yet tested for real): Wrap an API call, a command-line program or an MCP server's tool as a node in a few lines of YAML, no code.
 - **Python steps** (Developed and tested): Run Python safely inside the sandbox.
@@ -264,12 +268,13 @@ Private by default, one app, running on your own hardware.
 - **Anonymous statistics, only if you say yes** (Developed, not yet tested for real): Fusion asks once whether to send anonymous counts (version, system, which pages are used). Off by default; you can preview exactly what is sent.
 - **Install with Homebrew** (Developed, not yet tested for real): brew install for the Mac app and the fusion command, updated with each release.
 - **Native settings** (Developed and tested): Settings are stored the way your system expects them to be.
-- **Clean navigation** (Developed and tested): Pages grouped in menus, and pages fixed so nothing shows errors for no reason.
+- **Clean navigation** (Developed and tested): Places by what you do, with search at the front, on a computer and a phone.
 - **Quick restarts** (Developed and tested): Fusion closes within seconds when you quit or restart.
 - **Regular updates** (Developed and tested): Versioned releases with release notes and regular security updates.
 - **Distributed computing** (Developed, not yet tested for real): Spread the work over machines you own: a NAS, a Mac, a GPU server. The fastest free machine gets each recording first, a busy one is skipped, and each recording is done once.
 - **Work in the background** (Developed and tested): Long jobs run in the background with progress and Stop, and tell you when they finish.
 - **Private mesh networking** (Developed, not yet tested for real): Fusion runs its own Nebula network: it issues the certificates, adds machines and phones (by QR), relays between them, and lets you edit it in Settings › Mesh. No VPN to set up, no commercial mesh provider.
+- **iPhone and iPad app and keyboard** (Experimental): Search, listen and add to your library from your phone. Its keyboard brings your words, snippets and a search of your archive to any app. The archive stays on your computer.
 - **Sandboxes on a chosen machine** (Developed, not yet tested for real): Run any sandboxed tool or training on another of your machines, over your private network only.
 - **Intelligent auto-scaling** (Open (coming soon)): Add compute as the queue grows and within your budget: your own machines first, then cloud ones, with GPUs for transcription.
 - **Lighter download** (Open (coming soon)): Fewer first-use downloads.
@@ -305,9 +310,12 @@ Private by default, one app, running on your own hardware.
 - Sandbox (microsandbox VMs) on by default in the Mac build; fusion sandbox check boots it
 - Sandboxes page: VMs by who started them, images, disk, Clean up, hourly clean-up of idle VMs; fusion sandbox ls, logs, stop, rm, prune, df
 - Mesh part 1: Fusion is a Nebula certificate authority; phones and laptops enrolled by QR, revoke, Settings › Mesh, CLI, MCP
-- Remote access: a Cloudflare quick tunnel (one click, a new address each time) or your own Cloudflare tunnel and domain puts the MCP server, and only it, on HTTPS; the app itself never goes behind a tunnel
+- Remote access: a Cloudflare quick tunnel (one click, a new address each time) or your own Cloudflare tunnel and domain puts the MCP server on HTTPS, and Fusion itself only when you open it with a sign-in
+- Open Fusion from anywhere: the whole app through the Cloudflare tunnel behind a sign-in, with Google, GitHub or any OpenID Connect provider for the people you list, or a username and password; signed-in browsers listed and signed out in one click
 - Mesh part 2: the tunnel inside Fusion (Nebula responder, lighthouse, web and API at 10.73.0.1): no NAT trouble, no public IP
 - Mesh part 3 (PR 132, 141): Fusion-to-Fusion handshakes, relays, dual-stack UDP, machines enrolled automatically over the node link, sandboxes placed on a chosen node over mesh or private addresses only
+- iPhone and iPad app with a keyboard, in Rust: your dictionary's words and snippets as you type in any app, kept on the device and in step with Fusion; archive and clipboard search over the Cloudflare tunnel, then the mesh; paired by QR, unpaired in one click
+- Your library on iPhone and iPad: search and ask from Home, files by day, recordings played from any line, people, faces to name and approvals; record, add photos, files or a link, kept on the device until your computer has them; switches for each device
 - Rented machine pools: sandboxes that wait go to your own machines first, then start cloud machines (EC2 through plugin.aws.machine, on demand or spot), which join the mesh and stop when idle or after their hours; each start needs your grant (asked on the Approvals page and in Telegram, or allowed until a date) and fits your AI budgets; a spot machine taken back is replaced and its run tried again
 - Whisper on another machine's GPU: a Transcribe (whisper) node runs on one of your nodes or a pool; a pool tries your own GPU machines first, then rents one from Lambda Cloud (plugin.lambda.machine) with your grant; only the sound, the model and the settings go there
 - Namespaces (Work, Home and more): kept apart in every way, each its own home; a switcher you can reorder; search across them as a facet; MCP lists them and searches one or all
@@ -318,7 +326,7 @@ Private by default, one app, running on your own hardware.
 - Accessible app, website and docs (WCAG 2.2 AA): every control by keyboard with a visible focus ring, Esc closes overlays and focus goes back, focus moves to each new page, 4.5:1 text contrast in light and dark, never colour alone, text size up to Largest (150%), checked on every page by axe (rust/tools/a11y_check.py)
 - A stopping server waits at most 10 s for open connections
 - Stable Mac signing (the Keychain asks once, not every build) and the web app built with a supported Node
-- Top bar groups pages into menus so nothing overlaps
+- Places by what you do: a bar with Home, Library, People, Capture, Teach, Automate and Settings (tabs on a phone), each with its sections; Home is one search box
 - Pages that showed errors for nothing fixed, after a sweep of every page
 - Add a Linux GPU machine from the Mac: Fusion copies the latest release build or builds itself there (CUDA when the GPU has it, CMake 3.18+ brought along, nvcc found, says why a build failed), then updates incrementally
 - Releases: Conventional Commits checked, one version for every part, release notes from small files, a release PR that tags a version; 2.18.0 released
@@ -341,6 +349,8 @@ Private by default, one app, running on your own hardware.
 - Docs site on MkDocs Material at /docs: user guides, architecture and flow diagrams, the threat model, security scan, network list, extending guides (build a node, a plugin); docs as pages on the website with a sitemap
 - Windows download: the desktop app and installer for Windows
 - Live monitoring: processor, memory and graphics charts (Apple Silicon through Metal/MPS, NVIDIA through CUDA, each card), the last 10 minutes, the busiest programs and Fusion's share, for this machine and every node or rented machine, a meter in the header, limits that alert
+- To review: everything waiting for you in one list (voices to name, homes, kinds, email, possible doubles, approvals, answers to check), answered in place
+- Capture: record with the microphone, add or drop files, paste a link, and see what is being uploaded and read
 
 ### Workflows and canvas
 
@@ -391,7 +401,7 @@ Private by default, one app, running on your own hardware.
 - AWS steps for workflows: S3 as a source (import a prefix, or every object an S3 event names, on a schedule with no item), get, put, list, delete and share (presign) S3 objects, invoke Lambda functions, SQS, SNS and EventBridge messages, Step Functions executions, DynamoDB items and queries, AWS Batch jobs, ECS (Fargate) tasks and SageMaker processing and batch transform jobs, waited for when asked (plugin.aws.*), on one AWS layer generated from AWS's own models (any operation, an assumed role, AWS errors as retry or fix-it)
 - Python node: CPython 3.12 for WASI in the sandbox, pinned, approved by code hash, fuel / memory / time caps
 - microsandbox VMs for tools (Label Studio, OpenRefine, Run a program, chat shell, agent shell)
-- Functions: AWS Lambda handlers run unchanged in sandboxes from AWS's own runtime images (Python, Node.js, Java, Ruby, custom), warm between runs, several at once when you allow it, Lambda's error types kept; Workflows › Functions, the Run a function node, fusion functions
+- Functions: AWS Lambda handlers run unchanged in sandboxes from AWS's own runtime images (Python, Node.js, Java, Ruby, custom), warm between runs, several at once when you allow it, Lambda's error types kept; Automate › Functions, the Run a function node, fusion functions
 - Function layers: Lambda layers (a .zip of shared code and libraries) kept once, up to 5 per function, laid over each other in order at /opt; Functions › Layers, fusion functions layers
 - Function invoke address: Lambda's own Invoke API (POST /2015-03-31/functions/NAME/invocations) so AWS SDKs and aws lambda invoke --endpoint-url call your functions; private and mesh routes only, never a tunnel; invoke keys signed as AWS signs (or a Bearer secret), limited to some functions; Event invocations (tried again when they fail) and DryRun, log tails
 - Plugin screens and themes in sandboxed frames, scoped API tokens, OS sandbox for programs, hot reload
@@ -509,6 +519,7 @@ Private by default, one app, running on your own hardware.
 - Visual whiteboards: any notes page switches to an endless canvas (BlockSuite edgeless) to arrange notes, shapes and pictures in space
 - Connected notes: @ links people and graph names, # links recordings and collections; each page lists the pages that link to it
 - People graph: rank and clusters. Each person's rank among your people (PageRank over who shares recordings, pictures, emails and documents, weighted by how often) and their cluster (people heard together more than with the rest, by Leiden), on the People page (Rank and Cluster columns, a Cluster filter) and on each person's page, with "How do they know…" (the chain of people between two people); the map's path search now walks with petgraph
+- Search like Google: its operators (quotes, -, OR, intitle:, inurl:, site:, filetype:, AROUND, *, 2019..2023) with Fusion's own (person:, type:, tag:, folder:); one ranked list over recordings, videos, pictures, documents, email and web pages, with tabs, tools, Advanced search and suggestions; an AI answer with numbered sources from a local model; web results from your SearXNG address
 
 ### Datasets and evals
 
@@ -566,6 +577,10 @@ Private by default, one app, running on your own hardware.
 - MCP sign-in with OAuth 2.1 so ChatGPT and other remote apps can connect; you allow each app in Settings › MCP
 - Real Telegram buttons for approvals (bot linked)
 - Email to yourself, publish a bundle filtered by privacy label
+- Your own dictionary and snippets: words and texts with shortcuts, ideas from the archive (people you named, names heard often, words you corrected, lines you reuse), the same file the Mac and iPhone keyboards use
+- Clipboard history on the Mac, like Paste: text, links, pictures (their words too) and files, searchable, with forbidden apps, limits or none; secrets left out, no AI reads it; pictures are files of their own, so an 11 GB history stays quick
+- Quick Search inserts what it finds into the app you're in: snippets, what you copied, lines of the archive; recordings still open; ⌘S keeps a line as a snippet
+- Fusion's keyboard for the Mac, an input method: types your dictionary as you go (Tab picks), ;; searches what you copied and the archive; carried inside Fusion.app and updated with it
 
 ### Vision and business
 

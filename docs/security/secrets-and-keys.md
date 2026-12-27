@@ -38,6 +38,7 @@ flowchart LR
 | AI provider key | `secrets.yml` (`ai_api_key`), or the environment (`PYTTS_AI_API_KEY`, or the provider's own such as `OPENAI_API_KEY`) | You, in Settings › AI | ✅ |
 | MCP server token | `secrets.yml` (`mcp_token`) | Fusion, when the MCP server is first set up | ✅ |
 | Cloudflare API token and named tunnel token | `secrets.yml` (`cloudflare_api_token`, `cloudflare_tunnel_token`) | You (API token); Cloudflare (tunnel token) | ✅ |
+| The password for opening Fusion from anywhere (its Argon2id hash) and the sign-in provider's client secret | `secrets.yml` (`remote_app_password_hash`, `remote_app_client_secret`) | You | ✅ |
 | Telegram bot token | `secrets.yml` (`telegram_bot_token`) | You, from @BotFather; checked with Telegram before it is saved | ✅ |
 | Hugging Face token | `secrets.yml` (`hf_token`), `tune/hub.json` | You | ✅ |
 | Label Studio token | `tune/label-studio.json` | Fusion or you | ✅ |
@@ -52,6 +53,7 @@ flowchart LR
 | Mesh CA key and this machine's mesh key | `mesh-ca.key`, `mesh-host.key` | Fusion, when the mesh is first used | ✅ |
 | API token | `web.token`, an owner-only file, **never in the store** | Fusion, 24 random bytes | ✅ |
 | MCP OAuth tokens | Only their SHA-256 hashes, in `mcp-oauth.json` (owner-only); the tokens themselves are held by the app you allowed | Fusion | ✅ |
+| iPhone and iPad tokens (`fph_` plus 256 random bits) | Only their SHA-256 hashes, in `phones.json` (owner-only); each device keeps its own in its keychain, and hands it to iOS's player as a cookie for that one address while something plays | Fusion, per device paired | ✅ |
 
 Not secrets, but kept owner-only: `telegram.json` (the linked owner, a pairing code while there is one) and
 `secret-store.json` (which files are in the store).

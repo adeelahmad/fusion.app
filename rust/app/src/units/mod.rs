@@ -905,6 +905,67 @@ pub fn router() -> Router<Original> {
             "/api/monitor/nodes",
             get(route_monitor_nodes).fallback(original::proxy),
         )
+        .route(
+            "/api/dictionary",
+            get(route_dictionary_get)
+                .post(route_dictionary_post)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/dictionary/changes",
+            get(route_dictionary_changes_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/dictionary/push",
+            post(route_dictionary_push_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/dictionary/archive",
+            get(route_dictionary_archive_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/dictionary/ideas",
+            get(route_dictionary_ideas_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/dictionary/ideas/skip",
+            post(route_dictionary_ideas_skip_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/dictionary/{id}",
+            patch(route_dictionary_entry_patch)
+                .delete(route_dictionary_entry_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/dictionary/{id}/used",
+            post(route_dictionary_used_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/clips",
+            get(route_clips_get)
+                .post(route_clips_post)
+                .delete(route_clips_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/clips/settings",
+            get(route_clips_settings_get)
+                .put(route_clips_settings_put)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/clips/{id}",
+            delete(route_clip_delete).fallback(original::proxy),
+        )
+        .route(
+            "/api/clips/{id}/content",
+            get(route_clip_content_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/clips/{id}/used",
+            post(route_clip_used_post).fallback(original::proxy),
+        )
         .route("/api/voice", get(route_voice).fallback(original::proxy))
         .route(
             "/api/voice/settings",
@@ -1373,6 +1434,10 @@ pub fn router() -> Router<Original> {
             post(route_mail_inbox_import).fallback(original::proxy),
         )
         .route(
+            "/api/mail/inbox/{id}/leave",
+            post(route_mail_inbox_leave).fallback(original::proxy),
+        )
+        .route(
             "/api/mesh",
             get(route_mesh).put(route_mesh).fallback(original::proxy),
         )
@@ -1593,6 +1658,22 @@ pub fn router() -> Router<Original> {
             get(route_pictures_nearby).fallback(original::proxy),
         )
         .route("/api/decide", post(route_decide_post))
+        .route(
+            "/api/search/all",
+            get(route_search_all).fallback(original::proxy),
+        )
+        .route(
+            "/api/search/language",
+            get(route_search_language).fallback(original::proxy),
+        )
+        .route(
+            "/api/search/compose",
+            get(route_search_compose).fallback(original::proxy),
+        )
+        .route(
+            "/api/search/complete",
+            get(route_search_complete).fallback(original::proxy),
+        )
         .route(
             "/api/search/everything",
             get(route_search_everything_get)
@@ -7545,6 +7626,18 @@ async fn route_mail_inbox_import(State(original): State<Original>, req: Request)
     .await
 }
 
+async fn route_mail_inbox_leave(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/mail/inbox/{id}/leave",
+        path_params("/api/mail/inbox/{id}/leave", req.uri().path()),
+        req,
+    )
+    .await
+}
+
 async fn route_person_resources(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -7944,6 +8037,34 @@ async fn route_decide_post(State(original): State<Original>, req: Request) -> Re
     fusion_reads::handle("POST /api/decide", HashMap::new(), req).await
 }
 
+async fn route_search_all(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/search/all", HashMap::new(), req).await
+}
+
+async fn route_search_language(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/search/language", HashMap::new(), req).await
+}
+
+async fn route_search_compose(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/search/compose", HashMap::new(), req).await
+}
+
+async fn route_search_complete(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/search/complete", HashMap::new(), req).await
+}
+
 async fn route_search_everything_get(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -8156,6 +8277,84 @@ reads_route!(
     route_files_partial,
     "GET /api/files/partial",
     "/api/files/partial"
+);
+reads_route!(
+    route_dictionary_get,
+    "GET /api/dictionary",
+    "/api/dictionary"
+);
+reads_route!(
+    route_dictionary_post,
+    "POST /api/dictionary",
+    "/api/dictionary"
+);
+reads_route!(
+    route_dictionary_changes_get,
+    "GET /api/dictionary/changes",
+    "/api/dictionary/changes"
+);
+reads_route!(
+    route_dictionary_push_post,
+    "POST /api/dictionary/push",
+    "/api/dictionary/push"
+);
+reads_route!(
+    route_dictionary_archive_get,
+    "GET /api/dictionary/archive",
+    "/api/dictionary/archive"
+);
+reads_route!(
+    route_dictionary_ideas_get,
+    "GET /api/dictionary/ideas",
+    "/api/dictionary/ideas"
+);
+reads_route!(
+    route_dictionary_ideas_skip_post,
+    "POST /api/dictionary/ideas/skip",
+    "/api/dictionary/ideas/skip"
+);
+reads_route!(
+    route_dictionary_entry_patch,
+    "PATCH /api/dictionary/{id}",
+    "/api/dictionary/{id}"
+);
+reads_route!(
+    route_dictionary_entry_delete,
+    "DELETE /api/dictionary/{id}",
+    "/api/dictionary/{id}"
+);
+reads_route!(
+    route_dictionary_used_post,
+    "POST /api/dictionary/{id}/used",
+    "/api/dictionary/{id}/used"
+);
+reads_route!(route_clips_get, "GET /api/clips", "/api/clips");
+reads_route!(route_clips_post, "POST /api/clips", "/api/clips");
+reads_route!(route_clips_delete, "DELETE /api/clips", "/api/clips");
+reads_route!(
+    route_clips_settings_get,
+    "GET /api/clips/settings",
+    "/api/clips/settings"
+);
+reads_route!(
+    route_clips_settings_put,
+    "PUT /api/clips/settings",
+    "/api/clips/settings"
+);
+reads_route!(
+    route_clip_delete,
+    "DELETE /api/clips/{id}",
+    "/api/clips/{id}"
+);
+reads_route!(
+    route_clip_content_get,
+    "GET /api/clips/{id}/content",
+    "/api/clips/{id}/content"
+);
+reads_route!(
+    route_clip_used_post,
+    "POST /api/clips/{id}/used",
+    "/api/clips/{id}/used"
 );
 reads_route!(route_voice, "GET /api/voice", "/api/voice");
 reads_route!(

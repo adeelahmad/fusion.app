@@ -16,7 +16,7 @@ use ort::session::Session;
 use ort::value::Tensor;
 use realfft::RealFftPlanner;
 
-use crate::{MlError, Model, Result};
+use crate::{MlError, Result};
 
 /// The audio model's id (`models.rs`).
 pub const AUDIO: &str = "clap-audio";
@@ -148,28 +148,11 @@ pub fn windows(len: usize, every: f64) -> Vec<usize> {
     out
 }
 
-/// The loaded sessions, by model id.
-type Sessions = Mutex<std::collections::HashMap<&'static str, Arc<Mutex<Session>>>>;
-
-fn sessions() -> &'static Sessions {
-    static S: OnceLock<Sessions> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
-}
+/// What running CLAP needs beyond its file (MiB).
+const EXTRA_MB: u64 = 200;
 
 fn load(id: &'static str) -> Result<Arc<Mutex<Session>>> {
-    let mut all = sessions()
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(s) = all.get(id) {
-        return Ok(s.clone());
-    }
-    let path = crate::vision::downloaded(id)?;
-    let threads = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZeroUsize::get)
-        .min(4);
-    let s = Arc::new(Mutex::new(crate::session(Model::File(&path), threads)?));
-    all.insert(id, s.clone());
-    Ok(s)
+    crate::vision::load_kept(id, EXTRA_MB)
 }
 
 fn unit(mut v: Vec<f32>) -> Vec<f32> {

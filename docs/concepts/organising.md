@@ -15,8 +15,8 @@ short tags.**
 
 Collections (a named set of recordings, by hand or by a rule such as `said contains budget`) sit alongside these.
 
-**Where.** The namespace menu at the top left; **Library › Homes**, **Library › Kinds**, **Library › Day**;
-**Find › Tags**; **Data › Topics**. Code: `rust/app/src/namespaces.rs` (ADR-076), `rust/reads/src/homes_api.rs`
+**Where.** The namespace menu at the top left; **Library › Homes**, **Library › Kinds**, **Library › Days**;
+**Library › Tags**; **Teach › Topics**. Code: `rust/app/src/namespaces.rs` (ADR-076), `rust/reads/src/homes_api.rs`
 (ADR-097), `rust/datasets/src/kinds.rs` (ADR-098).
 
 **Why.** Where a thing belongs shapes what you can do with it: search one part of your life, make a dataset about
@@ -90,14 +90,14 @@ Status: ✅. Details: [Search, metadata and tags](../search-metadata-tags.md).
 ## Topics: what your library is about
 
 Topics are the people-free things the graph found (places, events, projects, ideas), the topics you add, and the
-graph's groups. **Data › Topics** shows them as a word cloud and a grid for the open namespace. Each topic has a page,
+graph's groups. **Teach › Topics** shows them as a word cloud and a grid for the open namespace. Each topic has a page,
 and you can tick topics and **Generate dataset** about them.
 
 Status: ✅. Details: [Topics](../user/topics.md).
 
 ## The day page
 
-**Library › Day** shows one day: what was recorded, the files from it, each with its home, the people heard, what was
+**Library › Days** shows one day: what was recorded, the files from it, each with its home, the people heard, what was
 filed and the notes written. See [The day page](../user/day.md).
 
 ## See also

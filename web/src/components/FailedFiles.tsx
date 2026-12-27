@@ -243,6 +243,7 @@ export function FailedFiles({onChanged, kind: startKind}: {onChanged?: () => voi
         <thead>
           <tr>
             <th scope="col" className="fu-rcheck">
+              {items.length === 0 && <span className="fu-sr-only">Select</span>}
               {items.length > 0 && (
                 <Checkbox aria-label="Pick every recording on this page" isSelected={onPage === items.length}
                   isIndeterminate={onPage > 0 && onPage < items.length}

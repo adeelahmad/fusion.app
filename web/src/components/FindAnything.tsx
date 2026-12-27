@@ -1,5 +1,5 @@
 // Find anything (Cmd-K or Ctrl-K, anywhere): recordings by title, people, names in the graph, collections, claims and
-// the app's pages, as you type; ↑ ↓ to move, Enter to open, Esc to close. The last line searches the transcripts.
+// the app's pages, as you type; ↑ ↓ to move, Enter to open, Esc to close. The last line searches everything.
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {Content} from '@react-spectrum/s2/Content';
 import {Dialog, DialogContainer} from '@react-spectrum/s2/Dialog';
@@ -9,6 +9,8 @@ import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {get} from '../api';
 import {date as fmtDate} from '../format';
 import {navigate} from '../router';
+import {findHref} from '../search/model';
+import {PLACES, sectionsOf} from '../shell/places';
 
 interface Found {
   q: string;
@@ -21,11 +23,10 @@ interface Found {
 }
 interface Row {key: string; group: string; label: string; detail?: string; href: string}
 
-const PAGES: [string, string][] = [
-  ['Search', '/search'], ['Collections', '/collections'], ['People', '/people'], ['Graph', '/graph'], ['Graph: same thing?', '/graph?tab=same'],
-  ['Graph: groups', '/graph?tab=groups'], ['Graph: claims', '/graph?tab=claims'], ['Graph: history and snapshots', '/graph?tab=history'],
-  ['Ask', '/ask'], ['Dashboard', '/dashboard'], ['Watched folders', '/watch'], ['Storage', '/storage'], ['Sandboxes', '/sandboxes'], ['Functions', '/functions'], ['Nodes', '/nodes'],
-  ['Settings', '/settings'], ['System', '/system']
+// every section of every place, and a few pages without one
+const PAGES: [string, string, string][] = [
+  ...PLACES.flatMap(p => sectionsOf(p).map(x => [x.label, x.href, p.label] as [string, string, string])),
+  ['Home', '/', ''], ['Graph: history and snapshots', '/graph?tab=history', 'Library']
 ];
 
 export function FindAnything() {
@@ -70,9 +71,9 @@ function Finder({onClose}: {onClose: () => void}) {
   let rows = useMemo(() => {
     let out: Row[] = [];
     let text = q.trim().toLowerCase();
-    for (let [label, href] of PAGES) {
+    for (let [label, href, place] of PAGES) {
       if (text && label.toLowerCase().includes(text)) {
-        out.push({key: `p${href}`, group: 'Pages', label, href});
+        out.push({key: `p${href}`, group: 'Pages', label, detail: place && place !== label ? place : undefined, href});
       }
     }
     if (found) {
@@ -85,9 +86,9 @@ function Finder({onClose}: {onClose: () => void}) {
         detail: p.bit || undefined, href: `/notes/${p.target}`}));
     }
     if (text) {
-      out.push({key: 'search', group: 'Transcripts', label: `Search the transcripts for “${q.trim()}”`, href: `/search?q=${encodeURIComponent(q.trim())}`});
+      out.push({key: 'search', group: 'Search', label: `Search everything for “${q.trim()}”`, href: findHref(q)});
     } else {
-      PAGES.slice(0, 8).forEach(([label, href]) => out.push({key: `p${href}`, group: 'Pages', label, href}));
+      PLACES.forEach(p => out.push({key: `p${p.href}`, group: 'Pages', label: p.label, detail: p.about, href: p.href}));
     }
     return out;
   }, [found, q]);

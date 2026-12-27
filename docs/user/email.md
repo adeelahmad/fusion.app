@@ -21,7 +21,7 @@ to **All mail**.
 
 ## The Inbox
 
-**Library › Inbox** lists your email, newest first, each with why it came in or was held back.
+**Capture › Email** lists your email, newest first, each with why it came in or was held back.
 
 - **Relevant** shows the mail in your library. **All** shows the held-back mail too, dimmed and marked "Held back".
   **Held back** shows only those.

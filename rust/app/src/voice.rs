@@ -42,20 +42,57 @@ fn text(cfg: &fusion_config::Settings, k: &str) -> String {
     fusion_pipeline::work::text(cfg.get(k)).trim().to_string()
 }
 
-/// The whisper model speech is heard with: the transcription's (Settings › Speech to text › Model).
+/// Why the model can't be had: a path set by hand to a file that isn't there.
+fn no_model(set: &str) -> String {
+    format!(
+        "There's no speech model at '{set}'. Set one in Settings › Speech to text › Model, then try the microphone again."
+    )
+}
+
+/// The speech model's download, while one runs (its last line of progress) or once it failed (why).
+static FETCH: std::sync::Mutex<Option<Result<String, String>>> = std::sync::Mutex::new(None);
+
+fn fetch_state() -> std::sync::MutexGuard<'static, Option<Result<String, String>>> {
+    FETCH
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The whisper model speech is heard with: the transcription's (Settings › Speech to text › Model). One that isn't
+/// on this computer yet starts downloading in the background, and the person is told to try again: a request
+/// doesn't wait on gigabytes.
 fn model(cfg: &fusion_config::Settings) -> Result<PathBuf, String> {
-    let mut m = text(cfg, "model");
-    if m.starts_with("hf:") {
-        m = fusion_pipeline::preflight::hf_model(&m, &|_| {})?
-            .to_string_lossy()
-            .into_owned();
+    let set = text(cfg, "model");
+    match fusion_pipeline::preflight::speech_model_file(&set) {
+        Ok((p, true)) => return Ok(p),
+        Ok((_, false)) => {}
+        Err(_) => return Err(no_model(&set)),
     }
-    if m.is_empty() || !Path::new(&m).is_file() {
-        return Err(format!(
-            "There's no speech model at '{m}'. Set one in Settings › Speech to text › Model, then try the microphone again."
-        ));
-    }
-    Ok(PathBuf::from(m))
+    let mut st = fetch_state();
+    let said = match st.as_ref() {
+        Some(Ok(progress)) => {
+            return Err(format!(
+                "Fusion is downloading the speech model{progress}. Try again when it's done."
+            ));
+        }
+        Some(Err(why)) => format!("The last try didn't work: {why}. "),
+        None => String::new(),
+    };
+    *st = Some(Ok(String::new()));
+    drop(st);
+    std::thread::spawn(move || {
+        let got = fusion_pipeline::preflight::speech_model(&set, &|m| {
+            fusion_reads::logs::info(&format!("voice: {m}"));
+            // "  name: 120 / 2951 MB"
+            if let Some((_, at)) = m.rsplit_once(": ").filter(|(_, at)| at.ends_with("MB")) {
+                *fetch_state() = Some(Ok(format!(" ({at})")));
+            }
+        });
+        *fetch_state() = got.err().map(Err);
+    });
+    Err(format!(
+        "{said}Fusion is downloading the speech model now (once). Try again when it's done."
+    ))
 }
 
 fn opts(
@@ -72,10 +109,7 @@ fn opts(
     Ok(fusion_pipeline::whisper::Opts {
         model: model(cfg)?,
         language,
-        threads: match fusion_pipeline::work::number(cfg.get("threads")) {
-            n if n >= 1.0 => n as i32,
-            _ => std::thread::available_parallelism().map_or(4, |n| n.get().min(8)) as i32,
-        },
+        threads: threads(cfg),
         // short turns: a beam of at most 5 keeps the wait short without losing words
         beam_size: (fusion_pipeline::work::number(cfg.get("beam_size")).max(1.0) as i32).min(5),
         with_context: false,
@@ -93,6 +127,37 @@ fn hear(o: &fusion_pipeline::whisper::Opts, samples: &[f32]) -> Result<String, S
         .filter(|t| !t.is_empty() && !is_noise(t))
         .collect::<Vec<_>>()
         .join(" "))
+}
+
+/// One cleaned clip heard again for Repair (`fusion_server::repair::HEAR`): the transcription's model and beam, on the
+/// clip alone. The model downloads first when it isn't here: this is a background job, and says so.
+pub fn hear_clip(
+    cfg: &fusion_config::Settings,
+    wav: &std::path::Path,
+    language: &str,
+) -> fusion_config::Result<Vec<fusion_reads::text::Seg>> {
+    let failed = |e: String| fusion_config::PyError::new("RuntimeError", e);
+    let model = fusion_pipeline::preflight::speech_model(&text(cfg, "model"), &|m| {
+        fusion_reads::logs::info(&format!("repair: {m}"));
+    })
+    .map_err(failed)?;
+    let (samples, _) = fusion_pipeline::work::read_mono(wav)?;
+    let o = fusion_pipeline::whisper::Opts {
+        model,
+        language: language.to_string(),
+        threads: threads(cfg),
+        beam_size: fusion_pipeline::work::number(cfg.get("beam_size")).max(1.0) as i32,
+        with_context: false,
+        extra: shlex::split(&text(cfg, "whisper_args")).unwrap_or_default(),
+    };
+    fusion_pipeline::whisper::transcribe(&o, &samples, |_| {}, || false).map_err(failed)
+}
+
+fn threads(cfg: &fusion_config::Settings) -> i32 {
+    match fusion_pipeline::work::number(cfg.get("threads")) {
+        n if n >= 1.0 => n as i32,
+        _ => std::thread::available_parallelism().map_or(4, |n| n.get().min(8)) as i32,
+    }
 }
 
 /// whisper's words for silence and noise ("[BLANK_AUDIO]", "(music)", "♪"): not something you said.
@@ -147,8 +212,13 @@ fn view(home: &Path, cfg: Option<&fusion_config::Settings>) -> Py {
     let mut d = Dict::new();
     d.insert(s("settings"), json(&settings));
     d.insert(s("system_voice"), Py::Bool(fusion_voice::available()));
-    let (ready, why, name) = match cfg.map(model) {
-        Some(Ok(p)) => (
+    // (looking doesn't start a download: the microphone does)
+    let found = cfg.map(|c| {
+        let set = text(c, "model");
+        fusion_pipeline::preflight::speech_model_file(&set).map_err(|_| no_model(&set))
+    });
+    let (ready, why, name) = match found {
+        Some(Ok((p, _))) => (
             true,
             String::new(),
             p.file_name()

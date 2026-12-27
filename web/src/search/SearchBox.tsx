@@ -1,0 +1,203 @@
+// The one search box (Home, the row on top of every page, the results page): type, or press the microphone and speak;
+// suggestions come from the archive itself as you type. Enter opens the results. "/" puts the cursor in it.
+import {useCallback, useEffect, useId, useRef, useState} from 'react';
+import {ToastQueue} from '@react-spectrum/s2/Toast';
+import {get} from '../api';
+import {navigate, useLocation} from '../router';
+import {Line, LineIcon} from '../shell/icons';
+import {Mic, transcribe, warmUp} from '../voice/voice';
+import {askedOf, findHref, Suggestion} from './model';
+import './search.css';
+
+const ICON: Record<Suggestion['kind'], LineIcon> = {value: 'tune', operator: 'tune', recent: 'clock', person: 'people', collection: 'folder', title: 'doc'};
+const LONGEST_MS = 60_000;
+
+export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}) {
+  let {pathname, params} = useLocation();
+  let here = pathname === '/find' ? params.get('q') || '' : '';
+  let [q, setQ] = useState(here);
+  let [open, setOpen] = useState(false);
+  let [list, setList] = useState<Suggestion[]>([]);
+  let [at, setAt] = useState(-1);
+  let [hearing, setHearing] = useState<'off' | 'listening' | 'reading'>('off');
+  let input = useRef<HTMLInputElement>(null);
+  let mic = useRef<Mic | null>(null);
+  let id = useId();
+  useEffect(() => setQ(here), [here]);
+
+  // (Home's box has the cursor from the start: its list waits for a click or a key, so the page stays clear)
+  // suggestions a moment after the last key; an old answer never replaces a newer one
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    let ctl = new AbortController();
+    let t = setTimeout(() => {
+      get<{suggestions: Suggestion[]}>(`/api/search/complete?q=${encodeURIComponent(q)}&limit=8`, ctl.signal)
+        .then(r => {
+          setList(r.suggestions);
+          setAt(-1);
+        }, () => {});
+    }, 120);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
+  }, [q, open]);
+
+  let go = useCallback((text: string) => {
+    if (!text.trim()) {
+      input.current?.focus();
+      return;
+    }
+    setOpen(false);
+    // on the results page the tab and the tools stay as they are
+    let kept: Record<string, string> = {};
+    if (window.location.pathname === '/find') {
+      kept = askedOf(new URLSearchParams(window.location.search));
+      delete kept.q;
+    }
+    navigate(findHref(text, kept));
+    input.current?.blur();
+  }, []);
+
+  let take = (s: Suggestion) => {
+    setQ(s.q);
+    if (s.kind === 'operator' || s.kind === 'value') {
+      input.current?.focus();  // (an operator waits for its value, a value for the words)
+    } else {
+      go(s.q);
+    }
+  };
+
+  // "/" as on Google; a recording's page keeps it for finding in the transcript
+  useEffect(() => {
+    let onKey = (e: KeyboardEvent) => {
+      let el = e.target as HTMLElement;
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /^\/(file|resource)\//.test(window.location.pathname)) {
+        return;
+      }
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable || el.closest('[role=dialog]')) {
+        return;
+      }
+      e.preventDefault();
+      input.current?.focus();
+      input.current?.select();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  useEffect(() => () => mic.current?.close(), []);
+
+  let stop = async () => {
+    let m = mic.current;
+    if (!m) {
+      return;
+    }
+    mic.current = null;
+    let {blob, seconds} = m.end();
+    m.close();
+    if (seconds < 0.4) {
+      setHearing('off');
+      return;
+    }
+    setHearing('reading');
+    try {
+      let text = (await transcribe(blob)).text.trim();
+      if (text) {
+        setQ(text);
+        go(text);
+      } else {
+        ToastQueue.info('Nothing was heard. Speak a little closer to the microphone.', {timeout: 4000});
+      }
+    } catch (e: any) {
+      ToastQueue.negative(e?.message || 'What you said couldn’t be heard.', {timeout: 8000});
+    } finally {
+      setHearing('off');
+    }
+  };
+  let speak = async () => {
+    if (hearing === 'listening') {
+      stop();
+      return;
+    }
+    if (hearing === 'reading') {
+      return;
+    }
+    warmUp();
+    let m = new Mic();
+    try {
+      await m.open();
+    } catch (e: any) {
+      ToastQueue.negative(e?.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this page in your browser, then try again.' : e?.message || 'The microphone didn’t open.', {timeout: 8000});
+      return;
+    }
+    mic.current = m;
+    m.begin();
+    setHearing('listening');
+    setTimeout(() => mic.current === m && stop(), LONGEST_MS);
+  };
+
+  let shown = open && list.length > 0;
+  return (
+    <form role="search" className="fu-search" data-big={big || undefined} data-open={shown || undefined} onSubmit={e => {
+      e.preventDefault();
+      if (shown && at >= 0) {
+        take(list[at]);
+      } else {
+        go(q);
+      }
+    }} onBlur={e => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+        setOpen(false);
+      }
+    }}>
+      <div className="fu-searchbar">
+        <span className="fu-searchlens" aria-hidden><Line name="search" size={20} /></span>
+        <input ref={input} type="text" role="combobox" aria-label="Search your files" aria-expanded={shown} aria-controls={`${id}-list`} aria-autocomplete="list"
+          aria-activedescendant={shown && at >= 0 ? `${id}-${at}` : undefined} autoComplete="off" autoCapitalize="off" enterKeyHint="search" spellCheck={false}
+          autoFocus={autoFocus} value={q} placeholder={hearing === 'listening' ? 'Listening…' : hearing === 'reading' ? 'Writing down what you said…' : big ? 'Search or ask anything' : 'Search or ask'}
+          onFocus={() => !big && setOpen(true)} onClick={() => setOpen(true)} onChange={e => {
+            setQ(e.target.value);
+            setOpen(true);
+          }} onKeyDown={e => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setOpen(true);
+              if (list.length) {
+                setAt(x => (x + 1) % list.length);
+              }
+            } else if (e.key === 'ArrowUp' && shown) {
+              e.preventDefault();
+              setAt(x => (x <= 0 ? list.length - 1 : x - 1));
+            } else if (e.key === 'Escape' && shown) {
+              e.preventDefault();
+              e.stopPropagation();
+              setOpen(false);
+            }
+          }} />
+        {q && (
+          <button type="button" className="fu-searchbtn" aria-label="Clear the search" onClick={() => {
+            setQ('');
+            input.current?.focus();
+          }}><Line name="close" size={20} /></button>
+        )}
+        <button type="button" className="fu-searchbtn" aria-label={hearing === 'listening' ? 'Stop and search' : 'Search by voice'} aria-pressed={hearing === 'listening'} disabled={hearing === 'reading'} onClick={speak}>
+          <Line name="mic" size={22} />
+        </button>
+        {big && <button type="submit" className="fu-searchgo" aria-label="Search"><Line name="go" size={22} /></button>}
+      </div>
+      {shown && (
+        <ul id={`${id}-list`} role="listbox" aria-label="Suggestions" className="fu-suggest">
+          {list.map((s, i) => (
+            <li key={`${s.kind}${s.q}`} id={`${id}-${i}`} role="option" aria-selected={i === at} onMouseDown={e => e.preventDefault()} onClick={() => take(s)}>
+              <Line name={ICON[s.kind] || 'search'} size={20} />
+              <span className="fu-suggesttext">{s.text}</span>
+              {s.about && <span className="fu-suggestabout">{s.about}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </form>
+  );
+}

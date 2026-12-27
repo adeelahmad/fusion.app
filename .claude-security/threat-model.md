@@ -48,7 +48,8 @@ Who can reach it (Claude's answer to "Reach", from the docs; the widest reading 
   serves the phone's `fusion.yml`, private key included, over plain HTTP [docs/threat-model.md; docs/network.md;
   ADR-080 amendment 2026-12-14];
 - anyone on the internet, through the Cloudflare tunnel when the owner starts it: the MCP and OAuth endpoints, and
-  webhooks if the owner gives out their address [docs/network.md; rust/app/src/guard.rs:121-125];
+  webhooks if the owner gives out their address [docs/network.md; rust/app/src/guard.rs:121-125]; and a paired
+  iPhone's or iPad's 8 calls under `/phone/v1/`, each device with its own token [ADR-139; rust/app/src/phones.rs];
 - devices on the user's Nebula mesh and linked nodes, and a node that was compromised [docs/threat-model.md];
 - authors of content Fusion reads (files, email, web pages, transcripts): hostile parser input and prompt injection
   into models and agents [docs/threat-model.md];

@@ -96,6 +96,18 @@ pub fn download_allowed() -> bool {
         .all(|v| !off.contains(&v.trim().to_ascii_lowercase().as_str()))
 }
 
+/// The words in one picture, a line each, outside any flow (a copied picture in the clipboard history). The
+/// text-reading models in `home` are downloaded at the first use, unless downloads are off.
+pub fn words_in(home: &std::path::Path, picture: &std::path::Path) -> Result<String, String> {
+    let ocr = Ocr::shared(&models::dir_in(home), download_allowed()).map_err(|e| e.to_string())?;
+    let lines = ocr.read_file(picture).map_err(|e| e.to_string())?;
+    Ok(kept(lines, 2)
+        .into_iter()
+        .map(|l| l.text)
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
 fn models_dir(env: &StepEnv) -> Option<PathBuf> {
     app_of(env).map(|a| models::dir_in(&fusion_reads::api::home(&a.api)))
 }

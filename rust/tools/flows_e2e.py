@@ -238,9 +238,14 @@ def shot(page, name, full=False):
 
 def builtin_part(page, base, app):
     page.goto(f"{base}/flows", wait_until="networkidle")
-    check(page.get_by_role("link", name="Transcription", exact=True).count() == 1 and page.get_by_text("Built in · read-only").count() >= 1,
-          "Flows lists the built-in flow, marked as such")
-    check(page.get_by_text("pipeline").count() == 0, "no 'pipeline' on the Flows page")
+    row = page.get_by_role("button", name="Transcription", exact=True)
+    row.first.wait_for(timeout=20000)
+    row.first.click()
+    card = page.get_by_text("Built-in workflow", exact=True)
+    card.first.wait_for(timeout=20000)
+    check(row.count() == 1 and card.count() == 1 and page.get_by_role("link", name="Its page").count() == 1,
+          "Workflows lists the built-in one, and its card says it's built in and links to its page")
+    check(page.get_by_text("pipeline").count() == 0, "no 'pipeline' on the Workflows page")
     shot(page, "flows-list")
     page.goto(f"{base}/flows/transcription", wait_until="networkidle")
     page.locator(".react-flow__node").first.wait_for(timeout=20000)

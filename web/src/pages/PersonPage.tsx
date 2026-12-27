@@ -217,7 +217,7 @@ function PersonFeed({name}: {name: string}) {
         }} onClear={() => {
           setQ('');
           setPage(1);
-        }} styles={style({width: 360})} />
+        }} styles={style({width: 360, maxWidth: 'full'})} />
       {!f ? <Loading /> : f.recordings.map(r => {
         let track = {id: r.id, name: r.name, duration: r.duration};
         return (

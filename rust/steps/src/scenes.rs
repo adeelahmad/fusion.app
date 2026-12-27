@@ -199,7 +199,8 @@ pub fn nearest(st: &Store, v: &[f32], limit: usize, min: f32) -> Result<Value> {
     }
     let rows = db::all(
         st,
-        "SELECT sv.resource_id, sv.shot, sv.t0, sv.t1, sv.key, sv.emb, r.title, r.name, \
+        "SELECT sv.resource_id, sv.shot, sv.t0, sv.t1, sv.key, sv.emb, r.title, \
+         COALESCE(r.name, (SELECT m.name FROM media m WHERE m.id = r.media_id)) AS name, \
          (SELECT d.id FROM derivatives d WHERE d.resource_id = sv.resource_id AND d.kind = 'keyframe' \
           AND d.key = sv.key AND sv.key != '' ORDER BY d.id DESC LIMIT 1) AS frame \
          FROM shot_vectors sv LEFT JOIN resources r ON r.id = sv.resource_id WHERE sv.model = ?",

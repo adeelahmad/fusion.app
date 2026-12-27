@@ -714,10 +714,16 @@ pub fn handle(
                 let eid = req.int_param("id")?;
                 Reply::ok(GE::edit(st, eid, &req.json()?)?)
             }
-            "GET /api/graph/review" => Reply::ok(crate::graph_review::status(
-                st,
-                req.int_query("limit", 30)?,
-            )?),
+            "GET /api/graph/review" => {
+                let mut d = crate::graph_review::status(st, req.int_query("limit", 30)?)?;
+                // the page says so when only Fusion's own small model is there, which isn't asked
+                if let Py::Dict(d) = &mut d {
+                    let small =
+                        bulk_client(api, "names").is_ok_and(|c| !crate::graph_review::trusted(&c));
+                    d.insert(s("small_model"), Py::Bool(small));
+                }
+                Reply::ok(d)
+            }
             "PUT /api/graph/review" => {
                 let d = req.json()?;
                 let flag = |k: &str| {
@@ -1276,7 +1282,9 @@ fn start_job(api: &Arc<Api>, st: &Arc<Store>, route: &str, req: &Request) -> Res
             // words always; the AI steps when asked for (default) and Settings › AI has a model
             let with_ai = body()?.get_str("ai").is_none_or(Py::truthy);
             let client = if with_ai {
-                bulk_client(api, "names").ok()
+                bulk_client(api, "names")
+                    .ok()
+                    .filter(crate::graph_review::trusted)
             } else {
                 None
             };

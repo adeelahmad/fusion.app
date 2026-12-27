@@ -1,7 +1,7 @@
 # Datasets
 
 A dataset is a set of examples that teach a model to do what you do: something someone asks, and a good answer.
-Open **Data › Datasets**.
+Open **Teach › Datasets**.
 
 The page shows every dataset on the left and the one you picked on the right. It opens in **Simple** view. Turn on
 **Advanced** (top right) for the table, filters, numbers and raw text. Fusion remembers your choice.

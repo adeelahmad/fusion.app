@@ -1,6 +1,6 @@
 # Marketplace: workflows and plugins others share
 
-The **Marketplace** (**Workflows › Marketplace**) lists workflows and plugins from **registries**: Git repositories
+The **Marketplace** (**Automate › Marketplace**) lists workflows and plugins from **registries**: Git repositories
 that hold them in folders. Fusion starts with one, **official** (`github:adeelahmad/fusion-marketplace`). You can add
 your own team's, or any you trust.
 
@@ -11,7 +11,7 @@ your own team's, or any you trust.
 
 ## Install something
 
-1. Open **Workflows › Marketplace**. Search, or pick **Workflows** or **Plugins**.
+1. Open **Automate › Marketplace**. Search, or pick **Workflows** or **Plugins**.
 2. Select **Install**.
 3. Fusion shows what it asks for: the websites it calls, the programs it runs on your computer, the hooks it adds.
    Select **Install** again to approve all of it, or **Cancel**.

@@ -1,0 +1,26 @@
+/* Capture (CapturePage.tsx), and the bar a recording shows on every page. */
+.fu-captiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.fu-captile { box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: 22px; min-height: 134px; padding: 18px; border: 1px solid var(--fu-line); border-radius: 20px; background: var(--fu-surface); color: var(--fu-ink); font: 400 1rem/1.35 var(--fu-font); text-align: left; cursor: pointer; }
+.fu-captile:hover { border-color: var(--fu-ink-2); }
+.fu-captile b { display: block; font: 700 1.1875rem/1.3 var(--fu-font); } .fu-captile i { font-style: normal; color: var(--fu-ink-2); }
+.fu-captile[data-main] { background: var(--fu-accent); border-color: var(--fu-accent); color: var(--fu-accent-ink); } .fu-captile[data-main]:hover { background: var(--fu-accent-hover); } .fu-captile[data-main] i { color: inherit; }
+.fu-capture[data-over] .fu-place { outline: 3px dashed var(--fu-accent); outline-offset: -8px; border-radius: 24px; }
+.fu-capwork { padding: 14px 0; border-top: 1px solid var(--fu-line); }
+.fu-capwork > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; } .fu-capwork b { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; font-size: 1.0625rem; }
+.fu-capwork span { color: var(--fu-ink-2); } .fu-capwork span[data-bad] { color: var(--fu-negative); } .fu-capwork .fu-link { min-height: 44px; }
+.fu-capwork progress { display: block; appearance: none; width: 100%; height: 8px; margin-top: 10px; border: 0; border-radius: 4px; background: var(--fu-fill); overflow: hidden; }
+.fu-capwork progress::-webkit-progress-bar { background: var(--fu-fill); } .fu-capwork progress::-webkit-progress-value { background: var(--fu-accent); border-radius: 4px; } .fu-capwork progress::-moz-progress-bar { background: var(--fu-accent); border-radius: 4px; }
+.fu-capwork progress:indeterminate { background: linear-gradient(90deg, var(--fu-fill) 25%, var(--fu-accent) 50%, var(--fu-fill) 75%) 0 / 200% 100%; animation: fu-capgo 1.6s linear infinite; }
+.fu-capwork progress:indeterminate::-webkit-progress-bar { background: transparent; } .fu-capwork progress:indeterminate::-moz-progress-bar { background: transparent; }
+@keyframes fu-capgo { from { background-position: 200% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .fu-capwork progress:indeterminate { animation: none; } }
+.fu-capnote { margin: 0 0 14px; line-height: 1.45; } .fu-capnote[data-bad] { color: var(--fu-negative); }
+.fu-cappath { overflow-wrap: anywhere; }
+.fu-capmore { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -12px; } .fu-capmore .fu-btn { min-height: 44px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-weight: 600; font-size: 1rem; }
+.fu-shell[data-phone] .fu-captiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) { .fu-captiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.fu-recbar { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--fu-tabbar, 0px) + 16px); transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 10px 12px 10px 20px; border-radius: 28px; background: var(--fu-surface); color: var(--fu-ink); border: 1px solid var(--fu-ink-3); box-shadow: 0 8px 28px rgb(0 0 0 / .18); }
+.fu-recbar .fu-btn { min-height: 44px; border-radius: 999px; }
+.fu-recdot { width: 12px; height: 12px; border-radius: 50%; background: var(--fu-ink-3); } .fu-recdot[data-on] { background: var(--fu-negative); }
+.fu-rectime { font-variant-numeric: tabular-nums; min-width: 3.2em; }

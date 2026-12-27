@@ -124,7 +124,7 @@ def browser(app, env, work, eid, name):
             check(rail.get_by_role("region").count() == 0, "[ hides the left side to a strip")
             page.get_by_role("button", name="Hide the reader").click()
             page.get_by_role("button", name="Show the reader").wait_for(timeout=5000)
-            main = page.locator("main.th-main").bounding_box()
+            main = page.locator(".th-main").bounding_box()
             panes = page.locator(".th-panes").bounding_box()
             check(main and panes and main["width"] >= panes["width"] - 2 * 44 - 2,
                   f"the middle takes the room ({main and int(main['width'])} of {panes and int(panes['width'])}px)")

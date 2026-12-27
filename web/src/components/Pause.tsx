@@ -168,7 +168,7 @@ function nodeLine(n: PauseNode) {
 }
 
 /** The pause control in the side panel: what's paused, and the menu to pause or resume here, a node, everywhere. */
-export function PauseControl({collapsed}: {collapsed: boolean}) {
+export function PauseControl({collapsed = false}: {collapsed?: boolean}) {
   useLiveUpdates();
   let {data: d} = usePause();
   let workers = useApi<{limit: number | null; configured: {workers: number; cpu_workers: number}}>('/api/workers');

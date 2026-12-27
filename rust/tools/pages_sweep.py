@@ -8,7 +8,7 @@ prefer-sft before the first pick on Better answer?) must show as empty, not as a
 
 Run after `npm --prefix web run build` and `cargo build --release` in rust/app:
     python3 rust/tools/pages_sweep.py
-Its work is rust/app/target/pages-sweep (or PAGES_SWEEP_WORK); KEEP=1 keeps it. SHOTS=1 saves a screenshot of every
+TELL=1 prints each page as it opens. Its work is rust/app/target/pages-sweep (or PAGES_SWEEP_WORK); KEEP=1 keeps it. SHOTS=1 saves a screenshot of every
 page that failed. CHROME names the browser (default: Playwright's Chromium)."""
 import os
 import re
@@ -16,6 +16,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -27,13 +28,18 @@ CHROME = os.environ.get("CHROME") or next(
 
 # every fixed address App.tsx routes (the ones with a part in them are found as links, or named in MORE)
 PAGES = [
-    "/", "/search", "/resources", "/collections", "/people", "/faces", "/same", "/benchmarks", "/prefer", "/rank", "/make-data",
+    "/", "/find", "/find?q=budget", "/find?tab=pictures", "/find/advanced", "/more", "/dashboard", "/search", "/resources", "/resources?tab=all", "/collections", "/people", "/faces", "/same", "/benchmarks", "/prefer", "/rank", "/make-data",
     "/playground", "/tags", "/approvals", "/graph", "/ask", "/watch", "/nodes", "/workflows", "/workflows/runs",
     "/workflows/hooks", "/workflows/dashboard", "/workflows/compare", "/workflows/events", "/datasets",
     "/datasets/topics", "/datasets/refine", "/datasets/tune", "/storage", "/sandboxes", "/functions", "/system", "/system/backups",
     "/duplicates", "/scenes", "/settings", "/settings/music", "/settings/notifications", "/settings/plugins",
     "/homes", "/homes/needs", "/homes/review", "/kinds", "/kinds/needs", "/kinds/relations", "/day", "/day/2024-03-02",
-    "/inbox", "/inbox?show=all", "/search?type=email", "/search?type=documents",
+    "/review", "/capture", "/capture/new", "/capture/screen", "/capture/email", "/capture/phone", "/teach", "/learning",
+    "/people?show=unnamed", "/people?show=voices", "/people?show=text", "/people?view=table", "/make-data?tab=prompts",
+    "/resources?tab=all&view=grid", "/resources?tab=all&view=table", "/resources?tab=all&view=timeline",
+    "/settings/all", "/settings/account", "/settings/phones", "/settings/mesh", "/settings/looks", "/settings/speech", "/settings/models", "/settings/costs", "/settings/search",
+    "/settings/assistant", "/settings/map", "/settings/computer", "/settings/files", "/settings/connected", "/settings/privacy",
+    "/dictionary", "/dictionary/ideas", "/clipboard", "/inbox", "/inbox?show=all", "/search?type=email", "/search?type=documents",
 ]
 # datasets other pages link to before they exist, and a made-up one: each must show as empty
 MORE = ["/datasets/prefer-sft", "/datasets/prefer-dpo", "/datasets/same-faces", "/datasets/no-such-dataset"]
@@ -42,7 +48,8 @@ SHAPE = re.compile(r"^/(file|resource|collections|people|tags|notes|graph/node|w
 # answers a page asks for knowing they may fail (it shows something else then): (path pattern, status)
 EXPECTED = [
     (r"^/api/same/pairs", 400),  # Same or not? with nothing to compare yet: it shows why, as "Nothing to judge yet"
-    (r"^/api/datasets/[^/?]+$", 404),  # a dataset not made yet: the page says it has no rows yet
+    (r"^/api/datasets/[^/?]+$", 404),  # a dataset not made yet: the page says there's nothing in it yet
+    (r"^/api/files/\d+/cover$", 404),  # a recording with no cover: the music list shows an empty square
 ]
 
 
@@ -112,6 +119,8 @@ def sweep(page, base, more=()):
             continue
         done.add(path)
         state["page"], state["errs"] = path, []
+        if os.environ.get("TELL"):
+            print(f"{time.strftime('%H:%M:%S')} {path}", flush=True)
         try:
             page.goto(base + path, wait_until="networkidle", timeout=30000)
         except Exception as e:  # noqa: BLE001
@@ -126,8 +135,11 @@ def sweep(page, base, more=()):
         tabs = page.locator("[role=tab]")
         for i in range(min(tabs.count(), 12)):
             try:
+                if tabs.count() <= i:
+                    # (the last tab led to another page: back to this one for the rest)
+                    page.goto(base + path, wait_until="networkidle", timeout=30000)
                 t = tabs.nth(i)
-                name = " ".join((t.inner_text() or "").split())
+                name = " ".join((t.inner_text(timeout=3000) or "").split())
                 t.click(timeout=3000)
                 page.wait_for_load_state("networkidle", timeout=15000)
                 page.wait_for_timeout(400)

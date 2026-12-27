@@ -41,7 +41,7 @@ scope.
 |---|---|---|---|
 | Content author | The bytes of a file, email or page Fusion reads; text a model will see | Choose which tools a task has; run code outside a sandbox | Crash or exploit a parser; make a model leak, act or lie |
 | Plugin author | Code you installed and the permissions you approved | Reach folders other than its own, hosts it didn't declare, or secrets not in its own settings (WebAssembly); run programs you didn't allow | Read the archive or keys; send data out |
-| Internet caller via the tunnel | HTTP to the MCP server's tunnel hostname | Reach the API or web app (the tunnel carries only MCP and webhooks); call tools without a token you allowed | Read the archive through MCP; start runs |
+| Internet caller via the tunnel | HTTP to the MCP server's tunnel hostname | Reach the API or web app without signing in (and not at all unless you opened it, ADR-140); call tools without a token you allowed | Read the archive through MCP; start runs |
 | Webhook caller | The hook's URL | Act without its token | Start or resume runs |
 | Telegram stranger | Messages and button presses to your bot | Be treated as the owner without a valid pairing code | Ask questions, answer approvals |
 

@@ -54,7 +54,7 @@ const MISSING: &str = "<!doctype html><meta charset=utf-8><meta name=color-schem
 Releases come with it built.</p>
 <p>The API itself is running: <code>fusion search</code>, <code>fusion ai</code> and the other commands work.</p>";
 /// The forwarding prefixes (aiohttp's `* /api/{tail:.*}` and the like).
-const FORWARDED: [&str; 4] = ["/api/", "/media/", "/iiif/", "/public/"];
+pub const FORWARDED: [&str; 4] = ["/api/", "/media/", "/iiif/", "/public/"];
 
 /// The web app's files as they were built when this binary was (web/dist; none when it wasn't
 /// built), so a binary copied anywhere still has them.
@@ -281,10 +281,15 @@ async fn handle(State(ui): State<Arc<Ui>>, req: Request) -> Response {
     if FORWARDED.iter().any(|p| path.starts_with(p)) {
         return forward(&ui, req, &raw).await;
     }
+    files(&ui.dist, req).await
+}
+
+/// What isn't the API's: the built app's files.
+pub async fn files(dist: &Path, req: Request) -> Response {
     if req.method() != Method::GET && req.method() != Method::HEAD {
         return http_error(405, "Method Not Allowed", Some("GET,HEAD"));
     }
-    page(&ui, req).await
+    page(dist, req).await
 }
 
 /// Sends the request on to the API and its answer back, as they come.
@@ -425,12 +430,12 @@ where
 }
 
 /// The app's files; every other path (/, /file/12, /people/Ali, ...) is the app's page.
-async fn page(ui: &Ui, req: Request) -> Response {
-    if !built(&ui.dist) {
+async fn page(dist: &Path, req: Request) -> Response {
+    if !built(dist) {
         return hardened(text(
             503,
             "text/html; charset=utf-8",
-            MISSING.replace("{dist}", &ui.dist.to_string_lossy()),
+            MISSING.replace("{dist}", &dist.to_string_lossy()),
         ));
     }
     let method = req.method().as_str().to_string();
@@ -442,8 +447,8 @@ async fn page(ui: &Ui, req: Request) -> Response {
     let raw_tail = req.uri().path().trim_start_matches('/').to_string();
     let tail = percent_decode(&raw_tail);
     if !tail.is_empty() {
-        let root = std::fs::canonicalize(&ui.dist).unwrap_or_else(|_| ui.dist.clone());
-        if let Ok(path) = std::fs::canonicalize(ui.dist.join(&tail))
+        let root = std::fs::canonicalize(dist).unwrap_or_else(|_| dist.to_path_buf());
+        if let Ok(path) = std::fs::canonicalize(dist.join(&tail))
             && path.is_file()
             && path.starts_with(&root)
             && path != root
@@ -483,7 +488,7 @@ async fn page(ui: &Ui, req: Request) -> Response {
         ),
     ];
     send_file(fusion_reads::fileresponse::plan(
-        &ui.dist.join("index.html"),
+        &dist.join("index.html"),
         &method,
         &req_headers,
         &extra,

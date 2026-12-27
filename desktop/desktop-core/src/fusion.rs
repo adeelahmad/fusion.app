@@ -96,6 +96,20 @@ fn user_home() -> PathBuf {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// The home of the namespace in use (`<home>/namespaces.json`, ADR-076): the home itself, or one in its `spaces/`.
+pub fn space_home(home: &Path) -> PathBuf {
+    let active = fs::read(home.join("namespaces.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|v| v["active"].as_str().map(str::to_string))
+        .unwrap_or_default();
+    let named = !active.is_empty() && active.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if !named || active == "default" {
+        return home.to_path_buf();
+    }
+    home.join("spaces").join(active)
+}
+
 /// Fusion's access token (`<home>/web.token`), made now when there isn't one yet: 24 random
 /// bytes, URL-safe base64 (32 characters), the file readable by you only.
 pub fn token(home: &Path) -> io::Result<String> {
@@ -503,6 +517,35 @@ impl Api {
         Self::read(resp)
     }
 
+    /// POST bytes to `path` (something copied, for the clipboard history).
+    pub fn post_bytes(&self, path: &str, body: &[u8]) -> Result<serde_json::Value, String> {
+        let resp = self
+            .agent
+            .post(&format!("{}{path}", self.base))
+            .header("Authorization", &format!("Bearer {}", self.token))
+            .header("X-Fusion", "1")
+            .header("Content-Type", "application/octet-stream")
+            .send(body)
+            .map_err(|e| e.to_string())?;
+        Self::read(resp)
+    }
+
+    /// GET `path` as it is: its type and bytes (up to 64 MB: a clip).
+    pub fn get_bytes(&self, path: &str) -> Result<(String, Vec<u8>), String> {
+        let mut resp = self
+            .agent
+            .get(&format!("{}{path}", self.base))
+            .header("Authorization", &format!("Bearer {}", self.token))
+            .call()
+            .map_err(|e| e.to_string())?;
+        if !resp.status().is_success() {
+            return Err(Self::read(resp).err().unwrap_or_default());
+        }
+        let kind = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+        let body = resp.body_mut().with_config().limit(65 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())?;
+        Ok((kind, body))
+    }
+
     fn read(mut resp: ureq::http::Response<ureq::Body>) -> Result<serde_json::Value, String> {
         let status = resp.status().as_u16();
         let text = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
@@ -524,6 +567,18 @@ pub fn query(text: &str) -> String {
 #[cfg(test)]
 mod api_tests {
     use super::*;
+
+    #[test]
+    fn the_namespace_in_use_has_its_own_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        assert_eq!(space_home(home), home);
+        for (active, want) in [("default", home.to_path_buf()), ("work", home.join("spaces/work")), ("../x", home.to_path_buf())] {
+            fs::write(home.join("namespaces.json"), serde_json::json!({ "active": active }).to_string()).unwrap();
+            assert_eq!(space_home(home), want);
+        }
+    }
+
     use std::io::{Read, Write};
     use std::net::TcpListener;
 

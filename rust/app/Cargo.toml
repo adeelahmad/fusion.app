@@ -33,6 +33,9 @@ fusion-stores = { path = "../stores" }
 fusion-server = { path = "../server" }
 fusion-cli = { path = "../cli" }
 fusion-mcp = { path = "../mcp" }
+# paired phones (ADR-139): their tokens' digests and random codes
+sha2 = "0.10"
+base64 = "0.22"
 # the Telegram bot (rust/app/src/telegram.rs), and the computer's name it says it's on
 fusion-telegram = { path = "../telegram" }
 fusion-nodes = { path = "../nodes" }
@@ -40,6 +43,10 @@ fusion-nodes = { path = "../nodes" }
 fusion-vitals = { path = "../vitals" }
 # voice chat: WAV in and out, the system's speech synthesizer (ADR-131)
 fusion-voice = { path = "../voice" }
+# your words and snippets, and the clipboard history (ADR-138)
+fusion-dictionary = { path = "../dictionary" }
+fusion-clips = { path = "../clips" }
+getrandom = "0.3"
 # where sandboxes run: here or on a node (ADR-100)
 fusion-sandbox = { path = "../sandbox" }
 # pools of rented machines (ADR-107)

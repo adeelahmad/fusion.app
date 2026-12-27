@@ -27,15 +27,19 @@ pub const MAX_SIDE: i64 = 16_384;
 pub fn read(path: &Path) -> Result<DynamicImage> {
     let bytes = std::fs::read(path)
         .map_err(|e| Error::io(format!("can't read {}: {e}", path.display())))?;
-    let unreadable = || {
+    shown(&bytes, MAX_SIDE).ok_or_else(|| {
         Error::unreadable(format!(
             "macOS couldn't read {} as a picture",
             path.display()
         ))
-    };
-    let data = CFData::from_bytes(&bytes);
+    })
+}
+
+/// A picture's first image from its bytes, at most `side` pixels a side.
+pub fn shown(bytes: &[u8], side: i64) -> Option<DynamicImage> {
+    let data = CFData::from_bytes(bytes);
     // SAFETY: no options are passed, so there is no generic dictionary whose types could be wrong.
-    let source = unsafe { CGImageSource::with_data(&data, None) }.ok_or_else(unreadable)?;
+    let source = unsafe { CGImageSource::with_data(&data, None) }?;
     // SAFETY: the keys are ImageIO's own CFString constants, read once here.
     let keys: [&CFString; 3] = unsafe {
         [
@@ -45,14 +49,13 @@ pub fn read(path: &Path) -> Result<DynamicImage> {
         ]
     };
     let yes = CFBoolean::new(true);
-    let side = CFNumber::new_i64(MAX_SIDE);
+    let side = CFNumber::new_i64(side);
     let values: [&CFType; 3] = [yes.as_ref(), yes.as_ref(), side.as_ref()];
     let options = CFDictionary::<CFString, CFType>::from_slices(&keys, &values);
     // SAFETY: the options dictionary holds CFString keys with a CFBoolean or CFNumber value each, as ImageIO documents
     // for these three keys.
-    let img = unsafe { source.thumbnail_at_index(0, Some(options.as_opaque())) }
-        .ok_or_else(unreadable)?;
-    to_rgba(&img).ok_or_else(unreadable)
+    let img = unsafe { source.thumbnail_at_index(0, Some(options.as_opaque())) }?;
+    to_rgba(&img)
 }
 
 /// Draws a CGImage into an RGBA buffer, then takes the alpha's premultiplication back out.

@@ -2,7 +2,7 @@
 
 **What.** Every file Fusion copies to your default store carries what Fusion knows about it, written inside the copy
 as XMP: its ids in Fusion, where it came from, its tags, the people in it, its homes and collections, and the
-original's checksum. **Where.** Your default store (**Library › Storage › Default store**). **Why.** The archive
+original's checksum. **Where.** Your default store (**Settings › Storage › Default store**). **Why.** The archive
 stands on its own: open a copy years from now, in any photo or media app, and it still says what it was and who is
 in it. **How.** Nothing to do: set a default store and Fusion writes it as it copies.
 
@@ -50,7 +50,7 @@ Any XMP the file already had is kept. Copy the same file again and Fusion replac
 - Pictures, videos, sounds and documents with files of their own (not attachments or pages inside other files).
   The same file in two places is copied once.
 
-**Library › Storage** shows how many copies carry the metadata inside, how many beside, and any that couldn't get it.
+**Settings › Storage** shows how many copies carry the metadata inside, how many beside, and any that couldn't get it.
 
 ## Good to know
 

@@ -203,6 +203,130 @@ const FALLBACK: &str = "Tools (reply with ONE JSON object and nothing else):\n{t
 const GO_ON: &str = "Your reply was cut off by the length limit. Continue it exactly where it stopped, from the next word: don't repeat anything and don't add a preamble.";
 const CONTINUE: &str = "Go on from where you stopped: finish your previous answer (or the research it was doing) without starting over or repeating what you already wrote. If it was cut mid-sentence, continue from that point.";
 const COMPACT: &str = "Summarise the conversation above so the work can go on without it. Keep, in this order: what the person asked (every question, the latest in full); the facts found so far, each with its citation exactly as given ([#12 @ 00:03:21], [W3], [F2], [C1]); file and folder paths and attachment names used; what's still open or was being done when this summary was made; the answers already given, briefly. Be complete but terse. Write only the summary.";
+/// The tools Fusion's own small model is offered: the few it can use well, and a prompt it reads in seconds.
+const OWN_MODEL_TOOLS: [&str; 6] = [
+    "search_meaning",
+    "search_words",
+    "read_recording",
+    "read_document",
+    "list_recordings",
+    "list_speakers",
+];
+
+/// The words of a question worth searching for: at most eight, without the everyday ones (English and Roman Urdu)
+/// or anything the search would read as more than a word.
+fn main_words(question: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for w in question.split(|c: char| !c.is_alphanumeric()) {
+        let low = w.to_lowercase();
+        if low.chars().count() < 3
+            || ASKING.contains(&low.as_str())
+            || fusion_reads::words::STOPWORDS.contains(low.as_str())
+            || out.contains(&low)
+        {
+            continue;
+        }
+        out.push(low);
+    }
+    out.truncate(8);
+    out
+}
+
+/// The `most` tools whose name and description share the most words with the question (their beginnings, so
+/// "tags" finds "tag"; a word in the name counts three times), then the searches, in their own order.
+fn closest_tools(specs: Vec<Value>, question: &str, most: usize) -> Vec<Value> {
+    let start = |w: &str| w.chars().take(5).collect::<String>();
+    let split = |t: &str| -> Vec<String> {
+        t.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.len() > 2)
+            .map(|w| start(w.trim_end_matches('s')))
+            .collect()
+    };
+    let asked = split(question);
+    let mut scored: Vec<(usize, usize)> = specs
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            let f = &t["function"];
+            let name = split(f["name"].as_str().unwrap_or_default());
+            let about = split(f["description"].as_str().unwrap_or_default());
+            let points = asked
+                .iter()
+                .map(|w| usize::from(name.contains(w)) * 3 + usize::from(about.contains(w)))
+                .sum::<usize>();
+            let search = f["name"]
+                .as_str()
+                .is_some_and(|n| matches!(n, "search_meaning" | "search_words"));
+            (points * 10 + usize::from(search) * 11, i)
+        })
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut keep: Vec<usize> = scored.into_iter().take(most).map(|(_, i)| i).collect();
+    keep.sort_unstable();
+    specs
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| keep.contains(i))
+        .map(|(_, t)| t)
+        .collect()
+}
+
+/// The places the search by meaning put first (at most three), as citations: `[#3 @ 00:00:42], [x12 p.3]`.
+fn closest_places(notes: &[String]) -> Option<String> {
+    let found = notes.iter().find(|n| n.starts_with("### search_meaning"))?;
+    let mut out: Vec<String> = Vec::new();
+    for line in found.lines() {
+        let place = if let Some(rest) = line.strip_prefix('#')
+            && let Some((id, rest)) = rest.split_once(' ')
+            && !id.is_empty()
+            && id.chars().all(|c| c.is_ascii_digit())
+        {
+            rest.rsplit_once(" · [")
+                .and_then(|(_, times)| times.split_once('-'))
+                .map(|(from, _)| format!("[#{id} @ {from}]"))
+        } else if line.starts_with('x') {
+            line.rsplit_once(" · cite as ")
+                .map(|(_, cite)| cite.trim().to_string())
+        } else {
+            None
+        };
+        if let Some(p) = place
+            && !out.contains(&p)
+        {
+            out.push(p);
+        }
+    }
+    out.truncate(3);
+    (!out.is_empty()).then(|| out.join(", "))
+}
+
+/// Words that ask rather than name.
+const ASKING: [&str; 22] = [
+    "what",
+    "when",
+    "where",
+    "which",
+    "who",
+    "whom",
+    "whose",
+    "why",
+    "how",
+    "did",
+    "does",
+    "say",
+    "said",
+    "tell",
+    "about",
+    "recording",
+    "recordings",
+    "find",
+    "show",
+    "talk",
+    "talked",
+    "decide",
+];
+
 /// Rounds of going on with a reply cut by the output limit.
 pub const MAX_CONTINUATIONS: u32 = 8;
 const REPORT: &str = "Write a report in Markdown that answers the question below for the person who asked it, from the research notes (tool results) and draft answer. Structure: a title (# ...), **Summary** (3-6 sentences), **Findings** (bullets, each with its citations: [#12 @ 00:03:21] for recordings, [W3] for web pages, [F2] for files), **Details by source** (what each recording, page or file says, briefly, with short quotes), **Gaps and open questions**, and **Sources**. Use only what the notes support. Write in {lang}.\n\nQuestion: {question}\n\nDraft answer:\n{answer}\n\nResearch notes:\n{notes}";
@@ -619,6 +743,63 @@ impl Run<'_> {
         (self.save)(st);
     }
 
+    /// Whether a quick question goes to Fusion's own small model with the recordings to answer from (not the
+    /// assistant, whose tools are its own).
+    fn own_model(&self) -> bool {
+        self.endpoint.provider == fusion_reads::llm::BUILTIN
+            && self.options.depth != "deep"
+            && !self.options.collect()
+            && self.sources.recordings.is_some()
+            && self.sources.assist.is_none()
+            && self.instructions.is_none()
+    }
+
+    /// Fusion's own small model answers from nothing when it may choose to ("I don't have access to..."): the
+    /// question is searched for first, by meaning and by its words, and the model starts from what was found, as if
+    /// it had asked. Counted and shown like any other search.
+    async fn look_first(&mut self, st: &mut State, specs: &[Value]) {
+        let has = |name: &str| specs.iter().any(|t| t["function"]["name"] == name);
+        let mut calls = Vec::new();
+        if has("search_meaning") {
+            calls.push((
+                "search_meaning",
+                json!({"query": self.options.question, "limit": 5}),
+            ));
+        }
+        let words = main_words(&self.options.question);
+        if has("search_words") && !words.is_empty() {
+            calls.push((
+                "search_words",
+                json!({"query": words.join(" OR "), "limit": 5}),
+            ));
+        }
+        for (name, args) in calls {
+            if st.calls >= self.options.steps || self.cancel.is_cancelled() {
+                return;
+            }
+            st.calls += 1;
+            (self.emit)(
+                json!({"type": "tool", "name": name, "args": args, "n": st.calls, "of": self.options.steps}),
+            );
+            let cx = ToolCtx {
+                sources: self.sources,
+                model: Some((self.client, &self.endpoint, &self.model)),
+                cancel: &self.cancel,
+                note: self.emit,
+                pages_left: 0,
+                wide: false,
+            };
+            let (text, _) = tools::run(&cx, &mut st.cited, name, &args).await;
+            st.notes.push(format!("### {name} {args}\n{text}"));
+            (self.emit)(json!({"type": "result", "name": name, "text": short(&text, 4000)}));
+            let id = format!("first{}", st.calls);
+            st.messages.push(json!({"role": "assistant", "content": null, "tool_calls": [
+                {"id": id, "type": "function", "function": {"name": name, "arguments": args.to_string()}}]}));
+            st.messages
+                .push(json!({"role": "tool", "tool_call_id": id, "content": text}));
+        }
+    }
+
     pub async fn go(&mut self, st: &mut State) -> End {
         let o = self.options;
         let started = Instant::now();
@@ -627,6 +808,18 @@ impl Run<'_> {
         let collecting = o.collect() && self.sources.recordings.is_some();
         if collecting {
             specs.extend(collection_specs());
+        }
+        let own = self.own_model();
+        if own {
+            specs.retain(|t| {
+                t["function"]["name"]
+                    .as_str()
+                    .is_some_and(|n| OWN_MODEL_TOOLS.contains(&n))
+            });
+        }
+        if self.endpoint.provider == fusion_reads::llm::BUILTIN && self.sources.assist.is_some() {
+            // the assistant's hundred-odd actions alone are more than it can read
+            specs = closest_tools(specs, &o.question, 12);
         }
         if st.phase.is_empty() {
             st.endpoint = self.endpoint.id.clone();
@@ -645,6 +838,9 @@ impl Run<'_> {
                 "research"
             }
             .into();
+            if own && !self.continuing {
+                self.look_first(st, &specs).await;
+            }
             (self.save)(st);
         }
         let stopped = |st: &State, save: &(dyn Fn(&State) + Send + Sync)| {
@@ -1062,6 +1258,15 @@ impl Run<'_> {
             return true;
         }
         st.answer = answer.to_string();
+        // the small model seldom cites: where to look, from the search made for it
+        if self.own_model()
+            && !answer.contains("[#")
+            && !answer.contains("[x")
+            && let Some(places) = closest_places(&st.notes)
+        {
+            st.answer
+                .push_str(&format!("\n\nClosest passages: {places}"));
+        }
         st.phase = if o.report { "report" } else { "done" }.into();
         (self.save)(st);
         false
@@ -1279,6 +1484,46 @@ mod tests {
         assert_eq!(ids_in(&json!({"file_id": 4})), vec![4]);
         assert!(ids_in(&json!({})).is_empty());
         assert_eq!(collection_specs().len(), 4);
+    }
+
+    #[test]
+    fn the_tools_a_question_is_about() {
+        let tool = |n: &str, d: &str| json!({"type": "function", "function": {"name": n, "description": d}});
+        let all = vec![
+            tool("search_words", "Search the recordings by their words"),
+            tool("delete_dataset", "Delete a dataset"),
+            tool("create_tag", "Make a tag"),
+            tool("pause_flow", "Pause a workflow"),
+        ];
+        let names: Vec<String> = closest_tools(all, "Create a tag called garden", 2)
+            .iter()
+            .filter_map(|t| t["function"]["name"].as_str().map(str::to_string))
+            .collect();
+        assert_eq!(names, ["search_words", "create_tag"]);
+    }
+
+    #[test]
+    fn the_closest_places_as_citations() {
+        let notes = vec![
+            "### search_meaning {}\n5 passage(s), the closest in meaning first:\n#3 2026-11-02 Plan · B.wav · \
+             2026-12-26 · [00:00:42-00:01:27] · closeness 0.78\n   [00:00:42] Nadia: #4 is mine.\nx12 Guide \
+             (document) · 2026 · closeness 0.5 · cite as [x12 p.3]"
+                .to_string(),
+        ];
+        assert_eq!(
+            closest_places(&notes).as_deref(),
+            Some("[#3 @ 00:00:42], [x12 p.3]")
+        );
+        assert_eq!(closest_places(&["### search_words {}\n".to_string()]), None);
+    }
+
+    #[test]
+    fn a_questions_main_words() {
+        assert_eq!(
+            main_words("What did we say about the slugs, on the Allotment? Slugs!"),
+            ["slugs", "allotment"]
+        );
+        assert!(main_words("What did he say about it?").is_empty());
     }
 
     #[test]

@@ -71,7 +71,7 @@ export function NameFix({eid, name, type, onDone, label}: {eid: number; name: st
 }
 
 interface Review {
-  pending: number; dropped: number; kept: number; merged: number; auto: boolean; ai: boolean;
+  pending: number; dropped: number; kept: number; merged: number; auto: boolean; ai: boolean; small_model?: boolean;
   recent: {key: string; name: string; keep: number; type: string | null; same_as: number | null; by: string; why: string; into_name: string | null}[];
 }
 
@@ -118,6 +118,12 @@ export function CleanUpNames({onDone}: {onDone: () => void}) {
             Settings › AI checks the rest in batches, once per name: is it a name, what type, is it someone you know. Same
             names are merged into one.
           </p>
+          {r?.small_model && r.ai && (
+            <p>
+              Fusion’s own model is too small to tell names from words, so it isn’t asked. Choose a larger model in Settings › AI to
+              check the rest.
+            </p>
+          )}
           {r && (
             <p>{`${r.pending} waiting · ${r.dropped} hidden · ${r.kept} checked · ${r.merged} merged`}</p>
           )}

@@ -267,7 +267,7 @@ function RunView({run}: {run: string}) {
       <div className="fu-page">
         <Crumbs flow={null} />
         {res.error.status === 503 ? <EngineOff /> : res.error.status === 404 ? (
-          <div className="fu-empty"><h2>No run by that id</h2><p>Runs are listed on Workflows › Runs.</p>
+          <div className="fu-empty"><h2>No run by that id</h2><p>Runs are listed on Automate › Runs.</p>
             <Button variant="secondary" onPress={() => navigate('/workflows/runs')}>See the runs</Button></div>
         ) : <ErrorNote error={res.error} onRetry={res.reload} />}
       </div>

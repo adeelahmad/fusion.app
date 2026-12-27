@@ -1,0 +1,23 @@
+[package]
+name = "fusion-phone"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "What Fusion's iPhone and iPad app and its keyboard know without any of Apple's frameworks (ADR-139): pairing with the owner's Fusion, the offline dictionary and its sync, archive search, and the keyboard itself (its keys, shift, search, expansions). Pure Rust, tested on any computer; the iOS code (ios/) draws it"
+
+[dependencies]
+fusion-dictionary = { path = "../dictionary" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+
+[workspace]

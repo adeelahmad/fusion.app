@@ -439,6 +439,8 @@ pub async fn handle(route: &str, params: HashMap<String, String>, req: Request) 
         "PUT /api/pages/{target}" => fusion_reads::pages::MAX_STATE * 2 + 1,
         "PUT /api/page-blobs/{key}" => fusion_reads::pages::MAX_BLOB + 1,
         // a spoken question (16 kHz mono WAV, up to 8 minutes)
+        // something copied, for the clipboard history
+        "POST /api/clips" => fusion_clips::MAX_BYTES + 1,
         "POST /api/voice/transcribe" => crate::voice::MAX_BODY + 1,
         // a function's or a layer's .zip (Lambda takes 50 MB zipped; room for more), an invocation's event (6 MB)
         "PUT /api/functions/{name}/code" | "PUT /api/function-layers/{name}/content" => {
@@ -549,7 +551,6 @@ pub async fn handle(route: &str, params: HashMap<String, String>, req: Request) 
 /// POST /api/storage/upload without the original: the body handed to the upload a piece at a time as it arrives
 /// (never read whole, as aiohttp's multipart reader reads it), each file streamed on to rclone rcat.
 async fn upload(unit: &Unit, req: Request) -> Response {
-    use futures_util::StreamExt;
     let (parts, body) = req.into_parts();
     let query: Vec<(String, String)> = parts
         .uri
@@ -571,24 +572,10 @@ async fn upload(unit: &Unit, req: Request) -> Response {
         .uri
         .path_and_query()
         .map_or_else(|| parts.uri.path().to_string(), ToString::to_string);
-    let (tx, rx) = tokio::sync::mpsc::channel::<std::io::Result<axum::body::Bytes>>(8);
-    tokio::spawn(async move {
-        let mut s = body.into_data_stream();
-        while let Some(chunk) = s.next().await {
-            let item = chunk.map_err(|e| std::io::Error::other(e.to_string()));
-            let failed = item.is_err();
-            if tx.send(item).await.is_err() || failed {
-                break;
-            }
-        }
-    });
+    let mut reader = Chunks::of(body);
     let api = unit.api.clone();
     let started = std::time::Instant::now();
     let done = tokio::task::spawn_blocking(move || {
-        let mut reader = Chunks {
-            rx,
-            cur: axum::body::Bytes::new(),
-        };
         let r = (|| -> fusion_config::Result<Reply> {
             let cfg = api.cfg()?;
             let home = fusion_reads::api::home(&api);
@@ -619,9 +606,30 @@ async fn upload(unit: &Unit, req: Request) -> Response {
 }
 
 /// The request's body as a reader for a blocking thread: its pieces as the connection brings them.
-struct Chunks {
+pub struct Chunks {
     rx: tokio::sync::mpsc::Receiver<std::io::Result<axum::body::Bytes>>,
     cur: axum::body::Bytes,
+}
+
+impl Chunks {
+    pub fn of(body: Body) -> Chunks {
+        use futures_util::StreamExt;
+        let (tx, rx) = tokio::sync::mpsc::channel::<std::io::Result<axum::body::Bytes>>(8);
+        tokio::spawn(async move {
+            let mut s = body.into_data_stream();
+            while let Some(chunk) = s.next().await {
+                let item = chunk.map_err(|e| std::io::Error::other(e.to_string()));
+                let failed = item.is_err();
+                if tx.send(item).await.is_err() || failed {
+                    break;
+                }
+            }
+        });
+        Chunks {
+            rx,
+            cur: axum::body::Bytes::new(),
+        }
+    }
 }
 
 impl std::io::Read for Chunks {

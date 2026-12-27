@@ -29,7 +29,7 @@ NODE_MAX := 26
 ZIP ?= $(firstword $(wildcard $(HOME)/Downloads/fusion.zip) $(wildcard $(HOME)/Downloads/pytts.zip) $(HOME)/Downloads/fusion.zip)
 
 .DEFAULT_GOAL := all
-.PHONY: all help tools web app desktop plugins plugins-wasm builtin-plugins linux-gpu run sandbox install update test clean signing hooks commits fmt version changelog release features scan a11y dmg dock-icon
+.PHONY: all help tools web app desktop plugins plugins-wasm builtin-plugins linux-gpu run sandbox install update test clean signing hooks commits fmt version changelog release features scan a11y dmg dock-icon iphone iphone-simulator
 LINK := $(HOME)/.local/bin/fusion
 OLD_LINK := $(HOME)/.local/bin/pytts
 
@@ -107,8 +107,10 @@ desktop: app ## The desktop app (on a Mac: Fusion.app, running the fusion built 
 	@if [ "$(UNAME)" != Darwin ]; then echo "The desktop app is built on a Mac: skipped"; exit 0; fi; \
 	cargo tauri --version >/dev/null 2>&1 || cargo install tauri-cli --version '=3.0.0-alpha.6' --locked; \
 	if security find-certificate -c "$(SIGN_ID)" >/dev/null 2>&1; then export APPLE_SIGNING_IDENTITY="$(SIGN_ID)"; fi; \
-	$(MAKE) -C desktop ui && cd desktop && \
-	FUSION_BIN_BUILT="$(BIN)" cargo tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+	$(MAKE) -C desktop ui && cd desktop || exit 1; \
+	files=; if keyboard="$$(../scripts/keyboard.sh)"; then files=',"macOS":{"files":{"Library/Fusion Keyboard.app":"'"$$keyboard"'"}}'; \
+	else echo "Fusion's keyboard wasn't built (see above), so this Fusion.app comes without it"; fi; \
+	FUSION_BIN_BUILT="$(BIN)" cargo tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false'"$$files"'}}'
 	@# macOS caches an app's icon by its path: without this a rebuilt Fusion.app kept the old icon in the Dock and Finder.
 	@# Re-registers this build and /Applications/Fusion.app; when the icon changed, restarts the Dock with a fresh cache.
 	@scripts/dock-icon.sh
@@ -118,6 +120,12 @@ dock-icon: ## Make the Dock and Finder show Fusion.app's current icon (macOS cac
 
 dmg: desktop ## The Mac DMG testers download (dist/Fusion-VERSION-macOS-ARM64.dmg: the app with fusion inside, signed ad-hoc, READ ME FIRST)
 	scripts/dmg.sh "$$(scripts/version.sh)" dist
+
+iphone: ## The iPhone and iPad app with its keyboard, built and put on the connected device (Xcode and a free Apple account; ios/README.md)
+	@TEAM="$(TEAM)" DEVICE="$(DEVICE)" ios/install.sh device
+
+iphone-simulator: ## The same in the simulator that's open
+	@ios/install.sh simulator
 
 plugins: ## The compute plugins (RunPod, AWS SageMaker, Lambda, Azure ML, OpenAI-compatible fine-tuning; ADR-041) built as WebAssembly and into fusion, which unpacks them on start (then set their keys in Settings › Plugins)
 	$(MAKE) plugins-wasm

@@ -153,14 +153,14 @@ def ui(app, token):
                                cwd=str(WORK), stdout=open(WORK / "ui.log", "a"), stderr=subprocess.STDOUT)
         wait("the web app answers", lambda: http("GET", f"http://127.0.0.1:{UI}/")[0] == 200)
         page.goto(f"http://127.0.0.1:{UI}/?token={app.web}", wait_until="networkidle")  # signs in (a cookie)
-        page.goto(f"http://127.0.0.1:{UI}/settings", wait_until="networkidle")
+        page.goto(f"http://127.0.0.1:{UI}/settings/all", wait_until="networkidle")
         sec = page.locator("#mcp-settings")
         sec.wait_for(timeout=30000)
         sec.get_by_text("Running").first.wait_for(timeout=20000)  # the server's light
         sec.scroll_into_view_if_needed()
         sec.screenshot(path=str(WORK / "1-settings.png"))
-        check(sec.get_by_text("On this computer", exact=True).count() == 1
-              and sec.get_by_text(f"http://127.0.0.1:{MCP}/mcp", exact=True).count() == 1, "ui: the local endpoint is shown")
+        check(sec.get_by_text("On this computer", exact=True).count() >= 1
+              and sec.get_by_text(f"http://127.0.0.1:{MCP}/mcp", exact=True).count() >= 1, "ui: the local endpoint is shown")
         # the token, shown on demand
         sec.get_by_role("button", name="Show").click()
         sec.get_by_text(token).first.wait_for(timeout=10000)

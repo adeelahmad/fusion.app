@@ -1,6 +1,7 @@
 'use strict';
-// Quick Search: Fusion's search from anywhere (its global shortcut, or Search… in the menu bar). Results come from
-// the fusion_quick_search command; Return opens the recording at the line found, in Fusion's window.
+// Quick Search: from anywhere (its global shortcut, or Search… in the menu bar) finds your words and snippets, what
+// you copied, lines of the archive, and recordings (the fusion_quick_search command). Return puts a text into the app
+// you came from, or opens a recording at the line found; ⌘Return opens where it's from in Fusion.
 const T = window.__TAURI__;
 const invoke = (cmd, args) => T.core.invoke(cmd, args);
 const $ = (id) => document.getElementById(id);
@@ -36,78 +37,149 @@ function snippet(html) {
   return out;
 }
 
-function render() {
-  list.textContent = '';
-  hits.forEach((h, i) => {
-    const li = document.createElement('li');
-    li.setAttribute('role', 'option');
-    li.setAttribute('aria-selected', String(i === pick));
-    li.id = `r${i}`;
-    const title = document.createElement('div');
-    title.className = 'title';
-    const name = document.createElement('span');
-    name.textContent = h.title || (h.name || '').replace(/\.[^.]+$/, '');
-    const when = document.createElement('span');
-    when.className = 'when';
-    when.textContent = h.dated ? new Date(h.dated * 1000).toLocaleDateString() : '';
-    title.append(name, when);
-    li.appendChild(title);
+// What was found, as one list: {kind, id, text, title, side, line, go}; `text` is what's inserted.
+function flat(r) {
+  const out = [];
+  for (const e of r.entries || []) {
+    out.push({ group: 'Dictionary', kind: 'entry', id: e.id, text: e.text, title: e.text, side: e.shortcut || '', line: e.note || '', go: '/dictionary' });
+  }
+  for (const c of r.clips || []) {
+    const picture = c.kind === 'picture';
+    const title = picture ? 'Picture' : c.kind === 'files' ? c.text.split('\n').map((p) => p.split('/').pop()).join(', ') : c.text;
+    out.push({ group: 'Copied', kind: 'clip', id: c.id, text: picture ? '' : c.text, picture, title, side: c.app_name || '', line: picture ? c.text : '', go: '/clipboard' });
+  }
+  for (const l of r.lines || []) {
+    out.push({ group: 'From the archive', kind: 'line', id: '', text: l.text, title: l.text, side: '', line: [l.title, l.t != null && clock(l.t)].filter(Boolean).join(' · '), go: l.url });
+  }
+  for (const h of r.results || []) {
     const s = (h.snippets || [])[0];
-    if (s) {
-      const line = document.createElement('div');
-      line.className = 'line';
-      const who = document.createElement('b');
-      who.textContent = `${clock(s.t0)}${s.speaker ? ' ' + s.speaker : ''} `;
-      line.append(who, snippet(s.html));
-      li.appendChild(line);
-    }
-    li.addEventListener('mousemove', () => {
-      if (pick !== i) {
-        pick = i;
-        mark();
-      }
-    });
-    li.addEventListener('click', () => open(i));
-    list.appendChild(li);
-  });
-  q.setAttribute('aria-activedescendant', hits.length ? `r${pick}` : '');
+    out.push({ group: 'Recordings', kind: 'file', id: h.id, t: s ? s.t0 : null, title: h.title || (h.name || '').replace(/\.[^.]+$/, ''), side: h.dated ? new Date(h.dated * 1000).toLocaleDateString() : '', said: s });
+  }
+  return out;
 }
 
-function mark() {
-  [...list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === pick)));
-  q.setAttribute('aria-activedescendant', `r${pick}`);
-  list.children[pick]?.scrollIntoView({ block: 'nearest' });
+function el(tag, name, text) {
+  const e = document.createElement(tag);
+  if (name) e.className = name;
+  if (text) e.textContent = text;
+  return e;
 }
+
+function render() {
+  list.textContent = '';
+  let group = null;
+  let box = null;
+  hits.forEach((h, i) => {
+    if (h.group !== group) {
+      group = h.group;
+      box = el('div', 'group');
+      box.setAttribute('role', 'group');
+      const head = el('div', 'head', group);
+      head.id = `g${i}`;
+      box.setAttribute('aria-labelledby', head.id);
+      box.append(head);
+      list.append(box);
+    }
+    const row = el('div', 'row');
+    row.setAttribute('role', 'option');
+    row.id = `r${i}`;
+    const title = el('div', 'title');
+    title.append(el('span', 'name', h.title.replace(/\s+/g, ' ').slice(0, 300)), el('span', 'when', h.side));
+    row.append(title);
+    if (h.said) {
+      const line = el('div', 'line');
+      line.append(el('b', '', `${clock(h.said.t0)}${h.said.speaker ? ' ' + h.said.speaker : ''} `), snippet(h.said.html));
+      row.append(line);
+    } else if (h.line) {
+      row.append(el('div', 'line', h.line.replace(/\s+/g, ' ').slice(0, 300)));
+    }
+    row.addEventListener('mousemove', () => {
+      if (pick !== i) {
+        pick = i;
+        mark(false);
+      }
+    });
+    row.addEventListener('click', () => use(i));
+    box.append(row);
+  });
+  mark();
+}
+
+const rows = () => [...list.querySelectorAll('.row')];
+function mark(scroll = true) {
+  rows().forEach((r, i) => r.setAttribute('aria-selected', String(i === pick)));
+  const h = hits[pick];
+  if (h) q.setAttribute('aria-activedescendant', `r${pick}`);
+  else q.removeAttribute('aria-activedescendant');
+  if (scroll) rows()[pick]?.scrollIntoView({ block: 'nearest' });
+  const keep = h && !h.picture && (h.kind === 'clip' || h.kind === 'line');
+  $('help').textContent = !h
+    ? '↑ ↓ to choose · Esc to close'
+    : h.kind === 'file'
+      ? 'Return to open · Esc to close'
+      : `Return to ${MAC ? 'insert' : 'copy'} · ${CMD}Return to open${keep ? ` · ${CMD}S to keep as a snippet` : ''}`;
+}
+
+const MAC = /Mac/.test(navigator.platform);
+const CMD = MAC ? '⌘' : 'Ctrl+';
+const say = (e) => {
+  note.textContent = String((e && e.message) || e);
+};
 
 async function search() {
   const text = q.value.trim();
   const mine = ++seq;
-  if (!text) {
-    hits = [];
-    note.textContent = '';
-    render();
-    return;
-  }
   try {
     const r = await invoke('fusion_quick_search', { q: text });
     if (mine !== seq) return;
-    hits = r.results || [];
+    hits = flat(r);
     pick = 0;
-    note.textContent = hits.length ? (r.total > hits.length ? `${r.total} recordings; the first ${hits.length}` : '') : `Nothing says “${text}”.`;
+    const files = (r.results || []).length;
+    note.textContent = hits.length ? (r.total > files ? `${r.total} recordings; the first ${files}` : '') : text ? `Nothing has “${text}”.` : '';
     render();
   } catch (e) {
-    if (mine === seq) note.textContent = String((e && e.message) || e);
+    if (mine === seq) say(e);
   }
 }
 
-async function open(i) {
+// Return: a text goes into the app you came from (elsewhere than on a Mac it's copied); a recording opens.
+async function use(i) {
   const h = hits[i];
   if (!h) return;
-  const s = (h.snippets || [])[0];
   try {
-    await invoke('fusion_quick_open', { id: h.id, t: s ? s.t0 : null });
+    if (h.kind === 'file') {
+      await invoke('fusion_quick_open', { id: h.id, t: h.t });
+      return;
+    }
+    const r = await invoke('fusion_quick_insert', { kind: h.kind, id: String(h.id), text: h.text });
+    if (r.did !== 'copy') return;
+    if (r.text == null) {
+      note.textContent = 'Open the Clipboard page to copy a picture.';
+      return;
+    }
+    await navigator.clipboard.writeText(r.text);
+    invoke('fusion_quick_hide');
   } catch (e) {
-    note.textContent = String((e && e.message) || e);
+    say(e);
+  }
+}
+
+async function go(h) {
+  try {
+    if (h.kind === 'file') await invoke('fusion_quick_open', { id: h.id, t: h.t });
+    else await invoke('fusion_quick_go', { to: h.go });
+  } catch (e) {
+    say(e);
+  }
+}
+
+async function keep(h) {
+  if (h.picture || (h.kind !== 'clip' && h.kind !== 'line')) return;
+  try {
+    const added = await invoke('fusion_quick_keep', { kind: h.kind, id: String(h.id), text: h.text });
+    note.textContent = added ? 'Added to your dictionary as a snippet.' : 'Your dictionary has it already.';
+  } catch (e) {
+    say(e);
   }
 }
 
@@ -129,9 +201,14 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     pick = (pick - 1 + hits.length) % hits.length;
     mark();
-  } else if (e.key === 'Enter') {
+  } else if (e.key === 'Enter' && !e.isComposing) {
     e.preventDefault();
-    open(pick);
+    if (e.metaKey || e.ctrlKey) {
+      if (hits[pick]) go(hits[pick]);
+    } else use(pick);
+  } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    if (hits[pick]) keep(hits[pick]);
   }
 });
 
@@ -183,6 +260,8 @@ window.addEventListener('keydown', async (e) => {
 T.event.listen('quick-open', () => {
   q.focus();
   q.select();
+  search();
 });
+search();
 showKeys();
 q.focus();

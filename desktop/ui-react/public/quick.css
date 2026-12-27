@@ -62,19 +62,29 @@ main {
   display: none;
 }
 #results {
-  list-style: none;
   margin: 0;
   padding: 6px;
   flex: 1;
   overflow-y: auto;
 }
-#results li {
+#results .row {
   padding: 8px 12px;
   border-radius: 8px;
   cursor: pointer;
 }
-#results li[aria-selected='true'] {
+#results .row[aria-selected='true'] {
   background: var(--pick);
+}
+.head {
+  padding: 8px 12px 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .title {
   font-weight: 600;

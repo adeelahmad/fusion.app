@@ -1,6 +1,6 @@
 # Learning
 
-Fusion learns from your corrections. Open **Data › Learning**. There is one loop for each model Fusion trains:
+Fusion learns from your corrections. Open **Teach › Models in use**. There is one loop for each model Fusion trains:
 
 | Loop | Your corrections | What it trains | Scored on |
 |---|---|---|---|

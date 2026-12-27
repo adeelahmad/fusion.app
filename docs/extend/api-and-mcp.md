@@ -6,7 +6,7 @@
 
 **Where.** Routes are wired in `rust/app/src/units/mod.rs` and answered mostly by `rust/reads` (with `rust/server`, `rust/nodes`, `rust/steps` and `rust/app/src` for their own groups; webhooks are `rust/steps/src/hooks.rs`). The API's sign-in check is `rust/app/src/guard.rs`. The MCP server is `rust/mcp` (`server.rs`, `tools.rs`, `oauth.rs`).
 
-**Why.** Fusion is local first: the API listens on this computer only, and the only thing a tunnel ever exposes is the MCP server and webhook calls (ADR-022, ADR-062, ADR-077).
+**Why.** Fusion is local first: the API listens on this computer only, and a tunnel exposes the MCP server, webhook calls and a paired phone's calls (ADR-022, ADR-062, ADR-077, ADR-139). The app and its API join them only when the owner opens them, behind a sign-in (ADR-140).
 
 **How.** Scripts and agents on this computer use the API with the token in `<home>/web.token`. AI assistants use MCP with the MCP token, or sign in with OAuth when they live on the web. Outside services call `POST /hooks/<id>` with the hook's own token.
 
@@ -61,7 +61,7 @@ There are several hundred routes. They group by their first segment:
 | Library and files | `/api/files`, `/api/resources`, `/api/library`, `/api/collections`, `/api/day`, `/api/homes`, `/api/kinds`, `/api/tags`, `/api/notes`, `/media/{id}` | Recordings, every other file and its derived files, facts, metadata, collections, homes and kinds |
 | Taking in | `/api/watch`, `/api/capture`, `/api/mail`, `/api/storage`, `/api/backups`, `/api/exports` | Watched folders, screen capture, mailboxes, uploads, storage, backups |
 | People | `/api/people`, `/api/voices`, `/api/speakers`, `/api/faces`, `/api/merges`, `/api/same` | Voiceprints, faces and names that point to one person |
-| Search and Ask | `/api/search`, `/api/find`, `/api/ask` (and `/api/ask/export`, `/api/ask/read`, `/api/ask/collection` for exports and collections of what the AI read), `/api/ai`, `/api/chats`, `/api/pictures`, `/api/scenes`, `/api/sounds` | Search by words and meaning, Ask, AI on one recording |
+| Search and Ask | `/api/search` ([one list, answers and web results](../user/search.md#for-programs-and-the-assistant)), `/api/find`, `/api/ask` (and `/api/ask/export`, `/api/ask/read`, `/api/ask/collection` for exports and collections of what the AI read), `/api/ai`, `/api/chats`, `/api/pictures`, `/api/scenes`, `/api/sounds` | Search by words and meaning, Ask, AI on one recording |
 | Graph | `/api/graph`, `/api/ontology` | The knowledge graph, its review and history |
 | Flows and automation | `/api/flows`, `/api/hooks`, `/api/approvals`, `/api/events`, `/api/jobs`, `/api/failed`, `/api/notifications` | Flows and runs, webhooks, approvals, the event stream (`GET /api/events` is Server-Sent Events) |
 | Extensions | `/api/plugins`, `/api/python`, `/api/sandboxes`, `/api/mcp`, `/api/telegram` | Plugins, the Python node, sandbox VMs, the MCP server's settings, the Telegram bot |
@@ -97,7 +97,7 @@ There are several hundred routes. They group by their first segment:
 | Sign-in | `Authorization: Bearer <MCP token>` (shown on that page, or `GET /api/mcp/token`; `POST /api/mcp/token` makes a new one), or an OAuth access token |
 | Host | This computer, or a tunnel's hostname; anything else is 404 |
 | Writes | None. Every tool is `readOnlyHint: true`; the OAuth scope is `fusion.read` |
-| Remote access | A Cloudflare quick tunnel (`https://<random>.trycloudflare.com`) or your own named tunnel. Only the MCP server and webhook calls go through it, never the app or its API. |
+| Remote access | A Cloudflare quick tunnel (`https://<random>.trycloudflare.com`) or your own named tunnel. The MCP server and webhook calls go through it; the app and its API only behind the owner's sign-in (`/signin`, ADR-140), which takes a browser's session cookie, not the API's token. |
 
 For an MCP client on this computer, copy the setup shown under **Connecting a client** on the settings page. It is the endpoint above plus the `Authorization` header.
 

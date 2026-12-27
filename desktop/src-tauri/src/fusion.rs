@@ -17,8 +17,9 @@
 //! The menu bar icon (right click) also runs Fusion: Pause Workers, Resume Workers, Limit Workers to 1, Limit to
 //! Configured, Add File…, Search… ([`tray_action`]), each enabled as Fusion's state allows ([`item_enabled`], kept
 //! up to date by [`watch`]). Search… and the global shortcut (`quickShortcut`, Alt+Space unless changed) open
-//! Quick Search ([`open_quick`]: `quick.html`, a small window that searches the transcripts and opens one in the
-//! main window). With `minimizeToMenuBar` on, minimizing or closing the window puts the app in the menu bar
+//! Quick Search ([`open_quick`]: `quick.html`, a small window that finds your words and snippets, what you copied,
+//! lines of the archive and recordings; it puts a text into the app you came from ([`crate::clipboard::insert`]) and
+//! opens a recording in the main window). With `minimizeToMenuBar` on, minimizing or closing the window puts the app in the menu bar
 //! ([`into_menu_bar`]; macOS: the Dock icon goes until it's shown again).
 //!
 //! Pop-ups: Fusion's notifications that you set to pop up (Settings › Notifications) are shown as the system's
@@ -27,7 +28,7 @@
 
 use desktop_core::fusion as P;
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -39,16 +40,22 @@ pub const A_LIMIT_ONE: &str = "pytts_limit_one";
 pub const A_LIMIT_CONFIGURED: &str = "pytts_limit_configured";
 pub const A_ADD: &str = "pytts_add_file";
 pub const A_SEARCH: &str = "pytts_search";
+pub const A_KEYBOARD: &str = "fusion_keyboard";
 /// Their labels, in the menu's order.
-pub const ACTIONS: [(&str, &str); 6] = [
+pub const ACTIONS: [(&str, &str); 7] = [
     (A_PAUSE, "Pause Workers"),
     (A_RESUME, "Resume Workers"),
     (A_LIMIT_ONE, "Limit Workers to 1"),
     (A_LIMIT_CONFIGURED, "Limit to Configured"),
     (A_ADD, "Add File\u{2026}"),
     (A_SEARCH, "Search\u{2026}"),
+    (A_KEYBOARD, "Set Up Keyboard\u{2026}"),
 ];
 /// The menu bar menu's Fusion part (`wrapper::presence::tray_settings`).
+#[cfg(target_os = "macos")]
+pub const TRAY_ITEMS: [&str; 7] = [A_PAUSE, A_RESUME, A_LIMIT_ONE, A_LIMIT_CONFIGURED, A_ADD, A_SEARCH, A_KEYBOARD];
+/// The menu's Fusion part; the keyboard is a Mac's.
+#[cfg(not(target_os = "macos"))]
 pub const TRAY_ITEMS: [&str; 6] = [A_PAUSE, A_RESUME, A_LIMIT_ONE, A_LIMIT_CONFIGURED, A_ADD, A_SEARCH];
 /// Fusion's Settings page, opened in the web app's window by the app menu's Settings… (Cmd+, on a Mac,
 /// Ctrl+, elsewhere): the web app's router follows `popstate`, so the page changes without a reload.
@@ -207,6 +214,11 @@ pub fn tray_action(app: &AppHandle, id: &str) -> bool {
         A_LIMIT_CONFIGURED => post(app, "/api/workers", json!({"limit": null, "by": "menu bar"})),
         A_ADD => add_files(app),
         A_SEARCH => open_quick(app),
+        A_KEYBOARD => {
+            std::thread::spawn(|| match crate::keyboard::set_up() {
+                Ok(m) | Err(m) => notify("Fusion", &m),
+            });
+        }
         _ => return false,
     }
     true
@@ -446,10 +458,15 @@ pub fn out_of_menu_bar(app: &AppHandle) {
 
 // --------------------------------------------------------------------------- Quick Search
 
+/// The app Quick Search was opened from (its process id).
+static CAME_FROM: AtomicI32 = AtomicI32::new(0);
+
 /// Open Quick Search (made the first time, then shown and hidden): it hides again when it loses the focus.
 pub fn open_quick(app: &AppHandle) {
     let a = app.clone();
     let _ = app.run_on_main_thread(move || {
+        // where what's picked goes: the app in front now (0: none)
+        CAME_FROM.store(crate::clipboard::front().unwrap_or(0), Ordering::Relaxed);
         let w = match a.get_webview_window(QUICK) {
             Some(w) => w,
             None => match WebviewWindowBuilder::new(&a, QUICK, WebviewUrl::App("quick.html".into()))
@@ -512,36 +529,128 @@ pub fn bind_quick(app: &AppHandle, keys: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Quick Search's search: Fusion's own (the words, and their other spellings when Sonic runs).
+/// Quick Search's search, all at once: your dictionary, what you copied, lines of the archive, and recordings (the
+/// words, and their other spellings when Sonic runs). Nothing typed yet: the newest you copied and your entries.
 #[tauri::command]
-pub fn fusion_quick_search(q: String) -> Result<Value, String> {
-    let q = q.trim();
-    if q.is_empty() {
-        return Ok(json!({"results": [], "total": 0}));
-    }
-    let api = P::Api::local().map_err(|e| e.to_string())?;
-    api.get(&format!("/api/search?q={}&per=8", P::query(q)))
+pub async fn fusion_quick_search(q: String) -> Result<Value, String> {
+    let q = P::query(q.trim());
+    let ask = |path: String| std::thread::spawn(move || P::Api::local().map_err(|e| e.to_string()).and_then(|api| api.get(&path)));
+    let some = !q.is_empty();
+    let entries = ask(format!("/api/dictionary?q={q}&limit={}", if some { 4 } else { 5 }));
+    let clips = ask(format!("/api/clips?q={q}&limit={}", if some { 4 } else { 8 }));
+    let lines = some.then(|| ask(format!("/api/dictionary/archive?q={q}&limit=5")));
+    let files = some.then(|| ask(format!("/api/search?q={q}&per=6")));
+    let answer = |t: std::thread::JoinHandle<Result<Value, String>>| t.join().unwrap_or_else(|_| Err("the search stopped".into()));
+    let (entries, clips) = (answer(entries), answer(clips));
+    let lines = lines.map(answer).and_then(Result::ok).unwrap_or_default();
+    let files = files.map(answer).transpose();
+    // Fusion not answering is said; one kind of result missing (an older Fusion) isn't
+    let files = match (files, &entries) {
+        (Err(e), Err(_)) => return Err(e),
+        (Ok(None), Err(e)) => return Err(e.clone()),
+        (f, _) => f.ok().flatten().unwrap_or_default(),
+    };
+    let items = |v: Value| v["items"].as_array().cloned().unwrap_or_default();
+    Ok(json!({
+        "entries": items(entries.unwrap_or_default()),
+        "clips": items(clips.unwrap_or_default()),
+        "lines": items(lines),
+        "results": files["results"].as_array().cloned().unwrap_or_default(),
+        "total": files["total"].as_u64().unwrap_or(0),
+    }))
 }
 
-/// Open a recording (at a time) in Fusion's window, Quick Search hidden.
-#[tauri::command]
-pub fn fusion_quick_open(app: AppHandle, id: i64, t: Option<f64>) -> Result<(), String> {
+/// Shows a page of Fusion in its window (`/file/12?t=30`), Quick Search hidden.
+fn go(app: &AppHandle, to: &str) -> Result<(), String> {
+    if !to.starts_with('/') || to.starts_with("//") {
+        return Err("That isn't a page of Fusion.".into());
+    }
     if let Some(q) = app.get_webview_window(QUICK) {
         let _ = q.hide();
     }
-    out_of_menu_bar(&app);
+    out_of_menu_bar(app);
     let w = app.get_webview_window(desktop_core::wrapper::LABEL).ok_or("Fusion's window isn't open yet")?;
-    let to = format!("/file/{id}{}", t.map(|t| format!("?t={}", t.max(0.0).floor() as i64)).unwrap_or_default());
     // the web app's own router (no reload); the address itself when that isn't there
     let js = format!(
         "(function(u){{try{{history.pushState(null,'',u);dispatchEvent(new PopStateEvent('popstate'));}}catch(e){{location.assign(u);}}}})({})",
-        Value::String(to)
+        Value::String(to.to_string())
     );
     w.eval(&js).map_err(|e| e.to_string())?;
     let _ = w.unminimize();
     let _ = w.show();
     let _ = w.set_focus();
     Ok(())
+}
+
+/// Open a recording (at a time) in Fusion's window, Quick Search hidden.
+#[tauri::command]
+pub fn fusion_quick_open(app: AppHandle, id: i64, t: Option<f64>) -> Result<(), String> {
+    go(&app, &format!("/file/{id}{}", t.map(|t| format!("?t={}", t.max(0.0).floor() as i64)).unwrap_or_default()))
+}
+
+/// Open where something was found (a line's document, the Dictionary or Clipboard page) in Fusion's window.
+#[tauri::command]
+pub fn fusion_quick_go(app: AppHandle, to: String) -> Result<(), String> {
+    go(&app, &to)
+}
+
+/// All of a clip: its type and bytes.
+fn clip(id: &str) -> Result<(String, Vec<u8>), String> {
+    P::Api::local().map_err(|e| e.to_string())?.get_bytes(&format!("/api/clips/{}/content", P::query(id)))
+}
+
+/// Put what was picked into the app Quick Search was opened from: `kind` is `entry` or `clip` (with its `id`, a use
+/// counted) or `line`; `text` is what's inserted, but for a clip, whose own content is.
+#[tauri::command]
+pub async fn fusion_quick_insert(app: AppHandle, kind: String, id: String, text: String) -> Result<Value, String> {
+    use crate::clipboard::{insert, Inserted, What};
+    let what = if kind == "clip" {
+        let (mime, bytes) = clip(&id)?;
+        if mime.starts_with("image/") {
+            What::Picture { mime, bytes }
+        } else {
+            What::Text(String::from_utf8_lossy(&bytes).into_owned())
+        }
+    } else {
+        What::Text(text)
+    };
+    let used = match kind.as_str() {
+        "entry" => Some(format!("/api/dictionary/{}/used", P::query(&id))),
+        "clip" => Some(format!("/api/clips/{}/used", P::query(&id))),
+        _ => None,
+    };
+    if let Some(path) = used {
+        std::thread::spawn(move || P::Api::local().ok().map(|a| a.post(&path, &json!({}))));
+    }
+    if cfg!(target_os = "macos") {
+        if let Some(q) = app.get_webview_window(QUICK) {
+            let _ = q.hide();
+        }
+    }
+    let from = CAME_FROM.load(Ordering::Relaxed);
+    let did = insert(&what, (from != 0).then_some(from));
+    if did == Inserted::Ready {
+        let how = if crate::clipboard::accessible(false) {
+            "Fusion didn't know which app to put it in."
+        } else {
+            "To let Fusion insert it for you, turn on Fusion in System Settings \u{203a} Privacy & Security \u{203a} Accessibility."
+        };
+        notify("Copied. Press \u{2318}V to insert it", how);
+    }
+    let text = match (did, what) {
+        (Inserted::Copy, What::Text(t)) => Value::String(t),
+        _ => Value::Null,
+    };
+    Ok(json!({ "did": did, "text": text }))
+}
+
+/// Keep a clip or a line of the archive as a snippet in the dictionary; true: it's new there.
+#[tauri::command]
+pub async fn fusion_quick_keep(kind: String, id: String, text: String) -> Result<bool, String> {
+    let text = if kind == "clip" { String::from_utf8(clip(&id)?.1).map_err(|_| "Only text can be a snippet.")? } else { text };
+    let api = P::Api::local().map_err(|e| e.to_string())?;
+    let v = api.post("/api/dictionary", &json!({"kind": "snippet", "text": text}))?;
+    Ok(v["new"].as_bool().unwrap_or(false))
 }
 
 /// Hide Quick Search (Escape).

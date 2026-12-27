@@ -1,0 +1,185 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXAggregateTarget section */
+		C07E25B0557BC2BA6E8CA47E /* Rust target */ = {isa = PBXAggregateTarget; buildConfigurationList = BD8E946615B394DE7819F0FE /* Rust configurations */; buildPhases = (
+				9DF7D385BF66D6FA8717AD1E /* Run cargo */,
+			); dependencies = (); name = Rust; productName = Rust; };
+/* End PBXAggregateTarget section */
+
+/* Begin PBXBuildFile section */
+		F945033713544CBBF7883B76 /* main.c in target */ = {isa = PBXBuildFile; fileRef = 406E031B8824EA26AE0BF4D7 /* main.c */; };
+		52FBA7A3D32D0935A158AFCA /* start.c in target */ = {isa = PBXBuildFile; fileRef = FA9EF7DE387F8EADBB1E93B7 /* start.c */; };
+		697414F65ACA00A2ADD8CD81 /* Assets.xcassets in target */ = {isa = PBXBuildFile; fileRef = 28AAD1477D5182D66D4B03B3 /* Assets.xcassets */; };
+		CDC527FB4BDF9492BC284496 /* FusionKeyboard.appex in Embed */ = {isa = PBXBuildFile; fileRef = 927B36FCB4F2127047EB4F2D /* FusionKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		73BFD178205F3BBB04DEE42B /* Fusion needs Rust proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = C07E25B0557BC2BA6E8CA47E; remoteInfo = Rust; };
+		835F95ABD6DDDAB0BD94576E /* Fusion needs FusionKeyboard proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = 54B5A24EBB5C662F5DE26286; remoteInfo = FusionKeyboard; };
+		5E65E8E26BD03E3AEF225972 /* FusionKeyboard needs Rust proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = C07E25B0557BC2BA6E8CA47E; remoteInfo = Rust; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B48046FD43E17F32B15BD9C5 /* Embed the keyboard */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; dstPath = ""; dstSubfolderSpec = 13; files = (
+				CDC527FB4BDF9492BC284496 /* FusionKeyboard.appex in Embed */,
+			); name = "Embed the keyboard"; };
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		406E031B8824EA26AE0BF4D7 /* main.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "app/main.c"; sourceTree = "<group>"; };
+		28AAD1477D5182D66D4B03B3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "app/Assets.xcassets"; sourceTree = "<group>"; };
+		637B4C301FE1F655AECA4240 /* app/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "app/Info.plist"; sourceTree = "<group>"; };
+		FA9EF7DE387F8EADBB1E93B7 /* start.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "keyboard/start.c"; sourceTree = "<group>"; };
+		619723222E558759C032D879 /* keyboard/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "keyboard/Info.plist"; sourceTree = "<group>"; };
+		72B1E145FF31C363E2C55051 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Config.xcconfig"; sourceTree = "<group>"; };
+		3FCB7809F6EB9AB9D5E1FA99 /* Shared.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Shared.entitlements"; sourceTree = "<group>"; };
+		43C98F97E490232FD0085001 /* build-rust.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "build-rust.sh"; sourceTree = "<group>"; };
+		F27FEDE2220BCD326AEE3E86 /* src */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "src"; sourceTree = "<group>"; };
+		ADCCA02D13DE3CF0641D4AFF /* Fusion.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fusion.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		927B36FCB4F2127047EB4F2D /* FusionKeyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FusionKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		FE0A091FDBFB3E9C31B7A1BD /* Products */ = {isa = PBXGroup; children = (
+				ADCCA02D13DE3CF0641D4AFF /* Fusion.app */,
+				927B36FCB4F2127047EB4F2D /* FusionKeyboard.appex */,
+			); name = Products; sourceTree = "<group>"; };
+		62BCE9422FF2D14F69AB80A1 /* Main */ = {isa = PBXGroup; children = (
+				406E031B8824EA26AE0BF4D7 /* main.c */,
+				28AAD1477D5182D66D4B03B3 /* Assets.xcassets */,
+				637B4C301FE1F655AECA4240 /* app/Info.plist */,
+				FA9EF7DE387F8EADBB1E93B7 /* start.c */,
+				619723222E558759C032D879 /* keyboard/Info.plist */,
+				72B1E145FF31C363E2C55051 /* Config.xcconfig */,
+				3FCB7809F6EB9AB9D5E1FA99 /* Shared.entitlements */,
+				43C98F97E490232FD0085001 /* build-rust.sh */,
+				F27FEDE2220BCD326AEE3E86 /* src */,
+				FE0A091FDBFB3E9C31B7A1BD /* Products */,
+			); sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		393361AF6530F8D99981D02B /* Fusion target */ = {isa = PBXNativeTarget; buildConfigurationList = 87AA0EBFE834E538939C153C /* Fusion configurations */; buildPhases = (
+				168017323B2122379789DCFF /* App sources */,
+				8B3CF8E87C9099180E5CF488 /* App resources */,
+				B48046FD43E17F32B15BD9C5 /* Embed the keyboard */,
+			); buildRules = (); dependencies = (
+				D0653E8D6D811AACCF337BE5 /* Fusion needs Rust */,
+				BECCB8E76506227B2FFD84B6 /* Fusion needs FusionKeyboard */,
+			); name = Fusion; productName = Fusion; productReference = ADCCA02D13DE3CF0641D4AFF /* Fusion.app */; productType = "com.apple.product-type.application"; };
+		54B5A24EBB5C662F5DE26286 /* FusionKeyboard target */ = {isa = PBXNativeTarget; buildConfigurationList = 482D45FADA45CFC2ACF932BD /* FusionKeyboard configurations */; buildPhases = (
+				52E76CBEA919AEA32EBC6E75 /* Keyboard sources */,
+			); buildRules = (); dependencies = (
+				9556C7194D77857C6EF518C7 /* FusionKeyboard needs Rust */,
+			); name = FusionKeyboard; productName = FusionKeyboard; productReference = 927B36FCB4F2127047EB4F2D /* FusionKeyboard.appex */; productType = "com.apple.product-type.app-extension"; };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A2C37EF125A7E9061C28E18E /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2600; }; buildConfigurationList = EA4CB304C2116E38EA8A7F98 /* Project configurations */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = 62BCE9422FF2D14F69AB80A1 /* Main */; productRefGroup = FE0A091FDBFB3E9C31B7A1BD /* Products */; projectDirPath = ""; projectRoot = ""; targets = (
+				393361AF6530F8D99981D02B /* Fusion target */,
+				54B5A24EBB5C662F5DE26286 /* FusionKeyboard target */,
+				C07E25B0557BC2BA6E8CA47E /* Rust target */,
+			); };
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		8B3CF8E87C9099180E5CF488 /* App resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
+				697414F65ACA00A2ADD8CD81 /* Assets.xcassets in target */,
+			); };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		9DF7D385BF66D6FA8717AD1E /* Run cargo */ = {isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; alwaysOutOfDate = 1; files = (); inputPaths = (); outputPaths = ("$(PROJECT_DIR)/target/xcode/$(PLATFORM_NAME)/libfusion_ios.a", ); name = "Run cargo"; shellPath = /bin/sh; shellScript = "\"$PROJECT_DIR/build-rust.sh\"\n"; };
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		168017323B2122379789DCFF /* App sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
+				F945033713544CBBF7883B76 /* main.c in target */,
+			); };
+		52E76CBEA919AEA32EBC6E75 /* Keyboard sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
+				52FBA7A3D32D0935A158AFCA /* start.c in target */,
+			); };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		D0653E8D6D811AACCF337BE5 /* Fusion needs Rust */ = {isa = PBXTargetDependency; target = C07E25B0557BC2BA6E8CA47E /* Rust target */; targetProxy = 73BFD178205F3BBB04DEE42B /* Fusion needs Rust proxy */; };
+		BECCB8E76506227B2FFD84B6 /* Fusion needs FusionKeyboard */ = {isa = PBXTargetDependency; target = 54B5A24EBB5C662F5DE26286 /* FusionKeyboard target */; targetProxy = 835F95ABD6DDDAB0BD94576E /* Fusion needs FusionKeyboard proxy */; };
+		9556C7194D77857C6EF518C7 /* FusionKeyboard needs Rust */ = {isa = PBXTargetDependency; target = C07E25B0557BC2BA6E8CA47E /* Rust target */; targetProxy = 5E65E8E26BD03E3AEF225972 /* FusionKeyboard needs Rust proxy */; };
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		40609A412964FFB79DAE9C3A /* Project Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = 72B1E145FF31C363E2C55051 /* Config.xcconfig */; buildSettings = {
+				GCC_OPTIMIZATION_LEVEL = 0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+			}; name = Debug; };
+		24B7DFA423B1C8A2130AE03E /* Project Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = 72B1E145FF31C363E2C55051 /* Config.xcconfig */; buildSettings = {
+				GCC_OPTIMIZATION_LEVEL = s;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			}; name = Release; };
+		5E9F56C26FA960AC48FB3FB2 /* Rust Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_NAME = Rust;
+			}; name = Debug; };
+		F392398041019E03A044D3F5 /* Rust Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_NAME = Rust;
+			}; name = Release; };
+		488ACF5453A4AC612DB753DE /* Fusion Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_FILE = app/Info.plist;
+				OTHER_LDFLAGS = "$(inherited) $(FUSION_FRAMEWORKS)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID)";
+				PRODUCT_NAME = Fusion;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+			}; name = Debug; };
+		5F9E65A03B083CA2A7CB0470 /* Fusion Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_FILE = app/Info.plist;
+				OTHER_LDFLAGS = "$(inherited) $(FUSION_FRAMEWORKS)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID)";
+				PRODUCT_NAME = Fusion;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+			}; name = Release; };
+		76CCEB1A658D498736BDD198 /* FusionKeyboard Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = keyboard/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).keyboard";
+				PRODUCT_NAME = FusionKeyboard;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
+			}; name = Debug; };
+		7C7038E4657AF5CA9A742D58 /* FusionKeyboard Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = keyboard/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).keyboard";
+				PRODUCT_NAME = FusionKeyboard;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
+			}; name = Release; };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		EA4CB304C2116E38EA8A7F98 /* Project configurations */ = {isa = XCConfigurationList; buildConfigurations = (
+				40609A412964FFB79DAE9C3A /* Project Debug */,
+				24B7DFA423B1C8A2130AE03E /* Project Release */,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		BD8E946615B394DE7819F0FE /* Rust configurations */ = {isa = XCConfigurationList; buildConfigurations = (
+				5E9F56C26FA960AC48FB3FB2 /* Rust Debug */,
+				F392398041019E03A044D3F5 /* Rust Release */,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		87AA0EBFE834E538939C153C /* Fusion configurations */ = {isa = XCConfigurationList; buildConfigurations = (
+				488ACF5453A4AC612DB753DE /* Fusion Debug */,
+				5F9E65A03B083CA2A7CB0470 /* Fusion Release */,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		482D45FADA45CFC2ACF932BD /* FusionKeyboard configurations */ = {isa = XCConfigurationList; buildConfigurations = (
+				76CCEB1A658D498736BDD198 /* FusionKeyboard Debug */,
+				7C7038E4657AF5CA9A742D58 /* FusionKeyboard Release */,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+	};
+	rootObject = A2C37EF125A7E9061C28E18E /* Project object */;
+}

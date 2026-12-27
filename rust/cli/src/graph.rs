@@ -236,6 +236,13 @@ fn run(
                 GR::round(st, None, "words", 0, None)?
             } else {
                 let mut c = client(cfg)?;
+                if !GR::trusted(&c) {
+                    return Err(Fail::System(
+                        "Fusion's own model is too small to tell names from words. Choose a larger one in \
+                         Settings › AI, or use --no-ai for the word lists only"
+                            .into(),
+                    ));
+                }
                 let owners: Vec<String> = match cfg.get("graph_owner_names") {
                     Py::List(v) | Py::Tuple(v) => v.iter().map(Py::to_str).collect(),
                     _ => Vec::new(),

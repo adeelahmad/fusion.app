@@ -158,11 +158,17 @@ sequenceDiagram
   M-->>App: read-only tool answers
 ```
 
-*The tunnel reaches only the MCP server; the owner allows each app once.*
+*An AI app through the tunnel: it reaches the MCP server, and the owner allows it once.*
 
-- **Tunnel.** A quick (`*.trycloudflare.com`) or named Cloudflare tunnel exposes the MCP server and nothing else of the
-  app. The gate answers only the local names and the tunnel's hostnames, and only with the MCP token or an OAuth
+- **Tunnel.** A quick (`*.trycloudflare.com`) or named Cloudflare tunnel exposes the MCP server's port. The gate answers only the local names and the tunnel's hostnames, and only with the MCP token or an OAuth
   access token for that address (`rust/mcp/src/server.rs`). OAuth details are in [entry points](threat-model/entry-points.md).
+- **The app, when the owner opens it (ADR-140).** Off by default, and it can't be on without a way to sign in. At a
+  tunnel's hostname everything else goes to the sign-in (`rust/mcp/src/signin.rs`): no session, no answer, the web
+  app's own files included. A session comes from an OAuth provider (PKCE, state, nonce, a verified address or an
+  account id on the owner's list) or a password (Argon2id, tries limited). The caller's own cookies, `Authorization`
+  and forwarding headers are dropped, the app's token is added inside the process and never goes out
+  (`rust/app/src/remote.rs`), and answers are marked so no shared cache keeps them. Who may sign in, the tunnel and
+  the MCP token can't be changed through it.
 - **Webhooks.** `POST /hooks/<id>` through the tunnel is handed to the app's hook handler, marked
   `X-Fusion-Via: tunnel`; the hook's own token is the check.
 - **Telegram.** The bot polls Telegram (no port open). It acts only for the one linked owner; everything it sends

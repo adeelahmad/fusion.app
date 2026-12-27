@@ -321,3 +321,50 @@ fn a_document_reads_like_a_transcript_with_its_names_marked() -> Result<()> {
     }
     Ok(())
 }
+
+/// A picture's caption is Fusion's own words, in English: it says nothing of the picture's language, and one an
+/// earlier build found from it is looked at again.
+#[test]
+fn a_caption_is_not_the_pictures_language() -> Result<()> {
+    let h = super::fixture("lang-caption")?;
+    let st = h.store()?;
+    let urdu = document(&st, "notice.png")?;
+    text(
+        &st,
+        urdu,
+        "ocr",
+        None,
+        "باغ کی میٹنگ پیر کو صبح دس بجے ہوگی براہ کرم وقت پر آئیں شکریہ",
+    )?;
+    text(
+        &st,
+        urdu,
+        "caption",
+        None,
+        "Arabic writing on a white background with a black and white picture of a garden and a gate",
+    )?;
+    let house = document(&st, "house.png")?;
+    text(
+        &st,
+        house,
+        "caption",
+        None,
+        "A cartoon house with a red roof and two windows",
+    )?;
+    for id in [urdu, house] {
+        model::write_facts(
+            &st,
+            id,
+            Source::Derived,
+            "lang.detect@1",
+            &super::json(r#"{"language": "en"}"#)?,
+            None,
+        )?;
+    }
+    assert_eq!(language::stale(&st, 10)?, vec![urdu, house]);
+    language::backfill(&st, 10)?;
+    let of = |id| column(&st, "SELECT language FROM resources WHERE id = ?", id);
+    assert_eq!((of(urdu)?, of(house)?), (s("ur"), Py::None));
+    assert!(language::stale(&st, 10)?.is_empty());
+    Ok(())
+}

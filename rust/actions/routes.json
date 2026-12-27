@@ -25,6 +25,20 @@
   },
   {
    "method": "POST",
+   "path": "/api/added",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/added/link",
+   "query": [],
+   "body": [
+    "url"
+   ]
+  },
+  {
+   "method": "POST",
    "path": "/api/ai/ask",
    "query": [],
    "body": [
@@ -580,6 +594,56 @@
    "body": []
   },
   {
+   "method": "DELETE",
+   "path": "/api/clips",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/clips",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/clips",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/clips/settings",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/clips/settings",
+   "query": [],
+   "body": [
+    "on"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/clips/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/clips/{id}/content",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/clips/{id}/used",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "GET",
    "path": "/api/collections",
    "query": [],
@@ -920,6 +984,73 @@
    "body": [
     "open"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/dictionary",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/dictionary",
+   "query": [],
+   "body": [
+    "kind",
+    "note",
+    "shortcut",
+    "text"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/dictionary/archive",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/dictionary/changes",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/dictionary/ideas",
+   "query": [
+    "limit"
+   ],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/dictionary/ideas/skip",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/dictionary/push",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/dictionary/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/dictionary/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/dictionary/{id}/used",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",
@@ -1480,7 +1611,9 @@
   {
    "method": "GET",
    "path": "/api/files/{id}",
-   "query": [],
+   "query": [
+    "v"
+   ],
    "body": []
   },
   {
@@ -1769,13 +1902,13 @@
    "body": []
   },
   {
-   "method": "GET",
-   "path": "/api/flows/{flow}",
+   "method": "DELETE",
+   "path": "/api/flows/{id}",
    "query": [],
    "body": []
   },
   {
-   "method": "DELETE",
+   "method": "GET",
    "path": "/api/flows/{id}",
    "query": [],
    "body": []
@@ -1919,7 +2052,10 @@
   {
    "method": "GET",
    "path": "/api/graph",
-   "query": [],
+   "query": [
+    "limit",
+    "types"
+   ],
    "body": []
   },
   {
@@ -2701,6 +2837,12 @@
    "body": []
   },
   {
+   "method": "POST",
+   "path": "/api/learning/runs/{waiting}/{what}",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "GET",
    "path": "/api/learning/{kind}",
    "query": [],
@@ -2824,6 +2966,14 @@
    "path": "/api/mail/inbox/{id}/import",
    "query": [],
    "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mail/inbox/{id}/leave",
+   "query": [],
+   "body": [
+    "undo"
+   ]
   },
   {
    "method": "GET",
@@ -2958,7 +3108,9 @@
    "method": "PUT",
    "path": "/api/mcp/settings",
    "query": [],
-   "body": []
+   "body": [
+    "settings"
+   ]
   },
   {
    "method": "GET",
@@ -3430,6 +3582,36 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/phones",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/phones/pair",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/phones/pair",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/phones/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/phones/{id}",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/pictures/cutout",
    "query": [],
@@ -3779,6 +3961,24 @@
    "query": [
     "ids"
    ],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/remote-app",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/remote-app",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/remote-app/signout",
+   "query": [],
    "body": []
   },
   {
@@ -4182,7 +4382,48 @@
   },
   {
    "method": "GET",
+   "path": "/api/search/all",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/search/answer",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/search/complete",
+   "query": [
+    "limit",
+    "q"
+   ],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/search/compose",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/search/language",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/search/suggest",
+   "query": [
+    "q"
+   ],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/search/web",
    "query": [
     "q"
    ],
@@ -5094,6 +5335,12 @@
   {
    "method": "POST",
    "path": "/api/voices/{id}/unreject",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/voices/{name}/clips",
    "query": [],
    "body": []
   },

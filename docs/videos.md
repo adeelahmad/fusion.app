@@ -29,7 +29,7 @@ flowchart LR
 |---|---|---|---|
 | Fusion in two minutes | 2 min | Explore the demo, a search that plays from the matching word, a person's page, a workflow, a correction in a dataset | [Home](index.md) |
 | Install on a Mac | 90 s | The DMG, dragging Fusion to Applications, getting past Gatekeeper, the Welcome screen, Explore the demo | [Quick start](get-started/index.md) |
-| Add a watched folder | 90 s | Library › Watched folders › Add a folder, the first files appearing, a transcript opening | [Quick start](get-started/index.md) |
+| Add a watched folder | 90 s | Capture › Watched folders › Add a folder, the first files appearing, a transcript opening | [Quick start](get-started/index.md) |
 | A recording from folder to people | 90 s | One file going through the transcription flow until its speakers and faces are linked to people | [One recording, step by step](architecture/one-recording.md) |
 | Name a person from a voice and a face | 90 s | Naming a speaker, Sounds like them, turning on face recognition, naming lookalike faces, both on one person | [People are the hub](concepts/people.md) |
 | Build a flow on the canvas | 2 min | Copying a built-in workflow, adding a node, a refused connection, a dry run, a run's page, replay from a step | [Flows, nodes and runs](concepts/flows.md), [Build a flow](extend/build-a-flow.md) |

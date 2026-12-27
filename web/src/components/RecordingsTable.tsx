@@ -406,6 +406,7 @@ export function RecordingsTable({label, rows, loading, sort, onSort, everything,
         <thead>
           <tr>
             <th scope="col" className="fu-rcheck">
+              {rows.length === 0 && <span className="fu-sr-only">Select</span>}
               {rows.length > 0 && (
                 <Checkbox aria-label="Select every recording on this page" isSelected={wholePage} isIndeterminate={some && !wholePage}
                   onChange={on => sel.change(on ? 'all' : new Set())} />

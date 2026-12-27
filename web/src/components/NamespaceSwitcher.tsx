@@ -10,6 +10,7 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import ChevronDown from '@react-spectrum/s2/icons/ChevronDown';
 import {del, get, patch, post, put} from '../api';
+import {RailButton} from '../shell/RailButton';
 
 export interface Space {
   id: string;
@@ -59,7 +60,8 @@ function Dot({color}: {color: string}) {
   return <span className="fu-nsdot" style={color ? {background: color} : undefined} aria-hidden />;
 }
 
-export function NamespaceSwitcher() {
+/** `rail`: the item in a computer's rail (the space's first letter in its colour, over its name). */
+export function NamespaceSwitcher({rail}: {rail?: boolean}) {
   let [list, setList] = useState<SpaceList | null>(null);
   let [open, setOpen] = useState(false);
   let [name, setName] = useState('');
@@ -199,11 +201,16 @@ export function NamespaceSwitcher() {
         setTimeout(() => input.current?.focus(), 50);
       }
     }}>
-      <ActionButton isQuiet UNSAFE_className="fu-nsbtn" aria-label={`Namespace: ${current?.name || 'Main'}. Switch namespace`}>
+      {rail ? (
+        <RailButton label={`Namespace: ${current?.name || 'Main'}. Switch namespace`}
+          icon={<span className="fu-raildisc" data-letter={(current?.name || 'Main').slice(0, 1).toUpperCase()} style={current?.color ? {boxShadow: `inset 0 0 0 3px ${current.color}`} : undefined} />}>
+          {busy ? 'Switching…' : current?.name || 'Main'}
+        </RailButton>
+      ) : <ActionButton isQuiet UNSAFE_className="fu-nsbtn" aria-label={`Namespace: ${current?.name || 'Main'}. Switch namespace`}>
         <Text><span className="fu-nslabel"><Dot color={current?.color || ''} />{busy ? 'Switching…' : current?.name || 'Main'}</span></Text>
         <ChevronDown />
-      </ActionButton>
-      <Popover placement="bottom start">
+      </ActionButton>}
+      <Popover placement={rail ? 'right bottom' : 'bottom start'}>
         <div className="fu-ns" role="region" aria-label="Namespaces">
           <div className={style({font: 'title-sm', paddingBottom: 4})}>Namespaces</div>
           <div className={style({font: 'body-2xs', color: 'neutral-subdued', paddingBottom: 8})}>

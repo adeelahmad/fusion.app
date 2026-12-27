@@ -4,14 +4,11 @@
 // engine's settings (flows.json). The canvas itself is FlowEditorPage, a run FlowRunPage.
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
-import {ActionMenu} from '@react-spectrum/s2/ActionMenu';
-import {AlertDialog} from '@react-spectrum/s2/AlertDialog';
 import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {Content} from '@react-spectrum/s2/Content';
 import {Dialog, DialogContainer} from '@react-spectrum/s2/Dialog';
 import {Heading} from '@react-spectrum/s2/Heading';
-import {MenuItem} from '@react-spectrum/s2/Menu';
 import {NumberField} from '@react-spectrum/s2/NumberField';
 import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {Radio, RadioGroup} from '@react-spectrum/s2/RadioGroup';
@@ -20,26 +17,18 @@ import {Text} from '@react-spectrum/s2/Text';
 import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
-import Add from '@react-spectrum/s2/icons/Add';
-import Copy from '@react-spectrum/s2/icons/Copy';
-import Delete from '@react-spectrum/s2/icons/Delete';
-import Lock from '@react-spectrum/s2/icons/Lock';
-import Play from '@react-spectrum/s2/icons/Play';
-import Prototyping from '@react-spectrum/s2/icons/Prototyping';
 import Settings from '@react-spectrum/s2/icons/Settings';
-import {ApiError, Collection, del, patch, post, put, qs, useApi} from '../api';
-import {ago, dateTime, plural} from '../format';
+import {ApiError, Collection, post, put, qs, useApi} from '../api';
+import {ago, dateTime} from '../format';
 import {useEvents} from '../events';
 import {navigate, setParams, useLocation} from '../router';
 import {ErrorNote, Loading} from '../components/Page';
 import {PageHead} from '../ui/fusion';
 import {EngineOff, RunMeter, RunPill, took} from '../flows/bits';
 import {
-  flowIdFrom, flowIdProblem, FlowSettings, flowName, FlowSummary, Live, plainWords, RUN_STATES, RunInfo, scopeWords, startsWords,
-  takesWords, triggerWords
+  flowIdFrom, flowIdProblem, FlowSettings, flowName, FlowSummary, plainWords, RUN_STATES, RunInfo, scopeWords,
+  triggerWords
 } from '../flows/model';
-import {RunDialog} from '../flows/RunDialog';
-import {SpendBadge} from '../flows/Spend';
 import {HooksPanel} from '../flows/Hooks';
 import {DashboardTab, EventsTab} from '../flows/Dashboard';
 import {CompareTab} from '../flows/Compare';
@@ -51,208 +40,32 @@ interface FlowList {
   runner: boolean;
 }
 
-const TABS: [string, string][] = [['flows', 'Workflows'], ['runs', 'Runs'], ['dashboard', 'Dashboard'], ['compare', 'Compare'], ['events', 'Events'], ['hooks', 'Webhooks']];
+/** Each page's name and what it's for (the sections beside it lead from one to the next). */
+const TABS: Record<string, [string, string]> = {
+  runs: ['Runs', 'Every time a workflow ran: what it did for each file, and what failed. A step that has done its work for a file never does it again for the same bytes.'],
+  dashboard: ['How runs went', 'How many runs finished, failed or are still going, and how long they took.'],
+  compare: ['Compare workflows', ''],
+  events: ['Events', ''],
+  hooks: ['Webhooks', 'Addresses that start a workflow from outside Fusion.'],
+};
 
 export default function FlowsPage() {
-  let {pathname, params} = useLocation();
-  let tab = pathname.endsWith('/runs') || params.get('tab') === 'runs' ? 'runs' : pathname.endsWith('/hooks') ? 'hooks'
-    : pathname.endsWith('/dashboard') ? 'dashboard' : pathname.endsWith('/compare') ? 'compare' : pathname.endsWith('/events') ? 'events' : 'flows';
+  let {pathname} = useLocation();
+  let tab = pathname.endsWith('/hooks') ? 'hooks'
+    : pathname.endsWith('/dashboard') ? 'dashboard' : pathname.endsWith('/compare') ? 'compare' : pathname.endsWith('/events') ? 'events' : 'runs';
   let list = useApi<FlowList>('/api/flows');
-  let [making, setMaking] = useState(false);
-  // (?engine opens Engine settings: the System page's Workflow engine links here)
-  let [engine, setEngine] = useState(() => new URLSearchParams(window.location.search).has('engine'));
+  let [engine, setEngine] = useState(false);
   let flows = list.data?.flows || [];
   return (
     <div className="fu-page">
-      <PageHead title="Workflows"
-        sub="What Fusion does with what it takes in, step by step. Transcription is built in: make a copy to change it, or start a flow of your own. A step that has done its work for a file never does it again for the same bytes."
-        tabs={TABS} tab={tab} onTab={k => navigate(k === 'flows' ? '/workflows' : `/workflows/${k}`)}
-        actions={<>
-          <Button variant="secondary" onPress={() => setEngine(true)}><Settings /><Text>Engine settings</Text></Button>
-          <Button variant="accent" onPress={() => setMaking(true)}><Add /><Text>New workflow</Text></Button>
-        </>} />
+      <PageHead title={TABS[tab][0]} sub={TABS[tab][1] || undefined}
+        actions={<Button variant="secondary" onPress={() => setEngine(true)}><Settings /><Text>Engine settings</Text></Button>} />
       {list.data && !list.data.runner && <EngineOff />}
       <ErrorNote error={list.error} onRetry={list.reload} />
-      {tab === 'flows' ? <FlowsTab list={list.data} loading={list.loading} reload={list.reload} />
-        : tab === 'runs' ? <RunsTab flows={flows} /> : tab === 'dashboard' ? <DashboardTab flows={flows} />
+      {tab === 'runs' ? <RunsTab flows={flows} /> : tab === 'dashboard' ? <DashboardTab flows={flows} />
         : tab === 'compare' ? <CompareTab flows={flows} /> : tab === 'events' ? <EventsTab /> : <HooksPanel flows={flows} />}
-      <DialogContainer onDismiss={() => setMaking(false)}>
-        {making && <NewFlowDialog flows={flows} />}
-      </DialogContainer>
       <DialogContainer onDismiss={() => setEngine(false)}>
         {engine && <EngineDialog />}
-      </DialogContainer>
-    </div>
-  );
-}
-
-// --------------------------------------------------------------------------------------------- the flows
-
-function FlowsTab({list, loading, reload}: {list: FlowList | undefined; loading: boolean; reload: () => void}) {
-  // (a flow's last run, kept current as runs start and end)
-  let timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEvents(ev => {
-    if (ev?.type === 'flow.run' && !timer.current) {
-      timer.current = setTimeout(() => {
-        timer.current = null;
-        reload();
-      }, 800);
-    }
-  });
-  useEffect(() => () => {
-    timer.current && clearTimeout(timer.current);
-  }, []);
-  if (!list) {
-    return loading ? <Loading /> : null;
-  }
-  let builtin = list.flows.filter(f => f.builtin);
-  let own = list.flows.filter(f => !f.builtin);
-  return (
-    <>
-      <section className="fu-section" data-attn="low" aria-label="Built in">
-        <div className="fu-flows">{builtin.map(f => <FlowCard key={f.id} f={f} runner={list.runner} onChanged={reload} />)}</div>
-      </section>
-      <section className="fu-section" data-attn="low" aria-label="Your flows">
-        <div className="fu-sechead"><div><h2 className="fu-h2">Your flows</h2>
-          <span className="fu-secdesc">Each is a file in Fusion’s home (flows/), every earlier version kept. A flow that’s on runs by itself as its triggers say; any flow runs by hand.</span></div></div>
-        <div className="fu-flows">
-          {own.map(f => <FlowCard key={f.id} f={f} runner={list.runner} onChanged={reload} />)}
-          {!own.length && (
-            <div className="fu-card fu-pad" style={{alignItems: 'flex-start'}}>
-              <b>None yet</b>
-              <span className="fu-muted">Make a copy of Transcription to change how recordings are handled, or start a new flow: probe every file, look at what
-                arrived, send what’s done somewhere.</span>
-            </div>
-          )}
-        </div>
-      </section>
-    </>
-  );
-}
-
-function liveChips(live: Live | undefined) {
-  if (!live) {
-    return null;
-  }
-  if (!live.watching) {
-    return [<span key="w" className="fu-status">The watcher isn’t running</span>];
-  }
-  let w = live.nodes?.watched_folders || {};
-  let t = live.nodes?.transcribe || {};
-  let out = [<span key="w" className="fu-status" data-tone={live.paused ? 'warn' : 'good'}>{live.paused ? 'Watching (paused)' : 'Watching'}</span>];
-  out.push(<span key="f" className="fu-status">{plural(Number(w.folders || 0), 'folder')}</span>);
-  if (Number(t.queued || 0)) {
-    out.push(<span key="q" className="fu-status" data-tone="info">{`${Number(t.queued).toLocaleString()} queued`}</span>);
-  }
-  if (t.running) {
-    out.push(<span key="r" className="fu-status" data-tone="info">Transcribing now</span>);
-  }
-  return out;
-}
-
-function FlowCard({f, runner, onChanged}: {f: FlowSummary; runner: boolean; onChanged: () => void}) {
-  let [running, setRunning] = useState(false);
-  let [deleting, setDeleting] = useState(false);
-  let open = `/workflows/${encodeURIComponent(f.id)}`;
-  let name = flowName(f);
-  let copy = async () => {
-    try {
-      let r = await post<{flow: {id: string}}>(`/api/flows/${encodeURIComponent(f.id)}/clone`, {title: `${name} (copy)`});
-      ToastQueue.positive(`Made a copy: ${r.flow.id} (off until you turn it on)`, {timeout: 4000});
-      navigate(`/workflows/${encodeURIComponent(r.flow.id)}/edit`);
-    } catch (e: any) {
-      ToastQueue.negative(`The copy wasn’t made: ${e.message}`);
-    }
-  };
-  let turn = async (on: boolean) => {
-    try {
-      await patch(`/api/flows/${encodeURIComponent(f.id)}`, {enabled: on});
-      ToastQueue.positive(on ? `${name} is on: it runs by itself as its triggers say` : `${name} is off: it runs only when you start it`, {timeout: 3500});
-      onChanged();
-    } catch (e: any) {
-      ToastQueue.negative(e.message);
-    }
-  };
-  let broken = !!f.broken || f.problems.length > 0;
-  let last = f.last_run;
-  return (
-    <div className="fu-card fu-flowrow" data-off={f.enabled === false && !f.builtin ? '' : undefined}>
-      <div className="fu-flowicon" data-builtin={f.builtin || undefined} aria-hidden>{f.builtin ? <Lock /> : <Prototyping />}</div>
-      <div style={{minWidth: 0}}>
-        <div className="fu-flowname">
-          <a href={open} onClick={e => {
-            if (e.button === 0 && !e.metaKey && !e.ctrlKey) {
-              e.preventDefault();
-              navigate(open);
-            }
-          }}>{name}</a>
-          {f.builtin && <span className="fu-status" data-tone="info">Built in · read-only</span>}
-          {!f.builtin && <span className="fu-status" data-tone={f.enabled ? 'good' : undefined}>{f.enabled ? 'On' : 'Off'}</span>}
-          {f.version != null && <span className="fu-mono">{`${f.id} · version ${f.version}`}</span>}
-          <SpendBadge flow={f.id} />
-        </div>
-        <div className="fu-flowmeta">
-          {f.nodes != null && <span>{`${plural(f.nodes, 'step')}, ${plural(f.edges || 0, 'connection')}`}</span>}
-          {f.runs_by === 'watcher' ? <span>The watcher runs it by itself</span> : <span>{startsWords(f.triggers)}</span>}
-          {f.takes !== undefined || f.nodes != null ? <span>{takesWords(f.takes)}</span> : null}
-          {last && (
-            <span>
-              {'Last run '}
-              <a className="fu-link" style={{fontSize: 'inherit'}} href={`/workflows/runs/${encodeURIComponent(last.id)}`} onClick={e => {
-                e.preventDefault();
-                navigate(`/workflows/runs/${encodeURIComponent(last.id)}`);
-              }}>{ago(last.created)}</a>
-              {`: ${({running: 'running', paused: 'paused', cancelling: 'stopping', done: 'done', cancelled: 'cancelled', failed: 'failed'} as Record<string, string>)[last.state] || last.state}`}
-            </span>
-          )}
-        </div>
-        {f.live && <div className="fu-flowlive">{liveChips(f.live)}</div>}
-        {broken && (
-          <div className="fu-flowbad">
-            {f.broken ? `Its file doesn’t read: ${f.problems.map(p => p.message).join('; ')}. Fix it in ${f.path || 'the file'}, or open it and save it again.`
-              : `${plural(f.problems.length, 'problem')}: ${f.problems[0].message}. Open it to fix ${f.problems.length > 1 ? 'them' : 'it'}.`}
-          </div>
-        )}
-      </div>
-      <div className="fu-flowacts">
-        <Button variant="secondary" size="S" onPress={() => navigate(open)}>Open</Button>
-        {!f.broken && (
-          <Button variant="secondary" size="S" isDisabled={!runner || broken} onPress={() => setRunning(true)}><Play /><Text>Run…</Text></Button>
-        )}
-        {(f.builtin || !f.broken) && <Button variant="secondary" size="S" onPress={copy}><Copy /><Text>Make a copy</Text></Button>}
-        {!f.builtin && (
-          <ActionMenu isQuiet aria-label={`More for ${name}`} align="end" onAction={k => {
-            if (k === 'on' || k === 'off') {
-              turn(k === 'on');
-            } else if (k === 'delete') {
-              setDeleting(true);
-            }
-          }}>
-            {[
-              ...(!f.broken ? [<MenuItem key={f.enabled ? 'off' : 'on'} id={f.enabled ? 'off' : 'on'}>{f.enabled ? 'Turn off' : 'Turn on'}</MenuItem>] : []),
-              <MenuItem key="delete" id="delete"><Delete /><Text>Delete…</Text></MenuItem>
-            ]}
-          </ActionMenu>
-        )}
-      </div>
-      <DialogContainer onDismiss={() => setRunning(false)}>
-        {running && <RunDialog flow={f.id} name={name} builtin={f.builtin} />}
-      </DialogContainer>
-      <DialogContainer onDismiss={() => setDeleting(false)}>
-        {deleting && (
-          <AlertDialog variant="destructive" title={`Delete ${name}?`} primaryActionLabel="Delete" cancelLabel="Keep it"
-            onPrimaryAction={async () => {
-              try {
-                await del(`/api/flows/${encodeURIComponent(f.id)}`);
-                ToastQueue.positive(`${name} deleted (its file is kept in the flows’ history)`, {timeout: 4000});
-                onChanged();
-              } catch (e: any) {
-                ToastQueue.negative(e.message);
-              }
-            }}>
-            It stops running and its file moves into the history (flows/.history/{f.id}/), so nothing is lost. Its runs stay listed.
-          </AlertDialog>
-        )}
       </DialogContainer>
     </div>
   );
@@ -346,7 +159,7 @@ export function RunsTab({flows, only}: {flows: FlowSummary[]; only?: string}) {
 
 // --------------------------------------------------------------------------------------------- a new flow
 
-function NewFlowDialog({flows}: {flows: FlowSummary[]}) {
+export function NewFlowDialog({flows}: {flows: FlowSummary[]}) {
   let [name, setName] = useState('');
   let [id, setId] = useState('');
   let [idEdited, setIdEdited] = useState(false);
@@ -418,7 +231,7 @@ function NewFlowDialog({flows}: {flows: FlowSummary[]}) {
 
 // --------------------------------------------------------------------------------------------- the engine's settings
 
-function EngineDialog() {
+export function EngineDialog() {
   let res = useApi<{settings: FlowSettings; file: string; running: boolean; note: string}>('/api/flows/settings');
   let [s, setS] = useState<FlowSettings | null>(null);
   let [busy, setBusy] = useState(false);

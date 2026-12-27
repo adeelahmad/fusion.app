@@ -83,16 +83,33 @@ fn progress(st: &fusion_catalogue::Store, folders: &[String]) -> Result<Dict> {
             count("failed"),
             count("voices"),
         );
-        out.insert(
-            s(p.as_str()),
-            dict([
-                ("done", int(done)),
-                ("failed", int(failed)),
-                ("voices", int(voices)),
-                ("other", int(all - done - failed - voices)),
-                ("waiting", int(0)),
-            ]),
-        );
+        // pictures, documents and the rest that came in as they are (ADR-060)
+        let taken = if fusion_resources::schema::here(st)?.present() {
+            db::one(
+                st,
+                "SELECT COUNT(*) AS n FROM resources WHERE watch_path = ? AND media_id IS NULL AND parent_id IS NULL \
+                 AND state != 'gone'",
+                &[s(p.as_str())],
+            )?
+            .and_then(|r| fusion_reads::py::py_int(r.get_str("n").unwrap_or(&Py::None)).ok())
+            .unwrap_or(0)
+        } else {
+            0
+        };
+        let mut row = Dict::new();
+        for (k, v) in [
+            ("done", int(done)),
+            ("failed", int(failed)),
+            ("voices", int(voices)),
+            ("other", int(all - done - failed - voices)),
+            ("waiting", int(0)),
+        ] {
+            row.insert(s(k), v);
+        }
+        if taken > 0 {
+            row.insert(s("taken"), int(taken));
+        }
+        out.insert(s(p.as_str()), Py::Dict(row));
     }
     Ok(out)
 }
@@ -201,6 +218,10 @@ fn status(me: &Runtime) -> Result<Reply> {
         Some(Py::Dict(d)) => d.clone(),
         _ => Dict::new(),
     };
+    let left_all = match wst.as_ref().and_then(|x| x.get_str("left_kinds")) {
+        Some(Py::Dict(d)) => d.clone(),
+        _ => Dict::new(),
+    };
     let paths: Vec<String> = rows
         .iter()
         .map(|r| r.get_str("path").map(Py::to_str).unwrap_or_default())
@@ -239,11 +260,15 @@ fn status(me: &Runtime) -> Result<Reply> {
                         .and_then(|x| fusion_reads::py::py_int(x).ok())
                         .unwrap_or(0)
                 };
-                let waiting = (n - g("done") - g("failed") - g("voices") - g("other")).max(0);
+                let waiting =
+                    (n - g("done") - g("taken") - g("failed") - g("voices") - g("other")).max(0);
                 pd.insert(s("waiting"), int(waiting));
             }
         }
         r.insert(s("progress"), p);
+        if let Some(left) = left_all.get_str(&path) {
+            r.insert(s("left_kinds"), left.clone());
+        }
     }
     let inbox = SN::inbox_folders(&cfg, &me.api.env);
     let mut rec: Vec<Py> = match wst.as_ref().and_then(|x| x.get_str("recent")) {

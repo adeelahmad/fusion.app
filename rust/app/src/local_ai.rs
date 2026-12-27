@@ -31,11 +31,23 @@ static SERVER: OnceLock<Result<(String, String), String>> = OnceLock::new();
 enum Held {
     Idle,
     Loading,
-    Ready(Box<ChatModel>),
+    Ready(Box<ChatModel>, fusion_memory::Resident),
     Failed(String),
 }
 
 static MODEL: Mutex<Held> = Mutex::new(Held::Idle);
+
+/// Let the model go when the memory limit needs the room, or it has been idle: not while it replies (it holds the
+/// lock). The next request loads it again.
+fn unload() -> bool {
+    MODEL.try_lock().is_ok_and(|mut held| {
+        let ready = matches!(*held, Held::Ready(..));
+        if ready {
+            *held = Held::Idle;
+        }
+        ready
+    })
+}
 
 fn cache() -> PathBuf {
     CACHE
@@ -161,7 +173,10 @@ fn ensure_loaded() -> Result<bool, String> {
         }
     };
     match &*held {
-        Held::Ready(_) => return Ok(true),
+        Held::Ready(_, kept) => {
+            kept.touch(); // (so it isn't let go between here and the reply)
+            return Ok(true);
+        }
         Held::Loading => return Ok(false),
         Held::Failed(why) => {
             let why = why.clone();
@@ -176,12 +191,18 @@ fn ensure_loaded() -> Result<bool, String> {
     std::thread::spawn(|| {
         let log = |line: &str| eprintln!("fusion: Fusion's own model: {line}");
         let got = chat::fetch(&cache(), &log).and_then(|(w, t)| {
+            let lease = fusion_memory::admit(
+                "Fusion's own model",
+                fusion_memory::model_size(&w, 700 * fusion_memory::MIB),
+                std::time::Duration::from_secs(15 * 60),
+            )
+            .map_err(|e| fusion_candle::Error(e.to_string()))?;
             let device = fusion_candle::pick_device("auto", true);
-            ChatModel::load(&w, &t, &device)
+            Ok((ChatModel::load(&w, &t, &device)?, lease))
         });
         if let Ok(mut held) = MODEL.lock() {
             *held = match got {
-                Ok(m) => Held::Ready(Box::new(m)),
+                Ok((m, lease)) => Held::Ready(Box::new(m), lease.keep(unload)),
                 Err(e) => Held::Failed(format!("Fusion's own model couldn't be had: {}", e.0)),
             };
         }
@@ -207,7 +228,7 @@ pub fn reply_blocking(
     let mut held = MODEL
         .lock()
         .map_err(|_| "Fusion's own model broke on an earlier reply; restart Fusion".to_string())?;
-    let Held::Ready(model) = &mut *held else {
+    let Held::Ready(model, _) = &mut *held else {
         return Err("Fusion's own model isn't loaded".to_string());
     };
     let sample = Sample {
@@ -344,7 +365,7 @@ async fn completions(
         let mut held = MODEL.lock().map_err(|_| {
             "Fusion's own model broke on an earlier reply; restart Fusion".to_string()
         })?;
-        let Held::Ready(model) = &mut *held else {
+        let Held::Ready(model, _) = &mut *held else {
             return Err("Fusion's own model isn't loaded".to_string());
         };
         let chunk = |delta: Value, finish: Value| {

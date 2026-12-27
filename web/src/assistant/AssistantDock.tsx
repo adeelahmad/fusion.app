@@ -1,4 +1,4 @@
-// The assistant, docked at the bottom of every page (ADR-129): one conversation that stays until you start a new
+// The assistant, docked over every page's corner (ADR-129): one conversation that stays until you start a new
 // one, where the AI does what you ask with Fusion's own actions as its tools. The permission mode shows (and
 // changes) in its header; questions it asks wait there for your answer, even while the dock is closed.
 import {useEffect, useState} from 'react';
@@ -11,6 +11,7 @@ import Close from '@react-spectrum/s2/icons/Close';
 import {AskPanel} from '../components/AskPanel';
 import {navigate, useLocation} from '../router';
 import {AssistantMode, MODE_LABELS, keep, kept, overview, setMode} from './assistant';
+import {assistantPending, openAssistant, toggleAssistant, useDock} from './dock';
 import './assistant.css';
 
 const SUGGESTIONS = [
@@ -27,24 +28,16 @@ function isAssistantKey(e: KeyboardEvent, mac: boolean) {
 
 export function AssistantDock() {
   let {pathname} = useLocation();
-  let [state, setState] = useState(kept);
+  let {open} = useDock();
+  let [chat, setChat] = useState(() => kept().chat);
   let [mode, setModeState] = useState<AssistantMode | null>(null);
-  let [pending, setPending] = useState(0);
   let mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-
-  let toggle = (open: boolean) => {
-    setState(s => ({...s, open}));
-    keep({open});
-  };
 
   useEffect(() => {
     let key = (e: KeyboardEvent) => {
       if (isAssistantKey(e, mac)) {
         e.preventDefault();
-        setState(s => {
-          keep({open: !s.open});
-          return {...s, open: !s.open};
-        });
+        toggleAssistant();
       }
     };
     window.addEventListener('keydown', key);
@@ -57,16 +50,16 @@ export function AssistantDock() {
     let look = () => overview().then(o => {
       if (alive) {
         setModeState(o.mode);
-        setPending(o.pending.length);
+        assistantPending(o.pending.length);
       }
     }).catch(() => {});
     look();
-    let t = window.setInterval(look, state.open ? 30000 : 10000);
+    let t = window.setInterval(look, open ? 30000 : 10000);
     return () => {
       alive = false;
       window.clearInterval(t);
     };
-  }, [state.open]);
+  }, [open]);
 
   if (pathname === '/login') {
     return null;
@@ -86,22 +79,15 @@ export function AssistantDock() {
     }
   };
 
-  if (!state.open) {
-    return (
-      <button type="button" className="fu-assist-launch" onClick={() => toggle(true)}
-        aria-label={`Open the assistant${pending ? `: ${pending} question${pending === 1 ? '' : 's'} waiting` : ''} (${mac ? '⌘I' : 'Ctrl+I'})`}>
-        <span aria-hidden>✦</span>
-        <span>Assistant</span>
-        {pending > 0 && <span className="fu-assist-badge" aria-hidden>{pending}</span>}
-      </button>
-    );
+  if (!open) {
+    return null;  // (opened from the rail, the phone's top row, or the key)
   }
 
   return (
     <section className="fu-assist" aria-label="Assistant" data-mode={mode || undefined}
       onKeyDown={e => {
         if (e.key === 'Escape' && !e.defaultPrevented) {
-          toggle(false);
+          openAssistant(false);
         }
       }}>
       <header className="fu-assist-head">
@@ -112,16 +98,16 @@ export function AssistantDock() {
           </Picker>
         )}
         <div className={style({marginStart: 'auto', display: 'flex', gap: 4})}>
-          <ActionButton size="S" isQuiet onPress={() => navigate(state.chat ? `/ask?chat=${state.chat}` : '/ask')}><Text>Full page</Text></ActionButton>
-          <ActionButton size="S" isQuiet aria-label="Close the assistant" onPress={() => toggle(false)}><Close /></ActionButton>
+          <ActionButton size="S" isQuiet onPress={() => navigate(chat ? `/ask?chat=${chat}` : '/ask')}><Text>Full page</Text></ActionButton>
+          <ActionButton size="S" isQuiet aria-label="Close the assistant" onPress={() => openAssistant(false)}><Close /></ActionButton>
         </div>
       </header>
       {mode === 'everything' && <p className="fu-assist-warn" role="note">Allow everything: nothing asks first, not even deletes or paid steps.</p>}
       <div className="fu-assist-body">
-        <AskPanel assistant height="100%" chat={state.chat ?? undefined} suggestions={SUGGESTIONS}
+        <AskPanel assistant height="100%" chat={chat ?? undefined} suggestions={SUGGESTIONS}
           onChat={id => {
-            if (id !== state.chat) {
-              setState(s => ({...s, chat: id}));
+            if (id !== chat) {
+              setChat(id);
               keep({chat: id});
             }
           }} />

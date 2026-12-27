@@ -40,6 +40,29 @@ pub struct AskSettings {
     pub files: FileCaps,
     pub models: ModelSettings,
     pub defaults: Defaults,
+    pub search: SearchSettings,
+}
+
+/// What a search shows beside the files it finds (ADR-141).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SearchSettings {
+    /// Web results from the SearXNG address, on their own tab. Off until turned on: the words typed go out.
+    pub web: bool,
+    /// An answer written above the results: for `questions`, `always` or `off`.
+    pub answers: String,
+    /// The model that writes it. None: the one questions use when that's on this computer or network, else Fusion's own.
+    pub model: Option<ModelChoice>,
+}
+
+impl Default for SearchSettings {
+    fn default() -> SearchSettings {
+        SearchSettings {
+            web: false,
+            answers: "questions".into(),
+            model: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -64,6 +87,9 @@ pub struct WebSettings {
 pub struct Backend {
     pub enabled: bool,
     pub url: String,
+    /// The name to sign in with, for a server that asks (its password is in [`Secrets`]).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub user: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -158,18 +184,22 @@ impl Default for WebSettings {
             searxng: Backend {
                 enabled: true,
                 url: String::new(),
+                user: String::new(),
             },
             brave: Backend {
                 enabled: true,
                 url: BRAVE_URL.into(),
+                user: String::new(),
             },
             model: Backend {
                 enabled: true,
                 url: String::new(),
+                user: String::new(),
             },
             duckduckgo: Backend {
                 enabled: true,
                 url: DUCKDUCKGO_URL.into(),
+                user: String::new(),
             },
             allow_hosts: Vec::new(),
             max_page_kb: 2048,
@@ -228,6 +258,8 @@ impl WebSettings {
 #[serde(default)]
 pub struct Secrets {
     pub brave_key: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub searxng_password: String,
     pub endpoint_keys: BTreeMap<String, String>,
 }
 
@@ -420,6 +452,7 @@ impl AskSettings {
             ("DuckDuckGo", &mut self.web.duckduckgo),
         ] {
             b.url = b.url.trim().trim_end_matches('/').to_string();
+            b.user = b.user.trim().to_string();
             if !b.url.is_empty()
                 && url::Url::parse(&b.url).map_or(true, |u| !matches!(u.scheme(), "http" | "https"))
             {
@@ -481,6 +514,12 @@ impl AskSettings {
         }
         if !known(&self.models.fallback) {
             self.models.fallback = None;
+        }
+        if !known(&self.search.model) {
+            self.search.model = None;
+        }
+        if !["questions", "always", "off"].contains(&self.search.answers.as_str()) {
+            self.search.answers = "questions".into();
         }
         let d = &mut self.defaults;
         if d.depth != "deep" && d.depth != "collect" {

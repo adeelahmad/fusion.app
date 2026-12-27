@@ -311,6 +311,18 @@ async fn an_account_takes_new_mail_once_and_the_email_nodes_read_it() {
     assert_eq!(held["items"][0]["relevant"], json!(false));
     assert_eq!(held["items"][0]["resource_id"], Value::Null);
     let held_id = held["items"][0]["id"].as_i64().unwrap().to_string();
+    // it waits for the user until it's left out, and again after that is taken back
+    assert_eq!(inbox_shown(&api, "waiting")["total"], json!(1));
+    for (undo, waiting) in [(false, 0), (true, 1)] {
+        let (status, left) = call(
+            &api,
+            "POST /api/mail/inbox/{id}/leave",
+            &[("id", &held_id)],
+            json!({"undo": undo}),
+        );
+        assert_eq!(status, 200, "{left}");
+        assert_eq!(inbox_shown(&api, "waiting")["total"], json!(waiting));
+    }
     let (status, read) = call(
         &api,
         "GET /api/mail/inbox/{id}",

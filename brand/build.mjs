@@ -108,6 +108,8 @@ const PNGS = [
   ...SIZES.map(s => ['icon/icon.svg', [s, s], `icon/png/icon-${s}.png`]),
   ['icon/icon-app.svg', [1024, 1024], 'icon/png/icon-app-1024.png'],
   ['icon/icon-maskable.svg', [512, 512], 'icon/png/icon-maskable-512.png'],
+  // iOS rounds the corners itself: a full square (ADR-139)
+  ['icon/icon-maskable.svg', [1024, 1024], 'icon/png/icon-ios-1024.png'],
   ['icon/tray-template.svg', [48, 36], 'icon/png/tray-template.png'],
 ];
 
@@ -121,6 +123,7 @@ const COPIES = [
   ['icon/png/icon-maskable-512.png', 'web/public/icon-maskable-512.png'],
   ['social/opengraph-light.png', 'web/public/og-image.png'],
   ['icon/png/icon-app-1024.png', 'desktop/src-tauri/icons/source-1024.png'],
+  ['icon/png/icon-ios-1024.png', 'ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png'],
   ['icon/png/tray-template.png', 'desktop/src-tauri/icons/tray-template.png'],
 ];
 

@@ -12,7 +12,7 @@ models Fusion runs on its own (speech, faces, pictures, sounds), see [The models
 
 ![The Playground with three models ticked](../screenshots/brochure/playground.jpg)
 
-Open **Data › Playground**. Tick up to three models, type a question and press **Ask** (or Ctrl/⌘+Enter). Each model
+Open **Teach › Playground**. Tick up to three models, type a question and press **Ask** (or Ctrl/⌘+Enter). Each model
 answers in its own column, with how long it took and the tokens it used. Keep asking: each one keeps its own chat.
 Nothing is kept after you leave the page. Calls show in AI spend as `playground`.
 
@@ -20,7 +20,7 @@ Nothing is kept after you leave the page. Calls show in AI spend as `playground`
 
 ![Better answer? with three answers, A, B and C](../screenshots/brochure/prefer.jpg)
 
-Open **Data › Better answer?** and pick a topic from your library (or type your own words). The models you tick write
+Open **Teach › Better answer?** and pick a topic from your library (or type your own words). The models you tick write
 questions that your archive answers, and the answering models each answer from the same passages, citing them as
 [1], [2]. You see the answers as A, B, C, in a shuffled order: pick the best (1 to 6) and the worst (Shift+1 to 6),
 then **Send**. Who wrote each answer shows after. Full steps: [Better answer?](better-answer.md).

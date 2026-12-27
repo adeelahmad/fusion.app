@@ -68,8 +68,8 @@ fn sessions() -> &'static Mutex<HashMap<String, Shared>> {
     S.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// The large picture models, with what running one needs beyond its file (MiB): they load under Fusion's memory
-/// limit and are unloaded when room is needed.
+/// The large picture models, with what running one needs beyond its file (MiB). Every downloaded model loads under
+/// Fusion's memory limit and is unloaded when room is needed; the others need about [`EXTRA_MB`].
 const HEAVY: &[(&str, u64)] = &[
     ("real-esrgan-x2", 600),
     ("real-esrgan-x4", 700),
@@ -82,16 +82,33 @@ const HEAVY: &[(&str, u64)] = &[
     ("florence-decoder", 300),
 ];
 
+/// What running a smaller model needs beyond its file (MiB).
+const EXTRA_MB: u64 = 150;
+
+/// The smaller models [`load`] knows.
+const SMALL: &[&str] = &[
+    "sface",
+    "clip-vision",
+    "clip-text",
+    "yolox",
+    "owlv2",
+    "nsfw-vit",
+    "vitpose",
+    "gaze",
+    "slimsam-encoder",
+    "slimsam-decoder",
+];
+
 type Kept = (Shared, fusion_memory::Resident);
 
-fn heavy() -> &'static Mutex<HashMap<String, Kept>> {
+fn kept() -> &'static Mutex<HashMap<String, Kept>> {
     static H: OnceLock<Mutex<HashMap<String, Kept>>> = OnceLock::new();
     H.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Let a large model go when the memory limit needs the room: not while it runs (someone holds its session).
-fn unload_heavy(id: &str) -> bool {
-    let Ok(mut map) = heavy().try_lock() else {
+/// Let a model go when the memory limit needs the room: not while it runs (someone holds its session).
+fn unload_kept(id: &str) -> bool {
+    let Ok(mut map) = kept().try_lock() else {
         return false;
     };
     if map.get(id).is_some_and(|(s, _)| Arc::strong_count(s) > 1) {
@@ -106,9 +123,9 @@ pub(crate) fn threads() -> usize {
         .min(4)
 }
 
-/// A large model's session: loaded once there's room for it under the memory limit (waiting up to 15 minutes for
+/// A model's session: loaded once there's room for it under the memory limit (waiting up to 15 minutes for
 /// other work), kept until the room is needed.
-fn load_heavy(id: &str, extra_mb: u64) -> Result<Shared> {
+pub(crate) fn load_kept(id: &str, extra_mb: u64) -> Result<Shared> {
     let here = |map: &HashMap<String, Kept>| {
         map.get(id).map(|(s, kept)| {
             kept.touch();
@@ -116,7 +133,7 @@ fn load_heavy(id: &str, extra_mb: u64) -> Result<Shared> {
         })
     };
     if let Some(s) = here(
-        &heavy()
+        &kept()
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner),
     ) {
@@ -129,7 +146,7 @@ fn load_heavy(id: &str, extra_mb: u64) -> Result<Shared> {
         std::time::Duration::from_secs(15 * 60),
     )
     .map_err(|e| MlError(e.to_string()))?;
-    let mut map = heavy()
+    let mut map = kept()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(s) = here(&map) {
@@ -139,14 +156,17 @@ fn load_heavy(id: &str, extra_mb: u64) -> Result<Shared> {
     let key = id.to_string();
     map.insert(
         id.to_string(),
-        (s.clone(), lease.keep(move || unload_heavy(&key))),
+        (s.clone(), lease.keep(move || unload_kept(&key))),
     );
     Ok(s)
 }
 
 pub(crate) fn load(id: &str) -> Result<Shared> {
     if let Some(&(_, extra)) = HEAVY.iter().find(|(h, _)| *h == id) {
-        return load_heavy(id, extra);
+        return load_kept(id, extra);
+    }
+    if SMALL.contains(&id) {
+        return load_kept(id, EXTRA_MB);
     }
     let mut all = sessions()
         .lock()
@@ -156,11 +176,8 @@ pub(crate) fn load(id: &str) -> Result<Shared> {
     }
     let threads = threads();
     let session = match id {
+        // (it's in the program and small: kept for good)
         "yunet" => crate::session(Model::Bytes(YUNET), threads)?,
-        "sface" | "clip-vision" | "clip-text" | "yolox" | "owlv2" | "nsfw-vit" | "vitpose"
-        | "gaze" | "slimsam-encoder" | "slimsam-decoder" => {
-            crate::session(Model::File(&downloaded(id)?), threads)?
-        }
         _ if id.starts_with(crate::litert::PREFIX) => crate::litert::session(id, threads)?,
         _ => return Err(MlError(format!("{id} isn't a picture model Fusion runs"))),
     };
@@ -609,9 +626,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out[0].1, vec![1, 3, 512, 512]);
-        assert!(heavy().lock().unwrap().contains_key("codeformer"));
+        assert!(kept().lock().unwrap().contains_key("codeformer"));
         // nothing runs now: each can be let go
-        assert!(unload_heavy("codeformer"));
-        assert!(!heavy().lock().unwrap().contains_key("codeformer"));
+        assert!(unload_kept("codeformer"));
+        assert!(!kept().lock().unwrap().contains_key("codeformer"));
     }
 }

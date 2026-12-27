@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod agent;
+pub mod answer;
 pub mod assist;
 pub mod chats;
 pub mod conversations;
@@ -28,5 +29,6 @@ pub mod shell;
 pub mod store;
 pub mod tools;
 pub mod web;
+pub mod webresults;
 
 pub use service::{Ask, Refused};

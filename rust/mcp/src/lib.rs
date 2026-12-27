@@ -3,11 +3,11 @@
 //! The server (`server.rs`) listens on 127.0.0.1 on a port of its own, takes only requests that carry the MCP
 //! token, and offers read-only tools (`tools.rs`): Ask's tools for the recordings, given by the app, and a few that
 //! ask the app's own API (`app_api.rs`). A tunnel exposes this
-//! server and nothing else: a quick tunnel (https://<random>.trycloudflare.com, started and stopped by hand,
+//! server's port and nothing else: a quick tunnel (https://<random>.trycloudflare.com, started and stopped by hand,
 //! `quick.rs`), or the user's named tunnel (`named.rs`: set up through the Cloudflare API, `cloudflare_api.rs`;
 //! kept connected while pytts runs). Either one is connected by pytts itself (`edge.rs`, cloudflare-quick-tunnel)
 //! or by cloudflared under a watchdog that ends it with pytts (`cloudflared.rs`). The app's API and web app are
-//! never behind a tunnel.
+//! behind it only when the owner opens them, and only behind a sign-in (`signin.rs`, ADR-140).
 //!
 //! `Mcp` holds it together: the settings (mcp.json in pytts's home) and secrets (the app's store: secrets.yml),
 //! the server and the tunnels started and stopped as the settings say, and what the settings page shows.
@@ -21,9 +21,11 @@ pub mod datasets;
 pub mod edge;
 pub mod named;
 pub mod oauth;
+pub mod proxy;
 pub mod quick;
 pub mod server;
 pub mod settings;
+pub mod signin;
 pub mod tools;
 
 use std::path::PathBuf;
@@ -40,7 +42,10 @@ use crate::quick::{QuickConnector, QuickEvent, QuickReport};
 use crate::settings::{Connector as ConnectorKind, Files, McpSettings, SecretStore, TunnelMode};
 
 /// The API's routes for the settings page, behind the app's own sign-in.
-pub const ROUTES: [&str; 9] = [
+pub const ROUTES: [&str; 12] = [
+    "GET /api/remote-app",
+    "PUT /api/remote-app",
+    "POST /api/remote-app/signout",
     "GET /api/mcp",
     "PUT /api/mcp/settings",
     "GET /api/mcp/token",
@@ -84,6 +89,8 @@ pub struct Setup {
     pub watch: Option<u32>,
     /// How OAuth fetches a client's metadata document (tests); None: over https.
     pub oauth_fetch: Option<oauth::Fetch>,
+    /// Other addresses for github.com and its API (stand-ins, for tests).
+    pub github: Option<(String, String)>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Default)]
@@ -117,6 +124,8 @@ pub struct Mcp {
     files: Files,
     tools: tools::Tools,
     gate: Arc<server::Gate>,
+    /// The whole app through the tunnel, behind its sign-in (ADR-140).
+    app: Arc<signin::SignIn>,
     log: Log,
     find: Finder,
     cloudflare: CloudflareFactory,
@@ -167,7 +176,15 @@ impl Mcp {
             setup.oauth_fetch.unwrap_or_else(oauth::https_fetch),
             setup.log.clone(),
         )));
+        let app = signin::SignIn::new(
+            setup.home.clone(),
+            files.secrets.clone(),
+            setup.log.clone(),
+            setup.github,
+        )?;
+        gate.set_app(Some(app.clone()));
         Ok(Arc::new(Mcp {
+            app,
             files,
             tools: tools::Tools::new(api, &setup.version, setup.recordings),
             gate,
@@ -241,7 +258,9 @@ impl Mcp {
     /// settings didn't change, as after a new Cloudflare token).
     async fn apply(self: &Arc<Self>, c: &mut Control, new: McpSettings, named_again: bool) {
         let old = std::mem::replace(&mut c.settings, new.clone());
-        if !new.enabled {
+        // the server runs for the app alone too, its MCP endpoint off
+        self.gate.set_mcp(new.enabled);
+        if !new.enabled && !self.app.on() {
             self.stop_quick(c).await;
             self.stop_named(c).await;
             if let Some(s) = c.server.take() {
@@ -469,8 +488,10 @@ impl Mcp {
     /// background: the page sees "starting", then the URL or why it couldn't.
     pub async fn quick_start(self: &Arc<Self>) -> Result<Value, String> {
         let mut c = self.control.lock().await;
-        if !c.settings.enabled {
-            return Err("turn the MCP server on first".into());
+        if !c.settings.enabled && !self.app.on() {
+            return Err(
+                "turn the MCP server on first, or open Fusion itself with a sign-in".into(),
+            );
         }
         if c.settings.tunnel != TunnelMode::Quick {
             return Err("choose the quick tunnel first (and save)".into());
@@ -541,7 +562,7 @@ impl Mcp {
     /// Try the named tunnel again now (set up again first when it isn't set up).
     pub async fn named_retry(self: &Arc<Self>) -> Result<Value, String> {
         let mut c = self.control.lock().await;
-        if !c.settings.enabled || c.settings.tunnel != TunnelMode::Named {
+        if (!c.settings.enabled && !self.app.on()) || c.settings.tunnel != TunnelMode::Named {
             return Err("choose the named tunnel first (and save)".into());
         }
         if c.named.is_none() || lock(&self.named_status).state == "error" {
@@ -629,6 +650,51 @@ impl Mcp {
             "tools": self.tools.names().await,
             "oauth": self.gate.oauth().map(|o| o.view()).unwrap_or(Value::Null),
         })
+    }
+
+    /// The app itself: what a signed-in request from the tunnel is handed to.
+    pub fn set_app(&self, app: server::HookHandler) {
+        self.app.set_app(app);
+    }
+
+    /// The app's part of the settings page: who may sign in, who is, and the addresses it's open at now.
+    pub async fn app_view(&self) -> Value {
+        let settings = self.control.lock().await.settings.clone();
+        let quick = lock(&self.quick_status).clone();
+        let named = lock(&self.named_status).clone();
+        let host = &settings.named.hostname;
+        let mut v = self.app.view();
+        let at = match settings.tunnel {
+            TunnelMode::Quick if quick.state == "running" => quick.url,
+            TunnelMode::Named if named.state == "connected" => format!("https://{host}"),
+            _ => String::new(),
+        };
+        let open = !at.is_empty() && self.app.open_at(&url_host(&at));
+        v["tunnel"] = json!(settings.tunnel);
+        v["on"] = json!(self.app.on());
+        v["address"] = json!(if open { at } else { String::new() });
+        v["callback"] = json!(if host.is_empty() {
+            String::new()
+        } else {
+            format!("https://{host}{}/callback", signin::PATH)
+        });
+        v
+    }
+
+    /// Save who may sign in, then start or stop what that changes.
+    pub async fn put_app(self: &Arc<Self>, body: &Value) -> Result<Value, String> {
+        let mut c = self.control.lock().await;
+        self.app.put(body).await?;
+        let s = c.settings.clone();
+        self.apply(&mut c, s, false).await;
+        drop(c);
+        Ok(self.app_view().await)
+    }
+
+    /// End a session (`{"id"}`), or every one (`{}`).
+    pub async fn app_sign_out(&self, body: &Value) -> Result<Value, String> {
+        self.app.sign_out(body["id"].as_str())?;
+        Ok(self.app_view().await)
     }
 
     /// Allow or deny a client waiting on OAuth's page (`{"request": id, "allow": bool}`).

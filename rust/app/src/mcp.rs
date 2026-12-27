@@ -23,7 +23,7 @@ pub struct McpState {
     pub guard: Guard,
 }
 
-fn home(env: &Env) -> std::path::PathBuf {
+pub(crate) fn home(env: &Env) -> std::path::PathBuf {
     std::path::PathBuf::from(
         fusion_config::settings::Paths::from_env(env)
             .home
@@ -292,6 +292,7 @@ pub async fn start(env: &Env, host: &str, port: u16) -> Option<Arc<Mcp>> {
         // cloudflared ends with this process, however it ends
         watch: None,
         oauth_fetch: None,
+        github: None,
     };
     match Mcp::new(setup) {
         Ok(mcp) => {
@@ -400,7 +401,7 @@ pub fn routes(env: &Env, host: &str, mcp: Option<Arc<Mcp>>) -> Router<Original> 
 }
 
 /// Another method on these paths: as the API answers it (after its guard: 401, else 405 with what they take).
-async fn other_method(req: axum::extract::Request) -> Response {
+pub(crate) async fn other_method(req: axum::extract::Request) -> Response {
     crate::original::missing(&req)
 }
 

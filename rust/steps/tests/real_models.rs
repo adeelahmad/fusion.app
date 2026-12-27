@@ -151,5 +151,11 @@ fn a_dog_barking_is_tagged_as_one() {
         let v = fusion_ml::clap::embed_audio(&x[..x.len().min(480_000)]).unwrap();
         let got = fusion_steps::sounds::tags_heard(&x, &v, &tv);
         assert_eq!(got.first().map(|t| t.0), Some("speech"), "{got:?}");
+        // the same voice from a 16 kHz file sits nearest "call to prayer" (0.21): never tagged as that
+        let x = fusion_audio::resample::resample(&x, 48_000, 16_000).unwrap();
+        let x = fusion_audio::resample::resample(&x, 16_000, 48_000).unwrap();
+        let v = fusion_ml::clap::embed_audio(&x[..x.len().min(480_000)]).unwrap();
+        let got = fusion_steps::sounds::tags_heard(&x, &v, &tv);
+        assert!(got.iter().all(|t| t.0 == "speech"), "{got:?}");
     }
 }

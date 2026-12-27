@@ -376,6 +376,11 @@ pub fn doctor(ctx: &Ctx, argv: &[String]) -> Done {
     );
     let model = t("model");
     let model_file = is_file(&model);
+    // the default model (or turbo), downloaded already or with the first transcription
+    let own = fusion_config::speech_model::own(&model).filter(|_| !model_file);
+    let own_here = own.and_then(|_| {
+        fusion_config::speech_model::here(&model, &fusion_config::speech_model::cache_dir())
+    });
     let model_ok = model.starts_with("hf:") || model_file;
     rep.insert(
         s("model"),
@@ -454,8 +459,13 @@ pub fn doctor(ctx: &Ctx, argv: &[String]) -> Done {
         whisper_line,
         format!(
             "model: {model} {}",
-            if model_ok {
+            if model_ok || own_here.is_some() {
                 "ok".to_string()
+            } else if let Some(o) = own {
+                format!(
+                    "not here yet: {} ({}) downloads with the first transcription",
+                    o.file, o.size
+                )
             } else {
                 format!("MISSING -> set model: in {config_file}")
             }

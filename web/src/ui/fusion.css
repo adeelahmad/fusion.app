@@ -62,25 +62,13 @@ body { margin: 0; }
 }
 .fu-brand { display: flex; align-items: center; gap: 10px; padding-right: 12px; color: var(--fu-ink); text-decoration: none; flex: none; }
 .fu-brand b { font-size: 1.375rem; font-weight: 900; letter-spacing: -0.03em; }
-.fu-toptabs { flex: 1 1 0; display: flex; align-items: stretch; min-width: 0; overflow: hidden; }
-.fu-toptabs-in { display: flex; align-items: stretch; gap: 2px; flex: none; }
-.fu-toptabs[data-crowded] { visibility: hidden; }  /* folded into Menu; kept laid out so it can be measured */
-.fu-toptab {
-  display: flex; align-items: center; gap: 6px; padding: 0 14px; font: 600 1.0625rem/1 var(--fu-font); color: var(--fu-ink-2);
-  text-decoration: none; background: none; border: 0; cursor: pointer; box-shadow: inset 0 -2px 0 transparent; white-space: nowrap;
-}
-.fu-toptab:hover { color: var(--fu-ink); }
-.fu-toptab[aria-current="page"] { color: var(--fu-ink); font-weight: 800; box-shadow: inset 0 -2px 0 var(--fu-ink); }
 .fu-topend { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
 .fu-topend .fu-version { color: var(--fu-ink-3); font-size: .875rem; padding: 0 6px; }
-.fu-menubtn { display: none !important; }
-.fu-menubtn.fu-shown { display: inline-flex !important; }
 @media (max-width: 1080px) {
   .fu-top { padding: 0 12px; }
 }
-@media (max-width: 560px) {  /* a phone: no sideways scroll; the mark and Settings (both in Menu) step aside */
+@media (max-width: 560px) {  /* a phone: no sideways scroll */
   .fu-top { gap: 2px; padding: 0 6px; }
-  .fu-brand, .fu-topend .fu-settingsbtn { display: none; }
   .fu-nsbtn { max-width: 120px; }
 }
 .fu-iconbtn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; border: 0; background: transparent; color: var(--fu-ink); cursor: pointer; flex: none; text-decoration: none; }
@@ -271,6 +259,8 @@ body { margin: 0; }
 .fu-play { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--fu-accent); color: #fff; border: 0; cursor: pointer; flex: none; }
 
 :where(a, button, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--fu-accent); outline-offset: 2px; }
+/* Spectrum's text fields draw the focus ring round the whole field: not a second one round the text inside it */
+:where(input:not([type="checkbox"]):not([type="radio"]), textarea):where([id^="react-aria"]):focus-visible { outline: none; }
 
 /* ---------------------------------------------------------------- the map's card */
 .fu-mapcard { overflow: hidden; }
@@ -474,8 +464,6 @@ select.fu-input { padding-right: 8px; }
 .fu-lookpreview { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 16px; border-radius: 12px; background: var(--fu-well); align-self: flex-end; }
 .fu-lookpreview .fu-btn { pointer-events: none; }
 .fu-warnline { color: var(--fu-warn); font-weight: 600; }
-.fu-tabbtn { align-self: center; color: var(--fu-ink-2) !important; font-weight: 600 !important; }
-.fu-tabbtn.fu-current { color: var(--fu-ink) !important; font-weight: 800 !important; box-shadow: inset 0 -2px 0 var(--fu-ink); border-radius: 0 !important; align-self: stretch; height: auto !important; }
 .fu-btn.fu-primary:hover { background: var(--fu-accent-hover); border-color: var(--fu-accent-hover); filter: none; }
 
 /* ---------------------------------------------------------------- search: filters beside the results, one page scroll */
@@ -606,18 +594,10 @@ select.fu-input { padding-right: 8px; }
 
 /* ---------------------------------------------------------------- the collections bar (channels, as in a chat app) */
 .fu-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; min-width: 0; }
-.fu-shell[data-wide][data-side="open"] .fu-body { grid-template-columns: 256px minmax(0, 1fr); }
-.fu-sidewrap {
-  position: sticky; top: 64px; height: calc(100vh - 64px); height: calc(100dvh - 64px); background: var(--fu-surface);
-  border-right: 1px solid var(--fu-line); min-width: 0; z-index: 20;
-}
-.fu-shell:not([data-wide]) .fu-sidewrap { position: fixed; top: 64px; left: 0; bottom: 0; height: auto; width: min(300px, 86vw); z-index: 45; box-shadow: var(--fu-pop); }
-.fu-scrim { position: fixed; inset: 64px 0 0 0; z-index: 44; background: rgba(0, 0, 0, .28); }
 .fu-side { height: 100%; display: flex; flex-direction: column; }
 /* its own scroll only when the list is taller than the window; its bar shows only while the pointer or the focus is
    on it, so the page's is the one scrollbar on screen */
 .fu-sidescroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 14px 10px 20px; display: flex; flex-direction: column; gap: 14px; }
-.fu-sidewrap:hover .fu-sidescroll, .fu-sidescroll:focus-within { scrollbar-width: thin; }
 .fu-sidehead { display: flex; align-items: center; gap: 2px; padding: 0 2px; min-height: 32px; }
 .fu-sidetoggle { flex: 1; display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none;
   font: 700 .9375rem/1 var(--fu-font); color: var(--fu-ink-2); cursor: pointer; text-align: left; }
@@ -653,7 +633,7 @@ select.fu-input { padding-right: 8px; }
 .fu-sidefoot { display: flex; flex-direction: column; gap: 1px; border-top: 1px solid var(--fu-line); padding-top: 10px; }
 .fu-chanadd .fu-hash { font-size: 1.125rem; }
 .fu-sidebtn { margin-left: -8px; margin-right: 4px; align-self: center; }
-.fu-side, .fu-side *, .fu-sidewrap { box-sizing: border-box; }
+.fu-side, .fu-side * { box-sizing: border-box; }
 
 /* ---------------------------------------------------------------- what a recording is (conversation, mixed, music) */
 .fu-class { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 10px; border-radius: 999px; border: 0;
@@ -816,6 +796,8 @@ button.fu-class:hover { filter: brightness(.97); }
 .fu-pmark-tip img { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; }
 
 /* the namespace switcher (ADR-076) */
+.fu-nsbtn, .fu-tooldrop { display: inline-flex !important; align-items: center; }
+.fu-nsbtn > [slot=icon], .fu-tooldrop > [slot=icon] { order: 2 !important; }  /* (the chevron after the word) */
 .fu-nsbtn { flex: none; align-self: center; max-width: 180px; }
 .fu-nsdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--fu-accent); flex: none; }
 .fu-ns { padding: 12px; width: 320px; max-width: 90vw; }

@@ -1,72 +1,29 @@
-// The app shell: sign-in, the header (the app's places as tabs, pause, settings, appearance), the routes and the
-// player bar. One scrolling page: the header sticks to the top, the player to the bottom.
+// The app: sign-in, the frame around every page (shell/Shell.tsx: the places, the search box, a place's sections), the
+// routes and the player bar. One scrolling page: the row on top sticks there, the player to the bottom.
 import {createContext, lazy, ReactNode, Suspense, useCallback, useContext, useEffect, useRef, useState} from 'react';
 import {Provider} from '@react-spectrum/s2/Provider';
-import {PausedBanner, PauseControl} from './components/Pause';
+import {PausedBanner} from './components/Pause';
 import {UsageConsent} from './components/UsageStats';
-import {Text} from '@react-spectrum/s2/Text';
 import {ToastContainer} from '@react-spectrum/s2/Toast';
-import {ActionMenu} from '@react-spectrum/s2/ActionMenu';
-import {Header, Heading, Menu, MenuItem, MenuSection, MenuTrigger} from '@react-spectrum/s2/Menu';
-import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {DialogContainer} from '@react-spectrum/s2/Dialog';
-import ChevronDown from '@react-spectrum/s2/icons/ChevronDown';
-import MenuIcon from '@react-spectrum/s2/icons/MenuHamburger';
-import SearchIcon from '@react-spectrum/s2/icons/Search';
-import CollectionIcon from '@react-spectrum/s2/icons/Collection';
-import UserGroup from '@react-spectrum/s2/icons/UserGroup';
-import UserAvatar from '@react-spectrum/s2/icons/UserAvatar';
-import TagIcon from '@react-spectrum/s2/icons/Tag';
-import PreferIcon from '@react-spectrum/s2/icons/ThumbUp';
-import SocialNetwork from '@react-spectrum/s2/icons/SocialNetwork';
-import ChatIcon from '@react-spectrum/s2/icons/Chat';
-import ChartBarVert from '@react-spectrum/s2/icons/ChartBarVert';
-import FolderClock from '@react-spectrum/s2/icons/FolderClock';
-import InboxIcon from '@react-spectrum/s2/icons/Email';
-import CloudIcon from '@react-spectrum/s2/icons/Cloud';
-import NodesIcon from '@react-spectrum/s2/icons/DeviceDesktop';
-import SettingsIcon from '@react-spectrum/s2/icons/Settings';
-import BugIcon from '@react-spectrum/s2/icons/Bug';
-import MonitorIcon from '@react-spectrum/s2/icons/ChartTrend';
-import Contrast from '@react-spectrum/s2/icons/Contrast';
-import LockIcon from '@react-spectrum/s2/icons/Lock';
-import DuplicateIcon from '@react-spectrum/s2/icons/Duplicate';
-import SandboxesIcon from '@react-spectrum/s2/icons/Layers';
-import FunctionsIcon from '@react-spectrum/s2/icons/Code';
-import MarketplaceIcon from '@react-spectrum/s2/icons/Apps';
-import FlowsIcon from '@react-spectrum/s2/icons/Prototyping';
-import DataIcon from '@react-spectrum/s2/icons/Data';
-import FilesIcon from '@react-spectrum/s2/icons/FileText';
-import HomesIcon from '@react-spectrum/s2/icons/Home';
-import KindsIcon from '@react-spectrum/s2/icons/Shapes';
-import DayIcon from '@react-spectrum/s2/icons/Calendar';
-import ApprovalsIcon from '@react-spectrum/s2/icons/CheckmarkCircle';
-import CompareIcon from '@react-spectrum/s2/icons/Compare';
-import BenchIcon from '@react-spectrum/s2/icons/Target';
-import ScenesIcon from '@react-spectrum/s2/icons/Video';
-import MakeDataIcon from '@react-spectrum/s2/icons/AddContent';
-import PlaygroundIcon from '@react-spectrum/s2/icons/Chat';
-import TopicsIcon from '@react-spectrum/s2/icons/MagicWand';
-import LearningIcon from '@react-spectrum/s2/icons/DataRefresh';
-import RankIcon from '@react-spectrum/s2/icons/ListBulleted';
 import {get, post, whenSignedOut, Info} from './api';
 import {match, navigate, useHref, useLocation} from './router';
 import {useSettingsShortcut} from './shortcuts';
 import {ThemeProvider, useTheme} from './theme';
+import {TOPICS, topicOf} from './settings/topics';
 import {AppearanceDialog, AttentionLegend} from './components/Appearance';
-import {CollectionsSidebar} from './components/CollectionsSidebar';
-import {NamespaceSwitcher} from './components/NamespaceSwitcher';
-import {NotificationBell} from './notify/NotificationBell';
-import {JobsButton} from './components/BackgroundJobs';
-import {MonitorMeter} from './components/MonitorMeter';
 import {AssistantDock} from './assistant/AssistantDock';
-import {CostsButton} from './components/CostsSettings';
 import {usePopups} from './notify/notes';
 import {MiniPlayer, PlayerProvider} from './player';
 import {Loading} from './components/Page';
 import {FindAnything} from './components/FindAnything';
 import {LoginPage} from './pages/LoginPage';
-import {FusionMark, FusionStartup} from './ui/FusionMark';
+import {FusionStartup} from './ui/FusionMark';
+import {SearchBox} from './search/SearchBox';
+import {RecordBar} from './capture/record';
+import './capture/capture.css';
+import {PHONE, Rail, ROOMY, Sections, Tabs, TopRow, useMedia} from './shell/Shell';
+import {whereIs} from './shell/places';
 import {keep, kept} from './kept';
 
 declare module '@react-spectrum/s2/Provider' {
@@ -75,14 +32,22 @@ declare module '@react-spectrum/s2/Provider' {
   }
 }
 
+const HomePage = lazy(() => import('./pages/HomePage'));
+const FindPage = lazy(() => import('./search/FindPage'));
+const AdvancedPage = lazy(() => import('./search/AdvancedPage'));
+const ReviewPage = lazy(() => import('./review/ReviewPage'));
+const MorePage = lazy(() => import('./shell/MorePage'));
 const SearchPage = lazy(() => import('./pages/SearchPage'));
 const FilePage = lazy(() => import('./pages/FilePage'));
 const ReadPage = lazy(() => import('./pages/ReadPage'));
 const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
 const HomesPage = lazy(() => import('./pages/HomesPage'));
 const KindsPage = lazy(() => import('./pages/KindsPage'));
+const DictionaryPage = lazy(() => import('./pages/DictionaryPage'));
+const ClipboardPage = lazy(() => import('./pages/ClipboardPage'));
 const DayPage = lazy(() => import('./pages/DayPage'));
 const CollectionPage = lazy(() => import('./pages/CollectionPage'));
+const PeoplePlace = lazy(() => import('./people/PeoplePlace'));
 const PeoplePage = lazy(() => import('./pages/PeoplePage'));
 const FacesPage = lazy(() => import('./pages/FacesPage'));
 const SamePage = lazy(() => import('./pages/SamePage'));
@@ -101,7 +66,13 @@ const NodePage = lazy(() => import('./pages/NodePage'));
 const NotesRoute = lazy(() => import('./pages/NotesRoute'));
 const AskPage = lazy(() => import('./pages/AskPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const CapturePage = lazy(() => import('./capture/CapturePage'));
+const CapturePart = lazy(() => import('./capture/CapturePage').then(m => ({default: m.CapturePart})));
+const LibraryPage = lazy(() => import('./library/LibraryPage'));
 const WatchPage = lazy(() => import('./pages/WatchPage'));
+const SettingsHome = lazy(() => import('./settings/SettingsHome'));
+const TeachPage = lazy(() => import('./teach/TeachPage'));
+const WorkflowsPlace = lazy(() => import('./automate/WorkflowsPlace'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const MusicPage = lazy(() => import('./pages/MusicPage'));
 const NotificationsPage = lazy(() => import('./notify/NotificationsPage'));
@@ -203,265 +174,29 @@ function Gate() {
   );
 }
 
-/** The app's places, in a few groups so the header never crowds (Dashboard alone, the rest as menus). */
-interface Place {href: string; label: string; icon: typeof SearchIcon}
-const NAV_GROUPS: {label: string; places: Place[]}[] = [
-  {label: 'Find', places: [
-    {href: '/search', label: 'Search', icon: SearchIcon},
-    {href: '/scenes', label: 'Scene search', icon: ScenesIcon},
-    {href: '/ask', label: 'Ask', icon: ChatIcon},
-    {href: '/graph', label: 'Graph', icon: SocialNetwork},
-    {href: '/tags', label: 'Tags', icon: TagIcon}
-  ]},
-  {label: 'Library', places: [
-    {href: '/homes', label: 'Homes', icon: HomesIcon},
-    {href: '/kinds', label: 'Kinds', icon: KindsIcon},
-    {href: '/day', label: 'Day', icon: DayIcon},
-    {href: '/inbox', label: 'Inbox', icon: InboxIcon},
-    {href: '/resources', label: 'Files', icon: FilesIcon},
-    {href: '/collections', label: 'Collections', icon: CollectionIcon},
-    {href: '/watch', label: 'Watched folders', icon: FolderClock},
-    {href: '/duplicates', label: 'Duplicates', icon: DuplicateIcon},
-    {href: '/storage', label: 'Storage', icon: CloudIcon}
-  ]},
-  {label: 'People', places: [
-    {href: '/people', label: 'People', icon: UserGroup},
-    {href: '/faces', label: 'Faces', icon: UserAvatar},
-    {href: '/same', label: 'Same or not?', icon: CompareIcon}
-  ]},
-  {label: 'Data', places: [
-    {href: '/datasets', label: 'Datasets', icon: DataIcon},
-    {href: '/datasets/topics', label: 'Topics', icon: TopicsIcon},
-    {href: '/make-data', label: 'Make data', icon: MakeDataIcon},
-    {href: '/prefer', label: 'Better answer?', icon: PreferIcon},
-    {href: '/rank', label: 'Which passage answers?', icon: RankIcon},
-    {href: '/learning', label: 'Learning', icon: LearningIcon},
-    {href: '/benchmarks', label: 'Benchmarks', icon: BenchIcon},
-    {href: '/playground', label: 'Playground', icon: PlaygroundIcon}
-  ]},
-  {label: 'Workflows', places: [
-    {href: '/workflows', label: 'Workflows', icon: FlowsIcon},
-    {href: '/marketplace', label: 'Marketplace', icon: MarketplaceIcon},
-    {href: '/approvals', label: 'Approvals', icon: ApprovalsIcon},
-    {href: '/functions', label: 'Functions', icon: FunctionsIcon},
-    {href: '/nodes', label: 'Nodes', icon: NodesIcon},
-    {href: '/sandboxes', label: 'Sandboxes', icon: SandboxesIcon},
-    {href: '/monitor', label: 'Monitor', icon: MonitorIcon},
-    {href: '/system', label: 'System', icon: BugIcon}
-  ]}
-];
-const DASHBOARD: Place = {href: '/', label: 'Dashboard', icon: ChartBarVert};
-const SETTINGS: Place = {href: '/settings', label: 'Settings', icon: SettingsIcon};
-const NAV: Place[] = [DASHBOARD, ...NAV_GROUPS.flatMap(g => g.places), SETTINGS];
-
-/** The app opens on the Dashboard; an old link to a search on '/' (?q=, f.…) still opens Search. */
+/** An old link to a search on '/' (?q=, f.…) still opens the recordings table. */
 function oldSearch(pathname: string) {
   return pathname === '/' && /(^|[?&])(q|f\.[^=]*|sort|page)=/.test(window.location.search);
 }
 
-function section(pathname: string) {
-  if (pathname === '/dashboard' || (pathname === '/' && !oldSearch(pathname))) {
-    return '/';
-  }
-  if (pathname === '/' || pathname.startsWith('/file/') || pathname === '/search') {
-    return '/search';
-  }
-  let top = '/' + pathname.split('/')[1];
-  if (top === '/flows') {
-    return '/workflows'; // (the old address of Workflows)
-  }
-  return NAV.some(n => n.href === top) ? top : null;
-}
-
-function go(e: React.MouseEvent, href: string) {
-  if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-    e.preventDefault();
-    navigate(href);
-  }
-}
-
-/** Whether a media query matches now (and follows it). */
-function useMedia(query: string) {
-  let [on, setOn] = useState(() => window.matchMedia?.(query).matches ?? false);
+/** Whether a place's sections show beside the page (as you left it), and ⌘⇧D / Ctrl+Shift+D to hide them. */
+function useSections() {
+  let [shown, setShown] = useState(() => kept('sections') !== 'shut');
+  let toggle = useCallback(() => setShown(s => {
+    keep('sections', s ? 'shut' : 'open');
+    return !s;
+  }), []);
   useEffect(() => {
-    let mq = window.matchMedia?.(query);
-    if (!mq) {
-      return;
-    }
-    let change = () => setOn(mq.matches);
-    mq.addEventListener('change', change);
-    return () => mq.removeEventListener('change', change);
-  }, [query]);
-  return on;
-}
-
-/** Whether the header's tabs no longer fit beside the rest of the bar (then they fold into one Menu). The tabs stay
- * laid out but hidden while folded, so their width can still be measured and they come back once there is room. */
-function useCrowded() {
-  let ref = useRef<HTMLElement>(null);
-  let [crowded, setCrowded] = useState(false);
-  useEffect(() => {
-    let nav = ref.current;
-    if (!nav || typeof ResizeObserver === 'undefined') {
-      return;
-    }
-    let measure = () => setCrowded(nav.scrollWidth > nav.clientWidth + 1);
-    let ro = new ResizeObserver(measure);
-    ro.observe(nav);
-    if (nav.firstElementChild) {
-      ro.observe(nav.firstElementChild);
-    }
-    measure();
-    return () => ro.disconnect();
-  }, []);
-  return [ref, crowded] as const;
-}
-
-/** The header: Dashboard and the app's places in a few menus (Find, Library, People, Data, Workflows), and on the
- * right what Fusion is doing (pause), Settings and the account menu (Appearance, sign out). When the tabs don't fit
- * (a narrow window, a long namespace name) they fold into one Menu, so nothing overlaps at any width. */
-function TopBar({pathname, onAppearance, side, onSide}: {pathname: string; onAppearance: () => void; side: boolean; onSide: () => void}) {
-  let narrow = useMedia('(max-width: 560px)');  // a phone: the bar's buttons without their words (no sideways scroll)
-  let {info} = useInfo();
-  let current = section(pathname);
-  let [navRef, crowded] = useCrowded();
-  return (
-    <header className="fu-top">
-      <button type="button" className="fu-iconbtn fu-sidebtn" aria-label={side ? 'Hide the collections' : 'Show the collections'}
-        aria-expanded={side} title={`${side ? 'Hide' : 'Show'} the collections (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘⇧D' : 'Ctrl+Shift+D'})`} onClick={onSide}>
-        <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden>
-          <rect x="2.5" y="3.5" width="15" height="13" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-          <path d="M7.5 3.5v13" stroke="currentColor" strokeWidth="1.6" />
-          {side && <path d="M3.5 4.5h3v11h-3z" fill="currentColor" opacity=".35" />}
-        </svg>
-      </button>
-      <a href="/" className="fu-brand" aria-label="Fusion: dashboard" onClick={e => go(e, '/')}>
-        <FusionMark size={32} />
-        <b>Fusion</b>
-      </a>
-      <NamespaceSwitcher />
-      <nav aria-label="Main" className="fu-toptabs" ref={navRef} data-crowded={crowded || undefined} aria-hidden={crowded || undefined}>
-        <div className="fu-toptabs-in">
-          <a href="/" className="fu-toptab" aria-current={current === '/' ? 'page' : undefined}
-            onClick={e => go(e, '/')}>{DASHBOARD.label}</a>
-          {NAV_GROUPS.map(g => {
-            let here = g.places.find(n => n.href === current);
-            return (
-              <MenuTrigger key={g.label}>
-                <ActionButton isQuiet UNSAFE_className={'fu-toptab fu-tabbtn' + (here ? ' fu-current' : '')}
-                  aria-label={here ? `${g.label}: ${here.label}` : g.label}>
-                  <Text>{g.label}</Text><ChevronDown />
-                </ActionButton>
-                <Menu onAction={k => navigate(String(k))}>
-                  {g.places.map(n => <MenuItem key={n.href} id={n.href} textValue={n.label}><n.icon /><Text>{n.label}</Text></MenuItem>)}
-                </Menu>
-              </MenuTrigger>
-            );
-          })}
-        </div>
-      </nav>
-      <div className="fu-topend">
-        <MenuTrigger>
-          <ActionButton isQuiet UNSAFE_className={'fu-menubtn' + (crowded ? ' fu-shown' : '')} aria-label="Menu"><MenuIcon />{!narrow && <Text>Menu</Text>}</ActionButton>
-          <Menu onAction={k => navigate(String(k))}>
-            <MenuSection>
-              <MenuItem id={DASHBOARD.href} textValue={DASHBOARD.label}><DASHBOARD.icon /><Text>{DASHBOARD.label}</Text></MenuItem>
-            </MenuSection>
-            {NAV_GROUPS.map(g => (
-              <MenuSection key={g.label}>
-                <Header><Heading>{g.label}</Heading></Header>
-                {g.places.map(n => <MenuItem key={n.href} id={n.href} textValue={n.label}><n.icon /><Text>{n.label}</Text></MenuItem>)}
-              </MenuSection>
-            ))}
-            <MenuSection>
-              <MenuItem id={SETTINGS.href} textValue={SETTINGS.label}><SETTINGS.icon /><Text>{SETTINGS.label}</Text></MenuItem>
-            </MenuSection>
-          </Menu>
-        </MenuTrigger>
-        <PauseControl collapsed={narrow} />
-        <MonitorMeter current={current} />
-        <JobsButton />
-        <CostsButton />
-        <NotificationBell />
-        <a href="/settings" className="fu-iconbtn fu-settingsbtn" aria-label="Settings" title="Settings"
-          aria-current={current === '/settings' ? 'page' : undefined} onClick={e => go(e, '/settings')}><SettingsIcon /></a>
-        <ActionMenu isQuiet aria-label="Appearance and account" align="end" onAction={key => {
-          if (key === 'signout') {
-            post('/api/logout').finally(() => window.location.assign('/'));
-          } else if (key === 'look') {
-            onAppearance();
-          }
-        }}>
-          <MenuItem id="look" textValue="Appearance"><Contrast /><Text>Appearance…</Text><Text slot="description">Light or dark, accent colour, text size</Text></MenuItem>
-          <MenuItem id="signout" textValue="Sign out"><LockIcon /><Text>Sign out of this browser</Text>
-            {info ? <Text slot="description">{`Fusion ${info.version}`}</Text> : null}</MenuItem>
-        </ActionMenu>
-      </div>
-    </header>
-  );
-}
-
-const WIDE = '(min-width: 1081px)';
-
-/** The collections bar: shown beside the page on a wide window (as you left it), over the page on a narrow one. */
-function useSideBar() {
-  let [wide, setWide] = useState(() => window.matchMedia?.(WIDE).matches ?? true);
-  let [shown, setShown] = useState(() => {
-    try {
-      return kept('side') !== 'shut';
-    } catch {
-      return true;
-    }
-  });
-  let [drawer, setDrawer] = useState(false);
-  useEffect(() => {
-    let mq = window.matchMedia?.(WIDE);
-    if (!mq) {
-      return;
-    }
-    let on = () => {
-      setWide(mq.matches);
-      setDrawer(false);
-    };
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  let toggle = useCallback(() => {
-    if (!wide) {
-      setDrawer(d => !d);
-      return;
-    }
-    setShown(s => {
-      keep('side', s ? 'shut' : 'open');  // (refused: not remembered)
-      return !s;
-    });
-  }, [wide]);
-  useEffect(() => {  // ⌘⇧D / Ctrl+Shift+D, as in a chat app
     let key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         toggle();
-      } else if (e.key === 'Escape') {
-        setDrawer(false);
       }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [toggle]);
-  // the drawer over the page (narrow windows) is an overlay: focus goes back to what opened it when it shuts
-  let opener = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (drawer) {
-      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      return;
-    }
-    let was = opener.current;
-    opener.current = null;
-    if (was && was.isConnected && (document.activeElement === document.body || document.querySelector('.fu-sidewrap')?.contains(document.activeElement))) {
-      was.focus();
-    }
-  }, [drawer]);
-  return {open: wide ? shown : drawer, wide, toggle, close: () => setDrawer(false)};
+  return [shown, toggle] as const;
 }
 
 /** A new page moves keyboard focus to the page itself, so Tab starts from the top of what changed and a screen reader
@@ -482,31 +217,36 @@ function useFocusOnNavigate(pathname: string) {
 }
 
 function Shell() {
-  let {pathname} = useLocation();
+  let {pathname, params} = useLocation();
   let [looking, setLooking] = useState(false);
   let {look} = useTheme();
-  let side = useSideBar();
-  useEffect(() => side.close(), [pathname]);  // (the bar over the page closes as you go somewhere)
+  let {info} = useInfo();
+  let phone = useMedia(PHONE);
+  let roomy = useMedia(ROOMY);
+  let [shown, toggle] = useSections();
+  let {place, section, whole} = whereIs(oldSearch(pathname) ? '/search' : pathname, params);
+  let sections = !whole && place && place.groups.length ? place : null;
+  let column = !!sections && roomy && shown;
+  let front = pathname === '/' && !oldSearch(pathname);
   useFocusOnNavigate(pathname);
   usePopups();
   return (
-    <div className="fu-shell" data-side={side.open ? 'open' : 'shut'} data-wide={side.wide || undefined}>
+    <div className="fu-shell" data-phone={phone || undefined} data-sections={sections ? (column ? 'column' : 'chips') : undefined}>
       <a className="fu-skip" href="#main" onClick={e => {
         e.preventDefault();
         document.getElementById('main')?.focus();
       }}>Skip to the page</a>
-      <TopBar pathname={pathname} onAppearance={() => setLooking(true)} side={side.open} onSide={side.toggle} />
+      {!phone && <Rail place={place} />}
+      <TopRow phone={phone} search={!front} current={section?.href || pathname} onAppearance={() => setLooking(true)} version={info?.version}
+        sections={sections && roomy ? shown : undefined} onSections={toggle} />
+      {phone && !front && (!whole || pathname.startsWith('/find')) && <div className="fu-phonesearch"><SearchBox /></div>}
       <PausedBanner />
       <UsageConsent />
       <div className="fu-body">
-        {side.open && (
-          <div className="fu-sidewrap">
-            <CollectionsSidebar onNavigate={side.close} />
-          </div>
-        )}
-        {side.open && !side.wide && <div className="fu-scrim" onClick={side.close} aria-hidden />}
+        {column && <Sections place={sections!} section={section} column />}
         <main id="main" className="fu-main" tabIndex={-1}>
           <FindAnything />
+          {sections && !column && <Sections place={sections} section={section} column={false} />}
           <div className="fu-routes">
             <Suspense fallback={<Loading />}>
               <Routes pathname={pathname} />
@@ -515,10 +255,12 @@ function Shell() {
           <MiniPlayer />
         </main>
       </div>
+      {phone && <Tabs place={place} pathname={pathname} />}
       <DialogContainer onDismiss={() => setLooking(false)}>
         {looking && <AppearanceDialog />}
       </DialogContainer>
       {look.map && <AttentionLegend />}
+      <RecordBar />
       <AssistantDock />
     </div>
   );
@@ -529,7 +271,22 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if (pathname === '/search' || oldSearch(pathname)) {
     return <SearchPage />;
   }
-  if (pathname === '/' || pathname === '/dashboard') {
+  if (pathname === '/') {
+    return <HomePage />;
+  }
+  if (pathname === '/find') {
+    return <FindPage />;
+  }
+  if (pathname === '/find/advanced') {
+    return <AdvancedPage />;
+  }
+  if (pathname === '/review') {
+    return <ReviewPage />;
+  }
+  if (pathname === '/more') {
+    return <MorePage />;
+  }
+  if (pathname === '/dashboard') {
     return <DashboardPage />;
   }
   if ((m = match('/file/:id', pathname))) {
@@ -537,6 +294,18 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if ((m = match('/file/:id/page', pathname))) {
     return <ReadPage key={m.id} id={Number(m.id)} />;
+  }
+  if (pathname === '/capture') {
+    return <CapturePage />;
+  }
+  if (pathname === '/capture/new') {
+    return <LibraryPage added />;
+  }
+  if ((m = match('/capture/:part', pathname))) {
+    return <CapturePart part={m.part} />;
+  }
+  if (pathname === '/resources' && new URLSearchParams(window.location.search).get('tab') === 'all') {
+    return <LibraryPage />;
   }
   if (pathname === '/resources') {
     return <ResourcesPage />;
@@ -558,6 +327,12 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if ((m = match('/kinds/:id', pathname)) && /^\d+$/.test(m.id)) {
     return <KindsPage key={m.id} id={Number(m.id)} />;
   }
+  if (pathname === '/dictionary' || pathname === '/dictionary/ideas') {
+    return <DictionaryPage view={pathname.endsWith('/ideas') ? 'ideas' : undefined} />;
+  }
+  if (pathname === '/clipboard') {
+    return <ClipboardPage />;
+  }
   if (pathname === '/day') {
     return <DayPage />;
   }
@@ -571,13 +346,16 @@ function Routes({pathname}: {pathname: string}): ReactNode {
     return <CollectionPage key={m.id} id={m.id} />;
   }
   if (pathname === '/people') {
-    return <PeoplePage />;
+    return new URLSearchParams(window.location.search).get('view') === 'table' ? <PeoplePage /> : <PeoplePlace />;
   }
   if (pathname === '/faces') {
     return <FacesPage />;
   }
   if (pathname === '/same') {
     return <SamePage />;
+  }
+  if (pathname === '/teach') {
+    return <TeachPage />;
   }
   if (pathname === '/learning') {
     return <LearningPage />;
@@ -632,6 +410,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   // Workflows (its own menu): the list, the runs, the webhooks; a run; a workflow's page and its canvas. The old
   // /flows… addresses still open the same pages.
+  if ((pathname === '/workflows' || pathname === '/flows') && new URLSearchParams(window.location.search).get('tab') !== 'runs') {
+    return <WorkflowsPlace />;
+  }
   if (pathname === '/workflows' || pathname === '/workflows/runs' || pathname === '/workflows/hooks' || pathname === '/workflows/dashboard' || pathname === '/workflows/compare' || pathname === '/workflows/events' || pathname === '/flows' || pathname === '/flows/runs') {
     return <FlowsPage />;
   }
@@ -687,7 +468,13 @@ function Routes({pathname}: {pathname: string}): ReactNode {
     return <ScenesPage />;
   }
   if (pathname === '/settings') {
-    return <SettingsPage />;
+    // (an address from before the topics: a part of the page by its name, a search, or Set up AI)
+    let {hash, search} = window.location;
+    let topic = topicOf(hash.slice(1)) || (new URLSearchParams(search).get('section') === 'ai' ? 'models' : null);
+    return topic ? <SettingsPage key={topic} topic={topic} /> : new URLSearchParams(search).has('q') ? <SettingsPage /> : <SettingsHome />;
+  }
+  if (pathname === '/settings/all') {
+    return <SettingsPage key="all" />;
   }
   if (pathname === '/settings/music') {
     return <MusicPage />;
@@ -697,6 +484,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/settings/plugins') {
     return <PluginsPage />;
+  }
+  if ((m = match('/settings/:topic', pathname)) && TOPICS.some(t => t.id === m!.topic && !t.href)) {
+    return <SettingsPage key={m.topic} topic={m.topic} />;
   }
   return <SearchPage />;
 }

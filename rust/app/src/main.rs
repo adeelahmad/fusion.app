@@ -2,12 +2,15 @@
 //! command (the CLI crate). No Python: with `PYTTS_STANDALONE=0` the Python original is started
 //! behind the front door, to check the port against it.
 
+mod added;
 mod ask;
 mod assistant;
 mod chats;
 mod cli;
+mod clips;
 mod dbpedia_node;
 mod demo;
+mod dictionary;
 mod facts_models;
 mod flowcli;
 mod flows;
@@ -20,12 +23,15 @@ mod memory;
 mod monitor;
 mod namespaces;
 mod original;
+mod phones;
 mod place;
 mod plugin;
 mod prefer_fill;
 mod python;
+mod remote;
 mod sandbox;
 mod sandboxes;
+mod search;
 mod socket;
 mod sources;
 mod telegram;
@@ -39,7 +45,7 @@ mod ui;
 mod units;
 mod usage;
 mod voice;
-// Workflows › Functions and `fusion functions`: Lambda handlers in sandboxes (ADR-106, ADR-114)
+// Automate › Functions and `fusion functions`: Lambda handlers in sandboxes (ADR-106, ADR-114)
 mod functions;
 
 use std::process::ExitCode;
@@ -113,9 +119,19 @@ fn prompted_model(
 /// Where the built-in captioner's files are kept (tests point it elsewhere first).
 static BLIP_CACHE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
-/// The built-in captioner, loaded on first use (its files downloaded first, pinned; ADR-070) and kept.
-static CAPTIONER: std::sync::Mutex<Option<fusion_candle::blip::Captioner>> =
-    std::sync::Mutex::new(None);
+/// The built-in captioner and its place in the memory limit.
+type HeldCaptioner = Option<(fusion_candle::blip::Captioner, fusion_memory::Resident)>;
+
+/// The built-in captioner, loaded on first use (its files downloaded first, pinned; ADR-070) and kept while there's
+/// room for it under the memory limit.
+static CAPTIONER: std::sync::Mutex<HeldCaptioner> = std::sync::Mutex::new(None);
+
+/// Let the captioner go when the memory limit needs the room: not while it writes (it holds the lock).
+fn unload_captioner() -> bool {
+    CAPTIONER
+        .try_lock()
+        .is_ok_and(|mut held| held.take().is_some())
+}
 
 /// Writes about a picture with a built-in model, for fusion-images: BLIP on candle (`blip`, no prompt) or Florence-2
 /// on ONNX Runtime (`florence-2`, asked `prompt`; ADR-071).
@@ -138,12 +154,21 @@ fn caption_model(
         let log = |line: &str| eprintln!("fusion: captioner: {line}");
         let (weights, tokenizer) = fusion_candle::blip::fetch(cache, &log).map_err(|e| e.0)?;
         let device = fusion_candle::pick_device("auto", true);
-        *held = Some(
-            fusion_candle::blip::Captioner::load(&weights, &tokenizer, &device).map_err(|e| e.0)?,
-        );
+        let lease = fusion_memory::admit(
+            "the captioner",
+            fusion_memory::model_size(&weights, 400 * fusion_memory::MIB),
+            std::time::Duration::from_secs(15 * 60),
+        )
+        .map_err(|e| e.to_string())?;
+        let model =
+            fusion_candle::blip::Captioner::load(&weights, &tokenizer, &device).map_err(|e| e.0)?;
+        *held = Some((model, lease.keep(unload_captioner)));
     }
     match held.as_mut() {
-        Some(c) => c.caption(&pixels.data).map_err(|e| e.0),
+        Some((c, kept)) => {
+            kept.touch();
+            c.caption(&pixels.data).map_err(|e| e.0)
+        }
         None => Err("the captioner didn't load".into()),
     }
 }
@@ -724,6 +749,9 @@ async fn serve(
     let mcp = mcp::start(&units_env, &host, port).await;
     // webhooks' calls that come through the MCP server's tunnel are answered as this server's own /hooks/{id}
     fusion_mcp::server::set_hook_handler(Some(std::sync::Arc::new(units::hook_call)));
+    // and paired phones' (ADR-139), as this server's own /phone/v1/…
+    let phones = phones::state(&units_env, &host, port, mcp.clone());
+    fusion_mcp::server::set_phone_handler(Some(phones::tunnel_handler(phones.clone())));
     // the Telegram bot (rust/telegram: alerts from the notifications, questions to Ask; long polling, no port)
     let telegram = telegram::start(&units_env, &host, port).await;
     let app = app_routes(
@@ -732,10 +760,25 @@ async fn serve(
         &host,
         mcp.clone(),
         telegram.clone(),
+        phones.clone(),
     )
     .with_state(original.clone());
+    // a paired phone's calls are answered by the app's own routes (ADR-142)
+    phones.set_app(remote::handler(
+        app.clone(),
+        mcp::home(&units_env),
+        ui::dist(),
+    ));
     // the assistant's tools call the app's own routes through it (ADR-126)
     assistant::set_app(app.clone());
+    // and so does whoever signed in through the tunnel (ADR-140)
+    if let Some(m) = &mcp {
+        m.set_app(remote::handler(
+            app.clone(),
+            mcp::home(&units_env),
+            ui::dist(),
+        ));
+    }
     let listener = listener.tap_io(|tcp| {
         let _ = tcp.set_nodelay(true);
     });
@@ -831,6 +874,8 @@ fn start_services(alone: bool) {
     });
     // Fusion's resources (`/api/resources…`, ADR-025): Rust's own, with or without the original
     fusion_reads::api::add_handler(fusion_resources::api::route);
+    // Repair hears its cleaned clips with the whisper.cpp in this program (set once: a second start keeps it)
+    let _ = fusion_server::repair::HEAR.set(voice::hear_clip);
     // screen capture (`/api/capture…`, ADR-045): its settings and the recorder this process runs
     fusion_reads::api::add_handler(fusion_server::capture::route);
     // the Python node (`/api/python…`, P6b), before the flows' routes: a flow saved from the canvas has its
@@ -866,6 +911,8 @@ fn start_services(alone: bool) {
     // sounds found by words and sounds like a moment (`/api/sounds…`, ADR-088)
     fusion_reads::api::add_handler(fusion_steps::sounds::route);
     fusion_reads::api::add_handler(fusion_steps::everything::route);
+    // search over every kind of file with operators, tabs and tools (`/api/search/all…`, ADR-141)
+    fusion_reads::api::add_handler(fusion_steps::finder::route);
     fusion_reads::api::add_handler(fusion_steps::decide::route);
     // scene search (`/api/scenes/search`, ADR-089): a video's shots found by words or by a picture
     fusion_reads::api::add_handler(fusion_steps::scenes::route);
@@ -888,6 +935,10 @@ fn start_services(alone: bool) {
     // voice chat: what's said heard by whisper.cpp, replies spoken by the system's voices (`/api/voice…`)
     fusion_reads::api::add_handler(voice::route);
     monitor::start(&api);
+    // your words and snippets for the keyboards, and the clipboard history (`/api/dictionary…`, `/api/clips…`)
+    fusion_reads::api::add_handler(dictionary::route);
+    fusion_reads::api::add_handler(clips::route);
+    clips::start(fusion_reads::api::home(&api));
     // the serverless track's functions (`/api/functions…`, ADR-106, ADR-114)
     fusion_reads::api::add_handler(functions::route);
     dbpedia_node::install(fusion_reads::api::home(&api));
@@ -993,12 +1044,16 @@ fn app_routes(
     host: &str,
     mcp: Option<std::sync::Arc<fusion_mcp::Mcp>>,
     telegram: Option<std::sync::Arc<fusion_telegram::Telegram>>,
+    phones: phones::PhonesState,
 ) -> axum::Router<original::Original> {
-    ask.merge(mcp::routes(env, host, mcp))
+    ask.merge(mcp::routes(env, host, mcp.clone()))
+        // the whole app through the tunnel: who may sign in (ADR-140)
+        .merge(remote::routes(env, host, mcp))
         // the assistant docked on every page: its mode, questions, steps (ADR-126)
         .merge(assistant::router(env, host))
         .merge(namespaces::router(env, host))
         .merge(telegram::routes(env, host, telegram))
+        .merge(phones::router(phones))
         .merge(triage::router()) // failed files (rust/server triage): Rust's own routes
         .merge(units::router())
         // counts which parts of the app are used, only when usage statistics are on (ADR-107)
@@ -1016,10 +1071,14 @@ fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
         Ok(ask) => {
             // every app action as the assistant's tools, under its permission mode (ADR-126)
             ask.set_assist(assistant::shared(std::path::Path::new(&home)));
-            ask::router(ask::AskState {
+            let state = ask::AskState {
                 ask,
                 guard: guard::Guard::new(host, std::path::Path::new(&home)),
-            })
+            };
+            // a search's AI answer and web results (ADR-141) use Ask's models and its SearXNG address
+            ask::router(state.clone())
+                .merge(added::router(state.clone()))
+                .merge(search::router(state))
         }
         Err(e) => {
             eprintln!("fusion: Ask isn't available ({e}): /api/ask goes to the original");
@@ -1459,6 +1518,7 @@ mod router_tests {
             "127.0.0.1",
             None,
             None,
+            super::phones::state(&env, "127.0.0.1", 0, None),
         );
         let _ = std::fs::remove_dir_all(&home);
         assert!(app.has_routes());

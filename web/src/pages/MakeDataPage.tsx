@@ -389,7 +389,7 @@ export default function MakeDataPage() {
     <Page width="wide">
       <PageHeader title="Make data"
         description="Datasets from your documents, topics and pictures: how documents are cut into chunks, each dataset's label tree, the prompts the nodes send, and the flows that put it together." />
-      <Tabs aria-label="Make data" defaultSelectedKey={tab} onSelectionChange={k => navigate(`/make-data${qs({tab: String(k)})}`, {replace: true})}>
+      <Tabs aria-label="Make data" selectedKey={tab} onSelectionChange={k => navigate(`/make-data${qs({tab: String(k)})}`, {replace: true})}>
         <TabList>
           <Tab id="flows">Flows</Tab>
           <Tab id="chunks">Chunks</Tab>

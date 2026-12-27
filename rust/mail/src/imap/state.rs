@@ -24,6 +24,10 @@ pub struct WatchState {
     /// UIDs that are no longer attempted (too large or out of attempts).
     #[serde(default)]
     pub parked: BTreeSet<u32>,
+    /// The mail that was there first and was left alone: every UID up to this one (0: none, or all taken since).
+    /// `None`: a state from before this was kept, so it isn't known.
+    #[serde(default)]
+    pub left_alone: Option<u32>,
 }
 
 impl WatchState {
@@ -37,7 +41,21 @@ impl WatchState {
             last_uid,
             retry: BTreeMap::new(),
             parked: BTreeSet::new(),
+            left_alone: Some(last_uid),
         }
+    }
+
+    /// *Take the mail already there* was switched on for a mailbox watched since before [`Self::left_alone`] was
+    /// kept: everything up to the newest message seen is looked at again (a message taken before is found by its
+    /// file, not added twice).
+    pub fn take_the_rest(path: &Path) -> Result<()> {
+        if let Some(mut state) = Self::load(path)?
+            && state.left_alone.is_none()
+        {
+            state.left_alone = Some(state.last_uid);
+            state.save(path)?;
+        }
+        Ok(())
     }
 
     /// Load state, or `None` when the file does not exist yet.

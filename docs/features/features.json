@@ -103,7 +103,7 @@
      "feature": "Fusion's metadata written into archived copies: ids, lineage, tags, people, homes, collections and the original's SHA-256 as XMP inside JPEG, PNG, MP4/MOV/M4A, WAV, MP3 and PDF (beside as .xmp otherwise), in pure Rust; pictures, videos, sounds and documents now go to the default store too; copies are written again when tags, people, homes or collections change; originals never changed",
      "where": "ADR-120",
      "gap": "Checked with exiftool and ffmpeg in the cloud, not yet on the Mac.",
-     "journey": "Library › Storage › Default store › pick a remote › Save › Fusion copies recordings, pictures, videos, sounds and documents › each copy carries its ids, tags, people, homes and the original's checksum inside › open a copy in any photo or media app (or exiftool) and see it › your originals stay exactly as they were › add a tag or name a person later › the next copier round writes the copy again with it",
+     "journey": "Settings › Storage › Default store › pick a remote › Save › Fusion copies recordings, pictures, videos, sounds and documents › each copy carries its ids, tags, people, homes and the original's checksum inside › open a copy in any photo or media app (or exiftool) and see it › your originals stay exactly as they were › add a tag or name a person later › the next copier round writes the copy again with it",
      "verified": false
     },
     {
@@ -164,10 +164,18 @@
     },
     {
      "status": "d",
-     "feature": "Remote access: a Cloudflare quick tunnel (one click, a new address each time) or your own Cloudflare tunnel and domain puts the MCP server, and only it, on HTTPS; the app itself never goes behind a tunnel",
+     "feature": "Remote access: a Cloudflare quick tunnel (one click, a new address each time) or your own Cloudflare tunnel and domain puts the MCP server on HTTPS, and Fusion itself only when you open it with a sign-in",
      "where": "Settings › MCP and remote access",
      "gap": "",
      "journey": "Settings › MCP and remote access › Turn on the MCP server › Quick tunnel › copy the address and token into your AI app",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Open Fusion from anywhere: the whole app through the Cloudflare tunnel behind a sign-in, with Google, GitHub or any OpenID Connect provider for the people you list, or a username and password; signed-in browsers listed and signed out in one click",
+     "where": "Settings › MCP and remote access (ADR-140)",
+     "gap": "Tested end to end against stand-ins for Cloudflare and the providers; not yet with a real tunnel, Google or GitHub.",
+     "journey": "Settings › MCP and remote access › turn on Open Fusion to the internet › username, Make one for me › Save the sign-in › Get an address › open it on your phone and sign in",
      "verified": false
     },
     {
@@ -184,6 +192,22 @@
      "where": "Settings › Mesh, Settings › Nodes",
      "gap": "",
      "journey": "(Planned) A second Mac or a server joins your mesh › it relays for devices behind tough NATs › it picks up work from the same queue"
+    },
+    {
+     "status": "d",
+     "feature": "iPhone and iPad app with a keyboard, in Rust: your dictionary's words and snippets as you type in any app, kept on the device and in step with Fusion; archive and clipboard search over the Cloudflare tunnel, then the mesh; paired by QR, unpaired in one click",
+     "where": "Settings › iPhone and iPad (ADR-139)",
+     "gap": "Compiles for iOS and its logic is tested; not yet built with Xcode or used on a device. English letters only. No iCloud.",
+     "journey": "Settings › iPhone and iPad › Pair a device › scan the code with the device › turn on the Fusion keyboard › type a shortcut and a space, or tap the magnifier and search your archive",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Your library on iPhone and iPad: search and ask from Home, files by day, recordings played from any line, people, faces to name and approvals; record, add photos, files or a link, kept on the device until your computer has them; switches for each device",
+     "where": "The app's Home, Library, Capture, People and More; Settings › iPhone and iPad (ADR-142)",
+     "gap": "Every screen's content is tested against a real Fusion; the screens compile for iOS but were never drawn on a device. Sending goes on only while the app is open.",
+     "journey": "Open the app › type a question › tap a recording › tap a line to hear it; or Capture › Record › Stop, and it's in your library",
+     "verified": false
     },
     {
      "status": "d",
@@ -230,7 +254,7 @@
      "feature": "AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed until you press), links offered from the graph (From the graph), and Library › Day: one day's recordings, files, people heard, things filed and notes, with Back and Next; /api/day, MCP get_day",
      "where": "PR 120 (ADR-099)",
      "gap": "Merged 13 Dec; end-to-end tested in the cloud, not yet on the Mac. AI guesses need a model in Settings › AI. Guesses from meaning (embeddings) and goals come later.",
-     "journey": "Library › Day › Back to the last day with something › open a recording or its home · Homes › Needs a home › Ask AI to guess › Put in … · a topic › Links › From the graph › Link",
+     "journey": "Library › Days › Back to the last day with something › open a recording or its home · Homes › Needs a home › Ask AI to guess › Put in … · a topic › Links › From the graph › Link",
      "verified": false
     },
     {
@@ -267,11 +291,11 @@
     },
     {
      "status": "d",
-     "feature": "Top bar groups pages into menus so nothing overlaps",
-     "where": "PR 97",
-     "gap": "Merged 8 Dec.",
-     "journey": "Open Fusion in a narrow window › pages sit in menus (Library, Datasets, More…) › nothing overlaps",
-     "verified": true
+     "feature": "Places by what you do: a bar with Home, Library, People, Capture, Teach, Automate and Settings (tabs on a phone), each with its sections; Home is one search box",
+     "where": "Every page",
+     "gap": "Replaces the menus of PR 97. Tested in a browser at computer and phone sizes, not yet used on the Mac.",
+     "journey": "Open Fusion › type in the box on Home, or pick Library › choose Pictures from its sections › on a phone, use the tabs at the bottom",
+     "verified": false
     },
     {
      "status": "d",
@@ -356,7 +380,7 @@
      "feature": "Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)",
      "where": "second-review PR",
      "gap": "",
-     "journey": "Start Fusion with nothing in it › the Dashboard shows Welcome › press Explore the demo › Fusion restarts on the Demo namespace › search, people and the graph show the invented meetings › switch back to Main and your own data is untouched",
+     "journey": "Start Fusion with nothing in it › Home shows Welcome › press Explore the demo › Fusion restarts on the Demo namespace › search, people and the graph show the invented meetings › switch back to Main and your own data is untouched",
      "verified": false
     },
     {
@@ -442,9 +466,25 @@
     {
      "status": "d",
      "feature": "Live monitoring: processor, memory and graphics charts (Apple Silicon through Metal/MPS, NVIDIA through CUDA, each card), the last 10 minutes, the busiest programs and Fusion's share, for this machine and every node or rented machine, a meter in the header, limits that alert",
-     "where": "Workflows › Monitor (branch claude/project-thread-0babjq)",
+     "where": "Settings › Monitor (branch claude/project-thread-0babjq)",
      "gap": "Not yet seen on a real Mac or GPU node: the Apple readings come from macmon (already used by transcription runs), NVIDIA's from nvidia-smi.",
      "journey": "Look at the three small bars top right › click them › Monitor shows processor, memory and graphics, live › pick a node or rented machine › set Memory to 90% › an alert pops up when it stays over",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "To review: everything waiting for you in one list (voices to name, homes, kinds, email, possible doubles, approvals, answers to check), answered in place",
+     "where": "Home › To review; the same questions on People and Automate (docs/user/to-review.md)",
+     "gap": "Not used by a person on a real computer or phone yet.",
+     "journey": "Home › press the line that says how many things wait › play the voice › Type a name › the next one is on top",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Capture: record with the microphone, add or drop files, paste a link, and see what is being uploaded and read",
+     "where": "Capture (docs/user/capture.md)",
+     "gap": "Not used by a person on a real computer or phone yet. Recording was tried in a browser with its stand-in microphone, not a real one.",
+     "journey": "Capture › Record › talk › Stop › it is in Just in › press it to read what was said",
      "verified": false
     }
    ]
@@ -569,7 +609,7 @@
      "feature": "Search everything by meaning at once: recordings, files, pictures, moments of videos and sounds, from a sentence, a picture or a file like it, narrowed by date, tag or collection (EmbeddingGemma 2); node, MCP tool and Ask too",
      "where": "PR 238 (ADR-136)",
      "gap": "Pictures, videos and sounds are read when you ask for it, not by themselves. Not yet on the Mac.",
-     "journey": "Find › Search › Everything, by meaning › Read my pictures, videos and sounds › type a sentence › More like this on any result",
+     "journey": "Library › Recordings › Everything, by meaning › Read my pictures, videos and sounds › type a sentence › More like this on any result",
      "verified": false
     },
     {
@@ -600,7 +640,7 @@
      "status": "d",
      "feature": "Sound search (CLAP): every new recording and video listened to every ten seconds, tagged (speech, music, applause, dog barking…); Search page 'Moments that sound like…', 'Listen to my recordings' backfill, MCP search_sounds",
      "where": "PR 93 (ADR-088)",
-     "gap": "Merged 8 Dec; runs by itself; about 160 MB of models on first use. Not yet on the Mac.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with the real model: speech and a dog told apart after a fix (voices were tagged \"glass breaking\"). Not yet on the Mac.",
      "journey": "Search › type 'dog barking' or 'applause' › 'Moments that sound like…' lists recordings at that time › click to play from there › older recordings: 'Listen to my recordings'",
      "verified": false
     },
@@ -778,7 +818,7 @@
      "feature": "Marketplace: workflows and plugins from Git registries (the official one plus your own), installed with your approval, and Publish opens a pull request on GitHub",
      "where": "PR 198 (ADR-124)",
      "gap": "The official registry github.com/adeelahmad/fusion-marketplace is live with two examples; its check runs for real once a release ships `fusion market`.",
-     "journey": "Workflows › Marketplace › Install › see what it asks for › Install › open the workflow, turn it on",
+     "journey": "Automate › Marketplace › Install › see what it asks for › Install › open the workflow, turn it on",
      "verified": false
     },
     {
@@ -807,10 +847,10 @@
     },
     {
      "status": "m",
-     "feature": "Functions: AWS Lambda handlers run unchanged in sandboxes from AWS's own runtime images (Python, Node.js, Java, Ruby, custom), warm between runs, several at once when you allow it, Lambda's error types kept; Workflows › Functions, the Run a function node, fusion functions",
+     "feature": "Functions: AWS Lambda handlers run unchanged in sandboxes from AWS's own runtime images (Python, Node.js, Java, Ruby, custom), warm between runs, several at once when you allow it, Lambda's error types kept; Automate › Functions, the Run a function node, fusion functions",
      "where": "serverless track unit 4 (ADR-106, ADR-114)",
      "gap": "Tested end to end against AWS's emulator built from source; the real images in a microVM need the Mac (no KVM in the cloud).",
-     "journey": "Workflows › Functions › New function (or upload your Lambda .zip) › type a test event › Run › see what it returned, its logs and time › use it in a workflow with Run a function, or from a Step Functions file by name",
+     "journey": "Automate › Functions › New function (or upload your Lambda .zip) › type a test event › Run › see what it returned, its logs and time › use it in a workflow with Run a function, or from a Step Functions file by name",
      "verified": false
     },
     {
@@ -818,7 +858,7 @@
      "feature": "Function layers: Lambda layers (a .zip of shared code and libraries) kept once, up to 5 per function, laid over each other in order at /opt; Functions › Layers, fusion functions layers",
      "where": "serverless track, ADR-128",
      "gap": "Tested end to end against AWS's emulator built from source (layers in order, a new layer version gives a fresh sandbox); the /opt mount in a real microVM needs the Mac. One version of a layer is kept.",
-     "journey": "Workflows › Functions › Layers › New layer › name it and pick its .zip › open a function › type the layer's name under Layers › Save › Run › the handler imports from /opt",
+     "journey": "Automate › Functions › Layers › New layer › name it and pick its .zip › open a function › type the layer's name under Layers › Save › Run › the handler imports from /opt",
      "verified": false
     },
     {
@@ -826,7 +866,7 @@
      "feature": "Function invoke address: Lambda's own Invoke API (POST /2015-03-31/functions/NAME/invocations) so AWS SDKs and aws lambda invoke --endpoint-url call your functions; private and mesh routes only, never a tunnel; invoke keys signed as AWS signs (or a Bearer secret), limited to some functions; Event invocations (tried again when they fail) and DryRun, log tails",
      "where": "serverless track, ADR-128",
      "gap": "Signatures tested against AWS's Signature Version 4 rules (unit tests); not yet run against boto3 or the aws command on the Mac.",
-     "journey": "Workflows › Functions › Invoke address › New invoke key › copy its secret › on a machine on your network or the mesh, aws lambda invoke --endpoint-url http://<address>:8767 --function-name NAME out.json",
+     "journey": "Automate › Functions › Invoke address › New invoke key › copy its secret › on a machine on your network or the mesh, aws lambda invoke --endpoint-url http://<address>:8767 --function-name NAME out.json",
      "verified": false
     },
     {
@@ -860,7 +900,7 @@
      "status": "d",
      "feature": "Ask with Quick or Deep research (steps and minutes you set), Build a collection, and Also write a report (saved with the AI notes); stop and Continue from the last step",
      "where": "Ask",
-     "gap": "Needs an AI model (Settings › AI)",
+     "gap": "Needs an AI model (Settings › AI). Run in the cloud (Linux, 26 Dec) with Fusion's own small model: it now searches before it answers; right answers, about a minute each, sometimes with no citation. Not tried there with a larger model.",
      "journey": "Ask › Deep research › 30 steps · 20 min › Also write a report › watch each step › Continue if it stopped › the report is under Reports",
      "verified": false
     },
@@ -884,7 +924,7 @@
      "status": "d",
      "feature": "Ask searches documents, emails and on-screen text by meaning too, citing pages",
      "where": "PR 67 (ADR-075)",
-     "gap": "Not tried on the Mac with real files. Text read off photos isn't included.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with invented documents and the real embedding model. Not tried on the Mac with real files.",
      "journey": "Ask about a contract or an email › the answer cites the file and page, like [x12 p.3]",
      "verified": false
     },
@@ -892,7 +932,7 @@
      "status": "d",
      "feature": "Search by meaning on Google's EmbeddingGemma 2 (local, the default), an index per embedding model kept side by side: pick which one search uses, add or remove one; MCP search_meaning takes an index",
      "where": "ADR-125",
-     "gap": "Merged 15 Dec. The real model ranks the model card's test the same in the cloud; not yet run on the Mac's archive.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with the real model over recordings, files and emails: new ones are indexed by themselves. Not yet run on the Mac's archive.",
      "journey": "Update Fusion › search by meaning downloads EmbeddingGemma 2 once › your recordings and files are indexed again in the background, the old index kept › Settings › Ask › Search by meaning › Indexes › Use for search on either",
      "verified": false
     },
@@ -908,7 +948,7 @@
      "feature": "Export Ask conversations: one, several or all, as JSON in the OpenAI chat messages shape (system, user, assistant with tool_calls, tool results), JSON Lines dataset rows, Markdown (reports included), HTML or PDF; a file each in a zip or all in one; also `fusion chats export` and the MCP export_chat tool",
      "where": "Ask › Export, Select, Export all; GET /api/ask/export (ADR-116)",
      "gap": "Built and tested on fixtures; not yet used on the Mac",
-     "journey": "Find › Ask › Select › tick two conversations › Export › JSON (OpenAI messages) › Export › a zip with a file each",
+     "journey": "Home › Ask › Select › tick two conversations › Export › JSON (OpenAI messages) › Export › a zip with a file each",
      "verified": false
     },
     {
@@ -916,14 +956,14 @@
      "feature": "Make a collection from conversations: the recordings, documents and pictures the AI opened through its tools (and, if you like, the recordings its answers cite) in a new collection; also `fusion chats collect`",
      "where": "Ask › Make a collection; POST /api/ask/collection (ADR-116)",
      "gap": "Built and tested on fixtures; not yet used on the Mac",
-     "journey": "Find › Ask › open a conversation › Make a collection › check the files listed › Create › Open it",
+     "journey": "Home › Ask › open a conversation › Make a collection › check the files listed › Create › Open it",
      "verified": false
     },
     {
      "status": "d",
      "feature": "Voice chat: talk to Ask (and the assistant) and hear the answers; push to talk (hold the button or Space) or hands-free (a pause sends, talking over an answer stops it); heard on this computer by the transcription's whisper.cpp model, spoken by macOS's own voices (as `say`) or the browser's elsewhere; voice, pace and language in Settings › Voice",
      "where": "Ask › Talk / Hands-free, Settings › Voice (PR 213)",
-     "gap": "Speech checked on the owner's Mac through `say` (the in-process synthesizer gave no audio from a command-line process); the microphone in the desktop window not yet tried there.",
+     "gap": "Speech checked on the owner's Mac through `say` (the in-process synthesizer gave no audio from a command-line process); hearing run in the cloud with real models and a browser's stand-in microphone; the microphone in the desktop window not yet tried on the Mac.",
      "journey": "Ask › hold Talk (or Space) › say a question › let go › the question is sent › the answer is read aloud › Hands-free › just talk, pause, listen, talk over it to interrupt",
      "verified": false
     },
@@ -931,7 +971,7 @@
      "status": "d",
      "feature": "Assistant on every page: a chat docked at the bottom of every page (⌘I / Ctrl+I) that can do any action in Fusion as a tool call, from one action registry (about 110 named actions plus every route of the app's API), each step shown with Undo where it can be undone; shows its plan first (Run it all, Step by step, Don’t do it); its questions also wait on the Approvals page and Telegram",
      "where": "ADR-129",
-     "gap": "Tried end to end in tests with stand-in routes and a stand-in model, not yet with a real model on the owner's Mac.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with Fusion's own small model: it picks and runs actions, but often gets their details wrong; use a larger model. Not yet tried with one on the owner's Mac.",
      "journey": "Press ✦ Assistant › ask 'clean my data, remove personal details, then fine-tune a reranking model' › allow the steps it asks about › watch each step › Undo any you don't want",
      "verified": false
     },
@@ -1084,7 +1124,7 @@
      "status": "d",
      "feature": "Picture search finds moments in videos (CLIP on keyframes)",
      "where": "PR 69",
-     "gap": "Not yet seen on the Mac.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with real models on an invented video. Not yet seen on the Mac.",
      "journey": "Search 'whiteboard' or 'beach' › results include moments inside videos › click to play from there",
      "verified": false
     },
@@ -1222,7 +1262,7 @@
      "status": "d",
      "feature": "Faces found on this computer (YuNet)",
      "where": "PR 26, 66 (ADR-048)",
-     "gap": "Runs by itself in picture-faces and on video keyframes. Not yet seen on the Mac.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with the real model on pictures and video keyframes. Not yet seen on the Mac.",
      "journey": "Turn on recognition (or it runs in picture-faces) › faces are found in pictures and keyframes",
      "verified": false
     },
@@ -1238,7 +1278,7 @@
      "status": "d",
      "feature": "Faces page: name, not them, merge, forget, the recognition switch, lookalike groups, Find faces in my files",
      "where": "PR 29, 66",
-     "gap": "Fills once recognition is on. Not yet seen on the Mac.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with real models on public test photos: a person named once was recognised in new pictures, and nobody else was. Not yet seen on the Mac.",
      "journey": "Open Faces in the top bar › name a group, mark 'not them', merge two people, forget a face › turn recognition on or off",
      "verified": false
     },
@@ -1254,7 +1294,7 @@
      "status": "d",
      "feature": "Find pictures by what they show: CLIP (image.embed), a picture search on the Search page, MCP search_pictures",
      "where": "PR 32, 65, 69 (ADR-051)",
-     "gap": "Not yet seen on the Mac.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with the real model. When nothing matches, the closest pictures still show. Not yet seen on the Mac.",
      "journey": "Search › type what's in the picture › matching pictures appear in a strip › agents use search_pictures",
      "verified": false
     },
@@ -1262,7 +1302,7 @@
      "status": "d",
      "feature": "Objects (YOLOX), find in picture by words (OWLv2), captions",
      "where": "PR 38, 65 (ADR-057)",
-     "gap": "Objects and captions run in the pictures flow; find by words is on Search as Show where since PR 90. Not yet seen on the Mac.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with the real models; Show where draws the box in the right place. Not yet seen on the Mac.",
      "journey": "You do nothing › a picture's page lists objects and a caption › use 'Find in picture' on the canvas to look for something by words",
      "verified": false
     },
@@ -1318,7 +1358,7 @@
      "status": "d",
      "feature": "Text read off photos searchable by meaning; Show where draws a box around the words or thing you searched for in a picture (MCP search_pictures show_where)",
      "where": "PR 90 (ADR-074)",
-     "gap": "Merged 8 Dec. Real-model e2e passes (photo OCR text lands in the meaning index); Show where only tried on test pictures, where it found no box. With a paid embedding provider, photo text needs Paid embeddings too. Not yet on the Mac.",
+     "gap": "Merged 8 Dec. Real models in the cloud (26 Dec): photo text is found, and Show where boxes a house and faces rightly. With a paid embedding provider, photo text needs Paid embeddings too. Not yet on the Mac.",
      "journey": "Search by meaning for a sign or a receipt's text › the photo comes up › Show where › a box marks the words or the thing",
      "verified": false
     },
@@ -1333,7 +1373,7 @@
      "status": "d",
      "feature": "OCR in Urdu and other scripts: lines also read by PP-OCRv5 recognisers for Arabic script (Urdu, Shahmukhi Punjabi, Persian, Arabic), Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu and Chinese/Japanese, local, pinned models of 8 to 17 MB; image.ocr and doc.ocr `scripts` (auto: Arabic script and the file's language)",
      "where": "image.ocr and doc.ocr in the pictures, video-frames and document flows; ADR-132",
-     "gap": "Urdu in Naskh (printed) reads well; Nastaliq (calligraphic Urdu) is read poorly; Gurmukhi Punjabi has no recogniser yet. Not tried on the Mac with real files.",
+     "gap": "Urdu in Naskh (printed) reads well, with small letter errors; Nastaliq (calligraphic Urdu) is read poorly; Gurmukhi Punjabi has no recogniser yet. Not tried on the Mac with real files.",
      "journey": "Add a photo or a scanned page in Urdu › its text is read in Urdu script › search finds it by its words",
      "verified": false
     },
@@ -1368,7 +1408,7 @@
      "status": "d",
      "feature": "Search by meaning over documents, emails and OCR text (text.embed in the document, email and video flows), older files caught up in the background, Ask and MCP search_meaning",
      "where": "PR 67 (ADR-075)",
-     "gap": "Runs by itself with the local model; with a paid provider, build it in Settings › Ask. Photos' OCR text is included since PR 90. Not tried on the Mac with real files.",
+     "gap": "Runs by itself with the local model (run in the cloud on invented files); with a paid provider, build it in Settings › Ask. Photos' OCR text is included since PR 90. Not tried on the Mac with real files.",
      "journey": "You do nothing › documents, emails and on-screen text are indexed by meaning › Ask or MCP search_meaning finds them by what they mean",
      "verified": false
     },
@@ -1376,7 +1416,7 @@
      "status": "d",
      "feature": "Documents, emails and web pages read like transcripts: the resource page shows the text by page with Find, names highlighted and linked, and the people, mentioned, graph, ask, tags, notes, language, datasets and analysis panels (no player); the names they say go into the graph (text.names); Ask and MCP read_document",
      "where": "ADR-121 (branch claude/project-thread-bk8m3n)",
-     "gap": "Tested on fixtures and invented text. Not tried on the Mac with real files.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with invented documents. Not tried on the Mac with real files.",
      "journey": "Open Files › a PDF › read it page by page like a transcript › Find a word › click a highlighted name › its person or topic page opens › ask about the document in the side panel",
      "verified": false
     },
@@ -1400,7 +1440,7 @@
      "status": "d",
      "feature": "Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Settings › Email accounts",
      "where": "PR 40 (P14 part 1, ADR-058)",
-     "gap": "Its flow runs by itself, but never tried with a real mailbox.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with a real mail server (Dovecot) and invented mail, the mail already there included after a fix. Never tried with a real mailbox.",
      "journey": "Settings › Email accounts › add an address and app password › new mail arrives like a watched folder › people and text found, searchable",
      "verified": false
     },
@@ -1416,8 +1456,8 @@
      "status": "d",
      "feature": "Email Inbox: only relevant mail comes in (a PDF, document, recording, video or photo attached, someone you know, or a name from your graph); newsletters and everyday mail held back, dimmed, readable and taken in by hand",
      "where": "ADR-122",
-     "gap": "Tried with invented mail and a scripted IMAP server only; not yet on the owner's own mailbox.",
-     "journey": "Library › Inbox › relevant mail listed with why it came in › All shows the held-back mail dimmed › open one › Take it in",
+     "gap": "Run in the cloud (Linux, 26 Dec) with a real mail server (Dovecot) and invented mail: 2 of 4 taken in, 2 held back, as they should be. Not yet on the owner's own mailbox.",
+     "journey": "Capture › Email › relevant mail listed with why it came in › All shows the held-back mail dimmed › open one › Take it in",
      "verified": false
     },
     {
@@ -1530,7 +1570,7 @@
      "status": "d",
      "feature": "Junk people and places cleaned up: Urdu and English word lists, then DBpedia, then the AI model in batches, then duplicates grouped under one; runs on a schedule; ⋯ fix menus and Clean up names on pages; Undo; fusion graph review",
      "where": "PR 114 (ADR-096)",
-     "gap": "Merged 11 Dec. Tested with a stand-in model; not yet on the Mac's graph.",
+     "gap": "Merged 11 Dec. Needs a model larger than Fusion's own: in the cloud (26 Dec) that one hid real people, so it's no longer asked. Tested with a stand-in model; not yet on the Mac's graph.",
      "journey": "Open a topic › Clean up names › junk words like 'Hoon' or 'Kaha' are gone, duplicates grouped › ⋯ on a name to fix it by hand › Undo · or let the schedule do it each day",
      "verified": false
     },
@@ -1618,6 +1658,14 @@
      "gap": "",
      "journey": "Open People › sort by Rank to see who is most central › pick a cluster to see who is together most › open a person › see their rank and the others in their cluster › pick someone in How do they know… › see the chain of people between them and how often each pair is together",
      "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Search like Google: its operators (quotes, -, OR, intitle:, inurl:, site:, filetype:, AROUND, *, 2019..2023) with Fusion's own (person:, type:, tag:, folder:); one ranked list over recordings, videos, pictures, documents, email and web pages, with tabs, tools, Advanced search and suggestions; an AI answer with numbered sources from a local model; web results from your SearXNG address",
+     "where": "The search box on every page, /find, Advanced search (ADR-141)",
+     "gap": "Tested in the cloud with invented files and stand-ins for the model and the web server.",
+     "journey": "Home › type how much is the rent? › read the answer and press its numbered source › Tools › pick a kind and a time › press a result to see its summary, speakers, facts and tags beside the list › Save as a collection",
+     "verified": false
     }
    ]
   },
@@ -1692,7 +1740,7 @@
      "status": "d",
      "feature": "Make data from documents: split into chunks (by headings, paragraphs, size or code; fix cuts by hand on Make data › Chunks), domain label tree and tagging, questions in a style you pick, answers with reasoning and an improve pass, multi-turn conversations; flows dataset-doc-qa and dataset-doc-dialogue, run by hand",
      "where": "PR 95 (ADR-090)",
-     "gap": "Merged 8 Dec; tested with a stand-in model in the cloud, not yet on the Mac or with a real model.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with Fusion's own small model: a document became four right question-and-answer pairs, waiting for review. Not yet on the Mac. A person is masked only when the graph knows them as a person.",
      "journey": "Make data › Chunks › pick a document › Preview › cut or merge by hand › Keep my cuts › Flows › 'Questions and answers from documents' › Run › review the rows › Freeze › Export JSON Lines",
      "verified": false
     },
@@ -1768,7 +1816,7 @@
     {
      "status": "d",
      "feature": "Which passage answers? (reranking): a question with the passages search by meaning found for it stacked, its own passage among them unmarked; pick the best (1 to 5) or none (0); picks saved as the reranking dataset (query, pos, neg), every pick kept",
-     "where": "Data › Which passage answers? (/rank); Rank passages on a question; /api/facts/ranks…; ADR-119",
+     "where": "Teach › Which passage answers? (/rank); Rank passages on a question; /api/facts/ranks…; ADR-119",
      "gap": "Needs search by meaning built for the other passages",
      "journey": "Open a recording › Questions › Rank passages › five passages stacked › press 2 › Save as dataset › Reranking",
      "verified": false
@@ -1900,7 +1948,7 @@
      "feature": "The learning loop for every model Fusion trains, running by itself: your corrections (Same or not? answers for faces, voices and pictures; passage answers and similarity sets for search by meaning; Which passage answers? picks for reranking; corrected lines for the speech model; Better answer? picks for the cheap model) become a frozen dataset version, a model is trained and judged on held-out corrections against the one in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; on by itself every 20 new corrections or weekly (the cheap model only when you turn it on); Learning page, seven learning-* workflows, learning_status MCP tool, a demo world",
      "where": "PR (unit LL, ADR-103, ADR-126)",
      "gap": "Speech and cheap-model turns tested with their training stubbed; a real Whisper or fine-tune turn not yet run end to end.",
-     "journey": "Data › Learning › Faces › answer pairs in Same or not? › Run now › a new dataset version, its score against the model in use › Use it › faces regrouped › answer more › next turn › Roll back if it got worse",
+     "journey": "Teach › Models in use › Faces › answer pairs in Same or not? › Run now › a new dataset version, its score against the model in use › Use it › faces regrouped › answer more › next turn › Roll back if it got worse",
      "verified": false
     },
     {
@@ -1988,6 +2036,38 @@
      "where": "plan",
      "gap": "",
      "journey": "(Planned) A flow emails you › publish a bundle with only what its privacy label allows"
+    },
+    {
+     "status": "d",
+     "feature": "Your own dictionary and snippets: words and texts with shortcuts, ideas from the archive (people you named, names heard often, words you corrected, lines you reuse), the same file the Mac and iPhone keyboards use",
+     "where": "Capture › Dictionary, /api/dictionary (PR 231)",
+     "gap": "",
+     "journey": "Capture › Dictionary › Ideas › Add a name › New entry › Snippet, with ;addr as its shortcut › type ;addr with Fusion's keyboard, or find it in Quick Search",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Clipboard history on the Mac, like Paste: text, links, pictures (their words too) and files, searchable, with forbidden apps, limits or none; secrets left out, no AI reads it; pictures are files of their own, so an 11 GB history stays quick",
+     "where": "Capture › Clipboard, /api/clips, Fusion.app (PR 231)",
+     "gap": "Checked with invented data over the API; watching the clipboard is type-checked for macOS from Linux, not yet built or run on a Mac.",
+     "journey": "Capture › Clipboard › turn on the history › copy things in any app › Option+Space › type a word › Return inserts it",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Quick Search inserts what it finds into the app you're in: snippets, what you copied, lines of the archive; recordings still open; ⌘S keeps a line as a snippet",
+     "where": "Option+Space (Fusion.app) (PR 231)",
+     "gap": "Type-checked for macOS from Linux and its window tried in a browser; inserting into other apps not yet run on a Mac.",
+     "journey": "Writing an email › Option+Space › type a few words › Return › the text is in the email",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Fusion's keyboard for the Mac, an input method: types your dictionary as you go (Tab picks), ;; searches what you copied and the archive; carried inside Fusion.app and updated with it",
+     "where": "Menu bar › Set Up Keyboard… (desktop/keyboard) (PR 231)",
+     "gap": "Type-checked for macOS from Linux; not yet built, packed into Fusion.app or run on a Mac.",
+     "journey": "Menu bar › Set Up Keyboard… › choose Fusion Keyboard in the input menu › type ;addr › Tab",
+     "verified": false
     }
    ]
   },
@@ -2026,7 +2106,7 @@
    "journeys": [
     {
      "title": "Set it up",
-     "steps": "Library › Storage › Default store › pick a remote › Save › nothing else to do: every copy gets the metadata"
+     "steps": "Settings › Storage › Default store › pick a remote › Save › nothing else to do: every copy gets the metadata"
     },
     {
      "title": "Read it anywhere",
@@ -2771,7 +2851,7 @@
    "journeys": [
     {
      "title": "One turn by hand",
-     "steps": "Data › Learning › Faces › Correct in Same or not? › answer pairs › back to Learning › Run now › Fusion freezes a new version of same-faces, trains an adapter, scores it on held-out answers against the one in use › Use it or Keep what is in use"
+     "steps": "Teach › Models in use › Faces › Correct in Same or not? › answer pairs › back to Learning › Run now › Fusion freezes a new version of same-faces, trains an adapter, scores it on held-out answers against the one in use › Use it or Keep what is in use"
     },
     {
      "title": "Let it run",
@@ -2837,7 +2917,7 @@
    "journeys": [
     {
      "title": "Install a workflow",
-     "steps": "Workflows › Marketplace › find one › Install › read what its plugins ask for (hosts, programs, events) › Install › open it › turn it on"
+     "steps": "Automate › Marketplace › find one › Install › read what its plugins ask for (hosts, programs, events) › Install › open it › turn it on"
     },
     {
      "title": "Publish your workflow",
@@ -2845,7 +2925,7 @@
     },
     {
      "title": "Add your team's registry",
-     "steps": "Workflows › Marketplace › Registries › type a name and github:owner/repo › Add registry › its workflows and plugins show beside the official ones"
+     "steps": "Automate › Marketplace › Registries › type a name and github:owner/repo › Add registry › its workflows and plugins show beside the official ones"
     }
    ]
   },
@@ -2875,11 +2955,11 @@
     },
     {
      "title": "See a GPU node",
-     "steps": "Workflows › Monitor › Machine › pick the GPU node or a rented machine › its charts, each NVIDIA card's load, memory, temperature and power"
+     "steps": "Settings › Monitor › Machine › pick the GPU node or a rented machine › its charts, each NVIDIA card's load, memory, temperature and power"
     },
     {
      "title": "Get told",
-     "steps": "Workflows › Monitor › Limits › set Memory to 90% for 60 seconds › Save limits › a pop-up and a line under Alerts when it stays over"
+     "steps": "Settings › Monitor › Limits › set Memory to 90% for 60 seconds › Save limits › a pop-up and a line under Alerts when it stays over"
     }
    ]
   },
@@ -2939,6 +3019,62 @@
     {
      "title": "Clean data, then train",
      "steps": "Ask 'remove personal details from my dataset, then fine-tune a reranking model' › it masks, makes a version, asks before paid training › Fine-tuning shows the run"
+    }
+   ]
+  },
+  {
+   "match": "Your own dictionary and snippets: words ",
+   "journeys": [
+    {
+     "title": "Make a snippet",
+     "steps": "Capture › Dictionary › New entry › Snippet › write the text › Shortcut ;addr › Create"
+    },
+    {
+     "title": "Take ideas",
+     "steps": "Capture › Dictionary › Ideas › Add the names you use › Skip the rest"
+    }
+   ]
+  },
+  {
+   "match": "Clipboard history on the Mac, like Paste",
+   "journeys": [
+    {
+     "title": "Turn it on",
+     "steps": "Capture › Clipboard › Keep a history of what you copy › copy something › it shows up in the history"
+    },
+    {
+     "title": "Forbid an app",
+     "steps": "Capture › Clipboard › Forbidden apps › pick an app › nothing copied there is read"
+    },
+    {
+     "title": "Find a copied picture",
+     "steps": "Capture › Clipboard › type a word that's in the picture › Copy"
+    }
+   ]
+  },
+  {
+   "match": "Quick Search inserts what it finds into ",
+   "journeys": [
+    {
+     "title": "Insert a snippet",
+     "steps": "In any app › Option+Space › type part of it › Return"
+    },
+    {
+     "title": "Quote your archive",
+     "steps": "In any app › Option+Space › words you remember › pick the line › Return"
+    }
+   ]
+  },
+  {
+   "match": "Fusion's keyboard for the Mac, an input ",
+   "journeys": [
+    {
+     "title": "Set it up",
+     "steps": "Fusion's menu bar menu › Set Up Keyboard… › input menu › Fusion Keyboard"
+    },
+    {
+     "title": "Search while typing",
+     "steps": "Type ;; and a few words › arrows › Return types the line"
     }
    ]
   }

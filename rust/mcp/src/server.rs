@@ -3,7 +3,10 @@
 //! tunnel's hostname (anything else is 404, as the named tunnel's ingress says), and the request must carry the
 //! MCP token (`Authorization: Bearer ...`, else 401). The endpoint is `/mcp`; every other path is 404, with the
 //! token or without it, but for webhooks' calls (`POST /hooks/<id>`, ADR-062): those are handed to the app's
-//! handler ([`set_hook_handler`]) as they came, marked `X-Fusion-Via: tunnel`, and the hook's own token is their check.
+//! handler ([`set_hook_handler`]) as they came, marked `X-Fusion-Via: tunnel`, and the hook's own token is their check;
+//! and for paired phones' (`/phone/v1/<call>`, ADR-139), handed over the same way ([`set_phone_handler`]). When the
+//! owner opened the whole app to the tunnel (ADR-140), everything else at a tunnel's hostname goes to its sign-in
+//! (`signin.rs`).
 
 use std::sync::{Arc, RwLock};
 
@@ -44,6 +47,22 @@ fn hook_handler() -> Option<HookHandler> {
         .clone()
 }
 
+/// Paired phones' calls: `/phone/v1/<call>` (ADR-139).
+pub const PHONE: &str = "/phone/v1/";
+
+static PHONE_HANDLER: RwLock<Option<HookHandler>> = RwLock::new(None);
+
+/// The app's handler for paired phones' calls, which checks each phone's own token (None: they're 404 here).
+pub fn set_phone_handler(h: Option<HookHandler>) {
+    *PHONE_HANDLER.write().unwrap_or_else(|e| e.into_inner()) = h;
+}
+
+/// `/phone/v1/<call>`: one segment after the prefix.
+fn is_phone_call(path: &str) -> bool {
+    path.strip_prefix(PHONE)
+        .is_some_and(|call| !call.is_empty() && !call.contains('/'))
+}
+
 /// `/hooks/<id>`: one segment after the prefix.
 fn is_hook_call(path: &str) -> bool {
     path.strip_prefix(HOOKS)
@@ -59,6 +78,10 @@ pub struct Gate {
     hosts: RwLock<Vec<String>>,
     /// OAuth (ADR-077): its tokens pass too, and its paths answer. None: the MCP token only.
     oauth: RwLock<Option<Arc<crate::oauth::OAuth>>>,
+    /// The app behind its sign-in (ADR-140); None: never here.
+    app: RwLock<Option<Arc<crate::signin::SignIn>>>,
+    /// The MCP endpoint is off (the server runs for the app alone).
+    mcp_off: std::sync::atomic::AtomicBool,
 }
 
 fn read<T: Clone>(l: &RwLock<T>) -> T {
@@ -68,6 +91,23 @@ fn read<T: Clone>(l: &RwLock<T>) -> T {
 impl Gate {
     pub fn set_token(&self, token: &str) {
         *self.token.write().unwrap_or_else(|e| e.into_inner()) = token.to_string();
+    }
+
+    /// The app's sign-in: with it, a tunnel's hostname may answer the whole app.
+    pub fn set_app(&self, app: Option<Arc<crate::signin::SignIn>>) {
+        *self.app.write().unwrap_or_else(|e| e.into_inner()) = app;
+    }
+
+    /// Answer the MCP endpoint and its OAuth, or not.
+    pub fn set_mcp(&self, on: bool) {
+        self.mcp_off.store(!on, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// The app's sign-in, when this request came to a tunnel's hostname the app is open at.
+    fn app_at(&self, headers: &HeaderMap) -> Option<Arc<crate::signin::SignIn>> {
+        let host = headers.get(header::HOST)?.to_str().ok()?;
+        let name = host_name(host).to_ascii_lowercase();
+        read(&self.app).filter(|a| read(&self.hosts).contains(&name) && a.open_at(&name))
     }
 
     /// Turn OAuth on (or off with None).
@@ -210,6 +250,25 @@ async fn gate(State(gate): State<Arc<Gate>>, mut req: Request, next: Next) -> Re
             axum::http::HeaderValue::from_static("tunnel"),
         );
         return h(req).await;
+    }
+    if is_phone_call(req.uri().path()) {
+        let h = read(&PHONE_HANDLER);
+        if let Some(h) = h {
+            req.headers_mut().insert(
+                "x-fusion-via",
+                axum::http::HeaderValue::from_static("tunnel"),
+            );
+            return h(req).await;
+        }
+    }
+    let mcp = !gate.mcp_off.load(std::sync::atomic::Ordering::SeqCst);
+    let for_mcp = req.uri().path() == PATH || crate::oauth::is_oauth_path(req.uri().path());
+    if for_mcp && !mcp {
+        return refuse(StatusCode::NOT_FOUND, "the MCP server is off");
+    }
+    // the whole app, for whoever signed in (ADR-140)
+    if !for_mcp && let Some(app) = gate.app_at(req.headers()) {
+        return app.answer(req).await;
     }
     // OAuth's metadata, pages and endpoints (ADR-077) need no token
     if gate.oauth().is_some() && crate::oauth::is_oauth_path(req.uri().path()) {

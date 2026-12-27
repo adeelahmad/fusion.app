@@ -53,7 +53,7 @@ computer.
 | Screen recording | **Off** | Pauses for password managers and private browser windows by default; old captures are deleted after the days you set. |
 | Microphone in screen recording | **Off** | A separate switch. |
 | Inferring emotion, age, gender or other personal traits from faces or voices | **Never** | Fusion has no node for it and won't add one. |
-| Cloud AI, Telegram, the MCP tunnel, remote training, email accounts, storage remotes | **Off** | Each needs you to add it. |
+| Cloud AI, Telegram, the tunnel for AI apps and for opening Fusion from anywhere, remote training, email accounts, storage remotes | **Off** | Each needs you to add it. |
 
 Recording other people can be regulated where you live (consent to record calls and meetings, biometric data
 laws). Fusion gives you the switches; using them lawfully is up to you.

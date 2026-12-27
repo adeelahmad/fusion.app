@@ -182,7 +182,7 @@
    "title": "Run a function",
    "group": "control",
    "role": "output",
-   "doc": "Runs one of your functions (Workflows › Functions): an AWS Lambda handler, unchanged, in a sandbox made from AWS's own image for its runtime. The input is the event; `result` is what the handler returned. The first run starts the sandbox; it stays warm for the next ones. A handler's error stops the flow with Lambda's error type, or goes out on `failed` when \"Stop the flow when it fails\" is off."
+   "doc": "Runs one of your functions (Automate › Functions): an AWS Lambda handler, unchanged, in a sandbox made from AWS's own image for its runtime. The input is the event; `result` is what the handler returned. The first run starts the sandbox; it stays warm for the next ones. A handler's error stops the flow with Lambda's error type, or goes out on `failed` when \"Stop the flow when it fails\" is off."
   },
   {
    "kind": "hook.wait",
@@ -1366,7 +1366,7 @@
    "title": "Transcribe (the batch)",
    "group": "take-in/pipeline",
    "role": "extract",
-   "doc": "Today's pipeline as one step: decide, metadata, prepare (decode, level, restore, silence), the same sound, parts heard before, the speech check, voiceprints and speakers, the language probe, whisper in pieces with checkpoints, the outputs (txt, srt, dialog, json), the catalogue's rows and the listening copy, the print, the translation. It runs as it always has: the recording goes into the watcher's queue (as Add to queue does) and the step waits while the watcher has it."
+   "doc": "The whole transcription as one step: decide, metadata, prepare (decode, level, restore, silence), the same sound, parts heard before, the speech check, voiceprints and speakers, the language probe, whisper in pieces with checkpoints, the outputs (txt, srt, dialog, json), the catalogue's rows and the listening copy, the print, the translation. It runs as it always has: the recording goes into the watcher's queue (as Add to queue does) and the step waits while the watcher has it."
   },
   {
    "kind": "source.watched_folders",

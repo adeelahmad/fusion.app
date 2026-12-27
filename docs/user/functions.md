@@ -10,7 +10,7 @@ a flow of yours hands it to them.
 
 ## Make one
 
-**Workflows › Functions › New function**: give it a name and a runtime. It starts with a small handler you can edit
+**Automate › Functions › New function**: give it a name and a runtime. It starts with a small handler you can edit
 on the page. To bring code you already have, upload its **deployment package (.zip)**, the same file you'd give
 Lambda.
 
@@ -145,7 +145,7 @@ Plain HTTP works too, with the secret as a Bearer token:
   subdomains too); everything else is refused.
 - **Environment variables** you set, plus Lambda's own (`AWS_LAMBDA_FUNCTION_NAME`, `AWS_REGION`, …). No AWS
   credentials are put in: give it keys through its environment only if it must call AWS itself.
-- **Where it runs**: **Run on** picks this machine or one of your nodes (Workflows › Sandboxes › Where they run decides when empty).
+- **Where it runs**: **Run on** picks this machine or one of your nodes (Settings › Sandboxes › Where they run decides when empty).
   On a node, traffic goes only over your private network or the mesh. What it prints is kept on this machine only
   when it runs here.
 

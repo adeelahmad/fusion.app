@@ -1,4 +1,4 @@
-// Functions (Workflows › Functions, ADR-106, ADR-114): AWS Lambda handlers kept as files and run unchanged in a
+// Functions (Automate › Functions, ADR-106, ADR-114): AWS Lambda handlers kept as files and run unchanged in a
 // sandbox made from AWS's own image for their runtime. Make one from a starter or a deployment package (.zip), edit
 // its code and settings, and run it with a test event; flows run it with the "Run a function" node
 // (function.invoke), and Step Functions files with flow.states. Layers (shared code laid at /opt) and the invoke

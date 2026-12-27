@@ -1,4 +1,4 @@
-//! Workflows › Functions (`/api/functions…`) and `fusion functions ls|add|show|invoke|stop|rm` (ADR-106, ADR-114):
+//! Automate › Functions (`/api/functions…`) and `fusion functions ls|add|show|invoke|stop|rm` (ADR-106, ADR-114):
 //! AWS Lambda handlers kept in `<home>/functions/<name>/` and run unchanged in sandboxes (fusion-functions).
 //!
 //! - `GET /api/functions`: `{available, runtimes, functions: [{name, ...function.json, warm, sandboxes, idle_for_s, error?}]}`.

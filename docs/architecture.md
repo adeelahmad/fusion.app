@@ -64,7 +64,7 @@ flowchart LR
 | Transcription | `rust/pipeline`, `rust/audio`, `rust/ml` | whisper.cpp through whisper-rs, audio preparation, VAD and voiceprints | ✅ built |
 | Pictures, video, documents, email | `rust/images`, `rust/vision`, `rust/documents`, `rust/mail` | Faces, OCR, captions, PDF and Office text, IMAP | ⚙️ built; documents and email not yet used for real |
 | Models | `rust/ml`, `rust/candle-models`, `rust/ask` | Local ONNX and candle models; remote model endpoints from Settings › AI | ✅ built |
-| MCP server | `rust/mcp` | Read-only tools for AI apps; optional Cloudflare tunnel for it alone | ✅ built |
+| MCP server | `rust/mcp` | Read-only tools for AI apps; optional Cloudflare tunnel for it, and for the app behind a sign-in | ✅ built |
 | Telegram bot | `rust/telegram` | Alerts, approvals and questions from your own bot | ✅ built |
 | Sandbox VMs | `rust/sandbox` | microVMs for tools, here or on a node | ⚙️ only in builds with `--features sandbox` |
 | Nodes | `rust/nodes` | Your other machines running Fusion, synced over Noise | ✅ built |
@@ -107,7 +107,7 @@ flowchart LR
 | Learning | `fusion-tune` (`rust/tune`) | Adapters, fine-tuning, the learning loop |
 | Learning | `fusion-refine` (`rust/refine`) | OpenRefine and Python over a dataset version |
 | Reach | `fusion-ask` (`rust/ask`) | Ask: questions over recordings, the web and folders; the LLM client |
-| Reach | `fusion-mcp` (`rust/mcp`) | The MCP server and its tunnel |
+| Reach | `fusion-mcp` (`rust/mcp`) | The MCP server, the tunnel, and the sign-in to the app through it |
 | Reach | `fusion-telegram` (`rust/telegram`) | The Telegram bot |
 | Machines | `fusion-nodes` (`rust/nodes`) | Nodes over Noise_XX, sync, sends, sandboxes on nodes |
 | Machines | `fusion-mesh` (`rust/mesh`) | The Nebula-compatible mesh |

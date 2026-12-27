@@ -150,7 +150,12 @@ mod tests {
         // (nothing of the home beside the web app's files)
         assert_eq!(text(ask("/..%2fweb.token").await).await, "<p>the app</p>");
         let js = ask("/assets/a.js").await;
-        assert_eq!(js.headers()["content-type"], "text/javascript");
+        // (where the system has no mime.types, the built-in table's application/javascript: a browser runs both)
+        let kind = js.headers()["content-type"].to_str().unwrap();
+        assert!(
+            ["text/javascript", "application/javascript"].contains(&kind),
+            "{kind}"
+        );
         assert_eq!(ask("/assets/none.js").await.status(), 404);
         std::fs::remove_dir_all(&dir).unwrap();
     }

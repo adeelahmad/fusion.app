@@ -33,6 +33,8 @@
 .fu-shell .fu-top { align-items: center; background: var(--fu-bg); border-bottom: 0; padding: 0 24px; }
 .fu-shell .fu-top[data-phone] { padding: 0 4px 0 12px; gap: 4px; min-height: 56px; }
 .fu-shell .fu-top[data-phone] .fu-brand { display: flex; padding-right: 4px; }
+/* only the clock: with its word the row is wider than a phone */
+.fu-shell .fu-top[data-phone] .fu-bellbtn [data-rsp-slot="text"] { display: none; }
 .fu-shell .fu-top .fu-sidebtn { margin: 0 0 0 -8px; }
 .fu-shell .fu-top .fu-search { flex: 0 1 640px; }
 

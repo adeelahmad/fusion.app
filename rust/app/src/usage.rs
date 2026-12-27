@@ -50,6 +50,8 @@ pub const FEATURES: &[&str] = &[
     "bench",
     "budget",
     "capture",
+    // what you owe people, and what to ask them (ADR-144)
+    "catch-up",
     "chunks",
     // the clipboard history, and your words and snippets (ADR-138)
     "clips",
@@ -79,6 +81,8 @@ pub const FEATURES: &[&str] = &[
     "mcp",
     "memory",
     "mesh",
+    // your own AI models (ADR-146)
+    "mine",
     // the Monitor page's limits
     "monitor",
     "namespaces",
@@ -106,6 +110,8 @@ pub const FEATURES: &[&str] = &[
     "speakers",
     "spend",
     "storage",
+    // your devices' shared folder (ADR-143)
+    "sync",
     "tags",
     "telegram",
     "topics",

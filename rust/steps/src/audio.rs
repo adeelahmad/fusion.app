@@ -33,6 +33,7 @@ use fusion_flow::step::{
 };
 use fusion_flow::{FactSource, Port, PortType, StepError};
 use fusion_ml::parakeet;
+use fusion_pipeline::light::{at_quiet, sentence_lines};
 use fusion_reads::db;
 use fusion_resources::derived::DerivedStore;
 use fusion_sandbox::native::{Fault, Task, TaskError, TaskFile};
@@ -689,59 +690,6 @@ fn seg_lines(segs: &[fusion_reads::text::Seg], map: &[(f64, f64)], offset: f64) 
         .collect()
 }
 
-/// Spans (seconds) of at most `most` seconds covering `spans` (none: all of the audio), long ones cut where it is
-/// quietest in their last third.
-fn at_quiet(x: &[f32], sr: f64, spans: &[(f64, f64)], most: f64) -> Vec<(f64, f64)> {
-    let total = x.len() as f64 / sr;
-    let all = [(0.0, total)];
-    let mut out = Vec::new();
-    for &(a, b) in if spans.is_empty() { &all[..] } else { spans } {
-        let (mut a, b) = (a.max(0.0), b.min(total));
-        while b - a > most {
-            // tenths of a second, the quietest of them
-            let tenth = (sr / 10.0).max(1.0) as usize;
-            let from = ((a + most * 2.0 / 3.0) * sr) as usize;
-            let to = (((a + most) * sr) as usize).min(x.len());
-            let cut = x[from.min(to)..to]
-                .chunks_exact(tenth)
-                .map(|c| c.iter().map(|v| v * v).sum::<f32>())
-                .enumerate()
-                .min_by(|p, q| p.1.total_cmp(&q.1))
-                .map_or(a + most, |(n, _)| {
-                    (from + n * tenth + tenth / 2) as f64 / sr
-                });
-            out.push((a, cut));
-            a = cut;
-        }
-        if b > a {
-            out.push((a, b));
-        }
-    }
-    out
-}
-
-/// Words and when each starts, as lines: a sentence each, or up to a second's pause; `end` is where the audio ends.
-fn sentence_lines(words: &[(f64, String)], end: f64) -> Vec<fusion_reads::text::Seg> {
-    let mut out: Vec<fusion_reads::text::Seg> = Vec::new();
-    let mut line: Vec<&str> = Vec::new();
-    let mut start = 0.0;
-    for (n, (at, w)) in words.iter().enumerate() {
-        if line.is_empty() {
-            start = *at;
-        }
-        line.push(w);
-        let next = words.get(n + 1).map_or(end, |w| w.0);
-        // a word is over within half a second or so of its start, a long one a little later
-        let over = next.min(at + 0.3 + 0.05 * w.chars().count() as f64);
-        let ends = w.ends_with(['.', '?', '!', '…']);
-        if ends || next - at > 1.5 || n + 1 == words.len() {
-            out.push((Some(start), Some(over.max(start)), line.join(" ")));
-            line.clear();
-        }
-    }
-    out
-}
-
 /// Whisper's own part of `asr.whisper`, needing no catalogue: what it's told, as JSON when it's done on another
 /// machine (ADR-134).
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -1263,9 +1211,18 @@ impl Node {
             if model.starts_with("hf:") {
                 hear.model = model;
             } else {
+                let mut path = model_file(&model)?;
+                if fusion_pipeline::light::is(&path) {
+                    // `light` is several models; one Whisper that knows every language goes along
+                    path =
+                        fusion_pipeline::light::get(fusion_pipeline::light::Part::Whisper, &|m| {
+                            log::info!("{m}")
+                        })
+                        .map_err(|e| StepError::blocked("whisper model", e))?;
+                }
                 files.push(TaskFile {
                     name: "model".into(),
-                    path: model_file(&model)?,
+                    path,
                     keep: true,
                 });
             }

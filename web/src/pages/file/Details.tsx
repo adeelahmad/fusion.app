@@ -22,7 +22,7 @@ import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Add from '@react-spectrum/s2/icons/Add';
 import Delete from '@react-spectrum/s2/icons/Delete';
 import {del, get, patch, post, useApi, FileDoc} from '../../api';
-import {clock, date as fmtDate, duration, size} from '../../format';
+import {clock, date as fmtDate, duration, language, size} from '../../format';
 import {Facts, Section} from '../../components/Page';
 
 export interface FieldValue {
@@ -45,7 +45,9 @@ export interface Note {
   created: number;
 }
 
-const LANGS = [['roman-urdu', 'Roman Urdu'], ['english', 'English'], ['urdu', 'Urdu'], ['mixed', 'Mixed']];
+const LANGS = [['roman-urdu', 'Roman Urdu'], ['english', 'English'], ['urdu', 'Urdu'], ['mixed', 'Mixed'],
+  ...['Arabic', 'Bengali', 'Chinese', 'Dutch', 'French', 'German', 'Gujarati', 'Hindi', 'Indonesian', 'Italian', 'Japanese', 'Korean', 'Persian', 'Polish',
+    'Portuguese', 'Punjabi', 'Russian', 'Spanish', 'Swahili', 'Tamil', 'Telugu', 'Turkish', 'Ukrainian', 'Vietnamese'].map(l => [l.toLowerCase(), l])];
 
 function isoDay(epoch: number | null | undefined) {
   if (!epoch) {
@@ -142,7 +144,7 @@ export function Details({doc, onChanged, onSeek}: {doc: FileDoc & {fields?: Fiel
               <DatePicker label="Recorded on" value={form.date ? parseDate(form.date) : null} onChange={v => setForm({...form, date: v ? v.toString() : ''})}
                 description={m.date_set ? 'You set this date' : "The file's own date"} />
               <Picker label="Language" value={form.language || null} onChange={k => setForm({...form, language: String(k)})}>
-                {LANGS.map(([id, label]) => <PickerItem key={id} id={id}>{label}</PickerItem>)}
+                {(!form.language || LANGS.some(([id]) => id === form.language) ? LANGS : [...LANGS, [form.language, language(form.language)]]).map(([id, label]) => <PickerItem key={id} id={id}>{label}</PickerItem>)}
               </Picker>
             </div>
             <TextArea label="Description" value={form.description || ''} onChange={v => setForm({...form, description: v})} />

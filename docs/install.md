@@ -18,6 +18,29 @@ curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh -s -- ~/Recordings
 
 To update Fusion, paste the same line again.
 
+## Windows
+
+On Windows 10 or 11 (64-bit Intel or AMD), open PowerShell from the Start menu and paste:
+
+```powershell
+irm https://fusion.app.adeelahmad.net/install.ps1 | iex
+```
+
+This works from the first release that has a Windows build: until then it says there isn't one and changes nothing.
+It needs no administrator rights. It checks the download's SHA-256, puts Fusion in
+`%LOCALAPPDATA%\Programs\Fusion`, adds it to the Start menu and your PATH, and opens it in your browser. Fusion runs in
+a small window of its own: close that to stop it. Paste the line again to update.
+
+By hand: download `fusion-Windows-X64.zip` from [Releases](https://github.com/adeelahmad/fusion.app/releases), unpack it and
+run `fusion.exe serve --open`. Fusion isn't signed with a paid certificate, so Windows may ask before it runs a copy you
+downloaded in a browser: choose **More info**, then **Run anyway**. Sandboxed tools (Label Studio, Run a command) need
+a Mac or Linux.
+
+## What it needs
+
+An ordinary computer: 8 GB of memory, no graphics card and about 3 GB of free disk space. A new install picks speech
+models and a memory limit that suit the computer. No account, key or payment is needed: see [models](models.md).
+
 ## Homebrew
 
 If you use [Homebrew](https://brew.sh), Fusion has its own tap (in the fusion.app repository):

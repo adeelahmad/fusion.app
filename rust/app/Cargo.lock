@@ -3351,6 +3351,7 @@ dependencies = [
  "fusion-ask",
  "fusion-candle",
  "fusion-catalogue",
+ "fusion-catchup",
  "fusion-cli",
  "fusion-clips",
  "fusion-config",
@@ -3380,6 +3381,7 @@ dependencies = [
  "fusion-spend",
  "fusion-steps",
  "fusion-stores",
+ "fusion-sync",
  "fusion-telegram",
  "fusion-tune",
  "fusion-vitals",
@@ -3401,6 +3403,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tower",
+ "zip",
 ]
 
 [[package]]
@@ -3487,6 +3490,20 @@ dependencies = [
  "num-traits",
  "pycompat",
  "rusqlite",
+]
+
+[[package]]
+name = "fusion-catchup"
+version = "0.1.0"
+dependencies = [
+ "fusion-catalogue",
+ "fusion-config",
+ "fusion-datasets",
+ "fusion-reads",
+ "fusion-resources",
+ "pycompat",
+ "regex",
+ "serde_json",
 ]
 
 [[package]]
@@ -4096,6 +4113,7 @@ dependencies = [
  "fusion-ask",
  "fusion-audio",
  "fusion-catalogue",
+ "fusion-catchup",
  "fusion-config",
  "fusion-datasets",
  "fusion-facts",
@@ -4147,6 +4165,21 @@ dependencies = [
  "sha1 0.10.7",
  "sha2 0.10.9",
  "tokio",
+]
+
+[[package]]
+name = "fusion-sync"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "chacha20poly1305 0.10.1",
+ "flate2",
+ "getrandom 0.3.4",
+ "hmac 0.12.1",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

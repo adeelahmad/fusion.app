@@ -100,7 +100,7 @@ pub fn speech_model_file(set: &str) -> Result<(PathBuf, bool), String> {
 }
 
 /// The whisper model a resolved `model` setting means, on this computer: an `hf:` one and the ones Fusion names itself
-/// (`large-v3`, the default, and `turbo`, where the original's own files aren't here) are downloaded once. A path to a
+/// (`large-v3`, the default, `turbo` and `light`, where the original's own files aren't here) are downloaded once. A path to a
 /// file that isn't there is the person's to put right.
 pub fn speech_model(set: &str, log: &dyn Fn(&str)) -> Result<PathBuf, String> {
     use fusion_config::speech_model as own;
@@ -170,7 +170,7 @@ pub fn check(cfg: &mut Settings, log: &dyn Fn(&str)) -> Result<(Features, String
     if !Path::new(&model).is_file() {
         let config = fusion_config::settings::PATHS.config_file().to_string();
         return Err(format!(
-            "model not found: {model}\n  set it once in {config} (model: /path/to/ggml.bin or hf:<user>/<repo>/<file>), or pass -m; large-v3 and turbo download themselves"
+            "model not found: {model}\n  set it once in {config} (model: /path/to/ggml.bin or hf:<user>/<repo>/<file>), or pass -m; large-v3, turbo and light download themselves"
         ));
     }
     let args = text(cfg.get("whisper_args"));

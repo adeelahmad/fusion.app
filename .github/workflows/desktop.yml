@@ -7,17 +7,19 @@
 #   Label Studio, OpenRefine, Run a command and the agent's shell need no build from source. Built in an Ubuntu
 #   22.04 container (glibc 2.35), not on the runner's own newest Ubuntu, so it starts on the Linux machines people
 #   have (a node set up from the Mac gets this file); a check fails the build if it asks for a newer glibc.
-# - both: the compute plugins built as WebAssembly first (make plugins-wasm), so fusion carries them built in.
+# - windows: `fusion.exe` in a zip (64-bit Windows 10 and 11; no sandbox, which needs a Mac or Linux), unpacked again in
+#   an empty folder and started there, and installed with site/install.ps1 from a release list on the runner.
+# - all: the compute plugins built as WebAssembly first (make plugins-wasm), so fusion carries them built in.
 # - release (Run workflow with a tag, e.g. v0.1.0): the tag made on this commit and a GitHub release with the DMG,
-#   both tarballs and SHA256SUMS. Not notarised: there is no Apple Developer ID (docs/install-macos.md).
+#   both tarballs, the Windows zip and SHA256SUMS. Not notarised: there is no Apple Developer ID (docs/install-macos.md).
 name: Desktop
 
 on:
   pull_request:
-    paths: ["desktop/**", "rust/**", "web/**", "scripts/dmg.sh", "scripts/keyboard.sh", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "rust/**", "web/**", "scripts/dmg.sh", "scripts/keyboard.sh", "site/install.ps1", ".github/workflows/desktop.yml"]
   push:
     branches: [master]
-    paths: ["desktop/**", "rust/**", "web/**", "scripts/dmg.sh", "scripts/keyboard.sh", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "rust/**", "web/**", "scripts/dmg.sh", "scripts/keyboard.sh", "site/install.ps1", ".github/workflows/desktop.yml"]
   workflow_dispatch:
     inputs:
       tag:
@@ -232,9 +234,99 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  windows:
+    if: ${{ !github.event.repository.private }}
+    needs: [linux-web]
+    runs-on: windows-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      # anonymous usage statistics (ADR-107), as in the builds above
+      FUSION_GA_MEASUREMENT_ID: ${{ secrets.FUSION_GA_MEASUREMENT_ID }}
+      FUSION_GA_API_SECRET: ${{ secrets.FUSION_GA_API_SECRET }}
+      # any x86-64 computer from 2013 on, as on Linux: never the runner's own processor
+      GGML_NATIVE: "OFF"
+      GGML_SSE42: "ON"
+      GGML_AVX: "ON"
+      GGML_AVX2: "ON"
+      GGML_FMA: "ON"
+      GGML_F16C: "ON"
+      GGML_BMI2: "ON"
+      # the static C runtime, as sherpa-onnx's libraries have it (rust-app.yml): nothing to install beside fusion.exe
+      RUSTFLAGS: -C target-feature=+crt-static
+      LIBCLANG_PATH: C:\Program Files\LLVM\bin
+    steps:
+      - uses: actions/checkout@v7
+      - name: Own temp dir
+        run: |
+          t="$RUNNER_TEMP/fusion-tmp"; rm -rf "$t" && mkdir -p "$t"
+          echo "TMPDIR=$t" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/app -> target
+          key: desktop-windows-avx2
+      - name: sherpa-onnx's libraries after a cache restore
+        run: >-
+          rm -rf rust/app/target/sherpa-onnx-prebuilt rust/app/target/release/sherpa-onnx-prebuilt
+          rust/app/target/release/build/sherpa-onnx-sys* rust/app/target/release/.fingerprint/sherpa-onnx-sys*
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-web
+          path: web/dist
+      - name: The compute plugins (WebAssembly, built into fusion)
+        # (they have no C runtime to link: the setting above is Windows' alone)
+        run: RUSTFLAGS= make plugins-wasm
+      - name: Build fusion
+        run: cargo build --release --locked --manifest-path rust/app/Cargo.toml
+      - name: Pack
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist, pack | Out-Null
+          Copy-Item rust/app/target/release/fusion.exe pack/
+          Compress-Archive -Path pack/* -DestinationPath dist/fusion-Windows-X64.zip
+          $h = (Get-FileHash -Algorithm SHA256 dist/fusion-Windows-X64.zip).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD/dist/fusion-Windows-X64.zip.sha256", "$h  fusion-Windows-X64.zip`n")
+      - name: Installs and starts on Windows
+        # Windows PowerShell, the one every Windows has. The release list and the files come from this runner.
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'http://127.0.0.1:18080'
+          $list = '[{"tag_name":"v9.9.9","assets":[]},{"tag_name":"v0.0.1","assets":[{"name":"fusion-Windows-X64.zip","browser_download_url":"' + $base + '/fusion-Windows-X64.zip"}]}]'
+          New-Item -ItemType Directory -Force web18080 | Out-Null
+          Copy-Item dist/* web18080/
+          [IO.File]::WriteAllText("$PWD/web18080/releases.json", $list)
+          $web = Start-Process python -ArgumentList '-I', '-m', 'http.server', '18080', '--bind', '127.0.0.1', '--directory', 'web18080' -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          $env:FUSION_API = "$base/releases.json"; $env:FUSION_NO_START = '1'
+          Get-Content -Raw site/install.ps1 | Invoke-Expression
+          Get-Content -Raw site/install.ps1 | Invoke-Expression   # and again, as an update
+          Stop-Process -Id $web.Id
+          $exe = "$env:LOCALAPPDATA\Programs\Fusion\fusion.exe"
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Programs'))\Fusion.lnk")) { throw 'no Start menu entry' }
+          $env:FUSION_HOME = "$env:RUNNER_TEMP\fusion-home"; $env:FUSION_FFMPEG_DOWNLOAD = '0'; $env:FUSION_BUILTIN_AI = '0'
+          & $exe --version; if ($LASTEXITCODE) { throw 'fusion.exe does not start' }
+          $app = Start-Process $exe -ArgumentList 'serve' -PassThru -RedirectStandardOutput serve.log -RedirectStandardError serve.err
+          $ok = $false
+          foreach ($i in 1..60) {
+            try { $ok = (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8765/).StatusCode -eq 200; if ($ok) { break } } catch { Start-Sleep 1 }
+          }
+          Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
+          if (-not $ok) { Get-Content serve.log, serve.err; throw 'the app did not answer' }
+          Get-Content serve.log, serve.err | Select-String 'settings:'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error
+
   release:
     if: ${{ !github.event.repository.private && inputs.tag != '' }}
-    needs: [mac, linux]
+    needs: [mac, linux, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -258,6 +350,8 @@ jobs:
           - **Mac (Apple silicon, macOS 13.4 or later):** download \`Fusion-$v-macOS-ARM64.dmg\`, drag Fusion to
             Applications, then follow "READ ME FIRST" in the DMG once (the app is not notarised, so macOS asks).
           - **Linux (x86-64):** \`fusion-Linux-X64.tar.gz\`; unpack and run \`./fusion serve\`.
+          - **Windows (64-bit, Windows 10 or 11):** paste \`irm https://fusion.app.adeelahmad.net/install.ps1 | iex\` in
+            PowerShell, or unpack \`fusion-Windows-X64.zip\` and run \`fusion.exe serve --open\`.
           - **Command line on a Mac:** \`fusion-macOS-ARM64.tar.gz\`.
 
           Check downloads against SHA256SUMS. What's built and what's verified: docs/FEATURES.md.
@@ -269,7 +363,8 @@ jobs:
           if [ -s new.md ]; then printf '\n## What'"'"'s new\n' >> notes.md; sed 's/^## /### /' new.md >> notes.md; fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Fusion $v (public alpha)" --prerelease --notes-file notes.md \
-            Fusion-*.dmg Fusion-*.dmg.sha256 fusion-*.tar.gz fusion-*.tar.gz.sha256 SHA256SUMS
+            Fusion-*.dmg Fusion-*.dmg.sha256 fusion-*.tar.gz fusion-*.tar.gz.sha256 \
+            fusion-*.zip fusion-*.zip.sha256 SHA256SUMS
       - name: Point Homebrew at this release
         # a pull request that rewrites Casks/fusion.rb and Formula/fusion.rb (scripts/brew.sh); master takes no pushes
         env:

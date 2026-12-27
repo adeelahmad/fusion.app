@@ -412,9 +412,69 @@ pub fn detect(text: &str) -> Option<Detected> {
     })
 }
 
+/// A transcript's language label: `label`, what [`crate::text::language_probe`] made of it, unless hardly any of its
+/// words are English or Roman Urdu and it's plainly another language. Then it's that language's name (`spanish`),
+/// which [`tag`] reads.
+pub fn of_transcript(texts: &[String], label: &str) -> String {
+    let text = texts.join(" ");
+    let words = text
+        .split(|c: char| !c.is_alphabetic())
+        .filter(|w| !w.is_empty())
+        .count();
+    let (_, hits) = roman_urdu(&text);
+    if hits * 5 >= words {
+        return label.to_string();
+    }
+    // (Roman Urdu spelled its own way looks like some other language: that one has to be sure)
+    let sure = if matches!(label, "unknown" | "english") {
+        0.7
+    } else {
+        0.9
+    };
+    let Some(found) = detect(&text).filter(|d| d.confidence >= sure) else {
+        return label.to_string();
+    };
+    let said = name(&found.tag).to_lowercase();
+    if tag(&said).as_deref() == Some(found.tag.as_str()) {
+        said
+    } else {
+        found.tag
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_transcript_in_another_language_says_which() {
+        let label = |t: &str| {
+            let texts = vec![t.to_string()];
+            of_transcript(&texts, crate::text::language_probe(&texts).0)
+        };
+        // Spanish has words that English has too (a, he, me), enough of them to have read as English
+        let spanish = "La mayoría de los alimentos que ingerimos son plantas. Voy a ir a la casa de mi hermano, he visto \
+                       a mi madre y me dijo que no iba a venir. Le he pedido a Juan que me ayude a pintar la cocina.";
+        assert_eq!(label(&spanish.repeat(3)), "spanish");
+        assert_eq!(
+            label(
+                "نتیجے کے طور پر کسی رکاوٹ پر قابو پانے کے لیے مل کر کام کرنے والی کسی تنظیم کا عمل بہت اہم ہے۔"
+            ),
+            "urdu"
+        );
+        assert_eq!(
+            label(
+                &"We were going to the shop and then it was so cold that they just went home. "
+                    .repeat(3)
+            ),
+            "english"
+        );
+        assert_eq!(
+            label(&"main ghar ja raha hun aur tum kya kar rahe ho, woh nahi aaya kyunki baad mein kaam tha. ".repeat(3)),
+            "roman-urdu"
+        );
+        assert_eq!(label("ok"), "unknown");
+    }
 
     #[test]
     fn labels_become_tags() {

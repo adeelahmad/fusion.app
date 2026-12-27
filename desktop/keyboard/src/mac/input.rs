@@ -7,6 +7,7 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{define_class, msg_send, sel, AnyThread, ClassType, DefinedClass, MainThreadMarker};
 use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
+use objc2_core_graphics::{CGEvent, CGEventField};
 use objc2_foundation::{NSDictionary, NSNotFound, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize, NSString};
 use objc2_input_method_kit::{IMKInputController, IMKServer};
 use std::cell::{OnceCell, RefCell};
@@ -77,6 +78,11 @@ define_class!(
                 return Bool::NO;
             }
             self.is_now(client);
+            if by_fusion(event) {
+                // Quick Search types what you picked: not a word to suggest for
+                self.finish(Some(client));
+                return Bool::NO;
+            }
             Bool::new(self.keys(event, client))
         }
 
@@ -103,6 +109,11 @@ define_class!(
         }
     }
 );
+
+fn by_fusion(event: &NSEvent) -> bool {
+    let event = event.CGEvent();
+    event.is_some_and(|e| CGEvent::integer_value_field(Some(&e), CGEventField::EventSourceUserData) == desktop_core::fusion::TYPED)
+}
 
 /// What a key means here.
 fn key(event: &NSEvent) -> Vec<Key> {
@@ -267,4 +278,127 @@ fn line(client: &AnyObject) -> NSRect {
             unsafe { msg_send![client, attributesForCharacterIndex: 0usize, lineHeightRectangle: &mut rect] };
     }
     rect
+}
+
+#[cfg(test)]
+mod tests {
+    //! The real input method, given key events as macOS gives them, typing into a stand-in for an app's text field.
+
+    use super::*;
+    use desktop_core::fusion as P;
+    use fusion_dictionary::{Entry, Kind, Store, FILE};
+    use objc2::rc::Allocated;
+    use objc2_foundation::NSObject;
+
+    #[derive(Default)]
+    pub struct Shown {
+        text: RefCell<String>,
+        marked: RefCell<String>,
+    }
+
+    define_class!(
+        // SAFETY: NSObject has no rules for subclasses; there's no Drop.
+        #[unsafe(super(NSObject))]
+        #[name = "FusionTestField"]
+        #[ivars = Shown]
+        struct Field;
+
+        impl Field {
+            #[unsafe(method_id(init))]
+            fn init(this: Allocated<Self>) -> Option<Retained<Self>> {
+                let this = this.set_ivars(Shown::default());
+                // SAFETY: NSObject's initializer.
+                unsafe { msg_send![super(this), init] }
+            }
+
+            #[unsafe(method(insertText:replacementRange:))]
+            fn insert(&self, text: &NSString, _at: NSRange) {
+                self.ivars().text.borrow_mut().push_str(&text.to_string());
+                self.ivars().marked.borrow_mut().clear();
+            }
+
+            #[unsafe(method(setMarkedText:selectionRange:replacementRange:))]
+            fn mark(&self, text: &NSString, _selected: NSRange, _at: NSRange) {
+                *self.ivars().marked.borrow_mut() = text.to_string();
+            }
+        }
+    );
+
+    fn press(c: char) -> Retained<NSEvent> {
+        let (code, text) = match c {
+            '⌫' => (51, "\u{7f}".to_string()),
+            '⏎' => (36, "\r".to_string()),
+            '⇥' => (48, "\t".to_string()),
+            '⎋' => (53, "\u{1b}".to_string()),
+            '↓' => (125, "\u{f701}".to_string()),
+            c => (0, c.to_string()),
+        };
+        let text = NSString::from_str(&text);
+        NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            NSEventType::KeyDown, NSPoint::new(0.0, 0.0), NSEventModifierFlags::empty(), 0.0, 0, None, &text, &text, false, code,
+        )
+        .unwrap()
+    }
+
+    /// Types `keys`; what the keyboard leaves to the app, the app types.
+    fn typed(c: &Controller, field: &Field, keys: &str) {
+        for k in keys.chars() {
+            // SAFETY: the method above, with an event and an object.
+            let took: bool = unsafe { msg_send![c, handleEvent: &*press(k), client: field] };
+            if !took {
+                let mut text = field.ivars().text.borrow_mut();
+                match k {
+                    '⌫' => drop(text.pop()),
+                    '⏎' => text.push('\n'),
+                    '⇥' => text.push('\t'),
+                    '⎋' | '↓' => {}
+                    k => text.push(k),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn keys_become_words_from_the_dictionary_in_the_app() {
+        // a home of the test's own; the only test here that reads the dictionary
+        let home = std::env::temp_dir().join(format!("fusion-keyboard-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        std::env::set_var("FUSION_HOME", &home);
+        let snippet = Entry { shortcut: ";addr".into(), ..Entry::new("a", Kind::Snippet, "12 Example Street", 1) };
+        let mut store = Store::open(&P::space_home(&home).join(FILE)).unwrap();
+        for e in [Entry::new("w", Kind::Word, "Postgres", 1), snippet] {
+            store.add(e).unwrap();
+        }
+
+        // SAFETY: its own plain initializer.
+        let field: Retained<Field> = unsafe { msg_send![Field::alloc(), init] };
+        let none: Option<&AnyObject> = None;
+        // SAFETY: the designated initializer; no server, and no client: it takes only macOS's own kind and raises for
+        // any other. Each call below names the field, as macOS names the app.
+        let c: Retained<Controller> =
+            unsafe { msg_send![Controller::alloc(), initWithServer: None::<&IMKServer>, delegate: none, client: none] };
+        let shown = field.ivars();
+
+        typed(&c, &field, "I use pos");
+        assert_eq!((shown.text.borrow().as_str(), shown.marked.borrow().as_str()), ("I use ", "pos"));
+        typed(&c, &field, "⇥, at ;addr.");
+        assert_eq!(shown.text.borrow().as_str(), "I use Postgres, at 12 Example Street.");
+        typed(&c, &field, "⏎plain words⌫");
+        assert_eq!(shown.text.borrow().as_str(), "I use Postgres, at 12 Example Street.\nplain word");
+
+        // the app loses the keys: what's held stays as it was typed
+        typed(&c, &field, " pos");
+        // SAFETY: as macOS calls it.
+        unsafe { msg_send![&c, deactivateServer: &*field] }
+        assert!(shown.text.borrow().ends_with("word pos"));
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn what_quick_search_types_isnt_taken_for_your_typing() {
+        let event = CGEvent::new_keyboard_event(None, 0, true).unwrap();
+        assert!(!by_fusion(&NSEvent::eventWithCGEvent(&event).unwrap()));
+        CGEvent::set_integer_value_field(Some(&event), CGEventField::EventSourceUserData, desktop_core::fusion::TYPED);
+        assert!(by_fusion(&NSEvent::eventWithCGEvent(&event).unwrap()));
+    }
 }

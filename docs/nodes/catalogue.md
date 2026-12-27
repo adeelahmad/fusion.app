@@ -1,8 +1,8 @@
 # Every workflow step
 
-All 207 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
+All 208 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
 
-## The 38 built-in workflows
+## The 39 built-in workflows
 
 Ready-made workflows (Workflows page): copy one to change it.
 
@@ -46,6 +46,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Follow things through a video | `video-follow` | 3 | manual |
 | Which sounds, second by second | `sound-classes` | 2 | manual |
 | Search everything by meaning | `meaning` | 6 | manual |
+| Catch up | `catch-up` | 1 | media.transcribed, manual |
 
 
 ## general
@@ -53,6 +54,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Step | What it does |
 |---|---|
 | **Find the language** `lang.detect` | Finds the language of this file's text on this computer (nothing is sent anywhere, nothing downloads) and keeps it as the file's language, a tag such as en, ur or ur-Latn (Urdu in Latin letters). The file's own metadata, when it names a language, still wins. Put it after the nodes that find the text (connect any of their outputs to After), or connect a text to Text. |
+| **Catch up** `people.catch_up` | Finds what the people in a conversation said they would do for each other, and what is coming up in their lives (an exam, a trip, someone ill), with the words and the moment. Rules on this computer read it: no AI model, nothing to pay, nothing sent anywhere. The Catch up page shows it by person. Read again only when its lines change. |
 | **Facts and questions** `text.facts` | Finds the facts this file's text states and the questions it answers, with two small local models (no AI provider, no LLM): a question writer, and a reader that checks each question is answered by the text. Only English text is read (a recording's English translation counts). They show in the file's Facts and Questions tabs, where you can change, add or take them out. Read again only when the text changes, unless Read again is on. |
 | **Find names (people, places)** `text.names` | Reads the names this document, email or web page says (your people, places, organisations and what the graph already knows, and capitalised names) into the graph, as a recording's are: its page marks them in the text, and the person and topic pages list it. Put it after the nodes that find the text (connect any of their outputs to After). |
 

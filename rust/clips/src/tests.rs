@@ -279,3 +279,61 @@ fn settings_are_off_first_and_a_broken_file_is_off() {
     std::fs::write(h.0.join(SETTINGS), "{").unwrap();
     assert!(!Settings::load(&h.0).on);
 }
+
+#[test]
+fn clips_go_to_another_device_and_take_their_place_there() {
+    let (a, b) = (Home::new("shared-a"), Home::new("shared-b"));
+    let mut from = a.clips();
+    from.add(&text("first"), 10).unwrap();
+    from.add(&picture(b"pixels"), 30).unwrap();
+    let long = "long ".repeat(INLINE / 4);
+    from.add(&text(&long), 50).unwrap();
+    let mut to = b.clips();
+    to.add(&text("mine, early"), 20).unwrap();
+    to.add(&text("mine, late"), 40).unwrap();
+    let sent = from.since(0).unwrap();
+    assert_eq!(sent.len(), 3);
+    assert_eq!(from.since(30).unwrap().len(), 2);
+    for c in &sent {
+        let content = c.file.then(|| from.content(&c.id).unwrap().unwrap().1);
+        assert!(to.take_in(c, content.as_deref()).unwrap());
+        assert!(!to.take_in(c, content.as_deref()).unwrap()); // once
+    }
+    to.in_order(10).unwrap();
+    let order = |c: &Clips| {
+        c.list(&Ask {
+            limit: 10,
+            ..Ask::default()
+        })
+        .unwrap()
+        .items
+        .iter()
+        .map(|c| c.last)
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(order(&to), [50, 40, 30, 20, 10]);
+    assert_eq!(to.size().unwrap().clips, 5);
+    let found = |q: &str| {
+        to.list(&Ask {
+            q,
+            limit: 10,
+            ..Ask::default()
+        })
+        .unwrap()
+        .items
+        .len()
+    };
+    assert_eq!((found("early"), found("first"), found("long")), (1, 1, 1));
+    // copied again there, later: it moves here too, and what isn't what it says isn't taken
+    from.add(&text("first"), 60).unwrap();
+    let again = from.since(60).unwrap();
+    assert!(to.take_in(&again[0], None).unwrap());
+    to.in_order(60).unwrap();
+    assert_eq!(order(&to), [60, 50, 40, 30, 20]);
+    let odd = Shared {
+        text: "changed".into(),
+        last: 99,
+        ..again[0].clone()
+    };
+    assert!(to.take_in(&odd, None).is_err());
+}

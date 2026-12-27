@@ -249,7 +249,7 @@ pub fn parser() -> Parser {
     p.add_to(
         g,
         &["-m", "--model"],
-        Opts::new().help("large-v3 | turbo | path to ggml .bin | hf:user/repo/file"),
+        Opts::new().help("large-v3 | turbo | light | path to ggml .bin | hf:user/repo/file"),
     );
     p.add_to(
         g,

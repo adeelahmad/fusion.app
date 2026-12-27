@@ -58,6 +58,9 @@ pub const HOME_DIR: &str = "fusion";
 /// Its home's folders before, used where they are.
 pub const LEGACY_HOME_DIRS: &[&str] = &["pytts"];
 
+/// Marks the key presses the app types for you (Quick Search), so that Fusion's keyboard doesn't take them for yours.
+pub const TYPED: i64 = 0x4675_7369;
+
 /// The app's home, by the program's own rule (`fusion_config::brand::home`): `$FUSION_HOME`, else
 /// `$PYTTS_HOME`; else `~/.config/fusion` when it's there; else `~/.config/pytts` when it's there (the
 /// home before the rename, used where it is: nothing is moved or copied); else `~/.config/fusion`, made

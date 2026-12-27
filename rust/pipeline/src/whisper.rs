@@ -175,7 +175,49 @@ fn context(model: &Path, x: &Extra) -> Result<Arc<WhisperContext>, String> {
 
 /// The built-in engine over 16 kHz mono samples; `progress` gets whisper.cpp's percentages, `stop` is asked
 /// between steps (true: give up). Segments as whisper-cli's -oj gives them: seconds from its offsets.
+///
+/// The model `light` is several: which one hears what is `light`'s to say, and those not here yet are downloaded.
 pub fn transcribe(
+    o: &Opts,
+    samples: &[f32],
+    progress: impl FnMut(i32) + 'static,
+    stop: impl FnMut() -> bool + 'static,
+) -> Result<Vec<Seg>, String> {
+    if crate::light::is(&o.model) {
+        return crate::light::transcribe(o, samples, progress, stop, &|part| {
+            crate::light::get(part, &|m| fusion_reads::logs::info(m))
+        });
+    }
+    one_model(o, samples, progress, stop)
+}
+
+/// The languages some sound may be in, with how likely each is (16 kHz mono; its first 30 seconds count).
+pub fn languages(
+    model: &Path,
+    samples: &[f32],
+    threads: i32,
+) -> Result<Vec<(&'static str, f32)>, String> {
+    let failed = |e: whisper_rs::WhisperError| format!("whisper.cpp: {e}");
+    let ctx = context(
+        model,
+        &Extra {
+            flash_attn: true,
+            ..Extra::default()
+        },
+    )?;
+    let threads = usize::try_from(threads.max(1)).unwrap_or(1);
+    let mut state = ctx.create_state().map_err(failed)?;
+    state.pcm_to_mel(samples, threads).map_err(failed)?;
+    let (_, odds) = state.lang_detect(0, threads).map_err(failed)?;
+    Ok(odds
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, p)| Some((whisper_rs::get_lang_str(i32::try_from(i).ok()?)?, p)))
+        .collect())
+}
+
+/// One Whisper model over some sound.
+pub(crate) fn one_model(
     o: &Opts,
     samples: &[f32],
     mut progress: impl FnMut(i32) + 'static,

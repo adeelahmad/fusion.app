@@ -48,6 +48,7 @@ const ClipboardPage = lazy(() => import('./pages/ClipboardPage'));
 const DayPage = lazy(() => import('./pages/DayPage'));
 const CollectionPage = lazy(() => import('./pages/CollectionPage'));
 const PeoplePlace = lazy(() => import('./people/PeoplePlace'));
+const CatchUp = lazy(() => import('./people/CatchUp'));
 const PeoplePage = lazy(() => import('./pages/PeoplePage'));
 const FacesPage = lazy(() => import('./pages/FacesPage'));
 const SamePage = lazy(() => import('./pages/SamePage'));
@@ -72,6 +73,8 @@ const LibraryPage = lazy(() => import('./library/LibraryPage'));
 const WatchPage = lazy(() => import('./pages/WatchPage'));
 const SettingsHome = lazy(() => import('./settings/SettingsHome'));
 const TeachPage = lazy(() => import('./teach/TeachPage'));
+const ModelsPage = lazy(() => import('./teach/ModelsPage'));
+const ModelPage = lazy(() => import('./teach/ModelsPage').then(m => ({default: m.ModelPage})));
 const WorkflowsPlace = lazy(() => import('./automate/WorkflowsPlace'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const MusicPage = lazy(() => import('./pages/MusicPage'));
@@ -345,6 +348,12 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   if ((m = match('/collections/:id', pathname))) {
     return <CollectionPage key={m.id} id={m.id} />;
   }
+  if (pathname === '/catch-up') {
+    return <CatchUp />;
+  }
+  if ((m = match('/catch-up/:name', pathname))) {
+    return <CatchUp name={m.name} />;
+  }
   if (pathname === '/people') {
     return new URLSearchParams(window.location.search).get('view') === 'table' ? <PeoplePage /> : <PeoplePlace />;
   }
@@ -356,6 +365,12 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/teach') {
     return <TeachPage />;
+  }
+  if (pathname === '/models') {
+    return <ModelsPage />;
+  }
+  if ((m = match('/models/:id', pathname))) {
+    return <ModelPage key={m.id} id={m.id} />;
   }
   if (pathname === '/learning') {
     return <LearningPage />;

@@ -61,6 +61,7 @@ const TOOL_LABELS: Record<string, string> = {
   search_recordings: 'Searching the recordings',
   search_words: 'Searching the words',
   search_meaning: 'Searching by meaning',
+  what_it_learned_from: 'Looking at what it learned from',
   graph_find: 'Looking in the graph',
   graph_walk: 'Walking the graph',
   search_conversations: 'Looking through earlier conversations',
@@ -87,6 +88,9 @@ const TOOL_LABELS: Record<string, string> = {
   graph_forget: 'Removing from the graph',
   undo_fix: 'Undoing a change'
 };
+
+/** A model you taught goes by the name you gave it. */
+const nameOf = (e: {id: string; label: string}, model: string) => (e.id.startsWith('mine-') ? e.label : model);
 
 function stepLabel(e: JobEvent) {
   switch (e.type) {
@@ -286,7 +290,7 @@ function QuestionCard({q}: {q: Question}) {
   );
 }
 
-export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswered, scope, placeholder, assistant, onChat}: {
+export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswered, scope, placeholder, assistant, onChat, with: with_}: {
   suggestions?: string[]; initial?: string; onAnswered?: (r: AskResult | null) => void;
   /** A CSS height, or 'fit': the window's height less the header (as the chat panel's). */
   height?: number | string;
@@ -300,6 +304,8 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   assistant?: boolean;
   /** Told when the conversation shown changes (the dock keeps it). */
   onChat?: (id: number | null) => void;
+  /** The endpoint a new conversation starts with (from a link: one of your own models). */
+  with?: string;
 }) {
   let opts = useApi<AskOptions>('/api/ask/options');
   let chats = useApi<ChatSummary[]>(scope?.collection_id != null ? `/api/chats?collection=${scope.collection_id}`
@@ -330,7 +336,8 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   // a new conversation starts from the defaults (Ask settings); an earlier one comes back with its own
   useEffect(() => {
     if (o && !choice) {
-      setChoice(defaultChoice(o));
+      let own = with_ ? o.endpoints.find(e => e.id === with_) : undefined;  // (one of your models, from its page)
+      setChoice(own ? {...defaultChoice(o), endpoint: own.id, model: own.model} : defaultChoice(o));
     }
   }, [o, choice]);
 
@@ -676,7 +683,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
           return (
             <PickerSection key={e.id} id={e.id}>
               <Header><Heading>{e.problem ? `${e.label} (${e.problem})` : e.label}</Heading></Header>
-              {names.map(m => <PickerItem key={modelKey(e.id, m)} id={modelKey(e.id, m)} textValue={m}>{m}</PickerItem>)}
+              {names.map(m => <PickerItem key={modelKey(e.id, m)} id={modelKey(e.id, m)} textValue={nameOf(e, m)}>{nameOf(e, m)}</PickerItem>)}
             </PickerSection>
           );
         })}
@@ -882,7 +889,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                             {!!res?.sources?.length && <Sources sources={res.sources} />}
                             {res && (res.status === 'budget' || res.fell_back || res.model) && (
                               <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
-                                {[res.model && `${res.model}${res.fell_back ? ' (the fallback model)' : ''}`,
+                                {[res.model && `${nameOf(o?.endpoints.find(e => e.id === res.endpoint || e.model === res.model) || {id: '', label: ''}, res.model)}${res.fell_back ? ' (the fallback model)' : ''}`,
                                   res.tool_calls != null && plural(res.tool_calls, 'step'),
                                   res.pages ? plural(res.pages, 'page') : '',
                                   res.status === 'budget' && `answered when it ran out of ${res.cut}`].filter(Boolean).join(' · ')}

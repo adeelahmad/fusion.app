@@ -1,5 +1,5 @@
 // "Set up AI": one button wherever something needs an AI model that isn't there yet. It opens Settings › AI straight
-// away (/settings?section=ai), where a model for the provider is already picked: paste the key and save.
+// away (/settings?section=ai), where Fusion’s own free model works with nothing filled in; a key is only for a paid one.
 import {Button} from '@react-spectrum/s2/Button';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {navigate} from '../router';

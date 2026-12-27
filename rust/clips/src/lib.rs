@@ -11,6 +11,7 @@
 //! Capture is the Mac app's (it alone sees the clipboard); what may be kept is decided here ([`Settings::refuses`]).
 
 mod settings;
+mod shared;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -20,6 +21,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 pub use settings::{App, FORBIDDEN, SETTINGS, Settings};
+pub use shared::Shared;
 
 /// The history's folder in Fusion's home.
 pub const DIR: &str = "clips";
@@ -208,6 +210,10 @@ fn clip(r: &Row<'_>) -> rusqlite::Result<Clip> {
         mime: r.get(11)?,
         place: r.get(0)?,
     })
+}
+
+fn digest(content: &[u8]) -> [u8; 32] {
+    Sha256::digest(content).into()
 }
 
 fn hex(b: &[u8]) -> String {

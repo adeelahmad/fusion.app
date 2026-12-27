@@ -256,6 +256,7 @@ function DatasetCard({slug, onChanged}: {slug: string; onChanged: () => void}) {
 export default function TeachPage() {
   let learned = useApi<Overview>('/api/learning');
   let list = useApi<{datasets: DatasetSummary[]; builtin: BuiltinDataset[]}>('/api/datasets');
+  let mine = useApi<{models: {id: string; title: string; facts: number; taught: object | null; work?: {now: string}; score: {of: number; before: number; after: number}}[]}>('/api/mine');
   let [making, setMaking] = useState(false);
   let rows = list.data?.datasets || [];
   let picked = usePicked(rows, d => d.slug);
@@ -272,6 +273,10 @@ export default function TeachPage() {
       actions={<Act main icon="add" onPress={() => setMaking(true)}>New dataset</Act>}
       details={d ? <DatasetCard key={d.slug} slug={d.slug} onChanged={list.reload} /> : null}>
       <Judge />
+      <List title="Your models" actions={<Act icon="add" href="/models">Make one</Act>}
+        empty={mine.data && !mine.data.models.length ? <p>An AI model of your own that knows what people told you and what you wrote, taught on this computer. {link('/models', 'Make one')}</p> : undefined}>
+        {(mine.data?.models || []).slice(0, 5).map(m => <Row key={m.id} icon="chip" title={m.title} href={`/models/${m.id}`} meta={m.work?.now || (m.taught ? `Right on ${m.score.after} of ${m.score.of} test questions, ${m.score.before} before` : `${plural(m.facts, 'fact')} to teach it`)} />)}
+      </List>
       <ErrorNote error={learned.error || list.error} onRetry={() => {
         learned.reload();
         list.reload();

@@ -1,7 +1,8 @@
 # Clipboard history
 
 Fusion can keep what you copy, so you can find it again and use it in any app: text, links, pictures and files (their
-places, not the files themselves). It's off until you turn it on, and it stays on this computer.
+places, not the files themselves). It's off until you turn it on, and it stays on this
+computer unless you [sync it](sync.md) with your others.
 
 ## Turn it on
 
@@ -34,7 +35,8 @@ No AI reads the clipboard history: not Ask, not the assistant, and not apps conn
 ## Delete
 
 Delete one clip on its row, or **Clear the history** for all of it. The files are deleted, and the words are wiped
-from the search index.
+from the search index. If you [sync](sync.md) the history, a clip you delete goes from every device; clearing is for
+this computer only.
 
 ## How it's stored
 

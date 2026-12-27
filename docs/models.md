@@ -21,7 +21,7 @@ Studio) or a remote provider you pick.
 
 <!-- models:start (rust/tools/models_doc.py writes this part) -->
 
-66 models in the registry. Downloaded ones add up to about 8.1 GB if every step is used; most people only ever fetch a few of them.
+68 models in the registry. Downloaded ones add up to about 8.7 GB if every step is used; most people only ever fetch a few of them.
 
 ### 🎙️ Speech, voices and sound
 
@@ -33,6 +33,8 @@ Studio) or a remote provider you pick.
 | [`clap-tokenizer`](https://huggingface.co/Xenova/clap-htsat-unfused/resolve/c28f2883575e590e04d3146ff0713c2448d691ba/tokenizer.json) | CLAP's word list | 2.1 MB | With CLAP | [Apache-2.0 (LAION's CLAP HTSAT unfused, Xenova's ONNX export, quantized)](https://huggingface.co/laion/clap-htsat-unfused) |
 | [`whisper-large-v3`](https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3.bin) | transcription, the default (`model: large-v3`) | 3095 MB | First transcription, or the first use of the microphone, unless you set another `model` | [MIT (OpenAI's Whisper large-v3, whisper.cpp's conversion)](https://github.com/openai/whisper/blob/main/LICENSE) |
 | [`whisper-turbo`](https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo.bin) | transcription, faster (`model: turbo`) | 1625 MB | The same, when `model` is `turbo` | [MIT (OpenAI's Whisper large-v3-turbo, whisper.cpp's conversion)](https://github.com/openai/whisper/blob/main/LICENSE) |
+| [`whisper-light`](https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin) | telling languages apart for `model: light`, what a new install picks without a graphics chip | 60 MB | The same, when `model` is `light` (new installs without a graphics card) | [MIT (OpenAI's Whisper base, whisper.cpp's conversion, 5-bit)](https://github.com/openai/whisper/blob/main/LICENSE) |
+| [`whisper-light-others`](https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin) | transcription with `model: light` in the languages Parakeet doesn't know | 574 MB | The first speech in a language Parakeet doesn't know, when `model` is `light` | [MIT (OpenAI's Whisper large-v3-turbo, whisper.cpp's conversion, 5-bit)](https://github.com/openai/whisper/blob/main/LICENSE) |
 | [`campplus-voxceleb`](https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/a8055d6daef723a6a4ecf4de233708575bf4994f/wespeaker_en_voxceleb_CAM%2B%2B.onnx) | voiceprints (who is speaking) | 29 MB | `fusion setup models`, or the first transcription that names voices | [CC-BY-4.0 (WeSpeaker's model trained on VoxCeleb)](https://github.com/wenet-e2e/wespeaker/blob/master/docs/pretrained.md) |
 | [`gtcrn`](https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx) | light noise removal | 536 KB | `fusion setup models`, or the first noise removal | [MIT](https://github.com/Xiaobin-Rong/gtcrn/blob/main/LICENSE) |
 | [`sensevoice`](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx) | line tags (language, events) and a second transcription | 239 MB | First transcription with line tags | [FunASR Model Licence 1.1 (use allowed, with attribution)](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE) |
@@ -118,15 +120,29 @@ itself is yours to pick, because it is the biggest file and the one people most 
 
 | Setting `model` | What it is | Size | Licence |
 |---|---|---|---|
-| `large-v3` (the default) | OpenAI Whisper large-v3, the most accurate | about 3.1 GB | [MIT](https://github.com/openai/whisper/blob/main/LICENSE) |
+| `light` (new installs without a graphics card, or with less than 14 GB of memory) | Three small models: one tells the language, Parakeet writes down 25 European languages, Whisper large-v3-turbo in 5 bits hears the rest | 60 MB, then 672 MB or 574 MB when a language needs it | MIT, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (Parakeet) |
+| `large-v3` (the default elsewhere) | OpenAI Whisper large-v3, the most accurate | about 3.1 GB | [MIT](https://github.com/openai/whisper/blob/main/LICENSE) |
 | `turbo` | Whisper large-v3-turbo: nearly as good, much faster | about 1.6 GB | MIT |
 | `/path/to/ggml-model.bin` | Any whisper.cpp model file you have, including one Fusion trained for you | | |
 | `hf:<user>/<repo>/<file>` | A model on Hugging Face, downloaded once into the cache | | |
 
 Without a graphics card `large-v3` is slow: on a 4-core Linux computer it took about ten hours for an hour of speech
-(measured in Dec 2026). There, choose `turbo`, or `small` as an `hf:` model, in Settings › Transcription.
+(measured in Dec 2026). `light` is for those computers. On the same four cores (2.1 GHz), with real recordings from
+Google's FLEURS set, about a minute and a half in each European language and under a minute of Urdu:
 
-`large-v3` and `turbo` download themselves the first time they are needed, checked by size and SHA-256 (a file of that
+| `light` on 4 cores, no graphics card | Time for a minute of sound | Words wrong | Memory at most |
+|---|---|---|---|
+| English | 13 seconds | 6% | 1.3 GB |
+| Spanish | 11 seconds | 0% | 1.2 GB |
+| Urdu (in Urdu script) | 73 seconds, or up to 110 in a short recording when Fusion finds out the language | 16%, spelling differences counted | 0.8 GB |
+
+These are short samples of clear speech: expect more mistakes with noise or several people talking. Those times are for the words alone:
+checking for speech and telling who speaks takes another 20 to 40 seconds for a recording this short. It told the European
+languages from the others in all 32 sample recordings (English, Spanish, Urdu, Hindi). Spoken Urdu and Hindi are close:
+set the language in Settings if one comes out in the other's script. An install made before `light` existed keeps the
+model it has: choose `light` in Settings › Speech to text to switch.
+
+`light`, `large-v3` and `turbo` download themselves the first time they are needed, checked by size and SHA-256 (a file of that
 name in the folder that holds `runs/` is used instead when you have one). Set it in **Settings** (type *model* in *Find a setting*) or in the
 config file. When Fusion trains a Whisper model on your own recordings (see below), it can switch the
 setting to the new one and keep the old one to go back to.
@@ -171,6 +187,8 @@ chat model Fusion runs itself, on your computer, with nothing to install.
 - Pinned like every model here (revision, size, SHA-256), kept in Fusion's cache folder (`chat/`).
 - It runs on candle (Metal on a Mac, else the CPU) behind a server only this computer can reach (127.0.0.1, a
   port picked at start, a key made for that run) that speaks the OpenAI chat API, tool calls included.
+- It takes about 2.1 GB of memory while it's in use, 2.5 GB for a long question, and is let go when it hasn't been
+  used for a while. On four cores it reads about 60 tokens a second and writes 8 to 14.
 - It is small: fine for summaries, titles, tags and short answers; for Ask's longer research, or anything past
   8,000 tokens, set a larger model in **Settings › AI**. Picking any provider there (or setting a key) switches it
   off; picking `fusion` switches it back on. `FUSION_BUILTIN_AI=0` turns it off entirely.

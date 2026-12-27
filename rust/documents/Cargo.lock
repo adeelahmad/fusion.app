@@ -2003,6 +2003,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "fusion-catchup"
+version = "0.1.0"
+dependencies = [
+ "fusion-catalogue",
+ "fusion-config",
+ "fusion-datasets",
+ "fusion-reads",
+ "fusion-resources",
+ "pycompat",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "fusion-config"
 version = "0.1.0"
 dependencies = [
@@ -2413,6 +2427,7 @@ dependencies = [
  "fusion-ask",
  "fusion-audio",
  "fusion-catalogue",
+ "fusion-catchup",
  "fusion-config",
  "fusion-datasets",
  "fusion-facts",

@@ -66,6 +66,7 @@ export const PLACES: Place[] = [
   {id: 'people', href: '/people', label: 'People', icon: 'people', about: 'Voices, faces and names', groups: [
     {sections: [
       {href: '/people', label: 'Everyone', under: ['/people/']},
+      {href: '/catch-up', label: 'Catch up', about: 'What you said you would do, and what to ask about', under: ['/catch-up/']},
       {href: '/people?show=unnamed', label: 'To name', about: 'Voices without a name'}
     ]},
     {label: 'How Fusion knows them', sections: [
@@ -101,7 +102,10 @@ export const PLACES: Place[] = [
     ]}
   ]},
   {id: 'teach', href: '/teach', label: 'Teach', icon: 'teach', about: 'Judge, datasets, training', groups: [
-    {sections: [{href: '/teach', label: 'Teach Fusion', about: 'A pair to judge, what Fusion learned, and your datasets'}]},
+    {sections: [
+      {href: '/teach', label: 'Teach Fusion', about: 'A pair to judge, what Fusion learned, and your datasets'},
+      {href: '/models', label: 'Your models', about: 'An AI model of your own, taught from your files on this computer', under: ['/models/']}
+    ]},
     {label: 'Judge', sections: [
       {href: '/same', label: 'Same or not?', about: 'Is it the same voice, face or picture?'},
       {href: '/prefer', label: 'Better answer?', about: 'Pick the better of two answers'},

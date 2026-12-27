@@ -9,6 +9,14 @@
    "doc": "Finds the language of this file's text on this computer (nothing is sent anywhere, nothing downloads) and keeps it as the file's language, a tag such as en, ur or ur-Latn (Urdu in Latin letters). The file's own metadata, when it names a language, still wins. Put it after the nodes that find the text (connect any of their outputs to After), or connect a text to Text."
   },
   {
+   "kind": "people.catch_up",
+   "version": 1,
+   "title": "Catch up",
+   "group": "",
+   "role": "extract",
+   "doc": "Finds what the people in a conversation said they would do for each other, and what is coming up in their lives (an exam, a trip, someone ill), with the words and the moment. Rules on this computer read it: no AI model, nothing to pay, nothing sent anywhere. The Catch up page shows it by person. Read again only when its lines change."
+  },
+  {
    "kind": "text.facts",
    "version": 1,
    "title": "Facts and questions",

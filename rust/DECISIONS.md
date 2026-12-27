@@ -5347,3 +5347,143 @@ tunnel (ADR-140) needs a sign-in in a browser and can't record in the background
 **Consequences:** a lost, unlocked phone shows the library until it's unpaired (Settings › iPhone and iPad), which is why
 each phone has its own switches. Sending stops when iOS suspends the app and goes on when it's opened. The assistant,
 Teach, Automate and Settings open in the browser. Not run on a device yet.
+
+## ADR-143: Sync between devices is sealed files in a folder they share
+
+Status: accepted (2026-12-27; the owner asked for "The clipboard n search index data maube allow user to choose from
+things", and chose "Lock with a passphrase" on a card that showed this format).
+
+**Context.** The owner's Apple account is a free one: no iCloud entitlement, so no CloudKit and no app container. What
+any app can use is iCloud Drive's folder, which moves whole files, in any order, whenever it likes. A SQLite file there
+can be replaced while it's open. Apple holds iCloud Drive's keys unless Advanced Data Protection is on, and a clipboard
+history can hold anything.
+
+**Decision.**
+1. **A folder, not a service.** `Fusion Sync/<device>/` in iCloud Drive, or in any folder something else keeps the same.
+   Each device writes its own folder and reads the others', so no file has two writers and nothing has to be merged.
+2. **Whole, sealed parts.** `key.json` (the salt and Argon2id's numbers, in the clear), `index.fsy` (the list) and
+   `parts/<name>.fsy`. A part is deflated, then sealed with XChaCha20-Poly1305 under a key from the passphrase; its name
+   is a keyed hash of what's in it, and the device and the name are bound into the seal. The list is written last, and a
+   reader waits for a part it names that isn't there yet.
+3. **Kinds of parts:** `dictionary`, `clips` (one a day), `clip-file`, `gone`, `files` (blocks of 64), `meaning` (vectors
+   as int8, with the model's name). A kind or a field a reader doesn't know is passed over.
+4. **Chosen, each by itself,** on each device, all off at first: dictionary, clipboard (pictures and days apart), the
+   files' words (by kind; email off), their meaning. What's off is neither sent nor taken in.
+5. **Others' files stay others'.** They're kept in `<home>/sync/theirs.db` and shown under the search's own results,
+   never in the catalogue: they can't be played, counted, trained on or read by Ask.
+6. **Clips merge into the history** by the rules of the device they arrive at (its forbidden apps, days and pictures).
+   Deleting one is told to the others for a year; clearing isn't.
+7. **A copied home is another device.** The list has a number; a Fusion that finds its own list further on than it left
+   it takes a new id. `sync.json` and `theirs.db` aren't backed up.
+8. **Only the same namespace** is shared. No AI, assistant or MCP app may call `/api/sync`.
+
+**One-way doors:** the folder's and files' names, the `FSYN` header with its version, the key's derivation, the kinds and
+their fields, `sync.json`, `sync-secret.json`, `/api/sync`.
+
+**Consequences:** forgetting the passphrase everywhere loses only the folder's copy. A changed block of files is sent
+again whole. The number, sizes and times of the parts can be seen by whoever holds the folder. The iPhone app can read
+the folder later with the same crate (without its `kept` feature); an extension can't open a folder the app was given, so
+the app would copy what the keyboard needs.
+
+## ADR-144: Catch up: what people said they'd do for each other, by rules
+
+Status: accepted (2026-12-27; the owner asked for what people would "love live and use", for social animals, and "for
+masses not for one": no money for tokens). Names picked by the thread; the owner to confirm.
+
+**Context.** Fusion knows who said what, but nobody opens an archive before calling a friend. What people forget is
+small: the photos they said they'd send, the daughter's exam, that it's been two months. A large model finds these
+well, but costs money or a strong computer, and a small one invents some.
+
+**Decision.**
+1. **Rules first, and enough.** `rust/catchup` finds promises, agreed requests and news in a conversation's lines with
+   no model. It would rather miss one than bring up small talk. English (or the English translation), and future
+   endings in Urdu, Hindi and Punjabi, in either script.
+2. **Every item is a line.** It keeps the recording, line, time and quote; the page plays it.
+3. **By label, not by person.** An item keeps the speaker's label in its recording, so naming, correcting or merging
+   voices moves it with no work. Only what's between the owner and one other person shows.
+4. **The owner decides.** Done, not a promise, never bring them up. A later "I sent them" is a hint, never a tick.
+5. **AI only when pressed.** Read closer uses the model in Settings › AI, says if it's free, only adds, and drops a
+   find whose words aren't in the line.
+6. **Nothing goes out.** No message is written or sent. No mood, trait or score of anyone.
+7. **Nothing about being in touch is stored:** the usual gap is worked out from recordings and email each time.
+
+**One-way doors:** the catalogue extension `fusion_catchup` (tables `catchup_items`, `catchup_reads`, `catchup_people`,
+their kinds `promise|news|note`, sides and states), the step `people.catch_up`, the workflow `catch-up`,
+`/api/catch-up…`, the page `/catch-up`, the MCP tool `catch_up`, the usage name `catch-up`.
+
+**Consequences:** the rules need their words kept up (`cues.rs`), and miss what's said in unusual ways. Nothing shows
+until voices are named and the owner says which is theirs. Other languages wait for a translation or for Read closer.
+
+## ADR-145: A new install suits the computer it starts on, and costs nothing
+
+Status: accepted (2026-12-27; the owner: "what good if a person does not have money for tokens so … build for masses
+not for one").
+
+**Context.** A new install took the settings of its first user, who has a fast Mac: Whisper large-v3 (a 3.1 GB download,
+about ten times slower than the recording on four cores without a graphics card), `language: en` (which goes with their
+own Roman Urdu model; OpenAI's Whisper turns every other language into English with it), no limit on memory, and Settings
+showing a paid AI provider with an empty key though Fusion's own free model was already doing the work.
+
+**Decision.**
+1. **`fresh.rs` seeds a home Fusion never ran in, and only that.** `language: auto`, `ai_provider: fusion`,
+   `language_probe_seconds: 0` (recordings in the order they came), and by the computer: `model: light` unless whisper
+   runs on a graphics chip and there are 14 GB of memory, and a memory limit of 60% (at least 2.5 GB) below 17 GB. With `light`, `workers: 1`. An
+   existing home isn't read or written.
+2. **`light` is several small models behind one name** (`rust/pipeline/src/light.rs`). `whisper::transcribe` hands over
+   to it when the model file is `light.bin`, so transcription, the microphone, Repair and `asr.whisper` all have it:
+   - `light.bin` is Whisper base in 5 bits (60 MB). It tells the language of each half minute, judged together with the
+     recording around it;
+   - Parakeet (ADR-137) writes down its 25 European languages, whatever is likely enough in one of them;
+   - Whisper large-v3-turbo in 5 bits (574 MB) hears every other language. Whisper small was faster (0.4 against 1.2
+     times the length) but got 38% of Urdu words wrong against 16%.
+   It finds out which of them by itself: base takes spoken Urdu for Hindi.
+   Each is downloaded the first time it's needed, pinned like every model. A set `language` skips the telling.
+3. **A run sent to another machine takes the turbo file along,** since a node knows no `light`.
+4. **Windows gets a release build:** `fusion-Windows-X64.zip` and `site/install.ps1`, both tried on the runner that
+   makes them.
+
+**One-way doors:** the setting's value `light` and the file name `light.bin` (kept in results as the model).
+
+**Consequences:** nobody pays or signs up for anything. The first recording in a language outside Europe downloads
+574 MB more and takes one to two times as long as it lasts. Parakeet takes no `whisper_args` and no beam. Fine-tuning from `light`
+starts from its turbo file. Numbers: `docs/models.md`; measure again with
+`rust/pipeline/examples/speech_bench.rs`.
+
+## ADR-146: A model of your own is a LoRA on Fusion's own chat model, taught on this computer
+
+Status: accepted (2026-12-27; built under the owner's "here's your chance"; the names below are the owner's to confirm).
+
+**Context.** Fusion's aim is that someone's knowledge ends as an AI model they own. For chat models the last step
+wasn't here: fine-tuning one meant uploading examples to a provider (ADR-081), whose own service closed to new jobs on
+15 December, and it took six pages to get there. Fusion already runs a chat model of its own (Qwen2.5-1.5B-Instruct,
+Apache 2.0, ADR-105) inside the binary.
+
+**Decision.**
+1. **Taught in the binary, on candle.** No Python, no graphics card needed. `fusion_candle::teach` trains a LoRA on the
+   last layers only. The layers below never change, so each example goes through them once and what comes out is kept;
+   every round after that costs only the top. Only the answers' words count towards the loss, and examples are packed
+   side by side, each seeing only itself.
+2. **Over the same quantized weights that answer.** What's learned fits the model as it runs, and nothing else is
+   downloaded. Our own Qwen2 layers (`fusion_candle::qwen`) replace candle-transformers' for both, tested to give the
+   same numbers.
+3. **Facts, not rows.** A model learns facts: an answer, and the ways someone might ask for it. The AI in Settings › AI
+   writes them from the files you tick, you read them, and one way to ask each is held aside.
+4. **The score is on what it never saw.** The held-aside questions are asked before and after, and every answer is
+   shown, the wrong ones too. Another held-aside set picks the best round, so the test stays clean.
+5. **One base, many models.** `local_ai` keeps one base in memory and puts a model's weights on and off as it's asked for
+   by name. Each model is an endpoint in Ask by itself, there once it's taught and gone once it's deleted. The AI
+   used by background work stays the one in Settings › AI.
+6. **In Ask it looks before it remembers.** The passages it learned from that a question is about are opened first
+   (`mine::notes`), and with a page open the base model reads it without the learned weights: with them on, it said
+   what it remembered over what the page said ("Who gave Amina the jar?": wrong with, right without). From memory it
+   answers on its own page, in the test and over the API.
+7. **It can leave.** `adapter_model.safetensors` and `adapter_config.json` are the PEFT layout, which other tools read.
+8. **Real names stay in.** Unlike a dataset, nothing is masked: a model about your grandmother should know her name. The
+   page and the downloaded README say that the file can repeat what it learned.
+
+**One-way doors:** the folder `<home>/tune/mine/<id>/` with `model.json`, `facts.json` and the PEFT files; the model
+names `mine/<id>`; the Ask endpoints `mine-<id>` (saved with conversations); `/api/mine…`; the job kind `your_model`.
+
+**Consequences:** a new base model needs every model taught again, from the same facts. A model of 1.5 billion parameters
+learns facts and turns of phrase, not judgement, and answers wrongly with confidence when asked about something near
+what it learned; Ask, which reads the files as well, is the place to use it.

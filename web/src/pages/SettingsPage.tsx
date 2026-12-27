@@ -37,6 +37,7 @@ import {CheapModelSettings} from '../components/CheapModelSettings';
 import {MailSettings} from '../components/MailSettings';
 import {MeshSettings} from '../components/MeshSettings';
 import {PhoneSettings} from '../components/PhoneSettings';
+import {SyncSettings} from '../components/SyncSettings';
 import {DbpediaNodeSettings} from '../components/DbpediaNodeSettings';
 import Add from '@react-spectrum/s2/icons/Add';
 import Delete from '@react-spectrum/s2/icons/Delete';
@@ -95,6 +96,7 @@ const CAPTURE_ID = 'capture-settings';
 const MAIL_ID = 'mail-settings';
 const MESH_ID = 'mesh-settings';
 const PHONES_ID = 'phone-settings';
+const SYNC_ID = 'sync-settings';
 
 const same = (a: any, b: any) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const OWN_PANEL = new Set(['stopwords_add', 'stopwords_keep', 'stopwords_use', 'wordcloud_stopwords']);  // edited in their own panel
@@ -166,7 +168,7 @@ export default function SettingsPage({topic: at}: {topic?: string}) {
     let el = document.getElementById(anchor('AI'));
     if (el) {
       window.scrollTo({top: window.scrollY + el.getBoundingClientRect().top - 80});
-      let field = document.getElementById(res.data?.settings.ai_api_key ? 'setting-ai_provider' : 'setting-ai_api_key');
+      let field = document.getElementById(res.data?.settings.ai_api_key || res.data?.settings.ai_provider === 'fusion' ? 'setting-ai_provider' : 'setting-ai_api_key');
       field?.focus();
     }
   }, [loaded, setUp]);  // eslint-disable-line react-hooks/exhaustive-deps
@@ -255,6 +257,7 @@ export default function SettingsPage({topic: at}: {topic?: string}) {
   let showCapture = card(CAPTURE_ID) && !onlyChanged && (!words.length || words.every(w => 'screen capture record recording meeting video microphone pause exclude apps private keep'.includes(w)));
   let showMesh = card(MESH_ID) && !onlyChanged && (!words.length || words.every(w => 'mesh nebula vpn network phone laptop devices remote access certificate qr lighthouse revoke'.includes(w)));
   let showPhones = card(PHONES_ID) && !onlyChanged && (!words.length || words.every(w => 'iphone ipad ios phone app keyboard pair qr clipboard dictionary archive search'.includes(w)));
+  let showSync = card(SYNC_ID) && !onlyChanged && (!words.length || words.every(w => 'sync between devices icloud drive folder clipboard dictionary search index passphrase mac computers'.includes(w)));
   let showMail = card(MAIL_ID) && !onlyChanged && (!words.length || words.every(w => 'email mail imap inbox account gmail outlook icloud attachments sender password'.includes(w)));
   let showVoice = card(VOICE_ID) && !onlyChanged && (!words.length || words.every(w => 'voice speak speech talk microphone mic hands-free push to talk say read aloud answers pace'.includes(w)));
   let jump = (id: string) => {  // the page scrolls: the section's top just under the header
@@ -304,6 +307,7 @@ export default function SettingsPage({topic: at}: {topic?: string}) {
           {showMail && <button type="button" onClick={() => jump(MAIL_ID)} className={navItem}><span>Email accounts</span></button>}
           {showMesh && <button type="button" onClick={() => jump(MESH_ID)} className={navItem}><span>Mesh</span></button>}
           {showPhones && <button type="button" onClick={() => jump(PHONES_ID)} className={navItem}><span>iPhone and iPad</span></button>}
+          {showSync && <button type="button" onClick={() => jump(SYNC_ID)} className={navItem}><span>Sync between devices</span></button>}
         </nav>}
         <div className={style({display: 'flex', flexDirection: 'column', gap: 24, minWidth: 0})}>
           {card('looks') && topic && <section className="fu-section" data-attn="medium" aria-label="Looks"><Looks /></section>}
@@ -336,6 +340,12 @@ export default function SettingsPage({topic: at}: {topic?: string}) {
                   <Content>{test.text}</Content>
                 </InlineAlert>
               )}
+              {g === 'AI' && s.ai_provider === 'fusion' && (
+                <p className={style({font: 'body-sm', color: 'neutral-subdued', marginY: 4})}>
+                  AI is free here: Fusion’s own model runs on this computer, with no account and no key. If your computer can run a
+                  larger model, Ollama and LM Studio are free too. A paid provider is optional.
+                </p>
+              )}
               {g === 'Search' && <StopWords />}
               {visible.filter(st => st.group === g).map(st => (
                 <SettingRow key={st.key} st={st} value={s[st.key]} saved={orig[st.key]} onChange={set(st.key)}
@@ -355,6 +365,7 @@ export default function SettingsPage({topic: at}: {topic?: string}) {
           {showMail && <MailSection />}
           {showMesh && <MeshSection />}
           {showPhones && <PhonesSection />}
+          {showSync && <SyncSection />}
           {dirty && (
             <div role="status" className={style({position: 'sticky', bottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
               padding: 12, paddingStart: 16, borderRadius: 'lg', backgroundColor: 'elevated', boxShadow: 'elevated', zIndex: 2})}>
@@ -503,7 +514,7 @@ function Control({st, value, onChange, id, isDisabled, apiKey, onApiKey, keySave
     let numeric = typeof st.choices[0] === 'number';
     // Fusion's own model (a small one it runs itself): what AI uses when nothing else is set up
     let choices = st.key === 'ai_provider' && !st.choices.includes('fusion') ? ['fusion', ...st.choices] : st.choices;
-    let shown = (c: any) => st.key === 'ai_provider' && c === 'fusion' ? 'fusion (Fusion’s own model, on this computer)' : String(c);
+    let shown = (c: any) => st.key === 'ai_provider' && c === 'fusion' ? 'fusion (Fusion’s own model: free, on this computer)' : String(c);
     return (
       <Picker {...labelled} value={value == null ? null : String(value)} isDisabled={isDisabled} styles={full}
         onChange={k => onChange(numeric ? Number(k) : String(k))}>
@@ -736,6 +747,18 @@ function PhonesSection() {
         <span className="fu-muted">The Fusion app opens your library and adds to it; its keyboard brings your dictionary, snippets and a search of your archive to any app. Each device is paired once with a code, and stops working here the moment you unpair it. Saved apart from the settings above (phones.json).</span>
       </div>
       <PhoneSettings />
+    </section>
+  );
+}
+
+function SyncSection() {
+  return (
+    <section id={SYNC_ID} className="fu-section" data-attn="medium" style={{scrollMarginTop: 80}}>
+      <div className={style({display: 'flex', flexDirection: 'column', gap: 2})}>
+        <h2 className="fu-h2">Sync between devices</h2>
+        <span className="fu-muted">Keep your dictionary, clipboard history and search index the same on your computers through iCloud Drive. You choose what goes, and it’s locked before it leaves. Saved apart from the settings above (sync.json).</span>
+      </div>
+      <SyncSettings />
     </section>
   );
 }

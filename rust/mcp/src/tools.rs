@@ -26,9 +26,10 @@ use serde_json::{Value, json};
 use crate::app_api::AppApi;
 
 /// The tools that ask the app's API, as tools/list gives them (Ask's come beside them).
-pub const API_TOOLS: [&str; 41] = [
+pub const API_TOOLS: [&str; 42] = [
     "list_collections",
     "get_day",
+    "catch_up",
     "list_homes",
     "get_home",
     "list_kinds",
@@ -85,7 +86,8 @@ sound (applause, rain, a dog barking), resource_info opens a file, read_document
 web page page by page with the names it says, list_files lists files by kind and language (BCP-47 tags such as en, \
 ur, ur-Latn; list_languages counts them), and learning_status says what Fusion \
 learnt from the owner's corrections (its learning loops, each new model judged before it is used). \
-list_chats and export_chat give the owner's Ask conversations (export_chat as OpenAI chat messages or Markdown). \
+catch_up says what the owner and a person said they'd do for each other, what to ask them about, and who the \
+owner hasn't talked to in a while. list_chats and export_chat give the owner's Ask conversations (export_chat as OpenAI chat messages or Markdown). \
 list_datasets, get_dataset and read_examples read the owner's datasets; with the fusion.datasets scope, \
 create_dataset, add_examples, edit_example, new_dataset_version, freeze_dataset_version and export_dataset_version \
 make them: what an app adds or changes waits for the owner's review, and a version freezes only once nothing waits. \
@@ -278,6 +280,12 @@ pub fn home_view(v: &Value) -> Value {
         "recordings": names("recordings", &["id", "name", "mentions"]),
         "people": names("people", &["name", "recordings"]),
     })
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CatchUpArgs {
+    /// The person's name as Fusion has it (list_speakers); left out: everyone, those with something first.
+    pub person: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -1029,6 +1037,29 @@ impl Tools {
                 .await
                 .map(|v| day_view(&v)),
         )
+    }
+
+    #[tool(
+        description = "Before the owner sees or calls someone: what they said they'd do for that person (mine), what \
+                       that person said they'd do (theirs), what's going on in their life to ask about (news), and \
+                       the last times they talked. Each has the words it was said in (quote), its day (due), and its \
+                       recording and second (cite [#recording @ time]). maybe_done is a hint, not a fact. Without a \
+                       person: everyone, with why each comes up (keep, ask, while: longer than usual since they \
+                       talked, owed).",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn catch_up(
+        &self,
+        Parameters(a): Parameters<CatchUpArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let name = a.person.as_deref().map(str::trim).unwrap_or("");
+        answer(if name.is_empty() {
+            self.api.get(&["api", "catch-up"], &[]).await
+        } else {
+            self.api
+                .get(&["api", "catch-up", "person", name], &[])
+                .await
+        })
     }
 
     #[tool(

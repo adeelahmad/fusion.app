@@ -79,7 +79,7 @@ web: ## The web app (only when its sources changed)
 	  npm --prefix web ci --include=dev && npm --prefix web run build; \
 	else echo "The web app is up to date"; fi
 
-app: ## The fusion program: rust/app/target/release/fusion (and pytts, a link to it)
+app: web ## The fusion program (with the web app inside, built first when it changed): rust/app/target/release/fusion (and pytts, a link to it)
 	cd rust/app && cargo build --release $(if $(FEATURES),--features $(FEATURES))
 	@ln -sfn fusion "$(OLD_BIN)"
 	@if [ "$(UNAME)" != Darwin ]; then exit 0; fi; \

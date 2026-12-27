@@ -421,6 +421,12 @@
     "u"
    ],
    [
+    "☕",
+    "Catch up before you call",
+    "What you said you'd do, what to ask about and who it's been a while with, each with the moment to play. Free, on your computer.",
+    "u"
+   ],
+   [
     "💭",
     "Suggestions with clips",
     "A person's page suggests faces that look like them and voices that sound like them, with clips to check.",
@@ -621,7 +627,13 @@
    [
     "📋",
     "Clipboard history",
-    "Everything you copy on your Mac, searchable, pictures too. Forbid apps, set a limit or keep it all. It stays on your computer.",
+    "Everything you copy on your Mac, searchable, pictures too. Forbid apps, set a limit or keep it all. It stays on your computer unless you sync it.",
+    "u"
+   ],
+   [
+    "🔄",
+    "Sync between your computers",
+    "Your dictionary, clipboard history and search index through iCloud Drive. You choose what goes, locked with your passphrase first.",
     "u"
    ],
    [
@@ -1026,6 +1038,12 @@
   "name": "Training and evaluation",
   "tag": "Train small models that are truly yours, and prove they got better.",
   "rows": [
+   [
+    "🎓",
+    "Teach your own AI at home",
+    "Pick the files, read the questions Fusion wrote from them, and it teaches its own chat model on your computer. No graphics card, no account, nothing uploaded, no cost. See its answers before and after.",
+    "u"
+   ],
    [
     "🔁",
     "Learning loop",

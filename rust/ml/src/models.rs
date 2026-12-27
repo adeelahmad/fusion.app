@@ -383,6 +383,30 @@ pub const MODELS: &[Model] = &[
         licence_url: "https://github.com/openai/whisper/blob/main/LICENSE",
     },
     Model {
+        id: "whisper-light",
+        what: "telling languages apart for `model: light`, what a new install picks without a graphics chip",
+        file: "light.bin",
+        source: Source::Download {
+            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin",
+            size: 59_707_625,
+            sha256: "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
+        },
+        licence: "MIT (OpenAI's Whisper base, whisper.cpp's conversion, 5-bit)",
+        licence_url: "https://github.com/openai/whisper/blob/main/LICENSE",
+    },
+    Model {
+        id: "whisper-light-others",
+        what: "transcription with `model: light` in the languages Parakeet doesn't know",
+        file: "ggml-large-v3-turbo-q5_0.bin",
+        source: Source::Download {
+            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
+            size: 574_041_195,
+            sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+        },
+        licence: "MIT (OpenAI's Whisper large-v3-turbo, whisper.cpp's conversion, 5-bit)",
+        licence_url: "https://github.com/openai/whisper/blob/main/LICENSE",
+    },
+    Model {
         id: "campplus-voxceleb",
         what: "voiceprints (who is speaking)",
         file: "wespeaker_en_voxceleb_CAM++.onnx",

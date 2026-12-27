@@ -34,10 +34,10 @@ PAGES = [
     "/datasets/topics", "/datasets/refine", "/datasets/tune", "/storage", "/sandboxes", "/functions", "/system", "/system/backups",
     "/duplicates", "/scenes", "/settings", "/settings/music", "/settings/notifications", "/settings/plugins",
     "/homes", "/homes/needs", "/homes/review", "/kinds", "/kinds/needs", "/kinds/relations", "/day", "/day/2024-03-02",
-    "/review", "/capture", "/capture/new", "/capture/screen", "/capture/email", "/capture/phone", "/teach", "/learning",
-    "/people?show=unnamed", "/people?show=voices", "/people?show=text", "/people?view=table", "/make-data?tab=prompts",
+    "/review", "/capture", "/capture/new", "/capture/screen", "/capture/email", "/capture/phone", "/teach", "/models", "/learning",
+    "/people?show=unnamed", "/people?show=voices", "/people?show=text", "/people?view=table", "/catch-up", "/make-data?tab=prompts",
     "/resources?tab=all&view=grid", "/resources?tab=all&view=table", "/resources?tab=all&view=timeline",
-    "/settings/all", "/settings/account", "/settings/phones", "/settings/mesh", "/settings/looks", "/settings/speech", "/settings/models", "/settings/costs", "/settings/search",
+    "/settings/all", "/settings/account", "/settings/phones", "/settings/sync", "/settings/mesh", "/settings/looks", "/settings/speech", "/settings/models", "/settings/costs", "/settings/search",
     "/settings/assistant", "/settings/map", "/settings/computer", "/settings/files", "/settings/connected", "/settings/privacy",
     "/dictionary", "/dictionary/ideas", "/clipboard", "/inbox", "/inbox?show=all", "/search?type=email", "/search?type=documents",
 ]

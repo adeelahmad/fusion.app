@@ -220,11 +220,12 @@
    "default": "large-v3",
    "label": "Whisper model",
    "group": "Speech to text (whisper.cpp)",
-   "help": "large-v3 | turbo | path to a ggml .bin | hf:<repo>/<file>",
+   "help": "large-v3 | turbo | light (small models for a computer without a graphics card) | path to a ggml .bin | hf:<repo>/<file>",
    "type": "text",
    "suggest": [
     "large-v3",
-    "turbo"
+    "turbo",
+    "light"
    ]
   },
   {

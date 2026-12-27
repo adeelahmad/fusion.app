@@ -790,6 +790,34 @@ pub fn router() -> Router<Original> {
         )
         .route("/api/day", get(route_day).fallback(original::proxy))
         .route(
+            "/api/catch-up",
+            get(route_catch_up).fallback(original::proxy),
+        )
+        .route(
+            "/api/catch-up/read",
+            post(route_catch_up_read).fallback(original::proxy),
+        )
+        .route(
+            "/api/catch-up/items",
+            post(route_catch_up_add).fallback(original::proxy),
+        )
+        .route(
+            "/api/catch-up/items/{id}",
+            patch(route_catch_up_change)
+                .delete(route_catch_up_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/catch-up/person/{name}",
+            get(route_catch_up_person)
+                .put(route_catch_up_every)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/catch-up/person/{name}/closer",
+            post(route_catch_up_closer).fallback(original::proxy),
+        )
+        .route(
             "/api/graph/review",
             get(route_graph_review_get)
                 .put(route_graph_review_put)
@@ -965,6 +993,72 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/clips/{id}/used",
             post(route_clip_used_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/mine",
+            get(route_mine_get)
+                .post(route_mine_post)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}",
+            get(route_mine_one_get)
+                .patch(route_mine_one_patch)
+                .delete(route_mine_one_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}/facts",
+            post(route_mine_facts_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}/facts/{n}",
+            patch(route_mine_facts_one_patch).fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}/teach",
+            post(route_mine_teach_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}/stop",
+            post(route_mine_stop_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}/ask",
+            post(route_mine_ask_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}/file",
+            get(route_mine_file_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/sync",
+            get(route_sync_get)
+                .put(route_sync_put)
+                .delete(route_sync_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/sync/now",
+            post(route_sync_now_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/sync/passphrase",
+            get(route_sync_passphrase_get)
+                .put(route_sync_passphrase_put)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/sync/devices/{id}",
+            delete(route_sync_device_delete).fallback(original::proxy),
+        )
+        .route(
+            "/api/sync/search",
+            get(route_sync_search_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/sync/files/{id}",
+            get(route_sync_file_get).fallback(original::proxy),
         )
         .route("/api/voice", get(route_voice).fallback(original::proxy))
         .route(
@@ -8328,6 +8422,78 @@ reads_route!(
     "POST /api/dictionary/{id}/used",
     "/api/dictionary/{id}/used"
 );
+reads_route!(route_mine_get, "GET /api/mine", "/api/mine");
+reads_route!(route_mine_post, "POST /api/mine", "/api/mine");
+reads_route!(route_mine_one_get, "GET /api/mine/{id}", "/api/mine/{id}");
+reads_route!(
+    route_mine_one_patch,
+    "PATCH /api/mine/{id}",
+    "/api/mine/{id}"
+);
+reads_route!(
+    route_mine_one_delete,
+    "DELETE /api/mine/{id}",
+    "/api/mine/{id}"
+);
+reads_route!(
+    route_mine_facts_post,
+    "POST /api/mine/{id}/facts",
+    "/api/mine/{id}/facts"
+);
+reads_route!(
+    route_mine_facts_one_patch,
+    "PATCH /api/mine/{id}/facts/{n}",
+    "/api/mine/{id}/facts/{n}"
+);
+reads_route!(
+    route_mine_teach_post,
+    "POST /api/mine/{id}/teach",
+    "/api/mine/{id}/teach"
+);
+reads_route!(
+    route_mine_stop_post,
+    "POST /api/mine/{id}/stop",
+    "/api/mine/{id}/stop"
+);
+reads_route!(
+    route_mine_ask_post,
+    "POST /api/mine/{id}/ask",
+    "/api/mine/{id}/ask"
+);
+reads_route!(
+    route_mine_file_get,
+    "GET /api/mine/{id}/file",
+    "/api/mine/{id}/file"
+);
+reads_route!(route_sync_get, "GET /api/sync", "/api/sync");
+reads_route!(route_sync_put, "PUT /api/sync", "/api/sync");
+reads_route!(route_sync_delete, "DELETE /api/sync", "/api/sync");
+reads_route!(route_sync_now_post, "POST /api/sync/now", "/api/sync/now");
+reads_route!(
+    route_sync_passphrase_get,
+    "GET /api/sync/passphrase",
+    "/api/sync/passphrase"
+);
+reads_route!(
+    route_sync_passphrase_put,
+    "PUT /api/sync/passphrase",
+    "/api/sync/passphrase"
+);
+reads_route!(
+    route_sync_device_delete,
+    "DELETE /api/sync/devices/{id}",
+    "/api/sync/devices/{id}"
+);
+reads_route!(
+    route_sync_search_get,
+    "GET /api/sync/search",
+    "/api/sync/search"
+);
+reads_route!(
+    route_sync_file_get,
+    "GET /api/sync/files/{id}",
+    "/api/sync/files/{id}"
+);
 reads_route!(route_clips_get, "GET /api/clips", "/api/clips");
 reads_route!(route_clips_post, "POST /api/clips", "/api/clips");
 reads_route!(route_clips_delete, "DELETE /api/clips", "/api/clips");
@@ -9110,6 +9276,43 @@ reads_route!(
 reads_route!(route_kinds_ai, "POST /api/kinds/ai", "/api/kinds/ai");
 reads_route!(route_homes_ai, "POST /api/homes/ai", "/api/homes/ai");
 reads_route!(route_day, "GET /api/day", "/api/day");
+// Catch up (ADR-144)
+reads_route!(route_catch_up, "GET /api/catch-up", "/api/catch-up");
+reads_route!(
+    route_catch_up_read,
+    "POST /api/catch-up/read",
+    "/api/catch-up/read"
+);
+reads_route!(
+    route_catch_up_add,
+    "POST /api/catch-up/items",
+    "/api/catch-up/items"
+);
+reads_route!(
+    route_catch_up_change,
+    "PATCH /api/catch-up/items/{id}",
+    "/api/catch-up/items/{id}"
+);
+reads_route!(
+    route_catch_up_delete,
+    "DELETE /api/catch-up/items/{id}",
+    "/api/catch-up/items/{id}"
+);
+reads_route!(
+    route_catch_up_person,
+    "GET /api/catch-up/person/{name}",
+    "/api/catch-up/person/{name}"
+);
+reads_route!(
+    route_catch_up_every,
+    "PUT /api/catch-up/person/{name}",
+    "/api/catch-up/person/{name}"
+);
+reads_route!(
+    route_catch_up_closer,
+    "POST /api/catch-up/person/{name}/closer",
+    "/api/catch-up/person/{name}/closer"
+);
 
 async fn route_api_tune_sets_get(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {

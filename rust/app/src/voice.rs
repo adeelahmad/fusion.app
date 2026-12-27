@@ -68,12 +68,21 @@ fn model(cfg: &fusion_config::Settings) -> Result<PathBuf, String> {
         Ok((_, false)) => {}
         Err(_) => return Err(no_model(&set)),
     }
+    Err(downloading(move |log| {
+        fusion_pipeline::preflight::speech_model(&set, log)
+    }))
+}
+
+/// Starts a download in the background, or looks at the one that runs: what to tell the person.
+fn downloading(
+    get: impl FnOnce(&dyn Fn(&str)) -> Result<PathBuf, String> + Send + 'static,
+) -> String {
     let mut st = fetch_state();
     let said = match st.as_ref() {
         Some(Ok(progress)) => {
-            return Err(format!(
+            return format!(
                 "Fusion is downloading the speech model{progress}. Try again when it's done."
-            ));
+            );
         }
         Some(Err(why)) => format!("The last try didn't work: {why}. "),
         None => String::new(),
@@ -81,7 +90,7 @@ fn model(cfg: &fusion_config::Settings) -> Result<PathBuf, String> {
     *st = Some(Ok(String::new()));
     drop(st);
     std::thread::spawn(move || {
-        let got = fusion_pipeline::preflight::speech_model(&set, &|m| {
+        let got = get(&|m| {
             fusion_reads::logs::info(&format!("voice: {m}"));
             // "  name: 120 / 2951 MB"
             if let Some((_, at)) = m.rsplit_once(": ").filter(|(_, at)| at.ends_with("MB")) {
@@ -90,9 +99,7 @@ fn model(cfg: &fusion_config::Settings) -> Result<PathBuf, String> {
         });
         *fetch_state() = got.err().map(Err);
     });
-    Err(format!(
-        "{said}Fusion is downloading the speech model now (once). Try again when it's done."
-    ))
+    format!("{said}Fusion is downloading the speech model now (once). Try again when it's done.")
 }
 
 fn opts(
@@ -119,14 +126,31 @@ fn opts(
 
 /// What was said, as words (16 kHz mono samples in).
 fn hear(o: &fusion_pipeline::whisper::Opts, samples: &[f32]) -> Result<String, String> {
+    if fusion_pipeline::light::is(&o.model) {
+        // `light` is several models: one that isn't here yet downloads in the background too
+        let get = |part| {
+            if fusion_pipeline::light::here(part) {
+                fusion_pipeline::light::get(part, &|_| {})
+            } else {
+                Err(downloading(move |log| {
+                    fusion_pipeline::light::get(part, log)
+                }))
+            }
+        };
+        let segs = fusion_pipeline::light::transcribe(o, samples, |_| {}, || false, &get)?;
+        return Ok(words_of(&segs));
+    }
     // no capturing abort callback: whisper-rs keeps a pointer to it past its life (see fusion-whisper notes)
     let segs = fusion_pipeline::whisper::transcribe(o, samples, |_| {}, || false)?;
-    Ok(segs
-        .iter()
+    Ok(words_of(&segs))
+}
+
+fn words_of(segs: &[fusion_reads::text::Seg]) -> String {
+    segs.iter()
         .map(|x| x.2.trim())
         .filter(|t| !t.is_empty() && !is_noise(t))
         .collect::<Vec<_>>()
-        .join(" "))
+        .join(" ")
 }
 
 /// One cleaned clip heard again for Repair (`fusion_server::repair::HEAR`): the transcription's model and beam, on the
@@ -286,7 +310,13 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
             };
             let voice = fusion_voice::settings::load(&home);
             let started = Instant::now();
-            let r = opts(&cfg, &voice, "").and_then(|o| hear(&o, &[0.0f32; 16000]));
+            let r = opts(&cfg, &voice, "").and_then(|o| {
+                if fusion_pipeline::light::is(&o.model) {
+                    fusion_pipeline::light::warm(&o).map(|()| String::new())
+                } else {
+                    hear(&o, &[0.0f32; 16000])
+                }
+            });
             Some(Ok(match r {
                 Ok(_) => {
                     let mut d = Dict::new();

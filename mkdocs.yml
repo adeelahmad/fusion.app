@@ -182,6 +182,7 @@ nav:
           - A document's page, and languages: user/documents.md
       - People and the graph:
           - A person's voices and faces: user/people.md
+          - Catch up before you see someone: user/catch-up.md
           - Faces: user/faces.md
           - Same or not?: user/same-or-not.md
           - Clean up names: user/clean-up-names.md
@@ -200,6 +201,7 @@ nav:
           - Which passage answers? and Build Q&A: user/which-passage-answers.md
           - Teaching whisper your words: user/speech-dataset.md
           - Learning: user/learning.md
+          - Your models: user/your-models.md
           - Fine-tuning and evals: user/fine-tuning-and-evals.md
           - Training on a rented GPU: user/remote-training.md
           - Better answer?: user/better-answer.md
@@ -216,6 +218,7 @@ nav:
           - The mesh: user/mesh.md
           - Remote access: user/remote-access.md
           - iPhone and iPad: user/iphone.md
+          - Sync between devices: user/sync.md
           - Rented machines: user/rented-machines.md
           - The sandbox: user/sandbox.md
           - Functions (Lambda handlers): user/functions.md

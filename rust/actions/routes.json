@@ -550,6 +550,64 @@
   },
   {
    "method": "GET",
+   "path": "/api/catch-up",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/catch-up/items",
+   "query": [],
+   "body": [
+    "due",
+    "kind",
+    "person",
+    "side",
+    "text"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/catch-up/items/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/catch-up/items/{id}",
+   "query": [],
+   "body": [
+    "state"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/catch-up/person/{name}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/catch-up/person/{name}",
+   "query": [],
+   "body": [
+    "every"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/catch-up/person/{name}/closer",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/catch-up/read",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/chats",
    "query": [],
    "body": []
@@ -3231,6 +3289,75 @@
   },
   {
    "method": "GET",
+   "path": "/api/mine",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mine",
+   "query": [],
+   "body": [
+    "files",
+    "title"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/mine/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/mine/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/mine/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mine/{id}/ask",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mine/{id}/facts",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/mine/{id}/facts/{n}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/mine/{id}/file",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mine/{id}/stop",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mine/{id}/teach",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/monitor",
    "query": [],
    "body": []
@@ -4451,6 +4578,7 @@
     "archive_store",
     "embed_model",
     "embed_provider",
+    "graph_owner_names",
     "rclone_config",
     "remote_cache_days",
     "remote_cache_gb",
@@ -4805,6 +4933,62 @@
   {
    "method": "GET",
    "path": "/api/storage/stores/{name}/keys",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/sync",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/sync",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/sync",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/sync/devices/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/sync/files/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/sync/now",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/sync/passphrase",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/sync/passphrase",
+   "query": [],
+   "body": [
+    "passphrase"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/sync/search",
    "query": [],
    "body": []
   },

@@ -1,7 +1,7 @@
 //! NVIDIA's Parakeet TDT 0.6b v3 (CC BY 4.0) through sherpa-onnx: speech to text for 25 European languages, with
 //! punctuation, capitals and the time of every word (ADR-137). 672 MB, downloaded once.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use sherpa_onnx::{
@@ -65,13 +65,27 @@ fn kept() -> &'static Mutex<Kept> {
     K.get_or_init(Mutex::default)
 }
 
+fn folder(cache: &Path) -> PathBuf {
+    cache.join(format!("models--{}", REPO.replace('/', "--")))
+}
+
+/// Whether the model is on this computer.
+pub fn here(cache: &Path) -> bool {
+    let dir = folder(cache).join("snapshots").join(FILES.commit);
+    FILES.files.iter().all(|(name, size, _)| {
+        dir.join(name)
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == *size)
+    })
+}
+
+/// The model's folder, downloaded once.
+pub fn fetch(cache: &Path, log: &dyn Fn(&str)) -> Result<PathBuf> {
+    textembed::pinned_files(REPO, &FILES, &folder(cache), log)
+}
+
 fn load(cache: &Path) -> Result<OfflineRecognizer> {
-    let dir = textembed::pinned_files(
-        REPO,
-        &FILES,
-        &cache.join(format!("models--{}", REPO.replace('/', "--"))),
-        &|l| eprintln!("{l}"),
-    )?;
+    let dir = fetch(cache, &|l| eprintln!("{l}"))?;
     let at = |f: &str| Some(dir.join(f).to_string_lossy().into_owned());
     let config = OfflineRecognizerConfig {
         model_config: OfflineModelConfig {

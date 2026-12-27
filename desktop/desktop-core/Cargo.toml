@@ -22,7 +22,7 @@ webview = []
 # pinning, header and auto-fill rules, the loopback proxy. rustls, webpki-roots and regex are
 # already in the tree through ureq and Tauri; keyring keeps auto-fill secrets in the OS keychain.
 # tray-menu: the Quick Search shortcut is checked with its accelerator parser.
-web-wrapper = ["webview", "tray-menu", "dep:rustls", "dep:webpki-roots", "dep:regex", "dep:keyring"]
+web-wrapper = ["webview", "tray-menu", "dep:rustls", "dep:webpki-roots", "dep:regex", "dep:keyring", "dep:keyring-core", "dep:zbus-secret-service-keyring-store"]
 # The action registry for the tray, global shortcuts and the app menu (no extra crates).
 tray-menu = []
 
@@ -46,11 +46,22 @@ quote = { version = "1", optional = true }
 # The same rustls and Mozilla roots ureq already uses (no new crates in the build).
 rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12", "logging"] }
 webpki-roots = { version = "1", optional = true }
-# The OS keychain: macOS/iOS Keychain, Windows Credential Manager, Secret Service on Linux
-# (pure-Rust D-Bus and RustCrypto: no libdbus, no OpenSSL). HTTP, PKCE and JWT checks use
-# the ureq, sha2 and ring already in the tree.
-keyring = { version = "3.6", optional = true, default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
 regex = { version = "1", optional = true, default-features = false, features = ["std", "perf", "unicode-perl"] }
+
+# The OS keychain (feature web-wrapper): the macOS/iOS Keychain and Windows Credential Manager.
+[target.'cfg(any(target_vendor = "apple", windows))'.dependencies]
+keyring = { version = "3.6", optional = true, default-features = false, features = ["apple-native", "windows-native"] }
+
+# On Linux, the Secret Service, as in rust/config: pure-Rust D-Bus and RustCrypto, no libdbus, no OpenSSL.
+# keyring 3.6 would bring zbus 4 (RUSTSEC-2026-0724).
+[target.'cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))'.dependencies]
+keyring-core = { version = "1.1", optional = true }
+zbus-secret-service-keyring-store = { version = "2", optional = true, features = ["crypto-rust"] }
 
 [dev-dependencies]
 tempfile = "3"
+
+# By hand and in rust/tools/secret_service_e2e.py: the keychain entries a real Secret Service keeps.
+[[example]]
+name = "keychain_try"
+required-features = ["web-wrapper"]

@@ -365,19 +365,41 @@ impl Checked {
     }
 }
 
+#[cfg(any(target_vendor = "apple", windows))]
+use keyring::{Entry, Error as KeychainError};
+#[cfg(not(any(target_vendor = "apple", windows)))]
+use keyring_core::{Entry, Error as KeychainError};
+
+#[cfg(any(target_vendor = "apple", windows))]
+fn keychain_entry(service: &str, name: &str) -> Result<Entry, String> {
+    Entry::new(service, name).map_err(|e| e.to_string())
+}
+
+/// The Secret Service's entry. `target` is what keyring 3.6, which kept these before, wrote on
+/// each: with it, both find the other's entries.
+#[cfg(not(any(target_vendor = "apple", windows)))]
+fn keychain_entry(service: &str, name: &str) -> Result<Entry, String> {
+    use keyring_core::api::CredentialStoreApi as _;
+    let store = zbus_secret_service_keyring_store::Store::new().map_err(|e| e.to_string())?;
+    let kept = std::collections::HashMap::from([("target", "default")]);
+    store.build(service, name, Some(&kept)).map_err(|e| e.to_string())
+}
+
 /// A secret from the OS keychain (service: the app's identifier, account: `name`), for
 /// `keychain:<name>` values.
 pub fn keychain_get(service: &str, name: &str) -> Result<String, String> {
-    keyring::Entry::new(service, name).and_then(|e| e.get_password()).map_err(|e| format!("keychain entry {name}: {e}"))
+    keychain_entry(service, name)
+        .and_then(|e| e.get_password().map_err(|e| e.to_string()))
+        .map_err(|e| format!("keychain entry {name}: {e}"))
 }
 
 /// Store (or with `None` delete) a secret in the OS keychain.
 pub fn keychain_set(service: &str, name: &str, value: Option<&str>) -> Result<(), String> {
-    let entry = keyring::Entry::new(service, name).map_err(|e| e.to_string())?;
+    let entry = keychain_entry(service, name)?;
     match value {
         Some(v) => entry.set_password(v).map_err(|e| e.to_string()),
         None => match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Ok(()) | Err(KeychainError::NoEntry) => Ok(()),
             Err(e) => Err(e.to_string()),
         },
     }

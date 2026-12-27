@@ -42,6 +42,8 @@ pub const FILES: [&str; 15] = [
     "storage-keys.json",
     "node.key",
     "rclone-pass",
+    // the one before it (fusion_reads::rclone_conf)
+    "rclone-pass-before",
     // the watched email accounts' passwords and tokens (fusion-mail)
     "mail-secrets.json",
     // the webhooks' tokens (fusion-steps' hooks, ADR-062)

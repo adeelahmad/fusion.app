@@ -2144,7 +2144,8 @@ pub async fn setup_node(
         for name in ["rclone.conf", "storage-keys.json"] {
             // its remotes and stores, so the same paths work there
             let src = ctx.home().join(name);
-            if src.is_file() {
+            // (an encrypted config's password never leaves this computer, so it would open nothing there)
+            if src.is_file() && fusion_reads::storage::encrypted(&src) != Some(true) {
                 let data = std::fs::read(&src)
                     .map_err(|e| fusion_config::path::os_error(&e, &src.to_string_lossy()))?;
                 // there, the home by the same rule as here (fusion_config::brand::home)

@@ -29,7 +29,7 @@ apple-native-keyring-store = { version = "1", features = ["keychain"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 # pure Rust D-Bus (no libdbus), so the binary needs nothing installed
-zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
+zbus-secret-service-keyring-store = { version = "2", features = ["crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = "1"

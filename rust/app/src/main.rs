@@ -703,9 +703,16 @@ async fn serve(
             let paths = fusion_config::settings::Paths::from_env(&env);
             let home = std::path::PathBuf::from(paths.home.to_string());
             let secrets = fusion_config::vault::startup_env(&env, &home);
+            // rclone's settings, when 0.1.0 to 0.5.0 locked them with a password that could be guessed (tried again
+            // whenever storage is used)
+            let conf = home.join("rclone.conf");
+            let storage = (fusion_reads::storage::encrypted(&conf) == Some(true))
+                .then(|| fusion_reads::rclone_conf::settle(&home).err())
+                .flatten()
+                .map(|e| format!("couldn't lock rclone.conf again: {e}"));
             // the settings into the plist or the registry, the same way (prefs.rs, ADR-043)
             let settings = fusion_config::prefs::startup_env(&env, &paths);
-            [secrets, settings]
+            [secrets, storage, settings]
         })
         .await;
         for said in said.into_iter().flatten().flatten() {

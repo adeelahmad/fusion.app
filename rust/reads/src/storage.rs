@@ -110,7 +110,8 @@ fn own_conf(c: &Ctx) -> bool {
     conf(c) == c.home.join("rclone.conf")
 }
 
-fn encrypted(p: &Path) -> Option<bool> {
+/// Whether rclone encrypted this config; None when there is nothing to read.
+pub fn encrypted(p: &Path) -> Option<bool> {
     let mut head = [0u8; ENCRYPTED.len()];
     let mut f = std::fs::File::open(p).ok()?;
     let n = f.read(&mut head).ok()?;
@@ -151,9 +152,7 @@ fn seal_conf(c: &Ctx) -> Result<Option<String>> {
              add the remotes again in Storage",
         )),
         Some(false) if fusion_config::vault::active(c.home) => {
-            let made: String = (0..32)
-                .map(|_| char::from_digit(fastrand::u32(0..16), 16).unwrap_or('0'))
-                .collect();
+            let made = token_urlsafe(24)?;
             let Some(pass) = fusion_config::vault::create(c.home, CONF_PASS, made.as_bytes())
                 .map_err(os)?
                 .map(|b| String::from_utf8_lossy(&b).trim().to_string())
@@ -163,6 +162,14 @@ fn seal_conf(c: &Ctx) -> Result<Option<String>> {
             encrypt(c, &cf, &pass)?;
             Ok(Some(pass))
         }
+        // (one made by 0.1.0 to 0.5.0 could be guessed: locked again)
+        Some(true) => match crate::rclone_conf::settle(c.home) {
+            Ok(pass) => Ok(pass),
+            Err(e) => {
+                crate::logs::warning(&format!("couldn't lock rclone.conf again: {e}"));
+                crate::rclone_conf::opener(c.home).map_err(os)
+            }
+        },
         _ => Ok(have),
     }
 }
@@ -2197,6 +2204,17 @@ pub fn stop_serving() {
     procs.clear();
 }
 
+/// One stand-in secret store for every test of the process.
+#[cfg(test)]
+pub(crate) fn stand_in_store() {
+    static ONE: std::sync::Once = std::sync::Once::new();
+    ONE.call_once(|| {
+        if let Ok(s) = keyring_core::mock::Store::new() {
+            fusion_config::vault::set_store(s);
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2209,9 +2227,7 @@ mod tests {
     {
         use std::os::unix::fs::PermissionsExt;
         let io = |e: std::io::Error| fusion_config::path::os_error(&e, "test");
-        fusion_config::vault::set_store(
-            keyring_core::mock::Store::new().map_err(|e| PyError::new("OSError", e.to_string()))?,
-        );
+        super::stand_in_store();
         let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
         let home = base.join(format!(
             "rclone-pass-{}-{:08x}",

@@ -1240,7 +1240,7 @@ Licences checked for each feature (the pre-hook prints a notice for anything bey
 | `oauth` | keyring: MIT OR Apache-2.0 | none (MIT / Apache-2.0) |
 | `ipc_worker` | interprocess: 0BSD OR Apache-2.0 | none (MIT / Apache-2.0) |
 | `background_jobs` | croner: MIT; jiff: Unlicense OR MIT | none (MIT / Apache-2.0) |
-| `web_wrapper` | rustls: Apache-2.0 OR ISC OR MIT; webpki-roots: CDLA-Permissive-2.0; regex, keyring: MIT OR Apache-2.0 | webpki-roots (Mozilla's root certificates) is CDLA-Permissive-2.0: keep its licence text with the app |
+| `web_wrapper` | rustls: Apache-2.0 OR ISC OR MIT; webpki-roots: CDLA-Permissive-2.0; regex, keyring, keyring-core, zbus-secret-service-keyring-store: MIT OR Apache-2.0 | webpki-roots (Mozilla's root certificates) is CDLA-Permissive-2.0: keep its licence text with the app |
 | `http_api` | axum: MIT; tokio: MIT | none (MIT / Apache-2.0) |
 | `i18n` | fluent-bundle, fluent-syntax, intl-memoizer, unic-langid, sys-locale: MIT OR Apache-2.0; @fluent/bundle (React UI): Apache-2.0; jiff: Unlicense OR MIT | none (MIT / Apache-2.0) |
 | `kv` | redb: MIT OR Apache-2.0 | none (MIT / Apache-2.0) |

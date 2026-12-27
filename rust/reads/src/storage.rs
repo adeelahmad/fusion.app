@@ -151,9 +151,7 @@ fn seal_conf(c: &Ctx) -> Result<Option<String>> {
              add the remotes again in Storage",
         )),
         Some(false) if fusion_config::vault::active(c.home) => {
-            let made: String = (0..32)
-                .map(|_| char::from_digit(fastrand::u32(0..16), 16).unwrap_or('0'))
-                .collect();
+            let made = token_urlsafe(24)?;
             let Some(pass) = fusion_config::vault::create(c.home, CONF_PASS, made.as_bytes())
                 .map_err(os)?
                 .map(|b| String::from_utf8_lossy(&b).trim().to_string())

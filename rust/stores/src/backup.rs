@@ -89,12 +89,12 @@ fn unb64(text: &str) -> Result<Vec<u8>> {
         .map_err(|e| PyError::new("Error", e.to_string()))
 }
 
-fn random_bytes(n: usize) -> Vec<u8> {
+/// From the system's own secure source, or an error: keys and nonces are never made from anything weaker.
+fn random_bytes(n: usize) -> Result<Vec<u8>> {
     let mut b = vec![0u8; n];
-    if getrandom::fill(&mut b).is_err() {
-        b.iter_mut().for_each(|x| *x = fastrand::u8(..));
-    }
-    b
+    getrandom::fill(&mut b)
+        .map_err(|e| err(format!("this computer gave no secure random numbers: {e}")))?;
+    Ok(b)
 }
 
 fn hex(b: &[u8]) -> String {
@@ -116,7 +116,7 @@ fn hkdf(key: &[u8], info: &[u8]) -> [u8; 32] {
 
 fn seal(key: &[u8], data: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|e| err(e.to_string()))?;
-    let mut out = random_bytes(12);
+    let mut out = random_bytes(12)?;
     let sealed = cipher
         .encrypt(Nonce::from_slice(&out), Payload { msg: data, aad })
         .map_err(|_| err("sealing failed"))?;
@@ -240,11 +240,11 @@ fn b32decode(text: &str) -> Option<Vec<u8>> {
 }
 
 /// A recovery key: 20 random bytes, shown as 8 groups of 4 letters and digits.
-pub fn new_recovery() -> (String, Vec<u8>) {
-    let raw = random_bytes(20);
+pub fn new_recovery() -> Result<(String, Vec<u8>)> {
+    let raw = random_bytes(20)?;
     let text = b32encode(&raw);
     let groups: Vec<&str> = (0..32).step_by(4).map(|i| &text[i..i + 4]).collect();
-    (groups.join("-"), raw)
+    Ok((groups.join("-"), raw))
 }
 
 pub fn recovery_bytes(text: &str) -> Result<Vec<u8>> {
@@ -298,7 +298,7 @@ fn lock_with_passphrase(
 
 /// keys.json: the key, locked by the passphrase and by the recovery key.
 pub fn key_doc(master: &[u8], key_id: &str, passphrase: &str, recovery: &[u8]) -> Result<Py> {
-    let salt = random_bytes(16);
+    let salt = random_bytes(16)?;
     let aad = format!("pytts-backup key {key_id}");
     Ok(dict([
         ("format", int(FORMAT)),
@@ -432,9 +432,9 @@ pub fn set_passphrase(h: &Here, passphrase: &str, old: &str, recovery: &str) -> 
         return Err(err("a passphrase is at least 8 characters"));
     }
     let Some(mut have) = local(h) else {
-        let key_id = hex(&random_bytes(8));
-        let master = random_bytes(32);
-        let (text, raw) = new_recovery();
+        let key_id = hex(&random_bytes(8)?);
+        let master = random_bytes(32)?;
+        let (text, raw) = new_recovery()?;
         let doc = key_doc(&master, &key_id, passphrase, &raw)?;
         let file = dict([
             ("key_id", s(key_id.as_str())),
@@ -453,7 +453,7 @@ pub fn set_passphrase(h: &Here, passphrase: &str, old: &str, recovery: &str) -> 
     unlock(&doc, old, recovery)?; // (fails when neither opens it)
     let master = unb64(&text_of(&have, "master"))?;
     let key_id = text_of(&have, "key_id");
-    let salt = random_bytes(16);
+    let salt = random_bytes(16)?;
     let aad = format!("pytts-backup key {key_id}");
     set(&mut doc, "scrypt", scrypt_doc(&salt));
     set(
@@ -561,7 +561,7 @@ impl<'a> Target<'a> {
     fn tmp(&self, what: &str) -> Result<PathBuf> {
         let dir = self.h.cache.join("backup");
         std::fs::create_dir_all(&dir).map_err(|e| os(&e, &dir))?;
-        Ok(dir.join(format!("{what}-{}", hex(&random_bytes(4)))))
+        Ok(dir.join(format!("{what}-{}", hex(&random_bytes(4)?))))
     }
 
     /// rclone with a list of names in a file of ours (in `args`, `@list`).
@@ -890,7 +890,7 @@ pub fn clean_destination(d: &Py, keep_id: bool) -> Result<Py> {
     let id = if keep_id && at(d, "id").truthy() {
         at(d, "id").to_str()
     } else {
-        hex(&random_bytes(4))
+        hex(&random_bytes(4)?)
     };
     let named: String = pycompat::strip(&text_of(d, "name"))
         .chars()
@@ -2507,7 +2507,7 @@ mod tests {
 
     #[test]
     fn recovery_keys_round_trip() {
-        let (text, raw) = new_recovery();
+        let (text, raw) = new_recovery().unwrap();
         assert_eq!(text.len(), 39);
         assert_eq!(
             recovery_bytes(&text.to_lowercase().replace('-', " ")).unwrap(),
@@ -2530,7 +2530,7 @@ mod tests {
 
     #[test]
     fn keys_unlock_both_ways() {
-        let (text, raw) = new_recovery();
+        let (text, raw) = new_recovery().unwrap();
         let doc = key_doc(&[9u8; 32], "k1", "a long passphrase", &raw).unwrap();
         let by_pass = unlock(&doc, "a long passphrase", "").unwrap();
         let by_key = unlock(&doc, "", &text).unwrap();

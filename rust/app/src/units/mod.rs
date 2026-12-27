@@ -995,6 +995,43 @@ pub fn router() -> Router<Original> {
             post(route_clip_used_post).fallback(original::proxy),
         )
         .route(
+            "/api/mine",
+            get(route_mine_get)
+                .post(route_mine_post)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}",
+            get(route_mine_one_get)
+                .patch(route_mine_one_patch)
+                .delete(route_mine_one_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}/facts",
+            post(route_mine_facts_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}/facts/{n}",
+            patch(route_mine_facts_one_patch).fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}/teach",
+            post(route_mine_teach_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}/stop",
+            post(route_mine_stop_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}/ask",
+            post(route_mine_ask_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/mine/{id}/file",
+            get(route_mine_file_get).fallback(original::proxy),
+        )
+        .route(
             "/api/sync",
             get(route_sync_get)
                 .put(route_sync_put)
@@ -8384,6 +8421,49 @@ reads_route!(
     route_dictionary_used_post,
     "POST /api/dictionary/{id}/used",
     "/api/dictionary/{id}/used"
+);
+reads_route!(route_mine_get, "GET /api/mine", "/api/mine");
+reads_route!(route_mine_post, "POST /api/mine", "/api/mine");
+reads_route!(route_mine_one_get, "GET /api/mine/{id}", "/api/mine/{id}");
+reads_route!(
+    route_mine_one_patch,
+    "PATCH /api/mine/{id}",
+    "/api/mine/{id}"
+);
+reads_route!(
+    route_mine_one_delete,
+    "DELETE /api/mine/{id}",
+    "/api/mine/{id}"
+);
+reads_route!(
+    route_mine_facts_post,
+    "POST /api/mine/{id}/facts",
+    "/api/mine/{id}/facts"
+);
+reads_route!(
+    route_mine_facts_one_patch,
+    "PATCH /api/mine/{id}/facts/{n}",
+    "/api/mine/{id}/facts/{n}"
+);
+reads_route!(
+    route_mine_teach_post,
+    "POST /api/mine/{id}/teach",
+    "/api/mine/{id}/teach"
+);
+reads_route!(
+    route_mine_stop_post,
+    "POST /api/mine/{id}/stop",
+    "/api/mine/{id}/stop"
+);
+reads_route!(
+    route_mine_ask_post,
+    "POST /api/mine/{id}/ask",
+    "/api/mine/{id}/ask"
+);
+reads_route!(
+    route_mine_file_get,
+    "GET /api/mine/{id}/file",
+    "/api/mine/{id}/file"
 );
 reads_route!(route_sync_get, "GET /api/sync", "/api/sync");
 reads_route!(route_sync_put, "PUT /api/sync", "/api/sync");

@@ -81,6 +81,8 @@ pub const FEATURES: &[&str] = &[
     "mcp",
     "memory",
     "mesh",
+    // your own AI models (ADR-146)
+    "mine",
     // the Monitor page's limits
     "monitor",
     "namespaces",

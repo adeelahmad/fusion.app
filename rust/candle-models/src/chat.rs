@@ -9,14 +9,13 @@
 
 use std::path::{Path, PathBuf};
 
-use candle_core::Device;
+use candle_core::{Device, Tensor};
 use candle_transformers::generation::{LogitsProcessor, Sampling};
-
 use serde_json::Value;
 use tokenizers::Tokenizer;
 
 use crate::fetch::{HubFile, hub_file};
-use crate::qwen::Qwen;
+use crate::qwen::{Lora, Qwen};
 use crate::{Error, Result};
 
 /// The name the model goes by in Fusion's settings and in `/v1/models`.
@@ -43,7 +42,7 @@ pub const TOKENIZER: HubFile = HubFile {
 pub const CONTEXT: usize = 8192;
 /// What the model is told when the conversation brings no instructions of its own.
 const DEFAULT_SYSTEM: &str = "You are a helpful assistant.";
-const IM_END: &str = "<|im_end|>";
+pub(crate) const IM_END: &str = "<|im_end|>";
 const END_OF_TEXT: &str = "<|endoftext|>";
 
 /// The weights and tokenizer under `cache`, downloaded first if they aren't there yet.
@@ -268,19 +267,16 @@ pub struct Reply {
 
 /// A loaded model.
 pub struct ChatModel {
-    model: Qwen<std::io::BufReader<std::fs::File>>,
+    model: Qwen,
     tokenizer: Tokenizer,
+    device: Device,
     stops: Vec<u32>,
 }
 
 impl ChatModel {
     /// The model from its files.
     pub fn load(weights: &Path, tokenizer: &Path, device: &Device) -> Result<ChatModel> {
-        let mut file = std::fs::File::open(weights)
-            .map_err(|e| Error(format!("{}: {e}", weights.display())))?;
-        let content = candle_core::quantized::gguf_file::Content::read(&mut file)
-            .map_err(|e| Error(format!("the chat model's file didn't read: {e}")))?;
-        let model = Qwen::from_gguf(&content, std::io::BufReader::new(file), CONTEXT, device)?;
+        let model = Qwen::load(weights, CONTEXT, device)?;
         let tokenizer = Tokenizer::from_file(tokenizer)
             .map_err(|e| Error(format!("the chat model's tokenizer didn't load: {e}")))?;
         let stops = [IM_END, END_OF_TEXT]
@@ -295,8 +291,19 @@ impl ChatModel {
         Ok(ChatModel {
             model,
             tokenizer,
+            device: device.clone(),
             stops,
         })
+    }
+
+    /// Answers with what a taught model adds from now on (None: as it came).
+    pub fn set_lora(&mut self, lora: Option<Lora>) -> Result<()> {
+        self.model.set_lora(lora)
+    }
+
+    /// What a taught model adds, read from its folder onto this model's device.
+    pub fn read_lora(&self, dir: &Path) -> Result<Lora> {
+        Lora::load(dir, &self.device)
     }
 
     /// The number of tokens `text` takes.
@@ -346,8 +353,10 @@ impl ChatModel {
         let mut next_input = ids.clone();
         let mut pos = 0usize;
         for _ in 0..room {
-            let logits = self.model.read(&next_input, pos)?;
+            let input = Tensor::new(next_input.as_slice(), &self.device)?.unsqueeze(0)?;
+            let logits = self.model.forward(&input, pos)?;
             pos += next_input.len();
+            let logits = logits.squeeze(0)?;
             let logits = if out.is_empty() {
                 logits
             } else {

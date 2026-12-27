@@ -1,0 +1,33 @@
+/* Your models (ModelsPage.tsx): making one, what it should know, and its answers before and after. */
+.fu-judge.fu-newmodel > p, .fu-judge.fu-modelresult > p, .fu-judge.fu-modeltry > p { text-align: left; }
+.fu-place .fu-judge form { display: flex; flex-direction: column; gap: 8px; } .fu-judge form label { font-weight: 700; }
+.fu-judge form > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.fu-judge form input, .fu-factedit input, .fu-factedit textarea { flex: 1 1 220px; min-width: 0; min-height: 44px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--fu-ink-3); background: var(--fu-surface); color: var(--fu-ink); font: 400 1rem/1.45 var(--fu-font); }
+.fu-judge form input:focus-visible, .fu-factedit input:focus-visible, .fu-factedit textarea:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: 1px; }
+.fu-newmodel fieldset { margin: 0; padding: 0; border: 0; min-width: 0; } .fu-newmodel legend { padding: 0 0 6px; font-weight: 700; }
+.fu-newmodel fieldset label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--fu-line); cursor: pointer; }
+.fu-newmodel input[type="checkbox"] { width: 22px; height: 22px; margin: 0; accent-color: var(--fu-accent); }
+.fu-newmodel fieldset b { display: block; overflow-wrap: anywhere; } .fu-newmodel fieldset i { font-style: normal; color: var(--fu-ink-2); }
+.fu-place .fu-link { min-height: 44px; }
+.fu-modelacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .fu-modelacts > p { flex: 1 1 260px; margin: 0; color: var(--fu-ink-2); line-height: 1.45; }
+.fu-modelacts .fu-btn, .fu-placemain > .fu-btn { min-height: 44px; padding: 0 18px; border-radius: 999px; font: 600 1rem/1 var(--fu-font); display: inline-flex; align-items: center; gap: 8px; text-decoration: none; } .fu-placemain > .fu-btn { align-self: flex-start; }
+.fu-modelacts .fu-link { display: inline-flex; align-items: center; } .fu-place .fu-btn:disabled { opacity: .55; cursor: default; }
+.fu-modelnote { margin: 0; line-height: 1.5; color: var(--fu-ink-2); } .fu-modelnote[data-bad] { color: var(--fu-negative); }
+
+.fu-modelgo { display: flex; flex-direction: column; gap: 12px; } .fu-modelgo > p { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; } .fu-modelgo > p > b { flex: 1 1 240px; } .fu-modelgo > p > span { color: var(--fu-ink-2); }
+.fu-modelgo progress { appearance: none; width: 100%; height: 8px; border: 0; border-radius: 4px; background: var(--fu-fill); overflow: hidden; }
+.fu-modelgo progress::-webkit-progress-bar { background: var(--fu-fill); } .fu-modelgo progress::-webkit-progress-value { background: var(--fu-accent); border-radius: 4px; } .fu-modelgo progress::-moz-progress-bar { background: var(--fu-accent); border-radius: 4px; }
+
+.fu-fact { display: flex; flex-direction: column; gap: 10px; padding: 16px 0; border-top: 1px solid var(--fu-line); overflow-wrap: anywhere; }
+.fu-fact h3, .fu-judge li h3, .fu-judge [role="status"] h3 { margin: 0; font: 700 1.0625rem/1.4 var(--fu-font); } .fu-fact div > p { margin: 4px 0 0; line-height: 1.5; }
+.fu-fact[data-off] > div:first-child { color: var(--fu-ink-2); text-decoration: line-through; }
+.fu-factmore ul { margin: 0; padding: 0 0 0 1.2em; line-height: 1.6; } .fu-factmore i { font-style: normal; color: var(--fu-ink-2); }
+.fu-factmore blockquote { margin: 8px 0 0; padding: 12px 16px; border-radius: 12px; background: var(--fu-fill); white-space: pre-line; line-height: 1.5; }
+.fu-factedit { display: flex; flex-direction: column; gap: 8px; } .fu-factedit label { font-weight: 700; } .fu-factedit input, .fu-factedit textarea { flex: none; width: 100%; } .fu-factedit textarea { resize: vertical; }
+
+.fu-modelresult .fu-gauges { width: 100%; } .fu-modelresult ul { margin: 0; padding: 0; list-style: none; }
+.fu-modelresult li { padding: 18px 0; border-top: 1px solid var(--fu-line); } .fu-modelresult li > p { margin: 4px 0 12px; color: var(--fu-ink-2); line-height: 1.5; }
+.fu-beforeafter { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.fu-beforeafter > div { padding: 14px 16px; border-radius: 14px; background: var(--fu-fill); overflow-wrap: anywhere; } .fu-beforeafter > div[data-main] { background: var(--fu-accent-tint); }
+.fu-beforeafter h4 { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 6px; font: 700 1rem/1.4 var(--fu-font); } .fu-beforeafter p { margin: 0; line-height: 1.5; white-space: pre-line; }
+.fu-beforeafter .fu-state[data-tone="good"] { color: color-mix(in srgb, var(--fu-positive) 78%, var(--fu-ink)); } .fu-beforeafter .fu-state[data-tone="bad"] { color: color-mix(in srgb, var(--fu-negative) 78%, var(--fu-ink)); }

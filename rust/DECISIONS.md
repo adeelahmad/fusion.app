@@ -5448,3 +5448,42 @@ showing a paid AI provider with an empty key though Fusion's own free model was 
 574 MB more and takes one to two times as long as it lasts. Parakeet takes no `whisper_args` and no beam. Fine-tuning from `light`
 starts from its turbo file. Numbers: `docs/models.md`; measure again with
 `rust/pipeline/examples/speech_bench.rs`.
+
+## ADR-146: A model of your own is a LoRA on Fusion's own chat model, taught on this computer
+
+Status: accepted (2026-12-27; built under the owner's "here's your chance"; the names below are the owner's to confirm).
+
+**Context.** Fusion's aim is that someone's knowledge ends as an AI model they own. For chat models the last step
+wasn't here: fine-tuning one meant uploading examples to a provider (ADR-081), whose own service closed to new jobs on
+15 December, and it took six pages to get there. Fusion already runs a chat model of its own (Qwen2.5-1.5B-Instruct,
+Apache 2.0, ADR-105) inside the binary.
+
+**Decision.**
+1. **Taught in the binary, on candle.** No Python, no graphics card needed. `fusion_candle::teach` trains a LoRA on the
+   last layers only. The layers below never change, so each example goes through them once and what comes out is kept;
+   every round after that costs only the top. Only the answers' words count towards the loss, and examples are packed
+   side by side, each seeing only itself.
+2. **Over the same quantized weights that answer.** What's learned fits the model as it runs, and nothing else is
+   downloaded. Our own Qwen2 layers (`fusion_candle::qwen`) replace candle-transformers' for both, tested to give the
+   same numbers.
+3. **Facts, not rows.** A model learns facts: an answer, and the ways someone might ask for it. The AI in Settings › AI
+   writes them from the files you tick, you read them, and one way to ask each is held aside.
+4. **The score is on what it never saw.** The held-aside questions are asked before and after, and every answer is
+   shown, the wrong ones too. Another held-aside set picks the best round, so the test stays clean.
+5. **One base, many models.** `local_ai` keeps one base in memory and puts a model's weights on and off as it's asked for
+   by name. Each model is an endpoint in Ask by itself, there once it's taught and gone once it's deleted. The AI
+   used by background work stays the one in Settings › AI.
+6. **In Ask it looks before it remembers.** The passages it learned from that a question is about are opened first
+   (`mine::notes`), and with a page open the base model reads it without the learned weights: with them on, it said
+   what it remembered over what the page said ("Who gave Amina the jar?": wrong with, right without). From memory it
+   answers on its own page, in the test and over the API.
+7. **It can leave.** `adapter_model.safetensors` and `adapter_config.json` are the PEFT layout, which other tools read.
+8. **Real names stay in.** Unlike a dataset, nothing is masked: a model about your grandmother should know her name. The
+   page and the downloaded README say that the file can repeat what it learned.
+
+**One-way doors:** the folder `<home>/tune/mine/<id>/` with `model.json`, `facts.json` and the PEFT files; the model
+names `mine/<id>`; the Ask endpoints `mine-<id>` (saved with conversations); `/api/mine…`; the job kind `your_model`.
+
+**Consequences:** a new base model needs every model taught again, from the same facts. A model of 1.5 billion parameters
+learns facts and turns of phrase, not judgement, and answers wrongly with confidence when asked about something near
+what it learned; Ask, which reads the files as well, is the place to use it.

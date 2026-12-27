@@ -1,5 +1,7 @@
 # Fine-tuning a chat model, and checking it's better
 
+To teach a chat model on your own computer instead, see [Your models](your-models.md).
+
 Fusion can send a frozen dataset version to a fine-tuning service that speaks the OpenAI fine-tuning API, follow the
 job to the model it makes, and then ask that model and its base the questions you held out, to show whether the
 fine-tune helped. Nothing leaves your computer until you press **Fine-tune**.

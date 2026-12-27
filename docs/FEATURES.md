@@ -7,7 +7,7 @@ claim is. Back to the [README](../README.md).
 
 🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵
 
-🟢 Developed and tested **78** · 🟡 Developed, not yet tested for real **146** · 🔴 Open: in progress **1** · 🔵 Open: planned **34** · 🟣 Open: idea **2**
+🟢 Developed and tested **78** · 🟡 Developed, not yet tested for real **147** · 🔴 Open: in progress **1** · 🔵 Open: planned **34** · 🟣 Open: idea **2**
 
 - **🟢 Developed and tested**: built, and used for real by a person on a real device (the maintainer's Mac in
   daily use), with real accounts where it needs one.
@@ -359,7 +359,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Outputs and integrations
 
-10 of 11 developed, 4 of them tested for real
+11 of 12 developed, 4 of them tested for real
 
 | Status | Feature | Where |
 |---|---|---|
@@ -374,6 +374,7 @@ before pull request numbering began. The same list with search and filters is on
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Quick Search inserts what it finds into the app you're in: snippets, what you copied, lines of the archive; recordings still open; ⌘S keeps a line as a snippet<details><summary>User journeys (2) · 🟡 developed, not yet tested for real</summary><b>Insert a snippet:</b> In any app → Option+Space → type part of it → Return<br><br><b>Quote your archive:</b> In any app → Option+Space → words you remember → pick the line → Return</details><br><sub>Type-checked for macOS from Linux and its window tried in a browser; inserting into other apps not yet run on a Mac.</sub> | Option+Space (Fusion.app) (PR 231) |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Fusion's keyboard for the Mac, an input method: types your dictionary as you go (Tab picks), ;; searches what you copied and the archive; carried inside Fusion.app and updated with it<details><summary>User journeys (2) · 🟡 developed, not yet tested for real</summary><b>Set it up:</b> Fusion's menu bar menu → Set Up Keyboard… → input menu → Fusion Keyboard<br><br><b>Search while typing:</b> Type ;; and a few words → arrows → Return types the line</details><br><sub>Built and packed into Fusion.app on a Mac, where its input method turns key events into words in a stand-in text field. Not tried in real apps yet.</sub> | Menu bar › Set Up Keyboard… (desktop/keyboard) (PR 231) |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Sync between devices through iCloud Drive or any synced folder: choose the dictionary, the clipboard history and the search index (words, meaning, which kinds of files); locked with your passphrase; other devices' files found from Search<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Settings → Sync between devices → Make one → Save → turn sync on → Clipboard history → the same on the other computer → what you copied is there</details><br><sub>Tried between two copies of Fusion with a plain folder between them; not yet with iCloud Drive itself or between two Macs. The iPhone app doesn't read it yet.</sub> | Settings › Sync between devices, /api/sync |
+| 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Your models: Fusion's own chat model taught what's in your files, on this computer (a LoRA trained in the binary); questions written from the files you tick, read by you; answers before and after on questions kept out of the teaching; used in Ask by name, or downloaded as a PEFT adapter<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Teach → Your models → type what it should know → tick the files → Write the questions → read them → Teach it → before and after → Use it in Ask</details><br><sub>Taught for real on a Linux processor with invented files; not yet on a Mac's graphics chip, where it falls back to the processor if a step fails.</sub> | Teach › Your models, /api/mine |
 
 ## Vision and business
 
@@ -387,7 +388,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Open items
 
-**37 not built yet** and **146 built but not yet tested for real.**
+**37 not built yet** and **147 built but not yet tested for real.**
 
 ### Not built yet
 
@@ -577,3 +578,4 @@ before pull request numbering began. The same list with search and filters is on
 - 🟡 Quick Search inserts what it finds into the app you're in: snippets, what you copied, lines of the archive; recordings still open; ⌘S keeps … (Outputs and integrations): Type-checked for macOS from Linux and its window tried in a browser; inserting into other apps not yet run on a Mac.
 - 🟡 Fusion's keyboard for the Mac, an input method: types your dictionary as you go (Tab picks), ;; searches what you copied and the archive; ca… (Outputs and integrations): Built and packed into Fusion.app on a Mac, where its input method turns key events into words in a stand-in text field. Not tried in real apps yet.
 - 🟡 Sync between devices through iCloud Drive or any synced folder: choose the dictionary, the clipboard history and the search index (words, me… (Outputs and integrations): Tried between two copies of Fusion with a plain folder between them; not yet with iCloud Drive itself or between two Macs. The iPhone app doesn't read it yet.
+- 🟡 Your models: Fusion's own chat model taught what's in your files, on this computer (a LoRA trained in the binary); questions written from th… (Outputs and integrations): Taught for real on a Linux processor with invented files; not yet on a Mac's graphics chip, where it falls back to the processor if a step fails.

@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use fusion_config::Env;
@@ -42,9 +42,51 @@ struct Live {
 #[derive(Clone, PartialEq)]
 struct ClientKey(usize, usize, u32, bool, u64, u64);
 
-/// The model endpoints: Settings › AI's (`main`), then Settings › Ask › Models' with their keys.
+/// The models you taught Fusion yourself (ADR-146): the endpoint's id, its title, the model's name.
+type OwnModels = fn() -> Vec<(String, String, String)>;
+static OWN_MODELS: OnceLock<OwnModels> = OnceLock::new();
+
+/// What the server's own models are, asked each time: one is there as soon as it's taught, and gone when deleted.
+pub fn set_own_models(f: OwnModels) {
+    let _ = OWN_MODELS.set(f);
+}
+
+/// What such a model learned from that bears on a question: the file it's in (`x12` or `#12`), its title, the passage.
+type OwnNotes = fn(&str, &str) -> Vec<(String, String, String)>;
+static OWN_NOTES: OnceLock<OwnNotes> = OnceLock::new();
+
+pub fn set_own_notes(f: OwnNotes) {
+    let _ = OWN_NOTES.set(f);
+}
+
+pub(crate) fn own_notes(model: &str, question: &str) -> Vec<(String, String, String)> {
+    OWN_NOTES
+        .get()
+        .map(|f| f(model, question))
+        .unwrap_or_default()
+}
+
+pub(crate) fn own_models() -> Vec<(String, String, String)> {
+    OWN_MODELS.get().map(|f| f()).unwrap_or_default()
+}
+
+/// The model endpoints: Settings › AI's (`main`), then the ones you taught, then Settings › Ask › Models' with their
+/// keys.
 pub(crate) fn endpoints(env: &Env, ai: &Ai, s: &AskSettings, secrets: &Secrets) -> Vec<Endpoint> {
     let mut out = vec![ai.main.clone()];
+    for (id, title, model) in own_models() {
+        let m = &ai.main;
+        let own = Endpoint::new(&id, &title, fusion_reads::llm::BUILTIN, "", &model, "");
+        // (its context is Fusion's own model's, whatever Settings › AI says of the main one)
+        out.push(own.with_options(
+            "",
+            "",
+            fusion_reads::llm::BUILTIN_CONTEXT,
+            m.max_tokens,
+            m.temperature,
+            m.idle,
+        ));
+    }
     for e in &s.models.endpoints {
         let key = settings::api_key(
             &e.provider,

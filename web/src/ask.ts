@@ -361,6 +361,8 @@ export function followAsk(id: string, onEvent: (ev: JobEvent) => void, signal?: 
 
 /** [W3], [F2] and [C1] in an answer as links to its sources (recordings' [#12 @ 00:03:21] are the Markdown's own). */
 export function linkSources(md: string, sources: AskSource[] | undefined) {
+  // a file Fusion took in, by its number: its page
+  md = md.replace(/\[(x\d+)( p\.\d+)?\](?!\()/g, (_, ref: string, page = '') => `[${ref}${page}](/resource/${ref})`);
   if (!sources?.length) {
     return md;
   }

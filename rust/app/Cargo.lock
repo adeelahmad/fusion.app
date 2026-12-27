@@ -3541,6 +3541,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tower",
+ "zip",
 ]
 
 [[package]]

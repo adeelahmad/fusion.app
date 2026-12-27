@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 217 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
+- 218 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 26 and 26 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -340,6 +340,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Quick Search inserts what it finds into the app you're in | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Press **Option+Space**; Type a word; Press Return; Allow Fusion in **Accessibility** (once). A Mac, and something in the dictionary, the clipboard history or the archive. Elsewhere Return copies it. |
 | Fusion's keyboard for the Mac, an input method | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Menu bar: **Set Up Keyboard…**; Choose **Fusion Keyboard** in the input menu. A Mac, and something in the dictionary. |
 | Sync between devices through iCloud Drive or any synced folder | 10 (4+6) ? | 10 (4+6) ? | None. | Own steps: Open **Settings › Sync between devices**; Click **Make one**; Click **Save**; Turn on **Sync with your other devices**; Turn on what to sync; Do the same on the other computer with that passphrase. Two computers with iCloud Drive on, or another folder they share. |
+| Your models | 18 (4+14) ? | 18 (4+14) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Teach › Your models**; Type what it should know about; Click **Find files**; Tick the files; Click **Write the questions**; Wait; Read them; Click **Teach it**; Wait; Click **Use it in Ask**. Fusion's own free model does all of it: no AI key, no graphics card. The page says how long teaching takes first. |
 
 ## Highest friction
 

@@ -31,15 +31,41 @@ static SERVER: OnceLock<Result<(String, String), String>> = OnceLock::new();
 enum Held {
     Idle,
     Loading,
-    Ready(Box<ChatModel>, fusion_memory::Resident),
+    Ready(Box<Loaded>, fusion_memory::Resident),
     Failed(String),
+}
+
+/// The model, and which of your own models it answers as (`mine/…`, ADR-146; empty: as it is).
+struct Loaded {
+    model: ChatModel,
+    taught: String,
+}
+
+impl Loaded {
+    /// Answer as the model asked for: a taught one's weights go on top of the same base, or come off again.
+    fn answer_as(&mut self, name: &str) -> Result<&mut ChatModel, String> {
+        let name = if crate::mine::weights(name).is_some() {
+            name
+        } else {
+            ""
+        };
+        if self.taught != name {
+            let lora = match crate::mine::weights(name) {
+                Some(dir) => Some(self.model.read_lora(&dir?).map_err(|e| e.0)?),
+                None => None,
+            };
+            self.model.set_lora(lora).map_err(|e| e.0)?;
+            self.taught = name.to_string();
+        }
+        Ok(&mut self.model)
+    }
 }
 
 static MODEL: Mutex<Held> = Mutex::new(Held::Idle);
 
 /// Let the model go when the memory limit needs the room, or it has been idle: not while it replies (it holds the
 /// lock). The next request loads it again.
-fn unload() -> bool {
+pub fn unload() -> bool {
     MODEL.try_lock().is_ok_and(|mut held| {
         let ready = matches!(*held, Held::Ready(..));
         if ready {
@@ -47,6 +73,23 @@ fn unload() -> bool {
         }
         ready
     })
+}
+
+/// A taught model was taught again or deleted: its weights are read again the next time it's asked.
+pub fn changed(name: &str) {
+    if let Ok(mut held) = MODEL.lock()
+        && let Held::Ready(m, _) = &mut *held
+        && m.taught == name
+        && m.model.set_lora(None).is_ok()
+    {
+        m.taught = String::new();
+    }
+}
+
+/// The model's weights and tokenizer, downloaded first when they aren't here.
+pub fn files() -> Result<(PathBuf, PathBuf), String> {
+    let log = |line: &str| eprintln!("fusion: Fusion's own model: {line}");
+    chat::fetch(&cache(), &log).map_err(|e| format!("Fusion's own model couldn't be had: {}", e.0))
 }
 
 fn cache() -> PathBuf {
@@ -150,10 +193,17 @@ async fn models(State(key): State<Arc<String>>, headers: HeaderMap) -> Response 
     if !signed_in(&key, &headers) {
         return error(StatusCode::UNAUTHORIZED, "wrong key");
     }
-    let body = json!({"object": "list", "data": [{
-        "id": chat::MODEL, "object": "model", "owned_by": "fusion",
-        "context_length": chat::CONTEXT, "max_model_len": chat::CONTEXT,
-    }]});
+    let one = |id: &str, title: &str| {
+        json!({"id": id, "object": "model", "owned_by": "fusion", "name": title,
+               "context_length": chat::CONTEXT, "max_model_len": chat::CONTEXT})
+    };
+    let mut data = vec![one(chat::MODEL, "Fusion's own model")];
+    data.extend(
+        crate::mine::ready()
+            .iter()
+            .map(|(id, title)| one(id, title)),
+    );
+    let body = json!({"object": "list", "data": data});
     (
         [(header::CONTENT_TYPE, "application/json")],
         body.to_string(),
@@ -198,7 +248,14 @@ fn ensure_loaded() -> Result<bool, String> {
             )
             .map_err(|e| fusion_candle::Error(e.to_string()))?;
             let device = fusion_candle::pick_device("auto", true);
-            Ok((ChatModel::load(&w, &t, &device)?, lease))
+            let model = ChatModel::load(&w, &t, &device)?;
+            Ok((
+                Loaded {
+                    model,
+                    taught: String::new(),
+                },
+                lease,
+            ))
         });
         if let Ok(mut held) = MODEL.lock() {
             *held = match got {
@@ -214,6 +271,16 @@ fn ensure_loaded() -> Result<bool, String> {
 /// the background (ADR-132: questions written in other languages). Waits while the model downloads and loads, at
 /// most `wait`.
 pub fn reply_blocking(
+    messages: &[Value],
+    max_tokens: usize,
+    wait: std::time::Duration,
+) -> Result<String, String> {
+    reply_as("", messages, max_tokens, wait)
+}
+
+/// The same, from one of your own models (`mine/…`), or from Fusion's as it is (an empty name).
+pub fn reply_as(
+    name: &str,
     messages: &[Value],
     max_tokens: usize,
     wait: std::time::Duration,
@@ -237,6 +304,7 @@ pub fn reply_blocking(
         ..Sample::default()
     };
     model
+        .answer_as(name)?
         .generate(&chat::render(messages, &[]), &sample, &mut |_| true)
         .map(|r| r.text)
         .map_err(|e| e.0)
@@ -244,6 +312,10 @@ pub fn reply_blocking(
 
 /// What a request asks for.
 struct Asked {
+    model: String,
+    /// It has something open to read (a tool's answer). A taught model then answers without what it learned: with that
+    /// on, it says what it remembers over what's on the page (measured, ADR-146).
+    reads: bool,
     prompt: String,
     sample: Sample,
     stream: bool,
@@ -274,7 +346,18 @@ fn asked(body: &Value) -> Result<Asked, String> {
         .map(|n| n.max(1.0) as usize)
         .unwrap_or(1024);
     let d = Sample::default();
+    // (a name that isn't one of yours is Fusion's own model's, as it always was)
+    let model = body
+        .get("model")
+        .and_then(Value::as_str)
+        .filter(|m| m.starts_with(crate::mine::PREFIX))
+        .unwrap_or(chat::MODEL)
+        .to_string();
     Ok(Asked {
+        model,
+        reads: messages
+            .iter()
+            .any(|m| m.get("role").and_then(Value::as_str) == Some("tool")),
         prompt: chat::render(messages, &tools),
         sample: Sample {
             temperature: num("temperature").unwrap_or(d.temperature),
@@ -340,6 +423,9 @@ async fn completions(
         Ok(a) => a,
         Err(e) => return error(StatusCode::BAD_REQUEST, &e),
     };
+    if let Some(Err(e)) = crate::mine::weights(&a.model) {
+        return error(StatusCode::NOT_FOUND, &e);
+    }
     match ensure_loaded() {
         Ok(true) => {}
         Ok(false) => {
@@ -361,6 +447,7 @@ async fn completions(
     let tools = a.tools;
     let created = now();
     let chunk_id = id.clone();
+    let name = a.model.clone();
     let work = tokio::task::spawn_blocking(move || {
         let mut held = MODEL.lock().map_err(|_| {
             "Fusion's own model broke on an earlier reply; restart Fusion".to_string()
@@ -370,7 +457,7 @@ async fn completions(
         };
         let chunk = |delta: Value, finish: Value| {
             json!({"id": format!("chatcmpl-{chunk_id}"), "object": "chat.completion.chunk", "created": created,
-                   "model": chat::MODEL, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]})
+                   "model": a.model, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]})
         };
         if stream {
             let _ = tx.send(chunk(
@@ -386,13 +473,14 @@ async fn completions(
             !tx.is_closed()
         };
         let reply = model
+            .answer_as(if a.reads { "" } else { &a.model })?
             .generate(&a.prompt, &a.sample, &mut piece)
             .map_err(|e| e.0)?;
         Ok(reply)
     });
     if stream {
         let rx = Arc::new(tokio::sync::Mutex::new(rx));
-        let out = async_stream(rx, work, id, created, usage, tools);
+        let out = async_stream(rx, work, (id, name), created, usage, tools);
         return Response::builder()
             .header(header::CONTENT_TYPE, "text/event-stream")
             .header(header::CACHE_CONTROL, "no-cache")
@@ -421,7 +509,7 @@ async fn completions(
         message["tool_calls"] = Value::Array(calls_json(&calls, &id));
     }
     let body = json!({
-        "id": format!("chatcmpl-{id}"), "object": "chat.completion", "created": created, "model": chat::MODEL,
+        "id": format!("chatcmpl-{id}"), "object": "chat.completion", "created": created, "model": name,
         "choices": [{"index": 0, "message": message, "finish_reason": finish_reason(reply.finish, !calls.is_empty())}],
         "usage": {"prompt_tokens": reply.prompt_tokens, "completion_tokens": reply.completion_tokens,
                   "total_tokens": reply.prompt_tokens + reply.completion_tokens},
@@ -440,7 +528,7 @@ type Work = tokio::task::JoinHandle<Result<chat::Reply, String>>;
 fn async_stream(
     rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<Value>>>,
     work: Work,
-    id: String,
+    (id, name): (String, String),
     created: u64,
     usage: bool,
     tools: bool,
@@ -452,7 +540,7 @@ fn async_stream(
     }
     let state = (rx, Some(work), Step::Pieces);
     futures_util::stream::unfold(state, move |(rx, mut work, step)| {
-        let id = id.clone();
+        let (id, name) = (id.clone(), name.clone());
         async move {
             match step {
                 Step::Pieces => {
@@ -470,7 +558,7 @@ fn async_stream(
                     let mut out = String::new();
                     let chunk = |delta: Value, finish: Value| {
                         json!({"id": format!("chatcmpl-{id}"), "object": "chat.completion.chunk", "created": created,
-                               "model": chat::MODEL, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]})
+                               "model": name, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]})
                     };
                     match got {
                         Ok(reply) => {
@@ -490,7 +578,7 @@ fn async_stream(
                             out.push_str(&format!("data: {}\n\n", chunk(json!({}), json!(fin))));
                             if usage {
                                 let u = json!({"id": format!("chatcmpl-{id}"), "object": "chat.completion.chunk",
-                                    "created": created, "model": chat::MODEL, "choices": [],
+                                    "created": created, "model": name, "choices": [],
                                     "usage": {"prompt_tokens": reply.prompt_tokens,
                                               "completion_tokens": reply.completion_tokens,
                                               "total_tokens": reply.prompt_tokens + reply.completion_tokens}});
@@ -525,7 +613,10 @@ mod tests {
         let Ok(a) = a else { panic!("not read") };
         assert_eq!(a.sample.max_tokens, 50);
         assert_eq!(a.sample.temperature, 0.0);
-        assert!(a.stream && a.usage && a.tools);
+        assert!(a.stream && a.usage && a.tools && !a.reads);
+        let read = asked(&json!({"model": "mine/x", "messages": [
+            {"role": "user", "content": "Hi"}, {"role": "tool", "tool_call_id": "1", "content": "a page"}]}));
+        assert!(read.is_ok_and(|a| a.reads && a.model == "mine/x"));
         assert!(a.prompt.ends_with("<|im_start|>assistant\n"));
         assert!(asked(&json!({"messages": []})).is_err());
         let Ok(a) = asked(&json!({"messages": [{"role": "user", "content": "Hi"}],

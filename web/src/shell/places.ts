@@ -102,7 +102,10 @@ export const PLACES: Place[] = [
     ]}
   ]},
   {id: 'teach', href: '/teach', label: 'Teach', icon: 'teach', about: 'Judge, datasets, training', groups: [
-    {sections: [{href: '/teach', label: 'Teach Fusion', about: 'A pair to judge, what Fusion learned, and your datasets'}]},
+    {sections: [
+      {href: '/teach', label: 'Teach Fusion', about: 'A pair to judge, what Fusion learned, and your datasets'},
+      {href: '/models', label: 'Your models', about: 'An AI model of your own, taught from your files on this computer', under: ['/models/']}
+    ]},
     {label: 'Judge', sections: [
       {href: '/same', label: 'Same or not?', about: 'Is it the same voice, face or picture?'},
       {href: '/prefer', label: 'Better answer?', about: 'Pick the better of two answers'},

@@ -66,6 +66,8 @@ fusion-flow = { path = "../flow" }
 fusion-memory = { path = "../memory" }
 # the demo pack (rust/demo/pack.tar.gz), unpacked into the Demo namespace
 flate2 = "1"
+# a model of yours as one file to take elsewhere (ADR-146)
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 tar = "0.4"
 # Fusion's plugins (plan P6, ADR-038): WebAssembly nodes run in the binary, outside programs once allowed
 fusion-plugins = { path = "../plugins" }

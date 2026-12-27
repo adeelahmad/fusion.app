@@ -73,6 +73,8 @@ const LibraryPage = lazy(() => import('./library/LibraryPage'));
 const WatchPage = lazy(() => import('./pages/WatchPage'));
 const SettingsHome = lazy(() => import('./settings/SettingsHome'));
 const TeachPage = lazy(() => import('./teach/TeachPage'));
+const ModelsPage = lazy(() => import('./teach/ModelsPage'));
+const ModelPage = lazy(() => import('./teach/ModelsPage').then(m => ({default: m.ModelPage})));
 const WorkflowsPlace = lazy(() => import('./automate/WorkflowsPlace'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const MusicPage = lazy(() => import('./pages/MusicPage'));
@@ -363,6 +365,12 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/teach') {
     return <TeachPage />;
+  }
+  if (pathname === '/models') {
+    return <ModelsPage />;
+  }
+  if ((m = match('/models/:id', pathname))) {
+    return <ModelPage key={m.id} id={m.id} />;
   }
   if (pathname === '/learning') {
     return <LearningPage />;

@@ -450,6 +450,7 @@ F = [
     ("Eval questions (true/false", ["folder", "ai"], ["Open **Teach › Make examples**", "Pick **Eval questions**", "Click **Make**"], ""),
     ("Genre and audience pairs per document", ["folder", "ai"], ["Open **Teach › Make examples › Prompts**", "Edit a prompt", "Save"], ""),
     ("Topics word cloud and grid per namespace", ["demo", "ai"], ["Open **Teach › Topics**", "Pick topics", "Click **Generate**"], ""),
+    ("Your models", ["folder"], ["Open **Teach › Your models**", "Type what it should know about", "Click **Find files**", "Tick the files", "Click **Write the questions**", "Wait", "Read them", "Click **Teach it**", "Wait", "Click **Use it in Ask**"], "Fusion's own free model does all of it: no AI key, no graphics card. The page says how long teaching takes first."),
     ("Fine-tune the embedding model", ["demo"], ["Open **Fine-tune**", "Answer pairs (repeat)", "Click **Train**", "Wait", "Click **Use it**"], "Trained inside Fusion: no sandbox, no GPU."),
     ("Same or not? page: judge face, voice", ["demo"], ["Open **Teach › Same or not?**", "Answer pairs (repeat)", "Click **Train**", "Click **Use it**"], "The demo already has 100 answers."),
     ("Facts and questions on every recording and file", ["demo"], ["Open a document or recording", "Open **Facts** or **Questions**", "Wait (the first time the models download)" + Q], "Other languages download 2.2 GB more, once."),

@@ -2092,6 +2092,14 @@
      "gap": "Tried between two copies of Fusion with a plain folder between them; not yet with iCloud Drive itself or between two Macs. The iPhone app doesn't read it yet.",
      "journey": "Settings › Sync between devices › Make one › Save › turn sync on › Clipboard history › the same on the other computer › what you copied is there",
      "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Your models: Fusion's own chat model taught what's in your files, on this computer (a LoRA trained in the binary); questions written from the files you tick, read by you; answers before and after on questions kept out of the teaching; used in Ask by name, or downloaded as a PEFT adapter",
+     "where": "Teach › Your models, /api/mine",
+     "gap": "Taught for real on a Linux processor with invented files; not yet on a Mac's graphics chip, where it falls back to the processor if a step fails.",
+     "journey": "Teach › Your models › type what it should know › tick the files › Write the questions › read them › Teach it › before and after › Use it in Ask",
+     "verified": false
     }
    ]
   },

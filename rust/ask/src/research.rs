@@ -274,10 +274,21 @@ fn closest_tools(specs: Vec<Value>, question: &str, most: usize) -> Vec<Value> {
 
 /// The places the search by meaning put first (at most three), as citations: `[#3 @ 00:00:42], [x12 p.3]`.
 fn closest_places(notes: &[String]) -> Option<String> {
-    let found = notes.iter().find(|n| n.starts_with("### search_meaning"))?;
+    let found = notes
+        .iter()
+        .find(|n| n.starts_with("### search_meaning") || n.starts_with(LEARNED_FROM))?;
     let mut out: Vec<String> = Vec::new();
     for line in found.lines() {
-        let place = if let Some(rest) = line.strip_prefix('#')
+        let place = if line.starts_with(['x', '#'])
+            && let Some((what, cite)) = line.rsplit_once(" · cite as ")
+        {
+            // (what a model learned from goes by its name)
+            let name = what.split_once(' ').map_or("", |(_, title)| title);
+            Some(match found.starts_with(LEARNED_FROM) && !name.is_empty() {
+                true => format!("{name} {}", cite.trim()),
+                false => cite.trim().to_string(),
+            })
+        } else if let Some(rest) = line.strip_prefix('#')
             && let Some((id, rest)) = rest.split_once(' ')
             && !id.is_empty()
             && id.chars().all(|c| c.is_ascii_digit())
@@ -285,9 +296,6 @@ fn closest_places(notes: &[String]) -> Option<String> {
             rest.rsplit_once(" · [")
                 .and_then(|(_, times)| times.split_once('-'))
                 .map(|(from, _)| format!("[#{id} @ {from}]"))
-        } else if line.starts_with('x') {
-            line.rsplit_once(" · cite as ")
-                .map(|(_, cite)| cite.trim().to_string())
         } else {
             None
         };
@@ -300,6 +308,9 @@ fn closest_places(notes: &[String]) -> Option<String> {
     out.truncate(3);
     (!out.is_empty()).then(|| out.join(", "))
 }
+
+/// How a taught model's look at its own notes starts (`Researcher::own_notes`).
+const LEARNED_FROM: &str = "### what_it_learned_from";
 
 /// Words that ask rather than name.
 const ASKING: [&str; 22] = [
@@ -754,10 +765,45 @@ impl Run<'_> {
             && self.instructions.is_none()
     }
 
+    /// A model you taught opens what it learned from at the right page first: it remembers how things are said, and
+    /// the page keeps the names and numbers straight. False: it learned nothing about this.
+    fn own_notes(&self, st: &mut State) -> bool {
+        let question = &self.options.question;
+        let found = crate::service::own_notes(&self.model, question);
+        if found.is_empty() || st.calls >= self.options.steps {
+            return false;
+        }
+        let name = LEARNED_FROM.trim_start_matches(['#', ' ']);
+        let args = json!({"query": question});
+        st.calls += 1;
+        (self.emit)(
+            json!({"type": "tool", "name": name, "args": args, "n": st.calls, "of": self.options.steps}),
+        );
+        let text = found
+            .iter()
+            .map(|(file, title, passage)| match file.is_empty() {
+                true => passage.clone(),
+                false => format!("{file} {title} · cite as [{file}]\n{passage}"),
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        st.notes.push(format!("{LEARNED_FROM} {args}\n{text}"));
+        (self.emit)(json!({"type": "result", "name": name, "text": short(&text, 4000)}));
+        let id = format!("first{}", st.calls);
+        st.messages.push(json!({"role": "assistant", "content": null, "tool_calls": [
+            {"id": id, "type": "function", "function": {"name": name, "arguments": args.to_string()}}]}));
+        st.messages
+            .push(json!({"role": "tool", "tool_call_id": id, "content": text}));
+        true
+    }
+
     /// Fusion's own small model answers from nothing when it may choose to ("I don't have access to..."): the
     /// question is searched for first, by meaning and by its words, and the model starts from what was found, as if
     /// it had asked. Counted and shown like any other search.
     async fn look_first(&mut self, st: &mut State, specs: &[Value]) {
+        if self.own_notes(st) {
+            return;
+        }
         let has = |name: &str| specs.iter().any(|t| t["function"]["name"] == name);
         let mut calls = Vec::new();
         if has("search_meaning") {
@@ -1512,7 +1558,15 @@ mod tests {
         ];
         assert_eq!(
             closest_places(&notes).as_deref(),
-            Some("[#3 @ 00:00:42], [x12 p.3]")
+            Some("[#3 @ 00:00:42], [x12 p.3]"),
+            "the places of a search by meaning"
+        );
+        let notes = format!(
+            "{LEARNED_FROM} {{}}\nx4 Pickle.txt · cite as [x4]\nThe jar is blue.\n\n#7 A talk · cite as [#7]\nIt was."
+        );
+        assert_eq!(
+            closest_places(&[notes]).as_deref(),
+            Some("Pickle.txt [x4], A talk [#7]")
         );
         assert_eq!(closest_places(&["### search_words {}\n".to_string()]), None);
     }

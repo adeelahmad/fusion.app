@@ -20,6 +20,7 @@ mod local_ai;
 mod market;
 mod mcp;
 mod memory;
+mod mine;
 mod monitor;
 mod namespaces;
 mod original;
@@ -967,6 +968,9 @@ fn start_services(alone: bool) {
     clips::start(fusion_reads::api::home(&api));
     // your devices' dictionary, clipboard and search index through iCloud Drive (`/api/sync…`, ADR-143)
     fusion_reads::api::add_handler(synced::route);
+    // your own AI models, taught from your files on this computer (`/api/mine…`, ADR-146)
+    mine::start(fusion_reads::api::home(&api));
+    fusion_reads::api::add_handler(mine::route);
     // the serverless track's functions (`/api/functions…`, ADR-106, ADR-114)
     fusion_reads::api::add_handler(functions::route);
     dbpedia_node::install(fusion_reads::api::home(&api));

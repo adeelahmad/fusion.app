@@ -1,26 +1,49 @@
-//! Qwen2 with quantized weights, for a computer with little memory. candle-transformers has the same model; it took
-//! 4.7 GB for a file of 1.1 GB, because it keeps the word table as full numbers (0.9 GB), keeps a mask of every
-//! length a prompt ever had, and reads a prompt in one go (its attention grows with the square of the length). Here:
-//! - a word's row is read from the file when it's needed;
-//! - a prompt is read [`CHUNK`] tokens at a time, so what's in flight grows with the length only;
-//! - the attention's keys and values are written into a buffer that grows, not copied for every token, and not
-//!   repeated for the heads that share them.
+//! Qwen2's layers over a GGUF file's quantized weights, with a small set of extra weights (a LoRA) on top: what
+//! Fusion's own chat model runs on ([`crate::chat`]), and what [`crate::teach`] trains.
+//!
+//! The base weights never change. A [`Lora`] holds two thin matrices for some of the layers' projections
+//! (`y = W x + s · B (A x)`), a few dozen megabytes in the open PEFT layout (`adapter_model.safetensors` and
+//! `adapter_config.json`), so a taught model is a file its owner can carry to other tools.
+//!
+//! It keeps to a little more memory than its file, so it fits a computer with 8 GB (ADR-145): a word's row is read
+//! from the file when it's needed (the whole table as plain numbers is 0.9 GB), a prompt is read [`CHUNK`] tokens at a
+//! time (the attention grows with the square of what's read at once), and keys and values go into buffers that grow,
+//! neither copied for every token nor repeated for the heads that share them. candle-transformers' own Qwen2 took
+//! over 5 GB for a prompt of 3,400 tokens; this takes 2.5.
 
-use std::io::{Read, Seek, SeekFrom};
+use std::collections::HashMap;
+use std::path::Path;
 
 use candle_core::quantized::{GgmlDType, QMatMul, QStorage, QTensor, gguf_file};
-use candle_core::{D, DType, Device, Module, Result, Tensor};
+use candle_core::{D, DType, Device, IndexOp, Module, Tensor};
 use candle_nn::kv_cache::KvCache;
-use candle_transformers::quantized_nn::RmsNorm;
+use serde_json::{Value, json};
+
+use crate::{Error, Result};
+
+/// A layer's projections a LoRA can sit on: (its name in PEFT files, its name in GGUF files).
+pub const PARTS: [(&str, &str); 7] = [
+    ("self_attn.q_proj", "attn_q"),
+    ("self_attn.k_proj", "attn_k"),
+    ("self_attn.v_proj", "attn_v"),
+    ("self_attn.o_proj", "attn_output"),
+    ("mlp.gate_proj", "ffn_gate"),
+    ("mlp.up_proj", "ffn_up"),
+    ("mlp.down_proj", "ffn_down"),
+];
+/// The base's name on the Hugging Face Hub, as `adapter_config.json` gives it.
+pub const BASE_REPO: &str = "Qwen/Qwen2.5-1.5B-Instruct";
+const WEIGHTS: &str = "adapter_model.safetensors";
+const CONFIG: &str = "adapter_config.json";
 
 /// Tokens of a prompt read at once.
 const CHUNK: usize = 256;
-/// The attention's buffers grow by this many tokens.
+/// The buffers of keys and values grow by this many tokens.
 const GROW: usize = 1024;
 
-/// The table of words, left in the file.
-struct Words<R> {
-    file: R,
+/// The table of words, left in the model's file.
+struct Words {
+    file: std::fs::File,
     /// Where its first row starts, a row's bytes, its numbers, and how they're written.
     start: u64,
     bytes: usize,
@@ -28,130 +51,44 @@ struct Words<R> {
     dtype: GgmlDType,
 }
 
-impl<R: Read + Seek> Words<R> {
+impl Words {
+    fn of(ct: &gguf_file::Content, file: std::fs::File, width: usize) -> Result<Words> {
+        let t = ct
+            .tensor_infos
+            .get("token_embd.weight")
+            .ok_or_else(|| Error("the chat model's file has no token_embd.weight".into()))?;
+        let dtype = t.ggml_dtype;
+        Ok(Words {
+            file,
+            start: ct.tensor_data_offset + t.offset,
+            bytes: width / dtype.block_size() * dtype.type_size(),
+            width,
+            dtype,
+        })
+    }
+
     fn rows(&mut self, ids: &[u32], device: &Device) -> Result<Tensor> {
+        use std::io::{Read, Seek, SeekFrom};
         let mut raw = vec![0u8; self.bytes * ids.len()];
         for (id, row) in ids.iter().zip(raw.chunks_exact_mut(self.bytes)) {
-            self.file.seek(SeekFrom::Start(
-                self.start + u64::from(*id) * self.bytes as u64,
-            ))?;
-            self.file.read_exact(row)?;
+            let at = self.start + u64::from(*id) * self.bytes as u64;
+            self.file
+                .seek(SeekFrom::Start(at))
+                .and_then(|_| self.file.read_exact(row))
+                .map_err(|e| Error(format!("the chat model's file didn't read: {e}")))?;
         }
         let held = QStorage::from_data(raw.into(), &Device::Cpu, self.dtype)?;
-        QTensor::new(held, (ids.len(), self.width))?
+        Ok(QTensor::new(held, (ids.len(), self.width))?
             .dequantize(&Device::Cpu)?
-            .to_device(device)?
-            .unsqueeze(0)
+            .to_device(device)?)
     }
 }
 
-struct Layer {
-    q: (QMatMul, Tensor),
-    k: (QMatMul, Tensor),
-    v: (QMatMul, Tensor),
-    o: QMatMul,
-    before: RmsNorm,
-    gate: QMatMul,
-    up: QMatMul,
-    down: QMatMul,
-    between: RmsNorm,
-    kept: KvCache,
-}
-
-/// The model's shape.
-#[derive(Clone, Copy)]
-struct Shape {
-    heads: usize,
-    /// Heads of keys and values: each serves `heads / shared` of the others.
-    shared: usize,
-    head: usize,
-}
-
-impl Layer {
-    fn attend(
-        &mut self,
-        x: &Tensor,
-        s: Shape,
-        turn: &(Tensor, Tensor),
-        mask: Option<&Tensor>,
-    ) -> Result<Tensor> {
-        let (b, n, width) = x.dims3()?;
-        let heads = |(w, bias): &(QMatMul, Tensor), count: usize| -> Result<Tensor> {
-            w.forward(x)?
-                .broadcast_add(bias)?
-                .reshape((b, n, count, s.head))?
-                .transpose(1, 2)?
-                .contiguous()
-        };
-        let turned = |t: &Tensor| candle_nn::rotary_emb::rope(t, &turn.0, &turn.1);
-        let q = turned(&heads(&self.q, s.heads)?)?;
-        let k = turned(&heads(&self.k, s.shared)?)?;
-        let v = heads(&self.v, s.shared)?;
-        let (k, v) = self.kept.append(&k, &v)?;
-        // the heads that share keys and values ask them together
-        let each = s.heads / s.shared;
-        let q = (q.reshape((b, s.shared, each * n, s.head))? / (s.head as f64).sqrt())?;
-        let mut weights = q.matmul(&k.transpose(2, 3)?)?;
-        let all = k.dim(2)?;
-        if let Some(mask) = mask {
-            weights = weights
-                .reshape((b, s.shared, each, n, all))?
-                .broadcast_add(mask)?
-                .reshape((b, s.shared, each * n, all))?;
-        }
-        let y = candle_nn::ops::softmax(&weights, D::Minus1)?.matmul(&v)?;
-        let y = y
-            .reshape((b, s.heads, n, s.head))?
-            .transpose(1, 2)?
-            .reshape((b, n, width))?;
-        self.o.forward(&y)
-    }
-
-    fn forward(
-        &mut self,
-        x: &Tensor,
-        s: Shape,
-        turn: &(Tensor, Tensor),
-        mask: Option<&Tensor>,
-    ) -> Result<Tensor> {
-        let x = (self.attend(&self.before.forward(x)?, s, turn, mask)? + x)?;
-        let y = self.between.forward(&x)?;
-        let y = (candle_nn::ops::silu(&self.gate.forward(&y)?)? * self.up.forward(&y)?)?;
-        self.down.forward(&y)? + x
-    }
-}
-
-/// The model, its words read from `R`.
-pub struct Qwen<R> {
-    words: Words<R>,
-    layers: Vec<Layer>,
-    norm: RmsNorm,
-    out: QMatMul,
-    shape: Shape,
-    /// The cosines and sines of each place in the text.
-    turns: (Tensor, Tensor),
-    device: Device,
-}
-
-fn turns(head: usize, base: f32, most: usize, device: &Device) -> Result<(Tensor, Tensor)> {
-    let theta: Vec<f32> = (0..head)
-        .step_by(2)
-        .map(|i| 1.0 / base.powf(i as f32 / head as f32))
-        .collect();
-    let theta = Tensor::new(theta.as_slice(), device)?.unsqueeze(0)?;
-    let at = Tensor::arange(0, u32::try_from(most).unwrap_or(u32::MAX), device)?
-        .to_dtype(DType::F32)?
-        .unsqueeze(1)?;
-    let angles = at.matmul(&theta)?;
-    Ok((angles.cos()?, angles.sin()?))
-}
-
-/// What a chunk of `n` tokens after `before` others may look at: everything up to itself.
-fn mask(n: usize, before: usize, device: &Device) -> Result<Tensor> {
-    let all = before + n;
+/// What `n` tokens after `before` others may look at: everything up to themselves.
+fn mask(n: usize, before: usize, device: &Device) -> candle_core::Result<Tensor> {
     let cells: Vec<f32> = (0..n)
         .flat_map(|i| {
-            (0..all).map(move |j| {
+            (0..before + n).map(move |j| {
                 if j > before + i {
                     f32::NEG_INFINITY
                 } else {
@@ -160,210 +97,576 @@ fn mask(n: usize, before: usize, device: &Device) -> Result<Tensor> {
             })
         })
         .collect();
-    Tensor::from_vec(cells, (n, all), device)
+    Tensor::from_vec(cells, (n, before + n), device)
 }
 
-impl<R: Read + Seek> Qwen<R> {
-    /// The model in a gguf file, for texts of at most `most` tokens.
-    pub fn from_gguf(
-        c: &gguf_file::Content,
-        mut file: R,
-        most: usize,
-        device: &Device,
-    ) -> Result<Self> {
-        let said = |k: &str| {
-            c.metadata
+/// The model's sizes, read from its file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sizes {
+    pub layers: usize,
+    pub hidden: usize,
+    pub heads: usize,
+    pub kv_heads: usize,
+    pub context: usize,
+    pub rms_eps: f64,
+    pub rope_base: f32,
+}
+
+impl Sizes {
+    pub fn of(ct: &gguf_file::Content) -> Result<Sizes> {
+        let get = |k: &str| {
+            ct.metadata
                 .get(k)
-                .ok_or_else(|| candle_core::Error::Msg(format!("the model's file has no {k}")))
+                .ok_or_else(|| Error(format!("the chat model's file has no {k}")))
         };
-        let count = |k: &str| -> Result<usize> { Ok(said(k)?.to_u32()? as usize) };
-        let heads = count("qwen2.attention.head_count")?.max(1);
-        let width = count("qwen2.embedding_length")?;
-        let shape = Shape {
-            heads,
-            shared: count("qwen2.attention.head_count_kv")?.max(1),
-            head: width / heads,
-        };
-        let eps = f64::from(said("qwen2.attention.layer_norm_rms_epsilon")?.to_f32()?);
-        let base = said("qwen2.rope.freq_base")
-            .and_then(gguf_file::Value::to_f32)
-            .unwrap_or(10_000.0);
-        let table = c.tensor_infos.get("token_embd.weight").ok_or_else(|| {
-            candle_core::Error::Msg("the model's file has no token_embd.weight".into())
-        })?;
-        let dtype = table.ggml_dtype;
-        let (start, bytes) = (
-            c.tensor_data_offset + table.offset,
-            width / dtype.block_size() * dtype.type_size(),
-        );
-        let mut get = |name: &str| c.tensor(&mut file, name, device);
-        let out = get("output.weight").or_else(|_| get("token_embd.weight"))?;
-        let out = QMatMul::from_qtensor(out)?;
-        let norm = RmsNorm::from_qtensor(get("output_norm.weight")?, eps)?;
-        let mut layers = Vec::new();
-        for n in 0..count("qwen2.block_count")? {
-            let mut part = |what: &str| get(&format!("blk.{n}.{what}"));
-            let mut biased = |what: &str| -> Result<(QMatMul, Tensor)> {
-                Ok((
-                    QMatMul::from_qtensor(part(&format!("{what}.weight"))?)?,
-                    part(&format!("{what}.bias"))?.dequantize(device)?,
-                ))
-            };
-            let (q, k, v) = (biased("attn_q")?, biased("attn_k")?, biased("attn_v")?);
-            layers.push(Layer {
-                q,
-                k,
-                v,
-                o: QMatMul::from_qtensor(part("attn_output.weight")?)?,
-                before: RmsNorm::from_qtensor(part("attn_norm.weight")?, eps)?,
-                gate: QMatMul::from_qtensor(part("ffn_gate.weight")?)?,
-                up: QMatMul::from_qtensor(part("ffn_up.weight")?)?,
-                down: QMatMul::from_qtensor(part("ffn_down.weight")?)?,
-                between: RmsNorm::from_qtensor(part("ffn_norm.weight")?, eps)?,
-                kept: KvCache::new(2, GROW),
-            });
-        }
-        Ok(Qwen {
-            words: Words {
-                file,
-                start,
-                bytes,
-                width,
-                dtype,
-            },
-            layers,
-            norm,
-            out,
-            shape,
-            turns: turns(shape.head, base, most, device)?,
-            device: device.clone(),
+        let n = |k: &str| -> Result<usize> { Ok(get(k)?.to_u32()? as usize) };
+        Ok(Sizes {
+            layers: n("qwen2.block_count")?,
+            hidden: n("qwen2.embedding_length")?,
+            heads: n("qwen2.attention.head_count")?,
+            kv_heads: n("qwen2.attention.head_count_kv")?,
+            context: n("qwen2.context_length")?,
+            rms_eps: f64::from(get("qwen2.attention.layer_norm_rms_epsilon")?.to_f32()?),
+            rope_base: get("qwen2.rope.freq_base")
+                .and_then(|v| Ok(v.to_f32()?))
+                .unwrap_or(10_000.0),
         })
     }
 
-    /// Forgets the text read so far, and gives its memory back.
+    pub fn head_dim(&self) -> usize {
+        self.hidden / self.heads
+    }
+}
+
+/// `(cos, sin)` of the rotary positions 0 to `n`.
+pub fn rotary(sizes: &Sizes, n: usize, device: &Device) -> Result<(Tensor, Tensor)> {
+    let dim = sizes.head_dim();
+    let theta: Vec<f32> = (0..dim)
+        .step_by(2)
+        .map(|i| 1f32 / sizes.rope_base.powf(i as f32 / dim as f32))
+        .collect();
+    let theta = Tensor::new(theta.as_slice(), device)?;
+    let at = Tensor::arange(0, n as u32, device)?
+        .to_dtype(DType::F32)?
+        .reshape((n, 1))?
+        .matmul(&theta.reshape((1, theta.elem_count()))?)?;
+    Ok((at.cos()?, at.sin()?))
+}
+
+/// The thin matrices of one projection: `a` is `rank × in`, `b` is `out × rank`.
+#[derive(Debug, Clone)]
+pub struct Pair {
+    pub a: Tensor,
+    pub b: Tensor,
+}
+
+impl Pair {
+    /// `s · B (A x)` for `x` of `[batch, tokens, in]`.
+    pub fn forward(&self, x: &Tensor, scale: f64) -> candle_core::Result<Tensor> {
+        let (batch, tokens, width) = x.dims3()?;
+        x.reshape((batch * tokens, width))?
+            .matmul(&self.a.t()?)?
+            .matmul(&self.b.t()?)?
+            .affine(scale, 0.0)?
+            .reshape((batch, tokens, ()))
+    }
+}
+
+/// What a taught model adds to the base: pairs by (layer, part's place in [`PARTS`]).
+#[derive(Debug, Clone)]
+pub struct Lora {
+    pub rank: usize,
+    pub alpha: f64,
+    pub pairs: HashMap<(usize, usize), Pair>,
+}
+
+impl Lora {
+    pub fn scale(&self) -> f64 {
+        self.alpha / self.rank as f64
+    }
+
+    /// Written to `dir` in PEFT's layout, each file under another name first and renamed into place.
+    pub fn save(&self, dir: &Path) -> Result<()> {
+        let io = |e: std::io::Error, p: &Path| Error(format!("{}: {e}", p.display()));
+        std::fs::create_dir_all(dir).map_err(|e| io(e, dir))?;
+        let mut tensors = HashMap::new();
+        let mut layers = std::collections::BTreeSet::new();
+        let mut parts = std::collections::BTreeSet::new();
+        for ((layer, part), p) in &self.pairs {
+            let (name, _) = PARTS
+                .get(*part)
+                .ok_or_else(|| Error("a part no layer has".into()))?;
+            let at = format!("base_model.model.model.layers.{layer}.{name}");
+            tensors.insert(format!("{at}.lora_A.weight"), p.a.contiguous()?);
+            tensors.insert(format!("{at}.lora_B.weight"), p.b.contiguous()?);
+            layers.insert(*layer);
+            parts.insert(name.rsplit('.').next().unwrap_or(name));
+        }
+        let config = json!({
+            "peft_type": "LORA", "task_type": "CAUSAL_LM", "base_model_name_or_path": BASE_REPO,
+            "r": self.rank, "lora_alpha": self.alpha, "lora_dropout": 0.0, "bias": "none", "fan_in_fan_out": false,
+            "inference_mode": true, "target_modules": parts, "layers_to_transform": layers, "layers_pattern": "layers",
+        });
+        let tmp = dir.join(format!("{WEIGHTS}.part-{}", std::process::id()));
+        candle_core::safetensors::save(&tensors, &tmp)?;
+        let to = dir.join(WEIGHTS);
+        std::fs::rename(&tmp, &to).map_err(|e| io(e, &to))?;
+        let tmp = dir.join(format!("{CONFIG}.part-{}", std::process::id()));
+        std::fs::write(&tmp, format!("{config:#}\n")).map_err(|e| io(e, &tmp))?;
+        let to = dir.join(CONFIG);
+        std::fs::rename(&tmp, &to).map_err(|e| io(e, &to))
+    }
+
+    /// Read from a folder in PEFT's layout.
+    pub fn load(dir: &Path, device: &Device) -> Result<Lora> {
+        let at = dir.join(CONFIG);
+        let config: Value = std::fs::read(&at)
+            .map_err(|e| Error(format!("{}: {e}", at.display())))
+            .and_then(|b| {
+                serde_json::from_slice(&b).map_err(|e| Error(format!("{}: {e}", at.display())))
+            })?;
+        let rank = config["r"]
+            .as_u64()
+            .filter(|r| *r > 0)
+            .ok_or_else(|| Error(format!("{}: no rank", at.display())))?
+            as usize;
+        let alpha = config["lora_alpha"].as_f64().unwrap_or(rank as f64);
+        let mut tensors = candle_core::safetensors::load(dir.join(WEIGHTS), device)?;
+        let mut pairs = HashMap::new();
+        let names: Vec<String> = tensors
+            .keys()
+            .filter_map(|k| k.strip_suffix(".lora_A.weight").map(str::to_string))
+            .collect();
+        for name in names {
+            let place = name.split_once(".layers.").and_then(|(_, rest)| {
+                let (layer, part) = rest.split_once('.')?;
+                let part = PARTS.iter().position(|(p, _)| *p == part)?;
+                Some((layer.parse::<usize>().ok()?, part))
+            });
+            let (Some(place), Some(a), Some(b)) = (
+                place,
+                tensors.remove(&format!("{name}.lora_A.weight")),
+                tensors.remove(&format!("{name}.lora_B.weight")),
+            ) else {
+                return Err(Error(format!(
+                    "the taught model has a part Fusion can't read: {name}"
+                )));
+            };
+            let (a, b) = (a.to_dtype(DType::F32)?, b.to_dtype(DType::F32)?);
+            if a.dim(0)? != rank || b.dim(1)? != rank {
+                return Err(Error(format!("{name} isn't of rank {rank}")));
+            }
+            pairs.insert(place, Pair { a, b });
+        }
+        Ok(Lora { rank, alpha, pairs })
+    }
+}
+
+/// A layer as the file has it.
+pub(crate) struct Layer {
+    /// In [`PARTS`]' order.
+    pub parts: Vec<QMatMul>,
+    /// The biases of q, k and v.
+    pub bias: [Tensor; 3],
+    pub attn_norm: Tensor,
+    pub ffn_norm: Tensor,
+}
+
+impl Layer {
+    fn read<R: std::io::Read + std::io::Seek>(
+        ct: &gguf_file::Content,
+        file: &mut R,
+        i: usize,
+        device: &Device,
+    ) -> Result<Layer> {
+        let mut plain = |name: &str| -> Result<Tensor> {
+            Ok(ct
+                .tensor(file, &format!("blk.{i}.{name}"), device)?
+                .dequantize(device)?)
+        };
+        let bias = [
+            plain("attn_q.bias")?,
+            plain("attn_k.bias")?,
+            plain("attn_v.bias")?,
+        ];
+        let attn_norm = plain("attn_norm.weight")?;
+        let ffn_norm = plain("ffn_norm.weight")?;
+        let parts = PARTS
+            .iter()
+            .map(|(_, name)| {
+                let t = ct.tensor(file, &format!("blk.{i}.{name}.weight"), device)?;
+                Ok(QMatMul::from_qtensor(t)?)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Layer {
+            parts,
+            bias,
+            attn_norm,
+            ffn_norm,
+        })
+    }
+}
+
+/// The whole model, and the taught weights in use on it (none: the base as it is).
+pub struct Qwen {
+    pub(crate) sizes: Sizes,
+    words: Words,
+    pub(crate) layers: Vec<Layer>,
+    pub(crate) norm: Tensor,
+    pub(crate) output: QMatMul,
+    cos: Tensor,
+    sin: Tensor,
+    kept: Vec<KvCache>,
+    lora: Option<Lora>,
+}
+
+impl Qwen {
+    /// The model from its GGUF file, reading at most `context` tokens at once.
+    pub fn load(path: &Path, context: usize, device: &Device) -> Result<Qwen> {
+        let mut file =
+            std::fs::File::open(path).map_err(|e| Error(format!("{}: {e}", path.display())))?;
+        let ct = gguf_file::Content::read(&mut file)
+            .map_err(|e| Error(format!("the chat model's file didn't read: {e}")))?;
+        let sizes = Sizes::of(&ct)?;
+        let norm = ct
+            .tensor(&mut file, "output_norm.weight", device)?
+            .dequantize(device)?;
+        let output = match ct.tensor(&mut file, "output.weight", device) {
+            Ok(t) => QMatMul::from_qtensor(t)?,
+            // the words' own weights are used both ways
+            Err(_) => QMatMul::from_qtensor(ct.tensor(&mut file, "token_embd.weight", device)?)?,
+        };
+        let layers = (0..sizes.layers)
+            .map(|i| Layer::read(&ct, &mut file, i, device))
+            .collect::<Result<Vec<_>>>()?;
+        let (cos, sin) = rotary(&sizes, context.min(sizes.context), device)?;
+        Ok(Qwen {
+            kept: vec![KvCache::new(2, GROW); layers.len()],
+            words: Words::of(&ct, file, sizes.hidden)?,
+            sizes,
+            layers,
+            norm,
+            output,
+            cos,
+            sin,
+            lora: None,
+        })
+    }
+
+    /// The taught weights to answer with from now on (None: the base as it is).
+    pub fn set_lora(&mut self, lora: Option<Lora>) -> Result<()> {
+        if let Some(l) = &lora
+            && let Some((layer, _)) = l.pairs.keys().find(|(l, _)| *l >= self.layers.len())
+        {
+            return Err(Error(format!(
+                "the taught model is for a larger one (it has a layer {layer})"
+            )));
+        }
+        self.lora = lora;
+        self.clear();
+        Ok(())
+    }
+
+    /// Forgets the conversation read so far, and gives its memory back.
     pub fn clear(&mut self) {
-        for l in &mut self.layers {
-            l.kept = KvCache::new(2, GROW);
+        self.kept.fill(KvCache::new(2, GROW));
+    }
+
+    /// Forgets all but the first `tokens` read.
+    pub(crate) fn back_to(&mut self, tokens: usize) -> Result<()> {
+        for k in &mut self.kept {
+            let mut fresh = KvCache::new(2, GROW);
+            if let (Some(keys), Some(values)) = (k.k()?, k.v()?)
+                && tokens > 0
+            {
+                fresh.append(
+                    &keys.narrow(2, 0, tokens)?.contiguous()?,
+                    &values.narrow(2, 0, tokens)?.contiguous()?,
+                )?;
+            }
+            *k = fresh;
+        }
+        Ok(())
+    }
+
+    fn part(&self, layer: usize, part: usize, x: &Tensor) -> candle_core::Result<Tensor> {
+        let y = self.layers[layer].parts[part].forward(x)?;
+        match &self.lora {
+            Some(l) => match l.pairs.get(&(layer, part)) {
+                Some(p) => y + p.forward(x, l.scale())?,
+                None => Ok(y),
+            },
+            None => Ok(y),
         }
     }
 
-    /// Reads `ids` on from the `before` tokens it has read: how likely each word is to come next.
-    pub fn read(&mut self, ids: &[u32], before: usize) -> Result<Tensor> {
-        let mut at = before;
-        let mut last = None;
-        for ids in ids.chunks(CHUNK) {
-            let n = ids.len();
-            let turn = (
-                self.turns.0.narrow(0, at, n)?,
-                self.turns.1.narrow(0, at, n)?,
-            );
-            let mask = (n > 1).then(|| mask(n, at, &self.device)).transpose()?;
-            let mut x = self.words.rows(ids, &self.device)?;
-            for l in &mut self.layers {
-                x = l.forward(&x, self.shape, &turn, mask.as_ref())?;
-            }
-            at += n;
-            last = Some(x.narrow(1, n - 1, 1)?);
+    fn attention(
+        &mut self,
+        i: usize,
+        x: &Tensor,
+        mask: Option<&Tensor>,
+        pos: usize,
+    ) -> candle_core::Result<Tensor> {
+        let (batch, tokens, width) = x.dims3()?;
+        let s = &self.sizes;
+        let (heads, kv_heads, head_dim) = (s.heads, s.kv_heads, s.head_dim());
+        let split = |y: Tensor, bias: &Tensor, n: usize| {
+            y.broadcast_add(bias)?
+                .reshape((batch, tokens, n, head_dim))?
+                .transpose(1, 2)?
+                .contiguous()
+        };
+        let bias = &self.layers[i].bias;
+        let q = split(self.part(i, 0, x)?, &bias[0], heads)?;
+        let k = split(self.part(i, 1, x)?, &bias[1], kv_heads)?;
+        let v = split(self.part(i, 2, x)?, &bias[2], kv_heads)?;
+        let cos = self.cos.narrow(0, pos, tokens)?;
+        let sin = self.sin.narrow(0, pos, tokens)?;
+        let q = candle_nn::rotary_emb::rope(&q, &cos, &sin)?;
+        let k = candle_nn::rotary_emb::rope(&k, &cos, &sin)?;
+        if pos == 0 {
+            self.kept[i] = KvCache::new(2, GROW);
         }
-        let last = last.ok_or_else(|| candle_core::Error::Msg("nothing to read".into()))?;
-        self.out.forward(&self.norm.forward(&last)?)?.flatten_all()
+        let (k, v) = self.kept[i].append(&k, &v)?;
+        // the heads that share keys and values ask them together
+        let each = heads / kv_heads;
+        let q =
+            (q.reshape((batch, kv_heads, each * tokens, head_dim))? / (head_dim as f64).sqrt())?;
+        let mut att = q.matmul(&k.transpose(2, 3)?)?;
+        if let Some(m) = mask {
+            let all = k.dim(2)?;
+            att = att
+                .reshape((batch, kv_heads, each, tokens, all))?
+                .broadcast_add(m)?
+                .reshape((batch, kv_heads, each * tokens, all))?;
+        }
+        let y = candle_nn::ops::softmax_last_dim(&att)?
+            .matmul(&v)?
+            .reshape((batch, heads, tokens, head_dim))?;
+        let y = y.transpose(1, 2)?.reshape((batch, tokens, width))?;
+        self.part(i, 3, &y)
+    }
+
+    fn layer(
+        &mut self,
+        i: usize,
+        x: &Tensor,
+        mask: Option<&Tensor>,
+        pos: usize,
+    ) -> candle_core::Result<Tensor> {
+        let eps = self.sizes.rms_eps as f32;
+        let h = candle_nn::ops::rms_norm(x, &self.layers[i].attn_norm, eps)?;
+        let x = (self.attention(i, &h, mask, pos)? + x)?;
+        let h = candle_nn::ops::rms_norm(&x, &self.layers[i].ffn_norm, eps)?;
+        let gated = (candle_nn::ops::silu(&self.part(i, 4, &h)?)? * self.part(i, 5, &h)?)?;
+        self.part(i, 6, &gated)? + x
+    }
+
+    /// The scores of the token after `ids` (`[1, tokens]`), which come at `pos` in the conversation.
+    pub fn forward(&mut self, ids: &Tensor, pos: usize) -> Result<Tensor> {
+        let (_, mut tokens) = ids.dims2()?;
+        let mut at = 0;
+        while tokens - at > CHUNK {
+            self.below(&ids.narrow(1, at, CHUNK)?, pos + at, self.layers.len())?;
+            at += CHUNK;
+        }
+        tokens -= at;
+        let x = self.below(&ids.narrow(1, at, tokens)?, pos + at, self.layers.len())?;
+        let x = candle_nn::ops::rms_norm(&x, &self.norm, self.sizes.rms_eps as f32)?;
+        Ok(self.output.forward(&x.i((.., tokens - 1, ..))?)?)
+    }
+
+    /// `ids` read by the first `upto` layers only: what the layer after them is given.
+    pub(crate) fn below(&mut self, ids: &Tensor, pos: usize, upto: usize) -> Result<Tensor> {
+        let (batch, tokens) = ids.dims2()?;
+        let mask = (tokens > 1)
+            .then(|| mask(tokens, pos, ids.device()))
+            .transpose()?;
+        let mut x = self
+            .words
+            .rows(&ids.flatten_all()?.to_vec1::<u32>()?, ids.device())?
+            .reshape((batch, tokens, self.sizes.hidden))?;
+        for i in 0..upto.min(self.layers.len()) {
+            x = self.layer(i, &x, mask.as_ref(), pos)?;
+        }
+        Ok(x)
+    }
+}
+
+/// The last dimension made to sum to one. As `softmax_last_dim`, but one that training can go back through.
+pub(crate) fn softmax(x: &Tensor) -> candle_core::Result<Tensor> {
+    let top = x.max_keepdim(D::Minus1)?.detach();
+    let e = x.broadcast_sub(&top)?.exp()?;
+    e.broadcast_div(&e.sum_keepdim(D::Minus1)?)
+}
+
+#[cfg(test)]
+pub(crate) mod tiny {
+    //! A model small enough to make up on the spot, in the same file format as the real one.
+    use super::*;
+    use candle_core::quantized::{GgmlDType, QTensor};
+    use std::path::PathBuf;
+
+    pub const WORDS: usize = 64;
+
+    pub fn dir(name: &str) -> Result<PathBuf> {
+        let d = std::env::current_dir()
+            .map_err(|e| Error(e.to_string()))?
+            .join("target/tiny")
+            .join(name);
+        std::fs::create_dir_all(&d).map_err(|e| Error(e.to_string()))?;
+        Ok(d)
+    }
+
+    /// Two layers of 32, written to `dir`, with numbers that are the same on every run.
+    pub fn weights(dir: &Path) -> Result<PathBuf> {
+        let (hidden, ffn, heads, kv) = (32usize, 64usize, 4usize, 2usize);
+        let dim = hidden / heads;
+        let mut state = 11u64;
+        let mut made: Vec<(String, QTensor)> = Vec::new();
+        let mut add = |name: String, shape: &[usize], kind: GgmlDType, one: bool| -> Result<()> {
+            let n: usize = shape.iter().product();
+            let v: Vec<f32> = (0..n)
+                .map(|_| {
+                    state ^= state << 13;
+                    state ^= state >> 7;
+                    state ^= state << 17;
+                    let x = (state % 2000) as f32 / 1000.0 - 1.0;
+                    if one { 1.0 + x * 0.1 } else { x * 0.2 }
+                })
+                .collect();
+            let t = Tensor::from_vec(v, shape, &Device::Cpu)?;
+            made.push((name, QTensor::quantize(&t, kind)?));
+            Ok(())
+        };
+        let (q, plain) = (GgmlDType::Q8_0, GgmlDType::F32);
+        add("token_embd.weight".into(), &[WORDS, hidden], q, false)?;
+        add("output.weight".into(), &[WORDS, hidden], q, false)?;
+        add("output_norm.weight".into(), &[hidden], plain, true)?;
+        for i in 0..2 {
+            let mut at = |n: &str, s: &[usize], k, one| add(format!("blk.{i}.{n}"), s, k, one);
+            at("attn_q.weight", &[heads * dim, hidden], q, false)?;
+            at("attn_k.weight", &[kv * dim, hidden], q, false)?;
+            at("attn_v.weight", &[kv * dim, hidden], q, false)?;
+            at("attn_output.weight", &[hidden, heads * dim], q, false)?;
+            at("attn_q.bias", &[heads * dim], plain, false)?;
+            at("attn_k.bias", &[kv * dim], plain, false)?;
+            at("attn_v.bias", &[kv * dim], plain, false)?;
+            at("ffn_gate.weight", &[ffn, hidden], q, false)?;
+            at("ffn_up.weight", &[ffn, hidden], q, false)?;
+            at("ffn_down.weight", &[hidden, ffn], q, false)?;
+            at("attn_norm.weight", &[hidden], plain, true)?;
+            at("ffn_norm.weight", &[hidden], plain, true)?;
+        }
+        let n = |v: usize| gguf_file::Value::U32(v as u32);
+        let meta = [
+            (
+                "general.architecture",
+                gguf_file::Value::String("qwen2".into()),
+            ),
+            ("qwen2.block_count", n(2)),
+            ("qwen2.embedding_length", n(hidden)),
+            ("qwen2.attention.head_count", n(heads)),
+            ("qwen2.attention.head_count_kv", n(kv)),
+            ("qwen2.context_length", n(2048)),
+            (
+                "qwen2.attention.layer_norm_rms_epsilon",
+                gguf_file::Value::F32(1e-6),
+            ),
+            ("qwen2.rope.freq_base", gguf_file::Value::F32(10_000.0)),
+        ];
+        let meta: Vec<(&str, &gguf_file::Value)> = meta.iter().map(|(k, v)| (*k, v)).collect();
+        let made: Vec<(&str, &QTensor)> = made.iter().map(|(k, v)| (k.as_str(), v)).collect();
+        let to = dir.join("tiny.gguf");
+        let mut f = std::fs::File::create(&to).map_err(|e| Error(e.to_string()))?;
+        gguf_file::write(&mut f, &meta, &made)?;
+        Ok(to)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use candle_core::quantized::gguf_file::Value;
-    use candle_transformers::models::quantized_qwen2::ModelWeights;
 
-    const WIDTH: usize = 32;
-    const WORDS: usize = 40;
-
-    /// A tiny model's file, its numbers invented.
-    fn file() -> Result<std::io::Cursor<Vec<u8>>> {
-        let (heads, shared, wide) = (4usize, 2usize, 48usize);
-        let few = WIDTH / heads * shared;
-        let mut seed = 0u32;
-        let mut made = |name: String, shape: Vec<usize>| -> Result<(String, QTensor)> {
-            let count = shape.iter().product::<usize>();
-            let x: Vec<f32> = (0..count)
-                .map(|_| {
-                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                    (seed >> 16) as f32 / 65_536.0 - 0.5
-                })
-                .collect();
-            let t = Tensor::from_vec(x, shape, &Device::Cpu)?;
-            Ok((name, QTensor::quantize(&t, GgmlDType::F32)?))
-        };
-        let mut tensors = vec![
-            made("token_embd.weight".into(), vec![WORDS, WIDTH])?,
-            made("output_norm.weight".into(), vec![WIDTH])?,
-        ];
-        for n in 0..2 {
-            for (what, shape) in [
-                ("attn_q.weight", vec![WIDTH, WIDTH]),
-                ("attn_q.bias", vec![WIDTH]),
-                ("attn_k.weight", vec![few, WIDTH]),
-                ("attn_k.bias", vec![few]),
-                ("attn_v.weight", vec![few, WIDTH]),
-                ("attn_v.bias", vec![few]),
-                ("attn_output.weight", vec![WIDTH, WIDTH]),
-                ("attn_norm.weight", vec![WIDTH]),
-                ("ffn_gate.weight", vec![wide, WIDTH]),
-                ("ffn_up.weight", vec![wide, WIDTH]),
-                ("ffn_down.weight", vec![WIDTH, wide]),
-                ("ffn_norm.weight", vec![WIDTH]),
-            ] {
-                tensors.push(made(format!("blk.{n}.{what}"), shape)?);
-            }
-        }
-        let u = |n: usize| Value::U32(u32::try_from(n).unwrap_or_default());
-        let said = [
-            ("qwen2.attention.head_count", u(heads)),
-            ("qwen2.attention.head_count_kv", u(shared)),
-            ("qwen2.embedding_length", u(WIDTH)),
-            ("qwen2.context_length", u(1024)),
-            ("qwen2.block_count", u(2)),
-            ("qwen2.attention.layer_norm_rms_epsilon", Value::F32(1e-6)),
-            ("qwen2.rope.freq_base", Value::F32(10_000.0)),
-        ];
-        let said: Vec<(&str, &Value)> = said.iter().map(|(k, v)| (*k, v)).collect();
-        let tensors: Vec<(&str, &QTensor)> = tensors.iter().map(|(k, t)| (k.as_str(), t)).collect();
-        let mut out = std::io::Cursor::new(Vec::new());
-        gguf_file::write(&mut out, &said, &tensors)?;
-        out.set_position(0);
-        Ok(out)
+    fn far(a: &Tensor, b: &Tensor) -> Result<f32> {
+        Ok((a.flatten_all()? - b.flatten_all()?)?
+            .abs()?
+            .max(0)?
+            .to_scalar::<f32>()?)
     }
 
+    /// Read whole and word by word it gives what candle-transformers' own Qwen2 gives.
     #[test]
-    fn it_reads_as_the_model_it_was_made_after() -> Result<()> {
-        let mut f = file()?;
-        let c = gguf_file::Content::read(&mut f)?;
-        let mut ours = Qwen::from_gguf(&c, f.clone(), 1024, &Device::Cpu)?;
-        let mut theirs = ModelWeights::from_gguf(c, &mut f, &Device::Cpu)?;
-        // longer than two chunks, then word by word
-        let ids: Vec<u32> = (0..CHUNK as u32 * 2 + 9)
-            .map(|i| i * 7 % WORDS as u32)
+    fn as_the_library_reads_it() -> Result<()> {
+        let dev = Device::Cpu;
+        let at = tiny::weights(&tiny::dir("same")?)?;
+        let mut file = std::fs::File::open(&at).map_err(|e| Error(e.to_string()))?;
+        let ct = gguf_file::Content::read(&mut file)?;
+        let mut theirs = candle_transformers::models::quantized_qwen2::ModelWeights::from_gguf(
+            ct, &mut file, &dev,
+        )?;
+        let mut ours = Qwen::load(&at, 1024, &dev)?;
+        // (longer than two chunks)
+        let long: Vec<u32> = (0..CHUNK as u32 * 2 + 9)
+            .map(|i| i * 7 % tiny::WORDS as u32)
             .collect();
-        for turn in 0..2 {
-            let mut at = 0;
-            for part in [&ids[..], &[3], &[11]] {
-                let a = ours.read(part, at)?.to_vec1::<f32>()?;
-                let b = theirs
-                    .forward(&Tensor::new(part, &Device::Cpu)?.unsqueeze(0)?, at)?
-                    .flatten_all()?
-                    .to_vec1::<f32>()?;
-                let most = a
-                    .iter()
-                    .zip(&b)
-                    .map(|(x, y)| (x - y).abs())
-                    .fold(0.0, f32::max);
-                assert!(a.len() == WORDS && most < 1e-3, "turn {turn}, {at}: {most}");
-                at += part.len();
-            }
-            ours.clear();
-            theirs.clear_kv_cache();
+        let long = Tensor::new(long, &dev)?.unsqueeze(0)?;
+        assert!(far(&ours.forward(&long, 0)?, &theirs.forward(&long, 0)?)? < 1e-3);
+        // and another conversation after it
+        let ids = Tensor::new(&[[3u32, 9, 27, 41, 5]], &dev)?;
+        assert!(far(&ours.forward(&ids, 0)?, &theirs.forward(&ids, 0)?)? < 1e-4);
+        for (i, w) in [8u32, 50, 2].into_iter().enumerate() {
+            let w = Tensor::new(&[[w]], &dev)?;
+            assert!(far(&ours.forward(&w, 5 + i)?, &theirs.forward(&w, 5 + i)?)? < 1e-4);
         }
+        Ok(())
+    }
+
+    /// Taught weights written to a folder and read back answer the same, and come off again.
+    #[test]
+    fn taught_weights_kept_and_taken_off() -> Result<()> {
+        let dev = Device::Cpu;
+        let dir = tiny::dir("kept")?;
+        let mut m = Qwen::load(&tiny::weights(&dir)?, 256, &dev)?;
+        let ids = Tensor::new(&[[3u32, 9, 27]], &dev)?;
+        let plain = m.forward(&ids, 0)?;
+        let mut pairs = HashMap::new();
+        pairs.insert(
+            (1, 5),
+            Pair {
+                a: Tensor::randn(0f32, 1.0, (4, 32), &dev)?,
+                b: Tensor::randn(0f32, 1.0, (64, 4), &dev)?,
+            },
+        );
+        let l = Lora {
+            rank: 4,
+            alpha: 8.0,
+            pairs,
+        };
+        l.save(&dir)?;
+        m.set_lora(Some(l))?;
+        let taught = m.forward(&ids, 0)?;
+        assert!(far(&taught, &plain)? > 1e-3);
+        m.set_lora(Some(Lora::load(&dir, &dev)?))?;
+        assert!(far(&m.forward(&ids, 0)?, &taught)? < 1e-5);
+        m.set_lora(None)?;
+        assert!(far(&m.forward(&ids, 0)?, &plain)? < 1e-6);
+        let mut pairs = HashMap::new();
+        pairs.insert(
+            (7, 0),
+            Pair {
+                a: Tensor::zeros((4, 32), DType::F32, &dev)?,
+                b: Tensor::zeros((32, 4), DType::F32, &dev)?,
+            },
+        );
+        assert!(
+            m.set_lora(Some(Lora {
+                rank: 4,
+                alpha: 8.0,
+                pairs
+            }))
+            .is_err()
+        );
         Ok(())
     }
 }

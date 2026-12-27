@@ -3289,6 +3289,75 @@
   },
   {
    "method": "GET",
+   "path": "/api/mine",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mine",
+   "query": [],
+   "body": [
+    "files",
+    "title"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/mine/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/mine/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/mine/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mine/{id}/ask",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mine/{id}/facts",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/mine/{id}/facts/{n}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/mine/{id}/file",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mine/{id}/stop",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mine/{id}/teach",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/monitor",
    "query": [],
    "body": []

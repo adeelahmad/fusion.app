@@ -38,7 +38,7 @@ export default function AskPage() {
         <AskPanel key={version}
           height="calc(100vh - 340px)"
           suggestions={['When did we last talk about the launch, and what was decided?', 'How much did the renovation cost in the end?', 'Who mentioned Lahore, and why?']}
-          onAnswered={() => reports.reload()} initial={params.get('q') || undefined} chat={Number(params.get('chat')) || undefined} />
+          onAnswered={() => reports.reload()} initial={params.get('q') || undefined} chat={Number(params.get('chat')) || undefined} with={params.get('with') || undefined} />
       </section>
       {!!reports.data?.length && (
         <Section title="Reports">

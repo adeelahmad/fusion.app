@@ -224,7 +224,7 @@ pub fn digest(head: &str, rows: &[Row]) -> String {
 }
 
 /// A file's name as search shows it: its title, else its name.
-fn head_of(st: &Store, resource_id: i64) -> Result<String> {
+pub fn head_of(st: &Store, resource_id: i64) -> Result<String> {
     let r = db::one(
         st,
         "SELECT COALESCE(m.title, r.title) AS title, COALESCE(m.name, r.name) AS name FROM resources r \

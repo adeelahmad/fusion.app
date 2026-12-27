@@ -508,6 +508,7 @@ impl AskSettings {
             }
             ids.push(e.id.clone());
         }
+        ids.extend(crate::service::own_models().into_iter().map(|m| m.0));
         let known = |c: &Option<ModelChoice>| c.as_ref().is_none_or(|c| ids.contains(&c.endpoint));
         if !known(&self.models.default) {
             self.models.default = None;

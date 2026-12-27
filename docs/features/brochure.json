@@ -1039,6 +1039,12 @@
   "tag": "Train small models that are truly yours, and prove they got better.",
   "rows": [
    [
+    "🎓",
+    "Teach your own AI at home",
+    "Pick the files, read the questions Fusion wrote from them, and it teaches its own chat model on your computer. No graphics card, no account, nothing uploaded, no cost. See its answers before and after.",
+    "u"
+   ],
+   [
     "🔁",
     "Learning loop",
     "Every model Fusion trains (faces, voices, pictures, search, reranking, speech, the cheap model) learns from your corrections by itself: a dataset version, a model trained and scored on held-out corrections against the one in use, switched only when better.",

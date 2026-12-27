@@ -15,6 +15,8 @@
 //!   code: the built-in captioner behind fusion-images' `describe` (ADR-070).
 //! - [`pocket`]: Kyutai's Pocket TTS (CC BY 4.0), text read aloud in seven languages (ADR-137).
 //!
+//! - [`qwen`] and [`teach`]: the chat model's layers, and teaching it from the owner's examples (ADR-146).
+//!
 //! They run on the CPU, or on Metal with the `metal` feature (Macs).
 
 #![deny(unsafe_code)]
@@ -26,12 +28,13 @@ pub mod inavamos;
 pub mod pocket;
 pub mod pystr;
 pub mod qa;
+pub mod qwen;
+pub mod teach;
 pub mod translator;
 pub mod urdu;
 pub mod viterbi;
 
 mod layers;
-mod qwen;
 
 pub use candle_core::Device;
 

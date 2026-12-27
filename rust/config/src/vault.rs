@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 /// The service the items are kept under.
 pub const SERVICE: &str = "Fusion";
 /// The files (under the home) that hold secrets and move to the store.
-pub const FILES: [&str; 15] = [
+pub const FILES: [&str; 16] = [
     "secrets.yml",
     "ask-secrets.json",
     "tune/hub.json",

@@ -193,7 +193,7 @@ fn ensure_loaded() -> Result<bool, String> {
         let got = chat::fetch(&cache(), &log).and_then(|(w, t)| {
             let lease = fusion_memory::admit(
                 "Fusion's own model",
-                fusion_memory::model_size(&w, 700 * fusion_memory::MIB),
+                fusion_memory::model_size(&w, 1000 * fusion_memory::MIB),
                 std::time::Duration::from_secs(15 * 60),
             )
             .map_err(|e| fusion_candle::Error(e.to_string()))?;

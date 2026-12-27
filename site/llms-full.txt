@@ -94,6 +94,7 @@ People are the centre: their voices, faces and names in one place.
 - **Faces page** (Developed, not yet tested for real): Name groups of lookalike faces, merge, remove a wrong one or forget a face.
 - **Right matches** (Developed and tested): Fix wrong matches with Select all, Select none and a similarity slider, or add faces by hand.
 - **Tag people in a picture** (Developed, not yet tested for real): Type a name under a face and it shows on that person's page.
+- **Catch up before you call** (Developed, not yet tested for real): What you said you'd do, what to ask about and who it's been a while with, each with the moment to play. Free, on your computer.
 - **Suggestions with clips** (Developed, not yet tested for real): A person's page suggests faces that look like them and voices that sound like them, with clips to check.
 - **Merge and unmerge** (Developed and tested): Combine two people into one with all their faces, voices, email and links, and split them back anytime.
 - **Suggestions for agents** (Open (coming soon)): AI apps will be able to read and act on person suggestions.
@@ -348,6 +349,7 @@ Private by default, one app, running on your own hardware.
 - Mesh next: IPv6 inside the mesh; tested on two physical machines
 - Anonymous usage statistics, only if you say yes: one question on first run (off by default), a fixed set of fields (version, system, which pages and nodes are used, counts), Settings › Privacy and fusion usage-stats on|off|status|preview
 - Docs site on MkDocs Material at /docs: user guides, architecture and flow diagrams, the threat model, security scan, network list, extending guides (build a node, a plugin); docs as pages on the website with a sitemap
+- Suits the computer it starts on, for free: without a graphics card a new install uses small speech models (`light`) that tell the language themselves, keeps to 60% of the memory below 16 GB, and uses Fusion's own AI model with no key
 - Windows download: the desktop app and installer for Windows
 - Live monitoring: processor, memory and graphics charts (Apple Silicon through Metal/MPS, NVIDIA through CUDA, each card), the last 10 minutes, the busiest programs and Fusion's share, for this machine and every node or rented machine, a meter in the header, limits that alert
 - To review: everything waiting for you in one list (voices to name, homes, kinds, email, possible doubles, approvals, answers to check), answered in place
@@ -520,6 +522,7 @@ Private by default, one app, running on your own hardware.
 - Visual whiteboards: any notes page switches to an endless canvas (BlockSuite edgeless) to arrange notes, shapes and pictures in space
 - Connected notes: @ links people and graph names, # links recordings and collections; each page lists the pages that link to it
 - People graph: rank and clusters. Each person's rank among your people (PageRank over who shares recordings, pictures, emails and documents, weighted by how often) and their cluster (people heard together more than with the rest, by Leiden), on the People page (Rank and Cluster columns, a Cluster filter) and on each person's page, with "How do they know…" (the chain of people between two people); the map's path search now walks with petgraph
+- Catch up before you see or call someone: what you said you'd do for them, what they said they'd do for you, what to ask about, and who you haven't talked to in a while, each with the words and the moment to play; found by rules on your computer, free; nothing sent to anyone; an AI model reads closer only when you ask; workflow catch-up, step people.catch_up, MCP catch_up
 - Search like Google: its operators (quotes, -, OR, intitle:, inurl:, site:, filetype:, AROUND, *, 2019..2023) with Fusion's own (person:, type:, tag:, folder:); one ranked list over recordings, videos, pictures, documents, email and web pages, with tabs, tools, Advanced search and suggestions; an AI answer with numbered sources from a local model; web results from your SearXNG address
 
 ### Datasets and evals

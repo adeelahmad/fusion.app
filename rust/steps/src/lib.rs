@@ -91,6 +91,7 @@ pub mod bench;
 pub mod bodies;
 pub mod budget;
 pub mod builtin;
+pub mod catchup;
 pub mod chunk;
 pub mod cli;
 pub mod clips;
@@ -213,6 +214,8 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     out.extend(meaning::steps());
     // facts and questions in a file's text (ADR-118)
     out.extend(facts::steps());
+    // what people said they would do for each other (ADR-144)
+    out.extend(catchup::steps());
     out.extend(language::steps());
     out.extend(search::steps());
     out.extend(voices::steps());

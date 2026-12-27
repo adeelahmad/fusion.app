@@ -1,0 +1,1 @@
+- `make desktop`, `make install` and `make run` build the web app first when its sources changed, so an updated Fusion no longer comes with the old pages.

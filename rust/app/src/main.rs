@@ -216,6 +216,8 @@ fn main() -> ExitCode {
     // facts and questions in every resource's text (ADR-118): the extension, and the models that find them
     fusion_facts::register();
     fusion_facts::make::set_models(facts_models::load);
+    // Catch up: what people said they would do for each other (ADR-144)
+    fusion_catchup::register();
     // fine-tuning the speech model (ADR-038): its models are measured with this binary's own whisper.cpp
     fusion_tune::speech::set_transcriber(speech_transcribe);
     fusion_tune::speech::remote::set_plugins(plugin::compute_call, plugin::compute_list);
@@ -234,6 +236,7 @@ fn main() -> ExitCode {
     }
     // Fusion's own steps done here for another of the owner's machines (ADR-134)
     fusion_sandbox::native::set_worker(Some(std::sync::Arc::new(fusion_steps::away::Steps)));
+    new_home();
     // Fusion's memory limit (ADR-053): what the owner set, or what the app gave this run
     memory::start();
     // the picture nodes' models (faces, ADR-048) on this binary's ONNX Runtime
@@ -606,6 +609,33 @@ fn fusion_has_native_prefs() -> bool {
     !fusion_config::prefs::location().is_empty()
 }
 
+/// A home Fusion has never run in starts with the new installs' settings: DBpedia off, and models and a memory limit
+/// that suit this computer (ADR-145). First of all, since every command here that starts something leaves a file
+/// that says the home isn't new (`serve` makes the access token before it starts the API). By its old name the
+/// program keeps the original's defaults, as the parity cases expect.
+fn new_home() {
+    let starts = std::env::args()
+        .skip(1)
+        .find(|a| a != "--debug")
+        .is_some_and(|w| matches!(w.as_str(), "serve" | "api" | "watch" | "run" | "demo"));
+    if !starts
+        || fusion_config::brand::invoked_as() != fusion_config::brand::BIN
+        || std::env::args().any(|a| a == "--help" || a == "-h")
+    {
+        return;
+    }
+    let paths = fusion_config::settings::Paths::from_env(&Env::process());
+    let computer = fusion_config::fresh::Computer {
+        memory: fusion_memory::total_memory(),
+        gpu: fusion_pipeline::whisper::DEVICE != "cpu",
+    };
+    match fusion_config::fresh::seed(&paths, computer) {
+        Ok(None) => {}
+        Ok(Some(said)) => eprintln!("fusion: {said}"),
+        Err(e) => eprintln!("fusion: settings: {}", e.message),
+    }
+}
+
 async fn serve(
     env: &Env,
     host: String,
@@ -671,24 +701,10 @@ async fn serve(
         let said = tokio::task::spawn_blocking(move || {
             let paths = fusion_config::settings::Paths::from_env(&env);
             let home = std::path::PathBuf::from(paths.home.to_string());
-            // a home Fusion has never run in starts with the new installs' settings (DBpedia off, models that suit
-            // this computer)
-            let computer = fusion_config::fresh::Computer {
-                memory: fusion_memory::total_memory(),
-                gpu: fusion_pipeline::whisper::DEVICE != "cpu",
-            };
-            let fresh = match fusion_config::fresh::seed(&paths, computer) {
-                Ok(said) => said,
-                Err(e) => Some(format!("settings: {}", e.message)),
-            };
-            // (the limit it may have set holds from now, not from the next start)
-            if fresh.is_some() {
-                memory::start();
-            }
             let secrets = fusion_config::vault::startup_env(&env, &home);
             // the settings into the plist or the registry, the same way (prefs.rs, ADR-043)
             let settings = fusion_config::prefs::startup_env(&env, &paths);
-            [fresh, secrets, settings]
+            [secrets, settings]
         })
         .await;
         for said in said.into_iter().flatten().flatten() {
@@ -976,6 +992,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_tune::api::route);
     // a resource's Facts and Questions tabs (`/api/facts…`, ADR-118)
     fusion_reads::api::add_handler(fusion_facts::api::route);
+    // Catch up (`/api/catch-up…`, ADR-144)
+    fusion_reads::api::add_handler(fusion_catchup::api::route);
     // and the "same or not" adapters the owner picked (ADR-082): faces, voices and pictures compared through them
     fusion_tune::same::view::load(&fusion_reads::api::home(&api));
     // refining datasets (`/api/refine…`, ADR-056): OpenRefine (a VM of Fusion's own, or the owner's) and Python fixes

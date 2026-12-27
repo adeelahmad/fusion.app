@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 215 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
+- 217 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 26 and 26 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -116,6 +116,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Work spread over nodes | 17 (4+13) ? | 17 (4+13) ? | Blocks: A watched folder, A second machine as a node. files of your own; about 4 GB free for models; SSH to the other machine. The release build is copied (Linux needs glibc 2.35, Ubuntu 22.04+); otherwise Fusion builds there, which needs passwordless sudo. |  |
 | Anonymous usage statistics, only if you say yes | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Click **Send anonymous statistics** on the first-run banner. Off by default; Settings › Privacy or `fusion usage-stats on\|off` changes it. |
 | Docs site on MkDocs Material at /docs | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open fusion.app.adeelahmad.net/docs. Nothing to install: the docs are on the website. |
+| Suits the computer it starts on, for free | 8 (4+4) ? | 8 (4+4) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Nothing to set: Fusion picks it on its first start. |
 | Live monitoring | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open **Settings › Monitor** (or click the bars top right). Another machine's charts need it added as a node first. |
 | To review | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open **Home › To review**. Nothing to set up. |
 | Capture | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **Capture**; Press **Record**. The browser asks once for the microphone. |
@@ -194,7 +195,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 
 | Feature | Mac steps | Linux steps | Prerequisites | Notes |
 |---|---|---|---|---|
-| Transcription with whisper.cpp | 8 (4+4) ? | 8 (4+4) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | The default model is 3.1 GB; `turbo` (1.6 GB) is faster. |
+| Transcription with whisper.cpp | 8 (4+4) ? | 8 (4+4) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | The default model is 3.1 GB; `turbo` (1.6 GB) is faster. Without a graphics card a new install picks `light` (0.7 GB) by itself. |
 | Same-named speakers become one person, plus Merge and Unmerge people | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **People**; Pick two; Click **Merge**.  |
 | No more '0 transcribed' notifications | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do. |
 | Sound repair before transcribing | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open the folder's settings (Edit); Pick the repair steps; Save.  |
@@ -284,6 +285,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Visual whiteboards | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open a notes page; Switch to the whiteboard.  |
 | Connected notes | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open a notes page; Type @ and a name.  |
 | People graph | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **People**; Click the **Rank** column.  |
+| Catch up before you see or call someone | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **People › Catch up**; Pick your name (once). Recordings with named voices, yours among them. |
 | Search like Google | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **Home**; Type a search with operators. Web results also need the address of a SearXNG server. |
 
 ### Datasets and evals

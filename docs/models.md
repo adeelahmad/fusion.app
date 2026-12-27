@@ -134,10 +134,12 @@ Google's FLEURS set, about a minute and a half in each European language and und
 |---|---|---|---|
 | English | 13 seconds | 6% | 1.3 GB |
 | Spanish | 11 seconds | 0% | 1.2 GB |
-| Urdu (in Urdu script) | 73 seconds | 16%, spelling differences counted | 0.8 GB |
+| Urdu (in Urdu script) | 73 seconds, or up to 110 in a short recording when Fusion finds out the language | 16%, spelling differences counted | 0.8 GB |
 
-These are short samples of clear speech: expect more mistakes with noise or several people talking. It told all 32
-sample recordings (English, Spanish, Urdu, Hindi) apart correctly. An install made before `light` existed keeps the
+These are short samples of clear speech: expect more mistakes with noise or several people talking. Those times are for the words alone:
+checking for speech and telling who speaks takes another 20 to 40 seconds for a recording this short. It told the European
+languages from the others in all 32 sample recordings (English, Spanish, Urdu, Hindi). Spoken Urdu and Hindi are close:
+set the language in Settings if one comes out in the other's script. An install made before `light` existed keeps the
 model it has: choose `light` in Settings › Speech to text to switch.
 
 `light`, `large-v3` and `turbo` download themselves the first time they are needed, checked by size and SHA-256 (a file of that
@@ -185,6 +187,8 @@ chat model Fusion runs itself, on your computer, with nothing to install.
 - Pinned like every model here (revision, size, SHA-256), kept in Fusion's cache folder (`chat/`).
 - It runs on candle (Metal on a Mac, else the CPU) behind a server only this computer can reach (127.0.0.1, a
   port picked at start, a key made for that run) that speaks the OpenAI chat API, tool calls included.
+- It takes about 2.1 GB of memory while it's in use, 2.5 GB for a long question, and is let go when it hasn't been
+  used for a while. On four cores it reads about 60 tokens a second and writes 8 to 14.
 - It is small: fine for summaries, titles, tags and short answers; for Ask's longer research, or anything past
   8,000 tokens, set a larger model in **Settings › AI**. Picking any provider there (or setting a key) switches it
   off; picking `fusion` switches it back on. `FUSION_BUILTIN_AI=0` turns it off entirely.

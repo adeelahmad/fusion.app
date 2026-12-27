@@ -3489,6 +3489,7 @@ dependencies = [
  "fusion-ask",
  "fusion-candle",
  "fusion-catalogue",
+ "fusion-catchup",
  "fusion-cli",
  "fusion-clips",
  "fusion-config",
@@ -3626,6 +3627,20 @@ dependencies = [
  "num-traits",
  "pycompat",
  "rusqlite",
+]
+
+[[package]]
+name = "fusion-catchup"
+version = "0.1.0"
+dependencies = [
+ "fusion-catalogue",
+ "fusion-config",
+ "fusion-datasets",
+ "fusion-reads",
+ "fusion-resources",
+ "pycompat",
+ "regex",
+ "serde_json",
 ]
 
 [[package]]
@@ -4234,6 +4249,7 @@ dependencies = [
  "fusion-ask",
  "fusion-audio",
  "fusion-catalogue",
+ "fusion-catchup",
  "fusion-config",
  "fusion-datasets",
  "fusion-facts",

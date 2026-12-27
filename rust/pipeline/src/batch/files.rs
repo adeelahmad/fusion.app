@@ -1121,6 +1121,7 @@ impl Batch {
                 last: true,
             });
         }
+        let label = fusion_reads::lang::of_transcript(&texts, label);
         let mut vp = gate_vp;
         if let Some(t) = vtask {
             self.stage(&job, "voiceprints", None);
@@ -1145,12 +1146,12 @@ impl Batch {
         };
         drop_job(job, tmp);
         let mut lang = Dict::new();
-        lang.insert(s("label"), s(label));
+        lang.insert(s("label"), s(&label));
         lang.insert(s("urdu_share"), Py::Float(round(share, 3)));
         lang.insert(s("hits"), int(hits as i64));
         info.borrow_mut().insert(s("language"), Py::Dict(lang));
         let mut segs = if c.cleanup {
-            T::clean_segments(&segs, label)
+            T::clean_segments(&segs, &label)
         } else {
             segs.into_iter()
                 .filter(|x| !pycompat::strip(&x.2).is_empty())
@@ -1589,10 +1590,11 @@ impl Batch {
         if !known {
             let texts: Vec<String> = segs.iter().map(|x| x.2.clone()).collect();
             let (label, share, hits) = T::language_probe(&texts);
+            let label = fusion_reads::lang::of_transcript(&texts, label);
             {
                 let mut i = info.borrow_mut();
                 let mut lang = Dict::new();
-                lang.insert(s("label"), s(label));
+                lang.insert(s("label"), s(&label));
                 lang.insert(s("urdu_share"), Py::Float(round(share, 3)));
                 lang.insert(s("hits"), int(hits as i64));
                 i.insert(s("language"), Py::Dict(lang));

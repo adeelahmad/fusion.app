@@ -67,11 +67,13 @@ fn main() -> Result<(), String> {
             let (x, _) = fusion_pipeline::work::read_mono(std::path::Path::new(wav))
                 .map_err(|e| e.message)?;
             let t = std::time::Instant::now();
-            let odds = fusion_pipeline::light::european(&o, &[&x])?;
+            let odds = fusion_pipeline::light::languages(&o, &[&x])?;
             println!(
                 "{:.0} s: {:.3} in {:.1} s",
                 x.len() as f64 / 16_000.0,
-                odds.first().copied().flatten().unwrap_or(-1.0),
+                odds.first()
+                    .and_then(Option::as_deref)
+                    .map_or(-1.0, fusion_pipeline::light::european),
                 t.elapsed().as_secs_f64()
             );
         }

@@ -1830,13 +1830,18 @@ impl Watcher {
 
     /// Recordings under these (local) folders whose last run failed, or found them invalid source files
     /// (ADR-104): their size and modified time then. One that hasn't changed since isn't taken again by
-    /// itself (Retry takes it).
+    /// itself (Retry takes it), except one that only lacked a model that couldn't be downloaded: that's tried again
+    /// once an hour.
     fn failed_here(&self, dirs: &[String]) -> Result<HashMap<String, (i64, i64)>> {
         let local: Vec<&String> = dirs.iter().filter(|dd| !is_remote_like(dd)).collect();
         if local.is_empty() {
             return Ok(HashMap::new());
         }
         let store = self.open()?;
+        let hour_ago = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64())
+            - 3600.0;
         let mut out = HashMap::new();
         let mut run = || -> Result<()> {
             for dd in &local {
@@ -1845,8 +1850,9 @@ impl Watcher {
                 for r in db::all(
                     &store,
                     "SELECT m.path, m.size, m.mtime_ns FROM media m JOIN results r ON r.media_id = m.id \
-                     WHERE r.kind IN ('failed', 'invalid') AND m.path LIKE ? ESCAPE '\\'",
-                    &[s(like)],
+                     WHERE r.kind IN ('failed', 'invalid') AND m.path LIKE ? ESCAPE '\\' \
+                     AND NOT (r.status LIKE 'FAILED: download failed%' AND COALESCE(r.updated, 0) < ?)",
+                    &[s(like), Py::Float(hour_ago)],
                 )? {
                     let size = py_int(at(&r, "size"));
                     let mtime = py_int(at(&r, "mtime_ns"));

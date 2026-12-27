@@ -1,4 +1,4 @@
-//! The speech model `light` (ADR-144), for computers without a graphics chip: three small models that share the work,
+//! The speech model `light` (ADR-145), for computers without a graphics chip: three small models that share the work,
 //! each downloaded the first time it's needed.
 //! - A 60 MB Whisper says which language each half minute is in. It's the file the `model` setting stands for.
 //! - Parakeet (fusion-ml) writes down the 25 languages it knows, many times faster than the sound lasts on four cores.
@@ -113,7 +113,13 @@ pub fn transcribe(
         Some(p) => vec![p; pieces.len()],
         None => {
             let clips: Vec<&[f32]> = pieces.iter().map(|&(a, b)| slice(a, b)).collect();
-            choose(&european(o, &clips)?)
+            let odds = languages(o, &clips)?;
+            choose(
+                &odds
+                    .iter()
+                    .map(|p| p.as_deref().map(european))
+                    .collect::<Vec<_>>(),
+            )
         }
     };
     let progress = Rc::new(RefCell::new(progress));
@@ -141,6 +147,7 @@ pub fn transcribe(
                 }
             }
             Part::Whisper => {
+                // (it finds out which language it is by itself: the small model takes spoken Urdu for Hindi)
                 let told = progress.clone();
                 let o = Opts {
                     model: from,
@@ -168,24 +175,28 @@ fn later(segs: Vec<Seg>, by: f64) -> impl Iterator<Item = Seg> {
         .map(move |(a, b, t)| (a.map(|a| a + by), b.map(|b| b + by), t))
 }
 
-/// How likely each clip is in a language Parakeet knows (0 to 1); None where it's too short to tell.
-pub fn european(o: &Opts, clips: &[&[f32]]) -> Result<Vec<Option<f64>>, String> {
-    let told = clips
+/// How likely a clip is in each language Whisper knows (0 to 1).
+pub type Odds = Vec<(&'static str, f32)>;
+
+/// What language each clip is in, by the small Whisper; None where it's too short to tell.
+pub fn languages(o: &Opts, clips: &[&[f32]]) -> Result<Vec<Option<Odds>>, String> {
+    clips
         .iter()
         .map(|c| {
             if (c.len() as f64) < TELLING * RATE && clips.len() > 1 {
                 return Ok(None);
             }
-            let odds = whisper::languages(&o.model, c, o.threads)?;
-            Ok(Some(
-                odds.iter()
-                    .filter(|(l, _)| parakeet::LANGUAGES.contains(l))
-                    .map(|(_, p)| f64::from(*p))
-                    .sum(),
-            ))
+            whisper::languages(&o.model, c, o.threads).map(Some)
         })
-        .collect::<Result<Vec<_>, String>>()?;
-    Ok(told)
+        .collect()
+}
+
+/// How likely a clip is in a language Parakeet knows.
+pub fn european(odds: &[(&'static str, f32)]) -> f64 {
+    odds.iter()
+        .filter(|(l, _)| parakeet::LANGUAGES.contains(l))
+        .map(|(_, p)| f64::from(*p))
+        .sum()
 }
 
 /// Each piece's model. A piece is judged with the recording around it, since one half minute can mislead: its own

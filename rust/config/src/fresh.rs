@@ -5,7 +5,7 @@
 //! any choice and can be changed there. The owner's picks: DBpedia lookups start off, so nothing about the user's data
 //! leaves the computer until they turn a service on (13 December 2026, the public alpha); and Fusion is for everyone,
 //! not only people with a fast computer or money for AI services, so the speech model and the memory Fusion takes suit
-//! the computer it starts on (27 December 2026, ADR-144).
+//! the computer it starts on (27 December 2026, ADR-145).
 
 use std::path::Path;
 
@@ -21,6 +21,8 @@ use pycompat::Py;
 /// - `ai_provider: fusion`: Settings › Models shows what AI really uses with nothing set up, Fusion's own model on
 ///   this computer, not a paid provider with an empty key. A key in the environment starts no paid calls by itself.
 /// - `language_probe_seconds: 0`: recordings are transcribed in the order they came, not the English ones last.
+///
+/// With the `light` speech model, `workers: 1` too.
 pub const NEW_HOME: [(&str, &str); 4] = [
     ("graph_dbpedia", "off"),
     ("language", "auto"),
@@ -83,13 +85,19 @@ pub fn seed(paths: &Paths, computer: Computer) -> Result<Option<String>> {
     for (k, v) in NEW_HOME
         .into_iter()
         .chain(computer.speech_model().map(|m| ("model", m)))
+        // one recording at a time, with every core: two at once would halve each one's cores and take twice the memory
+        .chain(computer.speech_model().map(|_| ("workers", "1")))
     {
-        values.insert(Py::Str(k.into()), Py::Str(v.into()));
+        // (numbers as numbers, so config.yml reads as a person would write it)
+        let v = v
+            .parse::<i64>()
+            .map_or_else(|_| Py::Str(v.into()), |n| Py::Int(n.into()));
+        values.insert(Py::Str(k.into()), v);
     }
     set_config_values(&Py::Dict(values), paths)?;
     if let Some(m) = computer.speech_model() {
         said.push(format!(
-            "the speech model is `{m}`, which suits this computer"
+            "the speech model is `{m}`, which suits this computer, one recording at a time"
         ));
     }
     if let Some(limit_mb) = computer.memory_limit_mb() {
@@ -164,6 +172,7 @@ mod tests {
         );
         assert!(
             text.contains("model: light")
+                && text.contains("workers: 1")
                 && text.contains("language: auto")
                 && text.contains("language_probe_seconds: 0")
                 && text.contains("ai_provider: fusion"),

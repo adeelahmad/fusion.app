@@ -50,6 +50,8 @@ pub const FEATURES: &[&str] = &[
     "bench",
     "budget",
     "capture",
+    // what you owe people, and what to ask them (ADR-144)
+    "catch-up",
     "chunks",
     // the clipboard history, and your words and snippets (ADR-138)
     "clips",

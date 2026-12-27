@@ -92,7 +92,7 @@ function PersonCard({p, onRename, onMerge}: {p: Someone; onRename: () => void; o
   let node = v ? `v${v.id}` : p.text ? `e${p.text.id}` : null;
   let me = useApi<any>(v ? `/api/people/${encodeURIComponent(p.name)}` : null);
   let d = useApi<Dossier>(node ? `/api/graph/node/${node}/dossier?per=5&qper=3` : null);
-  let files = useApi<{total: number; items: any[]}>(`/api/people/${encodeURIComponent(p.name)}/resources${qs({limit: 8})}`);
+  let files = useApi<{total: number; items: any[]}>(v ? `/api/people/${encodeURIComponent(p.name)}/resources${qs({limit: 8})}` : null);  // (files are put with a voice: a name only in text has none)
   let graph = usePeopleGraph();
   let g = graph.byName.get(p.name);
   let profile = readProfile(d.data?.entity || undefined);

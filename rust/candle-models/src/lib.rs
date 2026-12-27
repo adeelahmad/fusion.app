@@ -31,6 +31,7 @@ pub mod urdu;
 pub mod viterbi;
 
 mod layers;
+mod qwen;
 
 pub use candle_core::Device;
 

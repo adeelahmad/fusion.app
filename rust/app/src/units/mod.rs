@@ -790,6 +790,34 @@ pub fn router() -> Router<Original> {
         )
         .route("/api/day", get(route_day).fallback(original::proxy))
         .route(
+            "/api/catch-up",
+            get(route_catch_up).fallback(original::proxy),
+        )
+        .route(
+            "/api/catch-up/read",
+            post(route_catch_up_read).fallback(original::proxy),
+        )
+        .route(
+            "/api/catch-up/items",
+            post(route_catch_up_add).fallback(original::proxy),
+        )
+        .route(
+            "/api/catch-up/items/{id}",
+            patch(route_catch_up_change)
+                .delete(route_catch_up_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/catch-up/person/{name}",
+            get(route_catch_up_person)
+                .put(route_catch_up_every)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/catch-up/person/{name}/closer",
+            post(route_catch_up_closer).fallback(original::proxy),
+        )
+        .route(
             "/api/graph/review",
             get(route_graph_review_get)
                 .put(route_graph_review_put)
@@ -9168,6 +9196,43 @@ reads_route!(
 reads_route!(route_kinds_ai, "POST /api/kinds/ai", "/api/kinds/ai");
 reads_route!(route_homes_ai, "POST /api/homes/ai", "/api/homes/ai");
 reads_route!(route_day, "GET /api/day", "/api/day");
+// Catch up (ADR-144)
+reads_route!(route_catch_up, "GET /api/catch-up", "/api/catch-up");
+reads_route!(
+    route_catch_up_read,
+    "POST /api/catch-up/read",
+    "/api/catch-up/read"
+);
+reads_route!(
+    route_catch_up_add,
+    "POST /api/catch-up/items",
+    "/api/catch-up/items"
+);
+reads_route!(
+    route_catch_up_change,
+    "PATCH /api/catch-up/items/{id}",
+    "/api/catch-up/items/{id}"
+);
+reads_route!(
+    route_catch_up_delete,
+    "DELETE /api/catch-up/items/{id}",
+    "/api/catch-up/items/{id}"
+);
+reads_route!(
+    route_catch_up_person,
+    "GET /api/catch-up/person/{name}",
+    "/api/catch-up/person/{name}"
+);
+reads_route!(
+    route_catch_up_every,
+    "PUT /api/catch-up/person/{name}",
+    "/api/catch-up/person/{name}"
+);
+reads_route!(
+    route_catch_up_closer,
+    "POST /api/catch-up/person/{name}/closer",
+    "/api/catch-up/person/{name}/closer"
+);
 
 async fn route_api_tune_sets_get(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {

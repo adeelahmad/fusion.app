@@ -114,7 +114,8 @@ pub fn restart_soon() {
 }
 
 /// The settings that belong to the install rather than a namespace: where the API and the web app listen, and
-/// the mesh node's port. A new namespace starts with the main namespace's, so it opens on the same addresses.
+/// the mesh node's port, and the speech models that suit this computer and how they're used (ADR-145). A new namespace
+/// starts with the main namespace's.
 pub const INSTALL_SETTINGS: &[&str] = &[
     "web_host",
     "web_port",
@@ -124,6 +125,10 @@ pub const INSTALL_SETTINGS: &[&str] = &[
     "node_enabled",
     "node_host",
     "node_port",
+    "model",
+    "language",
+    "language_probe_seconds",
+    "workers",
 ];
 
 /// Write `home`'s config.yml with the main namespace's [`INSTALL_SETTINGS`] that aren't their defaults (nothing
@@ -149,6 +154,22 @@ fn carry_settings(env: &Env, top: &Path, home: &Path) -> Result<(), String> {
         if v != defaults.get(k) {
             picked.insert(pycompat::Py::Str((*k).into()), v.clone());
         }
+    }
+    // Fusion's own free AI stays the one shown; a paid provider isn't carried, since its key isn't either
+    if cfg.get("ai_provider").str_value() == Some("fusion") {
+        picked.insert(
+            pycompat::Py::Str("ai_provider".into()),
+            cfg.get("ai_provider").clone(),
+        );
+    }
+    let limit = fusion_config::memory::load(&paths);
+    if limit.limit_mb > 0 {
+        let own = fusion_config::settings::Paths {
+            home: fusion_config::path::PurePath::new(&home.to_string_lossy()),
+            root: paths.root.clone(),
+        };
+        fusion_config::memory::save(&own, limit)
+            .map_err(|e| format!("the memory limit: {}", e.message))?;
     }
     if picked.0.is_empty() {
         return Ok(());

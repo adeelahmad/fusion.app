@@ -550,6 +550,64 @@
   },
   {
    "method": "GET",
+   "path": "/api/catch-up",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/catch-up/items",
+   "query": [],
+   "body": [
+    "due",
+    "kind",
+    "person",
+    "side",
+    "text"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/catch-up/items/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/catch-up/items/{id}",
+   "query": [],
+   "body": [
+    "state"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/catch-up/person/{name}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/catch-up/person/{name}",
+   "query": [],
+   "body": [
+    "every"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/catch-up/person/{name}/closer",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/catch-up/read",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/chats",
    "query": [],
    "body": []
@@ -4451,6 +4509,7 @@
     "archive_store",
     "embed_model",
     "embed_provider",
+    "graph_owner_names",
     "rclone_config",
     "remote_cache_days",
     "remote_cache_gb",

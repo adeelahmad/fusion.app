@@ -32,6 +32,7 @@ import {ThingPage} from '../thing/ThingPage';
 import {RenameDialog} from './PeoplePage';
 import {ListenTo, VoiceSuggestions, type Clip} from '../people/Suggestions';
 import {FaceEditor} from '../people/FaceEditor';
+import {CatchUpPart} from '../people/CatchUp';
 import {HowKnown, PersonRank} from '../people/PeopleGraph';
 import '../resources/resources.css';
 
@@ -83,6 +84,7 @@ export default function PersonPage({name}: {name: string}) {
         actions={<ActionButton onPress={() => setRenaming(true)}><Edit /><Text>{p.voice.auto ? 'Name them' : 'Rename'}</Text></ActionButton>}
         about={(
           <>
+            <CatchUpPart name={name} />
             <FaceStrip name={name} onMore={() => goTab('faces')} />
             <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap', font: 'ui-sm'})}>
               <span>{`${p.stats.lines.toLocaleString()} lines · ${Math.round(p.stats.talk_share)}% of the talking where they are`}</span>

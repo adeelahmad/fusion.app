@@ -770,7 +770,10 @@ pub fn repair_lines(
         "roman-urdu" | "urdu" => "ur".to_string(),
         "english" => "en".to_string(),
         "mixed" => "auto".to_string(),
-        _ => cfg.get("language").to_str(),
+        // (its first part: Whisper's languages have no script or region)
+        l => fusion_reads::lang::tag(l)
+            .and_then(|t| t.split('-').next().map(str::to_string))
+            .unwrap_or_else(|| cfg.get("language").to_str()),
     };
     let total = found.len();
     let n_py = |n: usize| fusion_reads::py::int(i64::try_from(n).unwrap_or(0));

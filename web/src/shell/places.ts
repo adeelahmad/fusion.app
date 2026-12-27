@@ -66,6 +66,7 @@ export const PLACES: Place[] = [
   {id: 'people', href: '/people', label: 'People', icon: 'people', about: 'Voices, faces and names', groups: [
     {sections: [
       {href: '/people', label: 'Everyone', under: ['/people/']},
+      {href: '/catch-up', label: 'Catch up', about: 'What you said you would do, and what to ask about', under: ['/catch-up/']},
       {href: '/people?show=unnamed', label: 'To name', about: 'Voices without a name'}
     ]},
     {label: 'How Fusion knows them', sections: [

@@ -1,0 +1,25 @@
+[package]
+name = "fusion-catchup"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Catch up (ADR-144): what people in the owner's conversations said they would do for each other, and what is going on in their lives, found by rules on this computer and looked at again by an AI model when asked; each with the words and the moment; /api/catch-up"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+# a recording's resource, and replies as the other Fusion routes give them (JSON <-> Py)
+fusion-resources = { path = "../resources" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+regex = "1"
+# who the owner is (their own names and voices)
+fusion-datasets = { path = "../datasets" }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

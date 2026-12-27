@@ -114,7 +114,7 @@ For an MCP client on this computer, copy the setup shown under **Connecting a cl
 | Documents and languages | `read_document` (Ask and API), `list_files`, `list_languages` (API) | Both |
 | Pictures and video | `search_faces`, `search_pictures`, `similar_pictures`, `nearby_pictures`, `search_scenes`, `video_frames` | API |
 | Sound | `search_sounds` | API |
-| People and days | `get_person`, `get_dossier`, `get_day` | API |
+| People and days | `get_person`, `get_dossier`, `get_day`, `catch_up` | API |
 | Organising | `list_collections`, `list_namespaces`, `list_kinds`, `get_kind`, `list_homes`, `get_home` | API |
 | Ask conversations | `list_chats`, `export_chat` (OpenAI chat messages, JSON Lines or Markdown) | API |
 | Machines and learning | `mesh_status`, `job_status`, `learning_status` | API |

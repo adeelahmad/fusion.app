@@ -154,6 +154,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "objects.track",
             "out.archive_store",
             "out.notify",
+            "people.catch_up",
             "pipeline.transcribe",
             "search.content",
             "search.everything",
@@ -207,7 +208,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
         ]
     );
     let flows = builtin::flows().map_err(|p| fail(format!("{p:?}")))?;
-    assert_eq!(flows.len(), 38);
+    assert_eq!(flows.len(), 39);
     // sounds (ADR-088): by itself on each new recording and video, decode then CLAP
     let snd = &flows[21];
     assert_eq!(snd.id.as_str(), builtin::SOUNDS);

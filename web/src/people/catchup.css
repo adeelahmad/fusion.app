@@ -1,0 +1,32 @@
+/* Catch up: what to know before you see or call someone. */
+.fu-cu { display: flex; flex-direction: column; gap: 26px; }
+.fu-cupart h3 { margin: 0 0 4px; font: 800 1.0625rem/1.3 var(--fu-font); letter-spacing: -.01em; color: var(--fu-ink); }
+.fu-cupart > ul { margin: 0; padding: 0; list-style: none; }
+.fu-cuitem { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; padding: 12px 0; border-top: 1px solid var(--fu-line); }
+.fu-cupart > ul > li:first-child { border-top: 0; }
+.fu-cutick { width: 44px; height: 44px; margin: -9px 0 0 -9px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; border-radius: 50%; color: transparent; }
+.fu-cutick > span { width: 26px; height: 26px; border: 2px solid var(--fu-ink-2); border-radius: 50%; display: grid; place-items: center; }
+.fu-cutick:hover, .fu-cutick:focus-visible { color: var(--fu-ink-2); }
+.fu-cutick[data-done] { color: var(--fu-surface); } .fu-cutick[data-done] > span { background: var(--fu-positive); border-color: var(--fu-positive); }
+.fu-cubody { min-width: 0; overflow-wrap: anywhere; }
+.fu-cubody > p { margin: 0; line-height: 1.45; }
+.fu-cuwhat { font-weight: 700; font-size: 1.0625rem; color: var(--fu-ink); }
+.fu-cuquote { margin-top: 4px !important; color: var(--fu-ink-2); }
+.fu-cumeta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin-top: 4px; color: var(--fu-ink-2); }
+.fu-cumeta b { color: var(--fu-ink); font-weight: 700; } .fu-cumeta b[data-late] { color: var(--fu-negative); }
+.fu-culink { min-height: 44px; padding: 0; border: 0; background: none; color: var(--fu-link); font: 600 1rem/1.2 var(--fu-font); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+.fu-culink:hover { text-decoration: underline; }
+.fu-cuhint { margin-top: 8px !important; padding: 10px 12px; border-radius: 12px; background: var(--fu-fill-2); color: var(--fu-ink); }
+.fu-cuadd { display: flex; flex-direction: column; gap: 10px; }
+.fu-cuadd textarea, .fu-cuadd input, .fu-cuadd select, .fu-cuoften select { box-sizing: border-box; min-height: 44px; padding: 10px 12px; border: 1px solid var(--fu-ink-2); border-radius: 12px; background: var(--fu-surface); color: var(--fu-ink); font: 400 1rem/1.4 var(--fu-font); max-width: 100%; }
+.fu-cuadd textarea { width: 100%; resize: vertical; }
+.fu-cuaddrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.fu-cuoften { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--fu-ink-2); }
+.fu-cuwho { padding: 24px; border-radius: 20px; background: var(--fu-fill-2); }
+.fu-cuwho h2 { margin: 0 0 6px; font: 800 1.25rem/1.3 var(--fu-font); } .fu-cuwho p { margin: 0 0 16px; line-height: 1.5; max-width: 60ch; }
+.fu-cuwho > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.fu-cureading { margin: 0; color: var(--fu-ink-2); line-height: 1.5; }
+.fu-cusmall { padding: 14px 16px; border-radius: 16px; background: var(--fu-fill-2); }
+.fu-cusmall h3 { margin: 0 0 6px; font: 800 1rem/1.3 var(--fu-font); } .fu-cusmall ul { margin: 0; padding: 0 0 0 1.2em; line-height: 1.5; }
+/* over the page (a phone), the name is already the dialog's heading */
+.fu-detailsover .fu-cu .fu-dethead h2, .fu-detailsover .fu-cu .fu-dettype { display: none; }

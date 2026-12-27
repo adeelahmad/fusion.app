@@ -9,13 +9,14 @@
 
 use std::path::{Path, PathBuf};
 
-use candle_core::{Device, Tensor};
+use candle_core::Device;
 use candle_transformers::generation::{LogitsProcessor, Sampling};
-use candle_transformers::models::quantized_qwen2::ModelWeights;
+
 use serde_json::Value;
 use tokenizers::Tokenizer;
 
 use crate::fetch::{HubFile, hub_file};
+use crate::qwen::Qwen;
 use crate::{Error, Result};
 
 /// The name the model goes by in Fusion's settings and in `/v1/models`.
@@ -267,9 +268,8 @@ pub struct Reply {
 
 /// A loaded model.
 pub struct ChatModel {
-    model: ModelWeights,
+    model: Qwen<std::io::BufReader<std::fs::File>>,
     tokenizer: Tokenizer,
-    device: Device,
     stops: Vec<u32>,
 }
 
@@ -280,7 +280,7 @@ impl ChatModel {
             .map_err(|e| Error(format!("{}: {e}", weights.display())))?;
         let content = candle_core::quantized::gguf_file::Content::read(&mut file)
             .map_err(|e| Error(format!("the chat model's file didn't read: {e}")))?;
-        let model = ModelWeights::from_gguf(content, &mut file, device)?;
+        let model = Qwen::from_gguf(&content, std::io::BufReader::new(file), CONTEXT, device)?;
         let tokenizer = Tokenizer::from_file(tokenizer)
             .map_err(|e| Error(format!("the chat model's tokenizer didn't load: {e}")))?;
         let stops = [IM_END, END_OF_TEXT]
@@ -295,7 +295,6 @@ impl ChatModel {
         Ok(ChatModel {
             model,
             tokenizer,
-            device: device.clone(),
             stops,
         })
     }
@@ -339,7 +338,7 @@ impl ChatModel {
             }
         };
         let mut logits_processor = LogitsProcessor::from_sampling(sample.seed, sampling);
-        self.model.clear_kv_cache();
+        self.model.clear();
         let mut out: Vec<u32> = Vec::new();
         let mut shown = 0usize;
         let mut text = String::new();
@@ -347,10 +346,8 @@ impl ChatModel {
         let mut next_input = ids.clone();
         let mut pos = 0usize;
         for _ in 0..room {
-            let input = Tensor::new(next_input.as_slice(), &self.device)?.unsqueeze(0)?;
-            let logits = self.model.forward(&input, pos)?;
+            let logits = self.model.read(&next_input, pos)?;
             pos += next_input.len();
-            let logits = logits.squeeze(0)?;
             let logits = if out.is_empty() {
                 logits
             } else {
@@ -389,7 +386,7 @@ impl ChatModel {
         if all.len() >= text.len() {
             text = all;
         }
-        self.model.clear_kv_cache();
+        self.model.clear();
         Ok(Reply {
             text,
             prompt_tokens: ids.len(),

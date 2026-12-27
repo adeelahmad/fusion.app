@@ -104,6 +104,8 @@ pub const VIDEO_SCENES: &str = "video-scenes";
 /// filters, captions, exported; by hand.
 pub const VIDEO_DATASET: &str = "video-dataset";
 
+/// What people said they would do for each other, in every new conversation (ADR-144); by itself.
+pub const CATCH_UP: &str = "catch-up";
 /// Every new recording's and video's sound heard by itself (ADR-088): CLAP vectors and sound tags every 10 seconds.
 pub const SOUNDS: &str = "sounds";
 /// Body pose, where faces look and cut-outs on pictures and keyframes (ADR-088); by hand.
@@ -228,7 +230,8 @@ pub const DOC_EVAL_DATASET: &str = "doc-eval";
 pub const DISTILL_DATASET: &str = "distilled";
 pub const IMAGE_QA_DATASET: &str = "image-qa";
 /// Ids no user flow can have: the built-in flows', and the routes' own words under `/api/flows/`.
-pub const RESERVED: [&str; 46] = [
+pub const RESERVED: [&str; 47] = [
+    CATCH_UP,
     TRANSCRIPTION,
     DATASET_WORK_TECH,
     VIDEO_FRAMES,
@@ -1622,6 +1625,22 @@ pub fn image_qa_json() -> Value {
     )
 }
 
+/// `catch-up` (ADR-144): each recording read for promises and news as it's transcribed, by rules on this computer.
+pub fn catch_up_json() -> Value {
+    json!({
+        "format": 1,
+        "id": CATCH_UP,
+        "version": 1,
+        "title": "Catch up",
+        "enabled": true,
+        "triggers": ["media.transcribed", "manual"],
+        "takes": {"op": "kind", "any": ["audio", "video"]},
+        "nodes": [{"id": "catch_up", "step": "people.catch_up", "title": "Catch up"}],
+        "edges": [],
+        "layout": {"nodes": {"catch_up": {"x": 0, "y": 0}}}
+    })
+}
+
 pub fn flows() -> Result<Vec<Flow>, Vec<Problem>> {
     Ok(vec![
         Flow::from_json(&transcription_json().to_string())?,
@@ -1662,6 +1681,7 @@ pub fn flows() -> Result<Vec<Flow>, Vec<Problem>> {
         Flow::from_json(&video_follow_json().to_string())?,
         Flow::from_json(&sound_classes_json().to_string())?,
         Flow::from_json(&meaning_json().to_string())?,
+        Flow::from_json(&catch_up_json().to_string())?,
     ])
 }
 
@@ -1704,6 +1724,7 @@ pub fn is_builtin(id: &str) -> bool {
         || id == DATASET_DISTILL
         || id == DATASET_IMAGE_QA
         || id == ASK_AGENT
+        || id == CATCH_UP
 }
 
 /// Who runs a built-in flow by itself (`watcher`), for the API; None: it runs when it's started.

@@ -263,7 +263,8 @@ fn the_flows_api_end_to_end() -> Result<()> {
     }
 
     // the built-in flow: shown, never run by itself; read only (video frames, pictures and the face flows wait on new
-    // files: their live runs only; the face flows' runs admit nothing while recognition is off)
+    // files: their live runs only; the face flows' runs admit nothing while recognition is off; catch-up waits on
+    // transcripts and only reads them)
     std::thread::sleep(Duration::from_millis(300));
     let started = runner.runs(10).map_err(|e| fail(e.to_string()))?;
     assert!(
@@ -273,7 +274,8 @@ fn the_flows_api_end_to_end() -> Result<()> {
             && (r.trigger == "media.added" || r.trigger == "resource.added"))
             || ((r.flow == builtin::PICTURES || r.flow == builtin::VIDEO_SCENES)
                 && r.trigger == "resource.added")
-            || (r.flow == builtin::VIDEO_SCENES && r.trigger == "media.added")),
+            || (r.flow == builtin::VIDEO_SCENES && r.trigger == "media.added")
+            || (r.flow == builtin::CATCH_UP && r.trigger == "media.transcribed")),
         "the engine ran the pipeline by itself: {:?}",
         started
             .iter()
@@ -303,7 +305,7 @@ fn the_flows_api_end_to_end() -> Result<()> {
     assert_eq!(one["flow"]["nodes"].as_array().map(Vec::len), Some(7));
     assert_eq!(one["live"]["watching"], json!(true));
     let steps = get(&api, "GET /api/flows/steps", &[], &[])?;
-    assert_eq!(steps["steps"].as_array().map(Vec::len), Some(188));
+    assert_eq!(steps["steps"].as_array().map(Vec::len), Some(189));
     let types = get(&api, "GET /api/flows/types", &[], &[])?;
     assert_eq!(types["types"].as_array().map(Vec::len), Some(35));
     for route in [

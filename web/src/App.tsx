@@ -48,6 +48,7 @@ const ClipboardPage = lazy(() => import('./pages/ClipboardPage'));
 const DayPage = lazy(() => import('./pages/DayPage'));
 const CollectionPage = lazy(() => import('./pages/CollectionPage'));
 const PeoplePlace = lazy(() => import('./people/PeoplePlace'));
+const CatchUp = lazy(() => import('./people/CatchUp'));
 const PeoplePage = lazy(() => import('./pages/PeoplePage'));
 const FacesPage = lazy(() => import('./pages/FacesPage'));
 const SamePage = lazy(() => import('./pages/SamePage'));
@@ -344,6 +345,12 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if ((m = match('/collections/:id', pathname))) {
     return <CollectionPage key={m.id} id={m.id} />;
+  }
+  if (pathname === '/catch-up') {
+    return <CatchUp />;
+  }
+  if ((m = match('/catch-up/:name', pathname))) {
+    return <CatchUp name={m.name} />;
   }
   if (pathname === '/people') {
     return new URLSearchParams(window.location.search).get('view') === 'table' ? <PeoplePage /> : <PeoplePlace />;

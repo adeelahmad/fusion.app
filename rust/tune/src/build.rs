@@ -113,7 +113,7 @@ pub const MODES: [Mode; 8] = [
 
 /// Fusion's tools as its MCP server lists them (fusion-mcp's API_TOOLS and Ask's), with what each does: what the
 /// model may call in an example. Kept in step with `web/src/datasets/readable.ts` TOOL_WORDS.
-pub const TOOLS: [(&str, &str); 29] = [
+pub const TOOLS: [(&str, &str); 30] = [
     (
         "search_words",
         "search the words said in recordings (q, speaker, since, until, limit)",
@@ -135,6 +135,10 @@ pub const TOOLS: [(&str, &str); 29] = [
     (
         "get_person",
         "one person: their voice, faces, recordings (name)",
+    ),
+    (
+        "catch_up",
+        "what the owner and a person said they would do for each other, and what to ask them (person)",
     ),
     ("list_collections", "the collections of recordings"),
     ("list_namespaces", "the spaces, like Work and Home"),

@@ -93,8 +93,12 @@ make run        # starts Fusion: the server and the web app on http://127.0.0.1:
 
 `fusion` is one program: the command line, the server and the web app, with whisper.cpp built in. It runs no Python
 and needs nothing else installed; models and pinned tools (a static ffmpeg among them) download on first use,
-checked against their checksums. `fusion doctor` shows what's ready. Windows builds compile in CI but are not yet
-released.
+checked against their checksums. `fusion doctor` shows what's ready.
+
+**Windows (64-bit, Windows 10 or 11)**: from the next release, paste
+`irm https://fusion.app.adeelahmad.net/install.ps1 | iex` in PowerShell ([docs/install.md](docs/install.md#windows)).
+
+**What it needs**: 8 GB of memory is enough, with no graphics card, account, key or payment.
 
 ## Three things to try first
 

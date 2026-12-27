@@ -133,7 +133,7 @@ def make_home():
     tmp = os.environ.get("TMPDIR") or str(Path.home() / "scratch/tmp")
     env.update(PYTTS_HOME=str(home), PYTTS_CACHE=str(WORK / "cache"), HOME=str(WORK), TZ="UTC", LANG="C.UTF-8",
                NO_PROXY="127.0.0.1,localhost", TMPDIR=tmp, TMP=tmp, TEMP=tmp, FUSION_SETTINGS_STORE="file",
-               FUSION_SECRETS_STORE="file", FUSION_MODEL_DOWNLOAD="0")
+               FUSION_SECRET_STORE="file", FUSION_MODEL_DOWNLOAD="0")
     # the OCR models (fusion-vision's pinned ONNX files) copied in when FUSION_TEST_OCRS_DIR has them; never downloaded
     ocrs = os.environ.get("FUSION_TEST_OCRS_DIR")
     if ocrs and FONT.is_file():

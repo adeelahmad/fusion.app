@@ -2,7 +2,7 @@
 //! machine's own certificate store (so it works behind company proxies that inspect TLS, as Python's
 //! urllib does with the system's certificates).
 
-use std::io::{Read, Write};
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -48,6 +48,75 @@ pub fn fetch_part(
     fetch_from(url, Some(start), dest, Some(pin), log)
 }
 
+/// Tries in a row that brought nothing before a download is given up.
+const TRIES: u32 = 8;
+
+/// Why a try ended: whether another may work, and how long the server says to wait.
+struct Ended {
+    why: MlError,
+    again: Option<Option<Duration>>,
+}
+
+/// A server that's busy, counts our requests or is being repaired, against one that says no.
+fn passes(status: u16) -> bool {
+    matches!(status, 408 | 429 | 500 | 502 | 503 | 504)
+}
+
+/// How long to wait before try `n` (1, 2, ...): what the server asks for, at most two minutes, else 5 s and twice as
+/// long each time, up to a minute.
+fn wait(n: u32, asked: Option<Duration>) -> Duration {
+    asked.map_or_else(
+        || Duration::from_secs((5u64 << n.saturating_sub(1).min(4)).min(60)),
+        |d| d.clamp(Duration::from_secs(1), Duration::from_secs(120)),
+    )
+}
+
+/// A file being downloaded: what's here of it so far, hashed.
+struct Taking {
+    file: std::fs::File,
+    done: u64,
+    hash: sha2::Sha256,
+}
+
+impl Taking {
+    /// From what an earlier try or an earlier run left in the `.partial` file. Without a pin nothing says it's still
+    /// the same file, so it starts again.
+    fn open(mut file: std::fs::File, pin: Option<(u64, &str)>) -> std::io::Result<Taking> {
+        use sha2::Digest as _;
+        let mut t = Taking {
+            done: 0,
+            hash: sha2::Sha256::new(),
+            file: file.try_clone()?,
+        };
+        let left = file.metadata()?.len();
+        if pin.is_none_or(|(size, _)| left > size) {
+            t.empty()?;
+            return Ok(t);
+        }
+        let mut buf = vec![0u8; 1 << 20];
+        loop {
+            let n = file.read(&mut buf)?;
+            if n == 0 {
+                return Ok(t);
+            }
+            t.hash.update(&buf[..n]);
+            t.done += n as u64;
+        }
+    }
+
+    fn empty(&mut self) -> std::io::Result<()> {
+        use sha2::Digest as _;
+        self.file.set_len(0)?;
+        self.file.rewind()?;
+        self.done = 0;
+        self.hash = sha2::Sha256::new();
+        Ok(())
+    }
+}
+
+/// The download itself. A connection that drops or a server that's busy is tried again, going on from where it
+/// stopped (a pinned file even after Fusion was closed), so a slow connection gets there. Two that want the same file
+/// at once, in one Fusion or two, wait for one download.
 fn fetch_from(
     url: &str,
     start: Option<u64>,
@@ -55,7 +124,6 @@ fn fetch_from(
     pin: Option<(u64, &str)>,
     log: &dyn Fn(&str),
 ) -> Result<PathBuf> {
-    use sha2::Digest as _;
     let failed = |e: &dyn std::fmt::Display| MlError(format!("download failed: {url}: {e}"));
     if let Some(dir) = dest.parent() {
         std::fs::create_dir_all(dir).map_err(|e| failed(&e))?;
@@ -65,59 +133,163 @@ fn fetch_from(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let tmp = dest.with_file_name(format!("{name}.partial"));
-    let got = (|| -> Result<()> {
+    let stamp = || dest.metadata().and_then(|m| m.modified()).ok();
+    let before = stamp();
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&tmp)
+        .map_err(|e| failed(&e))?;
+    // (a disk that can't lock, some network ones, downloads as before)
+    let _ = file.lock();
+    if stamp().is_some_and(|now| Some(now) != before) {
+        // another one brought it while this one waited; what this one opened is empty or that very file
+        let _ = file.unlock();
+        if tmp.metadata().is_ok_and(|m| m.len() == 0) {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        return Ok(dest.to_path_buf());
+    }
+    let mut taking = Taking::open(file, pin).map_err(|e| failed(&e))?;
+    let mut tries = 0;
+    loop {
+        let had = taking.done;
+        let Err(e) = attempt(url, start, pin, &name, &mut taking, log) else {
+            break;
+        };
+        if taking.done > had {
+            tries = 0;
+        }
+        tries += 1;
+        let Some(asked) = e.again.filter(|_| tries < TRIES) else {
+            // what a pinned file has so far is kept for the next time
+            if pin.is_none() || e.again.is_none() {
+                let _ = taking.file.unlock();
+                let _ = std::fs::remove_file(&tmp);
+            }
+            return Err(failed(&e.why.0));
+        };
+        let wait = wait(tries, asked);
+        log(&format!(
+            "  {name}: {}; trying again in {} s",
+            e.why.0,
+            wait.as_secs()
+        ));
+        std::thread::sleep(wait);
+        if pin.is_none() {
+            taking.empty().map_err(|e| failed(&e))?;
+        }
+    }
+    let _ = taking.file.unlock();
+    std::fs::rename(&tmp, dest).map_err(|e| failed(&e))?;
+    Ok(dest.to_path_buf())
+}
+
+/// One try: from what's here to the end, checked against the pin.
+fn attempt(
+    url: &str,
+    start: Option<u64>,
+    pin: Option<(u64, &str)>,
+    name: &str,
+    t: &mut Taking,
+    log: &dyn Fn(&str),
+) -> std::result::Result<(), Ended> {
+    use sha2::Digest as _;
+    let stop = |e: &dyn std::fmt::Display| Ended {
+        why: MlError(e.to_string()),
+        again: None,
+    };
+    let again = |e: &dyn std::fmt::Display| Ended {
+        why: MlError(e.to_string()),
+        again: Some(None),
+    };
+    if pin.is_none_or(|(size, _)| t.done < size) {
         let mut ask = agent().get(url).header("User-Agent", "pytts");
-        if let (Some(start), Some((long, _))) = (start, pin) {
-            let end = (start + long).saturating_sub(1);
-            ask = ask.header("Range", format!("bytes={start}-{end}"));
+        let from = start.unwrap_or(0) + t.done;
+        let part = pin.filter(|_| start.is_some() || t.done > 0);
+        if let Some((long, _)) = part {
+            let end = (start.unwrap_or(0) + long).saturating_sub(1);
+            ask = ask.header("Range", format!("bytes={from}-{end}"));
         }
-        let mut resp = ask.call().map_err(|e| failed(&e))?;
-        if start.is_some() && resp.status().as_u16() != 206 {
-            return Err(failed(&"the server doesn't send parts of files"));
+        let mut resp = ask
+            .config()
+            .http_status_as_error(false)
+            .build()
+            .call()
+            .map_err(|e| match e {
+                // no such server, or no internet at all: waiting a little doesn't bring it
+                ureq::Error::HostNotFound | ureq::Error::BadUri(_) | ureq::Error::Tls(_) => {
+                    stop(&e)
+                }
+                e => again(&e),
+            })?;
+        let status = resp.status().as_u16();
+        if !(200..300).contains(&status) {
+            let asked = resp
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.trim().parse().ok())
+                .map(Duration::from_secs);
+            return Err(Ended {
+                why: MlError(format!("http status: {status}")),
+                again: passes(status).then_some(asked),
+            });
         }
-        let total: u64 = resp
+        if part.is_some() && status != 206 {
+            if start.is_some() {
+                return Err(stop(&"the server doesn't send parts of files"));
+            }
+            // the whole file again
+            t.empty().map_err(|e| stop(&e))?;
+        }
+        let here: u64 = resp
             .headers()
             .get("content-length")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse().ok())
             .unwrap_or(0);
+        let total = if here == 0 { 0 } else { here + t.done };
         let mut body = resp.body_mut().as_reader();
-        let mut file = std::fs::File::create(&tmp).map_err(|e| failed(&e))?;
-        let (mut done, mut last) = (0u64, Instant::now());
-        let mut hash = sha2::Sha256::new();
+        let mut last = Instant::now();
         let mut buf = vec![0u8; 1 << 20];
         loop {
-            let n = body.read(&mut buf).map_err(|e| failed(&e))?;
+            let n = body.read(&mut buf).map_err(|e| again(&e))?;
             if n == 0 {
                 break;
             }
-            if pin.is_some() {
-                hash.update(&buf[..n]);
-            }
-            file.write_all(&buf[..n]).map_err(|e| failed(&e))?;
-            done += n as u64;
+            t.hash.update(&buf[..n]);
+            t.file.write_all(&buf[..n]).map_err(|e| stop(&e))?;
+            t.done += n as u64;
             if total > 20 << 20 && last.elapsed() > Duration::from_secs(5) {
                 last = Instant::now();
-                log(&format!("  {name}: {} / {} MB", done >> 20, total >> 20));
+                log(&format!("  {name}: {} / {} MB", t.done >> 20, total >> 20));
             }
         }
-        file.sync_all().map_err(|e| failed(&e))?;
-        if let Some((size, sha256)) = pin {
-            let sum: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-            if done != size || sum != sha256 {
-                return Err(failed(&format!(
-                    "got {done} bytes with SHA-256 {sum}, expected {size} bytes with {sha256}; not used"
-                )));
-            }
+        if total > t.done || pin.is_some_and(|(size, _)| t.done < size && here > 0 && total == size)
+        {
+            return Err(again(&"the connection closed before the end"));
         }
-        Ok(())
-    })();
-    if let Err(e) = got {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
+        t.file.sync_all().map_err(|e| stop(&e))?;
     }
-    std::fs::rename(&tmp, dest).map_err(|e| failed(&e))?;
-    Ok(dest.to_path_buf())
+    if let Some((size, sha256)) = pin {
+        let sum: String = t
+            .hash
+            .clone()
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        if t.done != size || sum != sha256 {
+            return Err(stop(&format!(
+                "got {} bytes with SHA-256 {sum}, expected {size} bytes with {sha256}; not used",
+                t.done
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// A file of a Hugging Face model repo (`resolve/main`), kept in `dest` once it's there and at least
@@ -185,6 +357,101 @@ pub fn hf_file_at(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A server on this computer that gives each connection the next answer; what it was asked is kept.
+    fn server(answers: Vec<Vec<u8>>) -> Option<(String, std::thread::JoinHandle<Vec<String>>)> {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").ok()?;
+        let at = format!("http://{}/m.bin", l.local_addr().ok()?);
+        let run = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for a in answers {
+                let Ok((mut c, _)) = l.accept() else { break };
+                let (mut got, mut buf) = (Vec::new(), [0u8; 1024]);
+                while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match c.read(&mut buf) {
+                        Ok(n) if n > 0 => got.extend_from_slice(&buf[..n]),
+                        _ => break,
+                    }
+                }
+                asked.push(String::from_utf8_lossy(&got).to_lowercase());
+                let _ = c.write_all(&a);
+            }
+            asked
+        });
+        Some((at, run))
+    }
+
+    fn sha(x: &[u8]) -> String {
+        use sha2::Digest as _;
+        sha2::Sha256::digest(x)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+
+    #[test]
+    fn a_download_that_drops_goes_on_where_it_stopped() {
+        let dir = std::env::temp_dir().join(format!("fusion_fetch_drop_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let whole: Vec<u8> = (0..1000u32).map(|i| (i % 251) as u8).collect();
+        let mut first =
+            b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n".to_vec();
+        first.extend_from_slice(&whole[..400]);
+        let busy = b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
+        let mut rest =
+            b"HTTP/1.1 206 Partial Content\r\nContent-Length: 600\r\nConnection: close\r\n\r\n"
+                .to_vec();
+        rest.extend_from_slice(&whole[400..]);
+        let Some((url, run)) = server(vec![first, busy, rest]) else {
+            return;
+        };
+        let dest = dir.join("m.bin");
+        let sum = sha(&whole);
+        let said = std::cell::RefCell::new(Vec::new());
+        let got = fetch_checked(&url, &dest, Some((1000, &sum)), &|m| {
+            said.borrow_mut().push(m.to_string());
+        });
+        assert_eq!(got.ok(), Some(dest.clone()), "{:?}", said.borrow());
+        assert_eq!(std::fs::read(&dest).ok(), Some(whole));
+        assert!(!dir.join("m.bin.partial").exists());
+        let asked = run.join().unwrap_or_default();
+        assert_eq!(asked.len(), 3);
+        assert!(asked[2].contains("range: bytes=400-999"), "{asked:?}");
+        assert!(said.borrow().iter().any(|m| m.contains("429")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_wrong_file_and_one_that_isnt_there_are_refused_at_once() {
+        let dir = std::env::temp_dir().join(format!("fusion_fetch_no_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dest = dir.join("m.bin");
+        for (answer, why) in [
+            (
+                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                "404",
+            ),
+            (
+                "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nbad",
+                "SHA-256",
+            ),
+        ] {
+            let Some((url, _run)) = server(vec![answer.into()]) else {
+                return;
+            };
+            let got = fetch_checked(&url, &dest, Some((3, &sha(b"yes"))), &|_| {});
+            assert!(got.as_ref().is_err_and(|e| e.0.contains(why)), "{got:?}");
+            assert!(!dest.exists() && !dir.join("m.bin.partial").exists());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn waits_grow_and_the_servers_word_counts() {
+        let secs = |n| wait(n, None).as_secs();
+        assert_eq!([secs(1), secs(2), secs(3), secs(9)], [5, 10, 20, 60]);
+        assert_eq!(wait(1, Some(Duration::from_secs(3000))).as_secs(), 120);
+    }
 
     #[test]
     fn a_file_already_there_is_kept() {

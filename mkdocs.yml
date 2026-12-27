@@ -182,6 +182,7 @@ nav:
           - A document's page, and languages: user/documents.md
       - People and the graph:
           - A person's voices and faces: user/people.md
+          - Catch up before you see someone: user/catch-up.md
           - Faces: user/faces.md
           - Same or not?: user/same-or-not.md
           - Clean up names: user/clean-up-names.md

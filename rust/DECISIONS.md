@@ -5385,7 +5385,36 @@ again whole. The number, sizes and times of the parts can be seen by whoever hol
 the folder later with the same crate (without its `kept` feature); an extension can't open a folder the app was given, so
 the app would copy what the keyboard needs.
 
-## ADR-144: A new install suits the computer it starts on, and costs nothing
+## ADR-144: Catch up: what people said they'd do for each other, by rules
+
+Status: accepted (2026-12-27; the owner asked for what people would "love live and use", for social animals, and "for
+masses not for one": no money for tokens). Names picked by the thread; the owner to confirm.
+
+**Context.** Fusion knows who said what, but nobody opens an archive before calling a friend. What people forget is
+small: the photos they said they'd send, the daughter's exam, that it's been two months. A large model finds these
+well, but costs money or a strong computer, and a small one invents some.
+
+**Decision.**
+1. **Rules first, and enough.** `rust/catchup` finds promises, agreed requests and news in a conversation's lines with
+   no model. It would rather miss one than bring up small talk. English (or the English translation), and future
+   endings in Urdu, Hindi and Punjabi, in either script.
+2. **Every item is a line.** It keeps the recording, line, time and quote; the page plays it.
+3. **By label, not by person.** An item keeps the speaker's label in its recording, so naming, correcting or merging
+   voices moves it with no work. Only what's between the owner and one other person shows.
+4. **The owner decides.** Done, not a promise, never bring them up. A later "I sent them" is a hint, never a tick.
+5. **AI only when pressed.** Read closer uses the model in Settings › AI, says if it's free, only adds, and drops a
+   find whose words aren't in the line.
+6. **Nothing goes out.** No message is written or sent. No mood, trait or score of anyone.
+7. **Nothing about being in touch is stored:** the usual gap is worked out from recordings and email each time.
+
+**One-way doors:** the catalogue extension `fusion_catchup` (tables `catchup_items`, `catchup_reads`, `catchup_people`,
+their kinds `promise|news|note`, sides and states), the step `people.catch_up`, the workflow `catch-up`,
+`/api/catch-up…`, the page `/catch-up`, the MCP tool `catch_up`, the usage name `catch-up`.
+
+**Consequences:** the rules need their words kept up (`cues.rs`), and miss what's said in unusual ways. Nothing shows
+until voices are named and the owner says which is theirs. Other languages wait for a translation or for Read closer.
+
+## ADR-145: A new install suits the computer it starts on, and costs nothing
 
 Status: accepted (2026-12-27; the owner: "what good if a person does not have money for tokens so … build for masses
 not for one").
@@ -5398,7 +5427,7 @@ showing a paid AI provider with an empty key though Fusion's own free model was 
 **Decision.**
 1. **`fresh.rs` seeds a home Fusion never ran in, and only that.** `language: auto`, `ai_provider: fusion`,
    `language_probe_seconds: 0` (recordings in the order they came), and by the computer: `model: light` unless whisper
-   runs on a graphics chip and there are 14 GB of memory, and a memory limit of 60% (at least 2.5 GB) below 17 GB. An
+   runs on a graphics chip and there are 14 GB of memory, and a memory limit of 60% (at least 2.5 GB) below 17 GB. With `light`, `workers: 1`. An
    existing home isn't read or written.
 2. **`light` is several small models behind one name** (`rust/pipeline/src/light.rs`). `whisper::transcribe` hands over
    to it when the model file is `light.bin`, so transcription, the microphone, Repair and `asr.whisper` all have it:
@@ -5407,6 +5436,7 @@ showing a paid AI provider with an empty key though Fusion's own free model was 
    - Parakeet (ADR-137) writes down its 25 European languages, whatever is likely enough in one of them;
    - Whisper large-v3-turbo in 5 bits (574 MB) hears every other language. Whisper small was faster (0.4 against 1.2
      times the length) but got 38% of Urdu words wrong against 16%.
+   It finds out which of them by itself: base takes spoken Urdu for Hindi.
    Each is downloaded the first time it's needed, pinned like every model. A set `language` skips the telling.
 3. **A run sent to another machine takes the turbo file along,** since a node knows no `light`.
 4. **Windows gets a release build:** `fusion-Windows-X64.zip` and `site/install.ps1`, both tried on the runner that
@@ -5415,6 +5445,6 @@ showing a paid AI provider with an empty key though Fusion's own free model was 
 **One-way doors:** the setting's value `light` and the file name `light.bin` (kept in results as the model).
 
 **Consequences:** nobody pays or signs up for anything. The first recording in a language outside Europe downloads
-574 MB more and takes about as long as it lasts. Parakeet takes no `whisper_args` and no beam. Fine-tuning from `light`
+574 MB more and takes one to two times as long as it lasts. Parakeet takes no `whisper_args` and no beam. Fine-tuning from `light`
 starts from its turbo file. Numbers: `docs/models.md`; measure again with
 `rust/pipeline/examples/speech_bench.rs`.

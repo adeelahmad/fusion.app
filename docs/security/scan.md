@@ -34,6 +34,7 @@ they grant nothing.
 | RUSTSEC-2025-0143 | capnp 0.20.6 | Same path (the tunnel's RPC). Unsound API Fusion doesn't call |
 | RUSTSEC-2026-0620 | curve25519-dalek 4.1.3 | Through microsandbox → age; the bug is in the AVX-512 backend only. Waits for age to move to dalek 5 |
 | RUSTSEC-2026-0574 to -0582 | heapless 0.8.0 | Only through flacenc 0.5.1 (the FLAC encoder), which uses `heapless::Vec` of numbers; the advisories are in Deque, IndexMap, Spsc, SortedLinkedList, the pool and panicking `Drop`, none of which it uses. Waits for flacenc to move to heapless 0.9.4 |
+| RUSTSEC-2026-0724 (medium, 27 Dec 2026) | zbus 4.4 and 5.19 (D-Bus on Linux) | A malformed message from another program of yours could cut Fusion off from the Secret Service until it restarted; nothing leaked. **Fixed** where saved keys are read and written, in `fusion` and in the desktop app: zbus 6.9. Left in the desktop app on Linux: zbus 5.19 through tauri → tray-icon → ksni 0.3, the tray icon's own connection, where the same message stops the tray icon until the app restarts. Ignored for `desktop/Cargo.lock` only, since 27 Dec 2026, to look at again by 31 March 2027. Waits for tray-icon to move to ksni 0.4 |
 | GHSA (high) | zod 3 via @blocksuite (web app's notes editor) | blocksuite needs zod 3's API; the fix is in blocksuite versions with a different API. Input reaching it is the user's own notes |
 | warnings | a few unmaintained crates (such as `zvariant_derive`) | No advisory against their use; tracked |
 

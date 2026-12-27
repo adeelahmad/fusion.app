@@ -23,6 +23,12 @@ IGNORE=(RUSTSEC-2023-0071 RUSTSEC-2025-0143 RUSTSEC-2026-0620 RUSTSEC-2026-0119 
   RUSTSEC-2026-0574 RUSTSEC-2026-0575 RUSTSEC-2026-0576 RUSTSEC-2026-0577 RUSTSEC-2026-0578 RUSTSEC-2026-0579
   RUSTSEC-2026-0580 RUSTSEC-2026-0581 RUSTSEC-2026-0582)
 
+# Known in one lockfile only; the same advisory anywhere else fails the scan.
+# zbus 5 (RUSTSEC-2026-0724): in the desktop app on Linux, only through tauri -> tray-icon -> ksni 0.3 (the tray icon's
+# own D-Bus connection). Added 27 Dec 2026; goes when tray-icon takes ksni 0.4. After the date below the scan says to look.
+DESKTOP_IGNORE=(RUSTSEC-2026-0724)
+DESKTOP_LOOK_AGAIN=2027-03-31
+
 need() { command -v "$1" >/dev/null || { echo "installing $1"; eval "$2" >/dev/null 2>&1 || { echo "could not install $1" >&2; exit 2; }; }; }
 
 if [ "$what" = all ] || [ "$what" = secrets ]; then
@@ -36,8 +42,11 @@ if [ "$what" = all ] || [ "$what" = deps ]; then
   need cargo-audit "cargo install cargo-audit --locked"
   echo "== advisories"
   args=(); for id in "${IGNORE[@]}"; do args+=(--ignore "$id"); done
+  [[ "$(date +%F)" > "$DESKTOP_LOOK_AGAIN" ]] && echo "  desktop/Cargo.lock: see whether ${DESKTOP_IGNORE[*]} still has to be ignored"
   for lock in $(git ls-files '*Cargo.lock'); do
-    cargo audit -q -f "$lock" "${args[@]}" >/dev/null 2>&1 || { echo "  $lock:"; cargo audit -q -f "$lock" "${args[@]}" 2>&1 | grep -E '^(Crate|ID|Title|Solution)' | sed 's/^/    /'; fail=1; }
+    here=("${args[@]}")
+    [ "$lock" = desktop/Cargo.lock ] && for id in "${DESKTOP_IGNORE[@]}"; do here+=(--ignore "$id"); done
+    cargo audit -q -f "$lock" "${here[@]}" >/dev/null 2>&1 || { echo "  $lock:"; cargo audit -q -f "$lock" "${here[@]}" 2>&1 | grep -E '^(Crate|ID|Title|Solution)' | sed 's/^/    /'; fail=1; }
   done
   for d in web desktop/ui-react; do
     (cd "$d" && npm audit --package-lock-only --omit=dev --audit-level=critical >/dev/null) || { echo "  $d: npm audit found critical advisories"; fail=1; }

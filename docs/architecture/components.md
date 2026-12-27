@@ -121,7 +121,7 @@ flowchart TB
 | Crate | What it does | Key files | Talks to | Status |
 |---|---|---|---|---|
 | `fusion-ask` (`rust/ask`) | Ask: questions over recordings, the web and allowed folders; the LLM client with fallbacks, retries and checkpoints; the chat's shell | `src/llm.rs`, `src/research.rs`, `src/agent.rs`, `src/shell.rs` | catalogue, reads, spend, sandbox | ✅ |
-| `fusion-mcp` (`rust/mcp`) | The MCP server (read-only tools, OAuth 2.1) and the Cloudflare tunnel that exposes it and nothing else | `src/tools.rs`, `src/oauth.rs`, `src/quick.rs`, `src/named.rs` | the app's API | ✅ |
+| `fusion-mcp` (`rust/mcp`) | The MCP server (read-only tools, OAuth 2.1) and the Cloudflare tunnel that exposes it, and the app behind a sign-in when the owner opens it (ADR-140) | `src/tools.rs`, `src/oauth.rs`, `src/signin.rs`, `src/quick.rs`, `src/named.rs` | the app's API | ✅ |
 | `fusion-telegram` (`rust/telegram`) | Your own bot by long polling: alerts, approval buttons, questions | `src/bot.rs`, `src/chat.rs` | the app's API | ✅ |
 | `fusion-nodes` (`rust/nodes`) | Your other machines: Noise_XX link, replication, sends, setup over SSH, sandboxes on nodes, mesh enrolment | `src/peer.rs`, `src/replicate.rs`, `src/nodes.rs`, `src/sandboxes.rs`, `src/meshlink.rs` | catalogue, reads, sandbox, mesh | ✅ |
 | `fusion-mesh` (`rust/mesh`) | Nebula certificate authority, the userspace tunnel, members and relays | `src/cert.rs`, `src/mesh.rs`, `src/tunnel/` | config, reads, resources | ⚙️ not tried on two physical machines |

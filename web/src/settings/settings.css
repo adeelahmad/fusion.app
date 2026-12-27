@@ -1,0 +1,2 @@
+/* Settings: its topics in two columns where there's room. */
+.fu-setgroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 36px 40px; }

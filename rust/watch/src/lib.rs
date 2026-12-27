@@ -170,6 +170,8 @@ struct State {
     settling_files: Vec<Dict>,
     elsewhere: IndexMap<String, Dict>,
     per_folder: IndexMap<String, i64>,
+    /// folder -> how many files of each kind it holds but doesn't take in (local folders without `kinds`).
+    left_kinds: IndexMap<String, IndexMap<String, i64>>,
     /// path -> (size, mtime) of a recording that failed then.
     failed_sig: HashMap<String, (i64, i64)>,
     stopping: bool,
@@ -621,6 +623,7 @@ impl Watcher {
         let mut to_send: Vec<ToSend> = Vec::new();
         let mut elsewhere: IndexMap<String, Dict> = IndexMap::new();
         let mut remote_names: Option<Vec<String>> = None;
+        let mut left_kinds: IndexMap<String, IndexMap<String, i64>> = IndexMap::new();
         let mut order = folders.clone();
         // deepest first: a folder inside another is looked at once, with its own settings
         order.sort_by_key(|f| std::cmp::Reverse(depth(&path_of(f))));
@@ -671,7 +674,16 @@ impl Watcher {
                 .cloned()
                 .collect();
             let never: Vec<String> = skip.iter().cloned().chain(inner).collect();
-            let disc = self.discovery(f, &never)?;
+            let mut disc = self.discovery(f, &never)?;
+            let rules = SRC::rules_of(f);
+            let listed = disc.extensions.clone();
+            if rules.kinds.is_empty() {
+                // looked for as well, so the page can say what's there and isn't taken in
+                for k in SRC::OTHER_KINDS {
+                    disc.extensions
+                        .extend(SRC::exts_of(k).iter().map(|e| (*e).to_string()));
+                }
+            }
             let mut counts = Vec::new();
             let mut files = fusion_reads::select::discover(&disc, &mut counts)?;
             let only = fusion_reads::watchfilter::clean_patterns(get(&opts(f), "only"));
@@ -681,8 +693,20 @@ impl Watcher {
                 let root = PathBuf::from(&path);
                 files.retain(|p| take.matches(&rel_to(p, &root), false, ""));
             }
-            let rules = SRC::rules_of(f);
-            if !rules.kinds.is_empty() {
+            if rules.kinds.is_empty() {
+                let mut left: IndexMap<String, i64> = IndexMap::new();
+                files.retain(|p| {
+                    let ext = SRC::ext_of(&p.to_string_lossy());
+                    if listed.contains(&ext) {
+                        return true;
+                    }
+                    *left.entry(SRC::kind_of_ext(&ext).to_string()).or_default() += 1;
+                    false
+                });
+                if !left.is_empty() {
+                    left_kinds.insert(path.clone(), left);
+                }
+            } else {
                 // "take only these kinds" (ADR-060)
                 let recs = self.recordings();
                 files.retain(|p| rules.takes_ext(&SRC::ext_of(&p.to_string_lossy()), &recs));
@@ -788,6 +812,7 @@ impl Watcher {
         {
             let mut st = self.st();
             st.waiting = waiting.clone();
+            st.left_kinds = left_kinds;
             st.list_now = false;
         }
         self.finish_scan(
@@ -3121,7 +3146,7 @@ impl Watcher {
             .skip(st.errors.len().saturating_sub(8))
             .map(s)
             .collect();
-        d(vec![
+        let mut out = d(vec![
             ("paused", Py::Bool(st.paused)),
             ("draining", Py::Bool(st.draining)),
             ("batch", int(batch)),
@@ -3170,7 +3195,19 @@ impl Watcher {
             ),
             ("fetch_failed", Py::List(failed)),
             ("remote", Py::Dict(remote)),
-        ])
+        ]);
+        if !st.left_kinds.is_empty() {
+            let left = st.left_kinds.iter().fold(Dict::new(), |mut acc, (k, v)| {
+                let mut row = Dict::new();
+                for (kind, n) in v {
+                    row.insert(s(kind), int(*n));
+                }
+                acc.insert(s(k), Py::Dict(row));
+                acc
+            });
+            out.insert(s("left_kinds"), Py::Dict(left));
+        }
+        out
     }
 
     /// Each remote folder: when it was listed and will be again, what it has, what its rules left out.

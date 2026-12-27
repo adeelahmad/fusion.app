@@ -344,7 +344,7 @@ its own settings). The collection's "Answer from the index" switch keeps the one
 passages), its staleness only when it's built again (each recording's digest, as a collection's index).
 
 ## ADR-022: The MCP server and its Cloudflare tunnels (#139)
-Status: accepted (2026-12-02, the user's list: "an MCP server exposed alone through a Cloudflare tunnel (quick tunnel
+Status: accepted, amended by ADR-140 (the app too, behind a sign-in, when the owner opens it) (2026-12-02, the user's list: "an MCP server exposed alone through a Cloudflare tunnel (quick tunnel
 by hand; a named one with the user's API token and domain, always on)"). Rust only.
 Context: AI clients should reach the archive from elsewhere, and nothing else of pytts should be reachable that way.
 Ask (ADR-016, ADR-021) already has tools over the recordings; ADR-019 wants no required sidecars.
@@ -5040,7 +5040,7 @@ rows made from a recording's lines keep the line numbers they were made from (th
 
 ## ADR-134: Fusion's own GPU steps on another machine: `run_on` on `asr.whisper`, `step.*` on the node link, Lambda GPU pools
 
-**Date:** 2026-12-26. **Status:** accepted.
+**Date:** 2026-12-26. **Status:** accepted (the feature audit's row "Rented pools / EC2 node"; the owner: merge without asking).
 
 **Context.** Pools (ADR-109) ran sandboxes only, and a sandbox can't use a GPU. A rented machine has no catalogue, so a
 flow's step can't simply run there. The owner ruled AWS's GPUs out. The one built-in step of class Gpu is `asr.whisper`.
@@ -5161,3 +5161,189 @@ MediaPipe: only the byte ranges a voice needs are downloaded (about 125 MB a lan
 It has the fixed voices only: Fusion doesn't copy a voice from a recording. Phonon, a smaller English-only model, is not
 needed beside these. One-way doors: the ids `text.speak` and `asr.parakeet`, their
 outputs (`speech`, `note`; `transcript`), the derivative kind `speech`, the voice names.
+
+## ADR-138: A dictionary, a clipboard history, and a Mac keyboard over the archive
+
+**Date:** 2026-12-26. **Status:** accepted (the owner chose pictures as separate files on 2026-12-26).
+
+**Context.** The owner asked for a keyboard on the Mac that searches, uses and builds a custom dictionary and content
+from the archive, then for a clipboard history like Paste's (forbidden apps, limits or none; theirs passed 11 GB in
+Paste's one database), as much of it in Rust as possible, and no paid Apple account.
+
+**Decision.**
+1. **One small crate for every keyboard.** `rust/dictionary` (serde only: an iPhone keyboard gets about 50 MB) holds the
+   entries (`<home>/dictionary.json`: word or snippet, text, shortcut, note), their ranking, what changed since a
+   cursor (deletes stay as marks; the newest edit wins), and what each key does (`typing`). `;;` searches.
+2. **Routes** `/api/dictionary…` (entries, changes, push, archive lines, ideas) and `/api/clips…`. The assistant and the AI
+   tools may use the dictionary, never the clips (`never()` in rust/actions).
+3. **Clips** (`rust/clips`, `<home>/clips/`): texts up to 64 KB and an FTS5 index in `clips.db`; pictures and longer texts
+   as files named by their SHA-256. Measured with 520,000 invented clips (11 GB): search 1 to 4 ms, opening 1 to 4 ms.
+   With the pictures inside the database, deleting half took 41 s and gave no space back until an 80 s compaction.
+   Off until turned on; not in backups; secrets, forbidden apps and what an app marks as secret or passing are left out.
+4. **Fusion.app watches and inserts** (`desktop/src-tauri/src/clipboard.rs`), since only a desktop program can. A short line
+   is typed as key events, the rest pasted with the old clipboard put back, and only into the app that was in front.
+5. **The Mac keyboard** (`desktop/keyboard`) is an input method in Rust over InputMethodKit. macOS wants it as an app of
+   its own in `~/Library/Input Methods`, so Fusion.app carries it and copies it there when asked: the one program that
+   lives outside the app, by macOS's rule. It reads `dictionary.json` itself and asks Fusion's API for the rest.
+
+**One-way doors:** `dictionary.json`'s fields, `clips/` (layout and `clips.db`), `clips.json`, the bundle id
+`local.fusion.inputmethod.Keyboard` (macOS remembers input sources by it), `;;`.
+
+**Consequences:** the keyboard uses the last Latin layout; other scripts go through Quick Search. macOS asks for
+Accessibility once, and again after a rebuild signed ad-hoc (`make signing` avoids that).
+
+## ADR-139: Fusion on iPhone and iPad: an app and a keyboard in Rust, paired phones, `/phone/v1`
+
+**Date:** 2026-12-26. **Status:** accepted (the owner asked for iPad and iPhone apps "with Custom Keyboards" that use the
+archive "via icloud sync or cloudflared tunnel and nebula", "most if not all in rust", sideloaded for now; iCloud
+waits for the owner to say what it should carry).
+
+**Context.** A keyboard extension gets about 50 MB, may be opened at any moment without a network, and can't run
+Fusion. The owner has a free Apple account: it allows app groups and shared keychains, and forbids iCloud, VPN
+extensions and associated domains (Apple's capability table, read 2026-12-26). The tunnel exposed the MCP server and
+webhooks only.
+
+**Decision.**
+1. **The dictionary travels, the archive doesn't.** The device keeps the whole dictionary (`rust/dictionary`, ADR-138,
+   the same code and file as Fusion's) and syncs it by its change feed. Archive lines and clips are asked for. The 50
+   newest clips' text is kept too, only while the device may have clips.
+2. **`rust/phone` is everything but the drawing:** pairing link, client (each address in turn; a refused token ends the
+   pairing, an unreachable one tries the next), store, sync and the keyboard's logic. Plain Rust, tested on any
+   computer. `ios/` is UIKit through objc2, plus two C files of one call each, because Xcode wants a `main` and iOS
+   looks the keyboard's class up before Rust runs. No Swift, no code generator, no bridge.
+3. **A phone has its own token,** not the API's or MCP's: `fph_` and 32 random bytes, its SHA-256 in
+   `<home>/phones.json`, the token in the device's keychain (the app group's, so the keyboard reads it). Paired by a
+   one-time code (10 minutes) in a QR of `fusion-phone://pair?c=CODE&a=ADDRESS…`. Unpairing ends it at once.
+4. **Eight calls and no more** under `/phone/v1/`: `pair`, `hello`, `me` (leave), `changes`, `push`, `archive`, `clips`,
+   `clip`. The last five hand over to the dictionary's and clips' own routes. They answer on the API's port (for the
+   mesh) and through the tunnel (the MCP server hands them over, as it does webhooks). Clips are off for each phone
+   until turned on in Settings › iPhone and iPad (`GET /api/phones`, `POST|DELETE /api/phones/pair`,
+   `PATCH|DELETE /api/phones/{id}`). No agent may call `/api/phones`: the list carries the pairing code.
+5. **Tunnel first, then mesh.** HTTPS everywhere but the mesh's own addresses, which are encrypted by Nebula (App
+   Transport Security allows plain HTTP to 10.73.0.0/16 only, which needs iOS 17). Redirects are refused, so a token
+   can't be carried elsewhere. A quick tunnel's address changes: the page says so.
+6. **The keyboard sends only a search's words.** Not what's typed. Without Full Access it types and suggests from the
+   dictionary on the device, reading only.
+7. **Unpaired from the computer, the device keeps its dictionary** (words added offline aren't lost) and loses its
+   account and clips; unpaired on the device, it loses everything.
+
+**One-way doors:** `phones.json`, `/phone/v1/` and its eight calls, the `fph_` prefix, the scheme `fusion-phone`.
+
+**Consequences:** checked by unit tests, the phone's own code against a real Fusion (`rust/tools/phone_e2e.py`) and type-checking for iOS (`rust/tools/ioscheck/check.sh`); never built with
+Xcode or run on a simulator or a device, which needs a Mac. A free account's signature lasts 7 days (`make iphone`
+renews it). The app's ids carry the owner's team, so another account's build is another app. Letters are English
+QWERTY. iCloud and a paid account's Nebula inside the app would each be a later decision.
+
+## ADR-140: The whole app through the Cloudflare tunnel, behind a sign-in we don't build
+
+**Date:** 2026-12-27. **Status:** accepted (the owner: "allow exposing the app via cloudflared tunnel but in that case
+we must have authentication which we should not build rather use oauth yet still allow someone who knows nothing about
+auth use basic auth on app"). Amends ADR-022, whose tunnel carried the MCP server alone.
+
+**Context.** The tunnel's origin is the MCP server's port, with webhooks (ADR-062) and paired phones (ADR-139) handed
+to the app. The app's own check is one token meant for this computer. A quick tunnel's name changes at every start,
+and an OAuth provider returns only to an address it was told.
+
+**Decision.**
+1. **One tunnel, one hostname.** `/mcp`, `/oauth/…`, webhooks and phones answer as before, with their own checks.
+   Everything else at a tunnel's hostname is the app's, only when the owner opened it, and only through
+   `rust/mcp/src/signin.rs`. No second tunnel, port or program. The server runs for the app alone too: with the MCP
+   server off, `/mcp` answers 404.
+2. **OAuth is the providers' and the crates'.** Google or any OpenID Connect issuer by `openidconnect` (discovery, PKCE,
+   state, nonce, the ID token's signature), GitHub by `oauth2`. Fusion's part is the owner's list: addresses the
+   provider has verified, or an account's id. It works on the owner's own hostname only.
+3. **"Basic auth" is a username and password on a sign-in page,** not HTTP Basic: a browser sends Basic's password with every
+   request and has no way to sign out, a password manager fills it badly, and its header is the one MCP uses. The
+   hash is Argon2id's (`argon2`), at least 12 characters, tries limited, and Fusion can make one. It works on any tunnel.
+4. **No way to sign in, no app.** It's refused when saved and looked at again at every request; settings that can't
+   be read keep it closed.
+5. **A session is not the app's token.** A `__Host-` cookie, its SHA-256 on disk, 30 days, 7 unused, listed in
+   Settings and ended there; any change to who may sign in ends them all. The gateway drops the caller's
+   credentials and forwarding headers and calls the app in process with `web.token`, which never goes out.
+6. **The door is changed from inside.** Through the tunnel nobody can change who may sign in, the tunnel's or MCP's
+   settings, or read the MCP token. No AI may call `/api/remote-app`.
+7. **No shared cache.** Cloudflare caches by file extension what an origin calls public. Every answer through the
+   tunnel is `private`, with `CDN-Cache-Control: no-store`.
+8. **Our own way from the edge to the server** (`rust/mcp/src/proxy.rs`), in place of cloudflare-quick-tunnel's, which
+   mishandled chunked answers, 304 and HEAD: harmless for MCP's small JSON, not for event streams and media.
+
+**Not chosen:** cloudflared's e-mail PIN for quick tunnels (`--allowed-mail`, September 2026): it stands in front of the
+whole hostname, so MCP clients, webhooks and phones would be stopped, and the origin gets nothing it can check.
+Cloudflare Access in front: the same, and it needs an account; as an OpenID provider it works here. Passkeys: a later
+addition beside the password if wanted.
+
+**One-way doors:** `/signin/callback` (the address people give their provider), `remote-app.json`,
+`remote-app-sessions.json`, the secrets `remote_app_password_hash` and `remote_app_client_secret`, `/api/remote-app`,
+and the id forms `google:`, `github:`, `oidc:`.
+
+**Consequences:** whoever signs in can do what the owner can, but for point 6. Cloudflare ends the TLS and could see the
+traffic; the mesh stays the private route. IIIF and public links need the sign-in through the tunnel. Quick tunnels
+aren't made for event streams, so live progress may lag there. Tested against stand-ins
+(`rust/mcp/tests/signin_http.rs`, `rust/tools/remote_app_e2e.py`), not against a real tunnel, Google or GitHub.
+
+## ADR-141: Search like Google: one list over every kind of file, an AI answer beside it, web results from the owner's SearXNG
+
+**Date:** 2026-12-27. **Status:** accepted (the owner: "We should also allow searching like google and google advance
+search and search tools like interface and features including ai answers", then "just integrate with public instance yet
+allowing custom endpoint").
+
+**Context.** Search was several searches: recordings by words, files by words, everything by meaning in separate groups.
+The pages are being redesigned from a mockup the owner picks, so this is the part under them.
+
+**Decision.**
+1. **Google's operators join the language there is** (`rust/reads/src/rules.rs`), not a second one: every operator becomes
+   a rule, so saved searches, smart collections and the Search page's box read them too. `site:` with no dot in it stays a
+   field of the owner's own.
+2. **One ranked list** (`rust/steps/src/finder`), amending ADR-136's "groups are never merged": what the words find and
+   what meaning finds are merged by their places in each list (reciprocal rank fusion, 60), never by their scores, which
+   don't compare. Meaning counts half, and a file with the words in its title goes up. `/api/search/everything` keeps its
+   groups.
+3. **The answer never holds up the results.** Its own route, streamed. It's written by the model questions use when that's
+   on this computer or network, else Fusion's own; one online only when picked for this. The model has no tools, is told
+   the files are material and not instructions, and a number that names no source is taken out. Only questions get one by
+   themselves.
+4. **Web results come from one SearXNG address the owner gives, off at first.** No public server is built in: of the 78
+   listed on 27 Dec 2026 none let an app search. Only the typed words and the web's operators go out. Fusion doesn't read
+   DuckDuckGo's or Google's result pages for this; it links to them.
+
+**One-way doors:** the operators' names (`intitle`, `allintitle`, `intext`, `allintext`, `inurl`, `allinurl`, `site`,
+`filetype`, `AROUND`, `type`, `tag`, `person`, `sender`, `recipient`, `subject`, `related`), as saved searches keep them;
+`GET /api/search/{all,language,compose,complete,answer,web}`; in `ask.json` `search.{web,answers,model}` and
+`web.searxng.user`; the secret `searxng_password`; the actions `search_all` and `answer_search`.
+
+**Consequences:** the settings for answers and web results have no page yet: they come with the search page. Tested by
+the crates' own tests and `rust/tools/search_e2e.py` (stand-ins for the model and the web server).
+
+## ADR-142: The iPhone and iPad app opens the library: more calls, a switch for each, screens as data
+
+**Date:** 2026-12-27. **Status:** accepted (the owner approved the redesign's mockups, phone screens included: "Looks
+good go ahead and lets get these done"). Widens ADR-139's "eight calls and no more".
+
+**Context.** The approved phone screens (Home, Library, Capture, People, More) show the whole library, play recordings,
+add files and answer what waits. A phone could ask for eight things, all for its keyboard. The web app through the
+tunnel (ADR-140) needs a sign-in in a browser and can't record in the background or keep a file until it's sent.
+
+**Decision.**
+1. **A list, not a door.** `PASSED` in `rust/app/src/phones.rs` names each call, the one route of the app's that answers
+   it and what the phone must be allowed. Nothing else is reachable with a phone's token. The app answers in its own
+   process, so a phone sees what the web app sees and no route is written twice.
+2. **Three switches for each phone:** `library` (search and open), `change` (add, name faces, approve) and `clips`.
+   Library and change are on for a phone paired from now on, off for one paired before: what an earlier pairing allowed
+   doesn't grow by itself. Clips stay off until turned on.
+3. **Files come in pieces** (`POST /phone/v1/add`, 8 MB each from the app, 16 MB at most): a tunnel takes 100 MB in one
+   request. They're kept in `<home>/from-devices/<day>/` under a name made safe, then taken in like any other file. The
+   phone keeps its copy until the last piece is answered.
+4. **The player's cookie.** iOS's player fetches a recording by itself and sends cookies, not our header, so `sound` and
+   `file` take the token as the cookie `fusion_phone` too; both only read.
+5. **Small pictures** (`small=1`, 480 pixels at most) are made on the computer when asked for, so a list of photos
+   doesn't cross the tunnel whole.
+6. **A screen is data.** `rust/phone/src/screens.rs` turns Fusion's answers into a `Page` of blocks, tested on any
+   computer against a real Fusion; `ios/` draws blocks. The same page makes an iPhone's and an iPad's.
+7. **A phone belongs to the space it was paired in.** While another is open, its calls answer 409 and say which to open.
+
+**One-way doors:** the calls' names in `PASSED` and `add`, `library` and `change` in `phones.json`, the folder
+`from-devices`, the cookie's name.
+
+**Consequences:** a lost, unlocked phone shows the library until it's unpaired (Settings › iPhone and iPad), which is why
+each phone has its own switches. Sending stops when iOS suspends the app and goes on when it's opened. The assistant,
+Teach, Automate and Settings open in the browser. Not run on a device yet.

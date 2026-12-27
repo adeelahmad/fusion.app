@@ -141,7 +141,7 @@ def browser(app, env, work):
             faces = page.locator(".fu-pmark img")
             check(faces.count() >= 3, f"faces where there are faces ({faces.count()})")
             letters = [t for t in page.locator(".fu-pmark span").all_inner_texts() if t]
-            check("A" in letters, f"a first letter where there's no face (Hina: {letters})")
+            check("H" in letters, f"a first letter where there's no face (Hina: {letters})")
             player = page.locator("section[aria-label=Player]")
             player.screenshot(path=str(work / "player.png"))
             sara = page.locator(".fu-pmark[aria-label^='Sara at 1:00'], .fu-pmark[aria-label^='Sara at 0:59']").first

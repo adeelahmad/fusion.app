@@ -1900,3 +1900,67 @@ async fn a_conversation_allowed_to_fix_transcripts_and_the_graph() {
     assert!(text.contains("bazaar"));
     assert!(edits >= 2, "kept in the edit history: {edits}");
 }
+
+/// Fusion's own small model answers from nothing when it may ("I don't have access to..."): the question is searched
+/// for before its first word, and it's offered only the few tools it can use.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn fusions_own_model_starts_from_what_was_found() {
+    let script: Shared = Arc::default();
+    let addr = serve(script.clone()).await;
+    // its server is the scripted one here
+    static OWN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    OWN.set(format!("http://{addr}/v1")).unwrap();
+    fusion_reads::llm::set_builtin(|| Ok((OWN.get().unwrap().clone(), "key".into())));
+    let h = home(addr, "");
+    let config = h.dir.join("home/config.yml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(
+        &config,
+        text.replace("ai_provider: custom", "ai_provider: fusion"),
+    )
+    .unwrap();
+    index_meanings(&h.ask).await;
+    script
+        .lock()
+        .unwrap()
+        .main
+        .push_back(Say::Answer("In Lahore [#1 @ 00:00:13]."));
+    let out = h
+        .ask
+        .start(&json!({"question": "Where is the launch planning party?"}))
+        .await
+        .unwrap();
+    let (events, view) = finish(&h.ask, out["run"].as_str().unwrap()).await;
+    assert_eq!(view["status"], "done", "{view}");
+    let seen = script.lock().unwrap().seen.clone();
+    assert_eq!(seen.len(), 1);
+    let found = tool_results(&seen[0]);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found[0].contains("closest in meaning"), "{}", found[0]);
+    assert!(found[1].contains("Launch planning.wav"), "{}", found[1]);
+    let names = tool_names(&seen[0]);
+    assert!(
+        names.iter().any(|n| n == "read_recording") && !names.iter().any(|n| n == "graph_walk"),
+        "{names:?}"
+    );
+    // it cited its place itself: nothing added; an answer without one says where to look
+    assert_eq!(view["result"]["answer"], "In Lahore [#1 @ 00:00:13].");
+    // shown like any other search
+    assert_eq!(events.iter().filter(|e| e["type"] == "tool").count(), 2);
+    script
+        .lock()
+        .unwrap()
+        .main
+        .push_back(Say::Answer("In Lahore."));
+    let out = h
+        .ask
+        .start(&json!({"question": "Where is the launch party?"}))
+        .await
+        .unwrap();
+    let (_, view) = finish(&h.ask, out["run"].as_str().unwrap()).await;
+    let said = view["result"]["answer"].as_str().unwrap();
+    assert!(
+        said.starts_with("In Lahore.\n\nClosest passages: [#"),
+        "{said}"
+    );
+}

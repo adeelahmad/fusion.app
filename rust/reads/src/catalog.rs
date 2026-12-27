@@ -272,6 +272,46 @@ pub fn fts_query(q: &str) -> String {
     }
 }
 
+/// A recording a search matches, before its page is read: [`matching`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Match {
+    pub id: i64,
+    pub video: bool,
+    pub dated: Option<f64>,
+    pub name: String,
+    pub title: String,
+}
+
+/// Every recording a search matches, in the search's order, with nothing read about them: the search over every kind
+/// of file puts them in one list with the files (ADR-141).
+pub fn matching(st: &Arc<Store>, query: &mut Query) -> Result<Vec<Match>> {
+    collect::up_to_date(st, 2.0);
+    query.prepare(st)?;
+    let (cte, mut args) = query.hits_cte(st.fts());
+    let (where_, more) = query.where_("")?;
+    args.extend(more);
+    let order = sort_sql(&query.sort).unwrap_or("m.dated DESC");
+    Ok(db::all(
+        st,
+        &format!(
+            "{cte}SELECT m.id, m.has_video, m.dated, m.name, m.title {}{where_} ORDER BY {order}, m.id DESC",
+            query.from_clause()
+        ),
+        &args,
+    )?
+    .iter()
+    .filter_map(|r| {
+        Some(Match {
+            id: i(at(r, "id"))?,
+            video: at(r, "has_video").truthy(),
+            dated: crate::py::number(at(r, "dated")),
+            name: str_or_empty(at(r, "name")),
+            title: str_or_empty(at(r, "title")),
+        })
+    })
+    .collect())
+}
+
 fn parse_day(t: &str) -> Option<f64> {
     fusion_config::filters::parse_when(&s(t), clock::time()).ok()
 }
@@ -383,7 +423,7 @@ impl Query {
         };
         if boolean {
             let (r, w) = rl::parse_search(&q);
-            rule = Some(r);
+            rule = Some(rl::for_recordings(&r));
             words = w;
         }
         let match_ = if words.is_empty() {
@@ -586,7 +626,7 @@ impl Query {
             Err(e) if e.kind == "RuleError" => {
                 self.warning = format!("{e}: searched for the words instead");
                 let (rule, words) = rl::parse_search(&rl::plain_words(&self.q));
-                self.rule = Some(rule);
+                self.rule = Some(rl::for_recordings(&rule));
                 self.words = words;
                 self.match_ = if self.words.is_empty() {
                     String::new()

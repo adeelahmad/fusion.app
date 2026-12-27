@@ -19,6 +19,7 @@ pub mod ports;
 pub mod prefs;
 pub mod py;
 pub mod settings;
+pub mod speech_model;
 mod table;
 pub mod vault;
 #[cfg(windows)]

@@ -1,0 +1,549 @@
+//! Files added by hand (`/api/added…`): dropped on the page, picked, recorded in the browser, or a link. They're kept in
+//! `<home>/added`, which is a watched folder like any other (made the first time something is added, taking every
+//! kind), so what happens to a new file happens to these: nothing here reads or catalogues them.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use axum::Router;
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, Method, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use fusion_reads::api::{Api, Request};
+use fusion_reads::db;
+use pycompat::Py;
+use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
+
+use crate::ask::{AskState, ok};
+use crate::guard::fail;
+use crate::original::Original;
+
+pub const ROUTES: [&str; 2] = ["POST /api/added", "POST /api/added/link"];
+
+/// The folder in Fusion's home that keeps them.
+const FOLDER: &str = "added";
+/// The largest file a link may bring (it's held in memory while it comes; bigger ones are downloaded, then added).
+const LINK_BYTES: usize = 128 * 1024 * 1024;
+const KINDS: [&str; 6] = ["audio", "video", "image", "document", "email", "webpage"];
+
+pub fn router(state: AskState) -> Router<Original> {
+    Router::new()
+        .route("/api/added", post(files))
+        .route("/api/added/link", post(link))
+        .with_state(state)
+}
+
+fn api() -> Arc<Api> {
+    let place = crate::place::get();
+    fusion_reads::api::shared(place.env.clone(), place.config.clone(), place.db.clone())
+}
+
+/// A name that's safe as a file's, whatever the browser or a page's title says: no folders, no control characters,
+/// nothing Windows refuses, not hidden, and not too long.
+fn safe_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let clean: String = last
+        .chars()
+        .map(|c| {
+            if c.is_control() || "<>:\"|?*".contains(c) {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    let clean = clean.trim_start_matches('.').trim_end_matches(['.', ' ']);
+    let (stem, ext) = match clean.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() && e.len() <= 12 => (s, format!(".{e}")),
+        _ => (clean, String::new()),
+    };
+    let mut short = String::new();
+    for c in stem.chars() {
+        // (255 bytes is what most file systems take; room is left for " (2)" and the temporary name)
+        if short.len() + c.len_utf8() + ext.len() > 200 {
+            break;
+        }
+        short.push(c);
+    }
+    let short = short.trim();
+    if short.is_empty() {
+        format!("Added{ext}")
+    } else {
+        format!("{short}{ext}")
+    }
+}
+
+fn same(a: &Path, b: &Path) -> bool {
+    let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).ok();
+    if size(a).is_none() || size(a) != size(b) {
+        return false;
+    }
+    let (Ok(a), Ok(b)) = (std::fs::File::open(a), std::fs::File::open(b)) else {
+        return false;
+    };
+    let (mut a, mut b) = (std::io::BufReader::new(a), std::io::BufReader::new(b));
+    use std::io::BufRead;
+    loop {
+        let (x, y) = match (a.fill_buf(), b.fill_buf()) {
+            (Ok(x), Ok(y)) => (x, y),
+            _ => return false,
+        };
+        let n = x.len().min(y.len());
+        if n == 0 {
+            return x.is_empty() && y.is_empty();
+        }
+        if x[..n] != y[..n] {
+            return false;
+        }
+        a.consume(n);
+        b.consume(n);
+    }
+}
+
+/// The finished file under its own name (`name (2).pdf` when another file has it), or the one already there when it's
+/// the same file again. `written`: when the file was last changed where it came from. It is never dated later than
+/// `settle` ago: a file that arrived whole has nothing left to wait for.
+fn keep(
+    folder: &Path,
+    part: &Path,
+    name: &str,
+    written: Option<SystemTime>,
+    settle: Duration,
+) -> std::io::Result<(PathBuf, bool)> {
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) => (s, format!(".{e}")),
+        None => (name, String::new()),
+    };
+    let mut to = folder.join(name);
+    let mut n = 1;
+    while to.exists() {
+        if same(&to, part) {
+            std::fs::remove_file(part)?;
+            return Ok((to, true));
+        }
+        n += 1;
+        to = folder.join(format!("{stem} ({n}){ext}"));
+    }
+    let settled = SystemTime::now()
+        .checked_sub(settle + Duration::from_secs(2))
+        .unwrap_or(UNIX_EPOCH);
+    let when = written.map_or(settled, |w| w.min(settled));
+    if let Ok(f) = std::fs::File::options().write(true).open(part) {
+        // (a file system without dates keeps the file all the same: it waits its turn)
+        let _ = f.set_times(std::fs::FileTimes::new().set_modified(when));
+    }
+    std::fs::rename(part, &to)?;
+    Ok((to, false))
+}
+
+fn settle(api: &Api) -> Duration {
+    let secs = api
+        .cfg()
+        .ok()
+        .and_then(|c| fusion_reads::py::py_float(c.get("watch_settle")).ok())
+        .filter(|s| s.is_finite() && *s >= 0.0)
+        .unwrap_or(120.0);
+    Duration::from_secs_f64(secs.min(86_400.0))
+}
+
+/// The folder watched (every kind taken), and looked at now.
+fn take_in(api: &Arc<Api>, folder: &Path) -> Result<(), String> {
+    let place = fusion_config::path::resolve(&folder.to_string_lossy()).map_err(|e| e.message)?;
+    let st = api.store().map_err(|e| e.message)?;
+    let row = db::one(
+        &st,
+        "SELECT id, enabled FROM watches WHERE path = ?",
+        &[Py::Str(place.as_str().into())],
+    )
+    .map_err(|e| e.message)?;
+    let call = |route: &str, params: Vec<(&str, String)>, body: Value| {
+        let req = Request {
+            method: route.split(' ').next().unwrap_or("POST").into(),
+            params: params
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect(),
+            body: body.to_string().into_bytes(),
+            ..Request::default()
+        };
+        fusion_reads::api::handle(api, route, &req)
+            .map(|_| ())
+            .map_err(|e| e.message)
+    };
+    match row {
+        None => call(
+            "POST /api/watch",
+            vec![],
+            json!({"path": place, "options": {"kinds": KINDS}}),
+        )?,
+        Some(r) if db::i(db::at(&r, "enabled")).unwrap_or(1) == 0 => call(
+            "PATCH /api/watch/{id}",
+            vec![(
+                "id",
+                db::i(db::at(&r, "id")).unwrap_or_default().to_string(),
+            )],
+            json!({"enabled": true}),
+        )?,
+        Some(_) => {}
+    }
+    call("POST /api/watch/scan", vec![], json!({}))
+}
+
+fn folder_of(api: &Api) -> std::io::Result<PathBuf> {
+    let folder = fusion_reads::api::home(api).join(FOLDER);
+    std::fs::create_dir_all(&folder)?;
+    Ok(folder)
+}
+
+/// A name no other upload is writing to, hidden from the watcher until it's whole.
+fn part_in(folder: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    folder.join(format!(".{at}-{}.part", N.fetch_add(1, Ordering::Relaxed)))
+}
+
+/// The files of a multipart body, each written as it comes.
+fn save(
+    folder: &Path,
+    content_type: &str,
+    body: &mut dyn std::io::Read,
+    written: Option<SystemTime>,
+    settle: Duration,
+) -> Result<Vec<Value>, String> {
+    let mut parts =
+        fusion_stores::multipart::PartReader::new(content_type, body).map_err(|e| e.message)?;
+    let mut out = Vec::new();
+    while let Some(filename) = parts.next_part().map_err(|e| e.message)? {
+        let Some(name) = filename.filter(|f| !f.is_empty()) else {
+            parts.body(&mut |_| {}).map_err(|e| e.message)?; // (not a file: read past)
+            continue;
+        };
+        let name = safe_name(&fusion_stores::multipart::unquote(&name));
+        let part = part_in(folder);
+        let done = (|| {
+            let mut f = std::fs::File::create(&part).map_err(|e| e.to_string())?;
+            let mut failed: Option<std::io::Error> = None;
+            let size = parts
+                .body(&mut |chunk| {
+                    if failed.is_none()
+                        && let Err(e) = f.write_all(chunk)
+                    {
+                        failed = Some(e);
+                    }
+                })
+                .map_err(|e| e.message)?;
+            if let Some(e) = failed {
+                return Err(e.to_string());
+            }
+            f.sync_all().map_err(|e| e.to_string())?;
+            drop(f);
+            let (path, already) =
+                keep(folder, &part, &name, written, settle).map_err(|e| e.to_string())?;
+            Ok(
+                json!({"name": path.file_name().map(|n| n.to_string_lossy()), "path": path, "size": size,
+                       "already": already}),
+            )
+        })();
+        match done {
+            Ok(v) => out.push(v),
+            Err(e) => {
+                let _ = std::fs::remove_file(&part);
+                return Err(format!("{name} wasn't added: {e}"));
+            }
+        }
+    }
+    parts.drain();
+    if out.is_empty() {
+        return Err("There was no file to add.".into());
+    }
+    Ok(out)
+}
+
+type Pairs = Query<Vec<(String, String)>>;
+
+/// `POST /api/added?modified=<ms>`: a multipart body's files, streamed to the folder. `{added: [{name, path, size,
+/// already}]}`.
+async fn files(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    Query(query): Pairs,
+    req: axum::extract::Request,
+) -> Response {
+    if let Err(r) = s.guard.check(&m, &h) {
+        return r.into_response();
+    }
+    let ctype = h
+        .get(header::CONTENT_TYPE)
+        .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned())
+        .unwrap_or_default();
+    let written = query
+        .iter()
+        .find(|(k, _)| k == "modified")
+        .and_then(|(_, v)| v.parse::<u64>().ok())
+        .and_then(|ms| UNIX_EPOCH.checked_add(Duration::from_millis(ms)));
+    let mut body = crate::units::fusion_reads::Chunks::of(req.into_body());
+    done(
+        tokio::task::spawn_blocking(move || {
+            let api = api();
+            let folder = folder_of(&api).map_err(|e| format!("Fusion's folder: {e}"))?;
+            let added = save(&folder, &ctype, &mut body, written, settle(&api))?;
+            take_in(&api, &folder)?;
+            Ok(json!({"added": added}))
+        })
+        .await,
+    )
+}
+
+fn done(r: Result<Result<Value, String>, tokio::task::JoinError>) -> Response {
+    match r {
+        Ok(Ok(v)) => ok(v),
+        Ok(Err(e)) => fail(StatusCode::BAD_REQUEST, &e),
+        Err(_) => fail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Adding stopped part way. Try again.",
+        ),
+    }
+}
+
+/// What a link's file is called: its own name when it has a file's ending, else the page's title.
+fn link_name(url: &reqwest::Url, kind: &str, body: &[u8]) -> String {
+    let last = url
+        .path_segments()
+        .and_then(|mut s| s.next_back())
+        .map(fusion_stores::multipart::unquote)
+        .unwrap_or_default();
+    let kind = kind.split(';').next().unwrap_or_default().trim();
+    if kind.contains("html") || kind.is_empty() {
+        let (title, _) = fusion_ask::web::html_text(&String::from_utf8_lossy(body));
+        let title = if title.trim().is_empty() {
+            format!("{} {}", url.host_str().unwrap_or("Web page"), last)
+        } else {
+            title
+        };
+        // (a dot in a title isn't an ending)
+        return format!("{}.html", safe_name(&title.replace('.', " ")));
+    }
+    let known = Path::new(&last)
+        .extension()
+        .is_some_and(|e| fusion_reads::sources::kind_of_ext(&e.to_string_lossy()) != "other");
+    if known {
+        return safe_name(&last);
+    }
+    let ext = match kind {
+        "application/pdf" => "pdf",
+        "text/plain" => "txt",
+        "text/markdown" => "md",
+        "text/csv" => "csv",
+        "image/jpeg" => "jpg",
+        "image/png" => "png",
+        "image/webp" => "webp",
+        "image/gif" => "gif",
+        "audio/mpeg" => "mp3",
+        "audio/mp4" | "audio/x-m4a" => "m4a",
+        "audio/wav" | "audio/x-wav" => "wav",
+        "audio/ogg" => "ogg",
+        "video/mp4" => "mp4",
+        "video/webm" => "webm",
+        "video/quicktime" => "mov",
+        "application/epub+zip" => "epub",
+        _ => "txt",
+    };
+    let stem = if last.trim().is_empty() {
+        url.host_str().unwrap_or("Link").to_string()
+    } else {
+        last
+    };
+    safe_name(&format!("{stem}.{ext}"))
+}
+
+/// Whether a link's answer is something the archive takes.
+fn takes(kind: &str) -> bool {
+    let k = kind.split(';').next().unwrap_or_default().trim();
+    k.starts_with("text/")
+        || k.starts_with("image/")
+        || k.starts_with("audio/")
+        || k.starts_with("video/")
+        || k.contains("html")
+        || matches!(
+            k,
+            "" | "application/pdf" | "application/epub+zip" | "application/json"
+        )
+}
+
+/// `POST /api/added/link` `{url}`: a web page kept as it is (its text, not its pictures), or the file a link leads to.
+/// Only from the public web, as Ask reads pages.
+async fn link(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    axum::Json(body): axum::Json<Value>,
+) -> Response {
+    if let Err(r) = s.guard.check(&m, &h) {
+        return r.into_response();
+    }
+    let typed = body
+        .get("url")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    if typed.is_empty() {
+        return fail(StatusCode::BAD_REQUEST, "url: the link to add");
+    }
+    let address = if typed.contains("://") {
+        typed.to_string()
+    } else {
+        format!("https://{typed}")
+    };
+    let settings = s.ask.web_settings();
+    let got = match fusion_ask::web::fetch(
+        &settings,
+        &address,
+        LINK_BYTES,
+        takes,
+        &CancellationToken::new(),
+    )
+    .await
+    {
+        Ok(g) if g.cut => {
+            return fail(
+                StatusCode::BAD_REQUEST,
+                "That file is too big to add from its link. Download it, then add the file.",
+            );
+        }
+        Ok(g) => g,
+        Err(e) => {
+            return fail(
+                StatusCode::BAD_REQUEST,
+                &format!("The link wasn't added: {e}"),
+            );
+        }
+    };
+    done(
+        tokio::task::spawn_blocking(move || {
+            let api = api();
+            let folder = folder_of(&api).map_err(|e| format!("Fusion's folder: {e}"))?;
+            let name = link_name(&got.url, &got.kind, &got.body);
+            let part = part_in(&folder);
+            let kept = std::fs::write(&part, &got.body)
+                .and_then(|()| keep(&folder, &part, &name, None, settle(&api)));
+            let (path, already) = kept.map_err(|e| {
+                let _ = std::fs::remove_file(&part);
+                format!("{name} wasn't added: {e}")
+            })?;
+            take_in(&api, &folder)?;
+            Ok(json!({"added": [{"name": path.file_name().map(|n| n.to_string_lossy()), "path": path,
+                                 "size": got.body.len(), "already": already}]}))
+        })
+        .await,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("fusion-added-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_name_is_only_ever_a_name() {
+        for (given, kept) in [
+            ("../../etc/passwd", "passwd"),
+            ("C:\\Users\\me\\Lease.pdf", "Lease.pdf"),
+            (".hidden", "hidden"),
+            ("a:b?.txt", "a b.txt"),
+            ("...", "Added"),
+            ("", "Added"),
+            ("گھر.pdf", "گھر.pdf"),
+        ] {
+            assert_eq!(safe_name(given), kept, "{given:?}");
+        }
+        assert!(safe_name(&format!("{}.pdf", "ا".repeat(400))).len() <= 200);
+    }
+
+    #[test]
+    fn files_are_kept_whole_settled_and_once() {
+        let d = folder("save");
+        let body = |name: &str, text: &str| {
+            format!(
+                "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\n{text}\r\n--b--\r\n"
+            )
+        };
+        let settle = Duration::from_secs(120);
+        let put = |name: &str, text: &str, written: Option<SystemTime>| {
+            save(
+                &d,
+                "multipart/form-data; boundary=b",
+                &mut body(name, text).as_bytes(),
+                written,
+                settle,
+            )
+        };
+        let old = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let first = put("note.txt", "one", Some(old)).unwrap();
+        assert_eq!(first[0]["name"], "note.txt");
+        let at = |n: &str| std::fs::metadata(d.join(n)).unwrap().modified().unwrap();
+        assert_eq!(at("note.txt"), old, "it keeps its own date");
+        assert_eq!(put("note.txt", "one", None).unwrap()[0]["already"], true);
+        assert_eq!(
+            put("note.txt", "two", None).unwrap()[0]["name"],
+            "note (2).txt"
+        );
+        assert!(
+            at("note (2).txt").elapsed().unwrap() >= settle,
+            "nothing left to wait for"
+        );
+        assert!(
+            save(
+                &d,
+                "multipart/form-data; boundary=b",
+                &mut &b"--b--\r\n"[..],
+                None,
+                settle
+            )
+            .is_err()
+        );
+        let left: Vec<_> = std::fs::read_dir(&d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(left.len(), 2, "no part files: {left:?}");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_link_is_named_after_its_page_or_its_file() {
+        let u = |s: &str| reqwest::Url::parse(s).unwrap();
+        let page = b"<html><head><title>Kitchen ideas. Part 2</title></head><body>Hi</body></html>";
+        assert_eq!(
+            link_name(&u("https://e.org/x?y=1"), "text/html; charset=utf-8", page),
+            "Kitchen ideas Part 2.html"
+        );
+        assert_eq!(
+            link_name(
+                &u("https://e.org/a/My%20lease.pdf"),
+                "application/pdf",
+                b"%PDF"
+            ),
+            "My lease.pdf"
+        );
+        assert_eq!(
+            link_name(&u("https://e.org/get/77"), "application/pdf", b"%PDF"),
+            "77.pdf"
+        );
+        assert!(takes("video/mp4") && !takes("application/octet-stream"));
+    }
+}

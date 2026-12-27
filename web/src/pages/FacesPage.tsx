@@ -163,7 +163,7 @@ export default function FacesPage() {
       for (let flow of ['video-faces', 'picture-faces']) {
         await post(`/api/flows/${flow}/runs`, {scope: {by: 'all'}, backfill: true});
       }
-      ToastQueue.positive('Face recognition is on: finding faces in your videos and pictures in the background (Workflows › Runs shows how far it is). New ones are done as they come in.', {timeout: 8000});
+      ToastQueue.positive('Face recognition is on: finding faces in your videos and pictures in the background (Automate › Runs shows how far it is). New ones are done as they come in.', {timeout: 8000});
     } catch (e: any) {
       ToastQueue.negative(e.message);
     } finally {

@@ -106,7 +106,7 @@ The command prints how many recordings the demo holds. If Fusion was already run
 
 ### Option B: Add a folder of your own
 
-1. Click **Add a folder** (on the Welcome screen, or later under **Library › Watched folders**).
+1. Click **Add a folder** (on the Welcome screen, or later under **Capture › Watched folders**).
 2. Type the folder's path and click **Add**. Watching starts by itself. A Mac may ask once to let Fusion read
    Documents, Desktop or Downloads.
 3. Wait. The first time, ffmpeg, the Whisper model (large-v3, 3.1 GB) and each step's models download, checked by
@@ -120,7 +120,7 @@ A folder can also be an rclone remote (`remote:path`); see [the full guide](../u
 
 ## 3. Search what was said
 
-1. Open **Find › Search**.
+1. Open **Library › Recordings**.
 2. Type a phrase someone said and press Return.
 3. Click a result. The recording opens and plays from that moment.
 
@@ -131,10 +131,10 @@ That is your first searchable recording. From here:
 | Try next | Where | Page |
 |---|---|---|
 | Name a speaker once; Fusion names their voice in other recordings | Open a recording, name a speaker | [A person's voices and faces](../user/people.md) |
-| See who talks with whom | **Find › Graph**, or **People** | [The graph](../user/graph.md) |
-| Ask a question with cited answers | **Find › Ask** (needs a model in Settings › AI) | [Ask](../user/ask.md) |
+| See who talks with whom | **Library › Map**, or **People** | [The graph](../user/graph.md) |
+| Ask a question with cited answers | **Home › Ask** (needs a model in Settings › AI) | [Ask](../user/ask.md) |
 | Turn on face recognition | **People › Faces** | [Faces](../user/faces.md) |
-| Keep good examples for a model | **Data › Datasets** | [Datasets](../user/datasets.md) |
+| Keep good examples for a model | **Teach › Datasets** | [Datasets](../user/datasets.md) |
 
 ## If something is not ready
 

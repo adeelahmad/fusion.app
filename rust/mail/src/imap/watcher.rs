@@ -171,6 +171,25 @@ impl Watcher {
             state.last_uid = state.last_uid.max(uid);
             local(state.save(&path))?;
         }
+        // the mail that was there first, when it's wanted after all: newest first, remembered as it goes
+        let left = state.left_alone.unwrap_or(0);
+        if self.opts.backfill && left > 0 {
+            let mut old: Vec<u32> = mailbox
+                .uids_after(0)?
+                .into_iter()
+                .filter(|uid| {
+                    *uid <= left && !state.parked.contains(uid) && !state.retry.contains_key(uid)
+                })
+                .collect();
+            old.sort_unstable();
+            for uid in old.into_iter().rev() {
+                self.process(uid, &mut state, mailbox, sink, &mut report)?;
+                state.left_alone = Some(uid - 1);
+                local(state.save(&path))?;
+            }
+            state.left_alone = Some(0);
+            local(state.save(&path))?;
+        }
         Ok(report)
     }
 
@@ -621,6 +640,36 @@ mod tests {
             .poll_once(&mut mailbox, &mut sink)
             .unwrap();
         assert_eq!(report.delivered, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn mail_left_alone_at_first_is_taken_once_its_wanted() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut mailbox = FakeMailbox::with(&[1, 2]);
+        let mut sink = FakeSink::default();
+        let before = watcher(dir.path(), false);
+        before.poll_once(&mut mailbox, &mut sink).unwrap();
+        mailbox
+            .messages
+            .insert(3, b"Subject: 3\r\n\r\nnew".to_vec());
+        before.poll_once(&mut mailbox, &mut sink).unwrap();
+        // "Take the mail already there" switched on later: the two left alone, newest first, and only once
+        let after = watcher(dir.path(), true);
+        let report = after.poll_once(&mut mailbox, &mut sink).unwrap();
+        assert_eq!(report.delivered, vec![2, 1]);
+        let again = after.poll_once(&mut mailbox, &mut sink).unwrap();
+        assert_eq!(again, PassReport::default());
+        // a state from before this was kept: the API says everything up to there is wanted
+        let mut old = WatchState::load(&after.state_path()).unwrap().unwrap();
+        old.left_alone = None;
+        old.save(&after.state_path()).unwrap();
+        assert_eq!(
+            after.poll_once(&mut mailbox, &mut sink).unwrap(),
+            PassReport::default()
+        );
+        WatchState::take_the_rest(&after.state_path()).unwrap();
+        let report = after.poll_once(&mut mailbox, &mut sink).unwrap();
+        assert_eq!(report.delivered, vec![3, 2, 1]);
     }
 
     #[test]

@@ -454,6 +454,12 @@
     "v"
    ],
    [
+    "🔎",
+    "Google's operators",
+    "Quotes, minus, OR, intitle:, filetype:, site: and 2019..2023 work in the search box, with person:, tag: and folder: for your own archive.",
+    "u"
+   ],
+   [
     "🕸️",
     "Knowledge graph",
     "An interactive map of people, places and things, with groups, claims and snapshots.",
@@ -604,6 +610,24 @@
     "🔗",
     "Connected notes",
     "Type @ for people and names, # for recordings and collections. Each page lists the pages that link to it, so notes, people and sources stay connected.",
+    "u"
+   ],
+   [
+    "📖",
+    "Your own dictionary",
+    "Words and snippets with shortcuts, and ideas for more from your own recordings, documents and email.",
+    "u"
+   ],
+   [
+    "📋",
+    "Clipboard history",
+    "Everything you copy on your Mac, searchable, pictures too. Forbid apps, set a limit or keep it all. It stays on your computer.",
+    "u"
+   ],
+   [
+    "⌨️",
+    "A keyboard for your archive",
+    "Type your snippets, what you copied and lines of your archive into any app, with Quick Search or Fusion's own Mac keyboard.",
     "u"
    ]
   ]
@@ -1221,7 +1245,7 @@
    [
     "🌐",
     "Remote access",
-    "A Cloudflare quick tunnel or your own domain makes the AI-app connection reachable from anywhere. The app itself never goes behind a tunnel.",
+    "Open Fusion from any browser behind a sign-in (Google, GitHub, or a username and password), and connect AI apps, over a Cloudflare tunnel.",
     "v"
    ],
    [
@@ -1275,7 +1299,7 @@
    [
     "🧭",
     "Clean navigation",
-    "Pages grouped in menus, and pages fixed so nothing shows errors for no reason.",
+    "Places by what you do, with search at the front, on a computer and a phone.",
     "v"
    ],
    [
@@ -1307,6 +1331,12 @@
     "Private mesh networking",
     "Fusion runs its own Nebula network: it issues the certificates, adds machines and phones (by QR), relays between them, and lets you edit it in Settings › Mesh. No VPN to set up, no commercial mesh provider.",
     "u"
+   ],
+   [
+    "📱",
+    "iPhone and iPad app and keyboard",
+    "Search, listen and add to your library from your phone. Its keyboard brings your words, snippets and a search of your archive to any app. The archive stays on your computer.",
+    "x"
    ],
    [
     "🧭",

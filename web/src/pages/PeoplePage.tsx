@@ -218,7 +218,7 @@ export default function PeoplePage() {
           );
         }}>
         <TableHeader>
-          <Column id="name" isRowHeader allowsSorting>Person</Column>
+          <Column id="name" isRowHeader allowsSorting minWidth={230}>Person</Column>
           <Column id="files" allowsSorting>Recordings</Column>
           <Column id="minutes" allowsSorting>Talks for</Column>
           <Column id="speakers" allowsSorting>Times found</Column>
@@ -231,7 +231,7 @@ export default function PeoplePage() {
               <Cell>
                 <span className={style({display: 'flex', gap: 8, alignItems: 'center'})}>
                   <span className={style({font: 'ui', fontWeight: 'bold'})}>{v.name}</span>
-                  {!!v.auto && <Badge variant="notice" size="S">to name</Badge>}
+                  {!!v.auto && <span style={{flex: 'none'}}><Badge variant="notice" size="S">to name</Badge></span>}
                   {rulesOf(v.name).map(r => (
                     <Badge key={r.collection} variant={r.action === 'skip' ? 'negative' : 'positive'} size="S">
                       {r.action === 'skip' ? (r.scope === 'file' ? "don't transcribe" : 'parts left out') : (r.scope === 'file' ? 'transcribe' : 'transcribe their parts')}: {r.name}

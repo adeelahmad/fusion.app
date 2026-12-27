@@ -114,7 +114,7 @@ change.
 The built-in workflow **Benchmark loop: simulate, judge, improve, run** (`bench-loop`, run by hand on any one file)
 does one turn on your newest benchmark. It simulates 5 customers and 5 risky cases, judges what experts labelled,
 writes weak replies again, then runs the agent on the held-out references. The run node's `good` output is a workflow
-score, so **Workflows › Compare** can put two versions side by side. Each node works once per workflow run, whatever
+score, so **Automate › Compare workflows** can put two versions side by side. Each node works once per workflow run, whatever
 the number of files. The experts' review stays on the Benchmarks page.
 
 ## For agents

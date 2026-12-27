@@ -342,3 +342,36 @@ fn your_fix_wins() {
     assert!(!everyday("Ali Bhai", &crate::stopwords::words("graph")));
     assert!(lower_only("dete") && !lower_only("Dubai"));
 }
+
+#[test]
+fn what_fusions_own_model_hid_comes_back_once() {
+    let (_d, st) = fixture();
+    let mid = add_recording(&st);
+    build(&st, mid);
+    let ok = |r: fusion_config::Result<i64>| r.unwrap_or_else(|e| panic!("{e}"));
+    let karchi = junk(&st, "Karchi", "Other", "rules", mid, "Karchi wali flight");
+    let mut fake = |_sys: &str, user: &str| -> fusion_config::Result<String> {
+        let n = user
+            .lines()
+            .find(|l| l.contains(". Karchi "))
+            .and_then(|l| l.split('.').next())
+            .unwrap_or("1");
+        Ok(format!(
+            "{{\"names\": [{{\"n\": {n}, \"entity\": false}}]}}"
+        ))
+    };
+    let mut tally = Tally::default();
+    review_batch(&st, &mut fake, "ai", &mut tally).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(tally.dropped, 1);
+    assert!(hidden(&st, karchi));
+    assert_eq!(ok(take_back_own(&st, "ai")), 1);
+    assert!(
+        !hidden(&st, karchi),
+        "shown again, and open for a better model"
+    );
+    // once: what a model says after that stays
+    review_batch(&st, &mut fake, "ai", &mut tally).unwrap_or_else(|e| panic!("{e}"));
+    assert!(hidden(&st, karchi));
+    assert_eq!(ok(take_back_own(&st, "ai")), 0);
+    assert!(hidden(&st, karchi));
+}

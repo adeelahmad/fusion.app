@@ -1,0 +1,56 @@
+/* The places (parts.tsx): a list, and beside it a card about what's picked in it. */
+.fu-place, .fu-place * { box-sizing: border-box; }
+.fu-place { width: 100%; max-width: 1240px; padding: 20px 24px 72px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: start; }
+.fu-place[data-side] { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); }
+.fu-placemain { min-width: 0; display: flex; flex-direction: column; gap: 28px; }
+.fu-placehead { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.fu-placehead > div:first-child { flex: 1 1 260px; min-width: 0; }
+.fu-placehead h1 { margin: 0; font: 800 1.75rem/1.2 var(--fu-font); letter-spacing: -.025em; color: var(--fu-ink); overflow-wrap: anywhere; }
+.fu-placehead p { margin: 6px 0 0; color: var(--fu-ink-2); font-size: 1rem; line-height: 1.45; max-width: 60ch; }
+.fu-placeacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fu-placeacts .fu-btn { min-height: 44px; padding: 0 18px; border-radius: 999px; font: 600 1rem/1 var(--fu-font); display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+
+.fu-placelist { min-width: 0; }
+.fu-placelisthead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding-bottom: 10px; }
+.fu-placelisthead h2 { flex: 1; min-width: 0; margin: 0; font: 800 1.1875rem/1.3 var(--fu-font); letter-spacing: -.01em; }
+.fu-placelisthead > span { color: var(--fu-ink-2); }
+.fu-placelisthead .fu-link { min-height: 44px; margin: -11px 0; display: inline-flex; align-items: center; }
+.fu-placelist > ul { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--fu-line); }
+.fu-placeempty { padding: 24px 0; border-top: 1px solid var(--fu-line); color: var(--fu-ink-2); line-height: 1.5; }
+.fu-placeempty p { margin: 0 0 12px; max-width: 60ch; }
+
+.fu-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 68px; margin: 0 -12px; padding: 10px 12px; border-top: 1px solid var(--fu-line); }
+.fu-row[data-current] { background: var(--fu-accent-tint); border-radius: 14px; border-top-color: transparent; }
+.fu-row[data-current] + .fu-row { border-top-color: transparent; }
+.fu-rowlead:empty { display: none; }
+.fu-rowlead:empty + .fu-rowbody { grid-column: 1 / 3; }
+.fu-rowbody { min-width: 0; overflow-wrap: anywhere; }
+.fu-rowbody h3 { margin: 0; font: 700 1.0625rem/1.35 var(--fu-font); }
+.fu-rowbody h3 a, .fu-rowbody h3 button { color: var(--fu-ink); text-decoration: none; }
+.fu-rowbody h3 button { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; min-height: 24px; }
+.fu-rowbody h3 a:hover, .fu-rowbody h3 button:hover { text-decoration: underline; }
+.fu-rowbody > p { margin: 2px 0 0; color: var(--fu-ink-2); font-size: 1rem; line-height: 1.4; }
+.fu-rowbody .fu-resultchips { margin-top: 6px; }
+.fu-rowend { display: flex; align-items: center; gap: 8px; color: var(--fu-ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+.fu-place .fu-rowicon, .fu-place .fu-rowplay { width: 48px; height: 48px; }
+.fu-rowdisc { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font: 700 1.125rem/1 var(--fu-font); background: var(--fu-fill-2); color: var(--fu-ink); object-fit: cover; }
+.fu-state { font-weight: 700; white-space: nowrap; color: var(--fu-ink-2); }
+.fu-state[data-tone="good"] { color: var(--fu-positive); } .fu-state[data-tone="wait"] { color: var(--fu-notice); } .fu-state[data-tone="bad"] { color: var(--fu-negative); }
+/* (on the picked row's tint the same colours need a little more ink to stay readable) */
+.fu-row[data-current] .fu-state[data-tone="good"] { color: color-mix(in srgb, var(--fu-positive) 78%, var(--fu-ink)); }
+.fu-row[data-current] .fu-state[data-tone="wait"] { color: color-mix(in srgb, var(--fu-notice) 78%, var(--fu-ink)); }
+.fu-row[data-current] .fu-state[data-tone="bad"] { color: color-mix(in srgb, var(--fu-negative) 78%, var(--fu-ink)); }
+.fu-place .fu-details .fu-detacts .fu-btn:disabled { opacity: .55; cursor: default; }
+.fu-placesteps { margin: 0; padding: 0 0 0 1.4em; line-height: 1.5; } .fu-placesteps li + li { margin-top: 6px; }
+
+.fu-shell[data-phone] .fu-place { padding: 12px 16px 48px; }
+.fu-shell[data-phone] .fu-placehead h1 { font-size: 2rem; }
+.fu-peoplebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; } .fu-peoplebar > :first-child { flex: 1 1 260px; }
+.fu-libsort { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.fu-libsort label { display: inline-flex; align-items: center; gap: 6px; color: var(--fu-ink-2); }
+.fu-libsort select { min-height: 44px; border: 0; background: none; color: var(--fu-ink); font: 600 1rem/1.2 var(--fu-font); cursor: pointer; border-radius: 10px; }
+.fu-personabout { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; padding-bottom: 16px; } .fu-personabout p { margin: 0; line-height: 1.45; } .fu-personabout .fu-rowdisc { width: 72px; height: 72px; border-radius: 16px; font-size: 1.75rem; }
+.fu-personhome { display: flex; flex-direction: column; gap: 12px; }
+.fu-place .fu-btn.fu-on { background: var(--fu-accent); border-color: var(--fu-accent); color: var(--fu-accent-ink); }
+.fu-place .fu-details .fu-btn.fu-on { background: var(--fu-ink); border-color: var(--fu-ink); color: var(--fu-surface); }
+.fu-foldbody > p { margin: 0; line-height: 1.5; } .fu-foldbody > p + p, .fu-foldbody > dl + p { margin-top: 10px; }

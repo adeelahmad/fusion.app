@@ -135,8 +135,13 @@ fn carry_settings(env: &Env, top: &Path, home: &Path) -> Result<(), String> {
     }
     let main = ns::env_for(env, top, ns::DEFAULT);
     let paths = fusion_config::settings::Paths::from_env(&main);
-    let (cfg, _) = fusion_config::settings::load(&pycompat::Py::None, None, &paths, &main)
-        .map_err(|e| format!("the main namespace's settings: {}", e.message))?;
+    let (cfg, _) = fusion_config::settings::load(
+        &pycompat::Py::Dict(pycompat::Dict::new()),
+        None,
+        &paths,
+        &main,
+    )
+    .map_err(|e| format!("the main namespace's settings: {}", e.message))?;
     let defaults = fusion_config::Settings::defaults(&paths);
     let mut picked = pycompat::Dict::new();
     for k in INSTALL_SETTINGS {

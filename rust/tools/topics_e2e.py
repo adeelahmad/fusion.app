@@ -166,12 +166,14 @@ def flow(page, base, app, model_port):
     fe.check(page.locator(f"a[href='/datasets/{slug}']").count() >= 1, "the Datasets list shows it by name")
     page.goto(f"{base}/datasets/{slug}", wait_until="networkidle")
     page.wait_for_timeout(800)
-    for label in ("Open in OpenRefine", "Open in Label Studio"):
-        fe.check(page.get_by_role("button", name=label).count() >= 1, f"the dataset's page has {label}")
-    page.get_by_role("button", name="Open in Label Studio").click()
+    # Label Studio opens on the review screen straight away; the other screens are in the menu beside it (ADR-110)
+    fe.check(page.get_by_role("button", name="Open in Label Studio", exact=True).count() >= 1,
+             "the dataset's page has Open in Label Studio")
+    page.get_by_role("button", name="More ways to open it in Label Studio").click()
+    page.get_by_role("menuitem", name=re.compile("Another labelling screen")).click()
     page.wait_for_timeout(800)
     d = page.get_by_role("dialog")
-    fe.check(d.count() == 1 and d.get_by_text(re.compile("template", re.I)).count() >= 1, "Label Studio asks for a template")
+    fe.check(d.count() == 1 and d.get_by_text(re.compile("template", re.I)).count() >= 1, "its other screens are picked by template")
     shot(page, "6-label-studio")
     page.keyboard.press("Escape")
     return errors

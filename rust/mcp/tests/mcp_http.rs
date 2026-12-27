@@ -1064,6 +1064,7 @@ async fn the_service_follows_its_settings() {
         quick: None,
         watch: None,
         oauth_fetch: None,
+        github: None,
     })
     .unwrap();
     mcp.start().await;
@@ -1510,6 +1511,7 @@ fn with_fake_cloudflared(
         quick: None,
         watch,
         oauth_fetch: None,
+        github: None,
     })
     .unwrap()
 }
@@ -1920,6 +1922,7 @@ async fn without_cloudflared_its_choice_says_so() {
         quick: None,
         watch: None,
         oauth_fetch: None,
+        github: None,
     })
     .unwrap();
     mcp.start().await;

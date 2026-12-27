@@ -333,7 +333,7 @@ function FirstDataset({b}: {b: BuiltinDataset}) {
   );
 }
 
-function NewDatasetDialog() {
+export function NewDatasetDialog() {
   let [title, setTitle] = useState('');
   let [slug, setSlug] = useState('');
   let [touched, setTouched] = useState(false);

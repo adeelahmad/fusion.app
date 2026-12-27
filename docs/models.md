@@ -21,7 +21,7 @@ Studio) or a remote provider you pick.
 
 <!-- models:start (rust/tools/models_doc.py writes this part) -->
 
-64 models in the registry. Downloaded ones add up to about 3.4 GB if every step is used; most people only ever fetch a few of them.
+66 models in the registry. Downloaded ones add up to about 8.1 GB if every step is used; most people only ever fetch a few of them.
 
 ### 🎙️ Speech, voices and sound
 
@@ -31,6 +31,8 @@ Studio) or a remote provider you pick.
 | [`clap-audio`](https://huggingface.co/Xenova/clap-htsat-unfused/resolve/c28f2883575e590e04d3146ff0713c2448d691ba/onnx/audio_model_quantized.onnx) | what a sound is (dog barking, applause, rain, music...), for sound search and sound tags (CLAP's audio half, sound.embed) | 34 MB | First sound search or sound tags (`sound.embed`) | [Apache-2.0 (LAION's CLAP HTSAT unfused, Xenova's ONNX export, quantized)](https://huggingface.co/laion/clap-htsat-unfused) |
 | [`clap-text`](https://huggingface.co/Xenova/clap-htsat-unfused/resolve/c28f2883575e590e04d3146ff0713c2448d691ba/onnx/text_model_quantized.onnx) | search words and sound tags as CLAP reads them (CLAP's text half) | 127 MB | First sound search | [Apache-2.0 (LAION's CLAP HTSAT unfused, Xenova's ONNX export, quantized)](https://huggingface.co/laion/clap-htsat-unfused) |
 | [`clap-tokenizer`](https://huggingface.co/Xenova/clap-htsat-unfused/resolve/c28f2883575e590e04d3146ff0713c2448d691ba/tokenizer.json) | CLAP's word list | 2.1 MB | With CLAP | [Apache-2.0 (LAION's CLAP HTSAT unfused, Xenova's ONNX export, quantized)](https://huggingface.co/laion/clap-htsat-unfused) |
+| [`whisper-large-v3`](https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3.bin) | transcription, the default (`model: large-v3`) | 3095 MB | First transcription, or the first use of the microphone, unless you set another `model` | [MIT (OpenAI's Whisper large-v3, whisper.cpp's conversion)](https://github.com/openai/whisper/blob/main/LICENSE) |
+| [`whisper-turbo`](https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo.bin) | transcription, faster (`model: turbo`) | 1625 MB | The same, when `model` is `turbo` | [MIT (OpenAI's Whisper large-v3-turbo, whisper.cpp's conversion)](https://github.com/openai/whisper/blob/main/LICENSE) |
 | [`campplus-voxceleb`](https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/a8055d6daef723a6a4ecf4de233708575bf4994f/wespeaker_en_voxceleb_CAM%2B%2B.onnx) | voiceprints (who is speaking) | 29 MB | `fusion setup models`, or the first transcription that names voices | [CC-BY-4.0 (WeSpeaker's model trained on VoxCeleb)](https://github.com/wenet-e2e/wespeaker/blob/master/docs/pretrained.md) |
 | [`gtcrn`](https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx) | light noise removal | 536 KB | `fusion setup models`, or the first noise removal | [MIT](https://github.com/Xiaobin-Rong/gtcrn/blob/main/LICENSE) |
 | [`sensevoice`](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx) | line tags (language, events) and a second transcription | 239 MB | First transcription with line tags | [FunASR Model Licence 1.1 (use allowed, with attribution)](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE) |
@@ -121,7 +123,11 @@ itself is yours to pick, because it is the biggest file and the one people most 
 | `/path/to/ggml-model.bin` | Any whisper.cpp model file you have, including one Fusion trained for you | | |
 | `hf:<user>/<repo>/<file>` | A model on Hugging Face, downloaded once into the cache | | |
 
-`large-v3` and `turbo` are looked for in the folder that holds `runs/`. Set it in **Settings** (type *model* in *Find a setting*) or in the
+Without a graphics card `large-v3` is slow: on a 4-core Linux computer it took about ten hours for an hour of speech
+(measured in Dec 2026). There, choose `turbo`, or `small` as an `hf:` model, in Settings › Transcription.
+
+`large-v3` and `turbo` download themselves the first time they are needed, checked by size and SHA-256 (a file of that
+name in the folder that holds `runs/` is used instead when you have one). Set it in **Settings** (type *model* in *Find a setting*) or in the
 config file. When Fusion trains a Whisper model on your own recordings (see below), it can switch the
 setting to the new one and keep the old one to go back to.
 

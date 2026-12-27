@@ -14,7 +14,7 @@ That's all. From then on:
   on them are found, printed, and matched to the people you named. The flow is **Faces in videos** (`video-faces`).
 - **Every new picture** gets the same: **Faces in pictures** (`picture-faces`).
 - **The files already here** are done in the background when you turn it on. **Find faces in my files** on the Faces
-  page does it again (after you add a folder, say). **Workflows › Runs** shows how far it is.
+  page does it again (after you add a folder, say). **Automate › Runs** shows how far it is.
 
 Turned off, nothing new is found or matched, and the faces already found stay.
 

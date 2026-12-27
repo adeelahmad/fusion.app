@@ -189,6 +189,13 @@ fn runtime_error(m: impl Into<String>) -> fusion_config::PyError {
     fusion_config::PyError::new("RuntimeError", m)
 }
 
+/// Hears a 16 kHz mono clip (the settings, the clip, the language): the built-in whisper.cpp, which the program that
+/// holds it sets at start ([`HEAR`]), so this crate needn't build it.
+pub type Hear =
+    fn(&fusion_config::Settings, &std::path::Path, &str) -> Result<Vec<fusion_reads::text::Seg>>;
+/// Set once at start; unset, `whisper_bin` is run.
+pub static HEAR: std::sync::OnceLock<Hear> = std::sync::OnceLock::new();
+
 /// `_run(cmd, timeout)`: a program run to its end; its last line of error when it fails.
 fn run(cmd: &[String], timeout: f64) -> Result<()> {
     use std::io::Read as _;
@@ -482,6 +489,12 @@ impl Mend<'_> {
         } else {
             language.to_string()
         };
+        // the whisper.cpp in this program, unless whisper-cli is asked for (WHISPER_ENGINE=program)
+        let program = fusion_config::brand::var("WHISPER_ENGINE")
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("program"));
+        if let Some(hear) = HEAR.get().filter(|_| !program) {
+            return hear(self.cfg, wav, &lang);
+        }
         let mut cmd = vec![
             get("whisper_bin"),
             "-m".into(),

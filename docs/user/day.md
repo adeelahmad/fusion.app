@@ -1,6 +1,6 @@
 # The day page
 
-**Library › Day** puts one day together: everything Fusion has from it, by the time it happened. It stores nothing of
+**Library › Days** puts one day together: everything Fusion has from it, by the time it happened. It stores nothing of
 its own; it reads what's already there.
 
 - **Recordings** made that day (when the file was made, or last changed), with how long each is and the home it's

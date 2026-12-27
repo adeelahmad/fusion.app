@@ -92,7 +92,7 @@ to five batches of home and kind guesses. They wait in **Needs a home** and **Ne
 
 ## The day page
 
-**Library › Day** shows one day: what was recorded, the files from it (documents, emails, pictures), each with its
+**Library › Days** shows one day: what was recorded, the files from it (documents, emails, pictures), each with its
 home, the people heard that day, what was filed and the notes written. **Back** and **Next** go to the nearest day
 with something in it. See [the day page](day.md).
 

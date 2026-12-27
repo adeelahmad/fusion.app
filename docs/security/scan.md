@@ -30,6 +30,7 @@ they grant nothing.
 | 13 advisories (DNSSEC validation, parser panics, O(n²) encoding) | hickory-proto / hickory-resolver 0.24.4 | Only through `cloudflare-quick-tunnel` 0.3.1, used by the optional MCP tunnel (off by default). Fusion doesn't use DNSSEC. Waits for the tunnel crate to move to hickory 0.26 |
 | RUSTSEC-2026-0346, -0349 | rustls 0.21.12 | Same path (the tunnel). Waits for upstream |
 | RUSTSEC-2026-0098, -0099, -0104, -0382 | rustls-webpki 0.101.7 | Same path (the tunnel). Waits for upstream |
+| RUSTSEC-2023-0071 | rsa 0.9.10 | Timing of private-key operations. Only through `openidconnect` (opening Fusion from anywhere, off by default), which checks a provider's signatures with its public key; Fusion holds no RSA private key there. No fixed version yet |
 | RUSTSEC-2025-0143 | capnp 0.20.6 | Same path (the tunnel's RPC). Unsound API Fusion doesn't call |
 | RUSTSEC-2026-0620 | curve25519-dalek 4.1.3 | Through microsandbox → age; the bug is in the AVX-512 backend only. Waits for age to move to dalek 5 |
 | RUSTSEC-2026-0574 to -0582 | heapless 0.8.0 | Only through flacenc 0.5.1 (the FLAC encoder), which uses `heapless::Vec` of numbers; the advisories are in Deque, IndexMap, Spsc, SortedLinkedList, the pool and panicking `Drop`, none of which it uses. Waits for flacenc to move to heapless 0.9.4 |

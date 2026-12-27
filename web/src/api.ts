@@ -46,7 +46,10 @@ export async function api<T = any>(path: string, opts: {method?: string; body?: 
     }
     return null;
   }) : await res.text();
-  if (res.status === 401 && !path.startsWith('/api/login')) {
+  if (res.status === 401 && data?.signin) {
+    // opened through the tunnel (ADR-140): its own sign-in page, then back here
+    location.assign(`${data.signin}?next=${encodeURIComponent(location.pathname + location.search)}`);
+  } else if (res.status === 401 && !path.startsWith('/api/login')) {
     onSignedOut?.();
   }
   if (!res.ok) {

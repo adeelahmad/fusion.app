@@ -804,6 +804,78 @@ pub fn message(role: &str, content: String) -> Py {
 
 // ------------------------------------------------------------------------------------------------ JSON answers
 
+/// A value nearly in a schema's shape, put in it where only one reading is likely: text asked for and an object with
+/// one name in it given, a number asked for and its digits as text given, a list asked for and a
+/// single value given, and an object around a list left out or put in. Anything else stays as it is.
+fn mended(schema: &Value, v: Value) -> Value {
+    let want = schema["type"].as_str().unwrap_or_default();
+    match (want, v) {
+        ("string", Value::Object(o)) => {
+            let named = ["label", "name", "title", "text", "value"]
+                .iter()
+                .find_map(|k| o.get(*k).and_then(Value::as_str));
+            let texts: Vec<&str> = o.values().filter_map(Value::as_str).collect();
+            match named.or(match texts[..] {
+                [one] => Some(one),
+                _ => None,
+            }) {
+                Some(t) => json!(t),
+                None => Value::Object(o),
+            }
+        }
+        ("integer", Value::String(t)) => match t.trim().parse::<i64>() {
+            Ok(n) => json!(n),
+            Err(_) => Value::String(t),
+        },
+        ("number", Value::String(t)) => match t.trim().parse::<f64>() {
+            Ok(n) if n.is_finite() => json!(n),
+            _ => Value::String(t),
+        },
+        ("array", Value::Array(items)) => Value::Array(
+            items
+                .into_iter()
+                .map(|x| mended(&schema["items"], x))
+                .collect(),
+        ),
+        ("array", Value::Object(mut o)) => {
+            let key = match o.iter().filter(|(_, x)| x.is_array()).collect::<Vec<_>>()[..] {
+                [(k, _)] if o.len() == 1 => Some(k.clone()),
+                _ => None,
+            };
+            match key.and_then(|k| o.remove(&k)) {
+                Some(list) => mended(schema, list),
+                None => json!([mended(&schema["items"], Value::Object(o))]),
+            }
+        }
+        ("array", x) if !x.is_null() => json!([mended(&schema["items"], x)]),
+        ("object", Value::Object(o)) => Value::Object(
+            o.into_iter()
+                .map(|(k, x)| {
+                    let of = &schema["properties"][k.as_str()];
+                    let x = if of.is_null() { x } else { mended(of, x) };
+                    (k, x)
+                })
+                .collect(),
+        ),
+        ("object", Value::Array(items)) => {
+            let only = match schema["required"].as_array().map(Vec::as_slice) {
+                Some([Value::String(k)]) if schema["properties"][k.as_str()]["type"] == "array" => {
+                    Some(k.clone())
+                }
+                _ => None,
+            };
+            match only {
+                Some(k) => {
+                    let list = mended(&schema["properties"][k.as_str()], Value::Array(items));
+                    json!({ k: list })
+                }
+                None => Value::Array(items),
+            }
+        }
+        (_, x) => x,
+    }
+}
+
 /// A JSON answer, as the model wrote it (a fence around it, or a word before it, taken off), checked against the
 /// schema (the params' subset: type, enum, const, ranges, lengths, items, properties, required); or what's wrong.
 pub fn json_answer(text: &str, schema: &Value) -> Result<Value, String> {
@@ -832,6 +904,13 @@ pub fn json_answer(text: &str, schema: &Value) -> Result<Value, String> {
     fusion_flow::params::check(schema, &v, "", &mut problems);
     if problems.is_empty() {
         return Ok(v);
+    }
+    // a small model's near misses, mended when that makes it meet the schema
+    let near = mended(schema, v);
+    let mut left = Vec::new();
+    fusion_flow::params::check(schema, &near, "", &mut left);
+    if left.is_empty() {
+        return Ok(near);
     }
     Err(problems
         .iter()

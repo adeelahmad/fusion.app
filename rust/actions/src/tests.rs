@@ -134,6 +134,12 @@ fn what_no_agent_may_call() {
         ("POST", "/api/login"),
         ("PUT", "/api/usage-stats"),
         ("PUT", "/api/ask/settings"),
+        ("GET", "/api/remote-app"),
+        ("PUT", "/api/remote-app"),
+        ("POST", "/api/remote-app/signout"),
+        ("GET", "/api/phones"),
+        ("POST", "/api/phones/pair"),
+        ("PATCH", "/api/phones/p1"),
         ("GET", "/etc/passwd"),
         ("GET", "/api/files/../../x"),
     ] {

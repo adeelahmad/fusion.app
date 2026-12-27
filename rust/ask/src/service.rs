@@ -113,14 +113,16 @@ pub(crate) fn choose(
 
 pub struct Ask {
     env: Env,
-    files: Files,
+    pub(crate) files: Files,
     db: Arc<Db>,
     live: Mutex<HashMap<String, Arc<Live>>>,
     breakers: Arc<Breakers>,
     client: Mutex<Option<(ClientKey, Arc<Client>)>>,
     catalogue: Mutex<Option<(String, Arc<Recordings>)>>,
     models: Mutex<HashMap<String, (Instant, Vec<String>)>>,
-    http: reqwest::Client,
+    pub(crate) http: reqwest::Client,
+    /// Search answers already written (ADR-141).
+    pub(crate) kept: Mutex<crate::answer::Kept>,
     /// The whole archive's index of meanings being built (or how the last build went), and its stop.
     building: Arc<Mutex<Building>>,
     stop_building: Arc<AtomicBool>,
@@ -131,7 +133,7 @@ pub struct Ask {
     assist: Mutex<Option<Arc<dyn crate::assist::Assist>>>,
 }
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
@@ -315,6 +317,7 @@ impl Ask {
             catalogue: Mutex::new(None),
             models: Mutex::new(HashMap::new()),
             http: crate::llm::http_client()?,
+            kept: Mutex::default(),
             building: Arc::new(Mutex::new(Building::default())),
             stop_building: Arc::new(AtomicBool::new(false)),
             sandbox: Mutex::new(None),
@@ -331,11 +334,11 @@ impl Ask {
         lock(&self.assist).clone()
     }
 
-    fn ai(&self) -> Result<Ai, String> {
+    pub(crate) fn ai(&self) -> Result<Ai, String> {
         settings::ai(&self.env)
     }
 
-    fn client(&self, ai: &Ai) -> Result<Arc<Client>, String> {
+    pub(crate) fn client(&self, ai: &Ai) -> Result<Arc<Client>, String> {
         let key = ClientKey(
             ai.concurrent,
             ai.per_minute,
@@ -544,7 +547,7 @@ impl Ask {
         Ok(r)
     }
 
-    fn endpoints(&self, ai: &Ai, s: &AskSettings, secrets: &Secrets) -> Vec<Endpoint> {
+    pub(crate) fn endpoints(&self, ai: &Ai, s: &AskSettings, secrets: &Secrets) -> Vec<Endpoint> {
         endpoints(&self.env, ai, s, secrets)
     }
 
@@ -1152,12 +1155,18 @@ impl Ask {
         self.meaning_status()
     }
 
+    /// How pages are read from the web, as it's set now.
+    pub fn web_settings(&self) -> crate::settings::WebSettings {
+        self.files.load().0.web
+    }
+
     pub fn settings_view(&self) -> Value {
         let (s, problem) = self.files.load();
         let secrets = self.files.secrets_now();
         json!({
             "settings": s,
             "secrets": {"brave_key": !secrets.brave_key.is_empty(),
+                        "searxng_password": !secrets.searxng_password.is_empty(),
                         "endpoint_keys": s.models.endpoints.iter().map(|e| (e.id.clone(), json!(secrets.endpoint_keys.get(&e.id).is_some_and(|k| !k.is_empty())))).collect::<serde_json::Map<_, _>>()},
             "problem": problem,
             "files": {"settings": self.files.settings(), "secrets": self.files.secrets()},
@@ -1170,12 +1179,24 @@ impl Ask {
             .get("settings")
             .cloned()
             .unwrap_or_else(|| body.clone());
-        let s: AskSettings = serde_json::from_value(raw).map_err(|e| format!("settings: {e}"))?;
+        let said_search = raw.get("search").is_some();
+        let mut s: AskSettings =
+            serde_json::from_value(raw).map_err(|e| format!("settings: {e}"))?;
+        // a page that doesn't know the search settings leaves them as they are
+        if !said_search {
+            s.search = self.files.load().0.search;
+        }
         let home = Paths::from_env(&self.env).home.to_string();
         let s = s.checked(std::path::Path::new(&home))?;
         let mut secrets = self.files.secrets_now();
         if let Some(k) = body.pointer("/secrets/brave_key").and_then(Value::as_str) {
             secrets.brave_key = k.trim().to_string();
+        }
+        if let Some(k) = body
+            .pointer("/secrets/searxng_password")
+            .and_then(Value::as_str)
+        {
+            secrets.searxng_password = k.trim().to_string();
         }
         if let Some(keys) = body
             .pointer("/secrets/endpoint_keys")

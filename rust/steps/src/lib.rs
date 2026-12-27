@@ -104,6 +104,7 @@ pub mod export;
 pub mod faces;
 pub mod facts;
 pub mod files;
+pub mod finder;
 pub mod functions;
 pub mod gemma;
 pub mod hooks;

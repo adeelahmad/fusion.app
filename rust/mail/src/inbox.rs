@@ -14,12 +14,14 @@ use crate::parse::{self, Email};
 use crate::people;
 use crate::relevance::{self, Known, Verdict};
 
-/// What the Inbox shows: the relevant mail, everything, or only what was held back.
+/// What the Inbox shows: the relevant mail, everything, only what was held back, or what of that waits for the user
+/// (from a person, not a mailing, and not left out yet).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Show {
     Relevant,
     All,
     Held,
+    Waiting,
 }
 
 impl Show {
@@ -28,7 +30,10 @@ impl Show {
             "" | "relevant" => Ok(Show::Relevant),
             "all" => Ok(Show::All),
             "held" => Ok(Show::Held),
-            other => Err(format!("show: relevant, all or held, not {other:?}")),
+            "waiting" => Ok(Show::Waiting),
+            other => Err(format!(
+                "show: relevant, all, held or waiting, not {other:?}"
+            )),
         }
     }
 }
@@ -230,6 +235,7 @@ pub fn list(
         Show::Relevant => "(relevant = 1 OR resource_id IS NOT NULL)",
         Show::All => "1",
         Show::Held => "(relevant = 0 AND resource_id IS NULL)",
+        Show::Waiting => "(relevant = 0 AND resource_id IS NULL AND bulk = 0 AND left_out IS NULL)",
     };
     let filter = "(COALESCE(subject, '') LIKE ?1 OR COALESCE(from_address, '') LIKE ?1 \
                   OR COALESCE(from_name, '') LIKE ?1) AND (?2 IS NULL OR account = ?2) \
@@ -268,6 +274,18 @@ pub fn list(
         .map(|r| row_json(st, r))
         .collect::<Result<Vec<_>>>()?;
     Ok(json!({"total": total, "relevant": relevant, "held": held, "items": items}))
+}
+
+/// A held-back message left out for good (To review stops asking about it), or asked about again.
+pub fn leave_out(st: &Store, id: i64, out: bool) -> Result<()> {
+    row(st, id)?;
+    let when = if out { Py::Float(now()) } else { Py::None };
+    db::exec(
+        st,
+        "UPDATE mail_inbox SET left_out = ? WHERE id = ?",
+        &[when, int(id)],
+    )?;
+    Ok(())
 }
 
 /// A row as it's kept.

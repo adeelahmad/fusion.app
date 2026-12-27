@@ -138,7 +138,7 @@ pub fn resolve(resource: &str, has: &dyn Fn(&str) -> bool) -> Result<Target, Str
             (AWS_LAMBDA_STEP, "function_name", "payload", "payload")
         } else {
             return Err(format!(
-                "nothing here runs functions: set up local functions (Workflows › Functions) or the AWS plugin for '{name}'"
+                "nothing here runs functions: set up local functions (Automate › Functions) or the AWS plugin for '{name}'"
             ));
         };
         let mut fixed = Map::new();

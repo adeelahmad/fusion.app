@@ -150,8 +150,12 @@ def main():
         st, v = a.api("POST", "/api/graph/dbpedia/node/service", {"action": "state", "on": "b"})
         check("A asks B how its Spotlight VM is", st == 200 and v.get("state") in ("unavailable", "stopped"), (st, v))
         st, v = a.api("POST", "/api/graph/dbpedia/node/service", {"action": "start"})
-        check("this build says why it can't run Spotlight itself", st == 409 and "sandbox" in v.get("error", json.dumps(v)),
-              (st, v))
+        if v.get("available"):  # built with the sandbox (`--features sandbox`, the default build): it starts one
+            check("this build starts its own Spotlight", st == 200 and v.get("state") == "starting", (st, v))
+            a.api("POST", "/api/graph/dbpedia/node/service", {"action": "stop"})
+        else:
+            check("this build says why it can't run Spotlight itself",
+                  st == 409 and "sandbox" in v.get("error", json.dumps(v)), (st, v))
 
         # B pointed back at DBpedia's public Spotlight: it refuses rather than send A's names out
         b.stop()

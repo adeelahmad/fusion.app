@@ -39,7 +39,7 @@ def browser(app, env, work, top):
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(f"{site}/?token={app.token}", wait_until="networkidle")
-            page.goto(f"{site}/people", wait_until="networkidle")
+            page.goto(f"{site}/people?view=table", wait_until="networkidle")
             page.get_by_role("columnheader", name="Rank").wait_for(timeout=30000)
             check(page.get_by_role("columnheader", name="Cluster").count() == 1, "People has a Cluster column")
             page.get_by_role("columnheader", name="Rank").click()

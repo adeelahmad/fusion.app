@@ -434,6 +434,30 @@ async fn prompts_answer_as_text_and_as_json() -> Result<()> {
         llm::json_answer("Here: [1, 2]", &json!({"type": "array"})),
         Ok(json!([1, 2]))
     );
+    // a small model's near misses: names as objects, the list without the object around it, one value for a list
+    let tree = json!({"type": "object", "required": ["labels"], "properties": {"labels": {"type": "array", "items": {
+        "type": "object", "required": ["label"], "properties": {"label": {"type": "string"},
+        "children": {"type": "array", "items": {"type": "string"}}}}}}});
+    let want = Ok(json!({"labels": [{"label": "Bees", "children": ["Hives"]}]}));
+    for near in [
+        r#"{"labels": [{"label": "Bees", "children": [{"label": "Hives", "children": []}]}]}"#,
+        r#"[{"label": "Bees", "children": ["Hives"]}]"#,
+        r#"{"labels": {"label": "Bees", "children": "Hives"}}"#,
+    ] {
+        assert_eq!(llm::json_answer(near, &tree), want, "{near}");
+    }
+    assert_eq!(
+        llm::json_answer(
+            r#"{"n": "4"}"#,
+            &json!({"type": "object", "properties": {"n": {"type": "integer"}}})
+        ),
+        Ok(json!({"n": 4}))
+    );
+    // no likely reading: still a failure, with what's wrong as the model wrote it
+    assert!(
+        llm::json_answer(r#"{"labels": [{"name": "Bees"}]}"#, &tree)
+            .is_err_and(|e| e.contains("label"))
+    );
     Ok(())
 }
 

@@ -8,6 +8,7 @@
 # The files: rust/config/src/lib.rs (VERSION, what `fusion --version` and the web app show), pytts/__init__.py
 # (the Python reference; a test keeps the two equal), web/package.json (+ lock), and the desktop app:
 # desktop/Cargo.toml's workspace version (+ Cargo.lock), src-tauri/tauri.conf.json, ui-react/package.json (+ lock).
+# And the iPhone and iPad app: ios/Config.xcconfig (MARKETING_VERSION).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -16,6 +17,7 @@ PY=pytts/__init__.py
 JSON_FILES=(web/package.json web/package-lock.json desktop/src-tauri/tauri.conf.json
   desktop/ui-react/package.json desktop/ui-react/package-lock.json)
 DESKTOP_TOML=desktop/Cargo.toml
+IOS_CONFIG=ios/Config.xcconfig
 
 current() { sed -n 's/^pub const VERSION: &str = "\([^"]*\)";.*/\1/p' "$CONFIG"; }
 
@@ -29,6 +31,7 @@ each() {
   done
   # [workspace.package] version in the desktop app
   printf '%s\t%s\n' "$DESKTOP_TOML" "$(awk '/^\[workspace\.package\]/{w=1;next} /^\[/{w=0} w && /^version *=/{gsub(/.*= *"|".*/,"");print;exit}' "$DESKTOP_TOML")"
+  printf '%s\t%s\n' "$IOS_CONFIG" "$(sed -n 's/^MARKETING_VERSION = //p' "$IOS_CONFIG")"
 }
 
 semver_ok() { [[ "$1" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; }
@@ -61,6 +64,7 @@ case "${1:-}" in
     done
     awk -v v="$new" '/^\[workspace\.package\]/{w=1} /^\[/ && !/^\[workspace\.package\]/{w=0}
       w && /^version *=/ && !d {sub(/"[^"]*"/,"\"" v "\""); d=1} {print}' "$DESKTOP_TOML" > "$DESKTOP_TOML.new" && mv "$DESKTOP_TOML.new" "$DESKTOP_TOML"
+    sed -i.bak "s/^MARKETING_VERSION = .*/MARKETING_VERSION = $new/" "$IOS_CONFIG" && rm -f "$IOS_CONFIG.bak"
     # the desktop app's own crates carry the workspace version in its Cargo.lock
     if command -v cargo >/dev/null; then
       cargo update --workspace --offline --quiet --manifest-path "$DESKTOP_TOML" 2>/dev/null ||

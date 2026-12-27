@@ -7,7 +7,7 @@ answer (or two faces and whether they are one person). **Learning** is training 
 finished dataset version, scoring it on examples it never saw, and switching to it only when it is better.
 
 **Where.** **Data** in the top bar: **Datasets**, **Topics**, **Make data**, **Better answer?**, **Learning** and
-**Benchmarks**; **People › Same or not?** for face, voice and picture answers. Code: `rust/datasets` (datasets,
+**Benchmarks**; **Teach › Same or not?** for face, voice and picture answers. Code: `rust/datasets` (datasets,
 versions, masking, export) and `rust/tune` (training, evals, the learning loop; ADR-103).
 
 **Why.** This is the knowledge transfer in "from humans to AI". What you know shows up as corrections: a fixed
@@ -49,14 +49,14 @@ Masking lives in `rust/datasets/src/mask.rs`. Masks keep no copy of the original
 
 | From | Page | Status |
 |---|---|---|
-| Your own recordings (work and tech Q&A in your voice) | **Data › Datasets**, the built-in dataset workflows | ✅ |
+| Your own recordings (work and tech Q&A in your voice) | **Teach › Datasets**, the built-in dataset workflows | ✅ |
 | A model writes examples, you keep the good ones | **Datasets › Make more** | ✅ |
 | Written by you, or a JSON Lines file | **Datasets › Make more** | ✅ |
-| Topics in your library, grounded in passages you checked | **Data › Topics** | ✅ |
-| Documents (questions, conversations, eval questions) | **Data › Make data** | ⚙️ |
-| Picking the better of two model answers | **Data › Better answer?** | ⚙️ |
+| Topics in your library, grounded in passages you checked | **Teach › Topics** | ✅ |
+| Documents (questions, conversations, eval questions) | **Teach › Make examples** | ⚙️ |
+| Picking the better of two model answers | **Teach › Better answer?** | ⚙️ |
 | Transcript lines you ticked and checked | Search, then **Fine-tune › Speech** | ⚙️ |
-| Same or not? answers about faces, voices and pictures | **People › Same or not?** | ⚙️ |
+| Same or not? answers about faces, voices and pictures | **Teach › Same or not?** | ⚙️ |
 
 ## Training models you own
 

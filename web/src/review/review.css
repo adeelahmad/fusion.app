@@ -1,0 +1,37 @@
+/* To review (ReviewPage.tsx): what's waiting beside a list of questions, each with its answers at the end of its row. */
+.fu-review, .fu-review * { box-sizing: border-box; }
+.fu-review { display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: 24px 32px; align-items: start; width: 100%; max-width: 1400px; padding: 20px 24px 64px; }
+.fu-reviewhead { grid-column: 1 / -1; display: grid; grid-template-columns: 212px minmax(0, 480px) 1fr; gap: 32px; align-items: center; }
+.fu-reviewhead h1 { margin: 0; font: 800 2rem/1.1 var(--fu-font); letter-spacing: -.03em; white-space: nowrap; }
+.fu-reviewhead > .fu-btn { justify-self: end; }
+.fu-reviewparts { display: flex; flex-direction: column; gap: 2px; margin-left: -12px; position: sticky; top: 80px; }
+.fu-reviewparts .fu-count { color: var(--fu-ink-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+.fu-asks > .fu-findnote { margin: 0 0 12px; }
+.fu-asks > ul + .fu-findnote { margin: 12px 0 0; }
+.fu-asks ul { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--fu-line); }
+.fu-asks ul:empty { border: 0; }
+.fu-ask { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--fu-line); }
+.fu-askpic { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; background: var(--fu-fill-2); }
+.fu-askbody { min-width: 0; overflow-wrap: anywhere; }
+.fu-askbody h2 { margin: 0; font: 700 1.125rem/1.35 var(--fu-font); }
+.fu-askbody h2 a { color: var(--fu-ink); text-decoration: none; }
+.fu-askbody h2 a:hover { text-decoration: underline; }
+.fu-askbody p { margin: 2px 0 0; color: var(--fu-ink-2); font-size: 1rem; line-height: 1.4; }
+.fu-askacts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.fu-askacts .fu-btn { min-height: 44px; }
+@media (max-width: 1100px) {
+  .fu-review { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 12px 24px 48px; }
+  .fu-reviewhead { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+  .fu-reviewhead > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+  .fu-reviewparts { position: static; flex-direction: row; gap: 8px; margin: 0; overflow-x: auto; scrollbar-width: none; }
+  .fu-reviewparts .fu-seclink { flex: none; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--fu-fill-2); font-weight: 600; }
+  .fu-reviewparts .fu-seclink[aria-current="page"] { background: var(--fu-ink); color: var(--fu-surface); }
+  .fu-reviewparts .fu-seclink[aria-current="page"] .fu-count { color: inherit; }
+}
+@media (max-width: 720px) {
+  .fu-review { padding: 8px 12px 32px; }
+  .fu-ask { grid-template-columns: auto minmax(0, 1fr); }
+  .fu-askacts { grid-column: 1 / -1; justify-content: flex-start; }
+}
+.fu-waitcard { padding: 20px 22px 6px; border: 1px solid var(--fu-line); border-radius: 20px; background: var(--fu-surface); }
+.fu-waitcard ul { border-bottom: 0; }

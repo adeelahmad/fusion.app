@@ -44,7 +44,7 @@ const SCRYPT_R: u32 = 8;
 const SCRYPT_P: u32 = 1;
 // (Fusion's flows.json and plugins.json, and its flows folder with each flow's history, are settings too (ADR-025,
 // ADR-027); flows.db, the derived store and made things are rebuilt, never backed up, as ask.db)
-const SETTINGS_FILES: [&str; 10] = [
+const SETTINGS_FILES: [&str; 13] = [
     "config.yml",
     "secrets.yml",
     "ask.json",
@@ -55,6 +55,10 @@ const SETTINGS_FILES: [&str; 10] = [
     "telegram.json",
     "flows.json",
     "plugins.json",
+    // your words and snippets, and the clipboard history's settings (not what you copied, ADR-138)
+    "dictionary.json",
+    "dictionary-skipped.json",
+    "clips.json",
 ];
 const SETTINGS_DIRS: [&str; 2] = ["prompts", "flows"];
 const GC_EVERY: f64 = 7.0 * 86400.0;

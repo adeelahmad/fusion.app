@@ -23,6 +23,7 @@ import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {FieldSettings} from '../fields/fields';
 import {StopWords} from '../components/StopWords';
 import {AskSettings} from '../components/AskSettings';
+import {SEARCH_ID, SearchSettings} from '../components/SearchSettings';
 import {McpSettings} from '../components/McpSettings';
 import {TelegramSettings} from '../components/TelegramSettings';
 import {MEMORY_ID, MemoryCard} from '../components/MemorySettings';
@@ -35,6 +36,7 @@ import {CaptureSettings} from '../components/CaptureSettings';
 import {CheapModelSettings} from '../components/CheapModelSettings';
 import {MailSettings} from '../components/MailSettings';
 import {MeshSettings} from '../components/MeshSettings';
+import {PhoneSettings} from '../components/PhoneSettings';
 import {DbpediaNodeSettings} from '../components/DbpediaNodeSettings';
 import Add from '@react-spectrum/s2/icons/Add';
 import Delete from '@react-spectrum/s2/icons/Delete';
@@ -42,6 +44,8 @@ import {get, post, put, useApi} from '../api';
 import {useInfo} from '../App';
 import {ErrorNote, Loading, Page, PageHeader} from '../components/Page';
 import {navigate} from '../router';
+import {Looks} from '../components/Appearance';
+import {TOPICS} from '../settings/topics';
 import {ClassBadge} from '../components/ClassBadge';
 
 interface Setting {
@@ -90,6 +94,7 @@ const TELEGRAM_ID = 'telegram-settings';
 const CAPTURE_ID = 'capture-settings';
 const MAIL_ID = 'mail-settings';
 const MESH_ID = 'mesh-settings';
+const PHONES_ID = 'phone-settings';
 
 const same = (a: any, b: any) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const OWN_PANEL = new Set(['stopwords_add', 'stopwords_keep', 'stopwords_use', 'wordcloud_stopwords']);  // edited in their own panel
@@ -128,7 +133,10 @@ function sourceNote(src: string | undefined, configFile: string): string {
   return src === 'secrets' ? 'kept in the secrets file' : '';
 }
 
-export default function SettingsPage() {
+/** Every setting on one page, or with a topic (settings/topics.ts) only that topic's. */
+export default function SettingsPage({topic: at}: {topic?: string}) {
+  let topic = TOPICS.find(t => t.id === at);
+  let card = (id: string) => !topic || topic.cards.includes(id);
   let res = useApi<SettingsData>('/api/settings');
   let {refresh} = useInfo();
   let [s, setS] = useState<Record<string, any>>({});
@@ -162,6 +170,13 @@ export default function SettingsPage() {
       field?.focus();
     }
   }, [loaded, setUp]);  // eslint-disable-line react-hooks/exhaustive-deps
+  // /settings#search-answers: a link to one of the parts below
+  useEffect(() => {
+    let id = window.location.hash.slice(1);
+    if (loaded && id && id !== 'ai') {
+      requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+    }
+  }, [loaded]);
   let data = res.data;
   if (!data) {
     return res.error ? <Page><ErrorNote error={res.error} onRetry={res.reload} /></Page> : <Loading />;
@@ -231,15 +246,17 @@ export default function SettingsPage() {
     let hay = `${st.label} ${st.key} ${st.help} ${st.group}`.toLowerCase();
     return words.every(w => hay.includes(w));
   });
-  let groups = data.groups.filter(g => visible.some(st => st.group === g));
-  let showFields = !onlyChanged && (!words.length || words.every(w => 'fields your fields custom metadata links kinds of link two-way reverse'.includes(w)));
-  let showAsk = !onlyChanged && (!words.length || words.every(w => 'ask sources folders files web search searxng brave duckduckgo models fallback endpoints research'.includes(w)));
-  let showMcp = !onlyChanged && (!words.length || words.every(w => 'mcp remote access tunnel cloudflare token quick named domain hostname claude assistant'.includes(w)));
-  let showTelegram = !onlyChanged && (!words.length || words.every(w => 'telegram bot botfather alerts phone chat token link failed files questions'.includes(w)));
-  let showCapture = !onlyChanged && (!words.length || words.every(w => 'screen capture record recording meeting video microphone pause exclude apps private keep'.includes(w)));
-  let showMesh = !onlyChanged && (!words.length || words.every(w => 'mesh nebula vpn network phone laptop devices remote access certificate qr lighthouse revoke'.includes(w)));
-  let showMail = !onlyChanged && (!words.length || words.every(w => 'email mail imap inbox account gmail outlook icloud attachments sender password'.includes(w)));
-  let showVoice = !onlyChanged && (!words.length || words.every(w => 'voice speak speech talk microphone mic hands-free push to talk say read aloud answers pace'.includes(w)));
+  let groups = data.groups.filter(g => (!topic || topic.groups.includes(g)) && visible.some(st => st.group === g));
+  let showFields = card(FIELDS_ID) && !onlyChanged && (!words.length || words.every(w => 'fields your fields custom metadata links kinds of link two-way reverse'.includes(w)));
+  let showSearch = card(SEARCH_ID) && !onlyChanged && (!words.length || words.every(w => 'search answers ai answer web results searxng google model questions password'.includes(w)));
+  let showAsk = card(ASK_ID) && !onlyChanged && (!words.length || words.every(w => 'ask sources folders files web search searxng brave duckduckgo models fallback endpoints research'.includes(w)));
+  let showMcp = card(MCP_ID) && !onlyChanged && (!words.length || words.every(w => 'mcp remote access tunnel cloudflare token quick named domain hostname claude assistant'.includes(w)));
+  let showTelegram = card(TELEGRAM_ID) && !onlyChanged && (!words.length || words.every(w => 'telegram bot botfather alerts phone chat token link failed files questions'.includes(w)));
+  let showCapture = card(CAPTURE_ID) && !onlyChanged && (!words.length || words.every(w => 'screen capture record recording meeting video microphone pause exclude apps private keep'.includes(w)));
+  let showMesh = card(MESH_ID) && !onlyChanged && (!words.length || words.every(w => 'mesh nebula vpn network phone laptop devices remote access certificate qr lighthouse revoke'.includes(w)));
+  let showPhones = card(PHONES_ID) && !onlyChanged && (!words.length || words.every(w => 'iphone ipad ios phone app keyboard pair qr clipboard dictionary archive search'.includes(w)));
+  let showMail = card(MAIL_ID) && !onlyChanged && (!words.length || words.every(w => 'email mail imap inbox account gmail outlook icloud attachments sender password'.includes(w)));
+  let showVoice = card(VOICE_ID) && !onlyChanged && (!words.length || words.every(w => 'voice speak speech talk microphone mic hands-free push to talk say read aloud answers pace'.includes(w)));
   let jump = (id: string) => {  // the page scrolls: the section's top just under the header
     let el = document.getElementById(id);
     if (el) {
@@ -250,15 +267,15 @@ export default function SettingsPage() {
   return (
     <Page>
       <PageHeader
-        title="Settings"
-        description={<span className={style({overflowWrap: 'anywhere'})}>Saved to <code>{data.config_file}</code>, the API key to <code>{data.secrets_file}</code>. Command-line flags and PYTTS_ environment variables win over the file.</span>}
-        actions={<>
+        title={topic?.label || 'All settings'}
+        description={topic ? topic.about : <span className={style({overflowWrap: 'anywhere'})}>Saved to <code>{data.config_file}</code>, the API key to <code>{data.secrets_file}</code>. Command-line flags and PYTTS_ environment variables win over the file.</span>}
+        actions={topic ? groups.length ? <Button variant="accent" onPress={save} isPending={busy === 'save'} isDisabled={!dirty}>Save</Button> : undefined : <>
           <SearchField aria-label="Find a setting" placeholder="Find a setting" value={q} onChange={setQ} styles={style({width: 224})} />
           <Switch isSelected={onlyChanged} onChange={setOnlyChanged}>Changed only</Switch>
           <Button variant="accent" onPress={save} isPending={busy === 'save'} isDisabled={!dirty}>Save</Button>
         </>} />
-      <div className={style({display: 'grid', gridTemplateColumns: {default: ['minmax(0, 1fr)'], lg: ['192px', 'minmax(0, 1fr)']}, columnGap: 40, alignItems: 'start'})}>
-        <nav aria-label="Sections" className={style({display: {default: 'none', lg: 'flex'}, flexDirection: 'column', gap: 2, position: 'sticky', top: 80})}>
+      <div className={topic ? style({display: 'grid', gridTemplateColumns: ['minmax(0, 1fr)']}) : style({display: 'grid', gridTemplateColumns: {default: ['minmax(0, 1fr)'], lg: ['192px', 'minmax(0, 1fr)']}, columnGap: 40, alignItems: 'start'})}>
+        {!topic && <nav aria-label="Settings on this page" className={style({display: {default: 'none', lg: 'flex'}, flexDirection: 'column', gap: 2, position: 'sticky', top: 80})}>
           {groups.map(g => {
             let n = visible.filter(st => st.group === g && st.key in orig && !same(s[st.key], orig[st.key])).length;
             return (
@@ -279,24 +296,27 @@ export default function SettingsPage() {
           <button type="button" onClick={() => navigate('/settings/notifications')} className={navItem}><span>Notifications</span></button>
           <button type="button" onClick={() => navigate('/settings/plugins')} className={navItem}><span>Plugins</span></button>
           <button type="button" onClick={() => navigate('/system/backups')} className={navItem}><span>Backups</span></button>
+          {showSearch && <button type="button" onClick={() => jump(SEARCH_ID)} className={navItem}><span>Search answers and the web</span></button>}
           {showAsk && <button type="button" onClick={() => jump(ASK_ID)} className={navItem}><span>Ask</span></button>}
           {showMcp && <button type="button" onClick={() => jump(MCP_ID)} className={navItem}><span>MCP and remote access</span></button>}
           {showTelegram && <button type="button" onClick={() => jump(TELEGRAM_ID)} className={navItem}><span>Telegram</span></button>}
           {showCapture && <button type="button" onClick={() => jump(CAPTURE_ID)} className={navItem}><span>Screen capture</span></button>}
           {showMail && <button type="button" onClick={() => jump(MAIL_ID)} className={navItem}><span>Email accounts</span></button>}
           {showMesh && <button type="button" onClick={() => jump(MESH_ID)} className={navItem}><span>Mesh</span></button>}
-        </nav>
+          {showPhones && <button type="button" onClick={() => jump(PHONES_ID)} className={navItem}><span>iPhone and iPad</span></button>}
+        </nav>}
         <div className={style({display: 'flex', flexDirection: 'column', gap: 24, minWidth: 0})}>
-          {!onlyChanged && !words.length && <MusicCard />}
-          {!onlyChanged && !words.length && <SecretsCard />}
-          {!onlyChanged && !words.length && <SettingsStoreCard />}
-          {!onlyChanged && (!words.length || words.every(w => 'assistant agent permission mode autopilot ask allow everything tools'.includes(w))) && <AssistantCard />}
-          {!onlyChanged && (!words.length || words.every(w => 'costs grant ok approve machines training aws budget usd price'.includes(w))) && <CostsCard />}
-          {!onlyChanged && (!words.length || words.every(w => 'ai spend budget cost price tokens paid free month usd'.includes(w))) && <SpendCard />}
-          {!onlyChanged && (!words.length || 'memory'.includes(q.trim().toLowerCase())) && <MemoryCard />}
+          {card('looks') && topic && <section className="fu-section" data-attn="medium" aria-label="Looks"><Looks /></section>}
+          {card('music') && !onlyChanged && !words.length && <MusicCard />}
+          {card('secrets') && !onlyChanged && !words.length && <SecretsCard />}
+          {card('store') && !onlyChanged && !words.length && <SettingsStoreCard />}
+          {card(ASSISTANT_ID) && !onlyChanged && (!words.length || words.every(w => 'assistant agent permission mode autopilot ask allow everything tools'.includes(w))) && <AssistantCard />}
+          {card(COSTS_ID) && !onlyChanged && (!words.length || words.every(w => 'costs grant ok approve machines training aws budget usd price'.includes(w))) && <CostsCard />}
+          {card(SPEND_ID) && !onlyChanged && (!words.length || words.every(w => 'ai spend budget cost price tokens paid free month usd'.includes(w))) && <SpendCard />}
+          {card(MEMORY_ID) && !onlyChanged && (!words.length || 'memory'.includes(q.trim().toLowerCase())) && <MemoryCard />}
           {showVoice && <VoiceSettingsCard />}
-          {!onlyChanged && (!words.length || words.every(w => 'privacy usage statistics analytics telemetry anonymous tracking'.includes(w))) && <PrivacyCard />}
-          {!groups.length && (
+          {card(PRIVACY_ID) && !onlyChanged && (!words.length || words.every(w => 'privacy usage statistics analytics telemetry anonymous tracking'.includes(w))) && <PrivacyCard />}
+          {!groups.length && !topic && (
             <span className={style({font: 'body', color: 'neutral-subdued'})}>
               {onlyChanged && !words.length ? 'Everything is as it comes: no setting is changed from its default.' : `No setting matches “${q}”.`}
             </span>
@@ -327,12 +347,14 @@ export default function SettingsPage() {
             </section>
           ))}
           {showFields && <YourFields />}
+          {showSearch && <SearchSettings />}
           {showAsk && <AskSection />}
           {showMcp && <McpSection />}
           {showTelegram && <TelegramSection />}
           {showCapture && <CaptureSection />}
           {showMail && <MailSection />}
           {showMesh && <MeshSection />}
+          {showPhones && <PhonesSection />}
           {dirty && (
             <div role="status" className={style({position: 'sticky', bottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
               padding: 12, paddingStart: 16, borderRadius: 'lg', backgroundColor: 'elevated', boxShadow: 'elevated', zIndex: 2})}>
@@ -651,7 +673,7 @@ function McpSection() {
     <section id={MCP_ID} className="fu-section" data-attn="medium" style={{scrollMarginTop: 80}}>
       <div className={style({display: 'flex', flexDirection: 'column', gap: 2})}>
         <h2 className="fu-h2">MCP and remote access</h2>
-        <span className="fu-muted">An MCP server for AI assistants, read-only, and a Cloudflare tunnel to reach it from elsewhere. Saved apart from the settings above (mcp.json; its tokens in secrets.yml, beside the AI key).</span>
+        <span className="fu-muted">Open Fusion on your phone or another computer, give AI assistants its MCP server, and the Cloudflare tunnel both use. Saved apart from the settings above (remote-app.json and mcp.json; passwords and tokens in secrets.yml).</span>
       </div>
       <McpSettings />
     </section>
@@ -706,6 +728,18 @@ function MeshSection() {
   );
 }
 
+function PhonesSection() {
+  return (
+    <section id={PHONES_ID} className="fu-section" data-attn="medium" style={{scrollMarginTop: 80}}>
+      <div className={style({display: 'flex', flexDirection: 'column', gap: 2})}>
+        <h2 className="fu-h2">iPhone and iPad</h2>
+        <span className="fu-muted">The Fusion app opens your library and adds to it; its keyboard brings your dictionary, snippets and a search of your archive to any app. Each device is paired once with a code, and stops working here the moment you unpair it. Saved apart from the settings above (phones.json).</span>
+      </div>
+      <PhoneSettings />
+    </section>
+  );
+}
+
 function YourFields() {
   return (
     <section id={FIELDS_ID} className="fu-section" data-attn="medium" style={{scrollMarginTop: 80}}>
@@ -748,7 +782,7 @@ function SecretsCard() {
       <span className={style({font: 'body', color: 'neutral-subdued'})}>
         {inOs
           ? `API keys, tokens and Fusion’s own keys are kept in ${st.os_store}, not in files.`
-          : `API keys, tokens and Fusion’s own keys are in files in Fusion’s folder that only you can read. ${st.os_store} keeps them safer.`}
+          : `API keys, tokens and Fusion’s own keys are in files in Fusion’s folder that only you can read. They are safer in ${st.os_store}.`}
       </span>
     </section>
   );

@@ -1,6 +1,6 @@
 # Topic and person pages
 
-Click a topic (Data › Topics), a person (People) or anything in the graph and it opens on one page in three parts,
+Click a topic (Teach › Topics), a person (People) or anything in the graph and it opens on one page in three parts,
 so you can see everything about it and read where it comes up without leaving the page.
 
 ## Left: about it

@@ -227,13 +227,11 @@ Two services, started and kept running together by `fusion serve` (restarted if 
   a named pipe), which only your user can open; `fusion serve`'s web app then talks to the API through it (`Fusion
   ui --api unix:/path/api.sock` does too). Or give a path; empty is off.
 
-**How it looks (Fusion Attention)**: one white header across the top - the places as tabs (Search, Collections,
-People, Graph, Ask, Dashboard; More for watched folders, storage, nodes and the system; below 1080 px they fold
-into Menu), what Fusion is doing (pause), Settings and the account menu - over a grey page that is the only thing
-that scrolls (the header stays, the player sits at the foot). Down the left, the **collections as channels**
-(`# family-dinners`): starred first, bold with a count when recordings came in since you last opened one, the
-open one filled; + makes one, Browse lists them; Alt+↑/↓ moves between them and ⌘⇧D (Ctrl+Shift+D) or the
-header's button hides or shows the bar (on a narrow window it opens over the page). Graph maps in a page zoom
+**How it looks (Fusion Attention)**: the places down the left (Home, Library, People, Capture, Teach, Automate,
+Settings; tabs at the bottom on a phone), a row on top with the search box and what Fusion is doing, and the place's
+sections beside the page (see [getting-around.md](getting-around.md)). The page scrolls; the rest stays, and the player
+sits at the foot. In the Library, your **collections** are under the sections: starred first, bold with a count when
+recordings came in since you last opened one; + makes one, and Alt+↑/↓ moves between them. Graph maps in a page zoom
 with Ctrl/⌘ + wheel or a pinch, so the wheel scrolls the page over them. Each page is one column, its parts 40 px apart, and
 asks for your attention in three degrees: the one main thing on it is a lifted white card (the search box, the
 transcript, the folders, the archive's numbers), what supports it an outlined card, the rest sits on the page.
@@ -703,6 +701,10 @@ slash folders only, `!` takes back, `\#` for a name starting with `#`; letter ca
 says whether a file would be taken and, if not, which rule leaves it out. As options (`fusion watch --add` keeps
 none; the API takes them): `only`, `ignore`, `min_size`, `max_size`, `global_ignore: false`.
 
+A folder takes recordings unless you name other kinds. When it also holds pictures, documents, emails or web pages, its
+card says so ("Not taken in: 16 pictures, 4 documents"): press **Take them in too**, or pick the kinds under the pencil
+(**Files it takes**). This count is for folders on this computer.
+
 **A folder on a storage remote** (Google Drive, S3 and compatibles, OneDrive, Dropbox, SFTP, SMB, WebDAV, B2...: any
 remote set up in Storage) is listed every `remote_poll_minutes` (5; each folder can say otherwise), not every
 minute: listing a big one costs requests. The folders the rules leave out aren't even listed (rclone skips them),
@@ -907,9 +909,11 @@ icon's tooltip saying when it's paused or limited), **Add File…** (the system'
 the queue), **Search…** and **Quit**. Minimizing or closing the window keeps Fusion in the menu bar (the Dock icon
 goes until it's shown again; Preferences: "Minimizing or closing the window keeps Fusion in the menu bar").
 
-**Quick Search** (Option+Space anywhere, or Search… in the menu bar): a small window like Spotlight that
-searches the transcripts as you type; ↑ ↓ and Return open the recording at the line found. Its footer, and
-Preferences ("Quick Search shortcut"), change the shortcut.
+**Quick Search** (Option+Space anywhere, or Search… in the menu bar): a small window like Spotlight that finds your
+[snippets](dictionary.md), [what you copied](clipboard.md), lines of the archive and recordings as you type. Return
+inserts a text into the app you were in, or opens a recording at the line found. Its footer, and Preferences ("Quick
+Search shortcut"), change the shortcut. **Set Up Keyboard…** in the menu bar adds
+[Fusion's keyboard](dictionary.md#fusions-keyboard-for-the-mac).
 
 Build it on a Mac (once: Xcode's command line tools, Rust, Node, the Tauri 3 CLI):
 

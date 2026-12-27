@@ -14,10 +14,10 @@ name: Desktop
 
 on:
   pull_request:
-    paths: ["desktop/**", "rust/**", "web/**", "scripts/dmg.sh", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "rust/**", "web/**", "scripts/dmg.sh", "scripts/keyboard.sh", ".github/workflows/desktop.yml"]
   push:
     branches: [master]
-    paths: ["desktop/**", "rust/**", "web/**", "scripts/dmg.sh", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "rust/**", "web/**", "scripts/dmg.sh", "scripts/keyboard.sh", ".github/workflows/desktop.yml"]
   workflow_dispatch:
     inputs:
       tag:
@@ -102,8 +102,9 @@ jobs:
         working-directory: desktop
         run: |
           cargo tauri --version >/dev/null 2>&1 || cargo install tauri-cli --version '=3.0.0-alpha.6' --locked
+          keyboard="$(../scripts/keyboard.sh)"
           FUSION_BIN_BUILT=/Applications/Fusion.app/Contents/MacOS/fusion \
-            cargo tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+            cargo tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"files":{"Library/Fusion Keyboard.app":"'"$keyboard"'"}}}}'
       - name: The DMG
         run: |
           v="${{ inputs.tag }}"; v="${v#v}"
@@ -158,6 +159,15 @@ jobs:
       # build can't send anything and never asks
       FUSION_GA_MEASUREMENT_ID: ${{ secrets.FUSION_GA_MEASUREMENT_ID }}
       FUSION_GA_API_SECRET: ${{ secrets.FUSION_GA_API_SECRET }}
+      # whisper.cpp for any x86-64 computer from 2013 on (AVX2), not for the runner's own processor: its default is
+      # -march=native, and a runner with AVX-512 would make a fusion that dies with "Illegal instruction" elsewhere
+      GGML_NATIVE: "OFF"
+      GGML_SSE42: "ON"
+      GGML_AVX: "ON"
+      GGML_AVX2: "ON"
+      GGML_FMA: "ON"
+      GGML_F16C: "ON"
+      GGML_BMI2: "ON"
     steps:
       - name: Build tools
         shell: sh
@@ -176,7 +186,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust/app -> target
-          key: desktop-linux
+          key: desktop-linux-avx2
       - name: sherpa-onnx's libraries after a cache restore
         run: >-
           rm -rf rust/app/target/sherpa-onnx-prebuilt rust/app/target/release/sherpa-onnx-prebuilt
@@ -191,6 +201,13 @@ jobs:
         run: cargo clippy --release --locked --features sandbox --manifest-path rust/app/Cargo.toml --all-targets -- -D warnings
       - name: Build fusion (with the sandbox)
         run: cargo build --release --locked --features sandbox --manifest-path rust/app/Cargo.toml
+      - name: Runs on processors without AVX-512
+        run: |
+          for lib in $(find rust/app/target/release/build -name libggml-cpu.a); do
+            n=$(objdump -d "$lib" | grep -c zmm || true)
+            echo "$lib: $n AVX-512 instructions"
+            test "$n" -eq 0
+          done
       - name: Starts on Linux with glibc 2.35
         run: |
           need=$(objdump -T rust/app/target/release/fusion | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)

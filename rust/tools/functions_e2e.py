@@ -1,4 +1,4 @@
-"""Workflows › Functions end to end against the real app (rust/app/target/release/fusion) on a copy of the fixture's
+"""Automate › Functions end to end against the real app (rust/app/target/release/fusion) on a copy of the fixture's
 home: the API makes, lists, edits and removes a function; the page lists it, opens its editor and code, and a test run
 answers. Without a sandbox in this build (the cloud), the run must come back as Lambda.ServiceException saying how to
 get one; with one (the Mac), it must return the handler's answer. The page must log no console errors.

@@ -12,7 +12,8 @@ assistant you already use, on your terms.
 - **Yours to switch off.** The server is off until you turn it on in **Settings › MCP and remote access**, and you
   can disconnect any app there at once.
 - **Private by default.** On this computer it needs no tunnel. For assistants on the web, turn on **Remote access**
-  (a Cloudflare quick tunnel or your own domain): only the MCP server goes through it, never the app itself.
+  (a Cloudflare quick tunnel or your own domain): the MCP server goes through it, and Fusion itself only if you
+  [open it with a sign-in](remote-access.md).
 
 ## The tools
 
@@ -47,7 +48,7 @@ pairs from my budget meetings". It works like this:
 1. It makes the dataset (`create_dataset`) and adds examples (`add_examples`). Each example goes into the dataset's
    draft **waiting for your review**, marked as made by that app (its name shows on the example).
 2. If it changes an example (`edit_example`), the changed one waits for your review again. The old one stays stored.
-3. Open **Data › Datasets**, pick the dataset and open **Review**: keep or drop each example.
+3. Open **Teach › Datasets**, pick the dataset and open **Review**: keep or drop each example.
 4. A version freezes only once nothing waits. The assistant can ask to freeze it (`freeze_dataset_version`), but
    Fusion refuses while any example waits for you. After that it can export the frozen version
    (`export_dataset_version`) to files on this computer.

@@ -97,7 +97,7 @@ export function markers(turns: Props['turns'], names: Map<string, string>, slots
   return out.sort((a, b) => a.t - b.t);
 }
 
-const SIZE = 22;
+const SIZE = 24;
 
 /** Markers laid out on two rows across `width` pixels: one that would cover another goes on the second row, and
  * where both rows are taken it's left out (the count says how many). */
@@ -106,8 +106,8 @@ export function layout(ms: Marker[], duration: number, width: number) {
   let placed: (Marker & {x: number; row: number})[] = [];
   let hidden = 0;
   for (let m of ms) {
-    let x = duration ? (m.t / duration) * width : 0;
-    let row = ends.findIndex(e => x - e >= SIZE + 2);
+    let x = Math.max(SIZE / 2, Math.min(width - SIZE / 2, duration ? (m.t / duration) * width : 0));  // whole, at both ends too
+    let row = ends.findIndex(e => x - e >= SIZE + 6);
     if (row < 0) {
       hidden++;
       continue;

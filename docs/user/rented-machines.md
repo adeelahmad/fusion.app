@@ -51,7 +51,7 @@ and nothing here runs.
 4. Press **Save**.
 5. Press **Check the plugin's settings**. This checks your keys and region without spending anything.
 
-![Workflows › Sandboxes › Rented machines: a pool named burst that rents up to three m8i.xlarge machines from AWS, four sandboxes each, stopped after 10 idle minutes or 4 hours, and asking you before each start](../screenshots/brochure/pools.jpg)
+![Settings › Sandboxes › Rented machines: a pool named burst that rents up to three m8i.xlarge machines from AWS, four sandboxes each, stopped after 10 idle minutes or 4 hours, and asking you before each start](../screenshots/brochure/pools.jpg)
 
 ## Use it
 

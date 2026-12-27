@@ -126,7 +126,7 @@ fig=''.join(f'<figure class="shot"><img src="{shot(k)}" alt="{e(t)}: {e(d)}" wid
 # the scroll tour: chapters in order, each with its screens (name, zoom point x% y%, zoom). site/tour.js animates it.
 LOGO={k:'data:image/svg+xml;base64,'+__import__('base64').b64encode(open(f'docs/logos/{k}.svg','rb').read()).decode() for k in ('openrefine','label-studio')}
 TOUR=[("capture","1 · Capture","Everything comes in by itself.",
-  "Point Fusion at folders, email accounts and recordings. Built-in workflows pick up audio, video, pictures and documents as they arrive, and the Dashboard shows what is in your archive.",
+  "Point Fusion at folders, email accounts and recordings. Built-in workflows pick up audio, video, pictures and documents as they arrive, and Home › Dashboard shows what is in your archive.",
   ["Watched folders, local or remote","Email accounts over IMAP","Built-in flows for audio, video, pictures and documents"],
   [("workflows",30,40,1.5),("dashboard",30,37,1.5)],[]),
  ("understand","2 · Understand","Every file becomes something you can read.",
@@ -203,7 +203,7 @@ infra=f'''<section class="band infra" id="infrastructure" aria-labelledby="infra
 <p class="sub">Process recordings on your NAS, run models on your Mac and train on a GPU server, all from one app. Every machine talks over the private Nebula network Fusion sets up and manages itself, so there is no networking to do by hand.</p>
 <div class="caps">{''.join(f'<div class="cap"><span class="ic">{a}</span><b>{e(t)}</b><span class="st st-{c}">{e(st)}</span><p>{e(d)}</p></div>' for a,t,st,c,d in CAPS)}</div></section>'''
 # the architecture: one app, your machines on its own mesh, a tunnel and an MCP server for assistants
-ARCH_SVG='''<svg viewBox="0 0 960 360" role="img" aria-labelledby="arch-t"><title id="arch-t">Your machines (a NAS, a Mac, a GPU server, phones) joined by Fusion's own Nebula mesh; a Cloudflare tunnel carries only the MCP server to AI assistants such as ChatGPT and Claude.</title>
+ARCH_SVG='''<svg viewBox="0 0 960 360" role="img" aria-labelledby="arch-t"><title id="arch-t">Your machines (a NAS, a Mac, a GPU server, phones) joined by Fusion's own Nebula mesh; a Cloudflare tunnel carries the MCP server to AI assistants such as ChatGPT and Claude.</title>
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
 <g font-family="inherit" font-size="15" fill="currentColor">
 <rect x="10" y="20" width="560" height="320" rx="22" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-dasharray="6 6"/>
@@ -221,7 +221,7 @@ ARCH_SVG='''<svg viewBox="0 0 960 360" role="img" aria-labelledby="arch-t"><titl
 <rect x="820" y="140" width="130" height="120" rx="14" fill="#e6f4ea" stroke="#137333"/><text x="885" y="178" text-anchor="middle" font-weight="700">AI assistants</text><text x="885" y="202" text-anchor="middle" font-size="13">ChatGPT, Claude,</text><text x="885" y="220" text-anchor="middle" font-size="13">Cursor, your own</text><text x="885" y="242" text-anchor="middle" font-size="13">31 read-only tools</text>
 </g></svg>'''
 LAYERS=[("🕸️","Self-managed Nebula mesh","Private access and distributed computing across your own devices. Fusion is the certificate authority, adds machines and phones by QR and relays between them."),
-("🌐","Built-in Cloudflare tunnel","Remote HTTPS access with no inbound ports opened: a quick tunnel with nothing to sign up for, or your own domain. Only the MCP server goes through it."),
+("🌐","Built-in Cloudflare tunnel","Remote HTTPS access with no inbound ports opened: a quick tunnel with nothing to sign up for, or your own domain. AI assistants reach the MCP server through it; you reach the whole app, behind a sign-in."),
 ("🔌","Built-in MCP server","Connect ChatGPT, Claude and other assistants to your knowledge, recordings and search with 31 read-only tools and OAuth 2.1 sign-in.")]
 arch=f'''<section class="band arch" id="architecture" aria-labelledby="arch-h"><p class="kicker">A self-hosted personal AI cloud</p><h2 id="arch-h">Your machines, one private network, any assistant.</h2>
 <p class="sub">Fusion connects the computers you own over a private network it runs itself, and opens one narrow, signed-in door for the AI assistants you choose.</p>
@@ -596,7 +596,7 @@ mcp_page=f'''<!DOCTYPE html>
 <div class="caps mcp-caps">{''.join(f'<div class="cap"><b>{e(t)}</b><p>{e(d)}</p><p class="tools">{"".join(f"<code>{x}</code>" for x in ts)}</p></div>' for t,ts,d in MCP_TOOLS)}</div></section>
 <section class="band"><h2>Connect an assistant</h2><ol class="steps">
 <li><b>Turn it on.</b> In Fusion, open Settings › MCP and remote access and turn on the MCP server. On this computer (Claude Code, Claude Desktop, Cursor, VS Code), copy the client setup shown there, with its token.</li>
-<li><b>For assistants on the web</b> (ChatGPT, Claude's custom connectors), turn on Remote access: a Cloudflare quick tunnel or your own domain. Only the MCP server goes through it, never the app.</li>
+<li><b>For assistants on the web</b> (ChatGPT, Claude's custom connectors), turn on Remote access: a Cloudflare quick tunnel or your own domain. Fusion itself goes through it only if you open it, behind a sign-in.</li>
 <li><b>Add the https://…/mcp address</b> in the assistant as an MCP server with OAuth. Fusion is its own sign-in server (OAuth 2.1 with PKCE): press Allow in Fusion when it asks.</li>
 <li><b>Disconnect any time</b> from the same settings: its tokens stop working at once.</li></ol>
 <p class="sub">Full steps and the endpoints for developers: <a href="docs/user/mcp-oauth.html">OAuth setup</a> · <a href="docs/user/mcp.html">the MCP page in the docs</a>.</p></section>

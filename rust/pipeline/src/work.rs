@@ -21,10 +21,7 @@ pub const CLASSIFY_PIECE_S: f64 = 30.0;
 
 /// The cache folder (`settings.CACHE_DIR`): PYTTS_CACHE (or FUSION_CACHE), else the cache folder in the home.
 pub fn cache_dir() -> PathBuf {
-    match fusion_config::brand::var_os("CACHE").filter(|v| !v.is_empty()) {
-        Some(d) => PathBuf::from(d),
-        None => PathBuf::from(fusion_config::settings::PATHS.home.to_string()).join("cache"),
-    }
+    fusion_config::speech_model::cache_dir()
 }
 
 fn err(kind: &'static str, e: impl std::fmt::Display) -> PyError {

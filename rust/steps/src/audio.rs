@@ -837,8 +837,12 @@ pub(crate) fn whisper_there(
     serde_json::to_value(heard).map_err(|e| TaskError::failed(e.to_string()))
 }
 
-/// A whisper model file that's here.
+/// A whisper model file that's here; Fusion's own default ones are downloaded first when they aren't.
 fn model_file(model: &str) -> Result<PathBuf, StepError> {
+    if fusion_config::speech_model::own(model).is_some() {
+        return fusion_pipeline::preflight::speech_model(model, &|m| log::info!("{m}"))
+            .map_err(|e| StepError::blocked("whisper model", e));
+    }
     if !Path::new(model).is_file() {
         return Err(StepError::blocked(
             "whisper model",

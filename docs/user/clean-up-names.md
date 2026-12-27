@@ -29,6 +29,9 @@ took some of them for places. Now names are cleaned up in three steps, cheapest 
 This runs on its own as recordings come in: the word lists each time the graph is updated, and one AI batch a
 minute while there are names waiting (none at all when Settings › AI has no model).
 
+Fusion's own small model, which answers when Settings › AI has nothing else, is never asked steps 3 and 4: it takes
+real names for words. Choose a larger model in **Settings › AI** for those.
+
 ## Clean up names now
 
 On any topic or person page, press **Clean up names** (top right; the number is how many names are waiting). It

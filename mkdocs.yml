@@ -157,12 +157,17 @@ nav:
           - Flow control, events and traces: flow-control.md
   - User guide:
       - Finding things:
+          - To review: user/to-review.md
+          - Bring things in: user/capture.md
+          - Search like Google: user/search.md
           - Search by meaning: search-by-meaning.md
           - Search, metadata and tags: search-metadata-tags.md
           - Ask: user/ask.md
           - The assistant: user/assistant.md
           - Voice chat: user/voice.md
           - The day page: user/day.md
+          - Dictionary, snippets and the Mac keyboard: user/dictionary.md
+          - Clipboard history: user/clipboard.md
           - Notifications: user/notifications.md
           - Long actions in the background: user/background-jobs.md
           - 'Monitor: processor, memory and graphics': user/monitor.md
@@ -210,6 +215,7 @@ nav:
           - Nodes (other computers): user/nodes.md
           - The mesh: user/mesh.md
           - Remote access: user/remote-access.md
+          - iPhone and iPad: user/iphone.md
           - Rented machines: user/rented-machines.md
           - The sandbox: user/sandbox.md
           - Functions (Lambda handlers): user/functions.md

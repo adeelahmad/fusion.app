@@ -272,7 +272,8 @@ fn wakes(ev: &Py) -> bool {
 }
 
 /// The runner started for this API (alone: the watcher and the catalogue are this process's), its flows taken; a
-/// reason in the log when it can't start, and the API goes on without it.
+/// reason in the log when it can't start, and the API goes on without it, trying again in the background: a Fusion
+/// opened right after it was closed finds the one before still finishing its steps, and takes over once it's gone.
 pub fn start(api: &Arc<Api>) {
     let home = fusion_reads::api::home(api);
     let settings = fusion_steps::settings::load(&home);
@@ -281,76 +282,114 @@ pub fn start(api: &Arc<Api>) {
         return;
     }
     match runner(api, &home, &settings) {
-        Ok(r) => {
-            fusion_flow::set_runner(Some(r.clone()));
-            let mut flows = match fusion_steps::builtin::flows() {
-                Ok(f) => f,
-                Err(p) => {
-                    eprintln!("fusion: the built-in flow doesn't read: {p:?}");
-                    Vec::new()
-                }
-            };
-            // refining datasets (ADR-056): its default flow, beside the built-in ones
-            flows.extend(fusion_refine::flows::flows());
-            // email (P14): each new email read, its attachments on to their flows
-            flows.extend(fusion_mail::flows::flows());
-            // documents (P13): each new document read (details, text, OCR of scanned pages, parts); a PDF by hand
-            flows.extend(fusion_documents::flows::flows());
-            // page layout (ADR-126): reading order, tables and fields of any document, by hand
-            flows.extend(fusion_layout::flows::flows());
-            // the learning loops (ADR-103): learn, check, ask, use; by hand
-            flows.extend(crate::learning::flows());
-            // Better answer? on a schedule (ADR-084): off until the owner turns it on
-            flows.extend(crate::prefer_fill::flows());
-            for listed in fusion_steps::files::FlowFiles::for_home(&home).list() {
-                match listed.flow {
-                    Ok(f) => flows.push(f),
-                    Err(p) => fusion_reads::logs::warning(&format!(
-                        "flows: {} doesn't read: {}",
-                        listed.path.display(),
-                        p.iter()
-                            .map(ToString::to_string)
-                            .collect::<Vec<_>>()
-                            .join("; ")
-                    )),
-                }
-            }
-            // the plugins' hooks, as flows (off until their plugin's hooks are turned on)
-            if let Some(ps) = crate::plugin::loaded() {
-                flows.extend(ps.flows());
-            }
-            for f in flows {
-                let id = f.id.clone();
-                if let Err(p) = r.put_flow(f) {
-                    fusion_reads::logs::warning(&format!(
-                        "flows: '{id}' isn't taken: {}",
-                        p.iter()
-                            .map(ToString::to_string)
-                            .collect::<Vec<_>>()
-                            .join("; ")
-                    ));
-                }
-            }
-            // the bus's events wake the live feeds sooner (they're lossy: the cursors are the truth)
-            fusion_reads::api::add_observer(Box::new(|ev: &Py| {
-                if wakes(ev)
-                    && let Some(r) = fusion_flow::runner()
-                {
-                    r.observe(&pycompat::to_json(ev));
-                }
-            }));
+        Ok(r) => take_flows(&r, &home),
+        Err(e) => {
+            eprintln!("fusion: the flow runner isn't running yet: {e}. Fusion keeps trying.");
+            start_later(api.clone(), home, e);
         }
-        Err(e) => eprintln!("fusion: the flow runner isn't running: {e}"),
     }
     backfill_meaning(api.clone());
     backfill_languages(api.clone());
 }
 
-/// Search by meaning over files' text (ADR-075), caught up in the background a minute after the app starts: the
-/// files with text (documents, emails, OCR) that have no passages for the model Settings › Ask chooses, or whose text
-/// changed since, one at a time. Only when that model costs nothing (the built-in local model, Ollama, LM Studio):
-/// an AI provider's embeddings are made when the owner builds the index in Settings › Ask. New files are kept up by
-/// the `text.embed` node in their flows; this covers the files taken in before it, and a change of model.
+/// The runner tried again until it starts: every two seconds for a minute, then twice a minute.
+fn start_later(api: Arc<Api>, home: std::path::PathBuf, first: String) {
+    let Ok(tokio) = tokio::runtime::Handle::try_current() else {
+        return;
+    };
+    let spawned = std::thread::Builder::new()
+        .name("flows-start".into())
+        .spawn(move || {
+            let _in = tokio.enter();
+            let mut last = first;
+            for n in 0u32.. {
+                std::thread::sleep(std::time::Duration::from_secs(if n < 30 { 2 } else { 30 }));
+                let settings = fusion_steps::settings::load(&home);
+                if !settings.enabled {
+                    return;
+                }
+                match runner(&api, &home, &settings) {
+                    Ok(r) => {
+                        take_flows(&r, &home);
+                        fusion_reads::logs::info("flows: the flow runner is running now");
+                        return;
+                    }
+                    Err(e) if e == last => {}
+                    Err(e) => {
+                        fusion_reads::logs::warning(&format!(
+                            "flows: the flow runner isn't running yet: {e}"
+                        ));
+                        last = e;
+                    }
+                }
+            }
+        });
+    if let Err(e) = spawned {
+        eprintln!("fusion: the flow runner won't be tried again: {e}");
+    }
+}
+
+/// A started runner's flows: the built-in ones, the user's files, the plugins' hooks; and the bus's events to it.
+fn take_flows(r: &Arc<Runner>, home: &Path) {
+    fusion_flow::set_runner(Some(r.clone()));
+    let mut flows = match fusion_steps::builtin::flows() {
+        Ok(f) => f,
+        Err(p) => {
+            eprintln!("fusion: the built-in flow doesn't read: {p:?}");
+            Vec::new()
+        }
+    };
+    // refining datasets (ADR-056): its default flow, beside the built-in ones
+    flows.extend(fusion_refine::flows::flows());
+    // email (P14): each new email read, its attachments on to their flows
+    flows.extend(fusion_mail::flows::flows());
+    // documents (P13): each new document read (details, text, OCR of scanned pages, parts); a PDF by hand
+    flows.extend(fusion_documents::flows::flows());
+    // page layout (ADR-126): reading order, tables and fields of any document, by hand
+    flows.extend(fusion_layout::flows::flows());
+    // the learning loops (ADR-103): learn, check, ask, use; by hand
+    flows.extend(crate::learning::flows());
+    // Better answer? on a schedule (ADR-084): off until the owner turns it on
+    flows.extend(crate::prefer_fill::flows());
+    for listed in fusion_steps::files::FlowFiles::for_home(home).list() {
+        match listed.flow {
+            Ok(f) => flows.push(f),
+            Err(p) => fusion_reads::logs::warning(&format!(
+                "flows: {} doesn't read: {}",
+                listed.path.display(),
+                p.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            )),
+        }
+    }
+    // the plugins' hooks, as flows (off until their plugin's hooks are turned on)
+    if let Some(ps) = crate::plugin::loaded() {
+        flows.extend(ps.flows());
+    }
+    for f in flows {
+        let id = f.id.clone();
+        if let Err(p) = r.put_flow(f) {
+            fusion_reads::logs::warning(&format!(
+                "flows: '{id}' isn't taken: {}",
+                p.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ));
+        }
+    }
+    // the bus's events wake the live feeds sooner (they're lossy: the cursors are the truth)
+    fusion_reads::api::add_observer(Box::new(|ev: &Py| {
+        if wakes(ev)
+            && let Some(r) = fusion_flow::runner()
+        {
+            r.observe(&pycompat::to_json(ev));
+        }
+    }));
+}
+
 /// Every resource's language and the names documents, mail and web pages say (ADR-121), for files read before the
 /// `lang.detect` and `text.names` nodes (and kinds no default flow runs them on): two minutes after the start, then
 /// every ten minutes, a few hundred at a time. Both run here and nothing is sent anywhere.
@@ -394,20 +433,37 @@ fn backfill_languages(api: Arc<Api>) {
     }
 }
 
+/// Search by meaning (ADR-075), caught up in the background a minute after the app starts and every ten minutes: the
+/// recordings and the files with text (documents, emails, OCR) that have no passages for the model Settings › Ask
+/// chooses, or whose text changed since, one at a time. Only when that model costs nothing (the built-in local model, Ollama, LM Studio):
+/// an AI provider's embeddings are made when the owner builds the index in Settings › Ask. New files are kept up by
+/// the `text.embed` node in their flows; this covers the files taken in before it, and a change of model.
 fn backfill_meaning(api: Arc<Api>) {
     let spawned = std::thread::Builder::new()
         .name("meaning-backfill".into())
         .spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(60));
-            match meaning_catch_up(&api) {
-                Ok(lines) => {
-                    for l in lines {
-                        fusion_reads::logs::info(&format!("search by meaning: {l}"));
+            let (mut all, mut said) = (true, String::new());
+            loop {
+                match meaning_catch_up(&api, all) {
+                    Ok(lines) => {
+                        for l in lines {
+                            fusion_reads::logs::info(&format!("search by meaning: {l}"));
+                        }
+                        all = false;
+                        said.clear();
+                    }
+                    // the same trouble is said once
+                    Err(e) if e == said => {}
+                    Err(e) => {
+                        fusion_reads::logs::warning(&format!(
+                            "search by meaning: recordings and files aren't indexed yet: {e}. Fusion tries again in \
+                             10 minutes."
+                        ));
+                        said = e;
                     }
                 }
-                Err(e) => fusion_reads::logs::warning(&format!(
-                    "search by meaning: files' text isn't indexed yet: {e}. Build it in Settings › Ask."
-                )),
+                std::thread::sleep(std::time::Duration::from_secs(600));
             }
         });
     if let Err(e) = spawned {
@@ -418,10 +474,10 @@ fn backfill_meaning(api: Arc<Api>) {
 }
 
 /// Every index of meanings kept side by side (ADR-125) brought up to date, when its model costs nothing: the index
-/// in use first, then the others kept (the model used before EmbeddingGemma 2, say). For the index in use, the
-/// recordings an older index has and it hasn't are embedded again too, so a change of model loses no recording
-/// from search; the older index stays as it is. What was done, a line per index.
-fn meaning_catch_up(api: &Arc<Api>) -> Result<Vec<String>, String> {
+/// in use first, then the others kept (the model used before EmbeddingGemma 2, say). The index in use gets the
+/// recordings too, so a new recording is found by meaning without building anything and a change of model loses
+/// none; the older index stays as it is. What was done, a line per index.
+fn meaning_catch_up(api: &Arc<Api>, all: bool) -> Result<Vec<String>, String> {
     let cfg = api.cfg().map_err(|e| e.message)?;
     let home = fusion_reads::api::home(api);
     let st = api.store().map_err(|e| e.to_string())?;
@@ -474,15 +530,14 @@ fn meaning_catch_up(api: &Arc<Api>) -> Result<Vec<String>, String> {
             }
         }
         if n == 0 {
-            // recordings an older index has, embedded again with the model in use
+            // every recording with words the index in use hasn't: the ones transcribed since, and the ones an
+            // older index has after a change of model. One changed since is looked at again when Fusion starts
+            // (`all`): reading every transcript every time would be a waste.
             let have = fusion_reads::rag::indexed_media(&home, id).map_err(|e| e.message)?;
-            let mut older = std::collections::BTreeSet::new();
-            for i in kept.iter().filter(|i| i.model != *id && i.recordings > 0) {
-                older.extend(
-                    fusion_reads::rag::indexed_media(&home, &i.model).map_err(|e| e.message)?,
-                );
-            }
-            for m in older.into_iter().filter(|m| !have.contains(m)) {
+            for m in fusion_ask::meaning::Meaning::candidates(&st, None)? {
+                if have.contains(&m) && !all {
+                    continue;
+                }
                 match fusion_reads::rag::build_ids(&st, &[m], &cfg, &emb, None, false) {
                     Ok(r) => {
                         let get = |k: &str| {
@@ -490,6 +545,10 @@ fn meaning_catch_up(api: &Arc<Api>) -> Result<Vec<String>, String> {
                         };
                         recordings += usize::from(get("indexed") > 0);
                         passages += get("passages");
+                    }
+                    // the first one failing means the model won't load: the rest would fail the same way
+                    Err(e) if recordings == 0 && files == 0 => {
+                        return Err(format!("#{m}: {}", e.message));
                     }
                     Err(e) => fusion_reads::logs::warning(&format!(
                         "search by meaning: #{m}: {}",

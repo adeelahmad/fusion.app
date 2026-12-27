@@ -33,7 +33,8 @@ documents, faces, voiceprints, and the keys to their AI and cloud accounts. It p
   AI tools over the archive that only read.
 - **Code you add:** WebAssembly in wasmtime with only its own folders and declared hosts; Python only once you
   approve its hash; outside programs only once you allow them.
-- **Remote doors:** only the read-only MCP server sits behind the tunnel (with OAuth 2.1 or its token); webhooks carry
+- **Remote doors:** the read-only MCP server sits behind the tunnel (with OAuth 2.1 or its token), and the app only when you open it,
+  behind a sign-in; webhooks carry
   their own token; the bot answers one linked owner; nodes and mesh devices need keys or certificates you made.
 - **Services and supply chain:** everything off until you add it, spend budgets on paid models, downloads pinned by
   SHA-256, and a weekly scan of secrets, advisories and licences.
@@ -114,12 +115,13 @@ and [what it does not](security/threat-model/not-provided.md).
 | Threat | Defence | Checked by |
 |---|---|---|
 | Browser pages calling the API | Listens on 127.0.0.1; every request needs the token (Bearer or the sign-in cookie); `Host` must name this machine (no DNS rebinding); changes need the `X-Fusion` header, which a cross-site form can't send | Request-guard unit tests (`rust/app/src/guard.rs`); parity with the original app's guard |
-| Network neighbours | Local-only by default; opening it (`web_host`) still needs the token; remote access goes through the Nebula mesh or the tunnel, which exposes only the read-only MCP tools behind OAuth 2.1 | Mesh tested against real Nebula 1.10; MCP OAuth tested with the official MCP SDK client |
+| Network neighbours | Local-only by default; opening it (`web_host`) still needs the token; remote access goes through the Nebula mesh or the tunnel, which exposes the read-only MCP tools behind OAuth 2.1, webhooks and a paired phone's calls, each with its own token, and the app only behind the owner's sign-in (ADR-140) | Mesh tested against real Nebula 1.10; MCP OAuth tested with the official MCP SDK client |
 | Hostile files and prompt injection | Rust parsers, ffmpeg as a separate program, microVMs for programs, read-only AI tools, approval nodes | Unit and e2e tests; **not verified:** no fuzzing campaign over document and image parsers yet |
 | Plugins and code | WebAssembly sandbox, approved Python, allowed programs only | Plugin host tests; **not verified on real hardware:** VM isolation of Label Studio and the agent's shell on the Mac |
 | Secrets, cloud, downloads, dependencies | OS secret store, budgets, SHA-256 pins, scans | Vault, spend-guard and pin tests; the [scan report](security/scan.md) |
 | Your other machines (ADR-100, ADR-101, ADR-102) | Noise with pinned keys; private routes only; Fusion as the mesh's CA with revocation | Route, wire and mesh unit tests; **not verified:** two physical machines |
 | Adding a phone by one QR (ADR-080, amended) | One-time 128-bit link, 10 minutes, key made at download and not kept, listener closes after use; on an untrusted network keep the key on the phone | `rust/mesh/src/phone.rs` tests; **not verified:** a real phone |
+| A paired iPhone or iPad (ADR-139) | Its own token, kept as a hash and ended by Unpair; 8 fixed calls, none that change recordings; clipboard history off for each device until turned on; no AI may see or change pairings | `rust/app/src/phones.rs` and `rust/phone` tests; **not verified:** a real device |
 | Backups | AES-256-GCM, content-addressed chunks, key locked by passphrase (scrypt) and recovery key | Byte-for-byte parity with the original app's format; **not verified:** a full restore of a real archive on a new machine |
 
 Every row in full, with its limits and the code that enforces it: [what Fusion provides](security/threat-model/provided-properties.md).

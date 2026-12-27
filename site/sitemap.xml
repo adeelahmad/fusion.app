@@ -60,11 +60,14 @@
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/background-jobs.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/benchmarks.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/better-answer.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/user/capture.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/cheap-model.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/clean-up-names.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/user/clipboard.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/costs.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/datasets.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/day.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/user/dictionary.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/documents.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/email.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/faces.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
@@ -73,6 +76,7 @@
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/functions.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/graph.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/homes.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/user/iphone.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/kinds.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/learning.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/make-data.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
@@ -96,7 +100,9 @@
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/same-or-not.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/sandbox.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/screen-capture.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/user/search.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/speech-dataset.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://fusion.app.adeelahmad.net/docs/user/to-review.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/topic-and-person-pages.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/topics.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fusion.app.adeelahmad.net/docs/user/transcribe-the-rest.html</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>

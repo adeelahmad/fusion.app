@@ -1,6 +1,6 @@
 # Monitor: processor, memory and graphics, live
 
-**Workflows › Monitor** shows how busy this machine is, live: a reading every 2 seconds, the last 10 minutes kept.
+**Settings › Monitor** shows how busy this machine is, live: a reading every 2 seconds, the last 10 minutes kept.
 The three small bars at the top right of every page show the same now (processor, memory, graphics); click them to
 open Monitor. They turn red while an alert is up.
 
@@ -24,7 +24,7 @@ Nothing has to be installed: Fusion reads Apple's GPU itself (no `sudo`, no powe
 
 ## Your other machines
 
-When you have nodes (**Workflows › Nodes**) or rented machines, Monitor has a **Machine** list. **Every machine**
+When you have nodes (**Settings › Your machines**) or rented machines, Monitor has a **Machine** list. **Every machine**
 shows each one now; pick one for its charts, cores, busiest programs and cards. Their readings come over the node
 link every 4 seconds while Monitor is open. A node on an older Fusion says so: update it to see its charts.
 

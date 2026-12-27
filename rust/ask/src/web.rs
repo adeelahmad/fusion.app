@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::llm::{Client, Endpoint};
 use crate::retry::{Breakers, Failure, Policy, retry_after, short, with_retries};
-use crate::settings::{Secrets, WebSettings};
+use crate::settings::{Backend, Secrets, WebSettings};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct WebHit {
@@ -51,6 +51,24 @@ pub fn label(name: &str) -> &'static str {
         "model" => "the model's own search",
         "duckduckgo" => "DuckDuckGo",
         _ => "?",
+    }
+}
+
+/// A search asked of a SearXNG server, signed in when it has a user name.
+pub(crate) fn searxng_request(
+    http: &reqwest::Client,
+    b: &Backend,
+    password: &str,
+    q: &str,
+) -> reqwest::RequestBuilder {
+    let req = http
+        .get(format!("{}/search", b.url.trim_end_matches('/')))
+        .query(&[("q", q), ("format", "json")])
+        .header("user-agent", UA);
+    if b.user.is_empty() {
+        req
+    } else {
+        req.basic_auth(&b.user, Some(password))
     }
 }
 
@@ -187,13 +205,9 @@ impl Searcher<'_> {
         cancel: &CancellationToken,
         note: &(dyn Fn(Value) + Send + Sync),
     ) -> Result<(Vec<WebHit>, String), Failure> {
-        let base = self.settings.searxng.url.trim_end_matches('/');
+        let b = &self.settings.searxng;
         with_retries(&Policy::quick(), cancel, note, |_| async move {
-            let req = self
-                .http
-                .get(format!("{base}/search"))
-                .query(&[("q", q), ("format", "json")])
-                .header("user-agent", UA);
+            let req = searxng_request(self.http, b, &self.secrets.searxng_password, q);
             let doc = self.get_json("SearXNG", req).await?;
             let hits = doc
                 .get("results")
@@ -446,17 +460,63 @@ pub struct Page {
     pub truncated: bool,
 }
 
-/// Read a page: http(s) only, public addresses only (checked after DNS, on every redirect, and pinned so
-/// the connection goes where the check looked), at most `max_bytes`, 20 s.
+/// What an address answered with, as it came.
+#[derive(Debug, Clone)]
+pub struct Fetched {
+    /// Where it was in the end, after redirects.
+    pub url: url::Url,
+    /// The content type, in lower case.
+    pub kind: String,
+    pub body: Vec<u8>,
+    /// There was more than `max_bytes`.
+    pub cut: bool,
+}
+
+/// Whether a content type is text a page can be read from.
+fn textual(kind: &str) -> bool {
+    kind.contains("html")
+        || kind.starts_with("text/")
+        || kind.contains("json")
+        || kind.contains("xml")
+}
+
+/// Read a page as text: what [`fetch`] brings, at most `max_page_kb`.
 pub async fn read_page(
     settings: &WebSettings,
     address: &str,
     max_chars: usize,
     cancel: &CancellationToken,
 ) -> Result<Page, String> {
+    let max_bytes = (settings.max_page_kb as usize) * 1024;
+    let got = fetch(settings, address, max_bytes, textual, cancel).await?;
+    let raw = String::from_utf8_lossy(&got.body).into_owned();
+    let (title, text) = if got.kind.contains("html") {
+        html_text(&raw)
+    } else {
+        (String::new(), raw)
+    };
+    let truncated = got.cut || text.chars().count() > max_chars;
+    let text: String = text.chars().take(max_chars).collect();
+    Ok(Page {
+        url: got.url.to_string(),
+        title,
+        text,
+        truncated,
+    })
+}
+
+/// Fetch an address: http(s) only, public addresses only (checked after DNS, on every redirect, and pinned so
+/// the connection goes where the check looked), at most `max_bytes`, 20 s and a second for each MB; `wanted` says which content
+/// types are read.
+pub async fn fetch(
+    settings: &WebSettings,
+    address: &str,
+    max_bytes: usize,
+    wanted: fn(&str) -> bool,
+    cancel: &CancellationToken,
+) -> Result<Fetched, String> {
     let mut url =
         url::Url::parse(address.trim()).map_err(|_| format!("{address} isn't a web address"))?;
-    let max_bytes = (settings.max_page_kb as usize) * 1024;
     for _hop in 0..6 {
         if !matches!(url.scheme(), "http" | "https") {
             return Err(format!(
@@ -493,7 +553,7 @@ pub async fn read_page(
         let mut b = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(20))
+            .timeout(Duration::from_secs(20 + (max_bytes as u64 >> 20)))
             .user_agent(UA);
         if host.parse::<IpAddr>().is_err() {
             b = b.resolve_to_addrs(&host, &addrs);
@@ -528,11 +588,7 @@ pub async fn read_page(
             .and_then(|v| v.to_str().ok())
             .unwrap_or("text/html")
             .to_lowercase();
-        let textual = kind.contains("html")
-            || kind.starts_with("text/")
-            || kind.contains("json")
-            || kind.contains("xml");
-        if !textual {
+        if !wanted(&kind) {
             return Err(format!("{url} is {kind}, not a page with text"));
         }
         let mut body = Vec::new();
@@ -551,19 +607,11 @@ pub async fn read_page(
                 break;
             }
         }
-        let raw = String::from_utf8_lossy(&body).into_owned();
-        let (title, text) = if kind.contains("html") {
-            html_text(&raw)
-        } else {
-            (String::new(), raw)
-        };
-        let truncated = cut || text.chars().count() > max_chars;
-        let text: String = text.chars().take(max_chars).collect();
-        return Ok(Page {
-            url: url.to_string(),
-            title,
-            text,
-            truncated,
+        return Ok(Fetched {
+            url,
+            kind,
+            body,
+            cut,
         });
     }
     Err("too many redirects".into())

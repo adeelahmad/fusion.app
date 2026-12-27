@@ -10,13 +10,13 @@
     <main>
       <div class="bar">
         <svg class="glass" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" /><path d="M13 13l5 5" /></svg>
-        <input id="q" type="search" placeholder="Search the transcripts" autocomplete="off" spellcheck="false"
-          aria-label="Search the transcripts" aria-controls="results" />
+        <input id="q" type="search" placeholder="Search snippets, copies and recordings" autocomplete="off" spellcheck="false"
+          aria-label="Search snippets, copies and recordings" aria-controls="results" />
       </div>
-      <ol id="results" role="listbox" aria-label="Recordings"></ol>
+      <div id="results" role="listbox" aria-label="Found"></div>
       <p id="note" class="note" role="status"></p>
       <footer>
-        <span>↑ ↓ to choose · Return to open · Esc to close</span>
+        <span id="help">↑ ↓ to choose · Esc to close</span>
         <span>Shortcut <kbd id="keys">…</kbd> <button id="change" type="button">Change</button></span>
       </footer>
     </main>

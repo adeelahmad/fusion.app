@@ -821,7 +821,7 @@ pub fn op_of(op: &Py, f: &Field) -> R<String> {
 
 // --------------------------------------------------------------------------- values
 
-fn seconds(v: &Py, unit: &str) -> R<f64> {
+pub fn seconds(v: &Py, unit: &str) -> R<f64> {
     if let Some(x) = number(v) {
         return Ok(x * if unit == "minutes" { 60.0 } else { 1.0 });
     }
@@ -832,7 +832,7 @@ fn seconds(v: &Py, unit: &str) -> R<f64> {
     .map_err(|e| RuleError::python(format!("{}: {}", e.kind, e.message)))
 }
 
-fn bytes(v: &Py) -> R<f64> {
+pub fn bytes(v: &Py) -> R<f64> {
     if let Some(x) = number(v) {
         return Ok(x * 1e6);
     }
@@ -893,7 +893,7 @@ pub fn span(v: &Py) -> R<(f64, f64)> {
     Ok((start, end))
 }
 
-fn age(v: &Py) -> R<f64> {
+pub fn age(v: &Py) -> R<f64> {
     fusion_config::filters::parse_seconds(&Py::Str(v.to_str()), "d")
         .map_err(|_| RuleError::new(format!("{}: use an age like 30d, 2w, 6mo, 1y", v.repr())))
 }
@@ -998,6 +998,19 @@ pub fn fts_term(text: &str, phrase: bool, column: Option<&str>) -> String {
         Some(c) if !c.is_empty() => format!("{c} : {q}"),
         _ => q,
     }
+}
+
+/// Words within `within` words of each other, as the full-text index asks it.
+pub fn near_fts(value: &Py, within: i64) -> R<String> {
+    let parts: Vec<String> = terms(value)?
+        .iter()
+        .map(|(t, p)| fts_term(t, *p, None))
+        .collect();
+    Ok(format!(
+        "NEAR({}, {})",
+        parts.join(" "),
+        within.clamp(0, 1000)
+    ))
 }
 
 // --------------------------------------------------------------------------- compiling to SQL
@@ -1108,7 +1121,37 @@ impl Compiler {
         ))
     }
 
+    /// The search box's own conditions (ADR-141), which aren't fields of the rule builder: words near each other, and
+    /// recordings already looked up (`ids`).
+    fn search_cond(&mut self, c: &Py) -> R<Option<String>> {
+        let name = get_or_none(c, "field");
+        if *name == s("among") {
+            let ids = get_or_none(c, "value");
+            self.args
+                .push(s(pycompat::json_dumps(ids, true).unwrap_or_default()));
+            return Ok(Some("(m.id IN (SELECT value FROM json_each(?)))".into()));
+        }
+        if *name != s("around") {
+            return Ok(None);
+        }
+        let value = get_or_none(c, "value");
+        if !self.fts {
+            return self.fts_all("has", value).map(Some);
+        }
+        let q = near_fts(value, py_int(get_or_none(c, "within")).unwrap_or(0))?;
+        self.args.push(s(q.clone()));
+        self.args.push(s(q));
+        Ok(Some(
+            "(m.id IN (SELECT s.media_id FROM segments_fts JOIN segments s ON s.id = segments_fts.rowid WHERE \
+             segments_fts MATCH ? UNION SELECT CAST(media_id AS INTEGER) FROM extra_fts WHERE extra_fts MATCH ?))"
+                .into(),
+        ))
+    }
+
     pub fn cond(&mut self, c: &Py, scope: &str) -> R<String> {
+        if let Some(sql) = self.search_cond(c)? {
+            return Ok(sql);
+        }
         let f = get_field(get_or_none(c, "field"))?;
         let default = s(if f.typ != "bool" { "is set" } else { "is true" });
         let op = op_of(get(c, "op").unwrap_or(&default), &f)?;
@@ -2349,6 +2392,33 @@ fn one_or(key: &str, mut items: Vec<Py>) -> Py {
     }
 }
 
+/// A search's rule as a collection keeps it: words near each other are all of the words (the rule builder has no
+/// "near").
+fn kept_rule(node: &Py, skipped: &mut Vec<String>) -> Py {
+    let Py::Dict(d) = node else {
+        return node.clone();
+    };
+    if *get_or_none(node, "field") == s("around") {
+        let what = "words near each other (kept as all of the words)".to_string();
+        if !skipped.contains(&what) {
+            skipped.push(what);
+        }
+        return cond3("search", "has", get_or_none(node, "value").clone());
+    }
+    let mut out = Py::Dict(d.clone());
+    for k in ["all", "any"] {
+        if let Some(Py::List(items)) = get(node, k) {
+            let kids = items.iter().map(|x| kept_rule(x, skipped)).collect();
+            crate::py::set(&mut out, k, list(kids));
+        }
+    }
+    if let Some(inner) = get(node, "not") {
+        let inner = kept_rule(inner, skipped);
+        crate::py::set(&mut out, "not", inner);
+    }
+    out
+}
+
 /// The rule for a search (words, facets, ranges); and the parts it can't say (left out).
 pub fn from_search(a: &SearchAsk<'_>) -> (Py, Vec<String>) {
     let mut conds: Vec<Py> = Vec::new();
@@ -2356,7 +2426,7 @@ pub fn from_search(a: &SearchAsk<'_>) -> (Py, Vec<String>) {
     if !pycompat::strip(a.q).is_empty() {
         let (node, _) = parse_search(a.q);
         if node.truthy() {
-            conds.push(node);
+            conds.push(kept_rule(&for_recordings(&node), &mut skipped));
         }
     }
     for (name, vals) in &a.filters {
@@ -2488,26 +2558,94 @@ pub fn from_search(a: &SearchAsk<'_>) -> (Py, Vec<String>) {
 
 // --------------------------------------------------------------------------- the search box
 
-pub const SEARCH_HELP: &str = "words: all of them, anywhere about a recording (prefix-matched; \"a phrase\"), or a file name or path as typed. AND, OR, NOT (or & | ! and -word), ( ) to group. Fields: speaker:Ali said:budget title: notes: folder: name: path: lang: status: (completed, \"in progress\", failed) in:<collection> year:2024 after:2024-03 before: duration>10m size<50MB words>500 speakers>=3 views>5 viewed>2026-01 is:edited is:partial has:notes, and your own fields (venue:Lahore, budget>1000).";
+pub const SEARCH_HELP: &str = "words: all of them, anywhere about a recording (prefix-matched; \"a phrase\"), or a file name or path as typed. AND, OR, NOT (or & | ! and -word), ( ) to group. Fields: speaker:Ali said:budget title: notes: folder: name: path: lang: status: (completed, \"in progress\", failed) in:<collection> year:2024 after:2024-03 before: duration>10m size<50MB words>500 speakers>=3 views>5 viewed>2026-01 is:edited is:partial has:notes, and your own fields (venue:Lahore, budget>1000). Google's ways work too: intitle: intext: inurl: filetype:, allintitle:, a AROUND(3) b, \"a * b\", 2019..2023, duration:5m..10m.";
+
+/// What only the search box asks (ADR-141): the kind of file (`type:`), a web page's or an email address's site
+/// (`site:`), your tags (`tag:`), and an email's `from:`, `to:` and `subject:`. The search over every kind of file
+/// answers them all; a search of recordings alone reads them with [`for_recordings`].
+pub const TYPE: &str = "file_type";
+pub const SITE: &str = "site";
+pub const TAG: &str = "your_tag";
+pub const SENDER: &str = "sender";
+pub const RECIPIENT: &str = "recipient";
+pub const SUBJECT: &str = "subject";
+/// Someone heard, seen, tagged or noted in a file, whichever way.
+pub const PERSON: &str = "person";
+
+/// The kinds of file `type:` names: recording, video, picture, document, page (a web page) or email.
+pub fn file_type(word: &str) -> Option<&'static str> {
+    Some(match word.trim().to_lowercase().as_str() {
+        "recording" | "recordings" | "audio" | "sound" | "sounds" => "recording",
+        "video" | "videos" => "video",
+        "picture" | "pictures" | "image" | "images" | "photo" | "photos" => "picture",
+        "document" | "documents" | "doc" | "docs" | "file" | "files" => "document",
+        "page" | "pages" | "webpage" | "web" | "link" => "page",
+        "email" | "emails" | "mail" => "email",
+        _ => return None,
+    })
+}
+
+/// A rule from the search box as recordings can answer it: `type:` is whether it has a picture, `tag:` its tags, and
+/// what no recording has (a sender, a site) holds for none.
+pub fn for_recordings(node: &Py) -> Py {
+    let Py::Dict(d) = node else {
+        return node.clone();
+    };
+    let mut out = Py::Dict(d.clone());
+    for k in ["all", "any"] {
+        if let Some(Py::List(items)) = get(node, k) {
+            crate::py::set(
+                &mut out,
+                k,
+                list(items.iter().map(for_recordings).collect()),
+            );
+        }
+    }
+    if let Some(inner) = get(node, "not") {
+        crate::py::set(&mut out, "not", for_recordings(inner));
+    }
+    let value = get_or_none(node, "value");
+    let none = || dict([("any", list(Vec::new()))]);
+    match get_or_none(node, "field") {
+        Py::Str(f) if f == TYPE => match file_type(&value.to_str()) {
+            Some("recording") => dict([("field", s("video")), ("op", s("is false"))]),
+            Some("video") => dict([("field", s("video")), ("op", s("is true"))]),
+            _ => none(),
+        },
+        Py::Str(f) if f == TAG => cond3("tags", "contains", value.clone()),
+        Py::Str(f) if f == PERSON => cond3("voice", "is", value.clone()),
+        Py::Str(f) if [SITE, SENDER, RECIPIENT, SUBJECT].contains(&f.as_str()) => none(),
+        _ => out,
+    }
+}
 
 fn search_field(name: &str) -> Option<(&'static str, &'static str)> {
     Some(match name {
-        "speaker" | "voice" | "who" | "person" => ("voice", "is"),
+        "speaker" | "voice" | "who" => ("voice", "is"),
         "said" => ("said", "has"),
         "transcript" => ("transcript", "has"),
         "translation" => ("translation", "has"),
-        "title" => ("title", "contains"),
+        "title" | "intitle" => ("title", "contains"),
+        "intext" => ("transcript", "has"),
         "description" => ("description", "contains"),
         "notes" | "note" => ("notes", "contains"),
         "folder" | "dir" => ("folder", "contains"),
         "file" | "name" => ("name", "contains"),
-        "path" => ("path", "contains"),
+        "path" | "inurl" => ("path", "contains"),
         "language" | "lang" => ("language", "is"),
         "status" => ("status", "is"),
         "collection" | "in" => ("collection", "is"),
-        "format" | "ext" => ("format", "is"),
+        "format" | "ext" | "filetype" => ("format", "is"),
         "ai" | "summary" => ("ai_notes", "contains"),
         "tags" => ("tags", "contains"),
+        // (what a recording doesn't have: see `for_recordings`)
+        "type" => (TYPE, "is"),
+        "site" => (SITE, "is"),
+        "tag" => (TAG, "is"),
+        "person" => (PERSON, "is"),
+        "sender" => (SENDER, "contains"),
+        "recipient" => (RECIPIENT, "contains"),
+        "subject" => (SUBJECT, "contains"),
         "model" => ("model", "is"),
         "codec" => ("codec", "is"),
         _ => return None,
@@ -2576,10 +2714,42 @@ fn field_term_rx() -> &'static re::Re {
     pycompat::re!(r"([A-Za-z_][\w.]*)(>=|<=|!=|>|<|=|:)(.+)", re::DOTALL)
 }
 
+/// One piece of a search as typed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Typed {
+    pub text: String,
+    /// `name`, `:` (or `>=`...) and the value, when it's a field's term.
+    pub field: Option<(String, String, String)>,
+}
+
+/// A search as typed, piece by piece: words, phrases, brackets and field terms (`-` stays in front of its piece).
+pub fn typed(q: &str) -> Vec<Typed> {
+    token_rx()
+        .findall(q)
+        .into_iter()
+        .map(|g| g.into_iter().next().unwrap_or_default())
+        .filter(|t| !pycompat::strip(t).is_empty())
+        .map(|text| {
+            let field = field_term_rx()
+                .fullmatch(text.trim_start_matches(['-', '+']))
+                .map(|m| {
+                    (
+                        m.group(1).unwrap_or_default().to_lowercase(),
+                        m.group(2).unwrap_or_default().to_string(),
+                        m.group(3).unwrap_or_default().trim_matches('"').to_string(),
+                    )
+                })
+                .filter(|f| !matches!(f.0.as_str(), "http" | "https" | "ftp" | "mailto"));
+            Typed { text, field }
+        })
+        .collect()
+}
+
 /// Anything but one plain word: operators, groups, fields, exclusions, phrases, several words.
 pub fn is_boolean(q: &str) -> bool {
     let q = pycompat::strip(q);
-    !q.is_empty() && pycompat::re!(r"[^\W_][\w'.\-]*").fullmatch(q).is_none()
+    !q.is_empty()
+        && (pycompat::re!(r"[^\W_][\w'.\-]*").fullmatch(q).is_none() || years(q).is_some())
 }
 
 /// The search uses the boolean language (not just words).
@@ -2601,6 +2771,99 @@ fn kind(t: Option<&str>) -> Option<&'static str> {
         _ => None,
     }
 }
+
+/// Around the parts of a token that [`parse_search`] made of words near each other (never typed).
+const NEAR_MARK: char = '\u{1}';
+
+/// `2019..2023`: two years, in order.
+fn years(t: &str) -> Option<(i64, i64)> {
+    let (a, b) = t.split_once("..")?;
+    let year = |x: &str| {
+        (x.len() == 4 && x.bytes().all(|c| c.is_ascii_digit()))
+            .then(|| x.parse::<i64>().ok())
+            .flatten()
+            .filter(|y| (1800..2200).contains(y))
+    };
+    let (a, b) = (year(a)?, year(b)?);
+    Some((a.min(b), a.max(b)))
+}
+
+/// Google's ways of asking for words, made into the search box's own: `allintitle: a b` is `intitle:a intitle:b` (and
+/// allintext, allinurl), `a AROUND(3) b` and `"a * b"` are words near each other.
+fn googled(toks: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(toks.len());
+    let mut all: Option<&'static str> = None;
+    let mut i = 0;
+    let plain = |t: &str| {
+        !matches!(t, "(" | ")") && kind(Some(t)).is_none() && field_term_rx().fullmatch(t).is_none()
+    };
+    while i < toks.len() {
+        let t = &toks[i];
+        let low = t.to_lowercase();
+        if let Some((head, rest)) = low.split_once(':')
+            && let Some(name) = match head {
+                "allintitle" => Some("intitle"),
+                "allintext" => Some("intext"),
+                "allinurl" => Some("inurl"),
+                _ => None,
+            }
+        {
+            all = Some(name);
+            if !rest.is_empty() {
+                out.push(format!("{name}:{}", &t[head.len() + 1..]));
+            }
+            i += 1;
+            continue;
+        }
+        if t == "AROUND"
+            && let [open, n, close, next, ..] = &toks[i + 1..]
+            && open == "("
+            && close == ")"
+            && let Ok(n) = n.parse::<u16>()
+            && plain(next)
+            && let Some(before) = out.last().filter(|b| plain(b)).cloned()
+        {
+            out.pop();
+            out.push(format!("{NEAR_MARK}{n}{NEAR_MARK}{before} {next}"));
+            i += 5;
+            continue;
+        }
+        if let Some(inner) = t.strip_prefix('"')
+            && let inner = inner.trim_end_matches('"')
+            && inner.split_whitespace().any(|w| w == "*")
+        {
+            let parts: Vec<String> = inner
+                .split(" * ")
+                .map(|p| p.replace('*', " "))
+                .map(|p| pycompat::split_words(&p).join(" "))
+                .filter(|p| !p.is_empty())
+                .collect();
+            match &parts[..] {
+                [] => {}
+                [one] => out.push(format!("\"{one}\"")),
+                many => out.push(format!(
+                    "{NEAR_MARK}{WILD}{NEAR_MARK}{}",
+                    many.iter()
+                        .map(|p| format!("\"{p}\""))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                )),
+            }
+            i += 1;
+            continue;
+        }
+        match all.filter(|_| plain(t)) {
+            Some(name) if t.starts_with('-') => out.push(format!("-{name}:{}", &t[1..])),
+            Some(name) => out.push(format!("{name}:{t}")),
+            None => out.push(t.clone()),
+        }
+        i += 1;
+    }
+    out
+}
+
+/// How many words `*` in a phrase may stand for.
+const WILD: i64 = 5;
 
 struct Search {
     toks: Vec<String>,
@@ -2696,6 +2959,36 @@ impl Search {
     }
 
     fn word(&mut self, t: &str, negated: bool) -> Py {
+        // words near each other (`a AROUND(3) b`, `"a * b"`), put together by `parse_search`
+        if let Some((within, words)) = t
+            .strip_prefix(NEAR_MARK)
+            .and_then(|x| x.split_once(NEAR_MARK))
+        {
+            if !negated {
+                self.pos.extend(
+                    terms(&s(words))
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|(w, phrase)| if phrase { format!("\"{w}\"") } else { w }),
+                );
+            }
+            return dict([
+                ("field", s("around")),
+                ("op", s("has")),
+                ("value", s(words)),
+                ("within", crate::py::int(within.parse().unwrap_or(0))),
+            ]);
+        }
+        // 2019..2023: the years recorded
+        if let Some((a, b)) = years(t) {
+            return one_or(
+                "all",
+                vec![
+                    cond3("date", "after", s(format!("{a}-01-01"))),
+                    cond3("date", "before", s(format!("{}-01-01", b + 1))),
+                ],
+            );
+        }
         let mut w = if t.starts_with('"') {
             t.to_string()
         } else {
@@ -2777,6 +3070,33 @@ impl Search {
             }
             return one_or("all", parts);
         }
+        // from:2024-03 is a date; from:ali is who an email came from (and to:)
+        if op == ":"
+            && (name == "from" || name == "to")
+            && fusion_config::filters::parse_when(&s(val.clone()), now()).is_err()
+        {
+            let field = if name == "from" { SENDER } else { RECIPIENT };
+            return cond3(field, "contains", s(val));
+        }
+        if op == ":"
+            && let Some((lo, hi)) = val.split_once("..")
+            && !(lo.is_empty() && hi.is_empty())
+        {
+            // duration:5m..10m, size:1MB..5MB, date:2023-05..2024 (either end may be left open)
+            let bounds = date_term(&name)
+                .map(|f| (f, "after", "until"))
+                .or_else(|| number_term(&name).map(|f| (f, ">=", "<=")));
+            if let Some((field, from, to)) = bounds {
+                let mut parts = Vec::new();
+                if !lo.is_empty() {
+                    parts.push(cond3(field, from, s(lo)));
+                }
+                if !hi.is_empty() {
+                    parts.push(cond3(field, to, s(hi)));
+                }
+                return one_or("all", parts);
+            }
+        }
         if matches!(name.as_str(), "after" | "since" | "from") && op == ":" {
             return cond3("date", "after", s(val));
         }
@@ -2814,6 +3134,8 @@ impl Search {
         }
         if op == ":"
             && let Some((field, how)) = search_field(&name)
+            && !(field == TYPE && file_type(&val).is_none())
+            && !(field == SITE && !val.contains('.'))
         {
             if how == "has" {
                 let v = if pycompat::re!(r"\s").is_match(&val) {
@@ -2859,7 +3181,7 @@ pub fn parse_search(q: &str) -> (Py, Vec<String>) {
         .filter(|t| !pycompat::strip(t).is_empty())
         .collect();
     let mut p = Search {
-        toks,
+        toks: googled(toks),
         i: 0,
         pos: Vec::new(),
     };
@@ -2994,7 +3316,7 @@ pub fn positive_words(node: &Py) -> Vec<String> {
         let op = get_or_none(n, "op");
         let value = get_or_none(n, "value");
         if !negated
-            && ["search", "said", "transcript", "translation"]
+            && ["search", "said", "transcript", "translation", "around"]
                 .iter()
                 .any(|f| *field == s(*f))
             && (*op == s("has") || *op == s("has any"))
@@ -3063,5 +3385,85 @@ mod tests {
         );
         assert_eq!(plain_words("a AND -b (c)"), "a b c");
         assert!(has_operators("x:y") && !has_operators("plain words"));
+    }
+
+    fn said(q: &str) -> String {
+        pycompat::json_dumps(&parse_search(q).0, false).unwrap()
+    }
+
+    #[test]
+    fn googles_operators() {
+        assert_eq!(
+            said("intitle:budget filetype:pdf site:example.com"),
+            r#"{"all": [{"field": "title", "op": "contains", "value": "budget"}, {"field": "format", "op": "is", "value": "pdf"}, {"field": "site", "op": "is", "value": "example.com"}]}"#
+        );
+        assert_eq!(
+            said("allintitle: annual budget"),
+            said("intitle:annual intitle:budget")
+        );
+        assert_eq!(
+            said("allintitle:annual budget"),
+            said("intitle:annual intitle:budget")
+        );
+        assert_eq!(
+            parse_search("rent AROUND(3) lahore"),
+            (
+                dict([
+                    ("field", s("around")),
+                    ("op", s("has")),
+                    ("value", s("rent lahore")),
+                    ("within", crate::py::int(3)),
+                ]),
+                vec!["rent".into(), "lahore".into()]
+            )
+        );
+        assert!(said("\"the * of rent\"").contains(r#""within": 5"#));
+        // around with nothing to be near is a word
+        assert!(said("around the house").contains(r#""value": "around""#));
+        assert_eq!(
+            said("2019..2023"),
+            said("after:2019-01-01 before:2024-01-01")
+        );
+        assert!(is_boolean("2019..2023") && !is_boolean("v1.2"));
+        assert_eq!(said("duration:5m..10m"), said("duration>=5m duration<=10m"));
+        assert_eq!(said("date:2023-05.."), said("after:2023-05"));
+        // a date is a date, anyone else is who an email came from
+        assert_eq!(said("from:2024-03"), said("after:2024-03"));
+        assert!(said("from:ali to:sara").contains(r#""field": "sender""#));
+        // a kind of file, or one of your own fields
+        assert!(said("type:pictures").contains(TYPE));
+        assert!(said("type:Lecture").contains("field.type"));
+        assert!(said("site:Lahore").contains("field.site"));
+        assert!(said("-site:example.com").starts_with(r#"{"not""#));
+    }
+
+    #[test]
+    fn a_rule_recordings_can_answer() {
+        let rec =
+            |q: &str| pycompat::json_dumps(&for_recordings(&parse_search(q).0), false).unwrap();
+        assert_eq!(rec("type:video"), r#"{"field": "video", "op": "is true"}"#);
+        assert_eq!(rec("type:picture"), r#"{"any": []}"#);
+        assert_eq!(rec("-from:ali"), r#"{"not": {"any": []}}"#);
+        assert_eq!(rec("person:Ali"), rec("speaker:Ali"));
+        for q in [
+            "rent AROUND(3) lahore",
+            "tag:family type:video person:Ali subject:x -site:a.com",
+            "\"a * b\" 2019..2023",
+            "allintext: rent lahore",
+        ] {
+            compile_rule(&for_recordings(&parse_search(q).0), true, None, None).unwrap();
+            compile_rule(&for_recordings(&parse_search(q).0), false, None, None).unwrap();
+        }
+        let (rule, skipped) = from_search(&SearchAsk {
+            q: "rent AROUND(3) lahore",
+            ..SearchAsk::default()
+        });
+        assert_eq!(skipped.len(), 1);
+        assert!(check(&rule).is_ok());
+        assert!(
+            !pycompat::json_dumps(&rule, false)
+                .unwrap()
+                .contains("around")
+        );
     }
 }

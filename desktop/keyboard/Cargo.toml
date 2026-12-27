@@ -1,0 +1,25 @@
+[package]
+name = "fusion-keyboard"
+description = "Fusion's keyboard for the Mac (ADR-138): an input method that types your words, snippets, what you copied and lines of the archive"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "fusion-keyboard"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+desktop-core.workspace = true
+fusion-dictionary = { path = "../../rust/dictionary" }
+serde_json.workspace = true
+# The versions Tauri uses, and InputMethodKit's of the same release.
+objc2 = "0.6"
+dispatch2 = "0.3"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+objc2-input-method-kit = "0.3"

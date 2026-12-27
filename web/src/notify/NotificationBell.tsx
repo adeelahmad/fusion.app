@@ -9,19 +9,24 @@ import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Bell from '@react-spectrum/s2/icons/Bell';
 import {ago} from '../format';
 import {navigate} from '../router';
+import {Line} from '../shell/icons';
+import {RailButton} from '../shell/RailButton';
 import {useNotes} from './notes';
 
-export function NotificationBell() {
+/** `rail`: the item in a computer's rail (its icon over the word Alerts). */
+export function NotificationBell({rail}: {rail?: boolean}) {
   let [open, setOpen] = useState(false);
   let {list, unread, read, dismiss} = useNotes(open);
   let items = list?.items || [];
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-      <ActionButton isQuiet aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} UNSAFE_className="fu-bellbtn">
+      {rail ? (
+        <RailButton icon={<Line name="bell" />} count={unread} label={unread ? `Alerts, ${unread} unread` : 'Alerts'}>Alerts</RailButton>
+      ) : <ActionButton isQuiet aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} UNSAFE_className="fu-bellbtn">
         <Bell />
         {unread > 0 && <span className="fu-bellcount" aria-hidden>{unread > 99 ? '99+' : unread}</span>}
-      </ActionButton>
-      <Popover placement="bottom end">
+      </ActionButton>}
+      <Popover placement={rail ? 'right bottom' : 'bottom end'}>
         <div className="fu-notes" role="region" aria-label="Notifications">
           <div className="fu-noteshead">
             <span className={style({font: 'title-sm'})}>Notifications</span>

@@ -101,7 +101,8 @@ function SectionHead({id, label, open, onToggle, count, children}: {id: string; 
   );
 }
 
-export function CollectionsSidebar({onNavigate}: {onNavigate?: () => void}) {
+/** `embedded`: under the Library's sections, which already link to the whole list. */
+export function CollectionsSidebar({onNavigate, embedded}: {onNavigate?: () => void; embedded?: boolean}) {
   let {pathname} = useLocation();
   let {rows, setRows} = useSidebarCollections();
   let [sort, setSort] = useState<Sort>(() => stored('side.sort', 'name'));
@@ -234,13 +235,13 @@ export function CollectionsSidebar({onNavigate}: {onNavigate?: () => void}) {
           <button type="button" className="fu-chan fu-chanadd" onClick={() => setMaking(true)}>
             <span className="fu-hash" aria-hidden>+</span><span className="fu-channame">Add a collection</span>
           </button>
-          <a href="/collections" className="fu-chan" aria-current={pathname === '/collections' ? 'page' : undefined} onClick={e => {
+          {!embedded && <a href="/collections" className="fu-chan" aria-current={pathname === '/collections' ? 'page' : undefined} onClick={e => {
             e.preventDefault();
             navigate('/collections');
             onNavigate?.();
           }}>
             <span className="fu-hash" aria-hidden>≡</span><span className="fu-channame">Browse collections</span>
-          </a>
+          </a>}
         </div>
       </div>
       <DialogContainer onDismiss={() => setMaking(false)}>

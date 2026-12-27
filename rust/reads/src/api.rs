@@ -1142,7 +1142,7 @@ fn file(api: &Api, st: &Arc<Store>, req: &Request) -> Result<Reply> {
                 .map(|(_, v)| v)
     {
         let ext = at(m, "ext").clone();
-        let playable = matches!(&ext, Py::Str(e) if DIRECT.contains(&e.as_str()));
+        let playable = matches!(&ext, Py::Str(e) if DIRECT.contains(&e.trim_start_matches('.')));
         let path = at(m, "path").to_str();
         let exists = Path::new(&path).is_file() || peer_uri(&cfg, &path).is_some();
         set(m, "playable", Py::Bool(playable));

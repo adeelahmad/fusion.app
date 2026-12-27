@@ -26,6 +26,7 @@ import SocialNetwork from '@react-spectrum/s2/icons/SocialNetwork';
 import {del, patch, post, useApi} from '../api';
 import {ago, duration, plural, size, timeOfDay} from '../format';
 import {useEvents} from '../events';
+import {KINDS} from '../watch/SourceRules';
 import {setParams, useLocation} from '../router';
 import {act, usePause} from '../components/Pause';
 import {Empty, Page, PageHeader, Panel, Section} from '../components/Page';
@@ -40,6 +41,8 @@ import {WatchFilters} from '../watch/Filters';
 import {NotifyMenu} from '../notify/NotifyMenu';
 
 const name = (p: string) => String(p || '').split('/').pop();
+const LEFT: Record<string, [string, string]> = {image: ['picture', 'pictures'], document: ['document', 'documents'], email: ['email file', 'email files'], webpage: ['web page', 'web pages']};
+const onlyRecordings = (kinds?: string[]) => !kinds?.length || kinds.every(k => k === 'audio' || k === 'video');
 const SKIPPED: Record<string, string> = {type: 'not recordings', ignored: 'left out by the rules', hidden: 'hidden', only: 'not in what it takes', size: 'outside the sizes'};
 
 export default function WatchPage() {
@@ -315,7 +318,8 @@ function FolderCard({f, defaultKnown, nodeName, hasNodes, onEdit, onSend, onChan
       <div style={{minWidth: 0}}>
         <div className="fu-fpath">{f.path}</div>
         <div className="fu-fmeta">
-          <span>{known ? 'Known voices only' : 'Everything'}</span>
+          <span>{known ? 'Known voices only' : 'Every voice'}</span>
+          {!!o.kinds?.length && <span>{`takes ${o.kinds.map(k => (KINDS.find(([id]) => id === k)?.[1] || k).toLowerCase()).join(', ')}`}</span>}
           {prepSummary(o.prep) && <span>{`before transcribing: ${prepSummary(o.prep)}`}</span>}
           {hasNodes && <span>{!o.nodes?.length ? (remote ? 'any node with room' : 'any node') : `on ${o.nodes.map(nodeName).join(', ')}`}</span>}
           {o.send_to && <span>{`sent to ${nodeName(o.send_to)}`}</span>}
@@ -325,7 +329,7 @@ function FolderCard({f, defaultKnown, nodeName, hasNodes, onEdit, onSend, onChan
         <div className="fu-fmeta">
           {elsewhere ? <span>{`watched on ${(o.nodes || []).map(nodeName).join(', ')}`}</span> : (
             <>
-              <span>{f.files != null ? plural(f.files, 'recording') : 'not looked at yet'}</span>
+              <span>{f.files != null ? plural(f.files, onlyRecordings(o.kinds) ? 'recording' : 'file') : 'not looked at yet'}</span>
               {remote && r ? (
                 <>
                   <span>{r.listing ? 'listing it now' : r.listed ? `listed ${ago(r.listed)}` : 'not listed yet'}</span>
@@ -342,6 +346,7 @@ function FolderCard({f, defaultKnown, nodeName, hasNodes, onEdit, onSend, onChan
             </span>
           )}
         </div>
+        {!elsewhere && f.left_kinds && <LeftKinds f={f} onChanged={onChanged} />}
         {f.note && <div style={{marginTop: 6}}><Chip tone="negative">{f.note}</Chip></div>}
         {!elsewhere && f.progress && <FolderProgress p={f.progress} folder={f.path} onChanged={onChanged} />}
       </div>
@@ -362,11 +367,38 @@ function FolderCard({f, defaultKnown, nodeName, hasNodes, onEdit, onSend, onChan
   );
 }
 
+/** What's in the folder that it doesn't take in, and a button to take those kinds in too. */
+function LeftKinds({f, onChanged}: {f: Folder; onChanged: () => void}) {
+  let [busy, setBusy] = useState(false);
+  let left = Object.entries(f.left_kinds || {}).filter(([, n]) => n > 0);
+  if (!left.length) {
+    return null;
+  }
+  let files = left.reduce((n, [, x]) => n + x, 0);
+  return (
+    <div className="fu-fmeta" style={{alignItems: 'center'}}>
+      <span>{`Not taken in: ${left.map(([k, n]) => plural(n, ...(LEFT[k] || ['file', 'files']))).join(', ')}`}</span>
+      <ActionButton size="S" isPending={busy} onPress={async () => {
+        setBusy(true);
+        try {
+          await patch(`/api/watch/${f.id}`, {options: {...f.options, kinds: ['audio', 'video', ...left.map(([k]) => k)]}});
+          onChanged();
+        } catch (e: any) {
+          ToastQueue.negative(e.message);
+        } finally {
+          setBusy(false);
+        }
+      }}>{files === 1 ? 'Take it in too' : 'Take them in too'}</ActionButton>
+    </div>
+  );
+}
+
 /** How far a folder is: transcribed, waiting, voices only, set aside and failed (failed ones aren't tried again
  * by themselves: Retry failed takes them, first in the queue). */
 function FolderProgress({p, folder, onChanged}: {p: NonNullable<Folder['progress']>; folder: string; onChanged: () => void}) {
   let [busy, setBusy] = useState(false);
-  let total = p.done + p.waiting + p.voices + p.other + p.failed;
+  let taken = p.taken || 0;
+  let total = taken + p.done + p.waiting + p.voices + p.other + p.failed;
   if (!total) {
     return null;
   }
@@ -374,6 +406,7 @@ function FolderProgress({p, folder, onChanged}: {p: NonNullable<Folder['progress
     <div className={style({display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8})}>
       <Meter label={`How far ${folder} is`} parts={[
         {label: 'Transcribed', value: p.done, tone: 'good'},
+        ...(taken ? [{label: 'Taken in', value: taken, tone: 'good' as const}] : []),
         {label: 'Waiting', value: p.waiting, tone: 'grey'},
         {label: 'Voices only', value: p.voices, tone: 'info'},
         {label: 'Set aside', value: p.other, tone: 'warn'},

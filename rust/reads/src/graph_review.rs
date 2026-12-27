@@ -805,6 +805,53 @@ pub fn model_of(cfg: &Settings) -> String {
     }
 }
 
+/// Whether a model's word is good enough to hide names and merge people. Fusion's own small model isn't: tried on a
+/// new install (Dec 2026), it called "Sam", "Omar" and "Manchester" no names, and everyone it hid was gone from the
+/// graph.
+pub fn trusted(client: &crate::llm::Client) -> bool {
+    client.provider != crate::llm::BUILTIN
+}
+
+/// What Fusion's own small model hid before it stopped being asked: shown again, once, and open for a better model.
+/// How many names came back.
+pub fn take_back_own(st: &Store, by: &str) -> Result<i64> {
+    if db::one(
+        st,
+        "SELECT 1 FROM kg_meta WHERE key = 'review_own_undone'",
+        &[],
+    )?
+    .is_some()
+    {
+        return Ok(0);
+    }
+    let args = [s(by), s(crate::llm::BUILTIN_MODEL)];
+    let hid =
+        "SELECT entity_id FROM kg_reviews WHERE keep = 0 AND by IN (?, ?) AND why = 'not a name'";
+    let n = i(&db::scalar(
+        st,
+        &format!("SELECT COUNT(*) FROM kg_entities WHERE hidden = 1 AND id IN ({hid})"),
+        &args,
+    )?)
+    .unwrap_or(0);
+    db::exec(
+        st,
+        &format!("UPDATE kg_entities SET hidden = 0 WHERE hidden = 1 AND id IN ({hid})"),
+        &args,
+    )?;
+    db::exec(
+        st,
+        "DELETE FROM kg_reviews WHERE keep = 0 AND by IN (?, ?) AND why = 'not a name'",
+        &args,
+    )?;
+    db::exec(
+        st,
+        "INSERT OR REPLACE INTO kg_meta(key, value) VALUES ('review_own_undone', '1')",
+        &[],
+    )?;
+    db::commit(st)?;
+    Ok(n)
+}
+
 /// Duplicate pairs looked for again (no model) when the last look is a day old or there's none.
 pub fn refresh_pairs(st: &Store, owner_names: &[String]) -> Result<bool> {
     let at_ = db::one(st, "SELECT value FROM kg_meta WHERE key = 'pairs_at'", &[])?
@@ -818,7 +865,7 @@ pub fn refresh_pairs(st: &Store, owner_names: &[String]) -> Result<bool> {
 
 /// The cleanup the server runs as the graph is kept built (unless `auto` is off): words every time (free); with
 /// `with_ai` (the server spaces these out) and the review's `ai` on and a model in Settings › AI, one batch of
-/// names and one of duplicate pairs (looked for again once a day).
+/// names and one of duplicate pairs (looked for again once a day); never with Fusion's own small model ([`trusted`]).
 pub fn scheduled(
     st: &Store,
     cfg: &Settings,
@@ -843,13 +890,16 @@ pub fn scheduled(
         _ => return Ok(tally),
     };
     let by = crate::cheap::by(&client, cfg);
-    let mut ask = client_ask(&mut client);
-    if pending(st)? > 0 {
-        review_batch(st, &mut ask, &by, &mut tally)?;
-    }
     refresh_pairs(st, owner_names)?;
-    pairs_batch(st, &mut ask, &mut tally)?;
-    drop(ask);
+    if trusted(&client) {
+        let mut ask = client_ask(&mut client);
+        if pending(st)? > 0 {
+            review_batch(st, &mut ask, &by, &mut tally)?;
+        }
+        pairs_batch(st, &mut ask, &mut tally)?;
+    } else {
+        take_back_own(st, &by)?;
+    }
     // the daily guesses of homes and kinds are labels
     let mut labels = match crate::cheap::client_for(cfg, "labels") {
         Ok(c) if c.problem().is_empty() => c,

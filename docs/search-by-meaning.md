@@ -12,6 +12,12 @@ Ask uses it when it searches (the `search_meaning` tool), and so do MCP clients 
 passage is cited as `[x12 p.3]` (file x12, page 3) or `[x12 @ 00:01:15]` (a video frame's time); `resource_info`
 opens the file. A conversation narrowed to a collection or one recording searches only the recordings.
 
+## How recordings get indexed
+
+By themselves, when the embedding model costs nothing (the built-in one, Ollama, LM Studio): a minute after Fusion
+starts and every ten minutes after that, recordings transcribed since are added to the index in use. With an AI
+provider's embeddings, press **Bring it up to date** in **Settings › Ask › Search by meaning**.
+
 ## How files get indexed
 
 The node **Index text by meaning** (`text.embed`, under Search on the canvas) runs last in the built-in **Documents**,
@@ -33,7 +39,7 @@ Settings › Ask › Search by meaning shows how many recordings and files are i
 
 ## Everything at once: pictures, videos and sounds too
 
-**Find › Search › Everything** takes a sentence and answers from all you keep: what was said in recordings, what files
+**Library › Recordings › Everything** takes a sentence and answers from all you keep: what was said in recordings, what files
 say, pictures, moments of videos, and stretches of sound. "Children playing by the sea" finds the photo, the minute of
 the holiday video and the recording where someone talks about it. You can also search **with a picture**, or press
 **More like this** on any result.
@@ -59,9 +65,9 @@ recordings, files and passages each holds:
   300M is quicker and reads text only.
 - The remove button throws an index away. The one in use can't be removed; pick another first.
 
-In the background, a minute after Fusion starts, every index whose model costs nothing is brought up to date with
-new and changed files. The index in use also gets the recordings an older index has, so after the switch to
-EmbeddingGemma 2 your recordings come back in search without building anything. To stop keeping an old index up to
+In the background, a minute after Fusion starts and every ten minutes, every index whose model costs nothing is
+brought up to date with new and changed files. The index in use also gets every recording it hasn't, so after the
+switch to EmbeddingGemma 2 your recordings come back in search without building anything. To stop keeping an old index up to
 date, remove it.
 
 MCP clients and Ask can search any kept index: `search_meaning` takes an optional `index`, the model's id, such as

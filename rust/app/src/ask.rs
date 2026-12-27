@@ -27,7 +27,7 @@ pub struct AskState {
     pub guard: Guard,
 }
 
-fn ok(v: Value) -> Response {
+pub(crate) fn ok(v: Value) -> Response {
     (
         StatusCode::OK,
         [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
@@ -483,7 +483,7 @@ async fn events(
     sse(stream).into_response()
 }
 
-fn sse(
+pub(crate) fn sse(
     stream: impl Stream<Item = Result<Event, Infallible>> + Send + 'static,
 ) -> impl IntoResponse {
     (

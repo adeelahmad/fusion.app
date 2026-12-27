@@ -1,0 +1,87 @@
+/* The app's frame (Shell.tsx): the rail, the row on top, a place's sections, and a phone's tabs. */
+.fu-shell { --fu-rail: 88px; --fu-tabbar: 0px; }
+.fu-shell[data-phone] { --fu-rail: 0px; --fu-tabbar: calc(64px + env(safe-area-inset-bottom)); }
+.fu-shell:not([data-phone]) { padding-left: var(--fu-rail); box-sizing: border-box; }
+.fu-shell[data-phone] { padding-bottom: var(--fu-tabbar); box-sizing: border-box; }
+.fu-rail, .fu-rail *, .fu-tabbar, .fu-tabbar *, .fu-secnav, .fu-secnav *, .fu-secchips, .fu-secchips * { box-sizing: border-box; }
+.fu-line { display: block; flex: none; }
+
+.fu-rail {
+  position: fixed; inset: 0 auto 0 0; width: var(--fu-rail); z-index: 32; display: flex; flex-direction: column; justify-content: space-between;
+  gap: 16px; padding: 12px 8px; background: var(--fu-surface); border-right: 1px solid var(--fu-line); overflow-y: auto; scrollbar-width: none;
+}
+.fu-railgroup { display: flex; flex-direction: column; gap: 4px; }
+.fu-railitem {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; width: 100%; min-height: 58px; padding: 6px 2px;
+  border: 0; border-radius: 14px; background: none; color: var(--fu-ink-2); font: 600 .8125rem/1.1 var(--fu-font); text-decoration: none; cursor: pointer;
+  text-align: center; -webkit-tap-highlight-color: transparent;
+}
+.fu-railitem > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fu-railitem:hover { background: var(--fu-hover); color: var(--fu-ink); }
+.fu-railitem[aria-current="page"] { background: var(--fu-accent-tint); color: var(--fu-link); font-weight: 700; }
+.fu-railitem[data-focus-visible] { outline: 2px solid var(--fu-accent); outline-offset: -2px; }
+.fu-railicon { position: relative; display: grid; place-items: center; width: 24px; height: 24px; }
+.fu-railcount {
+  position: absolute; left: 14px; top: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--fu-negative);
+  color: var(--fu-surface); font: 700 .6875rem/18px var(--fu-font); text-align: center; box-shadow: 0 0 0 2px var(--fu-surface);
+}
+.fu-raildisc { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 700 .8125rem/1 var(--fu-font); background: var(--fu-ink); color: var(--fu-surface); }
+.fu-raildisc::before { content: attr(data-letter); } .fu-railcount::before { content: attr(data-n); }
+@media (max-height: 780px) { .fu-railitem { min-height: 50px; gap: 3px; padding: 4px 2px; } .fu-railgroup { gap: 2px; } .fu-rail { padding: 8px; } }
+
+/* the row on top of the page (a computer: on the page itself, no bar) */
+.fu-shell .fu-top { align-items: center; background: var(--fu-bg); border-bottom: 0; padding: 0 24px; }
+.fu-shell .fu-top[data-phone] { padding: 0 4px 0 12px; gap: 4px; min-height: 56px; }
+.fu-shell .fu-top[data-phone] .fu-brand { display: flex; padding-right: 4px; }
+.fu-shell .fu-top .fu-sidebtn { margin: 0 0 0 -8px; }
+.fu-shell .fu-top .fu-search { flex: 0 1 640px; }
+
+.fu-tabbar {
+  position: fixed; inset: auto 0 0 0; z-index: 32; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 3px 4px env(safe-area-inset-bottom);
+  background: var(--fu-surface); border-top: 1px solid var(--fu-line);
+}
+.fu-tabbar .fu-railitem[aria-current="page"] { background: none; }
+.fu-shell[data-phone] .fu-player, .fu-shell[data-phone] .fu-selbar { bottom: var(--fu-tabbar); }
+.fu-shell[data-phone] .fu-selbar { bottom: calc(var(--fu-tabbar) + 8px); }
+.fu-shell[data-phone] .fu-corner { bottom: calc(var(--fu-tabbar) + 80px); }
+.fu-phonesearch { padding: 4px 12px 8px; }
+
+/* a place's sections: a column, or chips */
+.fu-shell[data-sections="column"] .fu-body { grid-template-columns: 236px minmax(0, 1fr); }
+.fu-secnav {
+  position: sticky; top: 64px; max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px); overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain;
+  padding: 24px 0 24px 16px; display: flex; flex-direction: column; gap: 20px;
+}
+.fu-secnav:hover, .fu-secnav:focus-within { scrollbar-width: thin; }
+.fu-secnav > nav { display: flex; flex-direction: column; gap: 18px; }
+.fu-secplace { margin: 0; padding: 0 12px; font: 800 1.375rem/1.2 var(--fu-font); letter-spacing: -.02em; color: var(--fu-ink); }
+.fu-secgroup { display: flex; flex-direction: column; gap: 2px; }
+.fu-seclabel { margin: 0; padding: 4px 12px 6px; font: 600 .875rem/1.2 var(--fu-font); color: var(--fu-ink-2); }
+.fu-seclink {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 10px; color: var(--fu-ink);
+  font: 500 1rem/1.2 var(--fu-font); text-decoration: none;
+}
+.fu-seclink:hover { background: var(--fu-hover); }
+.fu-seclink[aria-current="page"] { background: var(--fu-fill); font-weight: 700; }
+.fu-seclink .fu-count { color: var(--fu-ink-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+.fu-secnav .fu-side { height: auto; }
+.fu-secnav .fu-sidescroll { flex: none; overflow: visible; padding: 0; gap: 10px; }
+.fu-secnav .fu-chan[aria-current="page"] { background: var(--fu-fill); color: var(--fu-ink); }
+.fu-secnav .fu-chans li:has([aria-current="page"]) .fu-chanstar { color: var(--fu-ink-2); }
+.fu-secchips {
+  position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px 24px; -webkit-overflow-scrolling: touch;
+}
+.fu-shell[data-phone] .fu-secchips { padding: 4px 12px; }
+.fu-secchips .fu-seclink { flex: none; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--fu-fill-2); font-weight: 600; }
+.fu-secchips .fu-seclink[aria-current="page"] { background: var(--fu-ink); color: var(--fu-surface); }
+.fu-shell[data-sections] .fu-page { padding-top: calc(24px * var(--fu-d)); }
+
+/* More (a phone's last tab): the places without a tab, and Settings, as one list */
+.fu-more { display: flex; flex-direction: column; }
+.fu-moreitem { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 14px; align-items: center; min-height: 72px; padding: 10px 4px; border-top: 1px solid var(--fu-line); color: var(--fu-ink); text-decoration: none; }
+.fu-moreitem:hover { background: var(--fu-hover); }
+.fu-moreicon { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; background: var(--fu-fill-2); color: var(--fu-ink-2); }
+.fu-moreitem[data-place] .fu-moreicon { background: var(--fu-accent-tint); color: var(--fu-link); }
+.fu-moreitem b { display: block; font-weight: 700; font-size: 1.0625rem; }
+.fu-moreitem span span { color: var(--fu-ink-2); }
+@media print { .fu-rail, .fu-tabbar, .fu-secnav, .fu-secchips { display: none; } .fu-shell { padding: 0 !important; } }

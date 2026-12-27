@@ -1,7 +1,7 @@
 // MCP and remote access: the MCP server (read-only tools over the recordings, for AI assistants) on this computer,
 // its token, and the tunnel that makes it reachable from elsewhere: a quick tunnel started by hand, or your own
-// Cloudflare tunnel and hostname, kept connected while fusion runs. Only the MCP server is ever behind a tunnel,
-// never the app itself. Either tunnel is connected by Fusion itself or by cloudflared (which ends with Fusion).
+// Cloudflare tunnel and hostname, kept connected while fusion runs. The app itself is behind it only when you
+// open it, with a sign-in (RemoteApp.tsx). Either tunnel is connected by Fusion itself or by cloudflared (which ends with Fusion).
 // Saved apart from the settings above (mcp.json; the tokens in secrets.yml, beside the AI key).
 import {useEffect, useState} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
@@ -20,6 +20,8 @@ import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Copy from '@react-spectrum/s2/icons/Copy';
 import {get, post, put, useApi} from '../api';
 import {date, dateTime} from '../format';
+import {copy, Line} from './CopyLine';
+import {RemoteApp, type RemoteView} from './RemoteApp';
 
 type Mode = 'off' | 'quick' | 'named';
 type Connector = 'builtin' | 'cloudflared';
@@ -67,31 +69,11 @@ function light(state: string): 'positive' | 'notice' | 'negative' | 'neutral' {
   return state === 'error' ? 'negative' : 'neutral';
 }
 
-async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    ToastQueue.info('Copied', {timeout: 2000});
-  } catch {
-    ToastQueue.negative('Copying was blocked: select it and copy');
-  }
-}
-
-function Line({label, value, help}: {label: string; value: string; help?: string}) {
-  return (
-    <div className={style({display: 'flex', flexDirection: 'column', gap: 4})}>
-      <span className={style({font: 'detail-sm', color: 'neutral-subdued'})}>{label}</span>
-      <div className={style({display: 'flex', gap: 8, alignItems: 'center'})}>
-        <code className={style({font: 'code-xs', overflowWrap: 'anywhere', flexGrow: 1, backgroundColor: 'layer-1', padding: 8, borderRadius: 'default'})}>{value}</code>
-        <ActionButton size="S" aria-label={`Copy: ${label}`} onPress={() => copy(value)}><Copy /></ActionButton>
-      </div>
-      {help && <span className={note}>{help}</span>}
-    </div>
-  );
-}
-
 export function McpSettings() {
   let data = useApi<McpView>('/api/mcp');
   let v = data.data;
+  let remote = useApi<RemoteView>('/api/remote-app');
+  let app = remote.data;
   let [s, setS] = useState<McpForm | null>(null);
   let [cfToken, setCfToken] = useState<string | null>(null);
   let [token, setToken] = useState<string | null>(null);
@@ -115,9 +97,12 @@ export function McpSettings() {
     if (!moving && !on && !waiting) {
       return;
     }
-    let t = setTimeout(() => data.reload(), moving || waiting ? 1500 : on ? 5000 : 10000);
+    let t = setTimeout(() => {
+      data.reload();
+      remote.reload();
+    }, moving || waiting ? 1500 : on ? 5000 : 10000);
     return () => clearTimeout(t);
-  }, [v, data]);
+  }, [v, data, remote]);
 
   if (!v || !s) {
     return <span className={note}>{data.error ? `The MCP server's settings aren't available: ${data.error.message}` : 'Loading…'}</span>;
@@ -151,6 +136,17 @@ export function McpSettings() {
     ToastQueue.positive('The MCP settings are saved', {timeout: 3000});
     return next;
   });
+  // Open Fusion's own Get an address: a quick tunnel, unless your domain is chosen
+  let getAddress = async () => {
+    if (saved.tunnel !== 'quick') {
+      let next = await put<McpView>('/api/mcp/settings', {settings: {...saved, tunnel: 'quick'}});
+      data.setData(next);
+      set({tunnel: 'quick'});
+    }
+    data.setData(await post<McpView>('/api/mcp/quick/start'));
+    remote.reload();
+  };
+  let serves = saved.enabled || !!app?.on;
   let showToken = async () => {
     try {
       setToken((await get<{token: string}>('/api/mcp/token')).token);
@@ -175,6 +171,11 @@ export function McpSettings() {
   return (
     <div className={style({display: 'flex', flexDirection: 'column', gap: 16})}>
       {v.problem && <InlineAlert variant="notice"><Heading>A settings file couldn't be read</Heading><Content>{v.problem}</Content></InlineAlert>}
+
+      {app && <RemoteApp view={app} onView={next => {
+        remote.setData(next);
+        data.reload();
+      }} onAddress={getAddress} />}
 
       <div className={block}>
         <h3 className={sub}>MCP server</h3>
@@ -215,7 +216,7 @@ export function McpSettings() {
 
       <div className={block}>
         <h3 className={sub}>Remote access</h3>
-        <p className={note}>A Cloudflare tunnel makes the MCP server, and only it, reachable over HTTPS from anywhere. Anyone with the address and the token, or an app you allowed, can read your archive through it.</p>
+        <p className={note}>A Cloudflare tunnel makes the MCP server reachable over HTTPS from anywhere, and Fusion itself when you open it above. Anyone with the address and the token, or an app you allowed, can read your archive through it.</p>
         <SegmentedControl aria-label="Remote access" selectedKey={s.tunnel} onSelectionChange={k => set({tunnel: k as Mode})}>
           <SegmentedControlItem id="off">Off</SegmentedControlItem>
           <SegmentedControlItem id="quick">Quick tunnel</SegmentedControlItem>
@@ -241,7 +242,7 @@ export function McpSettings() {
         {s.tunnel === 'quick' && (
           <div className={block}>
             <p className={note}>A random https://….trycloudflare.com address, no Cloudflare account needed. You start it here; it stops when you stop it or Fusion stops, and the address is new each time.</p>
-            {saved.tunnel !== 'quick' || !saved.enabled
+            {saved.tunnel !== 'quick' || !serves
               ? <span className={note}>Save to use it.</span>
               : (
                 <div className={row}>
@@ -256,17 +257,17 @@ export function McpSettings() {
               )}
             {v.quick.error && <span className={note}>{v.quick.error}</span>}
             {v.quick.url && <Line label="Its address" value={v.quick.url} />}
-            {v.quick.endpoint && <Line label="The MCP endpoint" value={v.quick.endpoint} help="Give clients this, with the token." />}
+            {v.quick.endpoint && saved.enabled && <Line label="The MCP endpoint" value={v.quick.endpoint} help="Give clients this, with the token." />}
           </div>
         )}
 
         {s.tunnel === 'named' && (
           <div className={block}>
-            <p className={note}>Your Cloudflare account and a domain in it: Fusion makes (or finds again) the tunnel fusion-mcp (one set up before as pytts-mcp is kept), sends the hostname to the MCP server (everything else gets 404) and points the hostname’s DNS record at the tunnel. It stays connected while fusion runs. The API token needs Account › Cloudflare Tunnel › Edit, and for the domain Zone › DNS › Edit and Zone › Zone › Read.</p>
+            <p className={note}>Your Cloudflare account and a domain in it: Fusion makes (or finds again) the tunnel fusion-mcp (one set up before as pytts-mcp is kept), sends the hostname to Fusion’s own port for it (nothing else on this computer) and points the hostname’s DNS record at the tunnel. It stays connected while fusion runs. The API token needs Account › Cloudflare Tunnel › Edit, and for the domain Zone › DNS › Edit and Zone › Zone › Read.</p>
             <div className={row}>
               <TextField label="Account ID" value={s.named.account_id} onChange={x => setNamed({account_id: x})} placeholder="32 letters and digits" styles={style({width: 300})} />
               <TextField label="Domain" value={s.named.zone} onChange={x => setNamed({zone: x})} placeholder="example.com" styles={style({width: 200})} />
-              <TextField label="Hostname" value={s.named.hostname} onChange={x => setNamed({hostname: x})} placeholder="mcp.example.com" styles={style({width: 220})} />
+              <TextField label="Hostname" value={s.named.hostname} onChange={x => setNamed({hostname: x})} placeholder="fusion.example.com" styles={style({width: 220})} />
             </div>
             <div className={row}>
               <TextField label="Cloudflare API token" type="password" value={cfToken ?? ''} onChange={setCfToken}
@@ -274,7 +275,7 @@ export function McpSettings() {
               {v.cloudflare_token && cfToken === null && <Button variant="secondary" size="S" onPress={() => setCfToken('')}>Remove the saved token</Button>}
             </div>
             <span className={note}>The token is kept in secrets.yml (readable by you only) and never shown again.</span>
-            {saved.tunnel === 'named' && saved.enabled && (
+            {saved.tunnel === 'named' && serves && (
               <div className={row}>
                 <StatusLight variant={light(v.named.state)}>
                   {{off: 'Off', 'setting up': 'Setting up…', connecting: 'Connecting…', connected: 'Connected', reconnecting: 'Reconnecting…', error: 'Not connected'}[v.named.state] ?? v.named.state}
@@ -284,7 +285,7 @@ export function McpSettings() {
               </div>
             )}
             {v.named.reason && <span className={note}>{v.named.reason}</span>}
-            {v.named.endpoint && saved.tunnel === 'named' && <Line label="The MCP endpoint" value={v.named.endpoint} help="Give clients this, with the token." />}
+            {v.named.endpoint && saved.enabled && saved.tunnel === 'named' && <Line label="The MCP endpoint" value={v.named.endpoint} help="Give clients this, with the token." />}
           </div>
         )}
       </div>

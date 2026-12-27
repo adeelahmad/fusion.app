@@ -24,15 +24,15 @@ type Run = {
   base_score: number | null; current_score: number | null; candidate_score: number | null; gain: number | null;
   note: string | null; decided_by: string | null; started: number; ended: number | null; can: string[];
 };
-type Loop = {
+export type Loop = {
   kind: string; title: string; question: string; metric: string; correct_where: string; training: number | null;
   settings: Settings; in_use: string | null;
   in_use_score: number | null; corrections: number; new: number; dataset: string; correct_at: string;
   last: Run | null; waiting: number | null; can_roll_back: boolean; next: string; runs?: Run[];
 };
-type Overview = {loops: Loop[]; elsewhere: {kind: string; title: string; at: string; note: string}[]};
+export type Overview = {loops: Loop[]; elsewhere: {kind: string; title: string; at: string; note: string}[]};
 
-const STATE: Record<string, string> = {
+export const STATE: Record<string, string> = {
   waiting: 'Better: waiting for your OK',
   switched: 'In use',
   kept: 'Not used',

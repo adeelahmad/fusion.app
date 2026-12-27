@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>local.fusion.inputmethod.Keyboard</string>
+	<key>CFBundleName</key>
+	<string>Fusion Keyboard</string>
+	<key>CFBundleDisplayName</key>
+	<string>Fusion Keyboard</string>
+	<key>CFBundleExecutable</key>
+	<string>fusion-keyboard</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@VERSION@</string>
+	<key>CFBundleIconFile</key>
+	<string>icon</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>12.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>InputMethodConnectionName</key>
+	<string>local.fusion.inputmethod.Keyboard_Connection</string>
+	<key>InputMethodServerControllerClass</key>
+	<string>FusionInputController</string>
+	<key>TISInputSourceID</key>
+	<string>local.fusion.inputmethod.Keyboard</string>
+	<key>TISIntendedLanguage</key>
+	<string>en</string>
+	<key>tsInputMethodCharacterRepertoireKey</key>
+	<array>
+		<string>Latn</string>
+	</array>
+	<key>tsInputMethodIconFileKey</key>
+	<string>keyboard.tiff</string>
+</dict>
+</plist>

@@ -194,7 +194,8 @@ pub fn nearest(
     }
     let rows = db::all(
         st,
-        "SELECT pv.resource_id, pv.key, pv.emb, r.title, r.name, r.kind, \
+        "SELECT pv.resource_id, pv.key, pv.emb, r.title, \
+         COALESCE(r.name, (SELECT m.name FROM media m WHERE m.id = r.media_id)) AS name, r.kind, \
          (SELECT d.id FROM derivatives d WHERE d.resource_id = pv.resource_id AND d.kind = 'keyframe' \
           AND d.key = pv.key AND pv.key != '' ORDER BY d.id DESC LIMIT 1) AS frame, \
          (SELECT d.t0 FROM derivatives d WHERE d.resource_id = pv.resource_id AND d.kind = 'keyframe' \

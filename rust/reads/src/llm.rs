@@ -39,6 +39,8 @@ const RETRY_STATUS: [u16; 12] = [408, 409, 425, 429, 500, 502, 503, 504, 520, 52
 pub const BUILTIN: &str = "fusion";
 /// The model it runs (fusion-candle's chat::MODEL).
 pub const BUILTIN_MODEL: &str = "qwen2.5-1.5b-instruct";
+/// The tokens it reads at most, prompt and reply together (fusion-candle's chat::CONTEXT).
+pub const BUILTIN_CONTEXT: u64 = 8192;
 
 /// Starts (once) the loopback server that answers for Fusion's own model: its base URL and the key it takes.
 pub type BuiltinServer = fn() -> Result<(String, String), String>;
@@ -938,6 +940,10 @@ impl Client {
             return c;
         }
         self.context = Some(None);
+        if self.provider == BUILTIN {
+            self.context = Some(i64::try_from(BUILTIN_CONTEXT).ok());
+            return self.context.flatten();
+        }
         if self.provider != "ollama" || self.model.is_empty() {
             return None;
         }

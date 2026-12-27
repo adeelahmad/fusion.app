@@ -41,7 +41,9 @@ export interface Folder {
   remote?: {listed: number | null; listing: number | null; next: number | null; files: number; seen: number; skipped: Record<string, number>; error: string};
   sending?: {peer: string; queued: number; sending: number; sent: number; failed: number; errors: {file: string; error: string}[]} | null;
   /** How far it is, from the catalogue (waiting: the rest of what the last look found). */
-  progress?: {done: number; failed: number; voices: number; other: number; waiting: number} | null;
+  progress?: {done: number; failed: number; voices: number; other: number; waiting: number; taken?: number} | null;
+  /** Files here of kinds it doesn't take in (kind: how many); a folder that names its kinds has none. */
+  left_kinds?: Record<string, number>;
 }
 export interface NodeRef {id: string; name: string; status?: string | null; last_seen?: number | null}
 interface RemoteRef {name: string; type: string; store: boolean; part_of: string | null}

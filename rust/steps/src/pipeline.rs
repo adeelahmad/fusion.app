@@ -177,7 +177,7 @@ impl Transcribe {
             spec: StepSpec::new("pipeline.transcribe", 1, Class::Remote)
                 .title("Transcribe (the batch)")
                 .doc(
-                    "Today's pipeline as one step: decide, metadata, prepare (decode, level, restore, silence), the \
+                    "The whole transcription as one step: decide, metadata, prepare (decode, level, restore, silence), the \
                      same sound, parts heard before, the speech check, voiceprints and speakers, the language probe, \
                      whisper in pieces with checkpoints, the outputs (txt, srt, dialog, json), the catalogue's rows and \
                      the listening copy, the print, the translation. It runs as it always has: the recording goes into \

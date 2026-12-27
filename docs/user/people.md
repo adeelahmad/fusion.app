@@ -10,7 +10,7 @@ as their name in the graph, their other voices and their tagged pictures.
 
 A person's **Resources** tab lists the documents and email that are about them, newest first, and the email they're
 in through an address you linked to them ("they're in it"). To add one, open the file (or the email in
-**Library › Inbox**) and **Assign to a person**. One file can be about several people. See [Email](email.md).
+**Capture › Email**) and **Assign to a person**. One file can be about several people. See [Email](email.md).
 
 ## Voices
 

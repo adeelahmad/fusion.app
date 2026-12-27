@@ -1,6 +1,6 @@
 # A document's page, and languages
 
-Open a PDF, a scan, a Word or PowerPoint file, an email or a saved web page (from **Library › Files**, Search or a
+Open a PDF, a scan, a Word or PowerPoint file, an email or a saved web page (from **Library › Everything**, Search or a
 person's page) and it reads like a recording's transcript, without the player.
 
 - **Pages** on the left (on a wide window): click one to jump to it.

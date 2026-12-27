@@ -22,6 +22,9 @@
   or resume that run. Keep it in the other service's secret settings; rotate it from the Webhooks tab.
 - **Leaving a quick tunnel running.** It looks idle. Its address is on the internet while it runs, and the OAuth page
   waits there. Stop it when you are done.
+- **A password you use elsewhere for opening Fusion from anywhere.** It looks private. The sign-in page is on the
+  internet, and passwords leaked from other sites are tried everywhere. Use *Make one for me*, or your Google or
+  GitHub account with its second step on.
 
 </details>
 

@@ -68,6 +68,7 @@ them on.*
 | `api_host` | `127.0.0.1` | Where the API listens; the web app forwards to it. Keep it local |
 | `api_socket` | auto | The API also listens on a file socket beside the catalogue (a named pipe of this user on Windows) |
 | MCP `enabled`, `tunnel` | off, `off` | The MCP server on `127.0.0.1:8769`; a quick or named Cloudflare tunnel exposes it, and webhooks, to the internet |
+| *Open Fusion to the internet, with a sign-in* | off | The same tunnel answers the whole app to whoever signs in (ADR-140); it can't be turned on without a way to sign in |
 | `node_host`, `node_port` | `0.0.0.0`, 8790 | The node link listens once you have added a node; only keys you added get past the handshake |
 | Mesh | off | A Nebula host on UDP 4242; devices with a certificate reach the web app, API and node ports at 10.73.0.1 |
 | Plugins' programs | not allowed | An allowed plugin's programs run as you, with no OS sandbox |

@@ -880,7 +880,32 @@ impl Store {
                 .filter(|(_, k)| alive.contains(&id_of(k)))
                 .map(|(sid, k)| vec![id_of(k), sid.clone()])
                 .collect();
+            // "Unknown N" isn't a name: recordings whose speakers only got one of those keep the time their names
+            // last changed (a trigger sets it), so the page doesn't say their files have old names
+            let named: Vec<Py> = db
+                .dicts("SELECT id FROM voices WHERE COALESCE(auto, 0) = 0", &[])?
+                .iter()
+                .map(|r| at(r, "id").clone())
+                .collect();
+            let mut only_auto: Vec<(Py, bool)> = Vec::new();
+            for (sid, k) in &assign {
+                let Some(sp) = todo.iter().find(|sp| at(sp, "id") == sid) else {
+                    continue;
+                };
+                let auto = !named.contains(&id_of(k));
+                match only_auto.iter_mut().find(|(m, _)| m == at(sp, "media_id")) {
+                    Some((_, all)) => *all &= auto,
+                    None => only_auto.push((at(sp, "media_id").clone(), auto)),
+                }
+            }
+            let mut before: Vec<Vec<Py>> = Vec::new();
+            for (media, _) in only_auto.iter().filter(|(_, auto)| *auto) {
+                if let Some(r) = db.one("SELECT names_at FROM results WHERE media_id = ?", std::slice::from_ref(media))? {
+                    before.push(vec![at(&r, "names_at").clone(), media.clone()]);
+                }
+            }
             db.executemany("UPDATE speakers SET voice_id = ?, grouped = 1 WHERE id = ?", &assign_rows)?;
+            db.executemany("UPDATE results SET names_at = ? WHERE media_id = ?", &before)?;
             let print_rows: Vec<Vec<Py>> = prints
                 .iter()
                 .filter(|(k, _, _)| alive.contains(&id_of(k)))

@@ -203,7 +203,7 @@ def ui_part(app, env, words):
             q = jload(asked[0]).get("question", "") if asked else ""
             check(len(q.split()) >= 3 and q.split()[0].lower().strip(",.") in words.lower(), f"what was said was sent as the question: {q[:100]!r}")
             WORK.joinpath("ask.png").write_bytes(page.screenshot())
-            page.goto(f"{base}/settings", wait_until="networkidle")
+            page.goto(f"{base}/settings/all", wait_until="networkidle")
             sec = page.locator("#voice")
             sec.wait_for(timeout=15000)
             check(sec.get_by_text("How you talk").is_visible(), "Settings › Voice is there")

@@ -1,0 +1,15 @@
+/* Teach: the pair to judge, and the before and now bars. */
+.fu-judge { border: 1px solid var(--fu-line); border-radius: 20px; background: var(--fu-card); padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.fu-judge header { display: flex; align-items: baseline; gap: 12px; } .fu-judge h2 { flex: 1; margin: 0; font: 800 1.1875rem/1.3 var(--fu-font); } .fu-judge header span { color: var(--fu-ink-2); font-variant-numeric: tabular-nums; }
+.fu-judge > p { margin: 0; text-align: center; color: var(--fu-ink-2); line-height: 1.5; }
+.fu-judgepair { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); justify-content: center; gap: 16px; }
+.fu-judgeside { width: 100%; aspect-ratio: 1; margin: 0; border: 0; border-radius: 16px; background: var(--fu-fill-2); object-fit: cover; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--fu-ink); font: 600 1rem/1.4 var(--fu-font); }
+.fu-judgeplay { cursor: pointer; } .fu-judgeplay:hover { background: var(--fu-fill-3, var(--fu-fill-2)); }
+.fu-judgetext { aspect-ratio: auto; min-height: 160px; max-height: 300px; overflow: auto; padding: 16px; place-content: start; font-weight: 400; }
+.fu-judgeacts, .fu-learnask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .fu-judgeacts { justify-content: center; } .fu-learnask { margin-top: 10px; }
+.fu-judge .fu-btn, .fu-learnask .fu-btn, .fu-placeask .fu-btn { min-height: 44px; padding: 0 18px; border-radius: 999px; font: 600 1rem/1 var(--fu-font); }
+.fu-gauges { width: clamp(120px, 18vw, 220px); display: flex; flex-direction: column; gap: 6px; }
+.fu-gauge { display: grid; grid-template-columns: minmax(0, 1fr) 3.2em; gap: 10px; align-items: center; } .fu-gauge > b { font-weight: 500; }
+.fu-gauge > span { height: 8px; border-radius: 8px; background: var(--fu-fill-2); overflow: hidden; } .fu-gauge i { display: block; height: 100%; border-radius: 8px; background: var(--fu-ink-2); }
+.fu-gauge[data-main] i { background: var(--fu-accent); } .fu-gauge[data-main] > b { font-weight: 800; color: var(--fu-ink); }
+.fu-dspeek { display: flex; flex-direction: column; gap: 16px; } .fu-dspeek > div { overflow-wrap: anywhere; }

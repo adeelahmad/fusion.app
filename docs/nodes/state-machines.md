@@ -71,7 +71,7 @@ can open it, see its trace and debug it alone.
 |---|---|
 | `fusion:step:<kind>` | That Fusion step, for example `fusion:step:image.ocr` or `fusion:step:math.expr`. `Parameters` fields named after the step's inputs feed them; the rest are its settings. The result is the step's outputs by name. |
 | `fusion:flow:<id>` | A saved workflow, handed the input as its Loop input's `value`. The result is its Loop result. |
-| `fusion:function:<name>` | A local function (Workflows › Functions), when that's set up. |
+| `fusion:function:<name>` | A local function (Automate › Functions), when that's set up. |
 | `arn:aws:lambda:<region>:<account>:function:<name>`, `arn:aws:states:::lambda:invoke` | The local function of that name; AWS Lambda through the AWS plugin only when there's no local one. `lambda:invoke` answers `{"Payload": ..., "StatusCode": 200}` as AWS does. |
 | `arn:aws:states:::<service>:<action>` | The AWS plugin's `plugin.aws.<service>_<action>` node (for example `s3:putObject` runs `plugin.aws.s3_put_object`), once the AWS plugin is set up. |
 

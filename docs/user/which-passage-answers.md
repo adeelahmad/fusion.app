@@ -5,7 +5,7 @@ data you own.
 
 ## Which passage answers? (reranking)
 
-Open **Data › Which passage answers?**. You see a question, and below it the passages search by meaning found for
+Open **Teach › Which passage answers?**. You see a question, and below it the passages search by meaning found for
 it, stacked one above another. One of them is the passage the question was found in, but it isn't marked. Pick the
 passage that answers the question best.
 

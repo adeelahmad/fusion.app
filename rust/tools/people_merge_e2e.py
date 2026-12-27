@@ -59,7 +59,7 @@ def browser(app, env, work):
             slider.scroll_into_view_if_needed()
             page.screenshot(path=str(work / "one-row-per-person.png"))
 
-            page.goto(f"{site}/people")
+            page.goto(f"{site}/people?view=table")
             page.get_by_role("row", name="Sara").wait_for(timeout=30000)
             for who in ("Sara", "Hina"):
                 page.get_by_role("row", name=who).get_by_role("checkbox").click(force=True)

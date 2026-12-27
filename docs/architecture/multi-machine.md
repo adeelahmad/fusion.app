@@ -39,7 +39,7 @@ flowchart LR
   F1 -->|long polling| TGAPI
 ```
 
-*Machines are boxes; the Noise link carries sync and sandbox work, the mesh carries private traffic across networks, and only the MCP server is ever behind a public tunnel.*
+*Machines are boxes; the Noise link carries sync and sandbox work, the mesh carries private traffic across networks, and a public tunnel carries the MCP server, and the app only behind the owner's sign-in.*
 
 !!! video "Video coming: Add a node and run a sandbox there (2 min)"
     Shows: Settings › Nodes › Add a node with its setup steps, the node joining Settings › Mesh by itself, and a sandbox on the Sandboxes page started with *Run on* set to that node.
@@ -55,7 +55,7 @@ flowchart LR
 | Mesh members | A linked node joins the hub's mesh by itself, is renewed, and leaves when revoked | `rust/nodes/src/meshlink.rs` | ⚙️ built, not yet verified |
 | Sandboxes on a node | A sandbox plan run in the node's own microVM, over the node link (ADR-100) | `rust/sandbox/src/lib.rs`, `rust/nodes/src/sandboxes.rs` | ⚙️ needs `--features sandbox` on both |
 | DBpedia through a node | Name lookups and Spotlight answered by a node's own services (ADR-101) | `rust/reads/src/dbpedia.rs`, `rust/app/src/dbpedia_node.rs` | ⚙️ the Spotlight VM not yet run for real |
-| Remote access | The MCP server, and only it, over a Cloudflare quick tunnel or your own named tunnel | `rust/mcp/src/quick.rs`, `rust/mcp/src/named.rs` | ✅ |
+| Remote access | The MCP server over a Cloudflare quick tunnel or your own named tunnel; the whole app too when the owner opens it, behind a sign-in (OAuth, or a username and password) | `rust/mcp/src/quick.rs`, `rust/mcp/src/named.rs`, `rust/mcp/src/signin.rs`, `rust/app/src/remote.rs` | ✅ |
 | Telegram | Your own bot by long polling: Fusion calls out, nothing listens | `rust/telegram/src/bot.rs` | ✅ |
 | Compute plugins | Training on a rented GPU (RunPod, AWS SageMaker, Lambda, Azure ML) | `rust/plugins/compute/` | ⚙️ built with `make plugins` from a source checkout |
 | Machines started by load | Starting and stopping machines as work comes in | none | 💡 planned |

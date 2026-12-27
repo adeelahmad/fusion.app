@@ -19,10 +19,12 @@ use pycompat::{Dict, Py};
 use crate::model::{self, Source};
 use crate::schema;
 
-/// The producer of the facts the detector writes.
-pub const PRODUCER: &str = "lang.detect@1";
-/// The kinds of a resource's text read for its language, most telling first.
-const TEXT_KINDS: &str = "'page', 'body', 'subject', 'cell', 'ocr', 'caption'";
+/// The producer of the facts the detector writes. 2: without captions, so what 1 found is looked at again.
+pub const PRODUCER: &str = "lang.detect@2";
+const PRODUCER_BEFORE: &str = "lang.detect@1";
+/// The kinds of a resource's text read for its language, most telling first. Not its caption: those are Fusion's own
+/// words, in English, and made an Urdu notice's picture English.
+const TEXT_KINDS: &str = "'page', 'body', 'subject', 'cell', 'ocr'";
 
 fn s(x: impl Into<String>) -> Py {
     Py::Str(x.into())
@@ -91,6 +93,12 @@ pub fn keep(st: &Store, resource_id: i64, found: Option<Detected>) -> Result<Opt
         "language_by",
         found.as_ref().map_or(Py::None, |d| s(d.by)),
     );
+    db::exec(
+        st,
+        "DELETE FROM resource_facts WHERE resource_id = ? AND producer = ?",
+        &[int(resource_id), s(PRODUCER_BEFORE)],
+    )?;
+    db::commit(st)?;
     model::write_facts(
         st,
         resource_id,
@@ -113,9 +121,11 @@ pub fn stale(st: &Store, limit: i64) -> Result<Vec<i64>> {
         &format!(
             "SELECT r.id FROM resources r WHERE EXISTS (SELECT 1 FROM resource_text t WHERE t.resource_id = r.id \
              AND t.kind IN ({TEXT_KINDS})) AND NOT EXISTS (SELECT 1 FROM resource_facts f WHERE f.resource_id = \
-             r.id AND f.producer = ?) ORDER BY r.id LIMIT ?"
+             r.id AND f.producer = ?) \
+             OR EXISTS (SELECT 1 FROM resource_facts f WHERE f.resource_id = r.id AND f.producer = ?) \
+             ORDER BY r.id LIMIT ?"
         ),
-        &[s(PRODUCER), int(limit.max(1))],
+        &[s(PRODUCER), s(PRODUCER_BEFORE), int(limit.max(1))],
     )?
     .into_iter()
     .filter_map(|r| r.first().and_then(db::i))

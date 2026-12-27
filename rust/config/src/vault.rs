@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 /// The service the items are kept under.
 pub const SERVICE: &str = "Fusion";
 /// The files (under the home) that hold secrets and move to the store.
-pub const FILES: [&str; 14] = [
+pub const FILES: [&str; 15] = [
     "secrets.yml",
     "ask-secrets.json",
     "tune/hub.json",
@@ -42,6 +42,8 @@ pub const FILES: [&str; 14] = [
     "storage-keys.json",
     "node.key",
     "rclone-pass",
+    // the one before it (fusion_reads::rclone_conf)
+    "rclone-pass-before",
     // the watched email accounts' passwords and tokens (fusion-mail)
     "mail-secrets.json",
     // the webhooks' tokens (fusion-steps' hooks, ADR-062)

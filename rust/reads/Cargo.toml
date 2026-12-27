@@ -27,6 +27,8 @@ subsetter = "0.2.6"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 getrandom = "0.3"
 sha2 = "0.10"
+# rclone's encrypted config (NaCl secretbox), to lock it again without rclone
+crypto_secretbox = { version = "0.1.1", default-features = false, features = ["alloc", "salsa20"] }
 indexmap = "2"
 # graph walks: shortest paths on the map, and the people graph (rank, clusters)
 petgraph = { version = "0.8.3", default-features = false, features = ["std"] }

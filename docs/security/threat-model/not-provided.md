@@ -26,6 +26,9 @@
 ## Known gaps (alpha)
 
 - The catalogue is not encrypted at rest by Fusion; it relies on disk encryption.
+- What Fusion puts in the default store (copies of your files, offloaded files, and snapshots of the catalogue) is
+  encrypted only when that store is a secure store (Storage › **New secure store**). On a plain remote, the service that
+  keeps it can read it.
 - The macOS app is ad-hoc signed and not notarised (no Apple Developer account yet), so Gatekeeper can't vouch
   for it; check the published SHA-256.
 - Some dependencies carry advisories that can't be fixed until upstream moves (listed in the [scan report](../scan.md),

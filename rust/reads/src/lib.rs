@@ -78,6 +78,7 @@ pub mod pyfmt;
 pub mod rag;
 pub mod rag_media;
 pub mod rag_texts;
+pub mod rclone_conf;
 pub mod repair;
 pub mod rules;
 pub mod select;

@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 218 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
+- 219 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 36 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 26 and 26 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -117,6 +117,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Anonymous usage statistics, only if you say yes | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Click **Send anonymous statistics** on the first-run banner. Off by default; Settings › Privacy or `fusion usage-stats on\|off` changes it. |
 | Docs site on MkDocs Material at /docs | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open fusion.app.adeelahmad.net/docs. Nothing to install: the docs are on the website. |
 | Suits the computer it starts on, for free | 8 (4+4) ? | 8 (4+4) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Nothing to set: Fusion picks it on its first start. |
+| Windows download with a one-line installer | n/a | n/a | None. | Windows only: open PowerShell, paste the line, press Return (3 steps). |
 | Live monitoring | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open **Settings › Monitor** (or click the bars top right). Another machine's charts need it added as a node first. |
 | To review | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open **Home › To review**. Nothing to set up. |
 | Capture | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **Capture**; Press **Record**. The browser asks once for the microphone. |
@@ -391,5 +392,5 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 ## Not counted
 
 - 7 rows with nothing for a user to set up: Branding kit; Releases; Security updates; CI; Real-server proofs; North star; Competitor scan.
-- 37 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
+- 36 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
 

@@ -305,6 +305,7 @@ F = [
     ("Sync between devices through iCloud Drive", [], ["Open **Settings › Sync between devices**", "Click **Make one**", "Click **Save**", "Turn on **Sync with your other devices**", "Turn on what to sync", "Do the same on the other computer with that passphrase"], "Two computers with iCloud Drive on, or another folder they share."),
     ("Security updates:", [], [], I),
     ("CI: Windows links the C runtime statically", [], [], I),
+    ("Windows download with a one-line installer", [], {"mac": None, "linux": None}, "Windows only: open PowerShell, paste the line, press Return (3 steps)."),
     ("Built-in demo:", ["demo"], [], ""),
     ("Mac DMG with the fusion program inside", [], {"mac": [], "linux": None}, "This is the Mac base install."),
     ("One-line install and update for Mac and Linux", [], [], "This is the base install (docs/install.md)."),

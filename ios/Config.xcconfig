@@ -1,7 +1,7 @@
 // What both targets share. Yours goes in Local.xcconfig, which `make iphone` writes and git ignores:
 //   DEVELOPMENT_TEAM = ABCDE12345
 // A free Apple account is enough (ios/README.md).
-MARKETING_VERSION = 0.5.0
+MARKETING_VERSION = 0.6.0
 CURRENT_PROJECT_VERSION = $(MARKETING_VERSION)
 
 // An app's id must be nobody else's, so yours carries your team

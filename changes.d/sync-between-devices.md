@@ -1,1 +1,0 @@
-- Sync between your computers through iCloud Drive or any other synced folder: your dictionary, clipboard history and search index, each only when you turn it on, locked with your passphrase before it leaves. Search shows what's on your other devices too (docs/user/sync.md).

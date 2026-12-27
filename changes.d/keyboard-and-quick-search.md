@@ -1,1 +1,0 @@
-- Fusion's keyboard for the Mac no longer takes what Quick Search types for you as your own typing, so its last word isn't left underlined with suggestions.

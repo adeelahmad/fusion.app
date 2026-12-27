@@ -1,1 +1,0 @@
-- **Watched folders are transcribed when the speech model is set by name.** With `large-v3` or `turbo` and no model file of your own, recordings in a watched folder were only listed, with no transcript and no error. They're transcribed now, the ones already listed too, and the model is downloaded once if it isn't there.

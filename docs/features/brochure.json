@@ -1130,9 +1130,9 @@
    ],
    [
     "🦙",
-    "Local LLM fine-tuning",
-    "Fine-tune a local language model on your own Q&A.",
-    "s"
+    "An AI model of your own",
+    "Teach Fusion's own model from the files you pick, on this computer, free and with no graphics card.",
+    "u"
    ],
    [
     "📡",
@@ -1292,9 +1292,9 @@
    ],
    [
     "🪟",
-    "Windows app",
-    "Fusion for Windows. It builds today, and the download comes once its checks pass.",
-    "s"
+    "Fusion for Windows",
+    "Paste one line in PowerShell, and Fusion opens in your browser. Windows 10 and 11, 64-bit; no app window of its own yet.",
+    "u"
    ],
    [
     "📊",

@@ -25,6 +25,7 @@ const page = (href: string, label: string, about: string, icon: LineIcon, group:
 export const TOPICS: Topic[] = [
   {id: 'account', label: 'Sign-in and remote access', about: 'Open Fusion from anywhere, who may, and AI apps over MCP', icon: 'lock', group: 'Everyday', groups: [], cards: ['mcp-settings'], also: 'account password tunnel cloudflare token chatgpt claude cursor'},
   {id: 'phones', label: 'iPhone and iPad', about: 'Pair your phone and its keyboard', icon: 'phone', group: 'Everyday', groups: [], cards: ['phone-settings'], also: 'ios app qr code'},
+  {id: 'sync', label: 'Sync between devices', about: 'Your dictionary, clipboard and search index, through iCloud Drive', icon: 'share', group: 'Everyday', groups: [], cards: ['sync-settings'], also: 'icloud clipboard passphrase mac'},
   {id: 'looks', label: 'Looks', about: 'Light or dark, colour, text size', icon: 'home', group: 'Everyday', groups: [], cards: ['looks']},
   page('/settings/notifications', 'Notifications', 'What tells you, and quiet hours', 'bell', 'Everyday'),
   {id: 'speech', label: 'Languages and speech', about: 'How recordings are written down, and voice chat', icon: 'mic', group: 'Everyday',

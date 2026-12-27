@@ -106,6 +106,8 @@ pub const FEATURES: &[&str] = &[
     "speakers",
     "spend",
     "storage",
+    // your devices' shared folder (ADR-143)
+    "sync",
     "tags",
     "telegram",
     "topics",

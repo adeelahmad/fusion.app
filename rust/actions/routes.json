@@ -4809,6 +4809,62 @@
    "body": []
   },
   {
+   "method": "DELETE",
+   "path": "/api/sync",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/sync",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/sync",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/sync/devices/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/sync/files/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/sync/now",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/sync/passphrase",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/sync/passphrase",
+   "query": [],
+   "body": [
+    "passphrase"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/sync/search",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "GET",
    "path": "/api/system",
    "query": [],

@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 /// The service the items are kept under.
 pub const SERVICE: &str = "Fusion";
 /// The files (under the home) that hold secrets and move to the store.
-pub const FILES: [&str; 14] = [
+pub const FILES: [&str; 15] = [
     "secrets.yml",
     "ask-secrets.json",
     "tune/hub.json",
@@ -51,6 +51,8 @@ pub const FILES: [&str; 14] = [
     // the mesh's certificate authority key and this machine's mesh key (fusion-mesh, ADR-080)
     "mesh-ca.key",
     "mesh-host.key",
+    // the passphrase your devices' synced files are sealed with (ADR-143)
+    "sync-secret.json",
 ];
 /// Which files are in the store (no secrets in it).
 pub const MARKER: &str = "secret-store.json";

@@ -5347,3 +5347,74 @@ tunnel (ADR-140) needs a sign-in in a browser and can't record in the background
 **Consequences:** a lost, unlocked phone shows the library until it's unpaired (Settings › iPhone and iPad), which is why
 each phone has its own switches. Sending stops when iOS suspends the app and goes on when it's opened. The assistant,
 Teach, Automate and Settings open in the browser. Not run on a device yet.
+
+## ADR-143: Sync between devices is sealed files in a folder they share
+
+Status: accepted (2026-12-27; the owner asked for "The clipboard n search index data maube allow user to choose from
+things", and chose "Lock with a passphrase" on a card that showed this format).
+
+**Context.** The owner's Apple account is a free one: no iCloud entitlement, so no CloudKit and no app container. What
+any app can use is iCloud Drive's folder, which moves whole files, in any order, whenever it likes. A SQLite file there
+can be replaced while it's open. Apple holds iCloud Drive's keys unless Advanced Data Protection is on, and a clipboard
+history can hold anything.
+
+**Decision.**
+1. **A folder, not a service.** `Fusion Sync/<device>/` in iCloud Drive, or in any folder something else keeps the same.
+   Each device writes its own folder and reads the others', so no file has two writers and nothing has to be merged.
+2. **Whole, sealed parts.** `key.json` (the salt and Argon2id's numbers, in the clear), `index.fsy` (the list) and
+   `parts/<name>.fsy`. A part is deflated, then sealed with XChaCha20-Poly1305 under a key from the passphrase; its name
+   is a keyed hash of what's in it, and the device and the name are bound into the seal. The list is written last, and a
+   reader waits for a part it names that isn't there yet.
+3. **Kinds of parts:** `dictionary`, `clips` (one a day), `clip-file`, `gone`, `files` (blocks of 64), `meaning` (vectors
+   as int8, with the model's name). A kind or a field a reader doesn't know is passed over.
+4. **Chosen, each by itself,** on each device, all off at first: dictionary, clipboard (pictures and days apart), the
+   files' words (by kind; email off), their meaning. What's off is neither sent nor taken in.
+5. **Others' files stay others'.** They're kept in `<home>/sync/theirs.db` and shown under the search's own results,
+   never in the catalogue: they can't be played, counted, trained on or read by Ask.
+6. **Clips merge into the history** by the rules of the device they arrive at (its forbidden apps, days and pictures).
+   Deleting one is told to the others for a year; clearing isn't.
+7. **A copied home is another device.** The list has a number; a Fusion that finds its own list further on than it left
+   it takes a new id. `sync.json` and `theirs.db` aren't backed up.
+8. **Only the same namespace** is shared. No AI, assistant or MCP app may call `/api/sync`.
+
+**One-way doors:** the folder's and files' names, the `FSYN` header with its version, the key's derivation, the kinds and
+their fields, `sync.json`, `sync-secret.json`, `/api/sync`.
+
+**Consequences:** forgetting the passphrase everywhere loses only the folder's copy. A changed block of files is sent
+again whole. The number, sizes and times of the parts can be seen by whoever holds the folder. The iPhone app can read
+the folder later with the same crate (without its `kept` feature); an extension can't open a folder the app was given, so
+the app would copy what the keyboard needs.
+
+## ADR-144: A new install suits the computer it starts on, and costs nothing
+
+Status: accepted (2026-12-27; the owner: "what good if a person does not have money for tokens so … build for masses
+not for one").
+
+**Context.** A new install took the settings of its first user, who has a fast Mac: Whisper large-v3 (a 3.1 GB download,
+about ten times slower than the recording on four cores without a graphics card), `language: en` (which goes with their
+own Roman Urdu model; OpenAI's Whisper turns every other language into English with it), no limit on memory, and Settings
+showing a paid AI provider with an empty key though Fusion's own free model was already doing the work.
+
+**Decision.**
+1. **`fresh.rs` seeds a home Fusion never ran in, and only that.** `language: auto`, `ai_provider: fusion`,
+   `language_probe_seconds: 0` (recordings in the order they came), and by the computer: `model: light` unless whisper
+   runs on a graphics chip and there are 14 GB of memory, and a memory limit of 60% (at least 2.5 GB) below 17 GB. An
+   existing home isn't read or written.
+2. **`light` is several small models behind one name** (`rust/pipeline/src/light.rs`). `whisper::transcribe` hands over
+   to it when the model file is `light.bin`, so transcription, the microphone, Repair and `asr.whisper` all have it:
+   - `light.bin` is Whisper base in 5 bits (60 MB). It tells the language of each half minute, judged together with the
+     recording around it;
+   - Parakeet (ADR-137) writes down its 25 European languages, whatever is likely enough in one of them;
+   - Whisper large-v3-turbo in 5 bits (574 MB) hears every other language. Whisper small was faster (0.4 against 1.2
+     times the length) but got 38% of Urdu words wrong against 16%.
+   Each is downloaded the first time it's needed, pinned like every model. A set `language` skips the telling.
+3. **A run sent to another machine takes the turbo file along,** since a node knows no `light`.
+4. **Windows gets a release build:** `fusion-Windows-X64.zip` and `site/install.ps1`, both tried on the runner that
+   makes them.
+
+**One-way doors:** the setting's value `light` and the file name `light.bin` (kept in results as the model).
+
+**Consequences:** nobody pays or signs up for anything. The first recording in a language outside Europe downloads
+574 MB more and takes about as long as it lasts. Parakeet takes no `whisper_args` and no beam. Fine-tuning from `light`
+starts from its turbo file. Numbers: `docs/models.md`; measure again with
+`rust/pipeline/examples/speech_bench.rs`.

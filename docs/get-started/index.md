@@ -5,8 +5,10 @@
 **What.** Install Fusion, then either load the built-in demo (six invented meetings) or point Fusion at a folder of
 your own recordings, and search what was said.
 
-**Where.** Everything runs on your computer. The first transcription downloads ffmpeg and the Whisper model (about
-3.1 GB), so plan for about 4 GB free.
+**Where.** Everything runs on your computer. Nothing needs an account, a key or a payment. The first
+transcription downloads ffmpeg and speech models that suit your computer: about 0.7 GB without a graphics card (more
+for languages outside Europe), about 3.1 GB with one. Fusion's own AI model for summaries and Ask is another 1.1 GB.
+Plan for about 3 GB free, or 5 GB with a graphics card.
 
 **Why.** The demo shows every page with something in it in under a minute, and nothing of yours is mixed in. Your own
 folder shows what Fusion does with your data.
@@ -109,7 +111,7 @@ The command prints how many recordings the demo holds. If Fusion was already run
 1. Click **Add a folder** (on the Welcome screen, or later under **Capture › Watched folders**).
 2. Type the folder's path and click **Add**. Watching starts by itself. A Mac may ask once to let Fusion read
    Documents, Desktop or Downloads.
-3. Wait. The first time, ffmpeg, the Whisper model (large-v3, 3.1 GB) and each step's models download, checked by
+3. Wait. The first time, ffmpeg, the speech models (about 0.7 GB, or 3.1 GB with a graphics card) and each step's models download, checked by
    hash. Then the first files are transcribed on your computer. The Watched folders page shows progress.
 
 A folder can also be an rclone remote (`remote:path`); see [the full guide](../user/guide.md#watching-folders).

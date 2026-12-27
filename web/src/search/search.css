@@ -148,6 +148,10 @@
 .fu-web li a { display: block; color: var(--fu-link); font: 600 1.125rem/1.35 var(--fu-font); text-decoration: none; } .fu-web li a:hover { text-decoration: underline; }
 .fu-web li p { margin: 4px 0 0; color: var(--fu-ink-2); line-height: 1.45; } .fu-website { color: var(--fu-ink-2); font-size: .9375rem; }
 
+.fu-othertitle { display: block; padding: 0; border: 0; background: none; text-align: start; cursor: pointer; color: var(--fu-link); font: 600 1.125rem/1.35 var(--fu-font); } .fu-othertitle:hover { text-decoration: underline; }
+.fu-web li p b, .fu-otherwords b { color: var(--fu-ink); }
+.fu-otherwords p { margin: 0 0 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* what's known about one file */
 .fu-details { background: var(--fu-surface); border: 1px solid var(--fu-line); border-radius: 20px; padding: 22px 24px 8px; min-width: 0; }
 aside.fu-details { position: sticky; top: 72px; max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }

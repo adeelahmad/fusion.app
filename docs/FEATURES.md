@@ -7,7 +7,7 @@ claim is. Back to the [README](../README.md).
 
 🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵
 
-🟢 Developed and tested **78** · 🟡 Developed, not yet tested for real **143** · 🔴 Open: in progress **1** · 🔵 Open: planned **34** · 🟣 Open: idea **2**
+🟢 Developed and tested **78** · 🟡 Developed, not yet tested for real **144** · 🔴 Open: in progress **1** · 🔵 Open: planned **34** · 🟣 Open: idea **2**
 
 - **🟢 Developed and tested**: built, and used for real by a person on a real device (the maintainer's Mac in
   daily use), with real accounts where it needs one.
@@ -357,7 +357,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Outputs and integrations
 
-9 of 10 developed, 4 of them tested for real
+10 of 11 developed, 4 of them tested for real
 
 | Status | Feature | Where |
 |---|---|---|
@@ -371,6 +371,7 @@ before pull request numbering began. The same list with search and filters is on
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Clipboard history on the Mac, like Paste: text, links, pictures (their words too) and files, searchable, with forbidden apps, limits or none; secrets left out, no AI reads it; pictures are files of their own, so an 11 GB history stays quick<details><summary>User journeys (3) · 🟡 developed, not yet tested for real</summary><b>Turn it on:</b> Capture → Clipboard → Keep a history of what you copy → copy something → it shows up in the history<br><br><b>Forbid an app:</b> Capture → Clipboard → Forbidden apps → pick an app → nothing copied there is read<br><br><b>Find a copied picture:</b> Capture → Clipboard → type a word that's in the picture → Copy</details><br><sub>Checked with invented data over the API; watching the clipboard is type-checked for macOS from Linux, not yet built or run on a Mac.</sub> | Capture › Clipboard, /api/clips, Fusion.app (PR 231) |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Quick Search inserts what it finds into the app you're in: snippets, what you copied, lines of the archive; recordings still open; ⌘S keeps a line as a snippet<details><summary>User journeys (2) · 🟡 developed, not yet tested for real</summary><b>Insert a snippet:</b> In any app → Option+Space → type part of it → Return<br><br><b>Quote your archive:</b> In any app → Option+Space → words you remember → pick the line → Return</details><br><sub>Type-checked for macOS from Linux and its window tried in a browser; inserting into other apps not yet run on a Mac.</sub> | Option+Space (Fusion.app) (PR 231) |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Fusion's keyboard for the Mac, an input method: types your dictionary as you go (Tab picks), ;; searches what you copied and the archive; carried inside Fusion.app and updated with it<details><summary>User journeys (2) · 🟡 developed, not yet tested for real</summary><b>Set it up:</b> Fusion's menu bar menu → Set Up Keyboard… → input menu → Fusion Keyboard<br><br><b>Search while typing:</b> Type ;; and a few words → arrows → Return types the line</details><br><sub>Type-checked for macOS from Linux; not yet built, packed into Fusion.app or run on a Mac.</sub> | Menu bar › Set Up Keyboard… (desktop/keyboard) (PR 231) |
+| 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Sync between devices through iCloud Drive or any synced folder: choose the dictionary, the clipboard history and the search index (words, meaning, which kinds of files); locked with your passphrase; other devices' files found from Search<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Settings → Sync between devices → Make one → Save → turn sync on → Clipboard history → the same on the other computer → what you copied is there</details><br><sub>Tried between two copies of Fusion with a plain folder between them; not yet with iCloud Drive itself or between two Macs. The iPhone app doesn't read it yet.</sub> | Settings › Sync between devices, /api/sync |
 
 ## Vision and business
 
@@ -384,7 +385,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Open items
 
-**37 not built yet** and **143 built but not yet tested for real.**
+**37 not built yet** and **144 built but not yet tested for real.**
 
 ### Not built yet
 
@@ -571,3 +572,4 @@ before pull request numbering began. The same list with search and filters is on
 - 🟡 Clipboard history on the Mac, like Paste: text, links, pictures (their words too) and files, searchable, with forbidden apps, limits or none… (Outputs and integrations): Checked with invented data over the API; watching the clipboard is type-checked for macOS from Linux, not yet built or run on a Mac.
 - 🟡 Quick Search inserts what it finds into the app you're in: snippets, what you copied, lines of the archive; recordings still open; ⌘S keeps … (Outputs and integrations): Type-checked for macOS from Linux and its window tried in a browser; inserting into other apps not yet run on a Mac.
 - 🟡 Fusion's keyboard for the Mac, an input method: types your dictionary as you go (Tab picks), ;; searches what you copied and the archive; ca… (Outputs and integrations): Type-checked for macOS from Linux; not yet built, packed into Fusion.app or run on a Mac.
+- 🟡 Sync between devices through iCloud Drive or any synced folder: choose the dictionary, the clipboard history and the search index (words, me… (Outputs and integrations): Tried between two copies of Fusion with a plain folder between them; not yet with iCloud Drive itself or between two Macs. The iPhone app doesn't read it yet.

@@ -308,6 +308,55 @@ pub fn build_one(st: &Store, emb: &Embedder, resource_id: i64, force: bool) -> R
     })
 }
 
+/// Where a vector is from (file, page, time), and the vector.
+pub type Vector = (i64, Option<i64>, Option<f64>, Vec<f32>);
+
+/// The vectors kept for these files' passages: recordings' (by media id) or other files' (by resource id).
+pub fn kept_vectors(
+    home: &std::path::Path,
+    model: &str,
+    recordings: bool,
+    ids: &[i64],
+) -> Result<Vec<Vector>> {
+    if !crate::rag::vectors_path(home).is_file() {
+        return Ok(Vec::new());
+    }
+    let con = open(home)?;
+    let (table, id, page) = if recordings {
+        ("chunks", "media_id", "NULL")
+    } else {
+        ("text_chunks", "resource_id", "page")
+    };
+    let mut st = con
+        .prepare(&format!(
+            "SELECT {page}, t0, vector FROM {table} WHERE model = ? AND {id} = ? ORDER BY rowid"
+        ))
+        .map_err(|e| sql_error(&e))?;
+    let mut out = Vec::new();
+    for i in ids {
+        let rows = st
+            .query_map(rusqlite::params![model, i], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get_ref(2)?.as_blob().map(<[u8]>::to_vec)?,
+                ))
+            })
+            .map_err(|e| sql_error(&e))?;
+        for r in rows {
+            let (page, t0, b): (_, _, Vec<u8>) = r.map_err(|e| sql_error(&e))?;
+            let v = b
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|x| f32::from_le_bytes(*x))
+                .collect();
+            out.push((*i, page, t0, v));
+        }
+    }
+    Ok(out)
+}
+
 /// The files whose passages are kept for a model.
 pub fn indexed(home: &std::path::Path, model: &str) -> Result<HashSet<i64>> {
     if !crate::rag::vectors_path(home).is_file() {

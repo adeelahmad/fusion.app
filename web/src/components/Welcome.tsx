@@ -45,7 +45,8 @@ export function Welcome({onDismiss}: {onDismiss: () => void}) {
         <li><b>Explore the demo.</b> Six short invented meetings, already transcribed, with speakers named, open in a
           namespace of their own called Demo. Your own data is never mixed in, and you can switch back or delete it
           (Settings › Namespaces) at any time.</li>
-        <li><b>Add a folder.</b> Fusion watches it and transcribes what's in it on this machine.</li>
+        <li><b>Add a folder.</b> Fusion watches it and transcribes what's in it on this computer. It's free, with no account and
+          no key. The first time, it downloads the models your computer needs, which can take a while.</li>
       </ol>
       <div style={{display: 'flex', gap: 8, flexWrap: 'wrap'}}>
         <Button variant="accent" autoFocus isPending={busy} onPress={demo}>Explore the demo</Button>

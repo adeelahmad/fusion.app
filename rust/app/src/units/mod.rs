@@ -966,6 +966,35 @@ pub fn router() -> Router<Original> {
             "/api/clips/{id}/used",
             post(route_clip_used_post).fallback(original::proxy),
         )
+        .route(
+            "/api/sync",
+            get(route_sync_get)
+                .put(route_sync_put)
+                .delete(route_sync_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/sync/now",
+            post(route_sync_now_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/sync/passphrase",
+            get(route_sync_passphrase_get)
+                .put(route_sync_passphrase_put)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/sync/devices/{id}",
+            delete(route_sync_device_delete).fallback(original::proxy),
+        )
+        .route(
+            "/api/sync/search",
+            get(route_sync_search_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/sync/files/{id}",
+            get(route_sync_file_get).fallback(original::proxy),
+        )
         .route("/api/voice", get(route_voice).fallback(original::proxy))
         .route(
             "/api/voice/settings",
@@ -8327,6 +8356,35 @@ reads_route!(
     route_dictionary_used_post,
     "POST /api/dictionary/{id}/used",
     "/api/dictionary/{id}/used"
+);
+reads_route!(route_sync_get, "GET /api/sync", "/api/sync");
+reads_route!(route_sync_put, "PUT /api/sync", "/api/sync");
+reads_route!(route_sync_delete, "DELETE /api/sync", "/api/sync");
+reads_route!(route_sync_now_post, "POST /api/sync/now", "/api/sync/now");
+reads_route!(
+    route_sync_passphrase_get,
+    "GET /api/sync/passphrase",
+    "/api/sync/passphrase"
+);
+reads_route!(
+    route_sync_passphrase_put,
+    "PUT /api/sync/passphrase",
+    "/api/sync/passphrase"
+);
+reads_route!(
+    route_sync_device_delete,
+    "DELETE /api/sync/devices/{id}",
+    "/api/sync/devices/{id}"
+);
+reads_route!(
+    route_sync_search_get,
+    "GET /api/sync/search",
+    "/api/sync/search"
+);
+reads_route!(
+    route_sync_file_get,
+    "GET /api/sync/files/{id}",
+    "/api/sync/files/{id}"
 );
 reads_route!(route_clips_get, "GET /api/clips", "/api/clips");
 reads_route!(route_clips_post, "POST /api/clips", "/api/clips");

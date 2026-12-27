@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 214 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
+- 215 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 37 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 26 and 26 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -337,6 +337,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Clipboard history on the Mac, like Paste | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **Capture › Clipboard**; Turn on **Keep a history of what you copy**; Copy something. A Mac with Fusion.app open. |
 | Quick Search inserts what it finds into the app you're in | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Press **Option+Space**; Type a word; Press Return; Allow Fusion in **Accessibility** (once). A Mac, and something in the dictionary, the clipboard history or the archive. Elsewhere Return copies it. |
 | Fusion's keyboard for the Mac, an input method | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Menu bar: **Set Up Keyboard…**; Choose **Fusion Keyboard** in the input menu. A Mac, and something in the dictionary. |
+| Sync between devices through iCloud Drive or any synced folder | 10 (4+6) ? | 10 (4+6) ? | None. | Own steps: Open **Settings › Sync between devices**; Click **Make one**; Click **Save**; Turn on **Sync with your other devices**; Turn on what to sync; Do the same on the other computer with that passphrase. Two computers with iCloud Drive on, or another folder they share. |
 
 ## Highest friction
 

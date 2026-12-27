@@ -398,6 +398,9 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     if p.starts_with("/api/clips") {
         return Some("what you copy is yours alone: no AI reads the clipboard history");
     }
+    if p.starts_with("/api/sync") {
+        return Some("what your devices share, and its passphrase, are yours to set");
+    }
     if p.starts_with("/api/remote-app") {
         return Some("who may sign in to Fusion is yours to set");
     }

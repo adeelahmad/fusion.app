@@ -156,9 +156,10 @@ function Kept({view, onChange}: {view: View; onChange: (c: Partial<Settings>) =>
         <Switch isSelected={s.on} onChange={on => onChange({on})}>Keep a history of what you copy</Switch>
         <span className={muted}>
           {view.captures
-            ? 'Fusion.app watches the clipboard while it’s open. macOS may ask once whether Fusion may read what other apps copy: choose Allow. The history stays on this computer, no AI can read it, and it isn’t in your backups.'
-            : 'Copying is only watched by Fusion.app on a Mac. The history stays on this computer.'}
+            ? 'Fusion.app watches the clipboard while it’s open. macOS may ask once whether Fusion may read what other apps copy: choose Allow. It’s kept on this computer unless you turn on sync, no AI can read it, and it isn’t in your backups.'
+            : 'Copying is only watched by Fusion.app on a Mac. The history is kept on this computer unless you turn on sync.'}
         </span>
+        <span><a href="/settings/sync">Sync with your other devices</a></span>
         <Switch isSelected={s.pictures} onChange={pictures => onChange({pictures})}>Keep pictures too</Switch>
         <Switch isSelected={s.skip_secrets} onChange={skip_secrets => onChange({skip_secrets})}>Leave out what looks like a password or a key</Switch>
         <div className={row} style={{alignItems: 'flex-start', gap: 16}}>
@@ -212,7 +213,7 @@ export default function ClipboardPage() {
             <Button variant="secondary">Clear the history</Button>
             <AlertDialog variant="destructive" title="Clear the clipboard history?" primaryActionLabel="Clear" cancelLabel="Cancel"
               onPrimaryAction={() => del('/api/clips').then(() => { setCleared(n => n + 1); res.reload(); }, oops)}>
-              {`${plural(res.data.size.clips, 'clip')} will be deleted from this computer. This can’t be undone. Your snippets stay.`}
+              {`${plural(res.data.size.clips, 'clip')} will be deleted from this computer. This can’t be undone. Your snippets stay, and so does what your other devices keep.`}
             </AlertDialog>
           </DialogTrigger>
         )} />

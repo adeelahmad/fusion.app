@@ -46,6 +46,8 @@ fusion-voice = { path = "../voice" }
 # your words and snippets, and the clipboard history (ADR-138)
 fusion-dictionary = { path = "../dictionary" }
 fusion-clips = { path = "../clips" }
+# the same on your other devices, through iCloud Drive (ADR-143)
+fusion-sync = { path = "../sync", features = ["kept"] }
 getrandom = "0.3"
 # where sandboxes run: here or on a node (ADR-100)
 fusion-sandbox = { path = "../sandbox" }

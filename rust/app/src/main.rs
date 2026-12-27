@@ -34,6 +34,7 @@ mod sandboxes;
 mod search;
 mod socket;
 mod sources;
+mod synced;
 mod telegram;
 mod train_remote;
 mod triage;
@@ -670,11 +671,20 @@ async fn serve(
         let said = tokio::task::spawn_blocking(move || {
             let paths = fusion_config::settings::Paths::from_env(&env);
             let home = std::path::PathBuf::from(paths.home.to_string());
-            // a home Fusion has never run in starts with the new installs' settings (DBpedia off)
-            let fresh = match fusion_config::fresh::seed(&paths) {
+            // a home Fusion has never run in starts with the new installs' settings (DBpedia off, models that suit
+            // this computer)
+            let computer = fusion_config::fresh::Computer {
+                memory: fusion_memory::total_memory(),
+                gpu: fusion_pipeline::whisper::DEVICE != "cpu",
+            };
+            let fresh = match fusion_config::fresh::seed(&paths, computer) {
                 Ok(said) => said,
                 Err(e) => Some(format!("settings: {}", e.message)),
             };
+            // (the limit it may have set holds from now, not from the next start)
+            if fresh.is_some() {
+                memory::start();
+            }
             let secrets = fusion_config::vault::startup_env(&env, &home);
             // the settings into the plist or the registry, the same way (prefs.rs, ADR-043)
             let settings = fusion_config::prefs::startup_env(&env, &paths);
@@ -939,6 +949,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(dictionary::route);
     fusion_reads::api::add_handler(clips::route);
     clips::start(fusion_reads::api::home(&api));
+    // your devices' dictionary, clipboard and search index through iCloud Drive (`/api/sync…`, ADR-143)
+    fusion_reads::api::add_handler(synced::route);
     // the serverless track's functions (`/api/functions…`, ADR-106, ADR-114)
     fusion_reads::api::add_handler(functions::route);
     dbpedia_node::install(fusion_reads::api::home(&api));
@@ -988,6 +1000,8 @@ fn start_services(alone: bool) {
         fusion_tune::learn::keep_learning(api.clone());
         // the watched email accounts (P14): each new message catalogued, for the `email` flow
         fusion_mail::watch::start(api.clone());
+        // the sync folder, once it's turned on (ADR-143)
+        synced::start(&api);
     }
     if !alone && original::rust_owns().is_empty() {
         return;

@@ -92,6 +92,34 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
     })
 }
 
+/// Every entry, deleted ones too, for the owner's other devices (ADR-143).
+pub fn to_send(home: &Path) -> Result<Vec<u8>, String> {
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let store = Store::open(&file(home)).map_err(|p| p.to_string())?;
+    // (its count of changes is this file's own)
+    let entries: Vec<Entry> = store
+        .all()
+        .iter()
+        .map(|e| Entry {
+            rev: 0,
+            ..e.clone()
+        })
+        .collect();
+    serde_json::to_vec(&entries).map_err(|e| format!("The dictionary couldn't be sent: {e}"))
+}
+
+/// Another device's entries: for each, the newest edit wins.
+pub fn take_in(home: &Path, sent: &[u8]) -> Result<(), String> {
+    let entries: Vec<Entry> = serde_json::from_slice(sent)
+        .map_err(|e| format!("Another device's dictionary couldn't be read: {e}"))?;
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut store = Store::open(&file(home)).map_err(|p| p.to_string())?;
+    store
+        .push(entries, now())
+        .map(|_| ())
+        .map_err(|p| p.to_string())
+}
+
 /// The routes over the file alone.
 fn kept(home: &Path, route: &str, req: &Request, q: &str) -> Result<Reply, Problem> {
     let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);

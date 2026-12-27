@@ -35,10 +35,10 @@ static OPEN: Mutex<Open> = Mutex::new(None);
 static TO_READ: OnceLock<Sender<(PathBuf, String)>> = OnceLock::new();
 
 /// The history of `home`, opened once.
-struct Held(MutexGuard<'static, Open>);
+pub struct Held(MutexGuard<'static, Open>);
 
 impl Held {
-    fn of(home: &Path) -> Result<Held, String> {
+    pub fn of(home: &Path) -> Result<Held, String> {
         let mut g = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
         if g.as_ref().is_none_or(|(h, _)| h != home) {
             *g = Some((home.to_path_buf(), Clips::open(home)?));
@@ -46,7 +46,7 @@ impl Held {
         Ok(Held(g))
     }
 
-    fn clips(&mut self) -> Result<&mut Clips, String> {
+    pub fn clips(&mut self) -> Result<&mut Clips, String> {
         self.0
             .as_mut()
             .map(|(_, c)| c)
@@ -55,7 +55,7 @@ impl Held {
 }
 
 /// Whether a history was ever kept here: nothing is made for someone who never turned it on.
-fn any(home: &Path) -> bool {
+pub fn any(home: &Path) -> bool {
     home.join(fusion_clips::DIR).is_dir()
 }
 
@@ -181,7 +181,10 @@ fn answered(home: &Path, route: &str, req: &Request) -> Result<Reply, String> {
             Reply::done()
         }
         "DELETE /api/clips/{id}" => match clips.delete(id)? {
-            true => Reply::done(),
+            true => {
+                crate::synced::clip_deleted(home, id);
+                Reply::done()
+            }
             false => gone(),
         },
         "POST /api/clips/{id}/used" => match clips.used(id)? {

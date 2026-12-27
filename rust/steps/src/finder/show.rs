@@ -85,7 +85,7 @@ fn text(r: &Dict, k: &str) -> String {
     str_or_empty(db::at(r, k))
 }
 
-fn type_of(kind: &str) -> &'static str {
+pub fn type_of(kind: &str) -> &'static str {
     match kind {
         "audio" => "recording",
         "video" => "video",

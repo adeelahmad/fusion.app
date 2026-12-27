@@ -17,6 +17,7 @@ pub mod complete;
 pub mod files;
 pub mod language;
 mod show;
+pub use show::type_of;
 pub mod sources;
 
 use std::collections::{BTreeMap, HashMap, HashSet};

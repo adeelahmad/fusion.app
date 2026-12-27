@@ -2068,6 +2068,14 @@
      "gap": "Type-checked for macOS from Linux; not yet built, packed into Fusion.app or run on a Mac.",
      "journey": "Menu bar › Set Up Keyboard… › choose Fusion Keyboard in the input menu › type ;addr › Tab",
      "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Sync between devices through iCloud Drive or any synced folder: choose the dictionary, the clipboard history and the search index (words, meaning, which kinds of files); locked with your passphrase; other devices' files found from Search",
+     "where": "Settings › Sync between devices, /api/sync",
+     "gap": "Tried between two copies of Fusion with a plain folder between them; not yet with iCloud Drive itself or between two Macs. The iPhone app doesn't read it yet.",
+     "journey": "Settings › Sync between devices › Make one › Save › turn sync on › Clipboard history › the same on the other computer › what you copied is there",
+     "verified": false
     }
    ]
   },

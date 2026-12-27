@@ -216,6 +216,7 @@ nav:
           - The mesh: user/mesh.md
           - Remote access: user/remote-access.md
           - iPhone and iPad: user/iphone.md
+          - Sync between devices: user/sync.md
           - Rented machines: user/rented-machines.md
           - The sandbox: user/sandbox.md
           - Functions (Lambda handlers): user/functions.md

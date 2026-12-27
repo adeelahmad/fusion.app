@@ -940,7 +940,8 @@ impl Batch {
             return Ok(Vec::new());
         }
         let c = &self.c;
-        let program = program_engine();
+        // (whisper-cli runs one model file, and `light` is several)
+        let program = program_engine() && !crate::light::is(Path::new(&c.model));
         let speech = job.tmp.join(format!("{tag}.speech.wav"));
         let base = job.tmp.join(format!("{tag}.out"));
         let o = whisper::Opts {

@@ -37,7 +37,7 @@ PAGES = [
     "/review", "/capture", "/capture/new", "/capture/screen", "/capture/email", "/capture/phone", "/teach", "/learning",
     "/people?show=unnamed", "/people?show=voices", "/people?show=text", "/people?view=table", "/make-data?tab=prompts",
     "/resources?tab=all&view=grid", "/resources?tab=all&view=table", "/resources?tab=all&view=timeline",
-    "/settings/all", "/settings/account", "/settings/phones", "/settings/mesh", "/settings/looks", "/settings/speech", "/settings/models", "/settings/costs", "/settings/search",
+    "/settings/all", "/settings/account", "/settings/phones", "/settings/sync", "/settings/mesh", "/settings/looks", "/settings/speech", "/settings/models", "/settings/costs", "/settings/search",
     "/settings/assistant", "/settings/map", "/settings/computer", "/settings/files", "/settings/connected", "/settings/privacy",
     "/dictionary", "/dictionary/ideas", "/clipboard", "/inbox", "/inbox?show=all", "/search?type=email", "/search?type=documents",
 ]

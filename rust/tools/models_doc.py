@@ -35,6 +35,8 @@ GROUP = {
     "silero-vad": "speech",
     "whisper-large-v3": "speech",
     "whisper-turbo": "speech",
+    "whisper-light": "speech",
+    "whisper-light-others": "speech",
     "campplus-voxceleb": "speech",
     "gtcrn": "speech",
     "sensevoice": "speech",
@@ -103,6 +105,8 @@ GROUP = {
 WHEN = {
     "whisper-large-v3": "First transcription, or the first use of the microphone, unless you set another `model`",
     "whisper-turbo": "The same, when `model` is `turbo`",
+    "whisper-light": "The same, when `model` is `light` (new installs without a graphics card)",
+    "whisper-light-others": "The first speech in a language Parakeet doesn't know, when `model` is `light`",
     "campplus-voxceleb": "`fusion setup models`, or the first transcription that names voices",
     "gtcrn": "`fusion setup models`, or the first noise removal",
     "sensevoice": "First transcription with line tags",

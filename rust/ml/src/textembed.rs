@@ -433,9 +433,7 @@ pub(crate) fn pinned_files(
             continue;
         }
         if !said {
-            log(&format!(
-                "downloading {repo} (the local embedding model, once)"
-            ));
+            log(&format!("downloading {repo} (once)"));
             said = true;
         }
         let url = format!("https://huggingface.co/{repo}/resolve/{}/{name}", p.commit);

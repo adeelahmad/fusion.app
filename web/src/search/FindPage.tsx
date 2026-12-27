@@ -23,6 +23,7 @@ import {Line} from '../shell/icons';
 import {Answer} from './Answer';
 import {DetailsPanel} from './DetailsPanel';
 import {asOneLine, askedOf, Card, findHref, Found, mediaId, NARROW, useLanguage} from './model';
+import {OtherDevices} from './OtherDevices';
 import {ResultRow, RowAction, Thumb} from './ResultRow';
 import {RunOnFiles} from './RunOnFiles';
 import {Tools} from './Tools';
@@ -244,6 +245,7 @@ export default function FindPage() {
                     : <a key={n} href={`/find${qs({...asked, page: n})}`} aria-current={n === page ? 'page' : undefined} aria-label={`Page ${n}`} onClick={e => go(e, `/find${qs({...asked, page: n})}`)}>{n}</a>))}
                 </nav>
               )}
+              {q && tab === 'all' && page === 1 && !narrowed && <OtherDevices key={q} q={q} />}
               {q && tab === 'all' && page === 1 && <WebResults q={q} when={asked.when} />}
             </>
           )}

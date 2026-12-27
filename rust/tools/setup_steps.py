@@ -301,6 +301,7 @@ F = [
     ("Clipboard history on the Mac", [], ["Open **Capture › Clipboard**", "Turn on **Keep a history of what you copy**", "Copy something"], "A Mac with Fusion.app open."),
     ("Quick Search inserts what it finds", [], ["Press **Option+Space**", "Type a word", "Press Return", "Allow Fusion in **Accessibility** (once)"], "A Mac, and something in the dictionary, the clipboard history or the archive. Elsewhere Return copies it."),
     ("Fusion's keyboard for the Mac", [], ["Menu bar: **Set Up Keyboard…**", "Choose **Fusion Keyboard** in the input menu"], "A Mac, and something in the dictionary."),
+    ("Sync between devices through iCloud Drive", [], ["Open **Settings › Sync between devices**", "Click **Make one**", "Click **Save**", "Turn on **Sync with your other devices**", "Turn on what to sync", "Do the same on the other computer with that passphrase"], "Two computers with iCloud Drive on, or another folder they share."),
     ("Security updates:", [], [], I),
     ("CI: Windows links the C runtime statically", [], [], I),
     ("Built-in demo:", ["demo"], [], ""),

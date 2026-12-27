@@ -102,6 +102,21 @@ pub fn base_model(cfg: &Settings, home: &Path) -> Result<PathBuf> {
         ));
     }
     let cache = fusion_config::speech_model::cache_dir();
+    if fusion_config::speech_model::own(&set)
+        .is_some_and(|o| o.file == fusion_config::speech_model::LIGHT_FILE)
+    {
+        // of `light`'s models, the Whisper that writes words down is the one to teach
+        let file =
+            fusion_config::speech_model::place(&cache, fusion_config::speech_model::LIGHT_OTHERS);
+        return if file.is_file() {
+            Ok(file)
+        } else {
+            Err(value_error(
+                "the light speech model hasn't needed its Whisper part yet: set Settings › Speech to text › Model to \
+                 turbo and transcribe one recording, then fine-tune",
+            ))
+        };
+    }
     fusion_config::speech_model::here(&set, &cache).ok_or_else(|| {
         value_error(if fusion_config::speech_model::own(&set).is_some() {
             "the speech model isn't on this computer yet: it downloads with the first recording you transcribe".into()

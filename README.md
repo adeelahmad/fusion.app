@@ -155,13 +155,13 @@ Fusion works with them and is not endorsed by either. Their logos are in [docs/l
 ## Feature catalogue and roadmap
 
 Fusion has a lot built. The catalogue in [docs/FEATURES.md](docs/FEATURES.md) lists every feature by area, with user
-journeys, and separates **verified** (used for real on a real device) from **built, not yet verified** (tested
-automatically only). The same list with search and filters is on the
+journeys, and says how far each one has been tested: used for real, tested on a Mac with invented files, or tested
+automatically only. The same list with search and filters is on the
 [project site](https://fusion.app.adeelahmad.net/).
 
-The next milestone is the **learning loop** running by itself: capture, understand, connect, your corrections, a
-versioned dataset, a trained adapter, evaluation on held-out data, switching to it only when it is better, and
-repeating. Each stage exists today; joining them is the work ahead.
+The **learning loop** runs by itself: your corrections become a versioned dataset, a model trains on it, and when it
+does better on examples it never saw, Fusion offers to switch to it. It works in our tests; what's ahead is using it
+for real, for speech and chat models most of all.
 
 Who it's for right now: AI engineers, researchers, local-AI enthusiasts and privacy-minded power users who are happy
 with an alpha and might want to help.

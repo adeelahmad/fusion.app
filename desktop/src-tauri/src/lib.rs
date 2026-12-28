@@ -103,6 +103,12 @@ mod guard;
 pub mod keyboard;
 mod paths;
 mod service;
+/// Send to Fusion in the Services menu of every Mac app.
+#[cfg(all(target_os = "macos", feature = "web-wrapper"))]
+mod services;
+/// Siri, Shortcuts and links from other apps (ADR-149).
+#[cfg(all(desktop, feature = "web-wrapper"))]
+pub mod shortcuts;
 #[cfg(all(desktop, feature = "web-wrapper"))]
 mod wrapper;
 // kitchen:mods (`kitchen generate command` adds modules above this line)
@@ -1139,7 +1145,7 @@ pub fn run() {
                 // A deep link another launch was opened with (Windows, Linux).
                 #[cfg(feature = "web-wrapper")]
                 for a in _args.iter().filter(|a| wrapper::scheme_of(a).is_some()) {
-                    wrapper::open_link(&handle, a);
+                    shortcuts::open_link(&handle, a);
                 }
             });
         }
@@ -1157,7 +1163,10 @@ pub fn run() {
             // The menu bar's Fusion items follow Fusion's state; Quick Search on its global shortcut.
             fusion::watch(app.handle());
             clipboard::watch();
+            shortcuts::ready(app.handle());
             crate::keyboard::update();
+            #[cfg(target_os = "macos")]
+            services::offer(app.handle());
             #[cfg(feature = "tray-menu")]
             {
                 let handle = app.handle().clone();
@@ -1170,13 +1179,13 @@ pub fn run() {
             let handle = app.handle().clone();
             app.deep_link().on_open_url(move |event| {
                 for url in event.urls() {
-                    wrapper::open_link(&handle, url.as_str());
+                    shortcuts::open_link(&handle, url.as_str());
                 }
             });
             // Opened by a link (Windows, Linux: the link is in this launch's arguments).
             if let Ok(Some(urls)) = app.deep_link().get_current() {
                 for url in urls {
-                    wrapper::open_link(app.handle(), url.as_str());
+                    shortcuts::open_link(app.handle(), url.as_str());
                 }
             }
         }
@@ -1189,8 +1198,7 @@ pub fn run() {
     });
     builder
         .invoke_handler(guarded(tauri::generate_handler![
-            fusion::fusion_quick_search,
-            fusion::fusion_quick_open,
+            fusion::fusion_quick_find,
             fusion::fusion_quick_go,
             fusion::fusion_quick_insert,
             fusion::fusion_quick_keep,

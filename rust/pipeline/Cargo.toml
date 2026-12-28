@@ -45,3 +45,7 @@ cuda = ["whisper-rs/cuda"]
 all = { level = "warn", priority = -1 }
 
 [workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

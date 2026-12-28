@@ -5,6 +5,9 @@
 //! - `dictionary.json`: the owner's words and snippets (fusion-dictionary's own file), complete, for offline.
 //! - `sync.json`: how far the two dictionaries have been brought in step.
 //! - `outbox/`: recordings and files added on this device, until Fusion has them ([`crate::outbox`]).
+//! - `changes.json`: changes made on this device while the computer couldn't be reached ([`crate::changes`]).
+//! - `links.json`: the apps that may get answers by a link ([`crate::links`]).
+//! - `sent-choices.json`: the people, tags and collections to give what's sent ([`crate::sent`]).
 //! - `clips.json`: the newest clips, only while Fusion lets this phone have them.
 
 use std::fs::{self, File};
@@ -68,7 +71,7 @@ impl Folder {
         Ok(Held(f))
     }
 
-    fn read<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
+    pub(crate) fn read<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
         serde_json::from_slice(&fs::read(self.dir.join(name)).ok()?).ok()
     }
 
@@ -77,6 +80,18 @@ impl Folder {
         let part = self.dir.join(format!("{name}.part"));
         fs::write(&part, serde_json::to_vec(v).map_err(|e| fail(&e))?).map_err(|e| fail(&e))?;
         fs::rename(&part, self.dir.join(name)).map_err(|e| fail(&e))
+    }
+
+    /// Read, change and write a file of these, held meanwhile.
+    pub(crate) fn edit<T: DeserializeOwned + Serialize + Default>(
+        &self,
+        name: &str,
+        f: impl FnOnce(&mut T),
+    ) -> Result<(), String> {
+        let _held = self.hold()?;
+        let mut v = self.read(name).unwrap_or_default();
+        f(&mut v);
+        self.write(name, &v)
     }
 
     fn remove(&self, name: &str) -> Result<(), String> {
@@ -108,6 +123,7 @@ impl Folder {
             let _held = self.hold()?;
             self.remove(SYNC)?;
         }
+        crate::changes::start_over(self)?;
         self.set_account(a)
     }
 
@@ -115,14 +131,20 @@ impl Folder {
     /// added offline.
     pub fn unpaired(&self) -> Result<(), String> {
         let _held = self.hold()?;
-        for f in [ACCOUNT, SYNC, CLIPS] {
+        for f in [
+            ACCOUNT,
+            SYNC,
+            CLIPS,
+            crate::links::KEPT_IN,
+            crate::sent::CHOICES,
+        ] {
             self.remove(f)?;
         }
         Ok(())
     }
 
     /// Where what's added on this device waits to be sent.
-    pub(crate) fn outbox(&self) -> PathBuf {
+    pub fn outbox(&self) -> PathBuf {
         self.dir.join("outbox")
     }
 
@@ -136,6 +158,7 @@ impl Folder {
             }
             _ => {}
         }
+        self.remove(crate::changes::FILE)?;
         self.remove(fusion_dictionary::FILE)
     }
 

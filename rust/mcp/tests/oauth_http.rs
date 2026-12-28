@@ -379,6 +379,8 @@ async fn a_remote_client_connects_with_oauth() {
     // (and the tools that start work on the recordings are the owner's own token's only, ADR-133)
     assert!(names.contains(&"partial_recordings"), "{names:?}");
     assert!(!names.contains(&"transcribe_rest"), "{names:?}");
+    assert!(names.contains(&"person_suggestions"), "{names:?}");
+    assert!(!names.contains(&"confirm_person_suggestions"), "{names:?}");
     let (_, _, owner_only) = mcp(
         port,
         Some(&access),

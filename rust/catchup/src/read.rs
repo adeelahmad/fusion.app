@@ -13,7 +13,7 @@ use crate::store::{all, f, i, in_txn, now, num, objs, opt_t, real, t, text};
 use crate::when::Day;
 
 /// Read again when this changes.
-const RULES: i64 = 1;
+const RULES: i64 = 2;
 
 /// Recordings with two or more speakers, and what their lines are now.
 fn sql(one: bool) -> String {

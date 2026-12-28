@@ -29,6 +29,7 @@ interface MeshDevice {
   name: string;
   kind: 'phone' | 'laptop' | 'fusion';
   address: string;
+  address6?: string | null;
   groups: string[];
   this: boolean;
   revoked: number | null;
@@ -42,6 +43,7 @@ interface MeshView {
   port: number;
   public_addresses: string[];
   network: string;
+  network6?: string | null;
   ca: {name: string; fingerprints: string[]; not_after: number} | null;
   devices: MeshDevice[];
   blocklist: string[];
@@ -49,7 +51,8 @@ interface MeshView {
   kinds: string[];
   tunnel: Tunnel;
   auto_nodes: boolean;
-  member: {hub: string; address: string; joined: number; not_after: number; lighthouses: {address: string; at: string[]}[]} | null;
+  ipv6: boolean;
+  member: {hub: string; address: string; address6?: string | null; joined: number; not_after: number; lighthouses: {address: string; at: string[]}[]} | null;
 }
 
 interface Tunnel {
@@ -266,7 +269,7 @@ function DeviceRow({d, onChanged, onShow}: {d: MeshDevice; onChanged: () => void
     <div className={style({display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', paddingY: 8, borderBottomWidth: 1, borderStyle: 'solid', borderColor: 'gray-200'})}>
       <div className={style({display: 'flex', flexDirection: 'column', gap: 2})}>
         <strong>{d.this ? `${d.name} (this machine)` : d.name}</strong>
-        <span className="fu-muted">{`${KIND_LABEL[d.kind] ?? d.kind} · ${d.address}`}</span>
+        <span className="fu-muted">{`${KIND_LABEL[d.kind] ?? d.kind} · ${d.address}${d.address6 ? ` · ${d.address6}` : ''}`}</span>
       </div>
       <div className={style({display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap'})}>
         <StatusLight variant={d.revoked || d.expired ? 'negative' : d.days_left < 30 ? 'notice' : 'positive'}>{status}</StatusLight>
@@ -331,18 +334,24 @@ export function MeshSettings() {
     <div className={style({display: 'flex', flexDirection: 'column', gap: 16})}>
       <div className={style({display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap'})}>
         <Switch isSelected={m.enabled} isDisabled={busy} onChange={on => set({enabled: on})}>Take part in the mesh</Switch>
-        {m.ca && <span className="fu-muted">{`${m.ca.name} · network ${m.network}`}</span>}
+        {m.ca && <span className="fu-muted">{`${m.ca.name} · network ${m.network}${m.network6 ? ` and ${m.network6}` : ''}`}</span>}
       </div>
       <TunnelStatus t={m.tunnel} />
       {m.member ? (
         <div className={style({display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap'})}>
-          <span>{`This machine is on ${m.member.hub}'s mesh as ${m.member.address}; Fusion renews its certificate by itself.`}</span>
+          <span>{`This machine is on ${m.member.hub}'s mesh as ${m.member.address}${m.member.address6 ? ` (${m.member.address6})` : ''}; Fusion renews its certificate by itself.`}</span>
           <Button variant="secondary" isPending={busy} onPress={() => set({leave: true})}>Leave</Button>
         </div>
       ) : null}
       <Switch isSelected={m.auto_nodes} isDisabled={busy} onChange={on => set({auto_nodes: on})}>
         {m.ca ? 'Fusion machines linked in Nodes join this mesh by themselves' : "Join a linked Fusion machine's mesh by itself"}
       </Switch>
+      <Switch isSelected={m.ipv6} isDisabled={busy || (!!m.ca && !m.network6)} onChange={on => set({ipv6: on})}>
+        IPv6 addresses inside the mesh too
+      </Switch>
+      <span className="fu-muted">{m.ca && !m.network6
+        ? 'This mesh was made when Fusion had IPv4 only. Reset it to have IPv6: every device then joins again.'
+        : 'Each machine’s IPv6 address ends with its IPv4 one. A device gets it with its next certificate; leave this off if a device has IPv6 turned off.'}</span>
       {!m.member && <AddPhone onJoined={res.reload} />}
       {!m.member && (
         <Disclosure>

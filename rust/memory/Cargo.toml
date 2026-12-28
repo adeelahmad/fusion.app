@@ -19,6 +19,10 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 # setrlimit(RLIMIT_DATA) on the programs Fusion starts
 libc = "0.2"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# proc_pid_rusage: a process's memory with its graphics memory
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 # a Job Object with a per-process memory limit on the programs Fusion starts
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

@@ -250,3 +250,32 @@ fn a_collection_or_a_derivative_takes_what_hangs_from_it() -> Result<()> {
     assert_eq!(count(&st, "SELECT COUNT(*) FROM resources", &[])?, 1);
     Ok(())
 }
+
+#[test]
+fn a_file_added_before_it_is_transcribed_is_the_same_resource() -> Result<()> {
+    let d = dir("adopted")?;
+    let st = Store::new(&d.0.join("pytts.db").to_string_lossy())?.open()?;
+    schema::ensure(&st)?;
+    st.with(|db| {
+        for (id, origin) in [(1, "found"), (2, "imported"), (3, "imported")] {
+            let path = format!("/r/{id}.m4a");
+            db.execute(
+                "INSERT INTO resources(id, uid, kind, origin, path, first_seen, updated) VALUES (?, hex(randomblob(8)), 'audio', ?, ?, 1, 1)",
+                &[int(id + 40), s(origin), s(&path)],
+            )?;
+            db.execute(
+                "INSERT INTO media(id, path, name, has_video, first_seen, updated) VALUES (?, ?, ?, 0, 1, 1)",
+                &[int(id), s(&path), s(&path[3..])],
+            )?;
+        }
+        db.commit()
+    })?;
+    assert_eq!(model::for_media(&st, 1)?, 41);
+    assert_eq!(
+        model::for_media(&st, 2)?,
+        42,
+        "what was noted of an imported recording stays with it"
+    );
+    assert_eq!(model::for_media_many(&st, &[3])?, [(3, 43)]);
+    Ok(())
+}

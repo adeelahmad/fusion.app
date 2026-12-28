@@ -90,7 +90,7 @@ function Generate({status, reload}: {status: Status; reload: () => void}) {
     <Section title="Make questions" label="Make" attn="medium"
       description="Pick a topic: each model reads what your archive says about it and writes questions it answers; then each model answers them from the same passages.">
       {!usable.length && (
-        <NeedsAI>No model can be used yet. Set one up, and add more in Settings › Ask › Models.</NeedsAI>
+        <NeedsAI>No model can be used yet. Set one up, and add more in Settings › Search and Ask › Models.</NeedsAI>
       )}
       <div style={{display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start'}}>
         <div style={{flex: '2 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8}}>

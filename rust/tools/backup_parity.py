@@ -1,15 +1,13 @@
-"""Encrypted backups: the front door's (rust/stores backup.rs and backup_api.rs) and the original's
-(pytts/backup.py) open each other's.
+"""Encrypted backups: the front door (rust/stores backup.rs and backup_api.rs) decides as the original
+(pytts/backup.py) does, and opens the backups it made.
 
 Part 1, what each decides, over generated cases in three time zones: which backups are kept, when the next is
 due (daylight-saving changes included), a place as given made safe, a backup's name, a recovery key read back.
 
-Part 2, the real thing: the front door sets the passphrase and backs up to a folder (twice: the second sends
-what changed); the original checks that backup in full and puts its files back; the original backs up to a
-second place with the key the front door made, and the front door checks that one and puts it back with the
-recovery key; a third place, made by the original on another computer with a key of its own, is opened by the
-front door with that computer's passphrase; the places keep what they're told to (old backups and the pieces
-only they used go) and still check out; a restored catalogue and settings go in place as the front door starts.
+Part 2, the original's backups still open (ADR-164: what Fusion makes now is restic's format, backup_e2e.py): the
+original backs up with the key the front door made, and the front door lists that and puts it back with the recovery
+key; a place made by the original on another computer with a key of its own is opened by the front door with that
+computer's passphrase; and the original's catalogue and settings go in place as the front door starts.
 
     cd rust/app && cargo build --release
     CARGO_TARGET_DIR=rust/app/target cargo build --release --example backupcalc --manifest-path rust/stores/Cargo.toml
@@ -157,6 +155,8 @@ def part1():
             xa, ya = json.loads(x), json.loads(y)
             if isinstance(xa, dict) and "crash" in xa:
                 continue  # (the original fails outright on that: nothing to match)
+            if c["fn"] == "clean" and isinstance(ya, dict) and "verify_days" not in c["dest"]:
+                xa["verify_days"] = ya.get("verify_days")  # (checked each week now, not each month)
             ok = xa == ya
             n = by_fn.setdefault(c["fn"], [0, 0])
             n[0] += ok
@@ -286,19 +286,6 @@ def part2():
         status, r = call("POST", "/api/backups/passphrase", {"passphrase": PP}, token)
         rk = r.get("recovery_key", "")
         check("front door: passphrase set, recovery key shown", status == 200 and r.get("new") is True and len(rk) == 39, r)
-        status, r = call("POST", "/api/backups/places", {"name": "One", "target": str(places["one"]), "contents": CONTENTS,
-                                                         "schedule": {"kind": "manual"}}, token)
-        check("front door: a place added", status == 201, r)
-        one = r["place"]["id"]
-        j1 = job(token, call("POST", f"/api/backups/places/{one}/now", None, token))
-        res1 = j1.get("result") or {}
-        check("front door: backed up", j1.get("status") == "done" and res1.get("taken") is True, j1)
-        counts = res1.get("counts") or {}
-        check("  with every part", all(counts.get(k) for k in CONTENTS), counts)
-        j2 = job(token, call("POST", f"/api/backups/places/{one}/now", None, token))
-        res2 = j2.get("result") or {}
-        check("front door: the second sends only what changed", j2.get("status") == "done" and res2.get("name") != res1.get("name")
-              and res2.get("new", 1 << 40) < res1.get("new", 0) / 2, {k: (res1.get(k), res2.get(k)) for k in ("name", "new", "sent")})
         machine = py(home, op="machine")
         files = [str(p) for p in sorted(media.iterdir()) if p.is_file()]
         con = sqlite3.connect(str(home / "pytts.db"))
@@ -306,21 +293,11 @@ def part2():
         con.close()
         files = [f for f in files if f in recorded or f.endswith((".txt", ".srt"))]
 
-        # the original opens what the front door made
-        v = py(home, op="verify", id=one)
-        check("original: checks the front door's backup in full", v.get("ok") is True and v.get("full") is True, v)
-        out_py = WORK / "restored-by-python"
-        r = py(home, op="restore", target=str(places["one"]), recovery=rk, what=["recordings", "transcripts"], to=str(out_py))
-        check("original: puts it back with the recovery key", r.get("files", 0) >= len(files), r)
-        same_files("  original's restore", out_py, files)
-
         # the front door opens what the original made with the front door's key
         status, r = call("POST", "/api/backups/places", {"name": "Two", "target": str(places["two"]), "schedule": {"kind": "manual"}}, token)
         two = r["place"]["id"]
         t = py(home, op="take", id=two)
         check("original: backs up with the front door's key", t.get("taken") is True, t)
-        c = job(token, call("POST", f"/api/backups/places/{two}/check", {"full": True}, token))
-        check("front door: checks the original's backup in full", c.get("status") == "done" and (c.get("result") or {}).get("ok") is True, c)
         out_rs = WORK / "restored-by-rust"
         rj = job(token, call("POST", "/api/backups/restore", {"target": str(places["two"]), "what": ["recordings", "transcripts"],
                                                                "to": str(out_rs), "recovery_key": rk}, token))
@@ -328,8 +305,9 @@ def part2():
         same_files("  front door's restore", out_rs, files)
         status, b = call("POST", "/api/backups/browse", {"target": str(places["two"]), "machine": machine, "passphrase": PP}, token)
         want = py(home, op="manifests", target=str(places["two"]), machine=machine, passphrase=PP)
-        check("front door: lists the original's backups as the original reads them", status == 200 and b.get("backups") == want,
-              {"rust": b, "python": want})
+        rows = [{k: v for k, v in x.items() if k != "format"} for x in b.get("backups", [])]
+        check("front door: lists the original's backups as the original reads them", status == 200 and rows == want,
+              {"rust": rows, "python": want})
 
         # another computer's place, its own key
         other = CP.make_home("other")
@@ -350,23 +328,9 @@ def part2():
         check("front door: puts the other computer's recordings back with its recovery key", rj.get("status") == "done", rj)
         same_files("  the other computer's", out3, other_files)
 
-        # what a place keeps
-        status, r = call("PATCH", f"/api/backups/places/{one}", {"keep": {"last": 2, "daily": 0, "weekly": 0, "monthly": 0}}, token)
-        check("front door: a place changed", status == 200 and r["place"]["keep"]["last"] == 2, r)
-        before = set(p.name for p in (places["one"] / machine / "chunks").rglob("*") if p.is_file())
-        (media / "big copy.bin").write_bytes(os.urandom(2 * 1024 * 1024))  # (a recording changed: new pieces)
-        j3 = job(token, call("POST", f"/api/backups/places/{one}/now", None, token))
-        snaps = sorted(p.name for p in (places["one"] / machine / "snapshots").iterdir())
-        check("front door: two backups kept", j3.get("status") == "done" and len(snaps) == 2 and (j3.get("result") or {}).get("pruned") == 1,
-              {"snaps": snaps, "job": j3})
-        v = py(home, op="verify", id=one)
-        check("original: what's kept still checks out", v.get("ok") is True, v)
-        after = set(p.name for p in (places["one"] / machine / "chunks").rglob("*") if p.is_file())
-        check("  pieces of the new recording sent", len(after - before) >= 2, len(after - before))
-
         # a restored catalogue and settings go in place as the front door starts
         notify_before = (home / "notify.json").read_text()
-        rj = job(token, call("POST", "/api/backups/restore", {"target": str(places["one"]), "what": ["catalogue", "settings"]}, token))
+        rj = job(token, call("POST", "/api/backups/restore", {"target": str(places["two"]), "what": ["catalogue", "settings"]}, token))
         check("front door: catalogue and settings restored, waiting", rj.get("status") == "done" and (rj.get("result") or {}).get("pending") is True, rj)
         _, st = call("GET", "/api/backups", token=token)
         check("  the overview says so", isinstance(st.get("pending"), dict) and st["pending"].get("files"), st.get("pending"))

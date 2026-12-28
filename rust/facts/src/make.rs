@@ -76,6 +76,25 @@ static LOADER: Mutex<Option<Loader>> = Mutex::new(None);
 static HELD_ENGLISH: Mutex<Option<Box<dyn Models>>> = Mutex::new(None);
 static HELD_MANY: Mutex<Option<Box<dyn Models>>> = Mutex::new(None);
 
+/// When a family's models were last used.
+static USED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+/// The models let go when nobody has used them for this long; true when there were any.
+pub fn let_go(unused: std::time::Duration) -> bool {
+    if USED
+        .lock()
+        .is_ok_and(|u| u.is_some_and(|at| at.elapsed() < unused))
+    {
+        return false;
+    }
+    let mut gone = false;
+    for held in [&HELD_ENGLISH, &HELD_MANY] {
+        // (one in use holds its lock)
+        gone |= held.try_lock().is_ok_and(|mut h| h.take().is_some());
+    }
+    gone
+}
+
 /// The app says how the models load (once, at start).
 pub fn set_models(l: Loader) {
     if let Ok(mut g) = LOADER.lock() {
@@ -113,10 +132,14 @@ pub fn with_models<T>(
     if held.is_none() {
         *held = Some(loader(home, family)?);
     }
-    match held.as_mut() {
+    let out = match held.as_mut() {
         Some(m) => f(m.as_mut()),
         None => Err(value_error("the models didn't load")),
+    };
+    if let Ok(mut u) = USED.lock() {
+        *u = Some(std::time::Instant::now());
     }
+    out
 }
 
 /// What a resource is: the resource, and the recording when it is one.

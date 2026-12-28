@@ -80,9 +80,30 @@ impl World {
         let body = if fail {
             "#!/bin/sh\necho 'ERROR : the store is down' >&2\nexit 1\n".to_string()
         } else {
-            "#!/bin/sh\nshift 2\n[ \"$1\" = copyto ] || exit 2\nsrc=${2#disk:}\ndst=${3#disk:}\n\
-             mkdir -p \"$(dirname \"$dst\")\" && cp -p \"$src\" \"$dst\"\n"
-                .to_string()
+            r#"#!/bin/sh
+shift 2
+case "$1" in
+copyto)
+  src=${2#disk:}; dst=${3#disk:}
+  mkdir -p "$(dirname "$dst")" && cp -p "$src" "$dst" ;;
+lsjson)
+  if [ "$2" = --stat ]; then
+    f=${3#disk:}; [ -f "$f" ] || exit 3
+    printf '{"Path":"x","Size":%s}' "$(($(wc -c < "$f")))"; exit 0
+  fi
+  d=${5#disk:}; [ -d "$d" ] || exit 3
+  cd "$d" || exit 1
+  printf '['; sep=
+  find . -type f | sed 's|^\./||' | { while read -r f; do
+    printf '%s{"Path":"%s","Size":%s}' "$sep" "$f" "$(($(wc -c < "$f")))"; sep=,; done; }
+  printf ']' ;;
+delete)
+  cd "${2#disk:}" || exit 3
+  while read -r f; do rm "$f" || exit 1; done < "$4" ;;
+*) exit 2 ;;
+esac
+"#
+            .to_string()
         };
         std::fs::write(&rc, body).unwrap_or_else(|e| panic!("{e}"));
         #[cfg(unix)]
@@ -368,4 +389,173 @@ fn pinning_keeps_a_folder_here_and_brings_it_back() {
     assert!(model.is_file() && !other.exists());
     let l = pin(&w.ctx(), "tune/speech/models/old", false).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(l.pinned.is_empty());
+}
+
+/// The catalogue the settings name, with these rows run.
+fn catalogue(w: &mut World, sql: &[String]) -> fusion_catalogue::Store {
+    let db = w.home.join("pytts.db").to_string_lossy().to_string();
+    w.cfg.set("db", Py::Str(db.clone()));
+    let st = fusion_catalogue::Store::new(&db)
+        .and_then(fusion_catalogue::Store::open)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    for q in sql {
+        crate::db::exec(&st, q, &[]).unwrap_or_else(|e| panic!("{q}: {e:?}"));
+    }
+    crate::db::commit(&st).unwrap_or_else(|e| panic!("{e:?}"));
+    st
+}
+
+#[test]
+fn leftovers_are_only_this_homes_copies_that_nothing_points_to() {
+    let mut w = World::new("leftovers");
+    w.with_store(false);
+    let st = catalogue(
+        &mut w,
+        &[
+            "CREATE TABLE IF NOT EXISTS resources (id INTEGER PRIMARY KEY, path TEXT)".into(),
+            "CREATE TABLE IF NOT EXISTS derivatives (id INTEGER PRIMARY KEY, file TEXT, memo TEXT)"
+                .into(),
+            format!(
+                "INSERT INTO derivatives (file, memo) VALUES ('x', '{}')",
+                "b".repeat(64)
+            ),
+        ],
+    );
+    // no copies yet, nothing made there yet
+    let none = leftovers::find(&w.ctx(), &st).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(none.copies.is_empty() && none.unknown == 0);
+    let away = w.derived('a', "a.jpg"); // moved, still used
+    let rowed = w.derived('b', "b.jpg"); // its note is lost, a row still names its step
+    let orphan = w.derived('c', "c.jpg"); // thrown away with its folder
+    let model = w.home.join("tune/speech/models/old/model.bin");
+    for f in [&away, &rowed, &orphan, &model] {
+        file(f, 3 * MB, 3 * HOUR);
+    }
+    w.limit(1, json!({}));
+    let room = make_room(&w.ctx(), 0, &[]).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(room.offloaded, 4, "{room:?}");
+    for f in [&rowed, &orphan] {
+        std::fs::remove_dir_all(f.parent().unwrap_or(f)).unwrap_or_else(|e| panic!("{e}"));
+    }
+    std::fs::remove_dir_all(w.home.join("tune/speech/models/old"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    // another computer's copy in the same store
+    let theirs = w.vault.join(PREFIX).join("derived/dd/theirs.jpg");
+    file(&theirs, MB, HOUR);
+
+    let found = leftovers::find(&w.ctx(), &st).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut rels: Vec<&str> = found.copies.iter().map(|x| x.rel.as_str()).collect();
+    rels.sort_unstable();
+    assert_eq!(
+        rels,
+        vec![
+            format!("cc/{}/c.jpg", "c".repeat(64)).as_str(),
+            "speech/models/old/model.bin"
+        ]
+    );
+    assert_eq!((found.bytes(), found.unknown), (6 * MB, 1));
+
+    let gone = leftovers::remove(&w.ctx(), &st).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(gone.copies.len(), 2);
+    let copy = |p: &Path| {
+        w.vault
+            .join(PREFIX)
+            .join(p.strip_prefix(&w.home).unwrap_or_else(|e| panic!("{e}")))
+    };
+    assert!(!copy(&orphan).exists() && !copy(&model).exists());
+    assert!(copy(&away).is_file() && copy(&rowed).is_file() && theirs.is_file());
+    let after = leftovers::find(&w.ctx(), &st).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(after.copies.is_empty());
+    w.limit(20, json!({}));
+    assert!(bring_back(&w.ctx(), &away).unwrap_or_else(|e| panic!("{e:?}")));
+}
+
+#[test]
+fn leftovers_say_so_when_the_store_cant_be_listed_and_delete_nothing() {
+    let mut w = World::new("leftovers-down");
+    w.with_store(true);
+    let st = catalogue(&mut w, &[]);
+    let e = leftovers::remove(&w.ctx(), &st)
+        .err()
+        .unwrap_or_else(|| panic!("listed"));
+    assert!(e.message.contains("the store is down"), "{}", e.message);
+    assert!(e.message.contains("nothing was looked at"), "{}", e.message);
+}
+
+#[test]
+fn inbox_recordings_move_once_transcribed_and_play_from_the_store() {
+    let mut w = World::new("inbox");
+    w.with_store(false);
+    let inbox = w
+        .home
+        .parent()
+        .unwrap_or(&w.home)
+        .join("inbox/laptop/Calls");
+    let done = inbox.join("done.m4a"); // transcribed
+    let copied = inbox.join("copied.m4a"); // transcribed, and the store has it already
+    let waiting = inbox.join("waiting.m4a"); // not transcribed yet
+    let marker = inbox.join(".pytts-node.json");
+    for f in [&done, &copied, &waiting] {
+        file(f, 3 * MB, 5 * HOUR);
+    }
+    file(&marker, 100, 9 * HOUR);
+    let there = w.vault.join("2026/copied.m4a");
+    file(&there, 3 * MB, HOUR);
+    let store = format!("disk:{}", w.vault.display());
+    let real = |p: &Path| {
+        p.canonicalize()
+            .unwrap_or_else(|e| panic!("{e}"))
+            .display()
+            .to_string()
+    };
+    let rows = [
+        format!("INSERT INTO media (id, path) VALUES (1, '{}')", real(&done)),
+        format!(
+            "INSERT INTO media (id, path) VALUES (2, '{}')",
+            real(&copied)
+        ),
+        format!(
+            "INSERT INTO media (id, path) VALUES (3, '{}')",
+            real(&waiting)
+        ),
+        "INSERT INTO results (media_id, kind) VALUES (1, 'ok'), (2, 'ok'), (3, 'failed')".into(),
+        format!(
+            "INSERT INTO copies (media_id, store, path, size) VALUES (2, '{store}', 'disk:{}', {})",
+            there.display(),
+            3 * MB
+        ),
+    ];
+    let st = std::sync::Arc::new(catalogue(&mut w, &rows));
+    w.limit(4, json!({}));
+    let room = make_room(&w.ctx(), 0, &[]).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(room.offloaded, 2, "{room:?}");
+    assert!(!done.exists() && !copied.exists());
+    assert!(waiting.is_file() && marker.is_file());
+    // the one the store had wasn't copied twice
+    assert_eq!(
+        remote_of(&copied),
+        Some(format!("disk:{}", there.display()))
+    );
+    assert!(
+        !w.vault
+            .join(PREFIX)
+            .join("inbox/laptop/Calls/copied.m4a")
+            .exists()
+    );
+    // the player asks where it is
+    let at = crate::copies::where_(&st, 1, &w.cfg).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(
+        at.as_deref()
+            .is_some_and(|u| u.ends_with(".fusion/offload/inbox/laptop/Calls/done.m4a")),
+        "{at:?}"
+    );
+    // still in the catalogue: not a leftover; out of it: one
+    let found = leftovers::find(&w.ctx(), &st).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(found.copies.is_empty(), "{found:?}");
+    crate::db::exec(&st, "DELETE FROM media WHERE id = 1", &[]).unwrap_or_else(|e| panic!("{e:?}"));
+    crate::db::commit(&st).unwrap_or_else(|e| panic!("{e:?}"));
+    let gone = leftovers::remove(&w.ctx(), &st).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(gone.copies.len(), 1);
+    assert_eq!(remote_of(&done), None);
+    assert!(there.is_file());
 }

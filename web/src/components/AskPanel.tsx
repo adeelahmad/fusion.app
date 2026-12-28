@@ -39,9 +39,15 @@ import {useFit} from './ChatPanel';
 import {download} from '../download';
 import {RunOnPicker} from './RunOn';
 import {ChatPick, CollectFromChatsDialog, ExportChatsDialog} from './AskExport';
-import {Question, answerQuestion, undoStep, waiting} from '../assistant/assistant';
+import {ChatChange, ChatChangesDialog} from './AskChanges';
+import {Question, answerQuestion, overview, undoStep, waiting} from '../assistant/assistant';
+import {ModePicker, ModeWarning, useMode} from '../assistant/ModePicker';
+import '../assistant/assistant.css';
+import {navigate} from '../router';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {VoiceControls} from '../voice/VoiceControls';
+import {VoiceLive} from '../voice/VoiceLive';
+import {speakReply, yesOrNo} from '../voice/voice';
 
 interface Message {
   id: string;
@@ -55,7 +61,7 @@ interface Message {
   resumable?: boolean;
 }
 
-const STEP_TYPES = ['tool', 'result', 'thinking', 'note', 'fix', 'plan', 'phase', 'collection', 'ai.retry', 'ai.waiting', 'call', 'permission', 'permission.done', 'step'];
+const STEP_TYPES = ['tool', 'result', 'thinking', 'note', 'fix', 'plan', 'phase', 'collection', 'ai.retry', 'ai.waiting', 'call', 'permission', 'permission.done', 'step', 'open', 'choose'];
 
 const TOOL_LABELS: Record<string, string> = {
   search_recordings: 'Searching the recordings',
@@ -95,6 +101,9 @@ const nameOf = (e: {id: string; label: string}, model: string) => (e.id.startsWi
 function stepLabel(e: JobEvent) {
   switch (e.type) {
     case 'tool': {
+      if (e.name === 'do_action') {
+        return toolLabel(String(e.args?.action || 'do_action'));
+      }
       let what = TOOL_LABELS[e.name] || toolLabel(e.name);
       let ids = Array.isArray(e.args?.file_ids) ? e.args.file_ids.map((i: number) => `#${i}`).join(', ') : '';
       let walk = e.args?.from ? `${e.args.from}${e.args?.to ? ` to ${e.args.to}` : ''}` : '';
@@ -112,6 +121,10 @@ function stepLabel(e: JobEvent) {
       return e.allowed ? 'You allowed it' : 'You didn’t allow it';
     case 'step':
       return `Done: ${e.label}`;
+    case 'choose':
+      return 'Asked which one you mean';
+    case 'open':
+      return `A button to ${e.label}`;
     case 'fix':
       return `Changed: ${String(e.text || '').split('\n')[0].slice(0, 110)}`;
     case 'plan':
@@ -163,6 +176,19 @@ function stepDetail(e: JobEvent) {
   return <pre className={style({font: 'code-xs', whiteSpace: 'pre-wrap', margin: 0})}>{text.slice(0, 1500)}</pre>;
 }
 
+// A page the AI gave a button to (its answer says so): only ever a page of this app.
+function OpenPages({steps}: {steps: JobEvent[]}) {
+  let pages = steps.filter((s, i) => s.type === 'open' && /^\/(?!\/)/.test(s.href || '') && steps.findIndex(x => x.type === 'open' && x.href === s.href) === i);
+  if (!pages.length) {
+    return null;
+  }
+  return (
+    <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap'})}>
+      {pages.map(p => <Button key={p.href} size="S" variant="secondary" onPress={() => navigate(p.href)}>{`Open ${p.label}`}</Button>)}
+    </div>
+  );
+}
+
 function toMessages(messages: ChatMessage[]): Message[] {
   let out: Message[] = [];
   messages.forEach((m, i) => {
@@ -175,7 +201,7 @@ function toMessages(messages: ChatMessage[]): Message[] {
       out.push({id: `s${i}`, role: 'status', text: plural(m.meta?.tool_calls ?? steps.filter(s => s.type === 'tool').length, 'step'), steps, status: m.meta?.status === 'failed' ? 'failed' : 'success', run: m.meta?.run_id});
     }
     let partial = m.meta?.status === 'failed' || m.meta?.status === 'stopped';
-    out.push({id: `a${i}`, role: partial && !m.meta?.answer && m.content.startsWith('(') ? 'alert' : 'assistant', text: m.content, meta: m.meta,
+    out.push({id: `a${i}`, role: partial && !m.meta?.answer && m.content.startsWith('(') ? 'alert' : 'assistant', text: m.content, meta: m.meta, steps,
       run: m.meta?.run_id, resumable: partial});
   });
   return out;
@@ -274,7 +300,7 @@ function QuestionCard({q}: {q: Question}) {
   }
   return (
     <div role="group" aria-label="The assistant asks" className={style({display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: 'lg', borderWidth: 1, borderStyle: 'solid', borderColor: 'gray-300', backgroundColor: 'layer-2'})}>
-      <Alert variant={tone}>{`May the assistant ${q.label.charAt(0).toLowerCase()}${q.label.slice(1)}? ${q.says}.`}</Alert>
+      <Alert variant={tone}>{`May the AI ${q.label.charAt(0).toLowerCase()}${q.label.slice(1)}? ${q.says}.`}</Alert>
       {q.args && Object.keys(q.args).length > 0 && (
         <details>
           <summary className={style({font: 'ui-sm', cursor: 'pointer'})}>What it would send</summary>
@@ -290,7 +316,21 @@ function QuestionCard({q}: {q: Question}) {
   );
 }
 
-export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswered, scope, placeholder, assistant, onChat, with: with_}: {
+/** The questions asked elsewhere that were taken up (a panel opened again doesn't ask them twice). */
+const asked = new Set<string>();
+
+/** A question that only a press answers yes to: anything but reading, or changing what can be changed back. */
+function needsPress(q: Question): boolean {
+  return (q.kind === 'plan' ? (q.steps ?? []).map(st => st.risk) : [q.risk]).some(r => r !== 'read' && r !== 'change');
+}
+
+function spokenQuestion(q: Question): string {
+  let what = q.kind === 'plan' ? `This is the plan: ${(q.steps ?? []).map(st => st.does).join('. ')}.`
+    : `May I ${q.label.charAt(0).toLowerCase()}${q.label.slice(1)}?`;
+  return `${what} ${needsPress(q) ? 'Choose on the screen.' : 'Yes, or no?'}`;
+}
+
+export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswered, scope, placeholder, assistant, onChat, with: with_, now}: {
   suggestions?: string[]; initial?: string; onAnswered?: (r: AskResult | null) => void;
   /** A CSS height, or 'fit': the window's height less the header (as the chat panel's). */
   height?: number | string;
@@ -306,6 +346,8 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   onChat?: (id: number | null) => void;
   /** The endpoint a new conversation starts with (from a link: one of your own models). */
   with?: string;
+  /** A question asked elsewhere in the app, to ask as soon as it can be (each `n` once). */
+  now?: {text: string; n: number};
 }) {
   let opts = useApi<AskOptions>('/api/ask/options');
   let chats = useApi<ChatSummary[]>(scope?.collection_id != null ? `/api/chats?collection=${scope.collection_id}`
@@ -321,7 +363,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
   // picking conversations to export or to make a collection from
   let [selecting, setSelecting] = useState(false);
   let [picked, setPicked] = useState<Set<number>>(new Set());
-  let [dialog, setDialog] = useState<{kind: 'export' | 'collect'; chats: ChatPick} | null>(null);
+  let [dialog, setDialog] = useState<{kind: 'export' | 'collect'; chats: ChatPick} | {kind: 'changes'} | null>(null);
   let [run, setRun] = useState<{id: string; events: JobEvent[]; text: string; label: string} | null>(null);
   let [files, setFiles] = useState<AskAttachment[]>([]);
   let [newDir, setNewDir] = useState('');
@@ -387,7 +429,28 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
     onChat?.(chatId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId]);
+  // what this conversation changed so far (read again when a step changes something, and when the answer is in)
+  let changedSoFar = run ? run.events.filter(e => e.type === 'step' || e.type === 'fix').length : -1;
+  let changes = useApi<{changes: ChatChange[]}>(chatId != null ? `/api/ask/chats/${chatId}/changes` : null);
+  let reloadChanges = changes.reload;
+  useEffect(() => {
+    reloadChanges();
+  }, [changedSoFar, reloadChanges]);
+  let changed = changes.data?.changes || [];
   let questions = useMemo(() => (run ? waiting(run.events as any) : []), [run]);
+
+  let asking = questions.at(-1) ?? null;
+  // (asked by voice, answered by voice: what deletes, sends, costs or reaches files outside Fusion waits for a press)
+  let answerAloud = async (q: Question, said: string) => {
+    let a = yesOrNo(said);
+    if (a === null) {
+      speakReply('Say yes to allow it, or no.');
+    } else if (a && needsPress(q)) {
+      speakReply('This one needs a press. Choose on the screen.');
+    } else {
+      await answerQuestion(q.id, a ? 'once' : 'no').catch((e: any) => ToastQueue.negative(e.message, {timeout: 8000}));
+    }
+  };
 
   let follow = (id: string, base: Message[]) => {
     ctl.current?.abort();
@@ -433,7 +496,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
         out.push({id: `s${Date.now()}`, role: 'status', text: plural(res?.tool_calls ?? steps.filter(s => s.type === 'tool').length, 'step'), steps, status: view.status === 'done' ? 'success' : 'failed', run: view.id});
       }
       if (res?.answer) {
-        out.push({id: `a${Date.now()}`, role: 'assistant', text: res.answer, meta: res, run: view.id});
+        out.push({id: `a${Date.now()}`, role: 'assistant', text: res.answer, meta: res, steps, run: view.id});
       }
       if (view.status !== 'done') {
         let why = view.status === 'cancelled' ? `Stopped after ${plural(res?.tool_calls ?? 0, 'step')}.` : `This question couldn't be finished: ${view.error || 'the AI didn’t answer'}.`;
@@ -489,6 +552,28 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat]);
 
+  // Ask can do anything the app does, under the permission mode picked beside its question (ADR-154)
+  let acts = !assistant && choice?.depth !== 'collect';
+  let [mode, setModeState] = useMode();
+  useEffect(() => {
+    if (!assistant) {
+      overview().then(v => setModeState(v.mode)).catch(() => {});
+    }
+  }, [assistant, setModeState]);
+  // what was asked elsewhere: once, when the models are known and nothing else is being answered
+  useEffect(() => {
+    if (now && choice && !running && !asked.has(`${!!assistant}${now.n}`)) {
+      asked.add(`${!!assistant}${now.n}`);
+      setValue(new PromptFieldValue([]));
+      if (problem) {
+        setValue(new PromptFieldValue([{type: 'text', text: now.text}]));
+      } else {
+        void ask(now.text);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, choice, running]);
+
   let ask = async (question: string) => {
     if (!question.trim() || running || !choice) {
       return;
@@ -499,8 +584,9 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
     setMessages(base);
     setFiles([]);
     try {
-      // the assistant does things step by step: room for more steps than a quick question
-      let own = assistant ? {assistant: true, steps: Math.max(choice.steps || 0, 40), minutes: Math.max(choice.minutes || 0, 30)} : {};
+      // doing things in the app (ADR-154) goes step by step: room for more steps than a quick question
+      let own = assistant ? {assistant: true, steps: Math.max(choice.steps || 0, 40), minutes: Math.max(choice.minutes || 0, 30)}
+        : acts ? {act: true, steps: Math.max(choice.steps || 0, 24), minutes: Math.max(choice.minutes || 0, 15)} : {};
       let r = await startAsk({...choice, ...own, ...(scope || {}), question, chat_id: chatId,
         ...(attached.length ? {attachments: attached.map(f => ({name: f.name, data: f.data}))} : {})});
       if (r.chat_id) {
@@ -718,7 +804,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                 </Checkbox>
                 {choice.fixes && (
                   <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
-                    The AI may correct misheard words, speakers, names and duplicates. Each change is listed in its steps and kept in the edit history, where you can undo it.
+                    The AI may correct misheard words, speakers, names and duplicates. Each one is listed under Changes above the conversation, with Undo.
                   </span>
                 )}
               </div>
@@ -822,6 +908,9 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
             <>
               <ActionButton isQuiet onPress={() => setDialog({kind: 'export', chats: [chatId]})}><Text>Export</Text></ActionButton>
               <ActionButton isQuiet onPress={() => setDialog({kind: 'collect', chats: [chatId]})}><Text>Make a collection</Text></ActionButton>
+              {changed.length > 0 && (
+                <ActionButton isQuiet onPress={() => setDialog({kind: 'changes'})}><Text>{`Changes (${changed.length})`}</Text></ActionButton>
+              )}
             </>
           )}
         </div>
@@ -886,6 +975,13 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                         <ThreadItem id={m.id} textValue={m.text} isStreaming={m.streaming}>
                           <div className={style({display: 'flex', flexDirection: 'column', gap: 8})}>
                             <Markdown text={linkSources(m.text, res?.sources)} />
+                            {/* a few things it could do: press one, or say it (ADR-154) */}
+                            {m.id === lastAnswer?.id && !running && (m.steps || []).filter(s => s.type === 'choose').map((s, i) => (
+                              <div key={i} role="group" aria-label="Which do you mean?" className={style({display: 'flex', gap: 8, flexWrap: 'wrap'})}>
+                                {(s.of as string[]).map(w => <Button key={w} size="S" variant="secondary" onPress={() => ask(w)}>{w}</Button>)}
+                              </div>
+                            ))}
+                            {!!m.steps?.length && <OpenPages steps={m.steps} />}
                             {!!res?.sources?.length && <Sources sources={res.sources} />}
                             {res && (res.status === 'budget' || res.fell_back || res.model) && (
                               <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
@@ -915,7 +1011,9 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                   {suggestions.map(s => <MessageSuggestion key={s} onPress={() => setValue(new PromptFieldValue([{type: 'text', text: s}]))}>{s}</MessageSuggestion>)}
                 </MessageSuggestionList>
               )}
+              {acts && <ModeWarning mode={mode} />}
               {questions.map(q => <QuestionCard key={q.id} q={q} />)}
+              <VoiceLive />
               <PromptField
                 value={value}
                 onChange={setValue}
@@ -923,7 +1021,8 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                 onStop={() => run && stopAsk(run.id).catch(() => {})}
                 aiDisclaimer={assistant
                   ? 'The assistant acts in Fusion with the AI you picked. It asks before what your permission mode says it should; each step it took shows here, with Undo where it can be undone.'
-                  : 'Answers come from the AI you picked, which is sent the parts of your recordings, pages and files it reads. Check what matters against the source.'}
+                  : acts ? 'Answers come from the AI you picked, which is sent the parts of your recordings, pages and files it reads. Check what matters against the source. It can also do things in Fusion, and asks first as your permission mode says.'
+                    : 'Answers come from the AI you picked, which is sent the parts of your recordings, pages and files it reads. Check what matters against the source.'}
                 onSubmit={v => {
                   if (problem) {
                     return;
@@ -932,13 +1031,14 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                   setValue(new PromptFieldValue([]));
                   ask(q);
                 }}>
-                <PromptTokenField placeholder={problem || (choice?.depth === 'collect' ? 'Describe the recordings to collect, such as every talk about the product launch in Lahore' : placeholder || (assistant ? 'Ask Fusion to find, organise, clean, train or set up something' : 'Ask about your recordings, the web or your files'))} pixelLoader={choice?.depth === 'quick' ? comment : mag} />
+                <PromptTokenField placeholder={problem || (choice?.depth === 'collect' ? 'Describe the recordings to collect, such as every talk about the product launch in Lahore' : placeholder || (assistant ? 'Ask Fusion to find, organise, clean, train or set up something' : 'Ask a question, or say what to do in Fusion'))} pixelLoader={choice?.depth === 'quick' ? comment : mag} />
                 <PromptFieldToolbar>
                   <input ref={picker} type="file" multiple hidden onChange={e => {
                     attach(e.currentTarget.files);
                     e.currentTarget.value = '';
                   }} />
                   <ActionButton size="S" isQuiet onPress={() => picker.current?.click()} isDisabled={running} aria-label="Attach files"><Add /><Text>Attach</Text></ActionButton>
+                  {acts && mode && <ModePicker mode={mode} />}
                   {files.map((f, i) => (
                     <ActionButton key={`${f.name}${i}`} size="XS" isQuiet onPress={() => setFiles(fs => fs.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}>
                       <Text>{`${f.name} ✕`}</Text>
@@ -947,7 +1047,10 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
                   {/* voice: talk to ask, the answer spoken back (ADR-131) */}
                   <VoiceControls busy={running} disabled={!!problem || !choice}
                     reply={lastAnswer ? {id: lastAnswer.id, text: lastAnswer.text} : null}
-                    onTranscript={q => ask(q)} />
+                    writing={run?.text}
+                    question={asking && {id: asking.id, text: spokenQuestion(asking)}}
+                    onInterrupt={() => run && stopAsk(run.id).catch(() => {})}
+                    onTranscript={said => (asking ? answerAloud(asking, said) : ask(said))} />
                   <div style={{marginInlineStart: 'auto'}}>
                     <PromptFieldSubmitButton />
                   </div>
@@ -959,6 +1062,7 @@ export function AskPanel({suggestions = [], initial, chat, height = 640, onAnswe
       </div>
       <DialogContainer onDismiss={() => setDialog(null)}>
         {dialog?.kind === 'export' && <ExportChatsDialog chats={dialog.chats} />}
+        {dialog?.kind === 'changes' && chatId != null && <ChatChangesDialog chat={chatId} changes={changed} onChanged={reloadChanges} />}
         {dialog?.kind === 'collect' && <CollectFromChatsDialog chats={dialog.chats} />}
       </DialogContainer>
     </div>

@@ -23,12 +23,29 @@ impl MicroVm {
                     microsandbox::setup::InstallOptions::default(),
                 )
                 .await
-                .map(|_| ())
-                .map_err(|e| format!("the sandbox's runtime couldn't be set up: {e}"))
+                .map_err(|e| format!("the sandbox's runtime couldn't be set up: {e}"))?;
+                warm(&config).await;
+                Ok(())
             })
             .await
             .map(|_| ())
     }
+}
+
+/// Runs the runtime once, however long it takes (a minute at most). microsandbox gives it 2 seconds to say its
+/// version, and macOS checks a program it hasn't seen before when it first starts: on a busy Mac that takes longer,
+/// and the first VM failed with "upgrade required". What goes wrong here is said by the start that follows.
+async fn warm(config: &microsandbox::config::GlobalConfig) {
+    let Ok(msb) = config.resolve_msb_path() else {
+        return;
+    };
+    let mut run = tokio::process::Command::new(msb);
+    run.arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
+    let _ = tokio::time::timeout(Duration::from_secs(60), run.status()).await;
 }
 
 /// A folder the VM can bind: microsandbox refuses a host path holding ',', ':' or ';', so such a folder goes in

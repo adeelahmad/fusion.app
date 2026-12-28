@@ -122,6 +122,9 @@ fn approval_body(a: &fusion_steps::approve::Approval) -> String {
         on.push_str(&format!(" · File: {name}"));
     }
     lines.push(on);
+    if a.people > 1 {
+        lines.push(format!("{} people must approve.", a.people));
+    }
     if let Some(d) = a.deadline {
         let mins = ((d - a.created) / 60.0).round().max(1.0);
         lines.push(format!(

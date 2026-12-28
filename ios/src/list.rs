@@ -7,18 +7,21 @@ use fusion_phone::client::{Clip, Found, Problem};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSIndexPath, NSInteger, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, UIAlertAction, UIAlertActionStyle, UIAlertController,
-    UIAlertControllerStyle, UIBarButtonItem, UIBarButtonSystemItem, UIColor,
-    UIContentSizeCategoryAdjusting, UIImage, UIScrollViewDelegate, UISearchController,
+    UIAlertControllerStyle, UIBarButtonItem, UIBarButtonSystemItem, UIContentSizeCategoryAdjusting,
+    UIImage, UIPopoverArrowDirection, UIScrollViewDelegate, UISearchController,
     UISearchResultsUpdating, UITableView, UITableViewCell, UITableViewCellAccessoryType,
     UITableViewCellEditingStyle, UITableViewCellSelectionStyle, UITableViewCellStyle,
     UITableViewController, UITableViewDataSource, UITableViewDelegate, UITableViewStyle,
     UIViewController,
 };
 
+use crate::page::{line_up, margins};
 use crate::platform::ns;
+use crate::theme;
 
 #[derive(Clone, Default)]
 pub struct Item {
@@ -80,6 +83,16 @@ define_class!(
     unsafe impl NSObjectProtocol for List {}
 
     impl List {
+        #[unsafe(method(viewWillLayoutSubviews))]
+        fn will_lay_out(&self) {
+            // SAFETY: the superclass's own method
+            let () = unsafe { msg_send![super(self), viewWillLayoutSubviews] };
+            let side = line_up(self);
+            if let Some(t) = self.tableView() {
+                margins(&t, side);
+            }
+        }
+
         #[unsafe(method(viewWillAppear:))]
         fn view_will_appear(&self, animated: bool) {
             // SAFETY: the superclass's own method, with its argument
@@ -203,7 +216,7 @@ pub fn fill(cell: &UITableViewCell, i: &Item) {
         l.setText(Some(&ns(&i.detail)));
         l.setNumberOfLines(2);
         // SAFETY: a label may have a color
-        unsafe { l.setTextColor(Some(&UIColor::secondaryLabelColor())) };
+        unsafe { l.setTextColor(Some(&theme::quiet())) };
         l.setAdjustsFontForContentSizeCategory(true);
     }
     if let Some(v) = cell.imageView() {
@@ -212,6 +225,7 @@ pub fn fill(cell: &UITableViewCell, i: &Item) {
             .flatten();
         v.setImage(image.as_deref());
     }
+    cell.setBackgroundColor(Some(&theme::surface()));
     cell.setAccessoryType(if i.tap {
         UITableViewCellAccessoryType::DisclosureIndicator
     } else {
@@ -231,6 +245,9 @@ impl List {
         let this: Retained<List> =
             unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
         this.setTitle(Some(&ns(screen.title())));
+        if let Some(t) = this.tableView() {
+            t.setBackgroundColor(Some(&theme::page()));
+        }
         if let Some(hint) = screen.search_hint() {
             let c = UISearchController::initWithSearchResultsController(
                 UISearchController::alloc(mtm),
@@ -308,21 +325,56 @@ impl List {
 
 /// A button on a message, and what it does.
 pub type Choice = (&'static str, UIAlertActionStyle, Box<dyn Fn()>);
+/// The same, with words that aren't known until it's asked.
+pub type Pick = (String, UIAlertActionStyle, Box<dyn Fn()>);
 
 /// A message over `on`, with an OK or Cancel button after `choices`.
 pub fn ask(on: &UIViewController, title: &str, message: &str, choices: Vec<Choice>) {
+    let last = if choices.is_empty() { "OK" } else { "Cancel" };
+    ask_or(on, title, message, choices, last, Box::new(|| {}));
+}
+
+/// The same, with the last button's own words and what it does.
+pub fn ask_or(
+    on: &UIViewController,
+    title: &str,
+    message: &str,
+    choices: Vec<Choice>,
+    last: &str,
+    not: Box<dyn Fn()>,
+) {
+    let choices = choices
+        .into_iter()
+        .map(|(label, style, act)| (label.to_string(), style, act))
+        .collect();
+    choose(
+        on,
+        (title, message),
+        choices,
+        (last, not),
+        UIAlertControllerStyle::Alert,
+    );
+}
+
+/// A question over `on`, with `last` as the way out.
+pub fn choose(
+    on: &UIViewController,
+    (title, message): (&str, &str),
+    choices: Vec<Pick>,
+    (last, not): (&str, Box<dyn Fn()>),
+    style: UIAlertControllerStyle,
+) {
     let mtm = on.mtm();
     let a = UIAlertController::alertControllerWithTitle_message_preferredStyle(
-        Some(&ns(title)),
-        Some(&ns(message)),
-        UIAlertControllerStyle::Alert,
+        (!title.is_empty()).then(|| ns(title)).as_deref(),
+        (!message.is_empty()).then(|| ns(message)).as_deref(),
+        style,
         mtm,
     );
-    let last = if choices.is_empty() { "OK" } else { "Cancel" };
     for (label, style, act) in choices {
         let block = block2::RcBlock::new(move |_: std::ptr::NonNull<UIAlertAction>| act());
         a.addAction(&UIAlertAction::actionWithTitle_style_handler(
-            Some(&ns(label)),
+            Some(&ns(&label)),
             style,
             Some(&block),
             mtm,
@@ -331,8 +383,24 @@ pub fn ask(on: &UIViewController, title: &str, message: &str, choices: Vec<Choic
     a.addAction(&UIAlertAction::actionWithTitle_style_handler(
         Some(&ns(last)),
         UIAlertActionStyle::Cancel,
-        None,
+        Some(&block2::RcBlock::new(
+            move |_: std::ptr::NonNull<UIAlertAction>| not(),
+        )),
         mtm,
     ));
+    in_the_middle(&a, on);
     on.presentViewController_animated_completion(&a, true, None);
+}
+
+/// On an iPad a sheet of choices points at something: here, the middle of the screen.
+pub fn in_the_middle(sheet: &UIViewController, on: &UIViewController) {
+    if let (Some(p), Some(v)) = (sheet.popoverPresentationController(), on.view()) {
+        let b = v.bounds();
+        p.setSourceView(Some(&v));
+        p.setSourceRect(CGRect::new(
+            CGPoint::new(b.size.width / 2.0, b.size.height / 2.0),
+            CGSize::new(1.0, 1.0),
+        ));
+        p.setPermittedArrowDirections(UIPopoverArrowDirection::empty());
+    }
 }

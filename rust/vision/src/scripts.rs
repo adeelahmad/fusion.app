@@ -562,9 +562,19 @@ pub fn ensure(dir: &Path, s: &Script, download: bool) -> Result<(PathBuf, PathBu
 
 static LOADED: Mutex<Vec<(PathBuf, Arc<Recognizer>)>> = Mutex::new(Vec::new());
 
+/// The recognisers nobody is reading with let go; true when there were any.
+pub(crate) fn let_go() -> bool {
+    LOADED.try_lock().is_ok_and(|mut held| {
+        let n = held.len();
+        held.retain(|(_, r)| Arc::strong_count(r) > 1);
+        held.len() < n
+    })
+}
+
 /// The recognisers of `scripts`, loaded once a process and shared. A script that can't be had (no download, a
 /// failed one) is left out and said in the log; reading goes on with the others.
 pub fn shared(dir: &Path, scripts: &[&'static Script], download: bool) -> Vec<Arc<Recognizer>> {
+    crate::ocr::used();
     let mut out = Vec::new();
     for s in scripts {
         let key = dir.join(s.id);

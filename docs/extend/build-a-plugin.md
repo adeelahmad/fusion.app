@@ -25,14 +25,13 @@ sequenceDiagram
   CLI-->>Owner: hosts, programs, hooks it asks for
   Owner->>CLI: approve (--yes)
   CLI->>Home: old one to .prev, new one to plugins/hello
-  Note over Eng: Fusion restarts
-  Eng->>Home: read plugins and settings
+  Eng->>Home: notices within seconds, reads plugins and settings
   Eng->>Wasm: job on stdin (one item)
   Wasm-->>Eng: reply on stdout
   Eng->>Eng: keep facts, texts, files by role
 ```
 
-*Install checks and stages the plugin and waits for the owner's approval; at the next start the engine runs its nodes in the sandbox.*
+*Install checks and stages the plugin and waits for the owner's approval; a running Fusion takes it and runs its nodes in the sandbox.*
 
 ## Before you start
 
@@ -149,7 +148,7 @@ fusion plugin run rust/plugins/examples/hello count --file notes.txt --settings 
 fusion plugin link rust/plugins/examples/hello
 ```
 
-Restart Fusion. The node shows on the canvas as **Count words** (`plugin.hello.count`) in the group `plugins/extract`, and in **Settings › Plugins** with its settings. A new plugin, link or setting takes effect at Fusion's next start. `fusion plugin unlink hello` takes it out again.
+Fusion takes it within a few seconds, running or not. The node shows on the canvas as **Count words** (`plugin.hello.count`) in the group `plugins/extract`, and in **Settings › Plugins** with its settings. Build it again and the new module is used from the next item. `fusion plugin unlink hello` takes it out again.
 
 ## 7. Add settings and secrets
 

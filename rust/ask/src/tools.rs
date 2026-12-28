@@ -368,6 +368,9 @@ async fn call(
             chat: src.chat,
             note: cx.note,
             cancel: cx.cancel,
+            small: cx
+                .model
+                .is_some_and(|(_, ep, _)| ep.provider == fusion_reads::llm::BUILTIN),
         };
         assist.permit(&turn, name, a).await?;
         if assist.owns(name) {
@@ -733,9 +736,16 @@ async fn call(
             }
             let scope = src.scope.clone();
             let (name, args) = (fix.to_string(), a.clone());
-            let text =
-                blocking(move || crate::fixing::run(&rec, scope.as_deref(), &name, &args)).await?;
-            (cx.note)(json!({"type": "fix", "name": fix, "text": short(&text, 600)}));
+            let (text, undo) = blocking(move || {
+                let mut undo = Vec::new();
+                let text =
+                    crate::fixing::run_noting(&rec, scope.as_deref(), &name, &args, &mut undo)?;
+                Ok((text, undo))
+            })
+            .await?;
+            (cx.note)(
+                json!({"type": "fix", "name": fix, "text": short(&text, 600), "args": a, "undo": undo}),
+            );
             Ok((text, false))
         }
         "bash" => {

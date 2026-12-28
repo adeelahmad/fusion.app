@@ -26,11 +26,14 @@ DEAD_CODE_STRIPPING = YES
 ALWAYS_SEARCH_USER_PATHS = NO
 ONLY_ACTIVE_ARCH = YES
 
-// The app plays, records and picks photos; the keyboard doesn't, and has little memory, so only the app links these.
+// Only the app links these: it plays, records, scans, picks photos and talks to the Watch. Its keyboard and Share to
+// Fusion don't, and have little memory.
 // (needed: nothing names them until the app runs, and the linker would leave them out)
-FUSION_FRAMEWORKS = -Wl,-needed_framework,AVFoundation -Wl,-needed_framework,AVFAudio -Wl,-needed_framework,AVKit -Wl,-needed_framework,PhotosUI -Wl,-needed_framework,UniformTypeIdentifiers
+FUSION_FRAMEWORKS = -Wl,-needed_framework,AVFoundation -Wl,-needed_framework,AVFAudio -Wl,-needed_framework,AVKit -Wl,-needed_framework,PhotosUI -Wl,-needed_framework,BackgroundTasks -Wl,-needed_framework,SafariServices -Wl,-needed_framework,VisionKit -Wl,-needed_framework,UniformTypeIdentifiers -Wl,-needed_framework,WatchConnectivity -Wl,-needed_framework,ReplayKit
+// What records the screen (cast.rs), in 50 MB: Apple's video writer and nothing that draws
+FUSION_SCREEN_FRAMEWORKS = -Wl,-needed_framework,ReplayKit -Wl,-needed_framework,AVFoundation -Wl,-needed_framework,UniformTypeIdentifiers
 
 // the Rust library, made by build-rust.sh for the platform being built
-OTHER_LDFLAGS = $(inherited) $(PROJECT_DIR)/target/xcode/$(PLATFORM_NAME)/libfusion_ios.a -framework UIKit -framework Foundation -framework CoreFoundation -framework Security
+OTHER_LDFLAGS = $(inherited) $(PROJECT_DIR)/target/xcode/$(PLATFORM_NAME)/libfusion_ios.a -framework UIKit -framework Foundation -framework CoreFoundation -framework Security -framework CoreMedia -framework CoreVideo
 
 #include? "Local.xcconfig"

@@ -3,25 +3,28 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{OnceLock, mpsc};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::time::{Duration, Instant};
 
 use block2::{DynBlock, RcBlock};
 use dispatch2::{DispatchQueue, MainThreadBound};
 use fusion_phone::client::{Account, Answer, Call, Client, Http, Problem};
+use fusion_phone::kept::Kept;
 use fusion_phone::store::{Folder, Secrets};
 use fusion_phone::sync::Done;
 use fusion_phone::when::Clock;
-use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
-use objc2::{AnyThread, MainThreadMarker, define_class, msg_send};
+use objc2::rc::{Allocated, Retained};
+use objc2::runtime::{AnyObject, ProtocolObject, Sel};
+use objc2::{AnyThread, MainThreadMarker, class, define_class, msg_send};
 use objc2_foundation::{
-    NSBundle, NSData, NSDate, NSDictionary, NSError, NSFileManager, NSHTTPURLResponse,
-    NSMutableURLRequest, NSObject, NSObjectProtocol, NSString, NSTimeZone, NSURL, NSURLRequest,
-    NSURLResponse, NSURLSession, NSURLSessionConfiguration, NSURLSessionDelegate, NSURLSessionTask,
-    NSURLSessionTaskDelegate, NSUUID,
+    NSBundle, NSData, NSDate, NSDictionary, NSError, NSFileManager, NSHTTPURLResponse, NSInteger,
+    NSMutableURLRequest, NSObject, NSObjectProtocol, NSSearchPathDirectory, NSSearchPathDomainMask,
+    NSString, NSTimeZone, NSURL, NSURLRequest, NSURLResponse, NSURLSession,
+    NSURLSessionConfiguration, NSURLSessionDelegate, NSURLSessionTask, NSURLSessionTaskDelegate,
+    NSUUID, NSUserDefaults,
 };
-use objc2_ui_kit::UIApplication;
+use objc2_ui_kit::{UIApplication, UIViewController};
+use security_framework::access_control::{ProtectionMode, SecAccessControl};
 use security_framework::passwords::{
     PasswordOptions, delete_generic_password_options, generic_password,
     set_generic_password_options,
@@ -46,11 +49,58 @@ pub fn folder() -> Option<Folder> {
     Some(Folder::new(&PathBuf::from(url.path()?.to_string())))
 }
 
+/// Fusion's own place in the Files app (On My iPhone › Fusion): what's put in it is sent, and leaves it.
+pub fn drop_folder() -> Option<PathBuf> {
+    let all = NSFileManager::defaultManager().URLsForDirectory_inDomains(
+        NSSearchPathDirectory::DocumentDirectory,
+        NSSearchPathDomainMask::UserDomainMask,
+    );
+    let at = PathBuf::from(all.firstObject()?.path()?.to_string()).join("Send to Fusion");
+    // (there from the first start, and again when it was taken away: Files shows no empty app)
+    std::fs::create_dir_all(&at).ok()?;
+    Some(at)
+}
+
 pub const NO_FOLDER: &str = "Fusion can't open its folder on this device. The app was signed without its app group: build it again with ios/README.md.";
 
 /// A new entry's id.
 pub fn new_id() -> String {
     NSUUID::new().UUIDString().to_string()
+}
+
+/// How `v`, or what it passes its messages on to, answers `name`: None, not at all.
+fn answers(v: &AnyObject, name: Sel) -> Option<()> {
+    // SAFETY: every NSObject and NSProxy has this method, which takes a selector and answers an object or nil
+    let how: *mut AnyObject = unsafe { msg_send![v, methodSignatureForSelector: name] };
+    (!how.is_null()).then_some(())
+}
+
+/// Set one of UITextInputTraits' numbers (what Return says, the kind of keyboard). A UITextField, and the keyboard's
+/// way to the text, have no such methods of their own: they pass the message on, so objc2's check of the class, in a
+/// debug build, would stop the app.
+pub fn set_text_trait(v: &AnyObject, name: Sel, to: NSInteger) {
+    if answers(v, name).is_some() {
+        // SAFETY: objc_msgSend is called as the type of the method it reaches, which `v` answers: all of these set an
+        // NSInteger and return nothing
+        unsafe {
+            let send: unsafe extern "C-unwind" fn(*const AnyObject, Sel, NSInteger) =
+                std::mem::transmute(objc2::ffi::objc_msgSend as unsafe extern "C-unwind" fn());
+            send(v, name, to);
+        }
+    }
+}
+
+/// Read one of them; 0, each one's own default, where there's none.
+pub fn text_trait(v: &AnyObject, name: Sel) -> NSInteger {
+    if answers(v, name).is_none() {
+        return 0;
+    }
+    // SAFETY: as above: all of these take nothing and answer an NSInteger
+    unsafe {
+        let send: unsafe extern "C-unwind" fn(*const AnyObject, Sel) -> NSInteger =
+            std::mem::transmute(objc2::ffi::objc_msgSend as unsafe extern "C-unwind" fn());
+        send(v, name)
+    }
 }
 
 /// The phone's token, in the keychain. An app group is a keychain group too, so the keyboard reads it.
@@ -74,8 +124,22 @@ impl Secrets for Keychain {
         const NONE: i32 = -25300;
         let o = Self::options().ok_or(NO_FOLDER)?;
         match token {
-            Some(t) => set_generic_password_options(t.as_bytes(), o)
-                .map_err(|e| format!("The keychain didn't keep the pairing: {e}")),
+            Some(t) => {
+                // (one kept before can't be told from here when it may be read: it's made anew)
+                self.set_token(None)?;
+                // read while the device is locked too, once it's been unlocked since it started: the Watch asks this
+                // device in a pocket. Never in a backup for another device
+                let mut o = o;
+                o.set_access_control(
+                    SecAccessControl::create_with_protection(
+                        Some(ProtectionMode::AccessibleAfterFirstUnlockThisDeviceOnly),
+                        0,
+                    )
+                    .map_err(|e| format!("The keychain didn't keep the pairing: {e}"))?,
+                );
+                set_generic_password_options(t.as_bytes(), o)
+                    .map_err(|e| format!("The keychain didn't keep the pairing: {e}"))
+            }
             None => match delete_generic_password_options(o) {
                 Err(e) if e.code() != NONE => {
                     Err(format!("The keychain didn't forget the pairing: {e}"))
@@ -84,6 +148,27 @@ impl Secrets for Keychain {
             },
         }
     }
+}
+
+/// A device paired before the Watch app came keeps its token for an unlocked screen only: keep it again, once.
+pub fn renew_token() {
+    let (d, done) = (
+        NSUserDefaults::standardUserDefaults(),
+        ns("FusionTokenWhileLocked"),
+    );
+    if d.boolForKey(&done) {
+        return;
+    }
+    if let Some(t) = Keychain.token()
+        && Keychain.set_token(Some(&t)).is_err()
+    {
+        // (the pairing mustn't go with it: as it was, and tried again the next time)
+        if let Some(o) = Keychain::options() {
+            let _ = set_generic_password_options(t.as_bytes(), o);
+        }
+        return;
+    }
+    d.setBool_forKey(true, &done);
 }
 
 define_class!(
@@ -121,14 +206,26 @@ impl NoRedirects {
 /// Calls over URLSession, waited for on the calling thread (never the main one).
 pub struct Net {
     session: Retained<NSURLSession>,
+    /// When everything asked of it must be over.
+    end: Option<Instant>,
 }
 
 impl Net {
     pub fn new() -> Net {
+        Self::make(None)
+    }
+
+    /// One whose calls are all over by `end`, answered or not.
+    pub fn until(end: Instant) -> Net {
+        Self::make(Some(end))
+    }
+
+    fn make(end: Option<Instant>) -> Net {
         let c = NSURLSessionConfiguration::ephemeralSessionConfiguration();
         c.setTimeoutIntervalForRequest(TIMEOUT);
         let delegate = NoRedirects::new();
         Net {
+            end,
             // SAFETY: the delegate has URLSessionTaskDelegate's methods; the session keeps it
             session: unsafe {
                 NSURLSession::sessionWithConfiguration_delegate_delegateQueue(
@@ -148,9 +245,28 @@ impl Drop for Net {
     }
 }
 
+/// Where an address is asked for. The simulator isn't on the mesh, but it runs on the computer Fusion runs on: there
+/// the mesh's address is this computer's own.
+pub fn reached(url: &str) -> String {
+    #[cfg(target_abi = "sim")]
+    if let Some(rest) = url.strip_prefix("http://10.73.")
+        && let Some(port) = rest.find(':')
+    {
+        return format!("http://127.0.0.1{}", &rest[port..]);
+    }
+    url.to_string()
+}
+
 impl Http for Net {
     fn send(&self, call: &Call) -> Result<Answer, String> {
-        let url = NSURL::URLWithString(&NSString::from_str(&call.url)).ok_or("not an address")?;
+        let mut most = TIMEOUT + 5.0;
+        if let Some(end) = self.end {
+            most = most.min(end.saturating_duration_since(Instant::now()).as_secs_f64());
+            if most < 0.5 {
+                return Err("no answer in time".into());
+            }
+        }
+        let url = NSURL::URLWithString(&ns(&reached(&call.url))).ok_or("not an address")?;
         let r = NSMutableURLRequest::requestWithURL(&url);
         r.setHTTPMethod(&NSString::from_str(call.method));
         let set = |k: &str, v: &str| {
@@ -189,7 +305,7 @@ impl Http for Net {
                 .dataTaskWithRequest_completionHandler(&r, &done)
         };
         task.resume();
-        rx.recv_timeout(Duration::from_secs_f64(TIMEOUT + 5.0))
+        rx.recv_timeout(Duration::from_secs_f64(most))
             .unwrap_or_else(|_| {
                 task.cancel();
                 Err("no answer in time".into())
@@ -220,6 +336,14 @@ pub fn to_main(work: impl FnOnce(MainThreadMarker) + Send + 'static) {
     });
 }
 
+/// This is Search in Fusion or Share, over another app, and not the app itself.
+pub fn in_extension() -> bool {
+    NSBundle::mainBundle()
+        .bundlePath()
+        .to_string()
+        .ends_with(".appex")
+}
+
 /// Open a page in the owner's browser.
 pub fn open_web(address: &str, mtm: MainThreadMarker) {
     if let Some(u) = NSURL::URLWithString(&ns(address)) {
@@ -231,6 +355,23 @@ pub fn open_web(address: &str, mtm: MainThreadMarker) {
                 None,
             );
         }
+    }
+}
+
+/// Open one of Fusion's own pages over this screen. Safari shows it, so its sign-in lasts and the app never sees it.
+pub fn open_inside(on: &UIViewController, address: &str) {
+    // (it stops the app when given anything else)
+    if !address.starts_with("https://") && !address.starts_with("http://") {
+        return;
+    }
+    let Some(u) = NSURL::URLWithString(&ns(address)) else {
+        return;
+    };
+    // SAFETY: SafariServices is linked into the app; its class makes a view controller from a web address
+    unsafe {
+        let made: Allocated<UIViewController> = msg_send![class!(SFSafariViewController), alloc];
+        let view: Retained<UIViewController> = msg_send![made, initWithURL: &*u];
+        on.presentViewController_animated_completion(&view, true, None);
     }
 }
 
@@ -299,6 +440,32 @@ pub fn fetch_page(address: &str) -> Result<(String, String), String> {
     got.map(|(at, html)| (at.unwrap_or(address), html))
 }
 
+/// What Fusion answered before, for when the computer is away: in the app's own caches, out of its keyboard's reach.
+/// None: not paired.
+pub fn kept() -> Option<Arc<Kept>> {
+    static KEPT: Mutex<Option<(String, Arc<Kept>)>> = Mutex::new(None);
+    let whose = folder()?.account()?.id;
+    let mut k = KEPT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, k)) = k.as_ref().filter(|(of, _)| *of == whose) {
+        return Some(k.clone());
+    }
+    let dir = NSFileManager::defaultManager()
+        .URLsForDirectory_inDomains(
+            NSSearchPathDirectory::CachesDirectory,
+            NSSearchPathDomainMask::UserDomainMask,
+        )
+        .firstObject()?
+        .path()?;
+    let new = Arc::new(Kept::new(
+        &PathBuf::from(dir.to_string()).join("kept"),
+        &whose,
+    ));
+    *k = Some((whose, new.clone()));
+    Some(new)
+}
+
 /// The address that answered last, for the next call, whichever thread makes it.
 static GOOD: AtomicUsize = AtomicUsize::new(0);
 
@@ -313,7 +480,11 @@ pub fn with_fusion<T>(
     // (one for every call: the second picture shouldn't wait for a new connection)
     static NET: OnceLock<Net> = OnceLock::new();
     let net = NET.get_or_init(Net::new);
-    let c = Client::new(net, &a, &token).starting_at(GOOD.load(Ordering::Relaxed));
+    let kept = kept();
+    let mut c = Client::new(net, &a, &token).starting_at(GOOD.load(Ordering::Relaxed));
+    if let Some(k) = &kept {
+        c = c.keeping(k);
+    }
     let out = work(&c, &a);
     GOOD.store(c.answering(), Ordering::Relaxed);
     out
@@ -333,7 +504,11 @@ pub fn clock() -> Clock {
 /// Bring the dictionary in step now. Blocking.
 pub fn sync() -> Result<Done, Problem> {
     let folder = folder().ok_or_else(|| Problem::Said(NO_FOLDER.into()))?;
-    fusion_phone::sync::sync(&folder, &Keychain, &Net::new())
+    let done = fusion_phone::sync::sync(&folder, &Keychain, &Net::new());
+    if let Some(k) = kept() {
+        k.heard(done != Err(Problem::Unreachable));
+    }
+    done
 }
 
 pub fn ns(s: &str) -> Retained<NSString> {

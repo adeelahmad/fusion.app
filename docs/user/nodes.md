@@ -77,6 +77,34 @@ What Fusion downloads for this: the release build from GitHub (1), and for a bui
 is too old, the crates `Cargo.lock` pins, and the sherpa-onnx libraries the build fetches. Fusion copies
 its own source only to the node you're setting up, over the same SSH connection.
 
+## When your Mac is away
+
+Close your Mac, restart it or lose the network: a node goes on with the work it has. That's every step you set to run on it
+(**Run on** in a flow) and that was handed over before the connection went, which happens as soon as the run gets to it.
+
+- **Results wait on the node.** They're locked there, survive a restart, and come over by themselves when your Mac is back.
+  The node deletes them once your Mac has saved them. If you back up automatically, it waits until a backup has them too.
+- **Nothing is done twice**, wherever the connection broke.
+- **The run says where each recording stands**, for example "gpu has it and carries on by itself. It can't be reached now;
+  its answer comes once it can".
+- **Pause and Cancel still work.** Fusion keeps what you pressed and tells the node as soon as it answers. Until then the
+  node goes on. The last press counts.
+- **A full disk on the node** stops new work from going there until there's room. Nothing is lost.
+- **A rented machine** goes on too, but still turns itself off at its hour limit. Results your Mac hasn't fetched by then
+  are gone, and that work is done again.
+
+A node starts nothing new by itself: it does the tasks it was given, and never spends money or changes your archive.
+Settings › Nodes shows how many tasks each node has. Both computers need this version of Fusion or a newer one; with an
+older one on the node, your Mac has to stay connected.
+
+## When you replace your Mac
+
+Restore a backup on the new computer and your nodes follow it by themselves; you don't set them up again. Work they did for
+the old one is used, not repeated.
+
+If the old Mac wakes up later, nodes refuse it, and its **Settings › Nodes** says that another computer took over. Nothing on
+it is deleted. If you'd rather keep using that one, press **Take over** there.
+
 ## Nodes on the mesh
 
 When this machine runs the mesh (Settings › Mesh), a node joins it by itself the first time the two talk, and from then

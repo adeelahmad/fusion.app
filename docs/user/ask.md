@@ -5,7 +5,8 @@ computer and the web. Every answer cites what it used; every conversation is kep
 
 ![Ask: quick or deep research](../screenshots/brochure/askmodes.jpg)
 
-You can also ask by voice and hear the answer: see [Voice chat](voice.md).
+You can also ask by voice and hear the answer, on any computer and in any language Fusion hears: see
+[Voice chat](voice.md).
 
 ## How deep
 
@@ -17,6 +18,28 @@ You can also ask by voice and hear the answer: see [Voice chat](voice.md).
 
 A question can be stopped. One that stopped or failed goes on from its last step with **Continue**, with another
 model if you pick one.
+
+## Do things by asking
+
+Say what you want done, in your own words, and Ask does it: "put recording 4 in the Launch collection", "pause
+everything", "back up now", "open the people page". Anything the app's pages can do, you can ask for here.
+
+Pick how much it may do on its own, beside the question box:
+
+- **Ask for everything**: it asks before every step.
+- **Autopilot** (the usual): looking things up and changes that can be undone go ahead. It asks before it touches your
+  files, deletes, sends or spends.
+- **Allow everything**: nothing asks. Budgets still stop what goes over them.
+
+It's the same setting as in [the assistant](assistant.md#what-it-may-do-on-its-own). Each step shows in the
+conversation, with **Undo** where it can be undone. A page it opened for you is a button under the answer.
+
+When two actions are close, Ask doesn't guess: it offers a few, and you press one or answer with its number. It works
+with Fusion's own small model, on this computer and for free. For work of several steps, set a larger model in
+**Settings › AI**.
+
+Passwords, keys, budgets, sign-in and the mode itself stay yours to change on their own pages. Ask can't reach them in
+any mode.
 
 ## Sources and models
 
@@ -33,6 +56,18 @@ model if you pick one.
 
 Ask needs a model. With nothing set up it uses Fusion's own small model (it downloads once, 1.1 GB, on the
 first question); for better answers set a larger one in **Settings › AI**.
+
+## See and undo what a conversation changed
+
+Ask can correct transcripts and the graph when you ask it to. A conversation that changed something shows
+**Changes** with their number, beside **Export**. It lists each change: what was changed, from what to what, and when.
+
+- **Undo** on a line puts back what was there before.
+- **Undo all** puts them back one by one, newest first.
+- Or say it: **"undo that"** takes back the last change, **"undo everything you did in this chat"** all of them.
+
+A change you (or a later change) already replaced can't be undone from here. Fusion says so and leaves the newer
+one alone.
 
 ## Export conversations
 

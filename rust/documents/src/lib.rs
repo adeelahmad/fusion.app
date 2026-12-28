@@ -5,10 +5,14 @@
 //!
 //! - [`read`] reads a file into a [`read::Doc`]: its format, metadata and parts (pages, slides, sheets, sections).
 //! - [`pdf`] reads PDFs and draws their pages; [`office`], [`sheet`], [`epub`], [`markup`] and [`plain`] the rest.
+//! - [`chats`] reads WhatsApp's and Telegram's exports, a part a day; [`older`] Word and PowerPoint 97-2003 and RTF;
+//!   [`archives`] opens zip, tar and gz (`archive.split`).
+//! - [`pages`] reads XPS and Visio; [`records`] a table's rows (`doc.records`) and a PDF's own files (`doc.embedded`);
+//!   [`webpages`] pages saved by Chrome and Safari.
 //! - [`split`] cuts a document into pages, sections or chunks of a size.
 //! - [`topdf`] makes any document (or a scanned PDF with its OCR) into a searchable PDF/A-3a with anytopdf-pdf.
 //! - [`steps`] holds the nodes `doc.meta`, `doc.text`, `doc.render`, `doc.ocr`, `doc.split`, `doc.to_pdf`;
-//!   [`flows`] the built-in flows `document` and `document-pdf`.
+//!   [`flows`] the built-in flows `document`, `web-page`, `archive` and `document-pdf`.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(
@@ -22,17 +26,23 @@
     )
 )]
 
+pub mod archives;
+pub mod chats;
 pub mod epub;
 pub mod flows;
 pub mod markup;
 pub mod office;
+pub mod older;
+pub mod pages;
 pub mod pdf;
 pub mod plain;
 pub mod read;
+pub mod records;
 pub mod sheet;
 pub mod split;
 pub mod steps;
 pub mod topdf;
+pub mod webpages;
 mod xml;
 mod zipped;
 

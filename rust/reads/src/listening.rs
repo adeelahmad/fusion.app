@@ -112,9 +112,10 @@ pub fn make(ffmpeg_setting: &str, src: &str, dest: &Path, af: &str) -> Result<Pa
         std::fs::create_dir_all(d)
             .map_err(|e| fusion_config::path::os_error(&e, &d.to_string_lossy()))?;
     }
-    let mut input = src.to_string();
+    let served = crate::vault::served(src)?;
+    let mut input = served.source().to_string();
     let mut tmpdir = None;
-    if src.to_lowercase().ends_with(".whisper") {
+    if src.to_lowercase().ends_with(".whisper") && !served.is_locked() {
         let t = crate::files_api::mkdtemp("pytts_w_")?;
         input = crate::audio::extract_whisper_audio(Path::new(src), &t)?
             .to_string_lossy()
@@ -153,6 +154,7 @@ pub fn make(ffmpeg_setting: &str, src: &str, dest: &Path, af: &str) -> Result<Pa
             "can't convert it for the browser: {tail}"
         )));
     }
+    crate::vault::keep(&served, &part)?;
     std::fs::rename(&part, dest)
         .map_err(|e| fusion_config::path::os_error(&e, &part.to_string_lossy()))?;
     Ok(dest.to_path_buf())

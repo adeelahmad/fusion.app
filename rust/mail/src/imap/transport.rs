@@ -78,10 +78,108 @@ pub struct ImapMailbox {
 }
 
 impl ImapMailbox {
+    /// The account's folders (its labels, on Gmail) that can be opened, as the server names them.
+    pub fn folders(&mut self) -> Result<Vec<Folder>> {
+        let names = self
+            .session
+            .list(Some(""), Some("*"))
+            .context("list the account's folders")?;
+        let mut out: Vec<Folder> = names
+            .iter()
+            .filter(|n| {
+                !n.attributes().iter().any(|a| {
+                    matches!(a, imap_proto::NameAttribute::NoSelect)
+                        || format!("{a:?}").contains("NonExistent")
+                })
+            })
+            .map(|n| Folder {
+                name: n.name().to_string(),
+                shown: utf7(n.name()),
+                special: n.attributes().iter().find_map(special),
+            })
+            .collect();
+        out.sort_by_key(|f| {
+            (
+                !f.name.eq_ignore_ascii_case("INBOX"),
+                f.shown.to_lowercase(),
+            )
+        });
+        Ok(out)
+    }
+
     /// Whether the server tells of new mail as it comes (IDLE); else [`Mailbox::wait`] only sleeps.
     pub fn has_idle(&self) -> bool {
         self.idle
     }
+}
+
+/// A folder of an account.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Folder {
+    /// As the server names it, which is what it's opened by.
+    pub name: String,
+    /// The same in plain letters (IMAP writes others in its own UTF-7).
+    pub shown: String,
+    /// What it's for, when the server says (RFC 6154).
+    pub special: Option<&'static str>,
+}
+
+fn special(a: &imap_proto::NameAttribute<'_>) -> Option<&'static str> {
+    use imap_proto::NameAttribute as A;
+    Some(match a {
+        A::All => "all",
+        A::Archive => "archive",
+        A::Drafts => "drafts",
+        A::Flagged => "flagged",
+        A::Junk => "junk",
+        A::Sent => "sent",
+        A::Trash => "trash",
+        _ => return None,
+    })
+}
+
+/// IMAP's modified UTF-7 (RFC 3501, 5.1.3) read: `&-` is `&`, `&<base64 of UTF-16>-` the letters. A name that isn't
+/// good UTF-7 is left as it is.
+pub fn utf7(name: &str) -> String {
+    fn letters(b64: &str) -> Option<String> {
+        const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+,";
+        let (mut bits, mut have, mut bytes) = (0u32, 0, Vec::new());
+        for c in b64.bytes() {
+            let v = ALPHABET.iter().position(|a| *a == c)?;
+            bits = (bits << 6) | u32::try_from(v).ok()?;
+            have += 6;
+            if have >= 8 {
+                have -= 8;
+                bytes.push(u8::try_from((bits >> have) & 0xff).ok()?);
+            }
+        }
+        let units: Vec<u16> = bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| u16::from_be_bytes(*p))
+            .collect();
+        String::from_utf16(&units).ok()
+    }
+    let mut out = String::new();
+    let mut rest = name;
+    while let Some((before, after)) = rest.split_once('&') {
+        out.push_str(before);
+        let Some((code, more)) = after.split_once('-') else {
+            return name.to_string();
+        };
+        if code.is_empty() {
+            out.push('&');
+        } else {
+            match letters(code) {
+                Some(l) => out.push_str(&l),
+                None => return name.to_string(),
+            }
+        }
+        rest = more;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Connect, secure, log in and probe server capabilities.
@@ -114,13 +212,15 @@ pub fn connect(config: &ImapConfig) -> Result<ImapMailbox> {
     let secret = config.credential.secret()?;
     let login = match config.credential {
         Credential::Password(_) => client.login(&config.user, &secret),
-        Credential::OAuth2Token(_) | Credential::OAuth2TokenFile(_) => client.authenticate(
-            "XOAUTH2",
-            &XOAuth2 {
-                user: &config.user,
-                token: &secret,
-            },
-        ),
+        Credential::OAuth2Token(_) | Credential::OAuth2TokenFile(_) | Credential::SignIn { .. } => {
+            client.authenticate(
+                "XOAUTH2",
+                &XOAuth2 {
+                    user: &config.user,
+                    token: &secret,
+                },
+            )
+        }
     };
     let mut session = login
         .map_err(|(e, _)| anyhow!(e))

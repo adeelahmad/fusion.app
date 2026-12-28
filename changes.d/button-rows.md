@@ -1,0 +1,1 @@
+- **Buttons in a row stand beside each other again** on Datasets, topic runs, model training and the graph: the new lists had taken over their layout, and with the largest text the page scrolled sideways.

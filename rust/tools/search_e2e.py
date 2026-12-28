@@ -119,7 +119,8 @@ def up(port):
 def in_pages(app, at, sync_playwright, shots):
     with sync_playwright() as p:
         chrome = os.environ.get("CHROME") or next(
-            (str(x) for x in Path("/opt/pw-browsers").glob("chromium-*/chrome-linux*/chrome")), "/usr/bin/google-chrome")
+            (str(x) for x in Path("/opt/pw-browsers").glob("chromium-*/chrome-linux*/chrome")), "/usr/bin/google-chrome" if sys.platform != "darwin" else
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
         b = p.chromium.launch(executable_path=chrome, args=["--no-proxy-server"])
         for name, size in (("computer", (1440, 900)), ("phone", (390, 844))):
             phone = name == "phone"

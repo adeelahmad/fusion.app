@@ -39,6 +39,12 @@ fn days() {
         ("this weekend", "2026-12-20"),
         ("next week", "2026-12-27"),
         ("in two weeks", "2026-12-30"),
+        ("a week on Saturday", "2026-12-26"),
+        ("a week tomorrow", "2026-12-24"),
+        ("three weeks today", "2027-01-06"),
+        ("a fortnight today", "2026-12-30"),
+        ("Friday week", "2026-12-25"),
+        ("two weeks on Friday", "2027-01-01"),
         ("on the 5th", "2027-01-05"),
         ("on 3 January", "2027-01-03"),
         ("May 5th", "2027-05-05"),
@@ -71,6 +77,10 @@ fn promises_kept() {
             "bring the drill back on Saturday",
         ),
         ("I will pay you back next week.", "pay you back next week"),
+        (
+            "I'll drive you to the hospital, Mum.",
+            "drive you to the hospital",
+        ),
         (
             "I’ll introduce you to Hassan because he knows them.",
             "introduce you to Hassan",

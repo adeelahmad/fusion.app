@@ -12,6 +12,7 @@ pub mod answer;
 pub mod assist;
 pub mod chats;
 pub mod conversations;
+mod doing;
 pub mod export;
 pub mod finding;
 pub mod fixing;

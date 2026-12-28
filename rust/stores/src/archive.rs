@@ -67,7 +67,7 @@ pub const SCHEMA: Schema = Schema {
 /// The kinds of file the default store takes beside recordings (their own files, not parts of others).
 pub const KINDS: [&str; 4] = ["image", "video", "audio", "document"];
 
-fn has_table(st: &Store, name: &str) -> Result<bool> {
+pub(crate) fn has_table(st: &Store, name: &str) -> Result<bool> {
     Ok(db::one(
         st,
         "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -549,13 +549,14 @@ pub fn pending(st: &Store, store: &str, limit: i64) -> Result<Vec<Dict>> {
     }
     SCHEMA.ensure(st)?;
     let kinds: Vec<String> = KINDS.iter().map(|k| format!("'{k}'")).collect();
+    let vault = crate::vault::left_out(st, "r.id", "resource_id")?;
     let rows = db::all(
         st,
         &format!(
             "SELECT r.id, r.path, r.name, r.dated, r.content_key, r.size, r.kind, a.path AS copied, a.at AS tried, \
              a.error, COALESCE(a.tries, 0) AS tries FROM resources r LEFT JOIN archive_copies a ON a.resource_id = \
              r.id AND a.store = ? WHERE r.media_id IS NULL AND r.parent_id IS NULL AND r.path IS NOT NULL AND \
-             r.state = 'ok' AND r.kind IN ({}) AND (a.path IS NULL OR a.error IS NOT NULL) AND NOT EXISTS (SELECT 1 \
+             r.state = 'ok' AND r.kind IN ({}) {vault} AND (a.path IS NULL OR a.error IS NOT NULL) AND NOT EXISTS (SELECT 1 \
              FROM resources o WHERE o.content_key = r.content_key AND o.id < r.id AND o.path IS NOT NULL AND \
              o.media_id IS NULL AND o.parent_id IS NULL) ORDER BY r.dated DESC, r.id DESC LIMIT ?",
             kinds.join(", ")

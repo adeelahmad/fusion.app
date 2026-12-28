@@ -1,31 +1,68 @@
 //! A screen of the app: it asks `rust/phone` what's on it, draws that, and does what a tap asks for.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::time::{Duration, Instant};
 
+use fusion_phone::changes::{self, Told};
 use fusion_phone::client::Problem;
-use fusion_phone::outbox;
+use fusion_phone::kept::notice;
 use fusion_phone::page::{Act, Block, Field, Go, Page, Tell};
 use fusion_phone::screens::{self, Here};
+use fusion_phone::{narrow, outbox};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_core_foundation::CGPoint;
 use objc2_foundation::{NSArray, NSObjectProtocol, NSURL};
 use objc2_ui_kit::{
-    NSLayoutConstraint, UIActivityIndicatorView, UIActivityIndicatorViewStyle, UIAlertAction,
-    UIAlertActionStyle, UIAlertController, UIAlertControllerStyle, UIBarButtonItem,
-    UIControlEvents, UIDocumentInteractionController, UIImage, UILabel,
-    UINavigationItemLargeTitleDisplayMode, UIRefreshControl, UIScrollView,
-    UIScrollViewKeyboardDismissMode, UISplitViewControllerColumn, UIStackView, UITextField,
-    UITextFieldDelegate, UIView, UIViewController,
+    NSDirectionalEdgeInsets, NSDirectionalRectEdge, NSLayoutConstraint,
+    UIAccessibilityAnnouncementNotification, UIAccessibilityPostNotification,
+    UIActivityIndicatorView, UIActivityIndicatorViewStyle, UIAlertActionStyle,
+    UIAlertControllerStyle, UIBarButtonItem, UIButton, UIControlEvents,
+    UIDocumentInteractionController, UIImage, UILabel, UINavigationItemLargeTitleDisplayMode,
+    UIRefreshControl, UIScrollView, UIScrollViewKeyboardDismissMode, UISplitViewControllerColumn,
+    UIStackView, UITextField, UITextFieldDelegate, UIView, UIViewController,
 };
 
 use crate::capture::{self, Picked};
 use crate::draw::{self, doing};
-use crate::list::{List, ask};
-use crate::platform::{NO_FOLDER, background, clock, folder, ns, open_web, with_fusion};
-use crate::screens::{Archive, Dictionary, SetUp};
-use crate::{media, theme};
+use crate::list::{List, Pick, ask, choose};
+use crate::platform::{
+    NO_FOLDER, background, clock, folder, in_extension, kept, ns, open_inside, with_fusion,
+};
+use crate::question::question;
+use crate::screens::{Archive, Dictionary, SetUp, copy_text};
+use crate::{media, pick, player, theme, words};
+
+/// Between a screen's edge and what's on it.
+const EDGE: f64 = 16.0;
+/// Lines longer than this are hard to read, on an iPad or a phone on its side.
+const WIDEST: f64 = 760.0;
+
+/// The large title of `on` starts where the lines under it do, on a wide screen too. How far in that is.
+pub fn line_up(on: &UIViewController) -> f64 {
+    let (Some(view), Some(nav)) = (on.view(), on.navigationController()) else {
+        return EDGE;
+    };
+    // (an iPad's list lies over the side of what's open beside it: only the rest is room)
+    let taken = view.safeAreaInsets();
+    let room = view.bounds().size.width - taken.left - taken.right;
+    let side = ((room - WIDEST) / 2.0).max(EDGE);
+    margins(&nav.navigationBar(), side);
+    side
+}
+
+/// `v` keeps what's in it this far from its sides.
+pub fn margins(v: &UIView, side: f64) {
+    let now = v.directionalLayoutMargins();
+    if (now.leading - side).abs() > 0.5 {
+        v.setDirectionalLayoutMargins(NSDirectionalEdgeInsets {
+            leading: side,
+            trailing: side,
+            ..now
+        });
+    }
+}
 
 pub struct State {
     go: RefCell<Go>,
@@ -33,6 +70,8 @@ pub struct State {
     lists: bool,
     content: OnceCell<(Retained<UIScrollView>, Retained<UIStackView>)>,
     pull: OnceCell<Retained<UIRefreshControl>>,
+    /// The way out, where this lies over another app.
+    out: OnceCell<Retained<UIBarButtonItem>>,
     /// Counts what's asked for, so a late answer to an earlier screen isn't shown.
     turn: Cell<u64>,
     /// Counts what's typed.
@@ -40,11 +79,38 @@ pub struct State {
     /// Something was shown, so a new answer takes its place without an empty screen between.
     shown: Cell<bool>,
     under: RefCell<Weak<UIStackView>>,
+    /// The height there was for it all, last time.
+    tall: Cell<f64>,
     field: RefCell<Weak<UITextField>>,
     /// What the pickers of photos and files answer to.
     pub picked: OnceCell<Retained<Picked>>,
     preview: RefCell<Option<Retained<UIDocumentInteractionController>>>,
+    /// The lines of a recording that are shown, by the moment they're said.
+    lines: RefCell<Vec<(f64, Weak<UIView>)>>,
+    /// The files that are shown, by their references.
+    files: RefCell<Vec<(String, Weak<UIView>)>>,
+    /// Those chosen, while several are being chosen.
+    chosen: RefCell<Option<Vec<String>>>,
+    /// The one being heard.
+    heard: RefCell<Weak<UIView>>,
+    /// The button for the lines after them.
+    next: RefCell<Weak<UIButton>>,
+    /// How many lines to show at once, and where: a change to one of them comes back to the same place.
+    again: Cell<Option<(usize, CGPoint)>>,
+    /// The player's bar at the foot.
+    bar: RefCell<Weak<UIView>>,
+    /// The new name on its way to Fusion, for the title.
+    name: RefCell<Option<String>>,
+    /// What was said last of what was done, while it's there.
+    saying: RefCell<Weak<UIView>>,
+    /// The line that says the computer isn't connected, while it's there.
+    away: RefCell<Weak<UIView>>,
+    /// When a finger last moved the text: it's left alone for a while.
+    moved: Cell<Option<Instant>>,
 }
+
+/// The next lines come once what's heard is this near the last of them.
+const NEAR: usize = 5;
 
 define_class!(
     // SAFETY: UIViewController may be subclassed; its overridden methods call super; PageView has no Drop.
@@ -58,6 +124,20 @@ define_class!(
     unsafe impl UITextFieldDelegate for PageView {}
 
     impl PageView {
+        #[unsafe(method(viewWillLayoutSubviews))]
+        fn will_lay_out(&self) {
+            // SAFETY: the superclass's own method
+            let () = unsafe { msg_send![super(self), viewWillLayoutSubviews] };
+            line_up(self);
+        }
+
+        #[unsafe(method(viewDidLayoutSubviews))]
+        fn laid_out(&self) {
+            // SAFETY: the superclass's own method
+            let () = unsafe { msg_send![super(self), viewDidLayoutSubviews] };
+            self.show_field();
+        }
+
         #[unsafe(method(viewDidLoad))]
         fn view_did_load(&self) {
             // SAFETY: the superclass's own method
@@ -70,11 +150,9 @@ define_class!(
             // SAFETY: the superclass's own method, with its argument
             let () = unsafe { msg_send![super(self), viewWillAppear: animated] };
             self.bar();
+            player::attach(self);
             // what changes by itself, or while another screen was over this one, is asked for again
-            let again = matches!(
-                &*self.ivars().go.borrow(),
-                Go::Home | Go::Capture | Go::Review | Go::More
-            );
+            let again = self.ivars().go.borrow().changes();
             if again || !self.ivars().shown.get() {
                 self.reload();
             }
@@ -99,18 +177,51 @@ impl PageView {
             lists,
             content: OnceCell::new(),
             pull: OnceCell::new(),
+            out: OnceCell::new(),
             turn: Cell::new(0),
             typing: Cell::new(0),
             shown: Cell::new(false),
             under: RefCell::default(),
+            tall: Cell::new(0.0),
             field: RefCell::default(),
             picked: OnceCell::new(),
             preview: RefCell::new(None),
+            lines: RefCell::default(),
+            files: RefCell::default(),
+            chosen: RefCell::default(),
+            heard: RefCell::default(),
+            next: RefCell::default(),
+            again: Cell::new(None),
+            bar: RefCell::default(),
+            name: RefCell::default(),
+            away: RefCell::default(),
+            saying: RefCell::default(),
+            moved: Cell::new(None),
         });
         // SAFETY: UIViewController's plain initializer
         let this: Retained<PageView> = unsafe { msg_send![super(this), init] };
         this.setTitle(Some(&ns(&title)));
         this
+    }
+
+    /// The room there is changed (a keyboard came or went): what's being typed in stays in sight.
+    fn show_field(&self) {
+        let state = self.ivars();
+        let Some((scroll, _)) = state.content.get() else {
+            return;
+        };
+        let tall = scroll.bounds().size.height;
+        if (state.tall.replace(tall) - tall).abs() < 0.5 {
+            return;
+        }
+        if let Some(f) = state.field.borrow().load().filter(|f| f.isFirstResponder()) {
+            const ROOM: f64 = 24.0;
+            let at = f.convertRect_toView(f.bounds(), Some(scroll));
+            let low = at.origin.y + at.size.height + ROOM - tall;
+            if low > scroll.contentOffset().y {
+                scroll.setContentOffset_animated(CGPoint::new(0.0, low), true);
+            }
+        }
     }
 
     fn build(&self) {
@@ -125,22 +236,46 @@ impl PageView {
         pull.addAction_forControlEvents(
             &doing(mtm, move || {
                 if let Some(p) = to.load() {
+                    if let Some(k) = kept() {
+                        k.ask_again();
+                    }
                     p.reload();
                 }
             }),
             UIControlEvents::ValueChanged,
         );
         scroll.setRefreshControl(Some(&pull));
-        draw::fill(&view, &scroll, 0.0, 0.0);
+        scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
+        view.addSubview(&scroll);
+        // (it ends where a keyboard starts, so what's typed in is never under one)
+        let keys = view.keyboardLayoutGuide();
+        keys.setUsesBottomSafeArea(false);
+        NSLayoutConstraint::activateConstraints(
+            &NSArray::from_retained_slice(&[
+                scroll
+                    .topAnchor()
+                    .constraintEqualToAnchor(&view.topAnchor()),
+                scroll
+                    .leadingAnchor()
+                    .constraintEqualToAnchor(&view.leadingAnchor()),
+                scroll
+                    .trailingAnchor()
+                    .constraintEqualToAnchor(&view.trailingAnchor()),
+                scroll
+                    .bottomAnchor()
+                    .constraintEqualToAnchor(&keys.topAnchor()),
+            ]),
+            mtm,
+        );
+        // (the title shrinks into the bar as this scrolls)
+        self.setContentScrollView_forEdge(Some(&scroll), NSDirectionalRectEdge::All);
         let s = draw::stack(true, 8.0, mtm);
         scroll.addSubview(&s);
-        let (content, frame) = (scroll.contentLayoutGuide(), scroll.frameLayoutGuide());
-        const EDGE: f64 = 16.0;
-        /// Lines longer than this are hard to read, on an iPad or a phone on its side.
-        const WIDEST: f64 = 760.0;
+        // (across, the room beside an iPad's list, which lies over this view's side)
+        let (content, room) = (scroll.contentLayoutGuide(), view.safeAreaLayoutGuide());
         let wide = s
             .widthAnchor()
-            .constraintEqualToAnchor_constant(&frame.widthAnchor(), -2.0 * EDGE);
+            .constraintEqualToAnchor_constant(&room.widthAnchor(), -2.0 * EDGE);
         wide.setPriority(750.0);
         NSLayoutConstraint::activateConstraints(
             &NSArray::from_retained_slice(&[
@@ -149,10 +284,10 @@ impl PageView {
                 s.bottomAnchor()
                     .constraintEqualToAnchor_constant(&content.bottomAnchor(), -24.0),
                 s.centerXAnchor()
-                    .constraintEqualToAnchor(&frame.centerXAnchor()),
+                    .constraintEqualToAnchor(&room.centerXAnchor()),
                 s.widthAnchor().constraintLessThanOrEqualToConstant(WIDEST),
                 s.widthAnchor()
-                    .constraintLessThanOrEqualToAnchor_constant(&frame.widthAnchor(), -2.0 * EDGE),
+                    .constraintLessThanOrEqualToAnchor_constant(&room.widthAnchor(), -2.0 * EDGE),
                 wide,
             ]),
             mtm,
@@ -161,7 +296,7 @@ impl PageView {
         let _ = self.ivars().pull.set(pull);
     }
 
-    /// The bar's own buttons: the assistant and the alerts at the right, the space's name at the left of a tab.
+    /// The bar's own buttons: talking with Fusion and the alerts at the right, the space's name at the left of a tab.
     fn bar(&self) {
         let mtm = self.mtm();
         let nav = self.navigationItem();
@@ -184,17 +319,46 @@ impl PageView {
             UIBarButtonItem::initWithPrimaryAction(UIBarButtonItem::alloc(mtm), Some(&a))
         };
         let account = folder().and_then(|f| f.account());
+        let chosen = self.ivars().chosen.borrow().as_ref().map(Vec::len);
         let right = match (&account, &*self.ivars().go.borrow()) {
             (None, _) => Vec::new(),
+            // (while files are being chosen: what to do with them, and a way out)
+            _ if chosen.is_some() => {
+                let to = Weak::new(self);
+                let with = doing(mtm, move || {
+                    let Some(p) = to.load() else { return };
+                    let ids = p.ivars().chosen.borrow().clone().unwrap_or_default();
+                    p.act(&narrow::several(&ids));
+                });
+                with.setTitle(&ns(&match chosen {
+                    Some(0) | None => "Tap files".into(),
+                    Some(1) => "With 1 file".into(),
+                    Some(n) => format!("With {n} files"),
+                }));
+                let with = UIBarButtonItem::initWithPrimaryAction(
+                    UIBarButtonItem::alloc(mtm),
+                    Some(&with),
+                );
+                with.setEnabled(chosen.is_some_and(|n| n > 0));
+                vec![to_do("xmark", "Stop choosing", Act::Choose), with]
+            }
+            // (over another app iOS lets nothing listen, so talking isn't offered there)
+            (Some(_), Go::Alerts) if in_extension() => Vec::new(),
+            (Some(_), _) if in_extension() => {
+                vec![to_do("bell", "Alerts", Act::Open(Go::Alerts))]
+            }
             (Some(_), Go::Alerts) => {
-                vec![to_do("bubble.left", "Assistant", Act::Web("/ask".into()))]
+                vec![to_do("mic", "Talk with Fusion", Act::Talk)]
             }
             (Some(_), _) => vec![
                 to_do("bell", "Alerts", Act::Open(Go::Alerts)),
-                to_do("bubble.left", "Assistant", Act::Web("/ask".into())),
+                to_do("mic", "Talk with Fusion", Act::Talk),
             ],
         };
         nav.setRightBarButtonItems(Some(&NSArray::from_retained_slice(&right)));
+        if let Some(out) = self.ivars().out.get() {
+            return nav.setLeftBarButtonItem(Some(out));
+        }
         let first = self
             .navigationController()
             .is_some_and(|n| n.viewControllers().count() == 1)
@@ -219,6 +383,19 @@ impl PageView {
         );
     }
 
+    /// This lies over another app: `out` goes back to it.
+    pub fn closes_with(&self, out: Retained<UIBarButtonItem>) {
+        let _ = self.ivars().out.set(out);
+    }
+
+    /// Type in this screen's own box.
+    pub fn type_here(&self) {
+        let field = self.ivars().field.borrow().load();
+        if let Some(f) = field {
+            f.becomeFirstResponder();
+        }
+    }
+
     pub fn field_is(&self, f: &UITextField) {
         self.ivars().field.replace(Weak::new(f));
     }
@@ -240,10 +417,7 @@ impl PageView {
 
     /// The app was opened again: only what changes by itself is asked for again.
     pub fn came_back(&self) {
-        let changes = matches!(
-            &*self.ivars().go.borrow(),
-            Go::Home | Go::Capture | Go::Review | Go::More | Go::Alerts
-        );
+        let changes = self.ivars().go.borrow().changes();
         // (not while something is being typed)
         let typing = self
             .ivars()
@@ -251,7 +425,8 @@ impl PageView {
             .borrow()
             .load()
             .is_some_and(|f| f.isFirstResponder());
-        if (changes || !self.ivars().shown.get()) && !typing {
+        let old = self.ivars().away.borrow().load().is_some();
+        if (changes || old || !self.ivars().shown.get()) && !typing {
             self.bar();
             self.reload();
         }
@@ -295,13 +470,61 @@ impl PageView {
 
     fn show(&self, page: &Page) {
         let state = self.ivars();
-        if let Some((_, content)) = state.content.get() {
+        self.waiting(page);
+        if let Some((scroll, content)) = state.content.get() {
+            let had = state.lines.take().len();
+            state.files.take();
+            state
+                .again
+                .set((had > 0).then(|| (had, scroll.contentOffset())));
             empty(content);
             self.add(&page.blocks, content);
+            if let Some(line) = &page.away {
+                self.away(line);
+            }
             state.shown.set(true);
         }
         if let Some(p) = state.pull.get() {
             p.endRefreshing();
+        }
+    }
+
+    /// On top of the screen: that the computer isn't connected, and from when what's shown is.
+    fn away(&self, line: &str) {
+        let state = self.ivars();
+        let Some((_, content)) = state.content.get() else {
+            return;
+        };
+        // (a screen's parts come one after another: the first to say so is enough)
+        if state
+            .away
+            .borrow()
+            .load()
+            .is_some_and(|v| v.superview().is_some())
+        {
+            return;
+        }
+        let mtm = self.mtm();
+        let slot = draw::stack(true, 8.0, mtm);
+        self.add(&[Block::Note(line.into())], &slot);
+        content.insertArrangedSubview_atIndex(&slot, 0);
+        state.away.replace(Weak::new(&**slot));
+        aloud(line);
+    }
+
+    /// How many things wait stands on the tab that leads to them.
+    fn waiting(&self, page: &Page) {
+        let (Some(n), Some(tabs)) = (page.waiting, self.tabBarController()) else {
+            return;
+        };
+        let more = tabs.tabBar().items().and_then(|i| i.lastObject());
+        if let Some(item) = more {
+            let label = match n {
+                0 => None,
+                n if n > 99 => Some(ns("99+")),
+                n => Some(ns(&n.to_string())),
+            };
+            item.setBadgeValue(label.as_deref());
         }
     }
 
@@ -355,10 +578,26 @@ impl PageView {
                     // (what's asked for beside the screen itself is left out when it doesn't come)
                     self.ask_for(go.clone(), &slot, false);
                 }
+                // (as many lines as there were, after one of them changed)
+                Block::More(Go::Lines { id, name, from, .. })
+                    if self.ivars().again.get().is_some_and(|(had, _)| had > *from) =>
+                {
+                    let slot = draw::stack(true, 8.0, self.mtm());
+                    slot.addArrangedSubview(&spinner(self.mtm()));
+                    to.addArrangedSubview(&slot);
+                    let go = Go::Lines {
+                        id: id.clone(),
+                        name: name.clone(),
+                        from: *from,
+                        upto: self.ivars().again.get().map_or(0, |(had, _)| had),
+                    };
+                    self.ask_for(go, &slot, true);
+                }
                 Block::More(go) => {
+                    let lines = matches!(go, Go::Lines { .. });
                     let slot = draw::stack(true, 8.0, self.mtm());
                     let (p, s, go) = (Weak::new(self), Weak::new(&*slot), go.clone());
-                    slot.addArrangedSubview(&draw::button(
+                    let more = draw::button(
                         "Show more",
                         Some(&theme::chip()),
                         &theme::ink(),
@@ -370,7 +609,11 @@ impl PageView {
                                 p.ask_for(go.clone(), &s, true);
                             }
                         },
-                    ));
+                    );
+                    slot.addArrangedSubview(&more);
+                    if lines {
+                        self.ivars().next.replace(Weak::new(&*more));
+                    }
                     to.addArrangedSubview(&slot);
                 }
                 b => {
@@ -384,6 +627,7 @@ impl PageView {
 
     /// Fill a place in the screen with what `go` is.
     fn ask_for(&self, go: Go, slot: &UIStackView, say: bool) {
+        let lines = matches!(go, Go::Lines { .. });
         let (to, slot, again) = (Weak::new(self), Weak::new(slot), go.clone());
         background(
             self.mtm(),
@@ -393,12 +637,30 @@ impl PageView {
                     return;
                 };
                 empty(&s);
+                let line = match &r {
+                    Ok(page) => page.away.clone(),
+                    Err(Problem::Unreachable) => away_line(None),
+                    Err(_) => None,
+                };
                 match r {
-                    Ok(page) => p.add(&page.blocks, &s),
+                    Ok(page) => {
+                        // (what comes now goes on after what's there)
+                        let back = if lines { p.ivars().again.take() } else { None };
+                        p.waiting(&page);
+                        p.add(&page.blocks, &s);
+                        if let (Some((_, at)), Some((scroll, _))) = (back, p.ivars().content.get())
+                        {
+                            scroll.layoutIfNeeded();
+                            scroll.setContentOffset_animated(at, false);
+                        }
+                    }
                     Err(why) if say => {
                         p.add(&[Block::Note(why.to_string()), Block::More(again)], &s);
                     }
                     Err(_) => {}
+                }
+                if let Some(line) = line {
+                    p.away(&line);
                 }
             },
         );
@@ -421,11 +683,29 @@ impl PageView {
                 (Field::People, Go::People { which, .. }) => {
                     self.swap(Go::people(which, words));
                 }
+                (Field::Lines, Go::Item { id, name }) if !words.is_empty() => {
+                    self.open(Go::Find {
+                        id,
+                        name,
+                        words: words.into(),
+                    });
+                }
+                (Field::Lines, Go::Find { id, name, .. }) if !words.is_empty() => {
+                    self.swap(Go::Find {
+                        id,
+                        name,
+                        words: words.into(),
+                    });
+                }
+                (Field::Topics, Go::Topics { of, .. }) => self.swap(Go::topics(&of, words)),
+                (Field::Clips, _) => self.swap(Go::clips(words)),
+                (Field::Lines, _) => {}
                 _ if words.is_empty() => {}
-                (_, Go::Results { tab, .. }) => self.swap(Go::Results {
+                (_, Go::Results { tab, with, .. }) => self.swap(Go::Results {
                     words: words.into(),
                     tab,
                     page: 1,
+                    with,
                 }),
                 _ => self.open(Go::results(words)),
             };
@@ -480,8 +760,10 @@ impl PageView {
     /// Show another screen in place of this one.
     fn swap(&self, go: Go) {
         let state = self.ivars();
+        self.choose(false);
         self.setTitle(Some(&ns(screens::title(&go))));
         state.go.replace(go);
+        state.lines.take();
         if let Some((scroll, _)) = state.content.get() {
             let top = CGPoint::new(0.0, -scroll.adjustedContentInset().top);
             scroll.setContentOffset_animated(top, false);
@@ -536,11 +818,167 @@ impl PageView {
         }
     }
 
+    /// Start choosing files, or stop.
+    fn choose(&self, on: bool) {
+        let state = self.ivars();
+        let before = state.chosen.replace(on.then(Vec::new));
+        if before.is_none() && !on {
+            return;
+        }
+        for id in before.unwrap_or_default() {
+            self.mark(&id, false);
+        }
+        self.bar();
+        if on {
+            self.say("Tap the files, then what to do with them at the top");
+        }
+    }
+
+    /// While files are being chosen, a tap on one puts it in or takes it out. False: it does what it always does.
+    fn chooses(&self, act: &Act) -> bool {
+        let (Act::Open(Go::Item { id, .. }) | Act::Play { id, .. }) = act else {
+            return false;
+        };
+        let on = {
+            let mut chosen = self.ivars().chosen.borrow_mut();
+            let Some(all) = chosen.as_mut() else {
+                return false;
+            };
+            let had = all.len();
+            all.retain(|x| x != id);
+            let on = all.len() == had;
+            if on {
+                all.push(id.clone());
+            }
+            on
+        };
+        self.mark(id, on);
+        self.bar();
+        aloud(if on { "Chosen" } else { "Taken out" });
+        true
+    }
+
+    fn mark(&self, id: &str, on: bool) {
+        for (i, v) in &*self.ivars().files.borrow() {
+            if let Some(v) = v.load().filter(|_| i == id) {
+                draw::mark(&v, on);
+            }
+        }
+    }
+
+    /// One of the files the screen lists.
+    pub fn file(&self, id: &str, v: &UIView) {
+        self.ivars()
+            .files
+            .borrow_mut()
+            .push((id.into(), Weak::new(v)));
+        // (it's shown again while it's among those chosen)
+        let on = self
+            .ivars()
+            .chosen
+            .borrow()
+            .as_ref()
+            .is_some_and(|c| c.iter().any(|x| x == id));
+        if on {
+            draw::mark(v, true);
+        }
+    }
+
     pub fn act(&self, act: &Act) {
+        if self.chooses(act) {
+            return;
+        }
         match act {
+            Act::Choose => {
+                let on = self.ivars().chosen.borrow().is_none();
+                self.choose(on);
+            }
+            Act::Narrow {
+                title,
+                among,
+                go,
+                into,
+            } => {
+                let (to, go, into) = (Weak::new(self), go.clone(), into.clone());
+                pick::pick(self, title, among, false, move |what, _| {
+                    if let (Some(p), Some(what)) = (to.load(), what.as_str()) {
+                        p.swap(go.narrowed(&[(into.as_str(), Some(what))]));
+                    }
+                });
+            }
             Act::Open(go) => self.open(go.clone()),
             Act::Swap(go) => self.swap(go.clone()),
-            Act::Play { id, at, .. } => media::play(self, id, *at),
+            Act::Play { id, name, at } => player::play(self, id, name, *at, true),
+            Act::Hear { id, name, at } => player::play(self, id, name, *at, false),
+            Act::Copy(text) => self.copy(text),
+            Act::CopyFrom(call) => media::copy_from(self, call),
+            Act::Send { call, name } => media::send(self, call, name),
+            Act::Menu { title, choices } => {
+                let choices = choices
+                    .iter()
+                    .map(|b| -> Pick {
+                        let (to, act) = (Weak::new(self), b.act.clone());
+                        let what = move || {
+                            if let Some(p) = to.load() {
+                                p.act(&act);
+                            }
+                        };
+                        (b.label.clone(), UIAlertActionStyle::Default, Box::new(what))
+                    })
+                    .collect();
+                let sheet = UIAlertControllerStyle::ActionSheet;
+                choose(
+                    self,
+                    (title, ""),
+                    choices,
+                    ("Cancel", Box::new(|| {})),
+                    sheet,
+                );
+            }
+            Act::Write {
+                title,
+                hint,
+                text,
+                long,
+                tell,
+                into,
+            } => {
+                let (to, tell, into) = (Weak::new(self), tell.clone(), into.clone());
+                let then = move |said: String| {
+                    if let Some(p) = to.load() {
+                        // (what the page is found by, too, once Fusion has it)
+                        if tell.renames(&into) {
+                            p.ivars().name.replace(Some(said.clone()));
+                        }
+                        p.tell(tell.with(&into, said));
+                    }
+                };
+                if *long {
+                    words::write(self, title, hint, text, then);
+                } else {
+                    question(self, title, hint, text, "Save", false, then);
+                }
+            }
+            Act::Sure {
+                title,
+                detail,
+                button,
+                tell,
+            } => {
+                let (to, tell) = (Weak::new(self), tell.clone());
+                let what: Box<dyn Fn()> = Box::new(move || {
+                    if let Some(p) = to.load() {
+                        p.tell(tell.clone());
+                    }
+                });
+                choose(
+                    self,
+                    (title, detail),
+                    vec![(button.clone(), UIAlertActionStyle::Destructive, what)],
+                    ("Cancel", Box::new(|| {})),
+                    UIAlertControllerStyle::Alert,
+                );
+            }
             Act::File { id, name } => media::open(self, id, name),
             Act::Web(path) => {
                 let at = folder()
@@ -550,29 +988,40 @@ impl PageView {
                 if at.is_empty() {
                     ask(
                         self,
-                        "This opens in the browser",
-                        "It needs your Fusion to be reachable from the web, behind a sign-in. On your computer, turn on the whole app in Settings › MCP and remote access. Then sync this device.",
+                        "This is one of your computer's pages",
+                        "It opens here once your Fusion can be reached from the web, behind a sign-in. On your computer, turn on Open Fusion to the internet in Settings › Sign-in and remote access. Then sync this device.",
                         Vec::new(),
                     );
                 } else {
-                    open_web(&format!("{at}{path}"), self.mtm());
+                    open_inside(self, &format!("{at}{path}"));
                 }
             }
             Act::Tell(t) => self.tell(t.clone()),
-            Act::AskName { group } => {
-                let (group, to) = (*group, Weak::new(self));
-                question(self, "Who is this?", "Name", "Save", false, move |name| {
+            Act::Do { tell, said, undo } => self.tell_then(tell.clone(), said, undo.clone()),
+            Act::Pick {
+                title,
+                among,
+                new,
+                make,
+                tell,
+                into,
+            } => {
+                let (to, tell, into) = (Weak::new(self), tell.clone(), into.clone());
+                let make = make.clone();
+                pick::pick(self, title, among, *new, move |what, new| {
                     if let Some(p) = to.load() {
-                        p.tell(Tell::Name { group, name });
+                        p.tell(tell.picked(&into, what, new, make.as_ref()));
                     }
                 });
             }
+            Act::HearVoice { name } => player::play_voice(self, name),
             Act::AskAgain => {
                 let to = Weak::new(self);
                 question(
                     self,
                     "Ask something else",
                     "Your question",
+                    "",
                     "Ask",
                     false,
                     move |words| {
@@ -604,24 +1053,250 @@ impl PageView {
                     )],
                 );
             }
-            Act::Record => capture::record(self),
+            Act::Record => crate::sound::record(self),
+            Act::Film => crate::film::open(self),
+            Act::Screen => crate::screen::open(self),
+            Act::Talk => crate::talk::open(self),
+            Act::Camera => crate::camera::open(self),
+            Act::Scan => crate::camera::scan(self),
             Act::Photos => capture::photos(self),
             Act::Files => capture::files(self),
             Act::Link => capture::link(self),
         }
     }
 
+    /// The screen shows this already.
+    pub fn shows(&self, go: &Go) -> bool {
+        *self.ivars().go.borrow() == *go
+    }
+
+    fn renamed(&self, to: &str) {
+        if let Go::Item { name, .. }
+        | Go::Person { name }
+        | Go::InHome { name, .. }
+        | Go::Collection { name, .. }
+        | Go::Thing { name, .. } = &mut *self.ivars().go.borrow_mut()
+        {
+            *name = to.into();
+            self.setTitle(Some(&ns(to)));
+        }
+    }
+
+    pub fn copy(&self, text: &str) {
+        copy_text(text);
+        self.say("Copied");
+    }
+
+    /// Say something small that needs no answer: it goes by itself.
+    pub fn say(&self, what: &str) {
+        self.say_with(what, None);
+    }
+
+    fn say_with(&self, what: &str, undo: Option<Tell>) {
+        let mtm = self.mtm();
+        let Some(view) = self.view() else { return };
+        let l = draw::label(
+            what,
+            &theme::font(15.0, theme::SEMIBOLD),
+            &theme::page(),
+            mtm,
+        );
+        let v = UIView::new(mtm);
+        v.setBackgroundColor(Some(&theme::ink()));
+        v.layer().setCornerRadius(20.0);
+        v.setUserInteractionEnabled(undo.is_some());
+        v.setTranslatesAutoresizingMaskIntoConstraints(false);
+        // (one at a time: a second answer's words take the place of the first's)
+        if let Some(before) = self.ivars().saying.replace(Weak::new(&*v)).load() {
+            before.removeFromSuperview();
+        }
+        let line = draw::stack(false, 14.0, mtm);
+        line.addArrangedSubview(&l);
+        let long = match (&undo, what.len()) {
+            (Some(_), _) => 6,
+            (None, 21..) => 4,
+            _ => 2,
+        };
+        if let Some(undo) = undo {
+            let b = draw::label(
+                "Undo",
+                &theme::font(15.0, theme::HEAVY),
+                &theme::page(),
+                mtm,
+            );
+            draw::give(&b, 1000.0);
+            // (its answer, "Undone", takes this one's place)
+            let back = Act::Do {
+                tell: undo,
+                said: "Undone".into(),
+                undo: None,
+            };
+            let tap = draw::tappable(&b, 8.0, 6.0, "Undo", &back, self);
+            line.addArrangedSubview(&tap);
+        }
+        draw::fill(&v, &line, 18.0, 10.0);
+        view.addSubview(&v);
+        let room = view.safeAreaLayoutGuide();
+        NSLayoutConstraint::activateConstraints(
+            &NSArray::from_retained_slice(&[
+                v.centerXAnchor()
+                    .constraintEqualToAnchor(&room.centerXAnchor()),
+                v.topAnchor()
+                    .constraintEqualToAnchor_constant(&room.topAnchor(), 12.0),
+                v.widthAnchor()
+                    .constraintLessThanOrEqualToAnchor_constant(&room.widthAnchor(), -2.0 * EDGE),
+            ]),
+            mtm,
+        );
+        aloud(what);
+        let gone = Weak::new(&*v);
+        background(
+            mtm,
+            move || std::thread::sleep(Duration::from_secs(long)),
+            move |(), _| {
+                if let Some(v) = gone.load() {
+                    v.removeFromSuperview();
+                }
+            },
+        );
+    }
+
+    /// A line of the recording this shows, said from `at` on.
+    pub fn said(&self, at: f64, v: &UIView) {
+        v.layer().setCornerRadius(10.0);
+        self.ivars().lines.borrow_mut().push((at, Weak::new(v)));
+    }
+
+    /// `id` is heard, and is at `at`: its line is marked and kept in sight.
+    pub fn follow(&self, id: &str, at: f64) {
+        let state = self.ivars();
+        let this = matches!(&*state.go.borrow(), Go::Item { id: i, .. } | Go::Find { id: i, .. } if i == id);
+        let Some((scroll, _)) = state.content.get().filter(|_| this) else {
+            return;
+        };
+        if scroll.isDragging() || scroll.isDecelerating() {
+            state.moved.set(Some(Instant::now()));
+        }
+        let (now, near) = {
+            let lines = state.lines.borrow();
+            let i = lines.partition_point(|(t, _)| *t <= at + 0.05);
+            let v = i
+                .checked_sub(1)
+                .and_then(|i| lines.get(i))
+                .and_then(|(_, v)| v.load());
+            (v, i + NEAR > lines.len())
+        };
+        let before = state.heard.borrow().load();
+        if now.as_deref().map(std::ptr::from_ref) == before.as_deref().map(std::ptr::from_ref) {
+            return;
+        }
+        state
+            .heard
+            .replace(now.as_deref().map(Weak::new).unwrap_or_default());
+        if let Some(b) = before {
+            b.setBackgroundColor(None);
+        }
+        if near && let Some(b) = state.next.take().load() {
+            b.sendActionsForControlEvents(UIControlEvents::TouchUpInside);
+        }
+        let Some(v) = now else { return };
+        v.setBackgroundColor(Some(&theme::source()));
+        // (whoever is reading elsewhere isn't pulled away)
+        const LEFT_ALONE: Duration = Duration::from_secs(4);
+        if state.moved.get().is_some_and(|m| m.elapsed() < LEFT_ALONE) {
+            return;
+        }
+        let r = v.convertRect_toView(v.bounds(), Some(scroll));
+        let inset = scroll.adjustedContentInset();
+        let top = scroll.contentOffset().y + inset.top;
+        let tall = scroll.bounds().size.height - inset.top - inset.bottom;
+        if r.origin.y >= top && r.origin.y + r.size.height <= top + tall {
+            return;
+        }
+        let most = (scroll.contentSize().height + inset.bottom - scroll.bounds().size.height)
+            .max(-inset.top);
+        let to = (r.origin.y - inset.top - tall / 3.0).clamp(-inset.top, most);
+        scroll.setContentOffset_animated(CGPoint::new(0.0, to), true);
+    }
+
+    /// The player's bar stands at the foot, over what scrolls; None: it's gone.
+    pub fn bar_room(&self, bar: Option<&UIView>) {
+        let state = self.ivars();
+        let (Some(view), Some((scroll, _))) = (self.view(), state.content.get()) else {
+            return;
+        };
+        let was = state.bar.borrow().load();
+        if let (Some(a), Some(b)) = (bar, &was)
+            && std::ptr::eq(a, &**b)
+            && a.superview().is_some_and(|s| std::ptr::eq(&*s, &*view))
+        {
+            return;
+        }
+        let mut room = 0.0;
+        if let Some(bar) = bar {
+            bar.removeFromSuperview();
+            bar.setTranslatesAutoresizingMaskIntoConstraints(false);
+            view.addSubview(bar);
+            NSLayoutConstraint::activateConstraints(
+                &NSArray::from_retained_slice(&[
+                    bar.leadingAnchor()
+                        .constraintEqualToAnchor(&view.leadingAnchor()),
+                    bar.trailingAnchor()
+                        .constraintEqualToAnchor(&view.trailingAnchor()),
+                    bar.bottomAnchor()
+                        .constraintEqualToAnchor(&view.safeAreaLayoutGuide().bottomAnchor()),
+                ]),
+                self.mtm(),
+            );
+            view.layoutIfNeeded();
+            room = bar.bounds().size.height;
+        }
+        state.bar.replace(bar.map(Weak::new).unwrap_or_default());
+        let mut inset = scroll.contentInset();
+        inset.bottom = room;
+        scroll.setContentInset(inset);
+    }
+
     fn tell(&self, t: Tell) {
-        let to = Weak::new(self);
+        self.tell_then(t, "", None);
+    }
+
+    /// Tell Fusion, and once it has it, say so ("": nothing) with a way back.
+    fn tell_then(&self, t: Tell, said: &str, undo: Option<Tell>) {
+        let (to, said, leaves) = (Weak::new(self), said.to_string(), t.leaves());
+        let name = self.ivars().name.take();
         self.busy(true);
         background(
             self.mtm(),
-            move || with_fusion(|c, _| screens::tell(c, &t)),
+            move || {
+                let folder = folder().ok_or_else(|| Problem::Said(NO_FOLDER.into()))?;
+                with_fusion(|c, _| changes::tell(&folder, c, &t))
+            },
             move |r, _| {
                 let Some(p) = to.load() else { return };
                 p.busy(false);
                 match r {
-                    Ok(()) => p.reload(),
+                    Ok(told) => {
+                        p.choose(false);
+                        if told == Told::Waits {
+                            p.say_with(WAITS, None);
+                        } else if !said.is_empty() {
+                            p.say_with(&said, undo);
+                        }
+                        if let Some(name) = name {
+                            p.renamed(&name);
+                        }
+                        // (what it showed is gone: back to where it was opened)
+                        let back = p
+                            .navigationController()
+                            .filter(|n| leaves && n.viewControllers().len() > 1);
+                        match back {
+                            Some(n) => {
+                                n.popViewControllerAnimated(true);
+                            }
+                            None => p.reload(),
+                        }
+                    }
                     Err(why) => ask(&p, "This wasn't saved", &why.to_string(), Vec::new()),
                 }
             },
@@ -645,17 +1320,38 @@ impl PageView {
     }
 }
 
+/// VoiceOver says it.
+fn aloud(what: &str) {
+    // SAFETY: a constant of UIKit's, and words to read out
+    unsafe {
+        UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, Some(&ns(what)));
+    }
+}
+
+/// What to say on top while the computer is away; `old`: from when what's shown is.
+fn away_line(old: Option<i64>) -> Option<String> {
+    let folder = folder()?;
+    let away = kept().is_some_and(|k| k.is_away());
+    let waiting = outbox::waiting(&folder).len() + changes::waiting(&folder);
+    notice(away, old, waiting, &clock())
+}
+
+const WAITS: &str = "Kept on this device until your computer is connected";
+
 fn load(go: &Go) -> Result<Page, Problem> {
-    let waiting = folder()
-        .ok_or_else(|| Problem::Said(NO_FOLDER.into()))
-        .map(|f| outbox::waiting(&f))?;
+    let folder = folder().ok_or_else(|| Problem::Said(NO_FOLDER.into()))?;
+    let waiting = outbox::waiting(&folder);
     with_fusion(|c, a| {
         let here = Here {
             account: Some(a),
             clock: clock(),
             waiting: &waiting,
         };
-        screens::load(go, c, &here)
+        let page = screens::load(go, c, &here)?;
+        Ok(Page {
+            away: away_line(c.old()),
+            ..page
+        })
     })
 }
 
@@ -672,60 +1368,4 @@ fn spinner(mtm: MainThreadMarker) -> Retained<UIView> {
     );
     s.startAnimating();
     Retained::into_super(s)
-}
-
-/// Ask for a few words.
-pub fn question(
-    on: &UIViewController,
-    title: &str,
-    hint: &str,
-    go: &str,
-    address: bool,
-    then: impl Fn(String) + 'static,
-) {
-    let mtm = on.mtm();
-    let a = UIAlertController::alertControllerWithTitle_message_preferredStyle(
-        Some(&ns(title)),
-        None,
-        UIAlertControllerStyle::Alert,
-        mtm,
-    );
-    let hint = ns(hint);
-    let set = block2::RcBlock::new(move |f: std::ptr::NonNull<UITextField>| {
-        // SAFETY: UIKit passes the field it made, for the length of this call
-        let f = unsafe { f.as_ref() };
-        f.setPlaceholder(Some(&hint));
-        if address {
-            use objc2_ui_kit::{UIKeyboardType, UITextInputTraits};
-            f.setKeyboardType(UIKeyboardType::URL);
-        }
-    });
-    a.addTextFieldWithConfigurationHandler(Some(&set));
-    // (the question holds the button, so the button holds only a weak way back)
-    let from = Weak::new(&*a);
-    let done = block2::RcBlock::new(move |_: std::ptr::NonNull<UIAlertAction>| {
-        let text = from
-            .load()
-            .and_then(|a| a.textFields())
-            .and_then(|f| f.firstObject())
-            .and_then(|f| f.text())
-            .map(|t| t.to_string())
-            .unwrap_or_default();
-        if !text.trim().is_empty() {
-            then(text.trim().to_string());
-        }
-    });
-    a.addAction(&UIAlertAction::actionWithTitle_style_handler(
-        Some(&ns("Cancel")),
-        UIAlertActionStyle::Cancel,
-        None,
-        mtm,
-    ));
-    a.addAction(&UIAlertAction::actionWithTitle_style_handler(
-        Some(&ns(go)),
-        UIAlertActionStyle::Default,
-        Some(&done),
-        mtm,
-    ));
-    on.presentViewController_animated_completion(&a, true, None);
 }

@@ -30,7 +30,7 @@ chacha20poly1305 = { version = "0.11", default-features = false, features = ["al
 # a userspace IPv4 and TCP stack (0BSD), so devices reach Fusion at its mesh address with no TUN device or root
 # one dual-stack UDP socket for the underlay (MIT OR Apache-2.0)
 socket2 = "0.6"
-smoltcp = { version = "0.14", default-features = false, features = ["std", "log", "medium-ip", "proto-ipv4", "socket-tcp", "auto-icmp-echo-reply"] }
+smoltcp = { version = "0.14", default-features = false, features = ["std", "log", "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp", "auto-icmp-echo-reply"] }
 
 [dev-dependencies]
 tempfile = "3"
@@ -39,3 +39,7 @@ tempfile = "3"
 all = { level = "warn", priority = -1 }
 
 [workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

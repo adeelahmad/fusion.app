@@ -662,6 +662,7 @@ pub fn repair_lines(
     };
     let mp = Py::Dict(m.clone());
     let mut src = fusion_reads::py::get_or_none(&mp, "path").to_str();
+    fusion_reads::vault::refuse(&src)?;
     if !std::path::Path::new(&src).is_file() {
         let remote = fusion_reads::py::get_or_none(&mp, "remote");
         if !remote.truthy() {

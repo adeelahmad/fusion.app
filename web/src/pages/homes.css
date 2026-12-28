@@ -9,3 +9,7 @@
 .fu-home-link[aria-current="page"] { background: var(--fu-selected, #2680eb22); font-weight: 600; }
 .fu-home-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .fu-home-cards a { color: inherit; text-decoration: none; }
+
+/* To-dos (ADR-163), on their page and on a home's. */
+.fu-todo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--fu-line, #8882); }
+.fu-todo input[type="date"] { font: inherit; color: inherit; background: transparent; border: 1px solid var(--fu-line, #8886); border-radius: 8px; padding: 4px 8px; color-scheme: light dark; }

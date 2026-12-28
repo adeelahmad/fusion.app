@@ -46,7 +46,7 @@ pub struct Entry {
     pub source: String,
 }
 
-/// What a plugin asks for: the hosts it calls, the programs it runs, the events it hooks.
+/// What a plugin asks for: the hosts it calls, the programs it runs, the events it hooks, the calls of Fusion's API.
 pub fn asks(p: &Plugin) -> Value {
     let programs: Vec<String> = p
         .nodes
@@ -55,12 +55,12 @@ pub fn asks(p: &Plugin) -> Value {
         .filter_map(|n| n.program_line())
         .collect();
     let hooks: Vec<String> = p.hooks.iter().flat_map(|h| h.on.clone()).collect();
-    json!({"network": p.permissions.network, "programs": programs, "hooks": hooks})
+    json!({"network": p.permissions.network, "programs": programs, "hooks": hooks, "api": p.permissions.api})
 }
 
 /// Whether `new` asks for anything `old` didn't.
 pub fn grew(old: &Value, new: &Value) -> bool {
-    ["network", "programs", "hooks"].iter().any(|k| {
+    ["network", "programs", "hooks", "api"].iter().any(|k| {
         let had: Vec<&Value> = old[k]
             .as_array()
             .map(|a| a.iter().collect())
@@ -403,6 +403,9 @@ fn place(
         return done(Err(format!("couldn't put it in place: {e}")));
     }
     let _ = std::fs::remove_dir_all(staging);
+    if approve {
+        home.allow_api(&p.id, &p.permissions.api)?;
+    }
     let plugin = check(&target, version).map_err(|ps| problems_text(&ps))?;
     Ok(Outcome::Installed {
         plugin: Box::new(plugin),
@@ -454,6 +457,6 @@ pub fn uninstall(home: &Home, id: &str) -> Result<PathBuf, String> {
     ));
     std::fs::rename(&dir, &to).map_err(|e| e.to_string())?;
     let _ = home.set_hooks(id, false);
-    let _ = home.allow(id, false);
+    let _ = home.forget(id);
     Ok(to)
 }

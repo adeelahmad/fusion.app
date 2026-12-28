@@ -31,12 +31,20 @@ hayro = "0.9"
 # Office Open XML, OpenDocument and EPUB are zip files of XML (both already in the binary)
 zip = { version = "9", default-features = false, features = ["deflate"] }
 quick-xml = "0.42"
+# .tar and .gz (both already in the binary)
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
+# Word and PowerPoint 97-2003 are compound files (MIT)
+cfb = "0.16"
 # spreadsheets: xlsx, xlsm, xls, ods (MIT)
 calamine = { version = "0.39", default-features = false }
 # Markdown (MIT)
 pulldown-cmark = { version = "0.13", default-features = false }
 # HTML (ISC; already in the binary)
 scraper = "0.29"
+# pages saved by Chrome (.mhtml, MIME) and Safari (.webarchive, a property list); both already in the binary
+mail-parser = { version = "0.11", default-features = false }
+plist = { version = "1", default-features = false }
 # plain text in any encoding (Apache-2.0 OR MIT; encoding_rs already in the binary)
 encoding_rs = "0.8"
 chardetng = "0.1"
@@ -52,3 +60,7 @@ tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
 all = { level = "warn", priority = -1 }
 
 [workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

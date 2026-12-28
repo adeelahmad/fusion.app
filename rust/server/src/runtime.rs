@@ -31,6 +31,8 @@ pub struct Runtime {
     watch_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Recordings transcribed by a job of their own now (path -> state).
     pub transcribing: Mutex<BTreeMap<String, String>>,
+    /// The runs the app started itself (re-transcribing, files added), going now: a pause stops them too.
+    pub own_runs: Mutex<Vec<Arc<Watcher>>>,
     /// Where the API listens (the settings' api_host and api_port as it was started).
     pub host: String,
     pub port: u16,
@@ -268,6 +270,7 @@ async fn keep_graph(me: Arc<Runtime>) {
             let m = me.clone();
             let dbp_on = fusion_catalogue::clock::time() >= link_pause;
             let got = tokio::task::spawn_blocking(move || -> Result<Py> {
+                let _going = fusion_reads::rest::start("reading names in new recordings");
                 let st = m.api.store()?;
                 let cfg = m.api.cfg()?;
                 fusion_reads::graph_build::catch_up(
@@ -313,6 +316,7 @@ async fn keep_graph(me: Arc<Runtime>) {
             let ai_due = now >= review_next;
             let got = tokio::task::spawn_blocking(
                 move || -> Result<fusion_reads::graph_review::Tally> {
+                    let _going = fusion_reads::rest::begin("cleaning up names");
                     let st = m.api.store()?;
                     let cfg = m.api.cfg()?;
                     let owners: Vec<String> = match cfg.get("graph_owner_names") {
@@ -396,6 +400,7 @@ pub async fn start(api: Arc<Api>, host: &str, port: u16, watch: bool) -> Arc<Run
         watcher: Mutex::new(None),
         watch_task: Mutex::new(None),
         transcribing: Mutex::new(BTreeMap::new()),
+        own_runs: Mutex::new(Vec::new()),
         host: host.to_string(),
         port,
         closing: AtomicBool::new(false),
@@ -405,6 +410,10 @@ pub async fn start(api: Arc<Api>, host: &str, port: u16, watch: bool) -> Arc<Run
     *lock(&pausing.runtime) = Arc::downgrade(&me);
     let _ = RUNTIME.set(me.clone());
     rt.spawn(keep_processing(me.clone()));
+    {
+        let _in = rt.enter();
+        me.keep_asking_pauses();
+    }
     if let Ok(cfg) = api.cfg() {
         fusion_reads::stopwords::configure(&cfg);
     }

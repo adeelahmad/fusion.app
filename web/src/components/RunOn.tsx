@@ -85,12 +85,20 @@ export function StepRunOnPicker({step, value, onChange, label = 'Run on', descri
   let machines = (res.data?.step_machines?.[step] ?? []).filter(m => m.place !== 'here');
   let v = value || 'here';
   let picked = machines.find(m => m.place === v);
-  let lost = v !== 'here' && !picked;
+  // the queue shared over the owner's machines, and a pool's too when it grows long (ADR-169)
+  let shared = [
+    {place: 'spread', name: 'This computer and my other machines', note: 'Each file goes to whichever of your machines is free: this one first, then your nodes.'},
+    ...machines.filter(m => m.place.startsWith('pool:')).map(p => ({place: `spread:${p.place}`, name: `My machines, then ${p.name}`,
+      note: 'Your own machines first. When files pile up, the pool starts a machine, within its limit and your budget.'})),
+  ];
+  let share = shared.find(s => s.place === v);
+  let lost = v !== 'here' && !picked && !share;
   return (
     <Picker label={label} isDisabled={isDisabled} value={v} onChange={k => onChange(k == null || k === 'here' ? '' : String(k))}
-      description={lost && res.data ? 'This machine or pool is no longer there: pick another.' : picked?.note || description} styles={style({width: 280})}>
+      description={lost && res.data ? 'This machine or pool is no longer there: pick another.' : share?.note || picked?.note || description} styles={style({width: 280})}>
       {[
         <PickerItem key="here" id="here">This computer</PickerItem>,
+        ...shared.map(m => <PickerItem key={m.place} id={m.place}>{m.name}</PickerItem>),
         ...machines.map(m => <PickerItem key={m.place} id={m.place}>{m.ready ? m.name : `${m.name} (can't now)`}</PickerItem>),
         ...(lost ? [<PickerItem key={v} id={v}>{v}</PickerItem>] : []),
       ]}

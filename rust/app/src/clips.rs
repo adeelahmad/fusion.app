@@ -59,6 +59,22 @@ pub fn any(home: &Path) -> bool {
     home.join(fusion_clips::DIR).is_dir()
 }
 
+/// The newest clips with the words of `q` (all, for none).
+pub fn found(home: &Path, q: &str, most: usize) -> Vec<fusion_clips::Clip> {
+    if !any(home) {
+        return Vec::new();
+    }
+    let ask = Ask {
+        q,
+        limit: most,
+        ..Ask::default()
+    };
+    Held::of(home)
+        .and_then(|mut h| h.clips()?.list(&ask))
+        .map(|p| p.items)
+        .unwrap_or_default()
+}
+
 /// Makes room as the settings say, a little at a time so that copying never waits long.
 fn make_room(home: &Path) {
     let s = Settings::load(home);
@@ -99,6 +115,7 @@ pub fn start(home: PathBuf) {
         .name("clips-words".into())
         .spawn(move || {
             while let Ok((home, id)) = rx.recv() {
+                fusion_reads::rest::wait(&|| false);
                 if let Err(e) = read_words(&home, &id) {
                     fusion_reads::logs::warning(&format!(
                         "clipboard history: the words in a picture weren't read: {e}"

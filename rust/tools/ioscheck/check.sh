@@ -8,4 +8,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 cd "$here/../../../ios"
 cargo fmt --check
 cargo clippy --locked --release --target aarch64-apple-ios -- -D warnings
+# (the simulator's own part, where its target is installed)
+if rustup target list --installed | grep -qx aarch64-apple-ios-sim; then
+  cargo clippy --locked --release --target aarch64-apple-ios-sim -- -D warnings
+fi
 python3 -I "$here/project.py"

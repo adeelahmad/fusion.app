@@ -30,6 +30,12 @@
 //!   older ones.
 //! - `bodies-and-gaze` and `video-bodies-and-gaze` (ADR-088): body pose, where faces look (and at whom) and
 //!   cut-outs of the objects found, on a picture or on a video's keyframes. Run by hand.
+//! - `video-subtitles`, `video-blur`, `split-recording`, `video-convert`, `video-larger`, `video-script-subtitles`,
+//!   `call-sides`, `loudness` and `video-quiet-parts`
+//!   (ADR-166): what a
+//!   recording's page makes from it: subtitles put on, faces and private text blurred for sharing, a long meeting
+//!   cut into files, a copy that plays everywhere; and its black, frozen and silent parts with the subtitles it came
+//!   with. Run by hand, with the choices made on the page for that run alone.
 //! - `loop-body-example` and `loop-example`: the loop nodes shown working. The body adds 1 to what it's handed and
 //!   says stop at 5; the example runs it with *Repeat* from 0 (ends at 5, five rounds) and with *For each* over
 //!   [1, 2, 3] (gives [2, 3, 4]). Run by hand on any file; clone either to make your own loop.
@@ -67,6 +73,16 @@ pub const AUDIO_RESTORE: &str = "audio-restore";
 pub const PICTURE_RESTORE: &str = "picture-restore";
 /// A video's keyframes upscaled (ADR-059); run by hand.
 pub const VIDEO_UPSCALE: &str = "video-frames-upscale";
+/// What a recording's page makes from it (ADR-166); each run by hand.
+pub const VIDEO_SUBTITLES: &str = "video-subtitles";
+pub const VIDEO_BLUR: &str = "video-blur";
+pub const SPLIT_RECORDING: &str = "split-recording";
+pub const VIDEO_CONVERT: &str = "video-convert";
+pub const VIDEO_QUIET_PARTS: &str = "video-quiet-parts";
+pub const VIDEO_LARGER: &str = "video-larger";
+pub const VIDEO_SCRIPT: &str = "video-script-subtitles";
+pub const CALL_SIDES: &str = "call-sides";
+pub const LOUDNESS: &str = "loudness";
 /// The faces on each new video's keyframes, named after the people you named; by itself only while recognition is on.
 pub const VIDEO_FACES: &str = "video-faces";
 /// The faces in each new picture, named after the people you named; by itself only while recognition is on.
@@ -230,7 +246,23 @@ pub const DOC_EVAL_DATASET: &str = "doc-eval";
 pub const DISTILL_DATASET: &str = "distilled";
 pub const IMAGE_QA_DATASET: &str = "image-qa";
 /// Ids no user flow can have: the built-in flows', and the routes' own words under `/api/flows/`.
-pub const RESERVED: [&str; 47] = [
+pub const RESERVED: [&str; 62] = [
+    // (`make::FLOWS`)
+    "make-text",
+    "make-episode",
+    "make-speech",
+    "make-translation",
+    "make-picture",
+    "make-clip",
+    VIDEO_SCRIPT,
+    CALL_SIDES,
+    LOUDNESS,
+    VIDEO_LARGER,
+    VIDEO_SUBTITLES,
+    VIDEO_BLUR,
+    SPLIT_RECORDING,
+    VIDEO_CONVERT,
+    VIDEO_QUIET_PARTS,
     CATCH_UP,
     TRANSCRIPTION,
     DATASET_WORK_TECH,
@@ -413,13 +445,13 @@ pub fn picture_facts_json() -> Value {
 /// colours, codes, hash), then the local models on the viewable frame, so a RAW or HEIC file is read like a JPEG:
 /// CLIP (search by words and lookalikes), objects (YOLOX), a caption (BLIP), sensitive content, and the text on it,
 /// indexed by meaning (v2, so Ask and search_meaning find a photo's text whatever words it uses; the app's meaning
-/// backfill covers pictures read before v2). Where the words of a search are in a picture is the Search page's
+/// backfill covers pictures read before v2), and whose document it is when it is a photo of one (v3, ADR-148). Where the words of a search are in a picture is the Search page's
 /// *Show where* (`/api/pictures/search?boxes=1`), so `image.find` needs no flow. Each model downloads once, on first use. A watched folder's `flows: {"pictures": false}` keeps it off.
 pub fn pictures_json() -> Value {
     json!({
         "format": 1,
         "id": PICTURES,
-        "version": 2,
+        "version": 3,
         "title": "Pictures: search, objects, captions and text",
         "enabled": true,
         "triggers": ["resource.added", "manual"],
@@ -437,11 +469,13 @@ pub fn pictures_json() -> Value {
             {"id": "caption", "step": "image.describe", "title": "Describe picture"},
             {"id": "moderate", "step": "image.moderate", "title": "Sensitive content"},
             {"id": "ocr", "step": "image.ocr", "title": "Read text (OCR)"},
-            {"id": "meaning", "step": "text.embed", "title": "Index text by meaning"}
+            {"id": "meaning", "step": "text.embed", "title": "Index text by meaning"},
+            {"id": "papers", "step": "people.papers", "title": "Suggest whose document it is"}
         ],
         "edges": [
             {"from": "meta.facts", "to": "place.facts"},
             {"from": "ocr.text", "to": "meaning.after"},
+            {"from": "ocr.text", "to": "papers.after"},
             {"from": "decode.image", "to": "colors.image"},
             {"from": "decode.image", "to": "codes.image"},
             {"from": "decode.image", "to": "phash.image"},
@@ -463,7 +497,8 @@ pub fn pictures_json() -> Value {
             "caption": {"x": 560, "y": 360},
             "moderate": {"x": 840, "y": 240},
             "ocr": {"x": 0, "y": 440},
-            "meaning": {"x": 280, "y": 480}
+            "meaning": {"x": 280, "y": 480},
+            "papers": {"x": 560, "y": 480}
         }}
     })
 }
@@ -581,7 +616,7 @@ pub fn dataset_eval_json() -> Value {
             {"id": "set", "step": "eval.set", "title": "Eval set (held-out rows)",
              "params": {"dataset": WORK_TECH_DATASET, "split": "test", "size": 100}},
             {"id": "compare", "step": "eval.compare", "title": "Base vs fine-tuned",
-             "params": {"max_rows": 50}}
+             "params": {"max_rows": 50}, "score": {"name": "f1", "from": "f1"}}
         ],
         "edges": [
             {"from": "set.set", "to": "compare.set"}
@@ -1641,8 +1676,153 @@ pub fn catch_up_json() -> Value {
     })
 }
 
+/// A flow run by hand over recordings of these kinds.
+fn by_hand(id: &str, title: &str, kinds: &[&str], nodes: Value, edges: Value) -> Value {
+    let layout: serde_json::Map<String, Value> = nodes
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|n| n["id"].as_str())
+        .enumerate()
+        .map(|(i, id)| (id.to_string(), json!({"x": 260 * i, "y": 0})))
+        .collect();
+    json!({
+        "format": 1,
+        "id": id,
+        "version": 1,
+        "title": title,
+        "enabled": true,
+        "triggers": ["manual"],
+        "takes": {"op": "kind", "any": kinds},
+        "nodes": nodes,
+        "edges": edges,
+        "layout": {"nodes": layout}
+    })
+}
+
+/// `video-subtitles` (ADR-166): the transcript put on the video as subtitles.
+pub fn video_subtitles_json() -> Value {
+    let nodes = json!([{"id": "subtitles", "step": "video.add_subtitles", "title": "Subtitles on the video"}]);
+    by_hand(
+        VIDEO_SUBTITLES,
+        "Video: add subtitles",
+        &["video"],
+        nodes,
+        json!([]),
+    )
+}
+
+/// `video-blur` (ADR-166): a copy to share, with faces and private text blurred and private words silenced.
+pub fn video_blur_json() -> Value {
+    let nodes =
+        json!([{"id": "blur", "step": "video.redact", "title": "Blur faces and private text"}]);
+    by_hand(
+        VIDEO_BLUR,
+        "Video: blur faces and private text",
+        &["video"],
+        nodes,
+        json!([]),
+    )
+}
+
+/// `split-recording` (ADR-166): a long meeting cut into files at its breaks and pauses.
+pub fn split_recording_json() -> Value {
+    let nodes = json!([
+        {"id": "where", "step": "media.parts", "title": "Where to split"},
+        {"id": "split", "step": "media.split", "title": "Split into files"}
+    ]);
+    let edges = json!([{"from": "where.scenes", "to": "split.scenes"}]);
+    by_hand(
+        SPLIT_RECORDING,
+        "Split a long recording",
+        &["audio", "video"],
+        nodes,
+        edges,
+    )
+}
+
+/// `video-convert` (ADR-166): a copy that plays everywhere, a smaller one, or only the sound.
+pub fn video_convert_json() -> Value {
+    let nodes = json!([{"id": "convert", "step": "video.transcode", "title": "Convert"}]);
+    by_hand(
+        VIDEO_CONVERT,
+        "Video: convert or make smaller",
+        &["video"],
+        nodes,
+        json!([]),
+    )
+}
+
+/// `video-larger` (ADR-166): a small or old video enlarged.
+pub fn video_larger_json() -> Value {
+    let nodes = json!([{"id": "larger", "step": "video.upscale", "title": "Enlarge the video"}]);
+    by_hand(
+        VIDEO_LARGER,
+        "Video: make larger",
+        &["video"],
+        nodes,
+        json!([]),
+    )
+}
+
+/// `video-script-subtitles` (ADR-166): a text you have already, timed by what is heard, as subtitles.
+pub fn video_script_json() -> Value {
+    let nodes = json!([
+        {"id": "match", "step": "audio.align", "title": "Line up the text"},
+        {"id": "subtitles", "step": "video.add_subtitles", "title": "Subtitles on the video"}
+    ]);
+    let edges = json!([{"from": "match.transcript", "to": "subtitles.transcript"}]);
+    by_hand(
+        VIDEO_SCRIPT,
+        "Video: subtitles from your own text",
+        &["video"],
+        nodes,
+        edges,
+    )
+}
+
+/// `call-sides` (ADR-166): who said what in a call with each side on its own channel.
+pub fn call_sides_json() -> Value {
+    let nodes =
+        json!([{"id": "sides", "step": "audio.channels", "title": "The two sides of a call"}]);
+    by_hand(
+        CALL_SIDES,
+        "Call: who said what, by its two sides",
+        &["audio", "video"],
+        nodes,
+        json!([]),
+    )
+}
+
+/// `loudness` (ADR-166): how loud a recording is, and where it's much louder.
+pub fn loudness_json() -> Value {
+    let nodes = json!([{"id": "loud", "step": "audio.loudness", "title": "How loud it is"}]);
+    by_hand(
+        LOUDNESS,
+        "Recording: how loud it is",
+        &["audio", "video"],
+        nodes,
+        json!([]),
+    )
+}
+
+/// `video-quiet-parts` (ADR-166): black, frozen and silent parts, and the subtitles a video came with.
+pub fn video_quiet_parts_json() -> Value {
+    let nodes = json!([
+        {"id": "cues", "step": "video.cues", "title": "Black, frozen and silent parts"},
+        {"id": "came_with", "step": "video.subtitles", "title": "Subtitles it came with"}
+    ]);
+    by_hand(
+        VIDEO_QUIET_PARTS,
+        "Video: quiet parts and its own subtitles",
+        &["video"],
+        nodes,
+        json!([]),
+    )
+}
+
 pub fn flows() -> Result<Vec<Flow>, Vec<Problem>> {
-    Ok(vec![
+    let mut all = vec![
         Flow::from_json(&transcription_json().to_string())?,
         Flow::from_json(&dataset_work_tech_json().to_string())?,
         Flow::from_json(&video_frames_json().to_string())?,
@@ -1682,11 +1862,25 @@ pub fn flows() -> Result<Vec<Flow>, Vec<Problem>> {
         Flow::from_json(&sound_classes_json().to_string())?,
         Flow::from_json(&meaning_json().to_string())?,
         Flow::from_json(&catch_up_json().to_string())?,
-    ])
+        Flow::from_json(&video_subtitles_json().to_string())?,
+        Flow::from_json(&video_blur_json().to_string())?,
+        Flow::from_json(&split_recording_json().to_string())?,
+        Flow::from_json(&video_convert_json().to_string())?,
+        Flow::from_json(&video_quiet_parts_json().to_string())?,
+        Flow::from_json(&video_larger_json().to_string())?,
+        Flow::from_json(&video_script_json().to_string())?,
+        Flow::from_json(&call_sides_json().to_string())?,
+        Flow::from_json(&loudness_json().to_string())?,
+    ];
+    for f in crate::make::flows() {
+        all.push(Flow::from_json(&f.to_string())?);
+    }
+    Ok(all)
 }
 
 pub fn is_builtin(id: &str) -> bool {
     id == TRANSCRIPTION
+        || crate::make::FLOWS.contains(&id)
         || id == DATASET_WORK_TECH
         || id == VIDEO_FRAMES
         || id == PICTURE_FACTS
@@ -1725,6 +1919,15 @@ pub fn is_builtin(id: &str) -> bool {
         || id == DATASET_IMAGE_QA
         || id == ASK_AGENT
         || id == CATCH_UP
+        || id == VIDEO_SUBTITLES
+        || id == VIDEO_BLUR
+        || id == SPLIT_RECORDING
+        || id == VIDEO_CONVERT
+        || id == VIDEO_QUIET_PARTS
+        || id == VIDEO_LARGER
+        || id == VIDEO_SCRIPT
+        || id == CALL_SIDES
+        || id == LOUDNESS
 }
 
 /// Who runs a built-in flow by itself (`watcher`), for the API; None: it runs when it's started.

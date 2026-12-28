@@ -25,10 +25,12 @@ use crate::original::Original;
 pub const ROUTES: [&str; 2] = ["POST /api/added", "POST /api/added/link"];
 
 /// The folder in Fusion's home that keeps them.
-const FOLDER: &str = "added";
+pub const FOLDER: &str = "added";
 /// The largest file a link may bring (it's held in memory while it comes; bigger ones are downloaded, then added).
 const LINK_BYTES: usize = 128 * 1024 * 1024;
-const KINDS: [&str; 6] = ["audio", "video", "image", "document", "email", "webpage"];
+pub(crate) const KINDS: [&str; 8] = [
+    "audio", "video", "image", "document", "email", "webpage", "archive", "other",
+];
 
 pub fn router(state: AskState) -> Router<Original> {
     Router::new()
@@ -37,14 +39,14 @@ pub fn router(state: AskState) -> Router<Original> {
         .with_state(state)
 }
 
-fn api() -> Arc<Api> {
+pub(crate) fn api() -> Arc<Api> {
     let place = crate::place::get();
     fusion_reads::api::shared(place.env.clone(), place.config.clone(), place.db.clone())
 }
 
 /// A name that's safe as a file's, whatever the browser or a page's title says: no folders, no control characters,
 /// nothing Windows refuses, not hidden, and not too long.
-fn safe_name(name: &str) -> String {
+pub(crate) fn safe_name(name: &str) -> String {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let clean: String = last
         .chars()
@@ -78,7 +80,7 @@ fn safe_name(name: &str) -> String {
     }
 }
 
-fn same(a: &Path, b: &Path) -> bool {
+pub(crate) fn same(a: &Path, b: &Path) -> bool {
     let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).ok();
     if size(a).is_none() || size(a) != size(b) {
         return false;
@@ -108,7 +110,7 @@ fn same(a: &Path, b: &Path) -> bool {
 /// The finished file under its own name (`name (2).pdf` when another file has it), or the one already there when it's
 /// the same file again. `written`: when the file was last changed where it came from. It is never dated later than
 /// `settle` ago: a file that arrived whole has nothing left to wait for.
-fn keep(
+pub(crate) fn keep(
     folder: &Path,
     part: &Path,
     name: &str,
@@ -141,7 +143,7 @@ fn keep(
     Ok((to, false))
 }
 
-fn settle(api: &Api) -> Duration {
+pub(crate) fn settle(api: &Api) -> Duration {
     let secs = api
         .cfg()
         .ok()
@@ -151,13 +153,13 @@ fn settle(api: &Api) -> Duration {
     Duration::from_secs_f64(secs.min(86_400.0))
 }
 
-/// The folder watched (every kind taken), and looked at now.
-fn take_in(api: &Arc<Api>, folder: &Path) -> Result<(), String> {
+/// The folder watched (with `options` the first time), and looked at now.
+pub(crate) fn take_in(api: &Arc<Api>, folder: &Path, options: &Value) -> Result<(), String> {
     let place = fusion_config::path::resolve(&folder.to_string_lossy()).map_err(|e| e.message)?;
     let st = api.store().map_err(|e| e.message)?;
     let row = db::one(
         &st,
-        "SELECT id, enabled FROM watches WHERE path = ?",
+        "SELECT id, enabled, options FROM watches WHERE path = ?",
         &[Py::Str(place.as_str().into())],
     )
     .map_err(|e| e.message)?;
@@ -179,7 +181,7 @@ fn take_in(api: &Arc<Api>, folder: &Path) -> Result<(), String> {
         None => call(
             "POST /api/watch",
             vec![],
-            json!({"path": place, "options": {"kinds": KINDS}}),
+            json!({"path": place, "options": options}),
         )?,
         Some(r) if db::i(db::at(&r, "enabled")).unwrap_or(1) == 0 => call(
             "PATCH /api/watch/{id}",
@@ -189,19 +191,98 @@ fn take_in(api: &Arc<Api>, folder: &Path) -> Result<(), String> {
             )],
             json!({"enabled": true}),
         )?,
-        Some(_) => {}
+        // made before zip files and chats were read: it takes them now (a choice of kinds made by hand stays)
+        Some(r) => {
+            let mut options: Value =
+                serde_json::from_str(&db::at(&r, "options").to_str()).unwrap_or_default();
+            if options["kinds"] == json!(KINDS[..6]) {
+                options["kinds"] = json!(KINDS);
+                call(
+                    "PATCH /api/watch/{id}",
+                    vec![(
+                        "id",
+                        db::i(db::at(&r, "id")).unwrap_or_default().to_string(),
+                    )],
+                    json!({"options": options}),
+                )?;
+            }
+        }
     }
     call("POST /api/watch/scan", vec![], json!({}))
 }
 
-fn folder_of(api: &Api) -> std::io::Result<PathBuf> {
+/// Files already on this computer, copied in as if they had been dropped on the page; their names there.
+pub fn bring(api: &Arc<Api>, files: &[PathBuf]) -> Result<Vec<String>, String> {
+    let folder = folder_of(api).map_err(|e| format!("Fusion's folder: {e}"))?;
+    let mut out = Vec::new();
+    for f in files {
+        let name = safe_name(&f.file_name().unwrap_or_default().to_string_lossy());
+        let part = part_in(&folder);
+        let written = std::fs::metadata(f).and_then(|m| m.modified()).ok();
+        std::fs::copy(f, &part)
+            .and_then(|_| keep(&folder, &part, &name, written, settle(api)))
+            .map_err(|e| format!("{name} wasn't added: {e}"))?;
+        out.push(name);
+    }
+    take_in(api, &folder, &json!({"kinds": KINDS}))?;
+    Ok(out)
+}
+
+pub(crate) fn folder_of(api: &Api) -> std::io::Result<PathBuf> {
     let folder = fusion_reads::api::home(api).join(FOLDER);
     std::fs::create_dir_all(&folder)?;
     Ok(folder)
 }
 
+/// Where a recording found in an archive goes (a chat's voice messages, a zip of interviews): a folder named after the
+/// archive among the files added here, so it's transcribed like any other. The same archive read again adds nothing.
+pub(crate) fn recordings() -> fusion_documents::archives::TakeRecording {
+    Arc::new(|file: &Path, name: &str, archive: &str| {
+        let api = api();
+        let io = |e: std::io::Error| e.to_string();
+        let folder = folder_of(&api).map_err(io)?;
+        let of = archive.rsplit_once('.').map_or(archive, |(stem, _)| stem);
+        let inside = folder.join(safe_name(of));
+        std::fs::create_dir_all(&inside).map_err(io)?;
+        let part = part_in(&inside);
+        let went = std::fs::copy(file, &part)
+            .and_then(|_| keep(&inside, &part, &safe_name(name), None, settle(&api)));
+        if let Err(e) = went {
+            let _ = std::fs::remove_file(&part);
+            return Err(e.to_string());
+        }
+        take_in(&api, &folder, &json!({"kinds": KINDS}))
+    })
+}
+
+/// A file made by this computer (a recording), moved in as if it were added by hand. Where it is now.
+pub(crate) fn add_file(
+    api: &Arc<Api>,
+    file: &Path,
+    name: &str,
+    written: SystemTime,
+) -> Result<PathBuf, String> {
+    let folder = folder_of(api).map_err(|e| format!("Fusion's folder: {e}"))?;
+    let name = safe_name(name);
+    let part = part_in(&folder);
+    // (the same disk nearly always: moved at once; copied when the home's folders are on two)
+    if std::fs::rename(file, &part).is_err() {
+        std::fs::copy(file, &part).map_err(|e| {
+            let _ = std::fs::remove_file(&part);
+            format!("{name} wasn't saved: {e}")
+        })?;
+    }
+    let (path, _) = keep(&folder, &part, &name, Some(written), settle(api))
+        .map_err(|e| format!("{name} wasn't saved: {e}"))?;
+    if let Err(e) = take_in(api, &folder, &json!({"kinds": KINDS})) {
+        // (the file is safe where it is, and the folder is looked at again by itself)
+        eprintln!("fusion: {}: {e}", folder.display());
+    }
+    Ok(path)
+}
+
 /// A name no other upload is writing to, hidden from the watcher until it's whole.
-fn part_in(folder: &Path) -> PathBuf {
+pub(crate) fn part_in(folder: &Path) -> PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
     let at = SystemTime::now()
@@ -296,7 +377,7 @@ async fn files(
             let api = api();
             let folder = folder_of(&api).map_err(|e| format!("Fusion's folder: {e}"))?;
             let added = save(&folder, &ctype, &mut body, written, settle(&api))?;
-            take_in(&api, &folder)?;
+            take_in(&api, &folder, &json!({"kinds": KINDS}))?;
             Ok(json!({"added": added}))
         })
         .await,
@@ -403,10 +484,31 @@ async fn link(
     } else {
         format!("https://{typed}")
     };
-    let settings = s.ask.web_settings();
-    let got = match fusion_ask::web::fetch(
-        &settings,
-        &address,
+    let got = match fetch_link(&s.ask.web_settings(), &address).await {
+        Ok(g) => g,
+        Err(e) => return fail(StatusCode::BAD_REQUEST, &e),
+    };
+    done(
+        tokio::task::spawn_blocking(move || {
+            let api = api();
+            let (path, already) = keep_link(&api, &got)?;
+            let folder = folder_of(&api).map_err(|e| format!("Fusion's folder: {e}"))?;
+            take_in(&api, &folder, &json!({"kinds": KINDS}))?;
+            Ok(json!({"added": [{"name": path.file_name().map(|n| n.to_string_lossy()), "path": path,
+                                 "size": got.body.len(), "already": already}]}))
+        })
+        .await,
+    )
+}
+
+/// What a link leads to, read from the public web.
+pub(crate) async fn fetch_link(
+    settings: &fusion_ask::settings::WebSettings,
+    address: &str,
+) -> Result<fusion_ask::web::Fetched, String> {
+    match fusion_ask::web::fetch(
+        settings,
+        address,
         LINK_BYTES,
         takes,
         &CancellationToken::new(),
@@ -414,37 +516,38 @@ async fn link(
     .await
     {
         Ok(g) if g.cut => {
-            return fail(
-                StatusCode::BAD_REQUEST,
-                "That file is too big to add from its link. Download it, then add the file.",
-            );
+            Err("That file is too big to add from its link. Download it, then add the file.".into())
         }
-        Ok(g) => g,
-        Err(e) => {
-            return fail(
-                StatusCode::BAD_REQUEST,
-                &format!("The link wasn't added: {e}"),
-            );
-        }
-    };
-    done(
-        tokio::task::spawn_blocking(move || {
-            let api = api();
-            let folder = folder_of(&api).map_err(|e| format!("Fusion's folder: {e}"))?;
-            let name = link_name(&got.url, &got.kind, &got.body);
-            let part = part_in(&folder);
-            let kept = std::fs::write(&part, &got.body)
-                .and_then(|()| keep(&folder, &part, &name, None, settle(&api)));
-            let (path, already) = kept.map_err(|e| {
-                let _ = std::fs::remove_file(&part);
-                format!("{name} wasn't added: {e}")
-            })?;
-            take_in(&api, &folder)?;
-            Ok(json!({"added": [{"name": path.file_name().map(|n| n.to_string_lossy()), "path": path,
-                                 "size": got.body.len(), "already": already}]}))
+        Ok(g) => Ok(g),
+        Err(e) => Err(format!("The link wasn't added: {e}")),
+    }
+}
+
+/// A fetched page or file in the folder, under its own name: where, and whether it was there already.
+pub(crate) fn keep_link(
+    api: &Api,
+    got: &fusion_ask::web::Fetched,
+) -> Result<(PathBuf, bool), String> {
+    let name = link_name(&got.url, &got.kind, &got.body);
+    if !name.ends_with(".html") {
+        return keep_bytes(api, &name, &got.body);
+    }
+    // (where a page came from stays with it, as browsers write it)
+    let mut body = fusion_documents::markup::saved_note(got.url.as_str()).into_bytes();
+    body.extend_from_slice(&got.body);
+    keep_bytes(api, &name, &body)
+}
+
+/// Something that isn't a file yet, kept in the folder as one.
+pub(crate) fn keep_bytes(api: &Api, name: &str, body: &[u8]) -> Result<(PathBuf, bool), String> {
+    let folder = folder_of(api).map_err(|e| format!("Fusion's folder: {e}"))?;
+    let part = part_in(&folder);
+    std::fs::write(&part, body)
+        .and_then(|()| keep(&folder, &part, name, None, settle(api)))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&part);
+            format!("{name} wasn't added: {e}")
         })
-        .await,
-    )
 }
 
 #[cfg(test)]

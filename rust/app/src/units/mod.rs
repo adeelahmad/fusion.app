@@ -104,6 +104,9 @@ pub fn router() -> Router<Original> {
             "/api/backups/places/{id}/now",
             post(route_235).fallback(original::proxy),
         )
+        .route("/api/backups/recovery", post(backups_recovery))
+        .route("/api/backups/gpg", post(backups_gpg))
+        .route("/api/backups/suggested", get(backups_suggested))
         .route(
             "/api/backups/restore",
             post(route_238).fallback(original::proxy),
@@ -789,6 +792,75 @@ pub fn router() -> Router<Original> {
             post(route_homes_ai).fallback(original::proxy),
         )
         .route("/api/day", get(route_day).fallback(original::proxy))
+        .route("/api/papers", get(route_papers).fallback(original::proxy))
+        .route(
+            "/api/papers/{id}",
+            get(route_papers_one)
+                .put(route_papers_put)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/papers/{id}/state",
+            post(route_papers_state).fallback(original::proxy),
+        )
+        .route(
+            "/api/papers/state",
+            post(route_papers_states).fallback(original::proxy),
+        )
+        .route(
+            "/api/papers/{id}/show",
+            post(route_papers_show).fallback(original::proxy),
+        )
+        .route(
+            "/api/papers/look",
+            post(route_papers_look).fallback(original::proxy),
+        )
+        .route(
+            "/api/papers/sections",
+            post(route_papers_sections).fallback(original::proxy),
+        )
+        .route("/api/family", get(route_family).fallback(original::proxy))
+        .route(
+            "/api/family/ties",
+            post(route_family_tie).fallback(original::proxy),
+        )
+        .route(
+            "/api/family/ties/{id}",
+            delete(route_family_untie).fallback(original::proxy),
+        )
+        .route(
+            "/api/family/no",
+            post(route_family_no).fallback(original::proxy),
+        )
+        .route("/api/noticed", get(route_noticed).fallback(original::proxy))
+        .route(
+            "/api/noticed/read",
+            post(route_noticed_read).fallback(original::proxy),
+        )
+        .route(
+            "/api/noticed/said",
+            post(route_noticed_said).fallback(original::proxy),
+        )
+        .route(
+            "/api/noticed/keep",
+            post(route_noticed_keep).fallback(original::proxy),
+        )
+        .route(
+            "/api/noticed/wrong",
+            post(route_noticed_wrong).fallback(original::proxy),
+        )
+        .route(
+            "/api/todos",
+            get(route_todos)
+                .post(route_todo_add)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/todos/{id}",
+            patch(route_todo_change)
+                .delete(route_todo_delete)
+                .fallback(original::proxy),
+        )
         .route(
             "/api/catch-up",
             get(route_catch_up).fallback(original::proxy),
@@ -934,6 +1006,90 @@ pub fn router() -> Router<Original> {
             get(route_monitor_nodes).fallback(original::proxy),
         )
         .route(
+            "/api/sent",
+            get(route_sent_get)
+                .post(route_sent_post)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/sent/choices",
+            get(route_sent_choices).fallback(original::proxy),
+        )
+        .route(
+            "/api/sent/menus",
+            get(route_sent_menus_get)
+                .put(route_sent_menus_put)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/sent/{id}",
+            get(route_sent_one_get)
+                .post(route_sent_one_post)
+                .delete(route_sent_one_delete)
+                .fallback(original::proxy),
+        )
+        .route("/api/known", get(route_known).fallback(original::proxy))
+        .route(
+            "/api/before-updates",
+            get(route_before_updates_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/before-updates/{id}/restore",
+            post(route_before_updates_restore_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/spotlight",
+            get(route_spotlight_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/photos",
+            get(route_photos_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/photos/look",
+            post(route_photos_look_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/photos/start",
+            post(route_photos_start_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/photos/stop",
+            post(route_photos_stop_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/photos/check",
+            post(route_photos_check_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption",
+            get(route_encryption_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption/recovery",
+            post(route_encryption_recovery_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption/databases",
+            post(route_encryption_databases_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption/forget-readable",
+            post(route_encryption_forget_readable_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption/vault",
+            get(route_encryption_vault_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption/vault/in",
+            post(route_encryption_vault_in_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/encryption/vault/out",
+            post(route_encryption_vault_out_post).fallback(original::proxy),
+        )
+        .route(
             "/api/dictionary",
             get(route_dictionary_get)
                 .post(route_dictionary_post)
@@ -1070,6 +1226,14 @@ pub fn router() -> Router<Original> {
             post(route_voice_transcribe).fallback(original::proxy),
         )
         .route(
+            "/api/voice/hear",
+            post(route_voice_hear).fallback(original::proxy),
+        )
+        .route(
+            "/api/voice/language",
+            post(route_voice_language).fallback(original::proxy),
+        )
+        .route(
             "/api/voice/speak",
             post(route_voice_speak).fallback(original::proxy),
         )
@@ -1108,10 +1272,51 @@ pub fn router() -> Router<Original> {
                 .fallback(original::proxy),
         )
         .route(
+            "/api/feature-use",
+            get(route_feature_use)
+                .put(route_feature_use_set)
+                .delete(route_feature_use_clear)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/feature-use/export",
+            get(route_feature_use_export).fallback(original::proxy),
+        )
+        .route(
+            "/api/feature-use/opened",
+            post(route_feature_use_opened).fallback(original::proxy),
+        )
+        .route(
+            "/api/feature-use/works",
+            post(route_feature_use_works).fallback(original::proxy),
+        )
+        .route(
             "/api/demo",
             get(route_demo)
                 .post(route_demo_load)
                 .fallback(original::proxy),
+        )
+        .route(
+            "/api/try",
+            get(route_try)
+                .post(route_try_start)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/try/files",
+            get(route_try_files).fallback(original::proxy),
+        )
+        .route(
+            "/api/try/mark",
+            post(route_try_mark).fallback(original::proxy),
+        )
+        .route(
+            "/api/try/live",
+            post(route_try_live).fallback(original::proxy),
+        )
+        .route(
+            "/api/try/leave",
+            post(route_try_leave).fallback(original::proxy),
         )
         .route(
             "/api/graph/dbpedia/node",
@@ -1184,6 +1389,7 @@ pub fn router() -> Router<Original> {
             "/api/nodes/install",
             post(route_252).fallback(original::proxy),
         )
+        .route("/api/nodes/take-over", post(crate::offline::take_over))
         .route("/api/nodes/sync", post(route_258).fallback(original::proxy))
         .route(
             "/api/nodes/trust",
@@ -1294,6 +1500,36 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/plugins/{id}/settings",
             put(route_462).fallback(original::proxy),
+        )
+        .route(
+            "/api/plugins/screens",
+            get(route_plugins_screens).fallback(original::proxy),
+        )
+        .route(
+            "/api/plugins/{id}/ui/{screen}",
+            get(route_plugins_ui).fallback(original::proxy),
+        )
+        .route(
+            "/api/plugins/theme",
+            get(route_plugins_theme_get)
+                .put(route_plugins_theme_put)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/plugins/{id}/token",
+            post(route_plugins_token).fallback(original::proxy),
+        )
+        .route(
+            "/api/plugins/reload",
+            post(route_plugins_reload).fallback(original::proxy),
+        )
+        .route(
+            "/api/python/packages",
+            post(route_python_packages_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/python/packages/{name}",
+            delete(route_python_package_delete).fallback(original::proxy),
         )
         .route("/api/python", get(route_490).fallback(original::proxy))
         .route(
@@ -1510,6 +1746,18 @@ pub fn router() -> Router<Original> {
             post(route_mail_look).fallback(original::proxy),
         )
         .route(
+            "/api/mail/accounts/{id}/folders",
+            post(route_mail_folders).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/signin",
+            post(route_mail_signin).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/signin/done",
+            post(route_mail_signin_done).fallback(original::proxy),
+        )
+        .route(
             "/api/mail/people",
             get(route_mail_people)
                 .put(route_mail_link)
@@ -1522,6 +1770,10 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/mail/inbox/{id}",
             get(route_mail_inbox_one).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/inbox/{id}/thread",
+            get(route_mail_inbox_thread).fallback(original::proxy),
         )
         .route(
             "/api/mail/inbox/{id}/import",
@@ -1714,8 +1966,38 @@ pub fn router() -> Router<Original> {
         )
         .route("/api/tags", get(route_tags_get).fallback(original::proxy))
         .route(
+            "/api/properties",
+            get(route_properties_get).fallback(original::proxy),
+        )
+        .route(
             "/api/tags/resources",
             get(route_tags_resources_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/resources/{id}/table",
+            get(route_resource_table_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/datasets/{id}/table",
+            post(route_dataset_table_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/datasets/{id}/names",
+            get(route_dataset_names_get)
+                .post(route_dataset_names_post)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/datasets/{id}/versions/{v}/card",
+            get(route_dataset_card_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/datasets/{id}/versions/{v}/publish",
+            post(route_dataset_publish_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/tags/files",
+            post(route_tags_files_post).fallback(original::proxy),
         )
         .route(
             "/api/approvals",
@@ -1835,6 +2117,10 @@ pub fn router() -> Router<Original> {
             post(route_resources_names).fallback(original::proxy),
         )
         .route(
+            "/api/changes",
+            get(route_changes_get).fallback(original::proxy),
+        )
+        .route(
             "/api/languages",
             get(route_languages).fallback(original::proxy),
         )
@@ -1849,6 +2135,10 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/resources/{id}/derivatives",
             get(route_308).fallback(original::proxy),
+        )
+        .route(
+            "/api/resources/{id}/derivatives/{did}",
+            delete(route_resource_copy_delete).fallback(original::proxy),
         )
         .route(
             "/api/resources/{id}/derivatives/{did}/file",
@@ -2004,6 +2294,12 @@ pub fn router() -> Router<Original> {
             put(route_storage_local_pin).fallback(original::proxy),
         )
         .route(
+            "/api/storage/local/leftovers",
+            get(route_storage_local_leftovers)
+                .delete(route_storage_local_leftovers_remove)
+                .fallback(original::proxy),
+        )
+        .route(
             "/api/storage/copies",
             get(route_283).fallback(original::proxy),
         )
@@ -2065,6 +2361,10 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/storage/stores",
             post(route_188).fallback(original::proxy),
+        )
+        .route(
+            "/api/storage/stores/lock",
+            post(route_storage_stores_lock_post).fallback(original::proxy),
         )
         .route(
             "/api/storage/stores/{name}/keys",
@@ -4982,6 +5282,18 @@ async fn route_230(State(original): State<Original>, req: Request) -> Response {
     fusion_reads::handle("GET /api/backups", HashMap::new(), req).await
 }
 
+async fn backups_suggested(req: Request) -> Response {
+    fusion_reads::handle("GET /api/backups/suggested", HashMap::new(), req).await
+}
+
+async fn backups_gpg(req: Request) -> Response {
+    fusion_reads::handle("POST /api/backups/gpg", HashMap::new(), req).await
+}
+
+async fn backups_recovery(req: Request) -> Response {
+    fusion_reads::handle("POST /api/backups/recovery", HashMap::new(), req).await
+}
+
 async fn route_231(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -5457,6 +5769,16 @@ async fn route_286(State(original): State<Original>, req: Request) -> Response {
         return original::proxy(State(original), req).await;
     }
     fusion_reads::handle("POST /api/storage/snapshots/now", HashMap::new(), req).await
+}
+
+async fn route_storage_stores_lock_post(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/storage/stores/lock", HashMap::new(), req).await
 }
 
 async fn route_287(State(original): State<Original>, req: Request) -> Response {
@@ -7663,6 +7985,18 @@ async fn route_mail_test(State(original): State<Original>, req: Request) -> Resp
     .await
 }
 
+async fn route_mail_folders(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/mail/accounts/{id}/folders",
+        path_params("/api/mail/accounts/{id}/folders", req.uri().path()),
+        req,
+    )
+    .await
+}
+
 async fn route_mail_look(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -7673,6 +8007,20 @@ async fn route_mail_look(State(original): State<Original>, req: Request) -> Resp
         req,
     )
     .await
+}
+
+async fn route_mail_signin(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/mail/signin", HashMap::new(), req).await
+}
+
+async fn route_mail_signin_done(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/mail/signin/done", HashMap::new(), req).await
 }
 
 async fn route_mail_people(State(original): State<Original>, req: Request) -> Response {
@@ -7703,6 +8051,18 @@ async fn route_mail_inbox_one(State(original): State<Original>, req: Request) ->
     fusion_reads::handle(
         "GET /api/mail/inbox/{id}",
         path_params("/api/mail/inbox/{id}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_mail_inbox_thread(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/mail/inbox/{id}/thread",
+        path_params("/api/mail/inbox/{id}/thread", req.uri().path()),
         req,
     )
     .await
@@ -7780,6 +8140,23 @@ async fn route_storage_local_pin(State(original): State<Original>, req: Request)
         return original::proxy(State(original), req).await;
     }
     fusion_reads::handle("PUT /api/storage/local/pin", HashMap::new(), req).await
+}
+
+async fn route_storage_local_leftovers(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/storage/local/leftovers", HashMap::new(), req).await
+}
+
+async fn route_storage_local_leftovers_remove(
+    State(original): State<Original>,
+    req: Request,
+) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("DELETE /api/storage/local/leftovers", HashMap::new(), req).await
 }
 
 async fn route_resources_frames(State(original): State<Original>, req: Request) -> Response {
@@ -7877,6 +8254,18 @@ async fn route_resources_id_frames(State(original): State<Original>, req: Reques
     fusion_reads::handle(
         "GET /api/resources/{id}/frames",
         path_params("/api/resources/{id}/frames", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_resource_copy_delete(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "DELETE /api/resources/{id}/derivatives/{did}",
+        path_params("/api/resources/{id}/derivatives/{did}", req.uri().path()),
         req,
     )
     .await
@@ -8082,11 +8471,25 @@ async fn route_tags_get(State(original): State<Original>, req: Request) -> Respo
     fusion_reads::handle("GET /api/tags", HashMap::new(), req).await
 }
 
+async fn route_properties_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/properties", HashMap::new(), req).await
+}
+
 async fn route_tags_resources_get(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
     }
     fusion_reads::handle("GET /api/tags/resources", HashMap::new(), req).await
+}
+
+async fn route_tags_files_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/tags/files", HashMap::new(), req).await
 }
 
 async fn route_pictures_search(State(original): State<Original>, req: Request) -> Response {
@@ -8372,6 +8775,98 @@ reads_route!(
     "GET /api/files/partial",
     "/api/files/partial"
 );
+reads_route!(route_sent_get, "GET /api/sent", "/api/sent");
+reads_route!(route_sent_post, "POST /api/sent", "/api/sent");
+reads_route!(
+    route_sent_choices,
+    "GET /api/sent/choices",
+    "/api/sent/choices"
+);
+reads_route!(
+    route_sent_menus_get,
+    "GET /api/sent/menus",
+    "/api/sent/menus"
+);
+reads_route!(
+    route_sent_menus_put,
+    "PUT /api/sent/menus",
+    "/api/sent/menus"
+);
+reads_route!(route_sent_one_get, "GET /api/sent/{id}", "/api/sent/{id}");
+reads_route!(route_sent_one_post, "POST /api/sent/{id}", "/api/sent/{id}");
+reads_route!(
+    route_sent_one_delete,
+    "DELETE /api/sent/{id}",
+    "/api/sent/{id}"
+);
+reads_route!(route_known, "GET /api/known", "/api/known");
+reads_route!(
+    route_encryption_get,
+    "GET /api/encryption",
+    "/api/encryption"
+);
+reads_route!(
+    route_encryption_recovery_post,
+    "POST /api/encryption/recovery",
+    "/api/encryption/recovery"
+);
+reads_route!(
+    route_encryption_databases_post,
+    "POST /api/encryption/databases",
+    "/api/encryption/databases"
+);
+reads_route!(
+    route_encryption_forget_readable_post,
+    "POST /api/encryption/forget-readable",
+    "/api/encryption/forget-readable"
+);
+reads_route!(
+    route_encryption_vault_get,
+    "GET /api/encryption/vault",
+    "/api/encryption/vault"
+);
+reads_route!(
+    route_encryption_vault_in_post,
+    "POST /api/encryption/vault/in",
+    "/api/encryption/vault/in"
+);
+reads_route!(
+    route_encryption_vault_out_post,
+    "POST /api/encryption/vault/out",
+    "/api/encryption/vault/out"
+);
+reads_route!(
+    route_before_updates_get,
+    "GET /api/before-updates",
+    "/api/before-updates"
+);
+reads_route!(
+    route_before_updates_restore_post,
+    "POST /api/before-updates/{id}/restore",
+    "/api/before-updates/{id}/restore"
+);
+reads_route!(route_spotlight_get, "GET /api/spotlight", "/api/spotlight");
+reads_route!(route_photos_get, "GET /api/photos", "/api/photos");
+reads_route!(
+    route_photos_look_post,
+    "POST /api/photos/look",
+    "/api/photos/look"
+);
+reads_route!(
+    route_photos_start_post,
+    "POST /api/photos/start",
+    "/api/photos/start"
+);
+reads_route!(
+    route_photos_stop_post,
+    "POST /api/photos/stop",
+    "/api/photos/stop"
+);
+reads_route!(
+    route_photos_check_post,
+    "POST /api/photos/check",
+    "/api/photos/check"
+);
 reads_route!(
     route_dictionary_get,
     "GET /api/dictionary",
@@ -8494,6 +8989,67 @@ reads_route!(
     "GET /api/sync/files/{id}",
     "/api/sync/files/{id}"
 );
+reads_route!(
+    route_resource_table_get,
+    "GET /api/resources/{id}/table",
+    "/api/resources/{id}/table"
+);
+reads_route!(
+    route_dataset_table_post,
+    "POST /api/datasets/{id}/table",
+    "/api/datasets/{id}/table"
+);
+reads_route!(route_changes_get, "GET /api/changes", "/api/changes");
+reads_route!(
+    route_dataset_names_get,
+    "GET /api/datasets/{id}/names",
+    "/api/datasets/{id}/names"
+);
+reads_route!(
+    route_dataset_names_post,
+    "POST /api/datasets/{id}/names",
+    "/api/datasets/{id}/names"
+);
+reads_route!(
+    route_dataset_card_get,
+    "GET /api/datasets/{id}/versions/{v}/card",
+    "/api/datasets/{id}/versions/{v}/card"
+);
+reads_route!(
+    route_dataset_publish_post,
+    "POST /api/datasets/{id}/versions/{v}/publish",
+    "/api/datasets/{id}/versions/{v}/publish"
+);
+reads_route!(
+    route_feature_use,
+    "GET /api/feature-use",
+    "/api/feature-use"
+);
+reads_route!(
+    route_feature_use_set,
+    "PUT /api/feature-use",
+    "/api/feature-use"
+);
+reads_route!(
+    route_feature_use_clear,
+    "DELETE /api/feature-use",
+    "/api/feature-use"
+);
+reads_route!(
+    route_feature_use_export,
+    "GET /api/feature-use/export",
+    "/api/feature-use/export"
+);
+reads_route!(
+    route_feature_use_opened,
+    "POST /api/feature-use/opened",
+    "/api/feature-use/opened"
+);
+reads_route!(
+    route_feature_use_works,
+    "POST /api/feature-use/works",
+    "/api/feature-use/works"
+);
 reads_route!(route_clips_get, "GET /api/clips", "/api/clips");
 reads_route!(route_clips_post, "POST /api/clips", "/api/clips");
 reads_route!(route_clips_delete, "DELETE /api/clips", "/api/clips");
@@ -8532,6 +9088,12 @@ reads_route!(
     route_voice_transcribe,
     "POST /api/voice/transcribe",
     "/api/voice/transcribe"
+);
+reads_route!(route_voice_hear, "POST /api/voice/hear", "/api/voice/hear");
+reads_route!(
+    route_voice_language,
+    "POST /api/voice/language",
+    "/api/voice/language"
 );
 reads_route!(
     route_voice_speak,
@@ -9276,6 +9838,89 @@ reads_route!(
 reads_route!(route_kinds_ai, "POST /api/kinds/ai", "/api/kinds/ai");
 reads_route!(route_homes_ai, "POST /api/homes/ai", "/api/homes/ai");
 reads_route!(route_day, "GET /api/day", "/api/day");
+// documents and family (ADR-148)
+reads_route!(route_papers, "GET /api/papers", "/api/papers");
+reads_route!(route_papers_one, "GET /api/papers/{id}", "/api/papers/{id}");
+reads_route!(route_papers_put, "PUT /api/papers/{id}", "/api/papers/{id}");
+reads_route!(
+    route_papers_state,
+    "POST /api/papers/{id}/state",
+    "/api/papers/{id}/state"
+);
+reads_route!(
+    route_papers_states,
+    "POST /api/papers/state",
+    "/api/papers/state"
+);
+reads_route!(
+    route_papers_show,
+    "POST /api/papers/{id}/show",
+    "/api/papers/{id}/show"
+);
+reads_route!(
+    route_papers_look,
+    "POST /api/papers/look",
+    "/api/papers/look"
+);
+reads_route!(
+    route_papers_sections,
+    "POST /api/papers/sections",
+    "/api/papers/sections"
+);
+reads_route!(route_family, "GET /api/family", "/api/family");
+reads_route!(
+    route_family_tie,
+    "POST /api/family/ties",
+    "/api/family/ties"
+);
+reads_route!(
+    route_family_untie,
+    "DELETE /api/family/ties/{id}",
+    "/api/family/ties/{id}"
+);
+reads_route!(route_family_no, "POST /api/family/no", "/api/family/no");
+// Worth knowing (ADR-153)
+reads_route!(route_noticed, "GET /api/noticed", "/api/noticed");
+reads_route!(
+    route_noticed_read,
+    "POST /api/noticed/read",
+    "/api/noticed/read"
+);
+reads_route!(
+    route_noticed_said,
+    "POST /api/noticed/said",
+    "/api/noticed/said"
+);
+reads_route!(
+    route_noticed_keep,
+    "POST /api/noticed/keep",
+    "/api/noticed/keep"
+);
+reads_route!(
+    route_noticed_wrong,
+    "POST /api/noticed/wrong",
+    "/api/noticed/wrong"
+);
+// Try everything (ADR-153)
+reads_route!(route_try, "GET /api/try", "/api/try");
+reads_route!(route_try_start, "POST /api/try", "/api/try");
+reads_route!(route_try_files, "GET /api/try/files", "/api/try/files");
+reads_route!(route_try_mark, "POST /api/try/mark", "/api/try/mark");
+reads_route!(route_try_live, "POST /api/try/live", "/api/try/live");
+reads_route!(route_try_leave, "POST /api/try/leave", "/api/try/leave");
+// To-dos (ADR-163)
+reads_route!(route_todos, "GET /api/todos", "/api/todos");
+reads_route!(route_todo_add, "POST /api/todos", "/api/todos");
+reads_route!(
+    route_todo_change,
+    "PATCH /api/todos/{id}",
+    "/api/todos/{id}"
+);
+reads_route!(
+    route_todo_delete,
+    "DELETE /api/todos/{id}",
+    "/api/todos/{id}"
+);
 // Catch up (ADR-144)
 reads_route!(route_catch_up, "GET /api/catch-up", "/api/catch-up");
 reads_route!(
@@ -9634,4 +10279,75 @@ async fn route_api_marketplace_github_put(
         return original::proxy(State(original), req).await;
     }
     fusion_reads::handle("PUT /api/marketplace/github", HashMap::new(), req).await
+}
+
+async fn route_plugins_screens(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/plugins/screens", HashMap::new(), req).await
+}
+
+async fn route_plugins_ui(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "GET /api/plugins/{id}/ui/{screen}",
+        path_params("/api/plugins/{id}/ui/{screen}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_plugins_theme_get(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/plugins/theme", HashMap::new(), req).await
+}
+
+async fn route_plugins_theme_put(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/plugins/theme", HashMap::new(), req).await
+}
+
+async fn route_plugins_token(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/plugins/{id}/token",
+        path_params("/api/plugins/{id}/token", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_plugins_reload(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/plugins/reload", HashMap::new(), req).await
+}
+
+async fn route_python_packages_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/python/packages", HashMap::new(), req).await
+}
+
+async fn route_python_package_delete(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "DELETE /api/python/packages/{name}",
+        path_params("/api/python/packages/{name}", req.uri().path()),
+        req,
+    )
+    .await
 }

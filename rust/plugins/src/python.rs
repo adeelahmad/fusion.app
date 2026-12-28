@@ -10,6 +10,11 @@
 //!   and `/packages` (`<home>/python/packages`, read-only, when it's there), nothing else: no sockets, no
 //!   environment, no keys. Caps: time (`timeout_s`, 60 s), memory (`memory_mb`, 512 MiB) and CPU
 //!   (`cpu`, in billions of WebAssembly instructions, 200 by default; fuel).
+//! - **Calls out** (ADR-161): only to the hosts its `network` param names, made by Fusion for it
+//!   (`import fusion; fusion.http(url)`): HTTPS, no redirects followed, the plugins' own rules ([`crate::net`]). The
+//!   hosts are part of what is approved, so approved code can't be pointed somewhere else.
+//! - **Ports** (ADR-161): the `inputs` and `outputs` params give a node ports of its own, with types, in place of
+//!   `input` and `out`.
 //! - **Approval:** code runs only once the owner approved it (by its SHA-256). A node whose code isn't
 //!   approved waits, blocked on `python:<first 12 of the hash>`, and the code shows under "waiting" in
 //!   `fusion python` and `/api/python` until approved or refused. Code the owner runs directly (`fusion
@@ -67,6 +72,8 @@ pub const PIN: Pin = Pin {
 
 /// The runner the code is called through (`/code/_fusion_run.py`).
 pub const RUNNER: &str = include_str!("python_runner.py");
+/// What `import fusion` gives the code (`/code/fusion.py`).
+pub const HELPER: &str = include_str!("python_fusion.py");
 
 /// CPU caps are counted in billions of instructions.
 const BILLION: u64 = 1_000_000_000;
@@ -79,6 +86,33 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
             let _ = write!(s, "{b:02x}");
             s
         })
+}
+
+/// The hosts a node's code may call: its `network` param, in order, each once, lower case.
+pub fn hosts_of(params: &Value) -> Vec<String> {
+    let mut out: Vec<String> = params
+        .get("network")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|h| h.trim().trim_end_matches('.').to_ascii_lowercase())
+        .filter(|h| !h.is_empty())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// What the owner approves: the code, and the hosts it may call when there are any (code without them has the hash
+/// it always had).
+pub fn approval_text(code: &str, params: &Value) -> String {
+    let hosts = hosts_of(params);
+    if hosts.is_empty() {
+        code.to_string()
+    } else {
+        format!("# May call: {}\n{code}", hosts.join(", "))
+    }
 }
 
 /// What a blocked item waits for, for code of this hash.
@@ -490,15 +524,18 @@ impl Approvals {
 }
 
 /// The Python code of every `code.python` node in a flow (inline code only: a file is read when it
-/// runs): the code saved from the canvas, to be approved as it's saved.
+/// runs), with the hosts it may call ([`approval_text`]): the code saved from the canvas, to be approved as it's
+/// saved.
 pub fn codes_in(flow: &Value) -> Vec<String> {
     flow.get("nodes")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter(|n| n.get("step").and_then(Value::as_str) == Some(KIND))
-        .filter_map(|n| n.pointer("/params/code").and_then(Value::as_str))
-        .map(str::to_string)
+        .filter_map(|n| {
+            let code = n.pointer("/params/code").and_then(Value::as_str)?;
+            Some(approval_text(code, &n["params"]))
+        })
         .collect()
 }
 
@@ -627,6 +664,7 @@ impl PythonExec {
             .map_err(|e| ExecFailure::Io(format!("code folder: {e}")))?;
         std::fs::write(code_dir.join("main.py"), code)
             .and_then(|()| std::fs::write(code_dir.join("_fusion_run.py"), RUNNER))
+            .and_then(|()| std::fs::write(code_dir.join("fusion.py"), HELPER))
             .map_err(|e| ExecFailure::Io(format!("code folder: {e}")))?;
         let (input, staged) = stage_input(job)?;
 
@@ -646,6 +684,23 @@ impl PythonExec {
         if packages.is_dir() {
             dirs.push((packages, "/packages".to_string(), false));
         }
+        // its calls out: files in a folder of their own, answered by a thread here ([`Calls`])
+        let hosts = hosts_of(&job.params);
+        let calls = if hosts.is_empty() {
+            None
+        } else {
+            let net = PathBuf::from(format!("{}-net", job.work));
+            let _ = std::fs::remove_dir_all(&net);
+            std::fs::create_dir_all(&net)
+                .map_err(|e| ExecFailure::Io(format!("calls folder: {e}")))?;
+            dirs.push((net.clone(), "/net".to_string(), true));
+            Some(Calls::answer(
+                net,
+                hosts,
+                PathBuf::from(&job.work),
+                input.clone(),
+            )?)
+        };
         let ran = run_sandboxed(
             Sandbox {
                 engine: engine().map_err(ExecFailure::Io)?,
@@ -662,10 +717,82 @@ impl PythonExec {
             cancel,
         )
         .await;
+        drop(calls);
         let _ = std::fs::remove_dir_all(&input);
         let _ = std::fs::remove_dir_all(&code_dir);
         let words = format!("{} billion instructions", caps.fuel / BILLION);
         reply_of(ran?, caps.timeout, &words, progress)
+    }
+}
+
+/// The code's calls out, answered while it runs. This CPython build has no way to call the host, so a call is a
+/// file: the code writes `/net/<n>.ask` (JSON, as [`crate::net`] reads it) and waits for `/net/<n>.reply`. The
+/// thread stops, and the folder goes, when this is dropped.
+struct Calls {
+    dir: PathBuf,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Calls {
+    fn answer(
+        dir: PathBuf,
+        hosts: Vec<String>,
+        work: PathBuf,
+        input: PathBuf,
+    ) -> Result<Calls, ExecFailure> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let stop = Arc::new(AtomicBool::new(false));
+        let (at, over) = (dir.clone(), stop.clone());
+        let thread = std::thread::Builder::new()
+            .name("fusion-python-calls".into())
+            .spawn(move || {
+                let mut n = 1u32;
+                while !over.load(Ordering::SeqCst) {
+                    let ask = at.join(format!("{n}.ask"));
+                    let Ok(req) = std::fs::read(&ask) else {
+                        std::thread::sleep(Duration::from_millis(5));
+                        continue;
+                    };
+                    let reply = if n > crate::net::MAX_CALLS {
+                        json!({"status": 0, "error": "too many calls in one job"})
+                    } else {
+                        crate::net::call_for(KIND, &hosts, Some(&work), Some(&input), &req)
+                    };
+                    let part = at.join(format!("{n}.part"));
+                    let wrote = std::fs::write(&part, reply.to_string())
+                        .and_then(|()| std::fs::rename(&part, at.join(format!("{n}.reply"))));
+                    if let Err(e) = wrote {
+                        log::warn!("python: a call's answer couldn't be handed over: {e}");
+                        return;
+                    }
+                    let _ = std::fs::remove_file(&ask);
+                    n += 1;
+                }
+            })
+            .map_err(|e| ExecFailure::Io(format!("the calls' thread: {e}")))?;
+        Ok(Calls {
+            dir,
+            stop,
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for Calls {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        // a call still going ends by itself (its own time cap); the thread sweeps up after it
+        let (dir, thread) = (self.dir.clone(), self.thread.take());
+        let sweep = move || {
+            if let Some(t) = thread {
+                let _ = t.join();
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        };
+        let _ = std::thread::Builder::new()
+            .name("fusion-python-sweep".into())
+            .spawn(sweep);
     }
 }
 
@@ -690,6 +817,58 @@ pub struct PythonStep {
     approvals: Approvals,
 }
 
+fn port_schema(input: bool) -> Value {
+    let types: Vec<String> = fusion_flow::types::SCALARS
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let mut s = json!({
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+            "name": {"type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z][a-z0-9_]*$"},
+            "type": {"type": "string", "default": "Any", "x-types": types},
+        }
+    });
+    if input {
+        s["properties"]["optional"] = json!({"type": "boolean", "default": false});
+    }
+    s
+}
+
+/// The ports a param (`inputs`, `outputs`) names; None when it names none, or one that doesn't read.
+fn ports_of(params: &Value, key: &str) -> Option<Vec<Port>> {
+    let list = params.get(key)?.as_array().filter(|a| !a.is_empty())?;
+    list.iter()
+        .map(|p| {
+            let mut p = p.clone();
+            if let Some(o) = p.as_object_mut() {
+                o.entry("type").or_insert_with(|| json!("Any"));
+            }
+            serde_json::from_value::<Port>(p).ok()
+        })
+        .collect()
+}
+
+/// The step's spec with a node's own ports, and nothing kept when its code calls out (the answer may change).
+fn spec_for(params: &Value) -> Option<StepSpec> {
+    let (inputs, outputs) = (ports_of(params, "inputs"), ports_of(params, "outputs"));
+    let calls = !hosts_of(params).is_empty();
+    if inputs.is_none() && outputs.is_none() && !calls {
+        return None;
+    }
+    let mut s = spec();
+    if let Some(mut mine) = inputs {
+        mine.extend(s.inputs.iter().filter(|p| p.name == "resource").cloned());
+        s.inputs = mine;
+    }
+    if let Some(mine) = outputs {
+        s.outputs = mine;
+    }
+    s.memo = !calls;
+    s.check().is_empty().then_some(s)
+}
+
 /// The step's spec.
 pub fn spec() -> StepSpec {
     StepSpec::new(KIND, 1, Class::Cpu)
@@ -698,8 +877,8 @@ pub fn spec() -> StepSpec {
             "Python code run inside Fusion, in its sandbox: define run(job) and return what the node gives \
              (or set `result`). job holds inputs, params and resource (its file at resource.path, read-only); \
              files written to the work folder can be returned under files. Pure Python only (CPython 3.12, \
-             its standard library, and the pure-Python packages in the home's python/packages folder); no \
-             network, no keys, capped in time, memory and CPU. New code runs once the owner approves it.",
+             its standard library, and the packages added under Settings › Plugins › Python); it calls only the \
+             sites you name, has no keys, and is capped in time, memory and CPU. New code runs once the owner approves it.",
         )
         .group("code/python")
         .role(Role::Extract)
@@ -721,6 +900,16 @@ pub fn spec() -> StepSpec {
                          "description": "Python: def run(job): return ..."},
                 "file": {"type": "string", "default": "", "title": "File",
                          "description": "A .py file to run instead of Code (read each time it runs)."},
+                "inputs": {"type": "array", "default": [], "maxItems": 12, "title": "Inputs", "x-pick": "ports",
+                           "items": port_schema(true),
+                           "description": "What it's given, by name and type; job[\"inputs\"][name] in the code. None: one input called input, of any type."},
+                "outputs": {"type": "array", "default": [], "maxItems": 12, "title": "Outputs", "x-pick": "ports",
+                            "items": port_schema(false),
+                            "description": "What it gives, by name and type: run(job) returns a dict of them. None: one output called out, of any type."},
+                "network": {"type": "array", "default": [], "maxItems": 20, "title": "Sites it may call",
+                            "items": {"type": "string", "minLength": 1, "maxLength": 253,
+                                      "pattern": "^(\\*\\.)?[A-Za-z0-9.-]+$"},
+                            "description": "Hosts, such as api.example.org or *.example.org. The code calls them with fusion.http(url). None: no network."},
                 "timeout_s": {"type": "number", "exclusiveMinimum": 0, "maximum": 86400, "default": 60,
                               "title": "Time cap (s)"},
                 "memory_mb": {"type": "integer", "minimum": 16, "maximum": 16384, "default": 512,
@@ -738,9 +927,13 @@ impl PythonStep {
 
     /// With the runtime kept elsewhere (tests share one).
     pub fn with_runtime(home: &Path, runtime: Runtime) -> PythonStep {
+        PythonStep::with_spec(home, runtime, spec())
+    }
+
+    fn with_spec(home: &Path, runtime: Runtime, spec: StepSpec) -> PythonStep {
         PythonStep {
             inner: ExecStep::new(
-                spec(),
+                spec,
                 PythonExec::with_runtime(home, runtime),
                 json!({}),
                 home.to_path_buf(),
@@ -758,6 +951,15 @@ impl PythonStep {
 impl Step for PythonStep {
     fn spec(&self) -> &StepSpec {
         self.inner.spec()
+    }
+
+    fn fitted(&self, params: &Value) -> Option<Arc<dyn Step>> {
+        let exec = self.exec();
+        Some(Arc::new(PythonStep::with_spec(
+            &exec.home,
+            exec.runtime.clone(),
+            spec_for(params)?,
+        )))
     }
 
     /// Its memory cap, and the interpreter's own (ADR-053).
@@ -796,10 +998,11 @@ impl Step for PythonStep {
 
     async fn run(&self, ctx: StepCtx<'_>, inputs: Inputs) -> Result<StepOutputs, StepError> {
         let code = code_of(ctx.params).map_err(|e| StepError::permanent(e).with_kind("code"))?;
-        let hash = sha256_hex(code.as_bytes());
+        let shown = approval_text(&code, ctx.params);
+        let hash = sha256_hex(shown.as_bytes());
         if !self.approvals.is_approved(&hash) {
             let at = format!("{}/{}", ctx.run.0, ctx.node);
-            if let Err(e) = self.approvals.ask(&hash, &code, &at) {
+            if let Err(e) = self.approvals.ask(&hash, &shown, &at) {
                 log::warn!("python: {e}");
             }
             return Err(StepError::blocked(
@@ -851,7 +1054,9 @@ pub async fn try_code_with(
     work: &Path,
 ) -> Result<Reply, ExecFailure> {
     let approvals = Approvals::in_home(&exec.home);
-    approvals.approve_code(code).map_err(ExecFailure::Io)?;
+    approvals
+        .approve_code(&approval_text(code, &params))
+        .map_err(ExecFailure::Io)?;
     if !exec.runtime.is_there() {
         let rt = exec.runtime.clone();
         tokio::task::spawn_blocking(move || rt.fetch())
@@ -859,10 +1064,12 @@ pub async fn try_code_with(
             .map_err(|e| ExecFailure::Io(e.to_string()))?
             .map_err(ExecFailure::Io)?;
     }
-    let mut inputs = Inputs::new();
-    if !input.is_null() {
-        inputs.insert("input".into(), input);
-    }
+    // (a node with inputs of its own takes them by name)
+    let inputs = match (ports_of(&params, "inputs"), input) {
+        (_, Value::Null) => Inputs::new(),
+        (Some(_), Value::Object(named)) => named.into_iter().collect(),
+        (_, one) => Inputs::from_iter([("input".to_string(), one)]),
+    };
     let job = Job {
         node: "python".into(),
         kind: KIND.into(),

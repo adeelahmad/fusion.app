@@ -745,7 +745,7 @@ async fn a_request_builds_a_collection() {
             .contains("1 recording in the collection so far")
     );
     // in the catalogue, added by hand, as the Collections page makes one
-    let db = rusqlite::Connection::open(h.dir.join("home/pytts.db")).unwrap();
+    let db = fusion_db::open(h.dir.join("home/pytts.db")).unwrap();
     let (name, description): (String, String) = db
         .query_row(
             "SELECT name, description FROM collections WHERE id = ?1",
@@ -1377,7 +1377,7 @@ async fn a_collection_conversation_sees_only_its_recordings() {
         .collect();
     assert_eq!(cited, vec![2], "{view}");
     // the conversation is the collection's (its chats list it), and its next question stays in it
-    let db = rusqlite::Connection::open(h.dir.join("home/pytts.db")).unwrap();
+    let db = fusion_db::open(h.dir.join("home/pytts.db")).unwrap();
     let owner: Option<i64> = db
         .query_row(
             "SELECT collection_id FROM chats WHERE id = ?1",
@@ -1808,7 +1808,7 @@ async fn a_conversation_allowed_to_fix_transcripts_and_the_graph() {
     let media = h.dir.join("media");
     std::fs::create_dir_all(&media).unwrap();
     {
-        let db = rusqlite::Connection::open(h.dir.join("home/pytts.db")).unwrap();
+        let db = fusion_db::open(h.dir.join("home/pytts.db")).unwrap();
         db.execute(
             "UPDATE media SET path = ?1 || '/' || name, dir = ?1",
             [media.to_string_lossy()],
@@ -1888,7 +1888,7 @@ async fn a_conversation_allowed_to_fix_transcripts_and_the_graph() {
         3,
         "each change is shown"
     );
-    let db = rusqlite::Connection::open(h.dir.join("home/pytts.db")).unwrap();
+    let db = fusion_db::open(h.dir.join("home/pytts.db")).unwrap();
     let (text, edits): (String, i64) = db
         .query_row(
             "SELECT (SELECT text FROM segments WHERE media_id = 1 AND idx = 1), \

@@ -61,6 +61,9 @@ fn standin(s: Stand) -> Log {
             ("POST", u) if u == api("/instance-operations/launch") => {
                 reply(200, json!({"data": {"instance_ids": ["i-1"]}}))
             }
+            ("GET", u) if u.ends_with("/progress.jsonl") => {
+                json!({"status": 200, "headers": {}, "body": "{\"phase\":\"training\",\"step\":40,\"of\":200,\"loss\":1.5}\n"})
+            }
             ("GET", u) if u.ends_with("/out.tar") => {
                 if s.result_ready {
                     json!({"status": 200, "headers": {}, "saved": 4321})
@@ -193,6 +196,7 @@ fn poll_brings_the_result_back_then_waits_for_the_filesystem() {
             .unwrap()
             .contains("training")
     );
+    assert_eq!(r["checkpoint"]["progress"][0]["step"], 40, "{r}");
 
     // the result's there, but the filesystem is held until the instance ends: a poll more
     let log = standin(Stand {

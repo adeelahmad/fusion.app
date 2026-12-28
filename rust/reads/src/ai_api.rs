@@ -322,7 +322,12 @@ fn rag_build(api: &Arc<Api>, req: &Request) -> Result<Reply> {
         let cfg = a.cfg()?;
         let emb = embedder(&a)?;
         let j = job.clone();
-        let res = crate::rag::build(&st, &cid, &cfg, &emb, Some(&move |ev| j.add(ev)), force)?;
+        // (told after each recording, its passages saved: a pause holds it there)
+        let step = move |ev| {
+            j.add(ev);
+            j.go_on();
+        };
+        let res = crate::rag::build(&st, &cid, &cfg, &emb, Some(&step), force)?;
         let mut detail = Dict::new();
         detail.insert(s("index"), cid.clone());
         for k in ["indexed", "passages"] {

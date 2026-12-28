@@ -15,19 +15,26 @@
 //! - [`net`]: a WebAssembly node's calls out, through the host, to its plugin's declared hosts only.
 //! - [`python`]: the Python node (P6b, ADR-038): CPython built for WASI, downloaded once and pinned, run in
 //!   the same sandbox with a CPU cap, code run once the owner approves it.
+//! - [`pypi`]: pure-Python packages for the Python node, fetched by name and checked (ADR-161).
 //! - [`wrap`]: nodes that need no code (ADR-124): `http` (an API call), `cli` (a program with its arguments filled
 //!   in), `mcp` (one tool of an MCP server), every string a template over the job.
+//! - [`confine`]: the box the operating system keeps a plugin's programs in (ADR-162).
+//! - [`screens`]: a plugin's own pages, panels and theme; [`access`]: the calls of Fusion's API it may make.
 //! - [`install`]: installing from an index or a zip (checksum, staging, the owner's approval, `.prev`).
 //!
 //! Every node becomes a [`fusion_flow::contract::ExecStep`], so plugin nodes schedule, retry, memoize,
 //! cancel and poll (`pending`) exactly as built-in steps do, and the core keeps what their role keeps.
 
+pub mod access;
+pub mod confine;
 pub mod folder;
 pub mod home;
 pub mod install;
 pub mod net;
 pub mod program;
+pub mod pypi;
 pub mod python;
+pub mod screens;
 pub mod wasm;
 pub mod wrap;
 

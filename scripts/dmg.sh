@@ -22,6 +22,8 @@ for lib in "$REL"/libsherpa-onnx-c-api.* "$REL"/libonnxruntime*; do
   [ -e "$lib" ] && cp -P "$lib" "$ST/Fusion.app/Contents/MacOS/"
 done
 codesign --force --deep --sign - "$ST/Fusion.app"
+# (--deep took the extensions' sandbox away, and macOS runs none without one)
+APPLE_SIGNING_IDENTITY=- "$(dirname "$0")/extensions.sh" sign "$ST/Fusion.app"
 codesign --verify --deep "$ST/Fusion.app"
 "$ST/Fusion.app/Contents/MacOS/fusion" --version
 ln -s /Applications "$ST/Applications"

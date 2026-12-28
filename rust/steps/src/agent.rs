@@ -70,6 +70,7 @@ fn tools_param() -> Value {
     json!({"type": "array", "items": {"type": "string"}, "default": DEFAULT_TOOLS,
            "title": "Tools",
            "x-choices": choices,
+           "x-tools": agent::catalogue(),
            "description": format!(
                "What it may use: all, or groups ({}), or single tools by name (search_words, graph_walk, bash, ...). \
                 web sends its searches out; fixes lets it change transcripts and the graph.",

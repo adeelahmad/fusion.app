@@ -12,6 +12,7 @@ Open any recording (from Search, a collection or the Library) and its page has e
   **Entities** (people, places and things mentioned). **More** opens the rest: notes, recordings like it, an AI chat
   about it, its graph, tags, its own page, fields, history, files, faces, the datasets made from it, metadata, IIIF,
   details, words and activity.
+- **Make a copy**: with subtitles, with faces blurred, in parts, smaller, larger and more. See [Make a copy](copies.md).
 - **Top**: **Page** (a page of your own about it), **Share / Embed**, **Export** (text, subtitles, Markdown, JSON,
   PDF), **Reprocess**, and more under the **⋯** menu.
 

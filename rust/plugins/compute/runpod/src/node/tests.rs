@@ -49,6 +49,9 @@ fn standin(result_ready: bool, pod_status: &'static str) -> Log {
                     json!({"id": "NVIDIA GeForce RTX 4090", "price": {"secure": 0.69, "community": 0.34}}),
                 )
             }
+            ("GET", u) if u.ends_with("/vol1/fusion-speech-1/progress.jsonl") => {
+                json!({"status": 200, "headers": {}, "body": "{\"phase\":\"training\",\"step\":40,\"of\":200,\"loss\":1.5}\n"})
+            }
             ("GET", u) if u.ends_with("/out.tar") => {
                 if result_ready {
                     json!({"status": 200, "headers": {}, "saved": 1234})
@@ -134,6 +137,7 @@ fn poll_waits_then_brings_the_result_back_and_cleans_up() {
             .unwrap()
             .contains("training")
     );
+    assert_eq!(r["checkpoint"]["progress"][0]["step"], 40, "{r}");
     // the rate follows the pod's own
     let rate = r["checkpoint"]["usd_per_hour"].as_f64().unwrap();
     assert!(rate > 0.6 && rate < 0.61, "{rate}");
@@ -208,7 +212,7 @@ fn stop_removes_the_pod_and_the_volume() {
             .iter()
             .filter(|q| q["method"] == "DELETE")
             .count(),
-        4
+        5
     );
 }
 

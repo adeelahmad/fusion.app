@@ -185,10 +185,13 @@ pub fn install(
                         json!({"error": format!("its plugins are in, but the flow couldn't be saved: {e}")}),
                     );
                 }
-                // its plugins' nodes are known at the next start; until then it's saved, and off
+                // (a flow that uses no plugin; one that does is taken with its plugins, just below)
                 if let Some(r) = fusion_flow::runner() {
                     let _ = r.put_flow((**f).clone());
                 }
+            }
+            for bad in crate::plugin::reload(home) {
+                fusion_reads::logs::warning(&format!("plugins: {bad}"));
             }
             if let Err(e) = m.record(
                 &item.kind,

@@ -26,6 +26,56 @@ pub const TYPES: [&str; 9] = [
     "Concept",
     "Other",
 ];
+
+/// The type of the graph a person means by a word: its own name, one or many, or an everyday word for it ("city",
+/// "companies", "people"). None: no type of the graph.
+pub fn type_named(word: &str) -> Option<&'static str> {
+    const SAID: [(&str, &str); 9] = [
+        (
+            "Person",
+            "people who human individual contact man woman friend speaker voice name",
+        ),
+        (
+            "Organization",
+            "organisation org company business firm employer shop store school university college bank hospital charity \
+             agency institution team club government department",
+        ),
+        (
+            "Location",
+            "place where city town village country state province region area street road address suburb venue building park \
+             river mountain location geo",
+        ),
+        (
+            "Event",
+            "meeting conference party wedding festival trip holiday occasion incident match",
+        ),
+        ("Date", "day month year time when"),
+        (
+            "Product",
+            "tool app application software device brand model item object thing vehicle car food book film movie song",
+        ),
+        ("Project", "initiative programme program task work"),
+        ("Concept", "topic subject idea theme term field skill"),
+        ("Other", "misc miscellaneous unknown"),
+    ];
+    let w = key(word);
+    let is = |known: &str| {
+        w == known
+            || w == format!("{known}s")
+            || w == format!("{known}es")
+            || known
+                .strip_suffix('y')
+                .is_some_and(|k| w == format!("{k}ies"))
+    };
+    SAID.iter()
+        .find(|(t, _)| is(&key(t)))
+        .or_else(|| {
+            SAID.iter()
+                .find(|(_, words)| words.split_whitespace().any(is))
+        })
+        .map(|(t, _)| *t)
+}
+
 pub const REC_IDS_MAX: usize = 400;
 pub const RULES: [&str; 7] = [
     "recordings",
@@ -1926,5 +1976,26 @@ mod tests {
             "\"a,b\",\"c\"\"d\",e\r\n"
         );
         assert_eq!(meta_how("recorded on"), "on");
+    }
+}
+
+#[cfg(test)]
+mod type_tests {
+    #[test]
+    fn everyday_words_name_a_type() {
+        for (said, t) in [
+            ("person", "Person"),
+            ("PEOPLE", "Person"),
+            ("Companies", "Organization"),
+            ("organisation", "Organization"),
+            ("cities", "Location"),
+            ("place", "Location"),
+            ("Events", "Event"),
+            ("topics", "Concept"),
+        ] {
+            assert_eq!(super::type_named(said), Some(t), "{said}");
+        }
+        assert_eq!(super::type_named("purple"), None);
+        assert_eq!(super::type_named(""), None);
     }
 }

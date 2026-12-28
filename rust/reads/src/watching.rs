@@ -266,6 +266,8 @@ pub fn make(
         std::fs::create_dir_all(d)
             .map_err(|e| fusion_config::path::os_error(&e, &d.to_string_lossy()))?;
     }
+    let served = crate::vault::served(src)?;
+    let src = served.source();
     let part = dest.with_extension("part.mp4");
     let mut child = Command::new(&ff)
         .args([
@@ -316,6 +318,7 @@ pub fn make(
             tail(&said, 300)
         )));
     }
+    crate::vault::keep(&served, &part)?;
     std::fs::rename(&part, dest)
         .map_err(|e| fusion_config::path::os_error(&e, &part.to_string_lossy()))?;
     Ok(dest.to_path_buf())
@@ -424,6 +427,8 @@ pub fn poster(
         std::fs::create_dir_all(d)
             .map_err(|e| fusion_config::path::os_error(&e, &d.to_string_lossy()))?;
     }
+    let served = crate::vault::served(src)?;
+    let src = served.source();
     let at = duration
         .filter(|d| d.is_finite() && *d > 0.0)
         .map_or(0.0, |d| d * POSTER_AT);
@@ -442,8 +447,12 @@ pub fn poster(
             Ok((true, data, _)) if data.starts_with(b"\xff\xd8\xff") => {
                 // (two asking at once each write their own, and the last one moved in stays)
                 let part = dest.with_extension(format!("{}.part.jpg", fastrand::u32(..)));
-                std::fs::write(&part, &data)
-                    .map_err(|e| fusion_config::path::os_error(&e, &part.to_string_lossy()))?;
+                if served.is_locked() {
+                    fusion_crypt::door::write(&part, &data[..]).map(drop)
+                } else {
+                    std::fs::write(&part, &data)
+                }
+                .map_err(|e| fusion_config::path::os_error(&e, &part.to_string_lossy()))?;
                 std::fs::rename(&part, dest).map_err(|e| {
                     let _ = std::fs::remove_file(&part);
                     fusion_config::path::os_error(&e, &part.to_string_lossy())

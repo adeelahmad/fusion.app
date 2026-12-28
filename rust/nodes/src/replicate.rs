@@ -2249,6 +2249,9 @@ fn apply_watch(
 
 // --------------------------------------------------------------------------------- claims
 
+/// A node that can't be reached goes on with the files it claimed: its claims hold this much longer (ADR-156).
+const AWAY_HOURS: f64 = 24.0;
+
 /// Claim a file for this node; false when another node holds a live claim on it.
 pub fn claim(st: &Store, fp: &str, self_id: &str, hours: f64) -> Result<bool> {
     ensure(st)?;
@@ -2258,9 +2261,22 @@ pub fn claim(st: &Store, fp: &str, self_id: &str, hours: f64) -> Result<bool> {
         "SELECT node, until FROM node_claims WHERE fp = ?",
         &[s(fp)],
     )? && *at(&c, "node") != s(self_id)
-        && db_float(&or0(at(&c, "until")))? > now
     {
-        return Ok(false);
+        let until = db_float(&or0(at(&c, "until")))?;
+        let away = || -> Result<bool> {
+            let p = db::one(
+                st,
+                "SELECT last_seen FROM peers WHERE id = ?",
+                &[at(&c, "node").clone()],
+            )?;
+            Ok(match p {
+                Some(p) => db_float(&or0(at(&p, "last_seen")))? < now - 900.0,
+                None => false,
+            })
+        };
+        if until > now || (until + AWAY_HOURS * 3600.0 > now && away()?) {
+            return Ok(false);
+        }
     }
     db::exec(
         st,
@@ -2411,16 +2427,17 @@ pub fn counts_dict(counts: &Counts) -> Dict {
 /// Everything the other node changed since last time, brought here (and what failed to come last
 /// time). A catalogue too busy to write stops it: what came over stays, `counts["busy"]` says so
 /// and `notes` gets why.
+/// `feed` is the name its changes feed is remembered by ([`crate::turn::Turns::feed`]).
 pub async fn pull(
     st: &Arc<Store>,
     session: &Session,
-    peer_id: &str,
+    (peer_id, feed): (&str, &str),
     self_id: &str,
     paths: &PathMap,
     notes: Option<&mut Vec<String>>,
 ) -> Result<Counts> {
     let mut counts = Counts::new();
-    match pull_now(st, session, peer_id, self_id, paths, &mut counts).await {
+    match pull_now(st, session, (peer_id, feed), self_id, paths, &mut counts).await {
         Ok(()) => Ok(counts),
         Err(e) => {
             if e.kind != "Busy" && !is_busy(&e.message) {
@@ -2486,18 +2503,19 @@ async fn bring(
 async fn pull_now(
     st: &Arc<Store>,
     session: &Session,
-    peer_id: &str,
+    (peer_id, feed): (&str, &str),
     self_id: &str,
     paths: &PathMap,
     counts: &mut Counts,
 ) -> Result<()> {
-    let (st2, peer) = (st.clone(), peer_id.to_string());
+    let (st2, peer, feed_id) = (st.clone(), peer_id.to_string(), feed.to_string());
+    let feed_id2 = feed_id.clone();
     let (mut since, again) = blocking(move || {
         ensure(&st2)?;
         let row = db::one(
             &st2,
             "SELECT since FROM node_checkpoints WHERE peer = ?",
-            &[s(&peer)],
+            &[s(&feed_id2)],
         )?;
         let since = row.map_or(Ok(0), |r| db_int(at(&r, "since")))?;
         let again: Vec<Py> = db::all(
@@ -2580,7 +2598,7 @@ async fn pull_now(
             .await?;
         }
         since = db_int(need(&feed, "last")?)?;
-        let (st2, peer) = (st.clone(), peer_id.to_string());
+        let (st2, peer) = (st.clone(), feed_id.clone());
         blocking(move || {
             db::exec(
                 &st2,
@@ -2625,5 +2643,40 @@ mod tests {
         );
         assert_eq!(m.here("/Users/a/NASA/x"), None);
         assert_eq!(m.there("/mnt/nas/y").as_deref(), Some("/Users/a/NAS/y"));
+    }
+
+    #[test]
+    fn a_node_that_is_away_keeps_its_claims_longer() {
+        let h = std::env::temp_dir().join(format!("fusion-claims-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&h);
+        std::fs::create_dir_all(&h).unwrap();
+        let db = h.join("a.db").to_string_lossy().into_owned();
+        let st = Store::new(&db).unwrap().open().unwrap();
+        ensure(&st).unwrap();
+        let now = clock::time();
+        let seen = |ago: f64, over: f64| {
+            db::exec(
+                &st,
+                "INSERT OR REPLACE INTO peers(id, pubkey, last_seen) VALUES ('GPU', 'k', ?)",
+                &[Py::Float(now - ago)],
+            )
+            .unwrap();
+            db::exec(
+                &st,
+                "INSERT OR REPLACE INTO node_claims(fp, node, until) VALUES ('f', 'GPU', ?)",
+                &[Py::Float(now - over)],
+            )
+            .unwrap();
+        };
+        // its claim ran out an hour ago, and it can't be reached: it's still at it
+        seen(3600.0, 3600.0);
+        assert!(!claim(&st, "f", "MAC", 1.0).unwrap());
+        // but not for ever
+        seen(90_000.0, AWAY_HOURS * 3600.0 + 1.0);
+        assert!(claim(&st, "f", "MAC", 1.0).unwrap());
+        // one that was here a minute ago gave it up
+        seen(60.0, 3600.0);
+        assert!(claim(&st, "f", "MAC", 1.0).unwrap());
+        let _ = std::fs::remove_dir_all(&h);
     }
 }

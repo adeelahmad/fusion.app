@@ -368,8 +368,43 @@ pub fn leave_with_parent(env: &Env, on_gone: impl FnOnce() + Send + 'static) {
     drop(started);
 }
 
+/// The same on Windows, where a process that ends leaves its children as they are: the supervisor is looked for
+/// every 2 seconds, by its id and when it started (an id is given again to another process).
 #[cfg(not(unix))]
-pub fn leave_with_parent(_env: &Env, _on_gone: impl FnOnce() + Send + 'static) {}
+pub fn leave_with_parent(env: &Env, on_gone: impl FnOnce() + Send + 'static) {
+    let Some(parent) = env
+        .get("PYTTS_SUPERVISOR")
+        .and_then(|p| p.trim().parse::<u32>().ok())
+        .filter(|p| *p > 1)
+    else {
+        return;
+    };
+    let Some(since) = started_at(parent) else {
+        return;
+    };
+    let watching = std::thread::Builder::new()
+        .name("pytts-parent".into())
+        .spawn(move || {
+            while started_at(parent) == Some(since) {
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            on_gone();
+        });
+    drop(watching);
+}
+
+/// When a process started, in seconds since 1970; None when there's no such process.
+#[cfg(any(not(unix), test))]
+fn started_at(pid: u32) -> Option<u64> {
+    let mut system = sysinfo::System::new().ok()?;
+    let pid = sysinfo::Pid::from_u32(pid);
+    system.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::Some(&[pid]),
+        true,
+        sysinfo::ProcessRefreshKind::nothing(),
+    );
+    system.process(pid).map(sysinfo::Process::start_time)
+}
 
 /// A process's resident set in bytes, as psutil's `Process(pid).memory_info().rss` (Linux's VmRSS,
 /// macOS's resident size, Windows's working set); None when it is gone.
@@ -384,6 +419,14 @@ pub fn rss(pid: u32) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_process_is_known_by_when_it_started() {
+        let me = started_at(std::process::id());
+        assert!(me.is_some_and(|t| t > 1_600_000_000));
+        assert_eq!(started_at(std::process::id()), me);
+        assert_eq!(started_at(u32::MAX - 1), None);
+    }
 
     #[test]
     fn this_process_has_a_resident_set() {

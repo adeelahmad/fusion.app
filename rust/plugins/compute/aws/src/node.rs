@@ -342,6 +342,11 @@ fn check(job: &Value, c: &Ctx<'_>) -> Value {
     job::checked(steps, json!({"instance_type": instance(job)}))
 }
 
+/// How far the trainer is, copied to S3 by SageMaker while it trains.
+fn live_key(c: &Ctx<'_>) -> String {
+    format!("{}/live/progress.jsonl", c.prefix)
+}
+
 fn input_key(c: &Ctx<'_>) -> String {
     format!("{}/input/job.tar", c.prefix)
 }
@@ -407,9 +412,13 @@ fn start(job: &Value, c: &Ctx<'_>) -> Value {
                 "InstanceCount": 1,
                 "VolumeSizeInGB": (size * 3 / 1_000_000_000 + 30).max(30),
             },
+            // (what's written there goes to S3 while it trains: how far it is)
+            "CheckpointConfig": {"S3Uri": format!("s3://{}/{}/live/", c.bucket, c.prefix),
+                                 "LocalPath": "/opt/ml/checkpoints"},
             "StoppingCondition": stopping,
             "EnableManagedSpotTraining": spot,
-            "Environment": {"FUSION_RESULT": "/opt/ml/model/out.tar", "FUSION_MAX_SECONDS": max.to_string()},
+            "Environment": {"FUSION_RESULT": "/opt/ml/model/out.tar",
+                            "FUSION_PROGRESS": "/opt/ml/checkpoints/progress.jsonl", "FUSION_MAX_SECONDS": max.to_string()},
         }),
     );
     if status(&r) / 100 != 2 {
@@ -453,6 +462,7 @@ fn poll(c: &Ctx<'_>, mut ck: Value) -> Value {
     }
     let d = net::body_json(&r);
     let input = input_key(c);
+    let live = live_key(c);
     // what SageMaker bills: its billable seconds (fewer with spot) at the instance's rate
     let billable = d["BillableTimeInSeconds"].as_f64().unwrap_or(0.0);
     let rate = ck["usd_per_hour"].as_f64().unwrap_or(0.0);
@@ -473,7 +483,7 @@ fn poll(c: &Ctx<'_>, mut ck: Value) -> Value {
             if status(&got) / 100 != 2 || got.get("saved").is_none() {
                 return fail(why("downloading the result", &got));
             }
-            let left = c.clean(&[input, key]);
+            let left = c.clean(&[input, key, live]);
             let mut facts = billed;
             facts["bytes"] = got["saved"].clone();
             if !left.is_empty() {
@@ -482,7 +492,7 @@ fn poll(c: &Ctx<'_>, mut ck: Value) -> Value {
             job::done("result.tar.gz", facts)
         }
         "Failed" => {
-            let _ = c.clean(&[input]);
+            let _ = c.clean(&[input, live]);
             job::fail_with(
                 format!(
                     "the SageMaker job failed: {}",
@@ -492,11 +502,15 @@ fn poll(c: &Ctx<'_>, mut ck: Value) -> Value {
             )
         }
         "Stopped" => {
-            let _ = c.clean(&[input]);
+            let _ = c.clean(&[input, live]);
             job::fail_with("the SageMaker job was stopped", billed)
         }
         _ => {
             let secondary = d["SecondaryStatus"].as_str().unwrap_or("InProgress");
+            if secondary == "Training" {
+                let p = c.s3_call("GET", &live, "", json!({}));
+                job::keep_progress(&mut ck, p["body"].as_str().filter(|_| status(&p) == 200));
+            }
             let detail = d["SecondaryStatusTransitions"]
                 .as_array()
                 .and_then(|t| t.last())
@@ -530,7 +544,7 @@ fn stop(c: &Ctx<'_>, ck: &Value) -> Value {
             ));
         }
     }
-    left.extend(c.clean(&[input_key(c)]));
+    left.extend(c.clean(&[input_key(c), live_key(c)]));
     if left.is_empty() {
         job::stopped()
     } else {

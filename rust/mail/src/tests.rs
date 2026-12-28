@@ -498,13 +498,24 @@ async fn an_account_takes_new_mail_once_and_the_email_nodes_read_it() {
 #[test]
 fn the_email_flow_reads() {
     let flows = crate::flows::flows();
-    assert_eq!(flows.len(), 1);
+    assert_eq!(flows.len(), 2);
     assert_eq!(flows[0].id, crate::flows::EMAIL);
+    assert_eq!(flows[1].id, crate::flows::MAILBOX);
     let kinds: Vec<String> = crate::steps::steps()
         .iter()
         .map(|s| s.spec().kind.clone())
         .collect();
-    assert_eq!(kinds, ["email.parse", "email.text", "email.people"]);
+    assert_eq!(
+        kinds,
+        [
+            "email.parse",
+            "email.text",
+            "email.people",
+            "email.thread",
+            "email.split",
+            "out.email"
+        ]
+    );
     for s in crate::steps::steps() {
         assert!(s.spec().check().is_empty(), "{:?}", s.spec().check());
     }
@@ -739,4 +750,183 @@ Content-Type: text/calendar\r\nContent-Disposition: attachment; filename=\"invit
     let other =
         read("From: a@example.net\r\nTo: me@example.com\r\nSubject: Ahadi called\r\n\r\nOk.\r\n");
     assert!(!judge(&other, &known, "me@example.com").relevant);
+}
+
+const REPLY: &str = "From: Bob <bob@example.com>\r\nTo: ada@example.com\r\nSubject: Re: Notes on the engine\r\n\
+Date: Wed, 7 Oct 2026 10:00:00 +0000\r\nMessage-ID: <engine-3@example.com>\r\n\
+References: <engine-1@example.com> <engine-2@example.com>\r\n\r\nI agree.\r\n\r\nOn Tue, Charles wrote:\r\n> Thank you.\r\n";
+
+fn get(api: &Arc<Api>, route: &str, params: &[(&str, &str)], query: &[(&str, &str)]) -> Value {
+    let own = |l: &[(&str, &str)]| {
+        l.iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect::<Vec<_>>()
+    };
+    let req = Request {
+        method: "GET".into(),
+        params: own(params).into_iter().collect(),
+        query: own(query),
+        headers: Vec::new(),
+        body: Vec::new(),
+        scheme: "http".into(),
+    };
+    match crate::api::route(api, route, &req).unwrap().unwrap() {
+        Reply::Json { body, .. } => pycompat::to_json(&body),
+        _ => panic!("{route} didn't answer JSON"),
+    }
+}
+
+/// Old mail from an mbox, twice over, then the same account's folders: every message once, conversations whole.
+#[tokio::test(flavor = "multi_thread")]
+async fn old_mail_and_more_folders_come_in_once_and_make_whole_conversations() {
+    use fusion_resources::model::{self, Kind, NewResource, Origin};
+    let d = dir("mbox");
+    let (home, api) = fixture(&d);
+    let st = api.store().unwrap();
+    let from = "From x@example.com Mon Oct  5 10:00:00 2026\r\n";
+    let spam = PLAIN
+        .replace("engine-2", "spam-1")
+        .replace("Subject", "X-Gmail-Labels: Spam\r\nSubject");
+    let file = d.0.join("All mail.mbox");
+    // (the answer before what it answers, as exports often are)
+    std::fs::write(
+        &file,
+        format!("{from}{REPLY}\r\n{from}{WITH_ATTACHMENTS}\r\n{from}{spam}\r\n"),
+    )
+    .unwrap();
+    let mut r = NewResource::new(Kind::Mailbox, Origin::Imported);
+    r.path = Some(file.to_string_lossy().into_owned());
+    r.name = Some("All mail.mbox".into());
+    let (rid, _) = model::add(&st, &r).unwrap();
+    let resources = CatalogueResources::new(engine::open(&api.db_path()).unwrap());
+    let view = resources.views(&[rid]).unwrap().remove(0);
+    let env = StepEnv {
+        host: Arc::new(AppHost(App::bare(api.clone()))),
+        work_root: d.0.join("work"),
+    };
+    let split = crate::steps::Split::new();
+    let done = run(&split, &env, &view).await.unwrap();
+    assert_eq!(
+        done.facts[0].data["mailbox"],
+        json!({"messages": 3, "taken": 1, "held": 1, "had": 0, "thrown_away": 1, "unread": 0})
+    );
+    assert!(fusion_flow::Role::Derive.allows(&done).is_ok());
+    let again = run(&split, &env, &view).await.unwrap();
+    assert_eq!(again.facts[0].data["mailbox"]["had"], json!(2));
+    assert_eq!(crate::mbox::count(&st, rid).unwrap(), 2);
+    // kept where the backups look
+    assert_eq!(
+        std::fs::read_dir(home.join(format!("mail/mbox-x{rid}/spool")))
+            .unwrap()
+            .count(),
+        2
+    );
+
+    // the account has the first again, and the one between: only that is new, in both folders
+    let shared = Shared::default();
+    {
+        let mut s = shared.lock().unwrap();
+        s.messages.insert(3, WITH_ATTACHMENTS.as_bytes().to_vec());
+        s.messages.insert(4, PLAIN.as_bytes().to_vec());
+    }
+    let port = serve(shared.clone());
+    let (status, added) = call(
+        &api,
+        "POST /api/mail/accounts",
+        &[],
+        json!({"host": "127.0.0.1", "port": port, "tls": "none", "user": USER, "secret": PASSWORD,
+               "backfill": true, "folders": ["[Gmail]/Sent Mail", "INBOX", "[Gmail]/Sent Mail"]}),
+    );
+    assert_eq!(status, 200, "{added}");
+    let id = added["account"]["id"].as_str().unwrap().to_string();
+    let (_, folders) = call(
+        &api,
+        "POST /api/mail/accounts/{id}/folders",
+        &[("id", &id)],
+        Value::Null,
+    );
+    assert_eq!(
+        folders["folders"],
+        json!([{"name": "INBOX", "shown": "INBOX", "special": null},
+               {"name": "[Gmail]/Sent Mail", "shown": "[Gmail]/Sent Mail", "special": "sent"},
+               {"name": "Re&AOc-us", "shown": "Reçus", "special": null}])
+    );
+    let (status, looked) = call(
+        &api,
+        "POST /api/mail/accounts/{id}/look",
+        &[("id", &id)],
+        Value::Null,
+    );
+    assert_eq!(status, 200, "{looked}");
+    let selected: Vec<String> = shared
+        .lock()
+        .unwrap()
+        .commands
+        .iter()
+        .filter(|c| c.starts_with("SELECT"))
+        .cloned()
+        .collect();
+    assert!(
+        selected.iter().any(|c| c.contains("Sent Mail")),
+        "{selected:?}"
+    );
+
+    let list = |q: &[(&str, &str)]| get(&api, "GET /api/mail/inbox", &[], q);
+    let flat = list(&[("show", "all")]);
+    assert_eq!(flat["total"], json!(3), "{flat}");
+    let grouped = list(&[("show", "all"), ("threads", "1")]);
+    assert_eq!(grouped["total"], json!(1), "{grouped}");
+    assert_eq!(
+        grouped["items"][0]["subject"],
+        json!("Re: Notes on the engine")
+    );
+    assert_eq!(grouped["items"][0]["in_thread"], json!(3));
+    let row = grouped["items"][0]["id"].to_string();
+    let t = get(
+        &api,
+        "GET /api/mail/inbox/{id}/thread",
+        &[("id", &row)],
+        &[],
+    );
+    let bodies: Vec<&str> = t["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["body"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        bodies,
+        [
+            "The analytical engine weaves algebraic patterns.",
+            "Thank you.",
+            "I agree."
+        ]
+    );
+    assert_eq!(t["messages"][2]["quoted"], json!(true));
+    assert_eq!(t["messages"][2]["this"], json!(true));
+
+    // the node gives the same conversation from any email in it
+    let email = t["messages"][0]["resource_id"].as_i64().unwrap();
+    let view = resources.views(&[email]).unwrap().remove(0);
+    let out = run(&crate::steps::Thread::new(), &env, &view)
+        .await
+        .unwrap();
+    let text = crate::steps::thread_text(&t);
+    assert!(
+        text.starts_with("Ada Lovelace, 2026-10-05 09:30: Notes on the engine\n"),
+        "{text}"
+    );
+    assert!(fusion_flow::Role::Extract.allows(&out).is_ok());
+
+    // a catalogue whose mail was kept before conversations were
+    fusion_reads::db::exec(&st, "UPDATE mail_inbox SET thread = NULL", &[]).unwrap();
+    fusion_reads::db::exec(&st, "DELETE FROM mail_threads", &[]).unwrap();
+    fusion_reads::db::commit(&st).unwrap();
+    assert_eq!(crate::threads::backfill(&st, 2).unwrap(), 2);
+    assert_eq!(crate::threads::backfill(&st, 2).unwrap(), 1);
+    assert_eq!(crate::threads::backfill(&st, 2).unwrap(), 0);
+    assert_eq!(
+        list(&[("show", "all"), ("threads", "1")])["total"],
+        json!(1)
+    );
 }

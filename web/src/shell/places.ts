@@ -10,6 +10,10 @@ export interface PlaceSection {
   /** What it's for, in a few words: under its name in More, and searched by Find anything. */
   about?: string;
   icon?: LineIcon;
+  /** Where it was before December 2026 (Fusion 0.5 and earlier): shown in All features, and found by that name too. */
+  was?: string;
+  /** What can be done there, each a few words: listed in All features, and found by those words. */
+  can?: string[];
   /** Other addresses that are this section's (a page under it): their beginnings. */
   under?: string[];
 }
@@ -26,79 +30,92 @@ export interface Place {
 export const PLACES: Place[] = [
   {id: 'home', href: '/', label: 'Home', icon: 'home', about: 'Search and ask', groups: [
     {sections: [
-      {href: '/review', label: 'To review', about: 'Names, homes, email and approvals waiting on you'},
-      {href: '/find', label: 'Search', about: 'Every file, by words and by meaning'},
+      {href: '/review', label: 'To review', about: 'Names, homes, email and approvals waiting on you', can: ['Name voices and faces', 'File things into homes and kinds', 'Keep or leave out email', 'Approve a workflow\'s step', 'Merge doubles']},
+      {href: '/noticed', label: 'Worth knowing', about: 'What your files say together: clashes, papers that run out, bills above the price', can: ['See each step it rests on, and the file it’s from', 'Say a step isn’t right', 'Draft a message', 'Add it to Catch up']},
+      {href: '/find', label: 'Search', about: 'Every file, by words and by meaning', can: ['Search everything at once', 'AI answers with their sources', 'Results from the web', 'Search by voice']},
       {href: '/find/advanced', label: 'Advanced search', about: 'A form for exact searches'},
-      {href: '/ask', label: 'Ask', about: 'A conversation about your files'},
-      {href: '/scenes', label: 'Scenes', about: 'Moments in videos, by what is in them'},
-      {href: '/dashboard', label: 'Dashboard', about: 'What is in the archive and how it is used'}
+      {href: '/ask', label: 'Ask', about: 'A conversation about your files', was: 'Find › Ask', can: ['Quick or deep research', 'Write a report', 'Build a collection', 'Talk by voice', 'Attach files', 'Export a chat']},
+      {href: '/make', label: 'Make', about: 'Texts, podcast episodes, videos, translations and pictures from your files', can: ['Write a summary, letter or article', 'Turn files into a podcast episode', 'Read a text aloud', 'Voice studio: a script with a voice for each line', 'Make a video from your pictures', 'Translate a file', 'Draw a picture with ComfyUI', 'Email it to yourself', 'Follow your episodes in a podcast app']},
+      {href: '/scenes', label: 'Scenes', about: 'Moments in videos, by what is in them', was: 'Find › Scene search'},
+      {href: '/dashboard', label: 'Dashboard', about: 'What is in the archive and how it is used', was: 'The front page', can: ['What was transcribed, viewed and edited, day by day', 'How fast recordings are written down', 'Past runs', 'The activity log']},
+      {href: '/try', label: 'Try everything', about: 'What Fusion does, step by step, on an invented family', can: ['Watch your computer read calls, email, photos and papers', 'Check the parts that need your hands', 'Mark what works and copy a report']}
     ]}
   ]},
   {id: 'library', href: '/resources?tab=all', label: 'Library', icon: 'library', about: 'All your files', groups: [
     {sections: [
-      {href: '/resources?tab=all', label: 'Everything', about: 'Every file', under: ['/resource/']},
-      {href: '/search', label: 'Recordings', about: 'Every recording, as a table with filters', under: ['/file/']},
+      {href: '/resources?tab=all', label: 'Everything', about: 'Every file', was: 'Library › Files › All files', can: ['List, grid, table or timeline', 'Look at my pictures', 'Look at my videos', 'Run a workflow on many files'], under: ['/resource/']},
+      {href: '/search', label: 'Recordings', about: 'Every recording, as a table with filters', was: 'Find › Search', can: ['Filter by speaker, language, year, type, namespace and more', 'Sort by any column', 'Word cloud', 'Save a search as a collection', 'Tick lines for a speech dataset', 'Edit, re-process, export or forget many at once', 'Transcribe the rest', 'Build a similarity set or Q&A'], under: ['/file/']},
       {href: '/resources?tab=all&kind=video', label: 'Videos'},
       {href: '/resources?tab=all&kind=image', label: 'Pictures'},
       {href: '/resources?tab=all&kind=document', label: 'Documents'},
       {href: '/resources?tab=all&kind=email', label: 'Email'},
-      {href: '/resources?tab=all&kind=webpage', label: 'Web pages'}
+      {href: '/resources?tab=all&kind=webpage', label: 'Web pages'},
+      {href: '/settings/music', label: 'Music', about: 'Songs, kept apart from what people say', was: 'Settings › Music', can: ['Move one back to the recordings']}
     ]},
     {label: 'Organised by you', sections: [
-      {href: '/homes', label: 'Homes', about: 'Projects and areas of your life', under: ['/homes/']},
-      {href: '/collections', label: 'Collections', under: ['/collections/']},
-      {href: '/tags', label: 'Tags', under: ['/tags/']}
+      {href: '/homes', label: 'Homes', about: 'Projects and areas of your life', was: 'Library › Homes', under: ['/homes/']},
+      {href: '/todos', label: 'To-dos', about: 'What there is to do, in your projects and areas', can: ['Add one by Siri, phone or Apple Watch', 'Tick off, with a due day']},
+      {href: '/collections', label: 'Collections', was: 'Library › Collections, and the bar down the side', can: ['Rules that keep a collection up to date', 'Voice rules', 'Star and sort'], under: ['/collections/']},
+      {href: '/tags', label: 'Tags', was: 'Find › Tags', under: ['/tags/']},
+      {href: '/share', label: 'Share', about: 'Who may have a file, and packages of only that', can: ['Label files private, for people you choose, or for anyone', 'A zip that opens in any browser', 'Cover phone numbers, addresses and names', 'Take out where pictures were taken']}
     ]},
     {label: 'Organised by Fusion', sections: [
-      {href: '/kinds', label: 'Kinds', about: 'Bills, contracts, meetings and more', under: ['/kinds/']},
-      {href: '/day', label: 'Days', about: 'What happened on a day', under: ['/day/']},
-      {href: '/graph', label: 'Map', about: 'People, places and topics, and how they connect', under: ['/graph/', '/notes/']},
-      {href: '/graph?tab=claims', label: 'Claims', about: 'Who said what'},
-      {href: '/resources', label: 'Found inside', about: 'What the nodes read, saw and heard in your files'}
+      {href: '/kinds', label: 'Kinds', about: 'Bills, contracts, meetings and more', was: 'Library › Kinds', can: ['Relations between kinds'], under: ['/kinds/']},
+      {href: '/day', label: 'Days', about: 'What happened on a day', was: 'Library › Day', under: ['/day/']},
+      {href: '/graph', label: 'Map', about: 'People, places and topics, and how they connect', was: 'Find › Graph', can: ['Refine with AI', 'Build again', 'Snapshots'], under: ['/graph/', '/notes/']},
+      {href: '/graph?tab=claims', label: 'Claims', about: 'Who said what', was: 'Find › Graph › Claims'},
+      {href: '/resources', label: 'Found inside', about: 'What the nodes read, saw and heard in your files', was: 'Library › Files › What the nodes found'}
     ]},
     {label: 'Tidy up', sections: [
-      {href: '/homes/needs', label: 'Needs a home'},
-      {href: '/kinds/needs', label: 'Needs a kind'},
-      {href: '/duplicates', label: 'Duplicates'},
-      {href: '/search?f.kind=failed', label: 'Files that failed'}
+      {href: '/homes/needs', label: 'Needs a home', was: 'Library › Homes › Needs a home'},
+      {href: '/kinds/needs', label: 'Needs a kind', was: 'Library › Kinds › Needs a kind'},
+      {href: '/duplicates', label: 'Duplicates', was: 'Library › Duplicates', can: ['Same recording twice', 'Similar pictures and videos']},
+      {href: '/search?f.kind=failed', label: 'Files that failed', was: 'Find › Search › Status', can: ['Try them again']}
     ]}
   ]},
   {id: 'people', href: '/people', label: 'People', icon: 'people', about: 'Voices, faces and names', groups: [
     {sections: [
-      {href: '/people', label: 'Everyone', under: ['/people/']},
+      {href: '/people', label: 'Everyone', was: 'People › People', can: ['Rename, merge and take apart', 'Forget a voice', 'Group voices again', 'Rank and group'], under: ['/people/']},
       {href: '/catch-up', label: 'Catch up', about: 'What you said you would do, and what to ask about', under: ['/catch-up/']},
-      {href: '/people?show=unnamed', label: 'To name', about: 'Voices without a name'}
+      {href: '/family', label: 'Family', about: 'Who is what to whom', can: ['Say who is whose mother, brother or friend', 'Accept what seems to follow']},
+      {href: '/papers', label: 'Documents', about: 'Passports, reports and other papers, under the people they belong to', can: ['File what was suggested', 'See what expires soon', 'Show a hidden number', 'Look through my files']},
+      {href: '/people?show=unnamed', label: 'To name', about: 'Voices without a name', was: 'People › People, marked to name', can: ['Group voices again']}
     ]},
     {label: 'How Fusion knows them', sections: [
       {href: '/people?show=voices', label: 'Voices'},
-      {href: '/faces', label: 'Faces', about: 'Faces found in pictures and videos'},
+      {href: '/faces', label: 'Faces', about: 'Faces found in pictures and videos', was: 'People › Faces', can: ['Match again', 'Fix a person\'s faces']},
       {href: '/people?show=text', label: 'Names in text', about: 'People talked or written about'}
     ]},
     {label: 'Together', sections: [
-      {href: '/graph?tab=groups', label: 'Groups', about: 'People and names that come up together'},
-      {href: '/people?view=table', label: 'As a table', about: 'Who is most linked, and merging several at once'}
+      {href: '/graph?tab=groups', label: 'Groups', about: 'People and names that come up together', was: 'Find › Graph › Groups'},
+      {href: '/people?view=table', label: 'As a table', about: 'Who is most linked, and merging several at once', was: 'People › People', can: ['Pick several and merge or forget them', 'Filter by group']}
     ]},
     {label: 'Tidy up', sections: [
-      {href: '/graph?tab=same', label: 'Possible doubles', about: 'Two names that may be one person or thing'},
-      {href: '/graph?tab=history', label: 'Changes to undo', about: 'Merges and fixes, and taking them back'}
+      {href: '/graph?tab=same', label: 'Possible doubles', about: 'Two names that may be one person or thing', was: 'Find › Graph › Same thing?'},
+      {href: '/graph?tab=history', label: 'Changes to undo', about: 'Merges and fixes, and taking them back', was: 'Find › Graph › History', can: ['Take a snapshot', 'Go back to one']}
     ]}
   ]},
   {id: 'capture', href: '/capture', label: 'Capture', icon: 'capture', about: 'Bring things in', groups: [
     {sections: [
       {href: '/capture', label: 'Bring things in', about: 'Record, add files or a link, and see what is being read'},
-      {href: '/capture/new', label: 'Just in', about: 'What came in last'}
+      {href: '/capture/record', label: 'Cameras and screens', about: 'Record several cameras, microphones, screens and windows at once', can: ['Save a set, such as Meeting', 'Discard a recording']},
+      {href: '/capture/new', label: 'Just in', about: 'What came in last'},
+      {href: '/send', label: 'Sent to Fusion', about: 'What you sent from other apps, and how to', can: ['Send from a right-click or a Share menu', 'Send a web page with one press', 'Send with a note, people and tags']}
     ]},
     {label: 'Comes in by itself', sections: [
-      {href: '/watch', label: 'Watched folders', about: 'Folders Fusion reads, and what is waiting'},
-      {href: '/inbox', label: 'Email', about: 'What your mail accounts took in'},
-      {href: '/capture/email', label: 'Email accounts'},
-      {href: '/capture/phone', label: 'Phone', about: 'Your iPhone or iPad'},
-      {href: '/clipboard', label: 'Clipboard', about: 'What you copied'},
-      {href: '/capture/screen', label: 'Screen', about: 'Record what you do'}
+      {href: '/watch', label: 'Watched folders', about: 'Folders Fusion reads, and what is waiting', was: 'Library › Watched folders', can: ['What failed, and trying it again', 'Broken files', 'Rules for a folder']},
+      {href: '/inbox', label: 'Email', about: 'What your mail accounts took in', was: 'Library › Inbox', can: ['Keep or leave out', 'People a message is about']},
+      {href: '/capture/email', label: 'Email accounts', was: 'Settings › Email accounts'},
+      {href: '/capture/phone', label: 'Phone', about: 'Your iPhone or iPad', was: 'Settings › iPhone and iPad'},
+      {href: '/clipboard', label: 'Clipboard', about: 'What you copied', was: 'Library › Clipboard'},
+      {href: '/capture/screen', label: 'Screen', about: 'Record what you do', was: 'Settings › Screen capture'}
+    ]},
+    {label: 'Move in', sections: [
+      {href: '/capture/photos', label: 'Photos from Apple', about: 'Your iCloud library into folders of your own'}
     ]},
     {label: 'For typing', sections: [
-      {href: '/dictionary', label: 'Dictionary', about: 'Your words, names and snippets'},
-      {href: '/dictionary/ideas', label: 'Suggested words'}
+      {href: '/dictionary', label: 'Dictionary', about: 'Your words, names and snippets', was: 'Library › Dictionary'},
+      {href: '/dictionary/ideas', label: 'Suggested words', was: 'Library › Dictionary › Ideas'}
     ]}
   ]},
   {id: 'teach', href: '/teach', label: 'Teach', icon: 'teach', about: 'Judge, datasets, training', groups: [
@@ -107,44 +124,45 @@ export const PLACES: Place[] = [
       {href: '/models', label: 'Your models', about: 'An AI model of your own, taught from your files on this computer', under: ['/models/']}
     ]},
     {label: 'Judge', sections: [
-      {href: '/same', label: 'Same or not?', about: 'Is it the same voice, face or picture?'},
-      {href: '/prefer', label: 'Better answer?', about: 'Pick the better of two answers'},
-      {href: '/rank', label: 'Which passage answers?', about: 'Pick the passage that answers'}
+      {href: '/same', label: 'Same or not?', about: 'Is it the same voice, face or picture?', was: 'People › Same or not?'},
+      {href: '/prefer', label: 'Better answer?', about: 'Pick the better of two answers', was: 'Data › Better answer?'},
+      {href: '/rank', label: 'Which passage answers?', about: 'Pick the passage that answers', was: 'Data › Which passage answers?'}
     ]},
     {label: 'Collect', sections: [
-      {href: '/datasets', label: 'Datasets', under: ['/datasets/', '/datasets/refine']},
-      {href: '/datasets/topics', label: 'Topics', about: 'Data about one subject', under: ['/datasets/topic/', '/datasets/make/']},
-      {href: '/make-data', label: 'Make examples', about: 'Questions, dialogues and labels from your files'},
-      {href: '/make-data?tab=prompts', label: 'Prompts', about: 'What models are told when they make examples'}
+      {href: '/datasets', label: 'Datasets', was: 'Data › Datasets', can: ['Label Studio and OpenRefine', 'Mask names and numbers', 'Freeze a version', 'Export'], under: ['/datasets/', '/datasets/refine']},
+      {href: '/datasets/topics', label: 'Topics', about: 'Data about one subject', was: 'Data › Topics', under: ['/datasets/topic/', '/datasets/make/']},
+      {href: '/make-data', label: 'Make examples', about: 'Questions, dialogues and labels from your files', was: 'Data › Make data', can: ['Questions and answers', 'Dialogues', 'Label trees', 'Distill a model', 'Questions about pictures']},
+      {href: '/make-data?tab=prompts', label: 'Prompts', about: 'What models are told when they make examples', was: 'Data › Make data › Prompts'}
     ]},
     {label: 'Train and test', sections: [
-      {href: '/learning', label: 'Models in use', about: 'What learned from your answers'},
-      {href: '/datasets/tune', label: 'Training runs', about: 'Fine-tune a model'},
-      {href: '/benchmarks', label: 'Benchmarks', about: 'Test models on your own questions'},
-      {href: '/playground', label: 'Playground', about: 'Try models side by side'}
+      {href: '/learning', label: 'Models in use', about: 'What learned from your answers', was: 'Data › Learning', can: ['Train on your corrections', 'Switch or go back']},
+      {href: '/datasets/tune', label: 'Training runs', about: 'Fine-tune a model', was: 'Data › Datasets › Fine-tune', can: ['Whisper on your voice', 'Rented graphics cards', 'Compare with the base model']},
+      {href: '/benchmarks', label: 'Benchmarks', about: 'Test models on your own questions', was: 'Data › Benchmarks'},
+      {href: '/playground', label: 'Playground', about: 'Try models side by side', was: 'Data › Playground', can: ['Leaderboard']}
     ]}
   ]},
   {id: 'automate', href: '/workflows', label: 'Automate', icon: 'automate', about: 'Workflows and what they run', groups: [
     {sections: [
-      {href: '/workflows', label: 'Workflows', under: ['/workflows/', '/flows', '/flows/']},
-      {href: '/workflows/runs', label: 'Runs', under: ['/workflows/runs/', '/flows/runs', '/flows/runs/']},
-      {href: '/approvals', label: 'Waiting for you', about: 'Steps that need your OK'}
+      {href: '/workflows', label: 'Workflows', was: 'Workflows › Workflows', can: ['New workflow', 'Engine settings', 'Make a copy', 'Turn on or off', 'The canvas'], under: ['/workflows/', '/flows', '/flows/']},
+      {href: '/workflows/runs', label: 'Runs', was: 'Workflows › Workflows › Runs', under: ['/workflows/runs/', '/flows/runs', '/flows/runs/']},
+      {href: '/approvals', label: 'Waiting for you', about: 'Steps that need your OK', was: 'Workflows › Approvals'}
     ]},
     {label: 'Get more', sections: [
-      {href: '/marketplace', label: 'Marketplace', about: 'Workflows and nodes to add'},
-      {href: '/settings/plugins', label: 'Plugins', about: 'Parts others made'},
-      {href: '/functions', label: 'Functions', about: 'Your own code as steps'}
+      {href: '/marketplace', label: 'Marketplace', about: 'Workflows and nodes to add', was: 'Workflows › Marketplace', can: ['Publish your own']},
+      {href: '/settings/plugins', label: 'Plugins', about: 'Parts others made', was: 'Settings › Plugins', can: ['Allow a plugin\'s programs and calls', 'Python packages']},
+      {href: '/plugin-pages', label: 'Plugin pages', about: 'Pages your plugins bring', under: ['/plugin-pages/']},
+      {href: '/functions', label: 'Functions', about: 'Your own code as steps', was: 'Workflows › Functions'}
     ]},
     {label: 'Look closer', sections: [
-      {href: '/workflows/dashboard', label: 'How runs went'},
-      {href: '/workflows/compare', label: 'Compare workflows'},
-      {href: '/workflows/events', label: 'Events'},
-      {href: '/workflows/hooks', label: 'Webhooks', about: 'Start a workflow from outside'}
+      {href: '/workflows/dashboard', label: 'How runs went', was: 'Workflows › Workflows › Dashboard'},
+      {href: '/workflows/compare', label: 'Compare workflows', was: 'Workflows › Workflows › Compare'},
+      {href: '/workflows/events', label: 'Events', was: 'Workflows › Workflows › Events'},
+      {href: '/workflows/hooks', label: 'Webhooks', about: 'Start a workflow from outside', was: 'Workflows › Workflows › Webhooks'}
     ]}
   ]},
   {id: 'settings', href: '/settings', label: 'Settings', icon: 'settings', about: 'Everyday, AI, machines, your data', groups: [
     {sections: [{href: '/settings', label: 'All settings', icon: 'settings', about: 'Find any setting', under: ['/settings/all']}]},
-    ...GROUPS.map(label => ({label, sections: TOPICS.filter(t => t.group === label).map(t => ({href: t.href || `/settings/${t.id}`, label: t.label, icon: t.icon, about: t.about}))}))
+    ...GROUPS.map(label => ({label, sections: TOPICS.filter(t => t.group === label).map(t => ({href: t.href || `/settings/${t.id}`, label: t.label, icon: t.icon, about: t.about, was: t.was, can: t.can}))}))
   ]}
 ];
 
@@ -180,4 +198,22 @@ export function whereIs(pathname: string, params: URLSearchParams): {place: Plac
     at.place = PLACES[0];
   }
   return {...at, whole: WHOLE.some(r => r.test(pathname))};
+}
+
+/** A section with the place it's in, as All features and the search boxes list it. */
+export interface Feature extends PlaceSection {place: Place}
+
+/** Every section once (one listed in two places is the first one's). */
+export const FEATURES: Feature[] = PLACES.flatMap(place => sectionsOf(place).map(s => ({...s, place}))).filter((f, i, all) => all.findIndex(x => x.href === f.href) === i);
+
+/** The features these words name: by what it's called now or was called before, then by what it's for and can do. */
+export function findFeatures(text: string): (Feature & {why?: string})[] {
+  let words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) {
+    return [];
+  }
+  let all = (t: string | undefined) => !!t && words.every(w => ` ${t!.toLowerCase()}`.includes(` ${w}`));
+  let score = (f: Feature) => (f.label.toLowerCase().startsWith(words.join(' ')) ? 4 : all(f.label) ? 3 : all(f.was?.replace(/›/g, '')) ? 2 : f.can?.some(all) || all(`${f.label} ${f.about || ''}`) ? 1 : 0);
+  return FEATURES.map(f => ({f, n: score(f)})).filter(x => x.n).sort((a, b) => b.n - a.n)
+    .map(({f, n}) => ({...f, why: n === 1 ? f.can?.find(all) : undefined}));
 }

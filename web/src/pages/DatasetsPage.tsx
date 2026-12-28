@@ -318,7 +318,7 @@ function FirstDataset({b}: {b: BuiltinDataset}) {
         </div>
       </div>
       <ol className="fu-muted" style={{margin: 0, paddingInlineStart: 20, lineHeight: 1.6}}>
-        <li>Your lines in each recording (your voice: Settings › Graph › Your own names, and the People page). Until Fusion knows your voice, everyone’s lines are used, so it works on the demo too.</li>
+        <li>Your lines in each recording (your voice: Settings › Map and fields › Your own names, and the People page). Until Fusion knows your voice, everyone’s lines are used, so it works on the demo too.</li>
         <li>Only recordings about work and technology (the topic “Work and tech”: change its words on the Topics tab).</li>
         <li>Cut into passages, with names, e-mail addresses, phone and card numbers and addresses masked before anything else sees them.</li>
         <li>A model writes questions and answers from each passage, and scores them; the weak ones are left out.</li>

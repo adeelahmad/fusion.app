@@ -190,7 +190,10 @@ impl Files {
                     self.like(&["r.title"], text)
                 )
             }
-            // what only a recording has: who speaks, its status, its length in words, a field of the owner's
+            f if f.to_lowercase().starts_with("field.") => {
+                self.property(f.split_once('.').map_or("", |(_, k)| k), &op, text)
+            }
+            // what only a recording has: who speaks, its status, its length in words
             _ => "0".into(),
         })
     }
@@ -279,6 +282,31 @@ impl Files {
         let web = parts.join(" OR ");
         let mail = self.email(&["from"], &format!("@{host}"));
         format!("({web} OR {mail})")
+    }
+
+    /// A property the owner gave the file (their own facts): `client:Acme` when its text holds it, `budget>1000` for
+    /// numbers, `due<2027-01-01` for dates (kept as year-month-day).
+    fn property(&mut self, key: &str, op: &str, text: &str) -> String {
+        self.args.push(s(key.trim().to_lowercase()));
+        let test = match (op, text.replace(',', "").parse::<f64>()) {
+            ("=" | ">" | ">=" | "<" | "<=", Ok(n)) if n.is_finite() => {
+                self.args.push(Py::Float(n));
+                format!("p.type IN ('integer', 'real') AND p.value {op} ?")
+            }
+            ("=" | ">" | ">=" | "<" | "<=", _) => {
+                self.args.push(s(text));
+                format!("p.type = 'text' AND p.value {op} ? COLLATE NOCASE")
+            }
+            _ => {
+                self.args.push(s(like_pattern(text)));
+                "CASE p.type WHEN 'true' THEN 'yes true' WHEN 'false' THEN 'no false' ELSE p.value END LIKE ? ESCAPE '\\'"
+                    .into()
+            }
+        };
+        format!(
+            "(r.id IN (SELECT f.resource_id FROM resource_facts f, json_each(CASE WHEN json_valid(f.data) THEN f.data \
+             ELSE '{{}}' END) p WHERE f.source = 'user' AND f.producer = 'user' AND lower(p.key) = ? AND {test}))"
+        )
     }
 
     /// Words in an email's own headers, as `email.parse` kept them.

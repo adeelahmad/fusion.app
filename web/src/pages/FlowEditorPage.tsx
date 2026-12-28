@@ -45,6 +45,7 @@ import {
 } from '../flows/model';
 import {FlowControlPanel} from '../flows/FlowControl';
 import {Palette} from '../flows/Palette';
+import {Conditions} from '../flows/Conditions';
 import {ParamsForm} from '../flows/ParamsForm';
 import {ProblemList, RunDialog} from '../flows/RunDialog';
 import '../flows/flows.css';
@@ -623,8 +624,6 @@ function StepPanel({node, types, readOnly, problems, taken, edges, onDef, onRena
 }) {
   let {spec, def} = node.data;
   let [idText, setIdText] = useState(node.id);
-  let [whenText, setWhenText] = useState(def.when === undefined ? '' : JSON.stringify(def.when, null, 2));
-  let [whenBad, setWhenBad] = useState('');
   let idProblem = idText === node.id ? '' : !/^[A-Za-z0-9_-]{1,64}$/.test(idText) ? 'Letters, digits, - and _ only.' : taken.has(idText) ? 'Another step has that id.' : '';
   let [group, sub] = groupWords(spec.group);
   let wiredIn = new Set(edges.filter(e => e.target === node.id).map(e => e.targetHandle));
@@ -726,33 +725,19 @@ function StepPanel({node, types, readOnly, problems, taken, edges, onDef, onRena
           <dt>Kind</dt><dd><code className="fu-mono">{`${def.step} (version ${spec.version})`}</code></dd>
         </dl>
         <Disclosure isQuiet>
-          <DisclosureTitle>Only when… (advanced)</DisclosureTitle>
+          <DisclosureTitle>{def.when === undefined ? 'Only when…' : 'Only when… (set)'}</DisclosureTitle>
           <DisclosurePanel>
-            <div className={style({display: 'flex', flexDirection: 'column', gap: 8})}>
-              <span className="fu-sidedoc">A rule (JSON) for which resources, or which input values, the step takes: {'{"op": "kind", "any": ["audio"]}'}. Empty: all.</span>
-              <textarea className="fu-json" style={{minHeight: 120}} aria-label="Only when (JSON)" value={whenText} readOnly={readOnly}
-                onChange={e => {
-                  let t = e.target.value;
-                  setWhenText(t);
-                  if (!t.trim()) {
-                    setWhenBad('');
-                    onDef(d => {
-                      let next = {...d};
-                      delete next.when;
-                      return next;
-                    });
-                    return;
-                  }
-                  try {
-                    let v = JSON.parse(t);
-                    setWhenBad('');
-                    onDef(d => ({...d, when: v}));
-                  } catch (err: any) {
-                    setWhenBad(`Not JSON yet: ${err.message}`);
-                  }
-                }} />
-              {whenBad && <span className="fu-sidedoc" style={{color: 'var(--fu-bad)'}}>{whenBad}</span>}
-            </div>
+            <Conditions value={def.when} ports={spec.inputs.map(p => p.name)} resource readOnly={readOnly}
+              none="It takes everything that reaches it. Add a condition to take only some files, or some values."
+              onChange={v => onDef(d => {
+                let next = {...d};
+                if (v === undefined) {
+                  delete next.when;
+                } else {
+                  next.when = v;
+                }
+                return next;
+              })} />
           </DisclosurePanel>
         </Disclosure>
       </div>
@@ -769,8 +754,6 @@ function EdgePanel({edge, nodes, readOnly, problems, onWhen, onRemove}: {
   let out = from?.data.spec.outputs.find(p => p.name === edge.sourceHandle);
   let inp = to?.data.spec.inputs.find(p => p.name === edge.targetHandle);
   let when = edge.data?.def.when;
-  let [text, setText] = useState(when === undefined ? '' : JSON.stringify(when, null, 2));
-  let [bad, setBad] = useState('');
   return (
     <>
       <div className="fu-sidesec">
@@ -783,27 +766,9 @@ function EdgePanel({edge, nodes, readOnly, problems, onWhen, onRemove}: {
         {problems.length > 0 && <ProblemList problems={problems} />}
       </div>
       <div className="fu-sidesec">
-        <h3>Only when… (advanced)</h3>
-        <span className="fu-sidedoc">A rule (JSON) on what the step before gave: the connection carries it only when the rule holds, so a flow can go one way or another.
-          {' {"op": "output", "port": "facts", "test": {"path": "state", "cmp": "eq", "value": "ok"}}'}. Empty: always.</span>
-        <textarea className="fu-json" style={{minHeight: 120}} aria-label="Only when (JSON)" value={text} readOnly={readOnly}
-          onChange={e => {
-            let t = e.target.value;
-            setText(t);
-            if (!t.trim()) {
-              setBad('');
-              onWhen(undefined);
-              return;
-            }
-            try {
-              let v = JSON.parse(t);
-              setBad('');
-              onWhen(v);
-            } catch (err: any) {
-              setBad(`Not JSON yet: ${err.message}`);
-            }
-          }} />
-        {bad && <span className="fu-sidedoc" style={{color: 'var(--fu-bad)'}}>{bad}</span>}
+        <h3>Only when…</h3>
+        <Conditions value={when} ports={[edge.sourceHandle || 'out']} resource readOnly={readOnly} onChange={onWhen}
+          none="It always carries the value. Add a condition to send only some on, so a flow can go one way or another." />
       </div>
       {!readOnly && <div className="fu-sidesec"><div><Button variant="negative" size="S" onPress={onRemove}>Remove the connection</Button></div></div>}
     </>

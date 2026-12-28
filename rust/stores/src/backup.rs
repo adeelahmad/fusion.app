@@ -1,13 +1,12 @@
-//! Encrypted backups, and putting them back (pytts/backup.py): the catalogue and its indexes, your settings,
-//! the transcript files and the recordings themselves (each part on or off), to an rclone remote or a folder
-//! here, on a schedule of their own, kept as long as you say, and checked now and then.
+//! Encrypted backups, and putting them back: the places they go, their schedule, how long they're kept, the key, and
+//! the restored catalogue and settings going in place. What's in a backup, and making and checking one, is
+//! [`crate::repository`]: restic's format (ADR-164).
 //!
-//! The format is the original's, so either opens the other's backups (rust/tools/backup_parity.py): in
-//! <place>/<machine>/, files cut in 1 MiB pieces, each stored once, named by HMAC-SHA256 (a key derived
-//! from the backup key) of what's in it, zlib-compressed and sealed with AES-256-GCM (its name the
-//! associated data); a backup's manifest sealed the same way in snapshots/<time>.bin; keys.json holds the
-//! key locked by the passphrase (scrypt) and by the recovery key (HKDF). A backup made here leaves the Sonic
-//! index out (it is built again from the catalogue).
+//! The backups made before that, in the original's format (pytts/backup.py), are read here still, and never deleted:
+//! in <place>/<machine>/, files cut in 1 MiB pieces, each stored once, named by HMAC-SHA256 (a key derived from the
+//! backup key) of what's in it, zlib-compressed and sealed with AES-256-GCM (its name the associated data); a backup's
+//! manifest sealed the same way in snapshots/<time>.bin; keys.json holds the key locked by the recovery key (HKDF) and,
+//! when there is one, the passphrase (scrypt).
 
 use std::collections::HashSet;
 use std::io::Read as _;
@@ -30,8 +29,6 @@ use crate::offsite::{self, Here};
 
 pub const FORMAT: i64 = 1;
 pub const CHUNK: usize = 1 << 20;
-/// Pieces staged before rclone sends them to a remote.
-const BATCH: usize = 256 << 20;
 pub const CONTENTS: [&str; 4] = ["catalogue", "settings", "transcripts", "recordings"];
 /// Contents the original app didn't have, kept apart so its defaults (and parity) stay as they were. `email` (every
 /// message the watched accounts took, relevant or held back, ADR-122) also goes with `recordings` (the source files),
@@ -44,24 +41,6 @@ const SCRYPT_R: u32 = 8;
 const SCRYPT_P: u32 = 1;
 // (Fusion's flows.json and plugins.json, and its flows folder with each flow's history, are settings too (ADR-025,
 // ADR-027); flows.db, the derived store and made things are rebuilt, never backed up, as ask.db)
-const SETTINGS_FILES: [&str; 13] = [
-    "config.yml",
-    "secrets.yml",
-    "ask.json",
-    "ask-secrets.json",
-    "notify.json",
-    "backups.json",
-    "mcp.json",
-    "telegram.json",
-    "flows.json",
-    "plugins.json",
-    // your words and snippets, and the clipboard history's settings (not what you copied, ADR-138)
-    "dictionary.json",
-    "dictionary-skipped.json",
-    "clips.json",
-];
-const SETTINGS_DIRS: [&str; 2] = ["prompts", "flows"];
-const GC_EVERY: f64 = 7.0 * 86400.0;
 pub const PENDING: &str = "restore-pending";
 
 pub type Log<'a> = &'a (dyn Fn(&str) + Sync);
@@ -97,7 +76,7 @@ fn random_bytes(n: usize) -> Result<Vec<u8>> {
     Ok(b)
 }
 
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
@@ -148,6 +127,8 @@ pub struct Keys {
     pub key_id: String,
     enc: [u8; 32],
     ids: [u8; 32],
+    /// The key it came from, and the keys.json that gave it, when it was opened from one.
+    root: Option<std::sync::Arc<(Vec<u8>, Py)>>,
 }
 
 impl Keys {
@@ -156,7 +137,44 @@ impl Keys {
             enc: hkdf(master, b"pytts-backup pieces"),
             ids: hkdf(master, b"pytts-backup names"),
             key_id: key_id.into(),
+            root: None,
         }
+    }
+
+    /// The same key for something other than backups (ADR-150): its own two keys, so what is sealed for one is never
+    /// taken for the other.
+    pub fn of(master: &[u8], key_id: &str, purpose: &str) -> Keys {
+        Keys {
+            enc: hkdf(master, format!("fusion {purpose} contents").as_bytes()),
+            ids: hkdf(master, format!("fusion {purpose} names").as_bytes()),
+            key_id: key_id.into(),
+            root: None,
+        }
+    }
+
+    /// The two keys themselves, for a format with its own cryptography (the backups' repository).
+    pub(crate) fn raw(&self) -> ([u8; 32], [u8; 32]) {
+        (self.enc, self.ids)
+    }
+
+    /// The key itself, for a format with a key of its own (a locked database).
+    pub fn secret(&self) -> [u8; 32] {
+        self.enc
+    }
+
+    /// The same archive's keys for another use; None when these weren't opened from a keys.json.
+    pub fn for_use(&self, purpose: &str) -> Option<Keys> {
+        let root = self.root.clone()?;
+        let mut keys = Keys::of(&root.0, &self.key_id, purpose);
+        keys.root = Some(root);
+        Some(keys)
+    }
+
+    /// Kept as this computer's, when it has none ([`adopt`]).
+    pub fn keep_here(&self, h: &Here) -> Result<bool> {
+        self.root
+            .as_ref()
+            .map_or(Ok(false), |root| adopt(h, &root.0, &root.1))
     }
 
     pub fn name(&self, data: &[u8]) -> String {
@@ -247,6 +265,13 @@ pub fn new_recovery() -> Result<(String, Vec<u8>)> {
     Ok((groups.join("-"), raw))
 }
 
+/// A recovery key as it's shown, however it was typed.
+fn recovery_text(typed: &str) -> Result<String> {
+    let text = b32encode(&recovery_bytes(typed)?);
+    let groups: Vec<&str> = (0..32).step_by(4).map(|i| &text[i..i + 4]).collect();
+    Ok(groups.join("-"))
+}
+
 pub fn recovery_bytes(text: &str) -> Result<Vec<u8>> {
     let clean: String = text
         .to_uppercase()
@@ -326,6 +351,19 @@ pub fn key_doc(master: &[u8], key_id: &str, passphrase: &str, recovery: &[u8]) -
 
 /// The key from keys.json, with the passphrase or the recovery key.
 pub fn unlock(doc: &Py, passphrase: &str, recovery: &str) -> Result<Keys> {
+    unlock_master(doc, passphrase, recovery).map(|master| rooted(master, doc))
+}
+
+fn rooted(master: Vec<u8>, doc: &Py) -> Keys {
+    let mut keys = Keys::new(&master, &text_of(doc, "key_id"));
+    keys.root = Some(std::sync::Arc::new((master, doc.clone())));
+    keys
+}
+
+/// The key itself. `more` in keys.json is room for other ways in (ADR-150): each a further recovery key's copy
+/// (`{"kind": "recovery", "sealed": ..}`), such as one a person keeps encrypted to their GPG key. A kind this version
+/// doesn't know is passed over.
+pub fn unlock_master(doc: &Py, passphrase: &str, recovery: &str) -> Result<Vec<u8>> {
     if passphrase.is_empty() && recovery.is_empty() {
         return Err(err(
             "the passphrase or the recovery key is needed to open these backups",
@@ -348,7 +386,7 @@ pub fn unlock(doc: &Py, passphrase: &str, recovery: &str) -> Result<Keys> {
         )?;
         match unb64(&text_of(doc, "passphrase")).and_then(|blob| open(&kek, &blob, aad.as_bytes()))
         {
-            Ok(master) => return Ok(Keys::new(&master, &key_id)),
+            Ok(master) => return Ok(master),
             Err(_) if recovery.is_empty() => {
                 return Err(err("that passphrase doesn't open these backups"));
             }
@@ -357,10 +395,20 @@ pub fn unlock(doc: &Py, passphrase: &str, recovery: &str) -> Result<Keys> {
     }
     recovery_bytes(recovery)
         .and_then(|raw| {
-            let blob = unb64(&text_of(doc, "recovery"))?;
-            open(&hkdf(&raw, b"pytts-backup recovery"), &blob, aad.as_bytes())
+            let kek = hkdf(&raw, b"pytts-backup recovery");
+            let mut sealed = vec![text_of(doc, "recovery")];
+            if let Py::List(more) = at(doc, "more") {
+                sealed.extend(
+                    more.iter()
+                        .filter(|m| text_of(m, "kind") == "recovery")
+                        .map(|m| text_of(m, "sealed")),
+                );
+            }
+            sealed
+                .iter()
+                .find_map(|t| open(&kek, &unb64(t).ok()?, aad.as_bytes()).ok())
+                .ok_or_else(|| err("no copy opens"))
         })
-        .map(|master| Keys::new(&master, &key_id))
         .map_err(|_| err("that recovery key doesn't open these backups"))
 }
 
@@ -390,13 +438,87 @@ pub fn local(h: &Here) -> Option<Py> {
 
 pub fn local_keys(h: &Here) -> Option<Keys> {
     let d = local(h)?;
-    Some(Keys::new(
-        &unb64(&text_of(&d, "master")).ok()?,
-        &text_of(&d, "key_id"),
-    ))
+    let mut keys = rooted(unb64(&text_of(&d, "master")).ok()?, at(&d, "doc"));
+    keys.key_id = text_of(&d, "key_id");
+    Some(keys)
 }
 
-fn write_private(path: &Path, data: &str) -> Result<()> {
+/// What opens a computer's backups at a place: the repository's (restic's format, ADR-164) and the ones made before it.
+#[derive(Clone)]
+pub struct PlaceKey {
+    pub(crate) master: Vec<u8>,
+    pub old: Keys,
+    /// The keys.json it was opened from, when it isn't this computer's own.
+    doc: Option<Py>,
+}
+
+impl PlaceKey {
+    fn new(master: Vec<u8>, doc: &Py) -> PlaceKey {
+        PlaceKey {
+            old: rooted(master.clone(), doc),
+            master,
+            doc: None,
+        }
+    }
+
+    /// Kept here when this computer has no key: after its disk died, or on a new one, the same recovery key goes on
+    /// opening everything.
+    pub fn adopt(&self, h: &Here) -> Result<bool> {
+        self.doc
+            .as_ref()
+            .map_or(Ok(false), |d| adopt(h, &self.master, d))
+    }
+
+    pub(crate) fn repository(&self) -> rustic_core::repofile::MasterKey {
+        crate::repository::master_key(&self.master, &self.old.key_id)
+    }
+
+    /// The password that opens the repository in restic itself.
+    pub fn restic_password(&self) -> String {
+        crate::repository::password(&self.master, &self.old.key_id)
+    }
+}
+
+/// This computer's own, and its keys.json.
+pub fn local_place_key(h: &Here) -> Option<(PlaceKey, Py)> {
+    let old = local_keys(h)?;
+    let root = old.root.clone()?;
+    let key = PlaceKey {
+        master: root.0.clone(),
+        old,
+        doc: None,
+    };
+    Some((key, root.1.clone()))
+}
+
+/// This computer's key, for something other than backups ([`Keys::of`]).
+pub fn local_keys_of(h: &Here, purpose: &str) -> Option<Keys> {
+    local_keys(h)?.for_use(purpose)
+}
+
+/// A key opened from what it locked (another computer's, or this one's before its disk died), kept here when this
+/// computer has none: one passphrase and one recovery key for everything. False when it has its own.
+pub fn adopt(h: &Here, master: &[u8], doc: &Py) -> Result<bool> {
+    if let Some(have) = local(h) {
+        // (one made here for a place that couldn't be used, never shown to anyone, gives way)
+        let unused = at(&have, "unshown").truthy()
+            && destinations(h).is_empty()
+            && !h.home.join(crate::locked::MARKER).exists();
+        if !unused || text_of(&have, "key_id") == text_of(doc, "key_id") {
+            return Ok(false);
+        }
+    }
+    let file = dict([
+        ("key_id", s(text_of(doc, "key_id"))),
+        ("master", s(b64(master))),
+        ("doc", doc.clone()),
+        ("made", float(clock::time())),
+    ]);
+    write_key(h, &dumps(&file))?;
+    Ok(true)
+}
+
+pub(crate) fn write_private(path: &Path, data: &str) -> Result<()> {
     use std::io::Write as _;
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create(true).truncate(true);
@@ -425,51 +547,170 @@ fn dumps_with(v: &Py, indent: Option<usize>, ensure_ascii: bool) -> String {
     pycompat::json_dumps_opts(v, &o).unwrap_or_default()
 }
 
-/// The first time: a new key, and its recovery key (returned, shown once). Later: the passphrase changed
-/// (the old one, or the recovery key, says it's you); the key and the recovery key stay.
+/// The repository's key file for one more way in ([`crate::repository::key_file`]), in place of the one `who` had.
+pub(crate) fn add_restic_key(doc: &mut Py, master: &[u8], who: &str, password: &str) -> Result<()> {
+    drop_restic_key(doc, who);
+    let mut all: Vec<Py> = match at(doc, "restic") {
+        Py::List(v) => v.clone(),
+        _ => Vec::new(),
+    };
+    all.push(crate::repository::key_file(
+        master,
+        &text_of(doc, "key_id"),
+        password,
+        who,
+    )?);
+    set(doc, "restic", list(all));
+    Ok(())
+}
+
+pub(crate) fn drop_restic_key(doc: &mut Py, who: &str) {
+    if let Py::List(v) = at(doc, "restic") {
+        let left: Vec<Py> = v
+            .iter()
+            .filter(|k| text_of(k, "who") != who)
+            .cloned()
+            .collect();
+        set(doc, "restic", list(left));
+    }
+}
+
+/// The same key with other ways in; whether the recovery key is kept stays as it was.
+pub(crate) fn keep_doc(h: &Here, master: &[u8], doc: Py) -> Result<()> {
+    let not_kept = local(h).is_some_and(|d| matches!(at(&d, "kept"), Py::Bool(false)));
+    keep_key(h, master, doc, !not_kept)
+}
+
+fn keep_key(h: &Here, master: &[u8], doc: Py, kept: bool) -> Result<()> {
+    let before = local(h);
+    let made = before
+        .as_ref()
+        .map_or_else(|| float(clock::time()), |b| at(b, "made").clone());
+    let mut file = dict([
+        ("key_id", s(text_of(&doc, "key_id"))),
+        ("master", s(b64(master))),
+        ("doc", doc),
+        ("made", made),
+        ("kept", Py::Bool(kept)),
+    ]);
+    if before.is_some() {
+        set(&mut file, "changed", float(clock::time()));
+    }
+    write_key(h, &dumps(&file))?;
+    crate::locked::passphrase_changed(h)
+}
+
+/// The key made by itself, with no passphrase: the recovery key (returned, shown once) opens the backups elsewhere.
+/// None when there's a key already.
+pub fn start(h: &Here) -> Result<Option<String>> {
+    if local(h).is_some() {
+        return Ok(None);
+    }
+    let key_id = hex(&random_bytes(8)?);
+    let master = random_bytes(32)?;
+    let (text, raw) = new_recovery()?;
+    let mut doc = dict([("format", int(FORMAT)), ("key_id", s(key_id.as_str()))]);
+    lock_with_recovery(&mut doc, &master, &text, &raw)?;
+    keep_key(h, &master, doc, false)?;
+    Ok(Some(text))
+}
+
+/// The key itself, as the recovery key `raw` opens it.
+pub(crate) fn sealed_for(master: &[u8], raw: &[u8], key_id: &str) -> Result<String> {
+    let aad = format!("pytts-backup key {key_id}");
+    let kek = hkdf(raw, b"pytts-backup recovery");
+    Ok(b64(&seal(&kek, master, aad.as_bytes())?))
+}
+
+fn lock_with_recovery(doc: &mut Py, master: &[u8], text: &str, raw: &[u8]) -> Result<()> {
+    let sealed = sealed_for(master, raw, &text_of(doc, "key_id"))?;
+    set(doc, "recovery", s(sealed));
+    add_restic_key(doc, master, "fusion recovery key", text)
+}
+
+/// A new recovery key (returned, shown once) in place of the one before, which stops opening the backups at each place
+/// with its next backup.
+pub fn renew_recovery(h: &Here) -> Result<String> {
+    let Some((key, mut doc)) = local_place_key(h) else {
+        return Err(err("there's no key for the backups yet"));
+    };
+    let (text, raw) = new_recovery()?;
+    lock_with_recovery(&mut doc, &key.master, &text, &raw)?;
+    keep_key(h, &key.master, doc, false)?;
+    crate::locked::recovery_changed(h)?;
+    Ok(text)
+}
+
+/// The key was made for a place that couldn't be used, so nobody has seen its recovery key: the next one asked for
+/// ([`unshown`]) is a new one.
+pub(crate) fn mark_unshown(h: &Here) -> Result<()> {
+    let Some(mut have) = local(h) else {
+        return Ok(());
+    };
+    set(&mut have, "unshown", Py::Bool(true));
+    write_key(h, &dumps(&have))
+}
+
+pub(crate) fn unshown(h: &Here) -> bool {
+    local(h).is_some_and(|d| at(&d, "unshown").truthy())
+}
+
+/// The person has kept the recovery key somewhere.
+pub fn recovery_kept(h: &Here) -> Result<()> {
+    let Some(mut have) = local(h) else {
+        return Err(err("there's no key for the backups yet"));
+    };
+    set(&mut have, "kept", Py::Bool(true));
+    write_key(h, &dumps(&have))
+}
+
+/// The first time: a new key, and its recovery key (returned, shown once). Later: the passphrase set or changed (the
+/// old one, or the recovery key, says it's you; a key without a passphrase takes its first); the key and the recovery
+/// key stay.
 pub fn set_passphrase(h: &Here, passphrase: &str, old: &str, recovery: &str) -> Result<Py> {
     if passphrase.chars().count() < 8 {
         return Err(err("a passphrase is at least 8 characters"));
     }
-    let Some(mut have) = local(h) else {
-        let key_id = hex(&random_bytes(8)?);
-        let master = random_bytes(32)?;
-        let (text, raw) = new_recovery()?;
-        let doc = key_doc(&master, &key_id, passphrase, &raw)?;
-        let file = dict([
-            ("key_id", s(key_id.as_str())),
-            ("master", s(b64(&master))),
-            ("doc", doc),
-            ("made", float(clock::time())),
-        ]);
-        write_key(h, &dumps(&file))?;
-        return Ok(dict([
-            ("key_id", s(key_id)),
-            ("recovery_key", s(text)),
-            ("new", Py::Bool(true)),
-        ]));
+    let shown = match start(h)? {
+        None if unshown(h) => Some(renew_recovery(h)?),
+        shown => shown,
     };
-    let mut doc = at(&have, "doc").clone();
-    unlock(&doc, old, recovery)?; // (fails when neither opens it)
-    let master = unb64(&text_of(&have, "master"))?;
-    let key_id = text_of(&have, "key_id");
+    let Some((key, mut doc)) = local_place_key(h) else {
+        return Err(err(
+            "the key for the backups couldn't be kept on this computer",
+        ));
+    };
+    let kept = at(&local(h).unwrap_or(Py::None), "kept").clone();
+    let kept = !matches!(kept, Py::Bool(false));
+    if at(&doc, "passphrase").truthy() {
+        unlock(&doc, old, recovery)?; // (fails when neither opens it)
+    }
     let salt = random_bytes(16)?;
+    let key_id = text_of(&doc, "key_id");
     let aad = format!("pytts-backup key {key_id}");
     set(&mut doc, "scrypt", scrypt_doc(&salt));
     set(
         &mut doc,
         "passphrase",
         s(lock_with_passphrase(
-            &master,
+            &key.master,
             passphrase,
             &salt,
             aad.as_bytes(),
         )?),
     );
-    set(&mut have, "doc", doc);
-    set(&mut have, "changed", float(clock::time()));
-    write_key(h, &dumps(&have))?;
-    Ok(dict([("key_id", s(key_id)), ("new", Py::Bool(false))]))
+    add_restic_key(&mut doc, &key.master, "fusion passphrase", passphrase)?;
+    if !recovery.is_empty() && unlock_master(&doc, "", recovery).is_ok() {
+        // (a recovery key from before restic's format opens it in restic too, now that it's known)
+        let (text, raw) = (recovery_text(recovery)?, recovery_bytes(recovery)?);
+        lock_with_recovery(&mut doc, &key.master, &text, &raw)?;
+    }
+    keep_key(h, &key.master, doc, kept)?;
+    let mut out = dict([("key_id", s(key_id)), ("new", Py::Bool(shown.is_some()))]);
+    if let Some(text) = shown {
+        set(&mut out, "recovery_key", s(text));
+    }
+    Ok(out)
 }
 
 // ------------------------------------------------------------------------- the places
@@ -754,7 +995,7 @@ impl<'a> Target<'a> {
 }
 
 /// The files under a folder (its folders followed, not links to folders), none when it isn't one.
-fn walk(root: &Path) -> Result<Vec<PathBuf>> {
+pub(crate) fn walk(root: &Path) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     if !root.is_dir() {
         return Ok(out);
@@ -885,8 +1126,8 @@ pub fn clean_destination(d: &Py, keep_id: bool) -> Result<Py> {
     }
     let verify_days = dd
         .get_str("verify_days")
-        .map_or(Ok(30), py_int)
-        .map_or(30, |n| n.clamp(0, 365));
+        .map_or(Ok(7), py_int)
+        .map_or(7, |n| n.clamp(0, 365));
     let id = if keep_id && at(d, "id").truthy() {
         at(d, "id").to_str()
     } else {
@@ -953,22 +1194,20 @@ pub fn destination(h: &Here, dest_id: &str) -> Option<Py> {
 
 // ------------------------------------------------------------------------- state here
 
-fn state(h: &Here) -> Result<Connection> {
+pub(crate) fn state(h: &Here) -> Result<Connection> {
     let _ = std::fs::create_dir_all(&h.home);
-    let con = Connection::open(h.home.join("backup.db")).map_err(|e| sql(&e))?;
+    let con = fusion_db::open(h.home.join("backup.db")).map_err(|e| sql(&e))?;
     con.busy_timeout(std::time::Duration::from_secs(30))
         .map_err(|e| sql(&e))?;
     con.execute_batch(
-        "CREATE TABLE IF NOT EXISTS pieces (dest TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (dest, name)) \
-         WITHOUT ROWID;CREATE TABLE IF NOT EXISTS files (key_id TEXT NOT NULL, path TEXT NOT NULL, size INTEGER, \
-         mtime_ns INTEGER, pieces TEXT, PRIMARY KEY (key_id, path));CREATE TABLE IF NOT EXISTS meta (dest TEXT NOT \
-         NULL, key TEXT NOT NULL, value TEXT, PRIMARY KEY (dest, key));",
+        "CREATE TABLE IF NOT EXISTS meta (dest TEXT NOT NULL, key TEXT NOT NULL, value TEXT, PRIMARY KEY (dest, \
+         key));",
     )
     .map_err(|e| sql(&e))?;
     Ok(con)
 }
 
-fn meta_get(con: &Connection, dest: &str, key: &str) -> Py {
+pub(crate) fn meta_get(con: &Connection, dest: &str, key: &str) -> Py {
     con.query_row(
         "SELECT value FROM meta WHERE dest = ?1 AND key = ?2",
         params![dest, key],
@@ -982,7 +1221,7 @@ fn meta_get(con: &Connection, dest: &str, key: &str) -> Py {
     .unwrap_or(Py::None)
 }
 
-fn meta_put(con: &Connection, dest: &str, key: &str, value: &Py) -> Result<()> {
+pub(crate) fn meta_put(con: &Connection, dest: &str, key: &str, value: &Py) -> Result<()> {
     con.execute(
         "INSERT INTO meta(dest, key, value) VALUES (?1, ?2, ?3) ON CONFLICT(dest, key) DO UPDATE SET value = \
          excluded.value",
@@ -992,44 +1231,9 @@ fn meta_put(con: &Connection, dest: &str, key: &str, value: &Py) -> Result<()> {
     Ok(())
 }
 
-fn known(con: &Connection, dest: &str, names: &[String]) -> Result<HashSet<String>> {
-    let mut uniq: Vec<&String> = names.iter().collect::<HashSet<_>>().into_iter().collect();
-    uniq.sort();
-    let mut have = HashSet::new();
-    for part in uniq.chunks(900) {
-        let q = format!(
-            "SELECT name FROM pieces WHERE dest = ? AND name IN ({})",
-            vec!["?"; part.len()].join(",")
-        );
-        let mut args: Vec<&dyn rusqlite::ToSql> = vec![&dest];
-        args.extend(part.iter().map(|n| *n as &dyn rusqlite::ToSql));
-        let mut st = con.prepare(&q).map_err(|e| sql(&e))?;
-        let rows = st
-            .query_map(args.as_slice(), |r| r.get::<_, String>(0))
-            .map_err(|e| sql(&e))?;
-        for r in rows {
-            have.insert(r.map_err(|e| sql(&e))?);
-        }
-    }
-    Ok(have)
-}
-
-fn add_pieces(con: &Connection, dest: &str, names: &[String]) -> Result<()> {
-    let mut sorted: Vec<&String> = names.iter().collect();
-    sorted.sort();
-    for n in sorted {
-        con.execute(
-            "INSERT OR IGNORE INTO pieces(dest, name) VALUES (?1, ?2)",
-            params![dest, n],
-        )
-        .map_err(|e| sql(&e))?;
-    }
-    Ok(())
-}
-
 /// One backup or restore at a time on this machine (and with the original's, the same lock file).
 #[cfg(unix)]
-struct Busy(
+pub(crate) struct Busy(
     #[expect(dead_code, reason = "held: the lock goes when it does")]
     nix::fcntl::Flock<std::fs::File>,
 );
@@ -1037,11 +1241,13 @@ struct Busy(
 /// Windows: std's lock (LockFileEx) on the same file (the original has none there: fcntl is Unix's). It
 /// wants a handle that may read or write, not one that may only append.
 #[cfg(not(unix))]
-struct Busy(#[expect(dead_code, reason = "held: the lock goes when it does")] std::fs::File);
+pub(crate) struct Busy(
+    #[expect(dead_code, reason = "held: the lock goes when it does")] std::fs::File,
+);
 
 #[cfg(not(unix))]
 impl Busy {
-    fn take(h: &Here) -> Result<Busy> {
+    pub(crate) fn take(h: &Here) -> Result<Busy> {
         let _ = std::fs::create_dir_all(&h.home);
         let p = h.home.join("backup.lock");
         let f = std::fs::OpenOptions::new()
@@ -1059,7 +1265,7 @@ impl Busy {
 
 #[cfg(unix)]
 impl Busy {
-    fn take(h: &Here) -> Result<Busy> {
+    pub(crate) fn take(h: &Here) -> Result<Busy> {
         let _ = std::fs::create_dir_all(&h.home);
         let p = h.home.join("backup.lock");
         let f = std::fs::OpenOptions::new()
@@ -1071,6 +1277,11 @@ impl Busy {
             .map(Busy)
             .map_err(|_| err("a backup (or a restore) is under way already"))
     }
+}
+
+/// Whether no backup, check or restore is under way.
+pub(crate) fn free(h: &Here) -> bool {
+    Busy::take(h).is_ok()
 }
 
 // ------------------------------------------------------------------------- what goes in
@@ -1085,47 +1296,6 @@ pub struct Entry {
     pub mtime_ns: i64,
 }
 
-fn stat_of(p: &Path) -> Option<(u64, i64)> {
-    let m = std::fs::metadata(p).ok()?;
-    #[cfg(unix)]
-    let ns = {
-        use std::os::unix::fs::MetadataExt as _;
-        m.mtime() * 1_000_000_000 + m.mtime_nsec()
-    };
-    #[cfg(not(unix))]
-    let ns = m
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(0));
-    Some((m.len(), ns))
-}
-
-fn entry(name: String, kind: &'static str, src: PathBuf, path: Option<String>) -> Option<Entry> {
-    let (size, mtime_ns) = stat_of(&src)?;
-    Some(Entry {
-        name,
-        kind,
-        src,
-        path,
-        size,
-        mtime_ns,
-    })
-}
-
-/// `shutil.copy2`: the bytes and the times.
-fn copy2(src: &Path, dest: &Path) -> std::io::Result<()> {
-    std::fs::copy(src, dest)?;
-    let m = std::fs::metadata(src)?;
-    let times = std::fs::FileTimes::new()
-        .set_modified(m.modified()?)
-        .set_accessed(m.accessed()?);
-    std::fs::File::options()
-        .write(true)
-        .open(dest)?
-        .set_times(times)
-}
-
 fn config_file(h: &Here) -> PathBuf {
     PathBuf::from(
         fusion_config::Paths::from_env(&h.env)
@@ -1134,147 +1304,79 @@ fn config_file(h: &Here) -> PathBuf {
     )
 }
 
-fn has(contents: &[String], k: &str) -> bool {
-    contents.iter().any(|c| c == k)
+/// The settings as a config.yml in `to`, when they aren't in the home's: kept in the plist or the registry, or in a
+/// file somewhere else.
+pub(crate) fn config_copy(h: &Here, to: &Path, in_home: bool) -> Result<Option<PathBuf>> {
+    let config = config_file(h);
+    let dest = to.join("config.yml");
+    if config.is_file() {
+        if in_home && config.parent() == Some(h.home.as_path()) {
+            return Ok(None);
+        }
+        let text = std::fs::read_to_string(&config).map_err(|e| os(&e, &config))?;
+        write_private(&dest, &text)?;
+        return Ok((!in_home).then_some(dest));
+    }
+    let Some(Ok(values)) = fusion_config::prefs::read(&fusion_config::Paths::from_env(&h.env))
+    else {
+        return Ok(None);
+    };
+    let text = if values.is_empty() {
+        String::new()
+    } else {
+        pycompat::safe_dump(&Py::Dict(values), pycompat::DumpOptions::default())
+    };
+    write_private(&dest, &text)?;
+    Ok((!in_home).then_some(dest))
 }
 
-/// What a backup holds. The catalogue and settings are copied as they are now (consistent); files are
-/// read where they are.
-pub fn gather(h: &Here, contents: &[String], work: &Path, log: Log) -> Result<Vec<Entry>> {
-    let mut out = Vec::new();
-    let db = offsite::catalogue(h).filter(|d| d.is_file());
-    if has(contents, "catalogue") && db.is_some() {
-        for (name, f) in offsite::freeze(h, &work.join("catalogue"), None, log)? {
-            out.extend(entry(format!("catalogue/{name}"), "catalogue", f, None));
-        }
+/// A folder only its owner can look into.
+pub(crate) fn private_dir(d: &Path) -> Result<()> {
+    std::fs::create_dir_all(d).map_err(|e| os(&e, d))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| os(&e, d))?;
     }
-    if has(contents, "settings") {
-        let mut picked: Vec<(String, PathBuf)> = SETTINGS_FILES
+    Ok(())
+}
+
+/// When the newest finished backup of any place began, on this computer's clock: what was kept before then is safe.
+pub fn last_good(h: &Here) -> Option<f64> {
+    let con = state(h).ok()?;
+    destinations(h)
+        .iter()
+        .filter(|d| whole(d))
+        .filter_map(|d| {
+            let last = meta_get(&con, &text_of(d, "id"), "last");
+            // (one made before `began` was kept: its time less how long it took)
+            number(at(&last, "began")).or_else(|| {
+                Some(number(at(&last, "at"))? - number(at(&last, "seconds")).unwrap_or(0.0))
+            })
+        })
+        .reduce(f64::max)
+}
+
+/// Whether any place backs up by itself.
+pub fn on(h: &Here) -> bool {
+    local(h).is_some()
+        && destinations(h)
             .iter()
-            .map(|n| ((*n).to_string(), h.home.join(n)))
-            .collect();
-        let config = config_file(h);
-        if config.parent() != Some(h.home.as_path()) {
-            picked.push(("config.yml".into(), config));
-        }
-        for d in SETTINGS_DIRS {
-            for f in walk(&h.home.join(d))? {
-                if let Ok(rel) = f.strip_prefix(&h.home) {
-                    picked.push((rel.to_string_lossy().replace('\\', "/"), f.clone()));
-                }
-            }
-        }
-        for (rel, f) in picked {
-            // settings kept in the plist or the registry go into the backup as a config.yml
-            if rel == "config.yml"
-                && !f.is_file()
-                && let Some(Ok(values)) =
-                    fusion_config::prefs::read(&fusion_config::Paths::from_env(&h.env))
-            {
-                let dest = work.join("settings").join(&rel);
-                let text = if values.is_empty() {
-                    String::new()
-                } else {
-                    pycompat::safe_dump(
-                        &pycompat::Py::Dict(values),
-                        pycompat::DumpOptions::default(),
-                    )
-                };
-                write_private(&dest, &text)?;
-                out.extend(entry(format!("settings/{rel}"), "settings", dest, None));
-                continue;
-            }
-            // a secrets file kept in the OS's secret store goes into the (encrypted) backup as its text
-            if !f.is_file()
-                && SETTINGS_FILES.contains(&rel.as_str())
-                && let Ok(Some(data)) = fusion_config::vault::read(&h.home, &rel)
-            {
-                let dest = work.join("settings").join(&rel);
-                write_private(&dest, &String::from_utf8_lossy(&data))?;
-                out.extend(entry(format!("settings/{rel}"), "settings", dest, None));
-                continue;
-            }
-            if f.is_file() {
-                let dest = work.join("settings").join(&rel);
-                if let Some(dir) = dest.parent() {
-                    std::fs::create_dir_all(dir).map_err(|e| os(&e, dir))?;
-                }
-                copy2(&f, &dest).map_err(|e| os(&e, &f))?;
-                out.extend(entry(format!("settings/{rel}"), "settings", dest, None));
-            }
-        }
-    }
-    if has(contents, "email") || has(contents, "recordings") {
-        let con = db.as_ref().and_then(|d| {
-            Connection::open_with_flags(d, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()
-        });
-        for (account, f) in crate::mail_archive::messages(&h.home) {
-            let path = f.to_string_lossy().into_owned();
-            let k = con
-                .as_ref()
-                .map(|c| crate::mail_archive::known(c, &path))
-                .unwrap_or_default();
-            let Ok(rel) = f.strip_prefix(h.home.join("mail")) else {
-                continue;
-            };
-            let rel = rel.to_string_lossy().replace('\\', "/");
-            let dest = work.join("email").join(&rel);
-            crate::mail_archive::write_copy(&f, &dest, &crate::mail_archive::headers(&account, &k))
-                .map_err(|e| os(&e, &f))?;
-            out.extend(entry(format!("email/{rel}"), "email", dest, Some(path)));
-        }
-    }
-    let Some(db) = db.filter(|_| has(contents, "transcripts") || has(contents, "recordings"))
-    else {
-        return Ok(out);
+            .any(|d| whole(d) && next_at(d, &Py::None, None).is_some())
+}
+
+/// Whether a place gets the catalogue and Fusion's own files. One that only gets recordings says nothing about whether
+/// a node's answer is safe.
+fn whole(dest: &Py) -> bool {
+    let Py::List(contents) = at(dest, "contents") else {
+        return false;
     };
-    let con = Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(|e| sql(&e))?;
-    con.busy_timeout(std::time::Duration::from_secs(60))
-        .map_err(|e| sql(&e))?;
-    let column = |q: &str| -> Result<Vec<Option<String>>> {
-        let mut st = con.prepare(q).map_err(|e| sql(&e))?;
-        let rows = st
-            .query_map([], |r| r.get::<_, Option<String>>(0))
-            .map_err(|e| sql(&e))?;
-        rows.map(|r| r.map_err(|e| sql(&e))).collect()
-    };
-    let mut files: Vec<(&'static str, String)> = Vec::new();
-    if has(contents, "recordings") {
-        files.extend(
-            column("SELECT path FROM media ORDER BY id")?
-                .into_iter()
-                .map(|p| ("recordings", p.unwrap_or_default())),
-        );
-    }
-    if has(contents, "transcripts") {
-        for raw in
-            column("SELECT outputs FROM results WHERE outputs IS NOT NULL AND outputs != ''")?
-                .into_iter()
-                .flatten()
-        {
-            if let Ok(Py::List(paths)) = pycompat::json_loads(&raw) {
-                files.extend(paths.iter().map(|p| ("transcripts", p.to_str())));
-            }
-        }
-    }
-    let mut seen: HashSet<String> = HashSet::new();
-    for (kind, path) in files {
-        if path.is_empty() || seen.contains(&path) || !path.starts_with('/') {
-            continue;
-        }
-        seen.insert(path.clone());
-        if Path::new(&path).is_file() {
-            // (on a remote, or gone: what's here is backed up)
-            out.extend(entry(
-                format!("{kind}/{}", seen.len()),
-                kind,
-                PathBuf::from(&path),
-                Some(path),
-            ));
-        }
-    }
-    Ok(out)
+    ["catalogue", "settings"].iter().all(|k| {
+        contents
+            .iter()
+            .any(|c| matches!(c, Py::Str(c) if &c.to_string() == k))
+    })
 }
 
 // ------------------------------------------------------------------------- making one
@@ -1288,7 +1390,8 @@ pub fn ensure_place(t: &Target, keys_doc: &Py, key_id: &str, folder: &str) -> Re
             .ok_or_else(|| err(format!("{}/keys.json can't be read", t.at(folder))))?;
         if text_of(&there, "key_id") != key_id {
             return Err(err(format!(
-                "{} holds backups made with another key: pick another place, or restore from it with its passphrase",
+                "{} holds this computer's backups from before, made with another key. Put one back first, with its recovery key: \
+                 new backups then go on from there",
                 t.at(folder)
             )));
         }
@@ -1314,7 +1417,7 @@ pub fn ensure_place(t: &Target, keys_doc: &Py, key_id: &str, folder: &str) -> Re
 }
 
 #[cfg(unix)]
-fn hostname() -> String {
+pub(crate) fn hostname() -> String {
     nix::unistd::gethostname()
         .map(|h| h.to_string_lossy().into_owned())
         .unwrap_or_default()
@@ -1322,7 +1425,7 @@ fn hostname() -> String {
 
 /// `socket.gethostname()` (Windows: the DNS host name, as CPython asks for it).
 #[cfg(not(unix))]
-fn hostname() -> String {
+pub(crate) fn hostname() -> String {
     fusion_config::win::hostname().unwrap_or_default()
 }
 
@@ -1337,311 +1440,6 @@ pub fn stamp_name(t: f64) -> String {
         rem % 3600 / 60,
         rem % 60
     )
-}
-
-/// What a file of the backup failed with: reading it (left out, unless it's the catalogue or settings), or
-/// anything else (the backup fails).
-enum Fail {
-    Io(std::io::Error),
-    Other(PyError),
-}
-
-/// Pieces on their way to the place.
-struct Upload<'a> {
-    t: &'a Target<'a>,
-    con: &'a Connection,
-    keys: &'a Keys,
-    did: &'a str,
-    folder: &'a str,
-    stage: &'a Path,
-    staged: Vec<String>,
-    staged_set: HashSet<String>,
-    staged_bytes: usize,
-    new: u64,
-    sent: u64,
-}
-
-impl Upload<'_> {
-    fn flush(&mut self) -> Result<()> {
-        if self.t.remote && !self.staged.is_empty() {
-            self.t
-                .send(self.stage, &format!("{}/chunks", self.folder))?;
-            let _ = std::fs::remove_dir_all(self.stage);
-            std::fs::create_dir_all(self.stage).map_err(|e| os(&e, self.stage))?;
-        }
-        add_pieces(self.con, self.did, &self.staged)?;
-        self.staged.clear();
-        self.staged_set.clear();
-        self.staged_bytes = 0;
-        Ok(())
-    }
-
-    fn piece(&mut self, b: &[u8]) -> std::result::Result<String, Fail> {
-        let n = self.keys.name(b);
-        let there = self.staged_set.contains(&n)
-            || known(self.con, self.did, std::slice::from_ref(&n))
-                .map_err(Fail::Other)?
-                .contains(&n);
-        if there {
-            return Ok(n);
-        }
-        let blob = self.keys.seal(b, &n).map_err(Fail::Other)?;
-        if self.t.remote {
-            let p = self.stage.join(piece(&n));
-            if let Some(dir) = p.parent() {
-                std::fs::create_dir_all(dir).map_err(Fail::Io)?;
-            }
-            std::fs::write(&p, &blob).map_err(Fail::Io)?;
-        } else {
-            self.t
-                .write(&format!("{}/chunks/{}", self.folder, piece(&n)), &blob)
-                .map_err(Fail::Other)?;
-        }
-        self.staged.push(n.clone());
-        self.staged_set.insert(n.clone());
-        self.staged_bytes += blob.len();
-        self.new += b.len() as u64;
-        self.sent += blob.len() as u64;
-        if self.staged_bytes >= BATCH {
-            self.flush().map_err(Fail::Other)?;
-        }
-        Ok(n)
-    }
-
-    /// A file's pieces, each sent unless the place has it.
-    fn file(&mut self, src: &Path) -> std::result::Result<Vec<String>, Fail> {
-        let mut fh = std::fs::File::open(src).map_err(Fail::Io)?;
-        let (mut names, mut buf) = (Vec::new(), vec![0u8; CHUNK]);
-        loop {
-            let mut filled = 0;
-            while filled < CHUNK {
-                match fh.read(&mut buf[filled..]).map_err(Fail::Io)? {
-                    0 => break,
-                    k => filled += k,
-                }
-            }
-            if filled == 0 {
-                return Ok(names);
-            }
-            names.push(self.piece(&buf[..filled])?);
-        }
-    }
-
-    /// The pieces a file had the last time, when it hasn't changed and they're all at the place still.
-    fn had(&self, e: &Entry, path: &str) -> Result<Option<Vec<String>>> {
-        let row: Option<(i64, i64, String)> = self
-            .con
-            .query_row(
-                "SELECT size, mtime_ns, pieces FROM files WHERE key_id = ?1 AND path = ?2",
-                params![self.keys.key_id, path],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()
-            .map_err(|e| sql(&e))?;
-        let Some((_, _, pieces)) =
-            row.filter(|r| u64::try_from(r.0).ok() == Some(e.size) && r.1 == e.mtime_ns)
-        else {
-            return Ok(None);
-        };
-        let Ok(Py::List(v)) = pycompat::json_loads(&pieces) else {
-            return Ok(None);
-        };
-        let names: Vec<String> = v.iter().map(Py::to_str).collect();
-        let there = known(self.con, self.did, &names)?;
-        Ok(names.iter().all(|n| there.contains(n)).then_some(names))
-    }
-}
-
-/// A backup to this place now: what's new is sent, the list of what it holds is written, old backups go as
-/// the place keeps them. Returns what it was.
-pub fn take(h: &Here, dest: &Py, log: Log, progress: Option<Progress>) -> Result<Py> {
-    let (Some(have), Some(keys)) = (local(h), local_keys(h)) else {
-        return Err(err(
-            "set a passphrase first (Backups): the backups are encrypted with a key it locks",
-        ));
-    };
-    let t = Target::new(h, &text_of(dest, "target"));
-    let folder = offsite::machine(h);
-    let _busy = Busy::take(h)?;
-    let con = state(h)?;
-    let did = text_of(dest, "id");
-    ensure_place(&t, at(&have, "doc"), &keys.key_id, &folder)?;
-    let root = h.cache.join("backup").join(&did);
-    let (work, stage) = (root.join("work"), root.join("stage"));
-    for d in [&work, &stage] {
-        let _ = std::fs::remove_dir_all(d);
-        std::fs::create_dir_all(d).map_err(|e| os(&e, d))?;
-    }
-    let mut up = Upload {
-        t: &t,
-        con: &con,
-        keys: &keys,
-        did: &did,
-        folder: &folder,
-        stage: &stage,
-        staged: Vec::new(),
-        staged_set: HashSet::new(),
-        staged_bytes: 0,
-        new: 0,
-        sent: 0,
-    };
-    let result = backup_now(h, dest, &mut up, &work, log, progress);
-    if let Err(e) = &result {
-        let text: String = format!("{}: {}", e.kind, e.message)
-            .chars()
-            .take(500)
-            .collect();
-        let _ = meta_put(
-            &con,
-            &did,
-            "error",
-            &dict([("at", float(clock::time())), ("error", s(text))]),
-        );
-    }
-    let _ = std::fs::remove_dir_all(&root);
-    result
-}
-
-fn backup_now(
-    h: &Here,
-    dest: &Py,
-    up: &mut Upload,
-    work: &Path,
-    log: Log,
-    progress: Option<Progress>,
-) -> Result<Py> {
-    let t0 = clock::time();
-    let contents: Vec<String> = match at(dest, "contents") {
-        Py::List(v) => v.iter().map(Py::to_str).collect(),
-        _ => Vec::new(),
-    };
-    let entries = gather(h, &contents, work, log)?;
-    let mut made = clock::time();
-    let total: u64 = entries.iter().map(|e| e.size).sum();
-    let mut done = 0u64;
-    let mut listed: Vec<Py> = Vec::new();
-    for e in &entries {
-        let reusable = matches!(e.kind, "recordings" | "transcripts");
-        let reused = match (&e.path, reusable) {
-            (Some(path), true) => up.had(e, path)?,
-            _ => None,
-        };
-        let names = match reused {
-            Some(n) => n,
-            None => match up.file(&e.src) {
-                Ok(names) => {
-                    if let (Some(path), true) = (&e.path, reusable) {
-                        let pieces = dumps(&list(names.iter().map(|n| s(n.as_str())).collect()));
-                        up.con
-                            .execute(
-                                "INSERT INTO files(key_id, path, size, mtime_ns, pieces) VALUES (?1, ?2, ?3, ?4, ?5) \
-                                 ON CONFLICT(key_id, path) DO UPDATE SET size = excluded.size, mtime_ns = \
-                                 excluded.mtime_ns, pieces = excluded.pieces",
-                                params![up.keys.key_id, path, i64::try_from(e.size).unwrap_or(i64::MAX), e.mtime_ns, pieces],
-                            )
-                            .map_err(|x| sql(&x))?;
-                    }
-                    names
-                }
-                Err(Fail::Other(x)) => return Err(x),
-                Err(Fail::Io(x)) if matches!(e.kind, "catalogue" | "settings") => {
-                    return Err(err(format!("{}: {x}", e.src.display())));
-                }
-                Err(Fail::Io(x)) => {
-                    log(&format!("backup: {} left out ({x})", e.src.display()));
-                    continue;
-                }
-            },
-        };
-        done += e.size;
-        if let Some(p) = progress {
-            p(done, total);
-        }
-        let mut item = dict([
-            ("name", s(e.name.as_str())),
-            ("kind", s(e.kind)),
-            ("size", int(i64::try_from(e.size).unwrap_or(i64::MAX))),
-            ("mtime_ns", int(e.mtime_ns)),
-        ]);
-        if let Some(path) = &e.path {
-            set(&mut item, "path", s(path.as_str()));
-        }
-        set(
-            &mut item,
-            "chunks",
-            list(names.into_iter().map(s).collect()),
-        );
-        listed.push(item);
-    }
-    up.flush()?;
-    let target = text_of(dest, "target");
-    let taken: HashSet<String> = snapshots(h, &target, up.folder)?.into_iter().collect();
-    while taken.contains(&stamp_name(made)) {
-        made += 1.0; // (two in the same second: the second's name is the next second's)
-    }
-    let name = stamp_name(made);
-    let mut counts = Dict::new();
-    for k in CONTENTS {
-        let n = listed.iter().filter(|x| text_of(x, "kind") == k).count();
-        counts.insert(s(k), int(i64::try_from(n).unwrap_or(0)));
-    }
-    let seconds = pycompat::round_float(clock::time() - t0, 1);
-    let bytes = int(i64::try_from(total).unwrap_or(i64::MAX));
-    let (new, sent) = (
-        int(i64::try_from(up.new).unwrap_or(0)),
-        int(i64::try_from(up.sent).unwrap_or(0)),
-    );
-    let files_n = int(i64::try_from(listed.len()).unwrap_or(0));
-    let manifest = dict([
-        ("format", int(FORMAT)),
-        ("pytts", s(fusion_config::VERSION)),
-        ("host", s(hostname())),
-        ("machine", s(up.folder)),
-        ("made", float(made)),
-        ("chunk", int(i64::try_from(CHUNK).unwrap_or(0))),
-        (
-            "contents",
-            list(contents.iter().map(|c| s(c.as_str())).collect()),
-        ),
-        ("counts", Py::Dict(counts.clone())),
-        ("bytes", bytes.clone()),
-        ("new", new.clone()),
-        ("sent", sent.clone()),
-        ("seconds", float(seconds)),
-        ("files", list(listed)),
-    ]);
-    let sealed = up
-        .keys
-        .seal(dumps(&manifest).as_bytes(), &format!("manifest {name}"))?;
-    up.t.write(&format!("{}/snapshots/{name}.bin", up.folder), &sealed)?;
-    let last = dict([
-        ("name", s(name.as_str())),
-        ("at", float(made)),
-        ("bytes", bytes),
-        ("sent", sent),
-        ("new", new),
-        ("files", files_n),
-        ("counts", Py::Dict(counts)),
-        ("seconds", float(seconds)),
-    ]);
-    meta_put(up.con, up.did, "last", &last)?;
-    meta_put(up.con, up.did, "error", &Py::None)?;
-    let pruned = prune(h, dest, up.con, log).unwrap_or_else(|x| {
-        // the backup is there: old ones go next time
-        log(&format!(
-            "backup: couldn't remove old backups ({}: {})",
-            x.kind, x.message
-        ));
-        0
-    });
-    let mut out = dict([("taken", Py::Bool(true)), ("place", s(up.t.at(up.folder)))]);
-    if let (Py::Dict(o), Py::Dict(l)) = (&mut out, &last) {
-        for (k, v) in l.iter() {
-            o.insert(k.clone(), v.clone());
-        }
-    }
-    set(&mut out, "pruned", int(pruned));
-    Ok(out)
 }
 
 // ------------------------------------------------------------------------- the backups there
@@ -1689,7 +1487,15 @@ pub fn machines(h: &Here, target: &str) -> Result<Vec<Py>> {
             continue;
         };
         let names = snapshots(h, target, &d)?;
+        let new = crate::repository::count(&t, &d)?;
+        // (its GPG keys' messages: on a new computer they're read from here)
+        let gpg = t
+            .read(&format!("{d}/keys.json"))?
+            .and_then(|b| String::from_utf8(b).ok())
+            .and_then(|x| pycompat::json_loads(&x).ok())
+            .map_or_else(Vec::new, |doc| crate::gpg::keys_in(&doc));
         out.push(dict([
+            ("gpg", list(gpg)),
             ("machine", s(d.as_str())),
             (
                 "host",
@@ -1701,7 +1507,7 @@ pub fn machines(h: &Here, target: &str) -> Result<Vec<Py>> {
             ),
             ("key_id", at(&info, "key_id").clone()),
             ("newest", names.first().map_or(Py::None, |n| s(n.as_str()))),
-            ("count", int(i64::try_from(names.len()).unwrap_or(0))),
+            ("count", int(i64::try_from(names.len() + new).unwrap_or(0))),
         ]));
     }
     Ok(out)
@@ -1715,7 +1521,7 @@ pub fn open_place(
     folder: &str,
     passphrase: &str,
     recovery: &str,
-) -> Result<Keys> {
+) -> Result<PlaceKey> {
     let t = Target::new(h, target);
     let Some(raw) = t.read(&format!("{folder}/keys.json"))? else {
         return Err(err(format!("no backups at {}", t.at(folder))));
@@ -1723,22 +1529,39 @@ pub fn open_place(
     let doc = String::from_utf8(raw)
         .ok()
         .and_then(|t| pycompat::json_loads(&t).ok())
-        .ok_or_else(|| {
-            PyError::new(
-                "JSONDecodeError",
-                "Expecting value: line 1 column 1 (char 0)",
-            )
-        })?;
-    match local_keys(h) {
-        Some(mine)
-            if mine.key_id == text_of(&doc, "key_id")
-                && passphrase.is_empty()
-                && recovery.is_empty() =>
+        .ok_or_else(|| err(format!("{}/keys.json can't be read", t.at(folder))))?;
+    let key_id = text_of(&doc, "key_id");
+    match local_place_key(h) {
+        Some((mine, _))
+            if mine.old.key_id == key_id && passphrase.is_empty() && recovery.is_empty() =>
         {
             Ok(mine)
         }
-        _ => unlock(&doc, passphrase, recovery),
+        _ => {
+            let master = unlock_master(&doc, passphrase, recovery)?;
+            let mut key = PlaceKey::new(master, &doc);
+            key.doc = Some(doc);
+            Ok(key)
+        }
     }
+}
+
+/// The backups at a place, newest first, with what each holds: the repository's, then the ones made before it (what the
+/// newest 20 of those hold).
+pub fn listed(h: &Here, target: &str, folder: &str, key: &PlaceKey) -> Result<Vec<Py>> {
+    let mut out = crate::repository::listed(h, target, folder, key)?;
+    for (i, name) in snapshots(h, target, folder)?.into_iter().enumerate() {
+        let mut row = dict([("name", s(name.as_str())), ("format", s("fusion"))]);
+        if i < 20 {
+            let m = manifest(h, target, &name, &key.old, folder)?;
+            for k in ["made", "host", "bytes", "counts", "contents", "pytts"] {
+                set(&mut row, k, at(&m, k).clone());
+            }
+        }
+        out.push(row);
+    }
+    out.sort_by_key(|r| std::cmp::Reverse(text_of(r, "name")));
+    Ok(out)
 }
 
 pub fn manifest(h: &Here, target: &str, name: &str, keys: &Keys, folder: &str) -> Result<Py> {
@@ -1767,18 +1590,6 @@ pub fn manifest(h: &Here, target: &str, name: &str, keys: &Keys, folder: &str) -
         )));
     }
     Ok(m)
-}
-
-fn chunks_of(m: &Py) -> Vec<String> {
-    let mut out = Vec::new();
-    if let Py::List(files) = at(m, "files") {
-        for f in files {
-            if let Py::List(c) = at(f, "chunks") {
-                out.extend(c.iter().map(Py::to_str));
-            }
-        }
-    }
-    out
 }
 
 /// The date of a backup's name.
@@ -1834,173 +1645,6 @@ pub fn kept(names: &[String], keep: &Py) -> HashSet<String> {
     out
 }
 
-/// Old backups go as the place keeps them; pieces no kept backup names go (after a prune, and weekly).
-fn prune(h: &Here, dest: &Py, con: &Connection, log: Log) -> Result<i64> {
-    let keys = local_keys(h);
-    let target = text_of(dest, "target");
-    let t = Target::new(h, &target);
-    let folder = offsite::machine(h);
-    let names = snapshots(h, &target, &folder)?;
-    let stay = kept(&names, at(dest, "keep"));
-    let gone: Vec<String> = names
-        .iter()
-        .filter(|n| !stay.contains(*n))
-        .cloned()
-        .collect();
-    t.delete(
-        &format!("{folder}/snapshots"),
-        &gone.iter().map(|n| format!("{n}.bin")).collect::<Vec<_>>(),
-    )?;
-    let did = text_of(dest, "id");
-    let gone_n = i64::try_from(gone.len()).unwrap_or(0);
-    let gc_at = number(&meta_get(con, &did, "gc_at")).unwrap_or(0.0);
-    let Some(keys) = keys.filter(|_| !gone.is_empty() || clock::time() - gc_at > GC_EVERY) else {
-        return Ok(gone_n);
-    };
-    let mut named: HashSet<String> = HashSet::new();
-    for n in &stay {
-        named.extend(chunks_of(&manifest(h, &target, n, &keys, &folder)?));
-    }
-    let there: Vec<(String, String)> = t
-        .files(&format!("{folder}/chunks"))?
-        .into_iter()
-        .map(|p| (basename(&p).to_string(), p))
-        .collect();
-    let extra: Vec<String> = there
-        .iter()
-        .filter(|(n, _)| !named.contains(n))
-        .map(|(_, p)| p.clone())
-        .collect();
-    if !extra.is_empty() && !named.is_empty() {
-        t.delete(&format!("{folder}/chunks"), &extra)?;
-        log(&format!(
-            "backup: {} piece{} no kept backup uses removed",
-            extra.len(),
-            if extra.len() == 1 { "" } else { "s" }
-        ));
-    }
-    con.execute("DELETE FROM pieces WHERE dest = ?1", params![did])
-        .map_err(|e| sql(&e))?;
-    let kept_there: Vec<String> = there
-        .into_iter()
-        .map(|(n, _)| n)
-        .filter(|n| named.contains(n))
-        .collect();
-    add_pieces(con, &did, &kept_there)?;
-    meta_put(con, &did, "gc_at", &float(clock::time()))?;
-    Ok(gone_n)
-}
-
-/// The newest backup checked: every piece it names is there, and `sample` of them (None: all) open and
-/// match their names. Kept in the status; a problem fails.
-pub fn verify(h: &Here, dest: &Py, sample: Option<usize>) -> Result<Py> {
-    let Some(keys) = local_keys(h) else {
-        return Err(err("set a passphrase first"));
-    };
-    let target = text_of(dest, "target");
-    let t = Target::new(h, &target);
-    let folder = offsite::machine(h);
-    let con = state(h)?;
-    let did = text_of(dest, "id");
-    let names = snapshots(h, &target, &folder)?;
-    let Some(newest) = names.first() else {
-        return Err(err("no backups there yet"));
-    };
-    let m = manifest(h, &target, newest, &keys, &folder)?;
-    let mut needed: Vec<String> = chunks_of(&m)
-        .into_iter()
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-    needed.sort();
-    let there: HashSet<String> = t
-        .files(&format!("{folder}/chunks"))?
-        .iter()
-        .map(|p| basename(p).to_string())
-        .collect();
-    let missing: Vec<String> = needed
-        .iter()
-        .filter(|n| !there.contains(*n))
-        .cloned()
-        .collect();
-    let mut pick = needed.clone();
-    if let Some(k) = sample {
-        fastrand::shuffle(&mut pick);
-        pick.truncate(k);
-    }
-    let tmp = h.cache.join("backup").join(format!("verify-{did}"));
-    let fresh = |p: &Path| {
-        let _ = std::fs::remove_dir_all(p);
-        std::fs::create_dir_all(p).map_err(|e| os(&e, p))
-    };
-    fresh(&tmp)?;
-    let mut bad: Vec<String> = Vec::new();
-    let checked = (|| -> Result<()> {
-        for part in pick.chunks(500) {
-            let part: Vec<String> = part
-                .iter()
-                .filter(|n| there.contains(*n))
-                .cloned()
-                .collect();
-            if t.remote && !part.is_empty() {
-                t.fetch(
-                    &format!("{folder}/chunks"),
-                    &part.iter().map(|n| piece(n)).collect::<Vec<_>>(),
-                    &tmp,
-                )?;
-            }
-            for n in &part {
-                let src = if t.remote {
-                    tmp.join(piece(n))
-                } else {
-                    PathBuf::from(t.at(&format!("{folder}/chunks/{}", piece(n))))
-                };
-                let ok = std::fs::read(&src)
-                    .ok()
-                    .and_then(|b| keys.open(&b, n).ok())
-                    .is_some_and(|b| keys.name(&b) == *n);
-                if !ok {
-                    bad.push(n.clone());
-                }
-            }
-            fresh(&tmp)?;
-        }
-        Ok(())
-    })();
-    let _ = std::fs::remove_dir_all(&tmp);
-    checked?;
-    let len = |v: &[String]| int(i64::try_from(v.len()).unwrap_or(0));
-    let ok = missing.is_empty() && bad.is_empty();
-    let result = dict([
-        ("at", float(clock::time())),
-        ("backup", s(newest.as_str())),
-        ("pieces", len(&needed)),
-        ("checked", len(&pick)),
-        ("missing", len(&missing)),
-        ("damaged", len(&bad)),
-        ("full", Py::Bool(sample.is_none())),
-        ("ok", Py::Bool(ok)),
-    ]);
-    meta_put(&con, &did, "verify", &result)?;
-    if !ok {
-        // forgotten here, so the next backup sends them again
-        for n in missing.iter().chain(&bad) {
-            con.execute(
-                "DELETE FROM pieces WHERE dest = ?1 AND name = ?2",
-                params![did, n],
-            )
-            .map_err(|e| sql(&e))?;
-        }
-        return Err(err(format!(
-            "backup {newest} at {}: {} pieces missing, {} damaged (the next backup sends them again)",
-            t.at(&folder),
-            missing.len(),
-            bad.len()
-        )));
-    }
-    Ok(result)
-}
-
 /// The key, and each place: when it last backed up, what it sent, when it's next, the last check.
 pub fn status(h: &Here) -> Result<Py> {
     let con = state(h)?;
@@ -2010,8 +1654,12 @@ pub fn status(h: &Here) -> Result<Py> {
         let last = meta_get(&con, &did, "last");
         let mut row = d.clone();
         set(&mut row, "last", last.clone());
-        set(&mut row, "error", meta_get(&con, &did, "error"));
-        set(&mut row, "verify", meta_get(&con, &did, "verify"));
+        for k in ["error", "verify", "glance", "partial"] {
+            set(&mut row, k, meta_get(&con, &did, k));
+        }
+        let (state, say) = health(&con, &did, &d);
+        set(&mut row, "state", s(state));
+        set(&mut row, "say", s(say));
         set(
             &mut row,
             "next",
@@ -2035,12 +1683,118 @@ pub fn status(h: &Here) -> Result<Py> {
                     "key_id",
                     have.as_ref().map_or(Py::None, |d| at(d, "key_id").clone()),
                 ),
+                (
+                    "passphrase",
+                    Py::Bool(
+                        have.as_ref()
+                            .is_some_and(|d| at(at(d, "doc"), "passphrase").truthy()),
+                    ),
+                ),
+                // (false: the recovery key was shown, and nobody has said it's kept)
+                (
+                    "kept",
+                    Py::Bool(
+                        !have
+                            .as_ref()
+                            .is_some_and(|d| matches!(at(d, "kept"), Py::Bool(false))),
+                    ),
+                ),
+                ("gpg", list(crate::gpg::keys(h))),
             ]),
         ),
         ("machine", s(offsite::machine(h))),
         ("destinations", list(out)),
         ("pending", pending(h).unwrap_or(Py::None)),
     ]))
+}
+
+/// How a place's backups are, in a word (`good`, `first`: none is whole yet, `waiting`: it goes on by itself,
+/// `problem`: they need the person) and a sentence.
+fn health(con: &Connection, did: &str, dest: &Py) -> (&'static str, String) {
+    use crate::repository::size_text;
+    let last = number(at(&meta_get(con, did, "last"), "at"));
+    let now = clock::time();
+    let error = meta_get(con, did, "error");
+    let why = text_of(&error, "error");
+    let old = last.is_some_and(|l| now - l > 3.0 * 86400.0);
+    let kind = text_of(at(dest, "schedule"), "kind");
+    if error.truthy() {
+        let many = py_int(at(&error, "count")).unwrap_or(1) >= 2;
+        let away = at(&error, "away").truthy();
+        let long = number(at(&error, "since")).is_some_and(|x| now - x > 3.0 * 86400.0);
+        let state = if (many && !away) || (long && (old || last.is_none())) {
+            "problem"
+        } else {
+            "waiting"
+        };
+        let stop = if why.ends_with('.') { "" } else { "." };
+        return (state, format!("{why}{stop}"));
+    }
+    let seen = meta_get(con, did, "verify");
+    if meta_get(con, did, "again").truthy() {
+        return (
+            "waiting",
+            "Some of the backup was missing or damaged at the place. The next backup sends it again.".into(),
+        );
+    }
+    let partial = meta_get(con, did, "partial");
+    if partial.truthy() {
+        let n = |k: &str| {
+            number(at(&partial, k)).map_or(0, |x| {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "a size in bytes"
+                )]
+                let b = x.max(0.0) as u64;
+                b
+            })
+        };
+        return (
+            if last.is_some() { "waiting" } else { "first" },
+            format!(
+                "{} of {} is safe so far. The rest goes on by itself.",
+                size_text(n("bytes")),
+                size_text(n("total"))
+            ),
+        );
+    }
+    if last.is_none() {
+        return ("first", "The first backup isn't finished yet.".into());
+    }
+    if old && kind != "manual" && kind != "weekly" {
+        return (
+            "waiting",
+            "No backup in three days. Fusion backs up while it's open.".into(),
+        );
+    }
+    let checked = match number(at(&seen, "restored")) {
+        Some(n) if n > 0.0 && at(&seen, "ok").truthy() => {
+            format!("Checked, and {n} files put back as a test.")
+        }
+        _ => "Checked after it was made.".into(),
+    };
+    ("good", checked)
+}
+
+/// Whether a place's failure is one to tell now: it needs the person, and wasn't told in the last day.
+pub(crate) fn tell_now(h: &Here, dest: &Py) -> bool {
+    let Ok(con) = state(h) else {
+        return true;
+    };
+    let did = text_of(dest, "id");
+    let told = number(&meta_get(&con, &did, "told")).unwrap_or(0.0);
+    let now = clock::time();
+    if health(&con, &did, dest).0 != "problem" || now - told < 86400.0 {
+        return false;
+    }
+    let _ = meta_put(&con, &did, "told", &float(now));
+    true
+}
+
+/// Whether this is something a backup can hold.
+pub(crate) fn has_kind(k: &str) -> bool {
+    CONTENTS.contains(&k) || MORE_CONTENTS.contains(&k)
 }
 
 /// When this place's next backup is due (None: only when you say).
@@ -2092,17 +1846,42 @@ pub fn next_at(dest: &Py, last: &Py, now: Option<f64>) -> Option<f64> {
     when.timestamp().ok()
 }
 
+/// How long a backup the person stopped waits before it goes on by itself.
+const STOPPED: f64 = 6.0 * 3600.0;
+
 pub fn due(h: &Here, dest: &Py, now: Option<f64>) -> bool {
     let Ok(con) = state(h) else {
         return false;
     };
     let did = text_of(dest, "id");
     let now = now.unwrap_or_else(clock::time);
-    let failed_at = number(at(&meta_get(&con, &did, "error"), "at")).unwrap_or(0.0);
-    if now - failed_at < 3600.0 {
-        return false; // failed lately: not again at once
+    let error = meta_get(&con, &did, "error");
+    if let Some(failed_at) = number(at(&error, "at")) {
+        // not again at once: in ten minutes, then twenty, forty, and each hour
+        let tries = py_int(at(&error, "count")).unwrap_or(1).clamp(1, 4);
+        let wait = [600.0, 1200.0, 2400.0, 3600.0]
+            .get(usize::try_from(tries - 1).unwrap_or(3))
+            .copied()
+            .unwrap_or(3600.0);
+        if now - failed_at < wait {
+            return false;
+        }
     }
-    next_at(dest, &meta_get(&con, &did, "last"), Some(now)).is_some_and(|t| t <= now)
+    // (stopped by the person: left alone for a while)
+    if number(&meta_get(&con, &did, "stopped")).is_some_and(|t| now - t < STOPPED) {
+        return false;
+    }
+    let last = meta_get(&con, &did, "last");
+    let Some(next) = next_at(dest, &last, Some(now)) else {
+        return false;
+    };
+    // the first one, one that was cut off halfway, and one after damage was found don't wait for the hour
+    next <= now
+        || !last.truthy()
+        || error.truthy()
+        || ["partial", "again", "going"]
+            .iter()
+            .any(|k| meta_get(&con, &did, k).truthy())
 }
 
 pub fn verify_due(h: &Here, dest: &Py, now: Option<f64>) -> bool {
@@ -2225,16 +2004,25 @@ fn put_back(
 pub fn restore(
     h: &Here,
     target: &str,
-    keys: &Keys,
+    key: &PlaceKey,
     r: &Restore,
     log: Log,
     progress: Option<Progress>,
+    stop: Option<crate::repository::Stop>,
 ) -> Result<Py> {
     let folder = if r.folder.is_empty() {
         offsite::machine(h)
     } else {
         r.folder.to_string()
     };
+    if crate::repository::has(h, target, &folder, key, r.name)? {
+        let r = Restore {
+            folder: &folder,
+            ..*r
+        };
+        return crate::repository::restore(h, target, key, &r, log, progress, stop);
+    }
+    let keys = &key.old;
     let names = snapshots(h, target, &folder)?;
     let Some(newest) = names.first() else {
         return Err(err(format!(
@@ -2255,7 +2043,11 @@ pub fn restore(
     let chosen: Vec<Py> = match at(&m, "files") {
         Py::List(v) => v
             .iter()
-            .filter(|f| r.what.contains(&text_of(f, "kind")))
+            .filter(|f| {
+                let kind = text_of(f, "kind");
+                r.what.contains(&kind)
+                    || (kind == "email" && r.what.iter().any(|w| w == "recordings"))
+            })
             .cloned()
             .collect(),
         _ => Vec::new(),
@@ -2272,6 +2064,12 @@ pub fn restore(
     {
         let _busy = Busy::take(h)?;
         for f in &chosen {
+            if stop.is_some_and(|f| f()) {
+                return Err(PyError::new(
+                    "Cancelled",
+                    "stopped: what's back stays, and starting again goes on",
+                ));
+            }
             let dest = if staged_kind(f) {
                 staging.join(text_of(f, "name"))
             } else {
@@ -2298,6 +2096,9 @@ pub fn restore(
                 dest
             };
             put_back(&t, keys, &folder, &whole, f, &dest)?;
+            if staged_kind(f) && dest.extension().is_some_and(|x| x == "db") {
+                crate::locked::settle(h, &dest, keys)?;
+            }
             put += 1;
             done += size_of(f);
             if let Some(p) = progress {
@@ -2309,21 +2110,13 @@ pub fn restore(
         }
         let _ = std::fs::remove_dir_all(&whole);
     }
-    let staged: Vec<Py> = chosen
+    let staged: Vec<String> = chosen
         .iter()
         .filter(|f| staged_kind(f))
-        .map(|f| s(text_of(f, "name")))
+        .map(|f| text_of(f, "name"))
         .collect();
     if !staged.is_empty() {
-        let info = dict([
-            ("backup", s(pick.as_str())),
-            ("machine", s(folder.as_str())),
-            ("target", s(target)),
-            ("at", float(clock::time())),
-            ("files", list(staged.clone())),
-        ]);
-        let p = staging.join("restore.json");
-        std::fs::write(&p, dumps(&info)).map_err(|e| os(&e, &p))?;
+        write_pending(&staging, &pick, &folder, target, &staged)?;
     }
     Ok(dict([
         ("restored", s(pick)),
@@ -2335,6 +2128,25 @@ pub fn restore(
         ("made", at(&m, "made").clone()),
         ("host", at(&m, "host").clone()),
     ]))
+}
+
+/// What's waiting in `staging` goes in place at the next start ([`apply_pending`]).
+pub(crate) fn write_pending(
+    staging: &Path,
+    name: &str,
+    folder: &str,
+    target: &str,
+    files: &[String],
+) -> Result<()> {
+    let info = dict([
+        ("backup", s(name)),
+        ("machine", s(folder)),
+        ("target", s(target)),
+        ("at", float(clock::time())),
+        ("files", list(files.iter().map(|f| s(f.as_str())).collect())),
+    ]);
+    let p = staging.join("restore.json");
+    std::fs::write(&p, dumps(&info)).map_err(|e| os(&e, &p))
 }
 
 /// A restored catalogue or settings waiting to go in place (when the API starts).
@@ -2437,7 +2249,23 @@ pub fn apply_pending(h: &Here, log: Log) -> Result<Option<Py>> {
         } else {
             h.home.join(&rel)
         };
+        if target.extension().is_some_and(|e| e == "db") {
+            // a database's log belongs to the one that was here
+            for suffix in ["-wal", "-shm"] {
+                let mut j = target.as_os_str().to_owned();
+                j.push(suffix);
+                let j = PathBuf::from(j);
+                if j.exists() {
+                    away(&j, &stamp, &mut aside)?;
+                }
+            }
+        }
         put_in_place(&f, &target, &stamp, &mut aside)?;
+    }
+    if conf.is_dir() {
+        // (for what a new computer does once, taking over from the one the backup is of)
+        let p = h.home.join("restored-from.json");
+        std::fs::write(&p, dumps(&info)).map_err(|e| os(&e, &p))?;
     }
     let _ = std::fs::remove_dir_all(&staging);
     let moved = if aside.is_empty() {
@@ -2461,49 +2289,6 @@ pub fn apply_pending(h: &Here, log: Log) -> Result<Option<Py>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A backup's settings carry Fusion's flows.json and plugins.json, and the flows folder with each flow's history
-    /// (ADR-025); flows.db, the derived store and made things stay out (they're rebuilt).
-    #[test]
-    fn settings_carry_the_flows() -> Result<()> {
-        let d = std::env::temp_dir().join(format!("backup-flows-{}", std::process::id()));
-        let home = d.join("home");
-        let os = |e: std::io::Error| PyError::new("OSError", e.to_string());
-        std::fs::create_dir_all(home.join("flows/.history/look")).map_err(os)?;
-        std::fs::create_dir_all(home.join("derived/ab")).map_err(os)?;
-        for (f, text) in [
-            ("config.yml", "graph_auto: false\n"),
-            ("flows.json", "{}"),
-            ("plugins.json", "{}"),
-            ("flows/look.json", "{}"),
-            ("flows/.history/look/1.json", "{}"),
-            ("flows.db", "x"),
-            ("derived/ab/frame.png", "y"),
-        ] {
-            std::fs::write(home.join(f), text).map_err(os)?;
-        }
-        let mut env = fusion_config::Env::default();
-        env.set("HOME", &d.to_string_lossy());
-        env.set("PYTTS_HOME", &home.to_string_lossy());
-        let paths = fusion_config::Paths::from_env(&env);
-        let (cfg, _) = fusion_config::settings::load(&Py::Dict(Dict::new()), None, &paths, &env)?;
-        let h = Here::new(cfg, env, home.clone());
-        let got = gather(&h, &["settings".to_string()], &d.join("work"), &|_| {})?;
-        let names: Vec<&str> = got.iter().map(|e| e.name.as_str()).collect();
-        for want in [
-            "settings/config.yml",
-            "settings/flows.json",
-            "settings/plugins.json",
-            "settings/flows/look.json",
-            "settings/flows/.history/look/1.json",
-        ] {
-            assert!(names.contains(&want), "{want} in {names:?}");
-        }
-        let rebuilt = |n: &&str| n.contains("flows.db") || n.contains("derived");
-        assert!(!names.iter().any(rebuilt), "{names:?}");
-        let _ = std::fs::remove_dir_all(&d);
-        Ok(())
-    }
 
     #[test]
     fn recovery_keys_round_trip() {
@@ -2543,6 +2328,34 @@ mod tests {
             unlock(&doc, "wrong one", "nope").err().unwrap().message,
             "that recovery key doesn't open these backups"
         );
+    }
+
+    /// What a later version adds under `more` doesn't stop this one, and a further recovery key there opens it.
+    #[test]
+    fn a_key_file_has_room_for_other_ways_in() {
+        let (first, raw) = new_recovery().unwrap();
+        let mut doc = key_doc(&[9u8; 32], "k1", "a long passphrase", &raw).unwrap();
+        let (second, raw) = new_recovery().unwrap();
+        let sealed = seal(
+            &hkdf(&raw, b"pytts-backup recovery"),
+            &[9u8; 32],
+            b"pytts-backup key k1",
+        )
+        .unwrap();
+        let more = [
+            dict([("kind", s("something newer")), ("sealed", s("?"))]),
+            dict([("kind", s("recovery")), ("sealed", s(b64(&sealed)))]),
+        ];
+        set(&mut doc, "more", Py::List(more.to_vec()));
+        for (pass, recovery) in [
+            ("a long passphrase", ""),
+            ("", first.as_str()),
+            ("", second.as_str()),
+        ] {
+            assert_eq!(unlock_master(&doc, pass, recovery).unwrap(), [9u8; 32]);
+        }
+        let (other, _) = new_recovery().unwrap();
+        assert!(unlock_master(&doc, "", &other).is_err());
     }
 
     #[test]

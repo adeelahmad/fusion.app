@@ -47,6 +47,35 @@ pub struct Caller {
     pub retries: Option<u32>,
 }
 
+/// The callers whose call waits because Fusion is paused (by address: each is alive while its call waits).
+static HELD: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+/// Whether this caller's AI call is waiting for the pause to end.
+pub fn held(c: &Arc<Caller>) -> bool {
+    let at = Arc::as_ptr(c) as usize;
+    HELD.lock().unwrap_or_else(|e| e.into_inner()).contains(&at)
+}
+
+/// Marks a caller as waiting for the pause to end, until it's dropped.
+struct Hold(usize);
+
+impl Hold {
+    fn of(c: Option<&Arc<Caller>>) -> Option<Hold> {
+        let at = Arc::as_ptr(c?) as usize;
+        HELD.lock().unwrap_or_else(|e| e.into_inner()).push(at);
+        Some(Hold(at))
+    }
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        let mut all = HELD.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(i) = all.iter().position(|a| *a == self.0) {
+            all.swap_remove(i);
+        }
+    }
+}
+
 thread_local! {
     static CALLER: RefCell<Option<Arc<Caller>>> = const { RefCell::new(None) };
 }
@@ -327,6 +356,7 @@ impl Gate {
 
     fn enter(&self, t: &mut Ticket, c: Option<&Arc<Caller>>) -> Result<(), LlmError> {
         let mut told: Option<(String, usize, usize)> = None;
+        let mut holding: Option<Hold> = None;
         let mut g = self.lock();
         t.state = "waiting".into();
         t.next_try = 0.0;
@@ -345,6 +375,9 @@ impl Gate {
             let room = g.concurrent == 0 || g.running.len() < g.concurrent;
             let rate = Self::rate_wait(&mut g);
             let held = g.paused && t.priority > 0;
+            if held != holding.is_some() {
+                holding = if held { Hold::of(c) } else { None };
+            }
             if !held && ahead == 0 && room && rate <= 0.0 {
                 g.waiting.retain(|x| x.id != t.id);
                 t.state = "running".into();

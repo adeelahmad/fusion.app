@@ -71,7 +71,7 @@ them on.*
 | *Open Fusion to the internet, with a sign-in* | off | The same tunnel answers the whole app to whoever signs in (ADR-140); it can't be turned on without a way to sign in |
 | `node_host`, `node_port` | `0.0.0.0`, 8790 | The node link listens once you have added a node; only keys you added get past the handshake |
 | Mesh | off | A Nebula host on UDP 4242; devices with a certificate reach the web app, API and node ports at 10.73.0.1 |
-| Plugins' programs | not allowed | An allowed plugin's programs run as you, with no OS sandbox |
+| Plugins' programs | not allowed | An allowed plugin's programs run in the system's sandbox on Linux and macOS, and as you on Windows |
 | Plugin hooks | off | Hooks run as flows |
 | *Run sandboxes and transcription steps for other Fusions* (`serve_nodes`) | on | Linked nodes may run sandboxes on this machine, and `asr.whisper` with the sound and model they send |
 | `FUSION_SECRET_STORE` | `os` for the usual home | `file` keeps secrets in owner-only files |

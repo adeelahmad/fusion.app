@@ -3,9 +3,10 @@
 use std::ptr::NonNull;
 
 use block2::RcBlock;
-use fusion_phone::page::{Act, Block, Button, Chip, Field, Lead, Picture, Row, Span, Tile};
+use dispatch2::MainThreadBound;
+use fusion_phone::page::{Act, Block, Button, Chip, Field, Go, Lead, Picture, Row, Span, Tile};
 use objc2::rc::{Retained, Weak};
-use objc2::{AnyThread, MainThreadMarker, MainThreadOnly};
+use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, sel};
 use objc2_core_foundation::CGFloat;
 use objc2_foundation::{NSArray, NSMutableAttributedString, NSRange};
 use objc2_ui_kit::{
@@ -14,19 +15,20 @@ use objc2_ui_kit::{
     UIAccessibilityTraitButton, UIAccessibilityTraitHeader, UIAccessibilityTraitSelected,
     UIAccessibilityTraitStaticText, UIAccessibilityTraits, UIAction, UIButton,
     UIButtonConfiguration, UIButtonConfigurationCornerStyle, UIColor,
-    UIContentSizeCategoryAdjusting, UIControl, UIControlEvents, UIFont, UIImage,
-    UIImageSymbolConfiguration, UIImageSymbolWeight, UIImageView, UILabel, UILayoutConstraintAxis,
-    UIProgressView, UIReturnKeyType, UIScrollView, UIStackView, UIStackViewAlignment,
-    UIStackViewDistribution, UITextAutocapitalizationType, UITextBorderStyle, UITextField,
-    UITextFieldViewMode, UITextInputTraits, UITraitEnvironment, UIView, UIViewContentMode,
+    UIContentSizeCategoryAdjusting, UIControl, UIControlEvents, UIDevice, UIFont, UIFontMetrics,
+    UIImage, UIImageSymbolConfiguration, UIImageSymbolWeight, UIImageView, UILabel,
+    UILayoutConstraintAxis, UIMenu, UIMenuElement, UIProgressView, UIReturnKeyType, UIScrollView,
+    UIStackView, UIStackViewAlignment, UIStackViewDistribution, UITextAutocapitalizationType,
+    UITextBorderStyle, UITextField, UITextFieldViewMode, UITraitEnvironment, UIUserInterfaceIdiom,
+    UIView, UIViewContentMode,
 };
 
 use crate::page::PageView;
-use crate::platform::ns;
+use crate::platform::{ns, set_text_trait, to_main};
 use crate::{media, theme};
 
 /// The least a finger needs.
-const TOUCH: CGFloat = 44.0;
+pub const TOUCH: CGFloat = 44.0;
 
 pub fn stack(vertical: bool, gap: CGFloat, mtm: MainThreadMarker) -> Retained<UIStackView> {
     let s = UIStackView::new(mtm);
@@ -38,6 +40,13 @@ pub fn stack(vertical: bool, gap: CGFloat, mtm: MainThreadMarker) -> Retained<UI
     s.setSpacing(gap);
     s.setTranslatesAutoresizingMaskIntoConstraints(false);
     s
+}
+
+/// How hard `v` holds on to the width its words need: beside others, the least gives way first.
+pub fn give(v: &UIView, how: f32) {
+    let across = UILayoutConstraintAxis::Horizontal;
+    v.setContentHuggingPriority_forAxis(how, across);
+    v.setContentCompressionResistancePriority_forAxis(how, across);
 }
 
 /// `inner` fills `outer`, this far from its edges.
@@ -63,7 +72,7 @@ pub fn fill(outer: &UIView, inner: &UIView, across: CGFloat, down: CGFloat) {
     );
 }
 
-fn sized(v: &UIView, width: Option<CGFloat>, height: Option<CGFloat>) {
+pub fn sized(v: &UIView, width: Option<CGFloat>, height: Option<CGFloat>) {
     v.setTranslatesAutoresizingMaskIntoConstraints(false);
     if let Some(w) = width {
         v.widthAnchor().constraintEqualToConstant(w).setActive(true);
@@ -77,7 +86,7 @@ fn sized(v: &UIView, width: Option<CGFloat>, height: Option<CGFloat>) {
 
 /// A rounded box with a line around it. (Two views rather than a layer's border: a border's color doesn't follow
 /// light and dark.) What's in it goes in the second.
-fn boxed(line: &UIColor, width: CGFloat, round: CGFloat, outer: &UIView) -> Retained<UIView> {
+pub fn boxed(line: &UIColor, width: CGFloat, round: CGFloat, outer: &UIView) -> Retained<UIView> {
     let mtm = outer.mtm();
     let inner = UIView::new(mtm);
     outer.setBackgroundColor(Some(line));
@@ -157,7 +166,7 @@ pub fn doing(mtm: MainThreadMarker, what: impl Fn() + 'static) -> Retained<UIAct
 }
 
 /// A view that's one button, whatever is in it: `inside` doesn't take taps, and VoiceOver reads `name`.
-fn tappable(
+pub fn tappable(
     inside: &UIView,
     across: CGFloat,
     down: CGFloat,
@@ -200,6 +209,9 @@ pub fn button(
         trailing: 16.0,
     });
     let b = UIButton::buttonWithConfiguration_primaryAction(&c, Some(&doing(mtm, what)));
+    if let Some(l) = b.titleLabel() {
+        l.setTextAlignment(NSTextAlignment::Center);
+    }
     b.heightAnchor()
         .constraintGreaterThanOrEqualToConstant(TOUCH)
         .setActive(true);
@@ -232,29 +244,98 @@ fn act_button(b: &Button, page: &PageView) -> Retained<UIButton> {
     }
 }
 
-/// Buttons side by side; one under another when the letters are large.
-fn buttons(all: &[Button], page: &PageView) -> Retained<UIStackView> {
+/// A button that's only a picture; VoiceOver reads its name.
+pub fn icon_button(icon: &str, name: &str, mtm: MainThreadMarker) -> Retained<UIButton> {
+    let c = UIButtonConfiguration::plainButtonConfiguration(mtm);
+    c.setImage(UIImage::systemImageNamed(&ns(icon)).as_deref());
+    // (it grows with the letters only as far as its button has room)
+    let size = UIFontMetrics::defaultMetrics().scaledValueForValue(17.0);
+    c.setPreferredSymbolConfigurationForImage(Some(
+        &UIImageSymbolConfiguration::configurationWithPointSize(size.min(26.0)),
+    ));
+    c.setBaseForegroundColor(Some(&theme::ink()));
+    c.setContentInsets(NSDirectionalEdgeInsets {
+        top: 0.0,
+        leading: 0.0,
+        bottom: 0.0,
+        trailing: 0.0,
+    });
+    let b = UIButton::buttonWithConfiguration_primaryAction(&c, None);
+    b.setAccessibilityLabel(Some(&ns(name)), mtm);
+    sized(&b, Some(TOUCH), Some(TOUCH));
+    give(&b, 1000.0);
+    b
+}
+
+/// What opens under a button when it's tapped.
+pub fn menu(items: &[Retained<UIAction>], mtm: MainThreadMarker) -> Retained<UIMenu> {
+    let all: Vec<Retained<UIMenuElement>> = items
+        .iter()
+        .map(|a| Retained::into_super(a.clone()))
+        .collect();
+    UIMenu::menuWithChildren(&NSArray::from_retained_slice(&all), mtm)
+}
+
+/// Three dots with what else can be done.
+fn dots(all: &[Button], of: &str, page: &PageView) -> Retained<UIButton> {
+    let mtm = page.mtm();
+    let items: Vec<Retained<UIAction>> = all
+        .iter()
+        .map(|b| {
+            let (act, to) = (b.act.clone(), Weak::new(page));
+            let a = doing(mtm, move || {
+                if let Some(p) = to.load() {
+                    p.act(&act);
+                }
+            });
+            a.setTitle(&ns(&b.label));
+            a
+        })
+        .collect();
+    let b = icon_button("ellipsis", &format!("More for {of}"), mtm);
+    if let Some(c) = b.configuration() {
+        c.setBaseForegroundColor(Some(&theme::quiet()));
+        b.setConfiguration(Some(&c));
+    }
+    b.setMenu(Some(&menu(&items, mtm)));
+    b.setShowsMenuAsPrimaryAction(true);
+    b
+}
+
+/// The letters are at one of the sizes for people who need them large.
+fn large(page: &PageView) -> bool {
     // SAFETY: read on the main thread
     let size = unsafe { page.traitCollection().preferredContentSizeCategory() };
-    let large = size.to_string().contains("Accessibility");
-    let s = stack(large, 8.0, page.mtm());
-    for b in all {
-        s.addArrangedSubview(&act_button(b, page));
+    size.to_string().contains("Accessibility")
+}
+
+/// Buttons side by side, in a line that scrolls when they don't fit; one under another when the letters are large.
+fn buttons(all: &[Button], page: &PageView) -> Retained<UIView> {
+    let mtm = page.mtm();
+    let views: Vec<Retained<UIView>> = all
+        .iter()
+        .map(|b| Retained::into_super(Retained::into_super(act_button(b, page))))
+        .collect();
+    if !large(page) {
+        return strip(&views, 8.0, mtm);
     }
-    if !large {
-        // (what's left of the line stays empty)
-        s.addArrangedSubview(&UIView::new(page.mtm()));
+    let s = stack(true, 8.0, mtm);
+    for v in &views {
+        s.addArrangedSubview(v);
     }
-    s
+    Retained::into_super(s)
 }
 
 /// Things in a line that scrolls when they don't fit.
 fn strip(all: &[Retained<UIView>], gap: CGFloat, mtm: MainThreadMarker) -> Retained<UIView> {
     let scroll = UIScrollView::new(mtm);
     scroll.setShowsHorizontalScrollIndicator(false);
+    // (what doesn't fit goes on to the screen's edge, so it's seen that there's more)
+    scroll.setClipsToBounds(false);
     let s = stack(false, gap, mtm);
     s.setAlignment(UIStackViewAlignment::Top);
     for v in all {
+        give(v, 1000.0);
         s.addArrangedSubview(v);
     }
     fill(&scroll, &s, 0.0, 0.0);
@@ -262,6 +343,19 @@ fn strip(all: &[Retained<UIView>], gap: CGFloat, mtm: MainThreadMarker) -> Retai
         .constraintEqualToAnchor(&scroll.heightAnchor())
         .setActive(true);
     Retained::into_super(scroll)
+}
+
+/// Words in one font and color, to put beside others in one text.
+fn piece(text: &str, font: &UIFont, ink: &UIColor) -> Retained<NSMutableAttributedString> {
+    let t =
+        NSMutableAttributedString::initWithString(NSMutableAttributedString::alloc(), &ns(text));
+    let all = NSRange::new(0, t.length());
+    // SAFETY: constants of UIKit's, each with a value of its own kind, over the whole piece
+    unsafe {
+        t.addAttribute_value_range(NSFontAttributeName, font, all);
+        t.addAttribute_value_range(NSForegroundColorAttributeName, ink, all);
+    }
+    t
 }
 
 fn words(spans: &[Span], size: CGFloat, page: &PageView) -> Retained<UILabel> {
@@ -366,6 +460,50 @@ fn lead(l: &Lead, page: &PageView) -> Option<Retained<UIView>> {
     })
 }
 
+/// VoiceOver says of a file's buttons that they're chosen, or stops saying so.
+fn say_chosen(v: &UIView, on: bool) {
+    // SAFETY: a constant of UIKit's
+    let chosen = unsafe { UIAccessibilityTraitSelected };
+    for b in v.subviews().iter() {
+        let has = b.accessibilityTraits(b.mtm());
+        if b.isAccessibilityElement(b.mtm()) && has & is_button() != 0 {
+            traits(&b, if on { has | chosen } else { has & !chosen });
+        }
+        say_chosen(&b, on);
+    }
+}
+
+/// A file is among those chosen, or isn't any more: a check mark at its corner.
+pub fn mark(v: &UIView, on: bool) {
+    /// The check mark, among what's in the view.
+    const CHECK: isize = 7301;
+    if let Some(c) = v.viewWithTag(CHECK) {
+        c.removeFromSuperview();
+    }
+    say_chosen(v, on);
+    if !on {
+        v.setBackgroundColor(None);
+        return;
+    }
+    v.layer().setCornerRadius(10.0);
+    v.setBackgroundColor(Some(&theme::source()));
+    let c = symbol("checkmark.circle.fill", 24.0, &theme::accent(), v.mtm());
+    c.setTag(CHECK);
+    c.setBackgroundColor(Some(&theme::surface()));
+    c.layer().setCornerRadius(14.0);
+    sized(&c, Some(28.0), Some(28.0));
+    v.addSubview(&c);
+    NSLayoutConstraint::activateConstraints(
+        &NSArray::from_retained_slice(&[
+            c.topAnchor()
+                .constraintEqualToAnchor_constant(&v.topAnchor(), 6.0),
+            c.trailingAnchor()
+                .constraintEqualToAnchor_constant(&v.trailingAnchor(), -6.0),
+        ]),
+        v.mtm(),
+    );
+}
+
 fn row(r: &Row, page: &PageView) -> Retained<UIView> {
     let mtm = page.mtm();
     let body = stack(true, 3.0, mtm);
@@ -414,7 +552,10 @@ fn row(r: &Row, page: &PageView) -> Retained<UIView> {
     if let Some(v) = lead(&r.lead, page) {
         match &r.lead_act {
             Some(a) => {
-                let name = format!("Play {}", r.title);
+                let name = match a {
+                    Act::Do { said, .. } => format!("{said}: {}", r.title),
+                    _ => format!("Play {}", r.title),
+                };
                 line.addArrangedSubview(&tappable(&v, 0.0, 0.0, &name, a, page));
             }
             None => line.addArrangedSubview(&v),
@@ -443,12 +584,16 @@ fn row(r: &Row, page: &PageView) -> Retained<UIView> {
         };
         let l = label(&s.label, &theme::font(14.0, theme::SEMIBOLD), &ink, mtm);
         // (the words beside it give way, not this)
-        l.setContentCompressionResistancePriority_forAxis(
-            1000.0,
-            UILayoutConstraintAxis::Horizontal,
-        );
-        l.setContentHuggingPriority_forAxis(1000.0, UILayoutConstraintAxis::Horizontal);
+        give(&l, 1000.0);
         line.addArrangedSubview(&l);
+    }
+    if !r.menu.is_empty() {
+        let of = if r.title.is_empty() {
+            &r.detail
+        } else {
+            &r.title
+        };
+        line.addArrangedSubview(&dots(&r.menu, of, page));
     }
     let all = stack(true, 10.0, mtm);
     all.addArrangedSubview(&line);
@@ -460,6 +605,12 @@ fn row(r: &Row, page: &PageView) -> Retained<UIView> {
     v.heightAnchor()
         .constraintGreaterThanOrEqualToConstant(TOUCH)
         .setActive(true);
+    if let Some(at) = r.said_at {
+        page.said(at, &v);
+    }
+    if let Some(Act::Open(Go::Item { id, .. })) = &r.act {
+        page.file(id, &v);
+    }
     v
 }
 
@@ -490,7 +641,31 @@ fn chips(all: &[Chip], page: &PageView) -> Retained<UIView> {
             Retained::into_super(Retained::into_super(b))
         })
         .collect();
-    strip(&views, 8.0, mtm)
+    let v = strip(&views, 8.0, mtm);
+    if let Some(on) = all.iter().position(|c| c.on) {
+        show(&v, &views[on]);
+    }
+    v
+}
+
+/// Scroll `line` to `one` of the things in it, once they have their places.
+fn show(line: &UIView, one: &UIView) {
+    let both = MainThreadBound::new((Weak::new(line), Weak::new(one)), line.mtm());
+    to_main(move |mtm| {
+        let (line, one) = both.into_inner(mtm);
+        if let (Some(line), Some(one)) = (line.load(), one.load())
+            && let Some(line) = line.downcast_ref::<UIScrollView>()
+        {
+            line.layoutIfNeeded();
+            // (one wider than the strip, in very large text, shows its start)
+            let mut place = one.frame();
+            place.size.width = place
+                .size
+                .width
+                .min(line.bounds().size.width - 2.0 * place.origin.x.min(16.0));
+            line.scrollRectToVisible_animated(place, false);
+        }
+    });
 }
 
 fn tabs(all: &[Chip], page: &PageView) -> Retained<UIView> {
@@ -537,18 +712,26 @@ fn head(
     let mtm = page.mtm();
     let s = stack(false, 8.0, mtm);
     s.setAlignment(UIStackViewAlignment::FirstBaseline);
-    let t = label(title, &theme::font(20.0, theme::HEAVY), &theme::ink(), mtm);
-    // SAFETY: a constant of UIKit's
-    traits(&t, unsafe { UIAccessibilityTraitHeader });
-    s.addArrangedSubview(&t);
+    // (one text, so a long title and its detail wrap as words do)
+    let t = label("", &theme::font(20.0, theme::HEAVY), &theme::ink(), mtm);
+    let text = NSMutableAttributedString::new();
+    text.appendAttributedString(&piece(
+        title,
+        &theme::font(20.0, theme::HEAVY),
+        &theme::ink(),
+    ));
     if !detail.is_empty() {
-        s.addArrangedSubview(&label(
-            detail,
+        text.appendAttributedString(&piece(
+            &format!("  {detail}"),
             &theme::font(14.0, theme::REGULAR),
             &theme::quiet(),
-            mtm,
         ));
     }
+    t.setAttributedText(Some(&text));
+    // SAFETY: a constant of UIKit's
+    traits(&t, unsafe { UIAccessibilityTraitHeader });
+    give(&t, 200.0);
+    s.addArrangedSubview(&t);
     if let Some((text, act)) = link {
         let l = label(
             text,
@@ -556,9 +739,11 @@ fn head(
             &theme::accent(),
             mtm,
         );
-        s.addArrangedSubview(&tappable(&l, 0.0, 8.0, text, act, page));
+        give(&l, 900.0);
+        let l = tappable(&l, 0.0, 8.0, text, act, page);
+        give(&l, 900.0);
+        s.addArrangedSubview(&l);
     }
-    s.addArrangedSubview(&UIView::new(mtm));
     let v = UIView::new(mtm);
     fill(&v, &s, 0.0, 6.0);
     v
@@ -567,7 +752,8 @@ fn head(
 fn tiles(all: &[Tile], page: &PageView) -> Retained<UIView> {
     let mtm = page.mtm();
     let rows = stack(true, 10.0, mtm);
-    for two in all.chunks(2) {
+    // (one across when the letters are large, so no word is broken)
+    for two in all.chunks(if large(page) { 1 } else { 2 }) {
         let line = stack(false, 10.0, mtm);
         line.setDistribution(UIStackViewDistribution::FillEqually);
         for t in two {
@@ -638,6 +824,9 @@ fn framed(p: &Picture, w: Option<CGFloat>, h: CGFloat, page: &PageView) -> Retai
     if let Some(b) = &p.button {
         s.addArrangedSubview(&act_button(b, page));
     }
+    if let Some(Act::Open(Go::Item { id, .. })) = &p.act {
+        page.file(id, &s);
+    }
     Retained::into_super(s)
 }
 
@@ -693,19 +882,30 @@ fn faces(all: &[(String, Act)], page: &PageView) -> Retained<UIView> {
     strip(&views, 8.0, mtm)
 }
 
+/// What an empty box says, in letters anyone can read (iOS's own grey is too light on white).
+pub fn hint_in(f: &UITextField, hint: &str) {
+    let t =
+        NSMutableAttributedString::initWithString(NSMutableAttributedString::alloc(), &ns(hint));
+    let all = NSRange::new(0, t.length());
+    // SAFETY: a constant of UIKit's with a color, over the whole text
+    unsafe { t.addAttribute_value_range(NSForegroundColorAttributeName, &theme::quiet(), all) };
+    f.setAttributedPlaceholder(Some(&t));
+}
+
 /// The box to search or ask in. `large`: Home's own, with a button to add something and one to go.
 fn field(text: &str, hint: &str, of: Field, large: bool, page: &PageView) -> Retained<UIView> {
     let mtm = page.mtm();
     let f = UITextField::new(mtm);
     f.setText(Some(&ns(text)));
-    f.setPlaceholder(Some(&ns(hint)));
+    hint_in(&f, hint);
     f.setBorderStyle(UITextBorderStyle::None);
     f.setFont(Some(&theme::font(17.0, theme::REGULAR)));
     f.setTextColor(Some(&theme::ink()));
     f.setAdjustsFontForContentSizeCategory(true);
     f.setClearButtonMode(UITextFieldViewMode::Always);
-    f.setReturnKeyType(UIReturnKeyType::Search);
-    f.setAutocapitalizationType(UITextAutocapitalizationType::None);
+    set_text_trait(&f, sel!(setReturnKeyType:), UIReturnKeyType::Search.0);
+    let small = UITextAutocapitalizationType::None.0;
+    set_text_trait(&f, sel!(setAutocapitalizationType:), small);
     f.setAccessibilityLabel(Some(&ns(hint)), mtm);
     let typed = |to: Weak<PageView>, f: Weak<UITextField>, done: bool| {
         move || {
@@ -791,6 +991,16 @@ fn brand(mtm: MainThreadMarker) -> Retained<UIView> {
     // SAFETY: a constant of UIKit's
     traits(&name, unsafe { UIAccessibilityTraitHeader });
     s.addArrangedSubview(&name);
+    // (an iPad has the room: the search sits where the eyes are, not under the bar)
+    if UIDevice::currentDevice(mtm).userInterfaceIdiom() == UIUserInterfaceIdiom::Pad {
+        s.setLayoutMarginsRelativeArrangement(true);
+        s.setDirectionalLayoutMargins(NSDirectionalEdgeInsets {
+            top: 120.0,
+            leading: 0.0,
+            bottom: 0.0,
+            trailing: 0.0,
+        });
+    }
     let v = UIView::new(mtm);
     fill(&v, &s, 0.0, 28.0);
     v

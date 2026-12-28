@@ -29,7 +29,7 @@ NODE_MAX := 26
 ZIP ?= $(firstword $(wildcard $(HOME)/Downloads/fusion.zip) $(wildcard $(HOME)/Downloads/pytts.zip) $(HOME)/Downloads/fusion.zip)
 
 .DEFAULT_GOAL := all
-.PHONY: all help tools web app desktop plugins plugins-wasm builtin-plugins linux-gpu run sandbox install update test clean signing hooks commits fmt version changelog release features scan a11y dmg dock-icon iphone iphone-simulator
+.PHONY: all help tools web app desktop plugins plugins-wasm builtin-plugins linux-gpu run sandbox install update test clean signing hooks commits fmt version changelog release features scan a11y dmg dock-icon iphone iphone-simulator iphone-try
 LINK := $(HOME)/.local/bin/fusion
 OLD_LINK := $(HOME)/.local/bin/pytts
 
@@ -108,9 +108,10 @@ desktop: app ## The desktop app (on a Mac: Fusion.app, running the fusion built 
 	cargo tauri --version >/dev/null 2>&1 || cargo install tauri-cli --version '=3.0.0-alpha.6' --locked; \
 	if security find-certificate -c "$(SIGN_ID)" >/dev/null 2>&1; then export APPLE_SIGNING_IDENTITY="$(SIGN_ID)"; fi; \
 	$(MAKE) -C desktop ui && cd desktop || exit 1; \
-	files=; if keyboard="$$(../scripts/keyboard.sh)"; then files=',"macOS":{"files":{"Library/Fusion Keyboard.app":"'"$$keyboard"'"}}'; \
-	else echo "Fusion's keyboard wasn't built (see above), so this Fusion.app comes without it"; fi; \
-	FUSION_BIN_BUILT="$(BIN)" cargo tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false'"$$files"'}}'
+	if siri="$$(../scripts/shortcuts.sh)"; then export FUSION_SHORTCUTS="$$siri"; \
+	else echo "Siri and Shortcuts weren't built (see above), so this Fusion.app comes without them"; fi; \
+	files="$$(../scripts/mac-extras.sh)"; \
+	FUSION_BIN_BUILT="$(BIN)" cargo tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"files":'"$$files"'}}}'
 	@# macOS caches an app's icon by its path: without this a rebuilt Fusion.app kept the old icon in the Dock and Finder.
 	@# Re-registers this build and /Applications/Fusion.app; when the icon changed, restarts the Dock with a fresh cache.
 	@scripts/dock-icon.sh
@@ -126,6 +127,12 @@ iphone: ## The iPhone and iPad app with its keyboard, built and put on the conne
 
 iphone-simulator: ## The same in the simulator that's open
 	@ios/install.sh simulator
+
+iphone-try: ## The iPhone and iPad app in Apple's simulator, paired with an invented Fusion, left open to try by hand (ON=iphone or ON=ipad: only that one; TRY=stop stops it)
+	@[ -d ios/build/Build/Products/Debug-iphonesimulator/Fusion.app ] || ios/install.sh build
+	@[ -x rust/app/target/release/fusion ] || $(MAKE) app
+	@[ -x rust/app/target/release/examples/try_phone ] || CARGO_TARGET_DIR="$(CURDIR)/rust/app/target" cargo build --release --example try_phone --manifest-path rust/phone/Cargo.toml
+	@mkdir -p "$(HOME)/scratch/tmp" && TMPDIR="$(HOME)/scratch/tmp" TRY="$(or $(TRY),1)" python3 -I rust/tools/ios_screens.py $(ON)
 
 plugins: ## The compute plugins (RunPod, AWS SageMaker, Lambda, Azure ML, OpenAI-compatible fine-tuning; ADR-041) built as WebAssembly and into fusion, which unpacks them on start (then set their keys in Settings › Plugins)
 	$(MAKE) plugins-wasm
@@ -193,6 +200,7 @@ release: ## The release commit: next version (BUMP=patch|minor|major forces it),
 features: ## Write docs/FEATURES.md and docs/setup-steps.md from docs/features/features.json (CHECK=1 only checks)
 	python3 -I rust/tools/features_doc.py $(if $(CHECK),--check)
 	python3 -I rust/tools/setup_steps.py $(if $(CHECK),--check)
+	python3 -I rust/tools/feature_use.py $(if $(CHECK),--check,--tested)
 
 a11y: web app ## Accessibility check of every app page (WCAG 2.2 AA with axe, focus, Esc; docs/ACCESSIBILITY.md). Needs Python's playwright
 	python3 rust/tools/a11y_check.py app

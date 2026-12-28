@@ -1,11 +1,15 @@
 //! Calls to the owner's Fusion. Each goes to the address that answered last, then the others in Fusion's order.
+//!
+//! Once the phone has Fusion's key, each call and its answer are locked for the two of them (ADR-170), and none goes
+//! without: an answer that isn't locked, or isn't from that Fusion, says nothing here.
 
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::link::{Pair, address_ok};
+use crate::kept::Kept;
+use crate::link::{Pair, address_ok, key_of};
 use crate::text::encode;
 
 /// One HTTP call, as the platform's own networking sends it.
@@ -49,7 +53,7 @@ impl std::fmt::Display for Problem {
                 "Your Fusion can't be reached. Check that your computer is awake, Fusion is running and its tunnel or mesh is on.",
             ),
             Problem::Unpaired => f.write_str(
-                "This device isn't paired with Fusion any more. Open the Fusion app to pair it again.",
+                "This device isn't paired with your Fusion. Open the Fusion app and pair it.",
             ),
             Problem::Said(s) => f.write_str(s),
         }
@@ -77,6 +81,12 @@ pub struct Account {
     /// Where the whole Fusion opens in a browser, behind its own sign-in; "": it doesn't.
     #[serde(default)]
     pub web: String,
+    /// The last takeover it told of (`2.<id>`): a computer that was replaced is known by not having it (ADR-156).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<String>,
+    /// Fusion's public key, which calls are locked for; "": it hasn't told one yet.
+    #[serde(default)]
+    pub key: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -106,12 +116,60 @@ pub struct Clip {
     pub cut: bool,
 }
 
+/// The end of a recording ([`crate::tape`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Last {
+    /// The whole file's SHA-256: Fusion checks it before this device lets go of its copy.
+    pub sum: String,
+    /// When it began, in seconds since 1970.
+    pub began: f64,
+    /// [`crate::tape::About`], as JSON.
+    pub about: String,
+}
+
 pub struct Client<'a> {
     http: &'a dyn Http,
     addresses: Vec<String>,
     token: Option<String>,
+    turn: Option<String>,
+    key: Option<Vec<u8>>,
     /// The index of the address that answered last.
     good: Mutex<usize>,
+    /// Earlier answers, for when no address does.
+    kept: Option<&'a Kept>,
+    /// When the oldest of those used was given (ms).
+    old: Mutex<Option<i64>>,
+}
+
+/// What an address says that isn't the Fusion this phone is paired with, or can't open its calls.
+const NOT_IT: &str = "Something answered, but not the Fusion this device is paired with. Update Fusion on your computer. If this stays, unpair this device and pair it again.";
+
+/// An answer, once it's known to be Fusion's.
+#[derive(Default)]
+struct Got {
+    status: u16,
+    kind: String,
+    range: String,
+    body: Vec<u8>,
+}
+
+/// A part of a file: what the file is, how long all of it is, and the bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    pub kind: String,
+    pub of: u64,
+    pub bytes: Vec<u8>,
+}
+
+/// Where a part starts and how long the whole is, from `bytes 0-1/234`.
+fn part_of(range: &str) -> Option<(u64, u64)> {
+    let (part, of) = range.strip_prefix("bytes ")?.split_once('/')?;
+    Some((part.split_once('-')?.0.parse().ok()?, of.parse().ok()?))
+}
+
+fn error_in(body: &[u8]) -> Option<String> {
+    let v = serde_json::from_slice::<Value>(body).ok()?;
+    v["error"].as_str().map(str::to_string)
 }
 
 fn addresses_of(v: &Value) -> Vec<String> {
@@ -131,8 +189,26 @@ impl<'a> Client<'a> {
             http,
             addresses: account.addresses.clone(),
             token: Some(token.to_string()),
+            turn: account.turn.clone(),
+            key: key_of(&account.key),
             good: Mutex::new(0),
+            kept: None,
+            old: Mutex::new(None),
         }
+    }
+
+    /// Keep what's answered, and answer from it while the computer can't be reached.
+    pub fn keeping(mut self, kept: &'a Kept) -> Client<'a> {
+        self.kept = Some(kept);
+        self
+    }
+
+    /// From when the oldest answer is that was given without the computer (ms); None: they're all the computer's.
+    pub fn old(&self) -> Option<i64> {
+        *self
+            .old
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Start with the address that answered another time: one that's away costs a wait each time it's asked.
@@ -160,24 +236,70 @@ impl<'a> Client<'a> {
         path: &str,
         body: Option<(&[u8], &'static str)>,
     ) -> Result<Vec<u8>, Problem> {
+        let Some(k) = self.kept else {
+            return self.told(method, path, body, "").map(|g| g.body);
+        };
+        let from = |k: Option<(i64, Vec<u8>)>| {
+            let (at, b) = k?;
+            let mut old = self
+                .old
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *old = Some(old.map_or(at, |o| o.min(at)));
+            Some(b)
+        };
+        let reads = method == "GET";
+        if reads && let Some(b) = from(k.at_once(path)) {
+            return Ok(b);
+        }
+        let out = self.told(method, path, body, "").map(|g| g.body);
+        k.heard(out != Err(Problem::Unreachable));
+        match &out {
+            Ok(b) if reads => k.put(path, b, crate::now_ms()),
+            Err(Problem::Unreachable) if reads => {
+                return from(k.get(path)).ok_or(Problem::Unreachable);
+            }
+            Err(Problem::Unpaired) => k.clear(),
+            Err(Problem::Said(_)) if reads => k.forget(path),
+            _ => {}
+        }
+        out
+    }
+
+    fn told(
+        &self,
+        method: &'static str,
+        path: &str,
+        body: Option<(&[u8], &'static str)>,
+        range: &str,
+    ) -> Result<Got, Problem> {
         let n = self.addresses.len();
         let first = self.answering();
+        let path = &match &self.turn {
+            Some(t) => format!(
+                "{path}{}_turn={}",
+                if path.contains('?') { '&' } else { '?' },
+                encode(t)
+            ),
+            None => path.to_string(),
+        };
+        let mut why = Problem::Unreachable;
         for i in (0..n).map(|i| (first + i) % n) {
-            let call = Call {
-                method,
-                url: format!("{}/phone/v1/{path}", self.addresses[i]),
-                token: self.token.clone(),
-                body: body.map(|(b, _)| b.to_vec()),
-                kind: body.map_or("", |(_, k)| k),
+            let at = &self.addresses[i];
+            let got = match &self.key {
+                Some(k) => self.locked(k, at, method, path, body, range),
+                None => self.open(at, method, path, body),
             };
-            let Ok(a) = self.http.send(&call) else {
-                continue;
+            let a = match got {
+                Ok(a) => a,
+                Err(Problem::Unreachable) => continue,
+                Err(p) => {
+                    why = p;
+                    continue;
+                }
             };
-            let said = serde_json::from_slice::<Value>(&a.body)
-                .ok()
-                .and_then(|v| v["error"].as_str().map(str::to_string));
-            // a tunnel whose computer is off answers for it (Cloudflare's 502, 530…), with a page of its own
-            if a.status >= 500 && said.is_none() {
+            // a Fusion that's starting (503) can't answer yet, nor should one that another computer replaced (421)
+            if matches!(a.status, 421 | 503) {
                 continue;
             }
             *self
@@ -185,14 +307,113 @@ impl<'a> Client<'a> {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = i;
             return match a.status {
-                200..=299 => Ok(a.body),
+                200..=299 => Ok(a),
                 401 => Err(Problem::Unpaired),
-                s => Err(Problem::Said(said.unwrap_or_else(|| {
+                s => Err(Problem::Said(error_in(&a.body).unwrap_or_else(|| {
                     format!("Fusion answered with an error ({s}).")
                 }))),
             };
         }
-        Err(Problem::Unreachable)
+        Err(why)
+    }
+
+    /// What this address answers to a call as it is. Err: another one may.
+    fn open(
+        &self,
+        at: &str,
+        method: &'static str,
+        path: &str,
+        body: Option<(&[u8], &'static str)>,
+    ) -> Result<Got, Problem> {
+        let call = Call {
+            method,
+            url: format!("{at}/phone/v1/{path}"),
+            token: self.token.clone(),
+            body: body.map(|(b, _)| b.to_vec()),
+            kind: body.map_or("", |(_, k)| k),
+        };
+        let a = self.http.send(&call).map_err(|_| Problem::Unreachable)?;
+        // a tunnel whose computer is off answers for it (Cloudflare's 502, 530…), with a page of its own
+        if a.status >= 500 && error_in(&a.body).is_none() {
+            return Err(Problem::Unreachable);
+        }
+        Ok(Got {
+            status: a.status,
+            body: a.body,
+            ..Got::default()
+        })
+    }
+
+    /// The same with the call and its answer locked. What's said outside of the lock may be anybody's: it's never shown
+    /// as Fusion's words, nor taken as the end of the pairing.
+    fn locked(
+        &self,
+        key: &[u8],
+        at: &str,
+        method: &'static str,
+        path: &str,
+        body: Option<(&[u8], &'static str)>,
+        range: &str,
+    ) -> Result<Got, Problem> {
+        let ask = fusion_envelope::Ask {
+            at: crate::now_ms() / 1000,
+            method: method.into(),
+            path: path.into(),
+            token: self.token.clone(),
+            kind: body.map_or("", |(_, k)| k).into(),
+            range: range.into(),
+        };
+        let (waiting, sent) = fusion_envelope::ask(key, &ask, body.map_or(&[], |(b, _)| b))
+            .ok_or_else(|| {
+                Problem::Said("This call couldn't be locked, so it wasn't sent.".into())
+            })?;
+        let call = Call {
+            method: "POST",
+            url: format!("{at}/phone/v1/sealed"),
+            token: None,
+            body: Some(sent),
+            kind: "application/octet-stream",
+        };
+        let a = self.http.send(&call).map_err(|_| Problem::Unreachable)?;
+        if a.status >= 500 {
+            return Err(Problem::Unreachable);
+        }
+        let (told, body) = Some(a)
+            .filter(|a| a.status == 200)
+            .and_then(|a| waiting.told(&a.body))
+            .ok_or_else(|| Problem::Said(NOT_IT.into()))?;
+        Ok(Got {
+            status: told.status,
+            kind: told.kind,
+            range: told.range,
+            body,
+        })
+    }
+
+    /// Whether this phone locks its calls.
+    pub fn locks(&self) -> bool {
+        self.key.is_some()
+    }
+
+    /// A part of what a call answers, `size` bytes from `from`: for a player, which fetches as it plays.
+    pub fn part(&self, path: &str, from: u64, size: u64) -> Result<Part, Problem> {
+        let last = from.saturating_add(size.max(1)) - 1;
+        let g = self.told("GET", path, None, &format!("bytes={from}-{last}"))?;
+        // (one that answers with all of it, as it may)
+        let whole = g.body.len() as u64;
+        let (start, of) = part_of(&g.range).unwrap_or((0, whole));
+        if start > from {
+            return Err(Problem::Said(
+                "Fusion sent another part of the file.".into(),
+            ));
+        }
+        let skip = usize::try_from(from - start).unwrap_or(usize::MAX);
+        let bytes: Vec<u8> = g.body.into_iter().skip(skip).collect();
+        Ok(Part {
+            kind: g.kind,
+            of,
+            bytes,
+        })
     }
 
     pub(crate) fn json(
@@ -205,6 +426,30 @@ impl<'a> Client<'a> {
         let body = text.as_deref().map(|t| (t.as_bytes(), "application/json"));
         serde_json::from_slice(&self.raw(method, path, body)?).map_err(|_| {
             Problem::Said("Fusion's answer couldn't be read. Update Fusion and this app.".into())
+        })
+    }
+
+    /// A call that carries sound (16 kHz mono).
+    #[cfg(feature = "talk")]
+    pub(crate) fn sound(&self, path: &str, samples: &[f32]) -> Result<Value, Problem> {
+        let wav = fusion_voice::wav::encode(samples, 16_000);
+        let b = self.raw("POST", path, Some((&wav, "audio/wav")))?;
+        serde_json::from_slice(&b).map_err(|_| {
+            Problem::Said("Fusion's answer couldn't be read. Update Fusion and this app.".into())
+        })
+    }
+
+    /// Several questions at once, answered in their order.
+    pub(crate) fn each(&self, paths: &[String]) -> Vec<Result<Value, Problem>> {
+        std::thread::scope(|on| {
+            let asked: Vec<_> = paths
+                .iter()
+                .map(|p| on.spawn(move || self.json("GET", p, None)))
+                .collect();
+            asked
+                .into_iter()
+                .map(|a| a.join().unwrap_or(Err(Problem::Unreachable)))
+                .collect()
         })
     }
 
@@ -230,6 +475,20 @@ impl<'a> Client<'a> {
                 .unwrap_or_default()
                 .trim_end_matches('/')
                 .to_string(),
+            turn: v["turn"]
+                .as_str()
+                .map(str::to_string)
+                .or_else(|| account.turn.clone()),
+            // (the first one told is the one: whoever answers later can't put theirs in its place)
+            key: if account.key.is_empty() {
+                v["key"]
+                    .as_str()
+                    .filter(|k| key_of(k).is_some())
+                    .unwrap_or_default()
+                    .to_string()
+            } else {
+                account.key.clone()
+            },
         })
     }
 
@@ -246,7 +505,8 @@ impl<'a> Client<'a> {
         ))
     }
 
-    /// A piece of a file being added, starting at `from`; `last`: Fusion has it whole and takes it in.
+    /// A piece of a file being added, starting at `from`; `last`: Fusion has it whole and takes it in, `with` what goes
+    /// with it ([`crate::sent::With`]).
     pub fn add_piece(
         &self,
         up: &str,
@@ -254,12 +514,37 @@ impl<'a> Client<'a> {
         from: u64,
         piece: &[u8],
         last: bool,
-    ) -> Result<(), Problem> {
+        with: Option<&str>,
+    ) -> Result<Value, Problem> {
         let path = format!(
-            "add?up={up}&from={from}&name={}{}",
+            "add?up={up}&from={from}&name={}{}{}",
             encode(name),
-            if last { "&last=1" } else { "" }
+            if last { "&last=1" } else { "" },
+            with.map(|w| format!("&with={}", encode(w)))
+                .unwrap_or_default()
         );
+        let b = self.raw("POST", &path, Some((piece, "application/octet-stream")))?;
+        Ok(serde_json::from_slice(&b).unwrap_or_default())
+    }
+
+    /// A piece of a recording. `end`: it's the last, with what makes sure Fusion has the whole of it.
+    pub fn add_part(
+        &self,
+        up: &str,
+        name: &str,
+        from: u64,
+        piece: &[u8],
+        end: Option<&Last>,
+    ) -> Result<(), Problem> {
+        let mut path = format!("add?up={up}&from={from}&name={}", encode(name));
+        if let Some(l) = end {
+            path.push_str(&format!(
+                "&last=1&sha={}&began={}&about={}",
+                l.sum,
+                l.began,
+                encode(&l.about)
+            ));
+        }
         self.raw("POST", &path, Some((piece, "application/octet-stream")))
             .map(|_| ())
     }
@@ -316,7 +601,11 @@ pub fn pair(
         http,
         addresses: link.addresses.clone(),
         token: None,
+        turn: None,
+        key: key_of(&link.key),
         good: Mutex::new(0),
+        kept: None,
+        old: Mutex::new(None),
     };
     let v = c.json(
         "POST",
@@ -340,6 +629,7 @@ pub fn pair(
                 named
             },
             clips: false,
+            key: link.key.clone(),
             // (what it may do comes with the first hello)
             ..Account::default()
         },
@@ -413,6 +703,27 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_computer_that_was_replaced_is_passed_over() {
+        let h = fake(|c| {
+            if c.url.starts_with("https://a.") {
+                say(421, &json!({"error": "another computer took over"}))
+            } else {
+                say(200, &json!({"items": [], "turn": "1.00000000000000ee"}))
+            }
+        });
+        let a = account();
+        let a = Client::new(&h, &a, "t").hello(&a).unwrap();
+        assert_eq!(a.turn.as_deref(), Some("1.00000000000000ee"));
+        Client::new(&h, &a, "t").archive("x", 1).unwrap();
+        let asked = h.1.lock().unwrap();
+        assert!(
+            asked[2].url.ends_with("limit=1&_turn=1.00000000000000ee"),
+            "{}",
+            asked[2].url
+        );
+    }
+
+    #[test]
     fn says_what_went_wrong() {
         let a = account();
         let h = fake(|_| Err("no route".into()));
@@ -437,6 +748,7 @@ pub(crate) mod tests {
         let link = Pair {
             code: "c".into(),
             addresses: vec!["https://old.example".into()],
+            key: String::new(),
         };
         let h = fake(|c| {
             assert!(c.token.is_none());
@@ -453,5 +765,156 @@ pub(crate) mod tests {
         let after = Client::new(&h, &a, &token).hello(&a).unwrap();
         assert_eq!(after.addresses, a.addresses, "none named: kept");
         assert!(after.clips);
+    }
+
+    /// A Fusion that opens locked calls with `private`, and answers by a function.
+    fn fusion(
+        private: Vec<u8>,
+        say: impl Fn(&fusion_envelope::Ask, &[u8]) -> (fusion_envelope::Told, Vec<u8>) + Send + Sync,
+    ) -> impl Fn(&Call) -> Result<Answer, String> + Send + Sync {
+        move |c| {
+            assert!(c.url.ends_with("/phone/v1/sealed") && c.token.is_none());
+            let asked = fusion_envelope::open(&private, c.body.as_deref().unwrap()).unwrap();
+            let (told, body) = say(&asked.ask, &asked.body);
+            let (mut out, mut with) = asked.answer.start(&told).unwrap();
+            out.extend(with.push(&body).unwrap());
+            out.extend(with.finish().unwrap());
+            Ok(Answer {
+                status: 200,
+                body: out,
+            })
+        }
+    }
+
+    fn words_of(k: &[u8]) -> String {
+        use base64::Engine as _;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(k)
+    }
+
+    #[test]
+    fn locked_from_the_pairing_on() {
+        let k = fusion_envelope::keys().unwrap();
+        let link = Pair {
+            code: "c-1".into(),
+            addresses: vec!["https://a.example".into()],
+            key: words_of(&k.public),
+        };
+        let h = fake(fusion(k.private.to_vec(), |ask, body| {
+            let told = |status| fusion_envelope::Told {
+                status,
+                ..fusion_envelope::Told::default()
+            };
+            let v: Value = serde_json::from_slice(body).unwrap_or_default();
+            match (ask.path.as_str(), ask.token.as_deref()) {
+                ("pair", None) => {
+                    assert_eq!(v["code"], "c-1");
+                    (told(200), br#"{"id": "p", "token": "fph_x"}"#.to_vec())
+                }
+                ("hello", Some("fph_x")) => (told(200), br#"{"key": "another"}"#.to_vec()),
+                _ => (told(401), Vec::new()),
+            }
+        }));
+        let (a, token) = pair(&h, &link, "N", "m").unwrap();
+        assert_eq!(
+            (a.key.as_str(), token.as_str()),
+            (link.key.as_str(), "fph_x")
+        );
+        let c = Client::new(&h, &a, &token);
+        assert!(c.locks());
+        assert_eq!(c.hello(&a).unwrap().key, link.key, "never another's");
+        assert_eq!(c.bytes("me"), Err(Problem::Unpaired));
+    }
+
+    #[test]
+    fn what_isnt_locked_isnt_fusions() {
+        let k = fusion_envelope::keys().unwrap();
+        let a = Account {
+            key: words_of(&k.public),
+            ..account()
+        };
+        // neither an answer in the open, nor "unpaired", nor another's lock
+        for (status, body) in [
+            (200, &b"{\"items\": []}"[..]),
+            (401, b"{\"error\": \"no\"}"),
+            (404, b""),
+        ] {
+            let h = fake(move |_| {
+                Ok(Answer {
+                    status,
+                    body: body.to_vec(),
+                })
+            });
+            assert_eq!(
+                Client::new(&h, &a, "t").archive("x", 1),
+                Err(Problem::Said(NOT_IT.into())),
+                "{status}"
+            );
+            assert_eq!(h.1.lock().unwrap().len(), 2, "each address was asked");
+        }
+        // one that's off, and then the one that's there
+        let there = fusion(k.private.to_vec(), |_, _| {
+            (
+                fusion_envelope::Told {
+                    status: 200,
+                    ..fusion_envelope::Told::default()
+                },
+                br#"{"items": []}"#.to_vec(),
+            )
+        });
+        let h = fake(move |c| {
+            if c.url.starts_with("https://a.") {
+                Ok(Answer {
+                    status: 530,
+                    body: b"<html>".to_vec(),
+                })
+            } else {
+                there(c)
+            }
+        });
+        assert_eq!(Client::new(&h, &a, "t").archive("x", 1), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn learns_the_key_and_locks_from_then_on() {
+        let key = words_of(&fusion_envelope::keys().unwrap().public);
+        let told = key.clone();
+        let h = fake(move |_| say(200, &json!({"key": told})));
+        let a = account();
+        assert!(!Client::new(&h, &a, "t").locks());
+        let after = Client::new(&h, &a, "t").hello(&a).unwrap();
+        assert_eq!(after.key, key);
+        assert!(Client::new(&h, &after, "t").locks());
+        let h = fake(|_| say(200, &json!({"key": "nonsense"})));
+        assert_eq!(Client::new(&h, &a, "t").hello(&a).unwrap().key, "");
+    }
+
+    #[test]
+    fn a_part_of_a_file() {
+        let k = fusion_envelope::keys().unwrap();
+        let a = Account {
+            key: words_of(&k.public),
+            ..account()
+        };
+        let h = fake(fusion(k.private.to_vec(), |ask, _| {
+            let (status, range, body) = match ask.range.as_str() {
+                "bytes=2-4" => (206, "bytes 2-4/10", &b"234"[..]),
+                // (as a file that can't be asked in parts)
+                _ => (200, "", &b"0123456789"[..]),
+            };
+            let told = fusion_envelope::Told {
+                status,
+                kind: "audio/mp4".into(),
+                range: range.into(),
+            };
+            (told, body.to_vec())
+        }));
+        let c = Client::new(&h, &a, "t");
+        let p = c.part("sound?id=1", 2, 3).unwrap();
+        assert_eq!(
+            (p.of, p.bytes.as_slice(), p.kind.as_str()),
+            (10, &b"234"[..], "audio/mp4")
+        );
+        let p = c.part("sound?id=1", 7, 2).unwrap();
+        assert_eq!((p.of, p.bytes.as_slice()), (10, &b"789"[..]));
     }
 }

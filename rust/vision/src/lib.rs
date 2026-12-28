@@ -5,8 +5,10 @@
 //!
 //! - [`models`]: the pinned files and their download;
 //! - [`ocr`]: the engine (loaded once a process) and [`ocr::Ocr::read_file`], the lines of text on a picture with their
-//!   boxes, in reading order.
+//!   boxes, in reading order;
+//! - [`apple`]: macOS's own text recognition, a second reader to choose on a Mac.
 
+pub mod apple;
 pub mod models;
 pub mod ocr;
 pub mod scripts;

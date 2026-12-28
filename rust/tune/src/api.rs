@@ -14,6 +14,8 @@
 //! - `GET /api/tune/labelstudio` (where it is, whether it runs, the login), `PUT /api/tune/labelstudio`
 //!   (`{url, token}`: one the owner runs; `{mode: "sandbox"}`: Fusion's own), `POST …/start`, `POST …/stop`,
 //!   `POST …/sync` (`{n}`: pairs topped up to `n` waiting, 20 by default, then answers pulled and pairs pushed).
+//! - `GET /api/datasets/{id}/versions/{v}/card` (what would go to the Hub: the card, the files, how many rows are
+//!   masked), `POST …/publish` (`{repo?, private?}`): a finished version put on the Hub as Parquet.
 //! - `GET /api/tune/hub`, `PUT /api/tune/hub` (`{token}`: a Hugging Face write token, checked, kept owner-only),
 //!   `POST /api/tune/adapters/{name}/publish` (`{repo, private}`: `<you>/fusion-<name>` and private by default).
 //! - `/api/tune/speech…`: the speech model ([`crate::speech::api`]).
@@ -39,14 +41,14 @@ use crate::adapter;
 use crate::eval;
 use crate::fit;
 use crate::host;
-use crate::hub;
 use crate::labelstudio::{self, Where};
 use crate::pick::{self, Ask, Picked, Why};
 use crate::sources;
 use crate::store::{self, Label, lookup_error, value_error};
 use crate::train::{Example, Options};
+use crate::{hub, hub_data};
 
-pub const ROUTES: [&str; 17] = [
+pub const ROUTES: [&str; 19] = [
     "GET /api/tune",
     "GET /api/tune/pairs",
     "POST /api/tune/pairs",
@@ -64,6 +66,8 @@ pub const ROUTES: [&str; 17] = [
     "GET /api/tune/hub",
     "PUT /api/tune/hub",
     "POST /api/tune/adapters/{name}/publish",
+    "GET /api/datasets/{id}/versions/{v}/card",
+    "POST /api/datasets/{id}/versions/{v}/publish",
 ];
 
 /// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
@@ -476,8 +480,55 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 json!({"repo": repo, "url": url, "commit": commit, "private": private}),
             ))
         }
+        "GET /api/datasets/{id}/versions/{v}/card" => {
+            let (d, v) = version_of(&st, req)?;
+            let h = home(api);
+            let repo = match req.q("repo").map(str::trim) {
+                Some(r) if !r.is_empty() => r.to_string(),
+                _ => format!("you/{}", d.slug),
+            };
+            Ok(ok(hub_data::preview(&st, &h, &d, &v, &repo)?))
+        }
+        "POST /api/datasets/{id}/versions/{v}/publish" => {
+            let (d, v) = version_of(&st, req)?;
+            let b = body(req)?;
+            let h = home(api);
+            let repo = match b.get("repo").and_then(Value::as_str).map(str::trim) {
+                Some(r) if !r.is_empty() => r.to_string(),
+                _ => {
+                    let s = hub::setup(&h);
+                    let user = if s.user.is_empty() {
+                        hub::Hub::new(&s)?.whoami()?
+                    } else {
+                        s.user
+                    };
+                    format!("{user}/{}", d.slug)
+                }
+            };
+            let private = b.get("private").and_then(Value::as_bool).unwrap_or(true);
+            let (url, commit) = hub_data::publish(&st, &h, &d, &v, &repo, private)?;
+            Ok(ok(
+                json!({"repo": repo, "url": url, "commit": commit, "private": private}),
+            ))
+        }
         _ => Err(lookup_error(route)),
     }
+}
+
+/// The dataset and version a route names.
+fn version_of(
+    st: &fusion_catalogue::Store,
+    req: &Request,
+) -> Result<(
+    fusion_datasets::store::Dataset,
+    fusion_datasets::store::Version,
+)> {
+    let which = req.param("id");
+    let d = fusion_datasets::store::find(st, which)?
+        .ok_or_else(|| lookup_error(format!("there's no dataset {which}")))?;
+    let v = fusion_datasets::store::version(st, d.id, req.int_param("v")?)?
+        .ok_or_else(|| lookup_error(format!("{} has no version {}", d.slug, req.param("v"))))?;
+    Ok((d, v))
 }
 
 /// Where Label Studio is, whether it runs, and (Fusion's own) the login to sign in with.

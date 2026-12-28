@@ -27,7 +27,8 @@ import sources_e2e as sources  # noqa: E402  (resources(), old())
 
 base.WORK = Path(os.environ.get("SCENES_E2E_WORK") or base.FIXTURES / "scenes-e2e")
 check, until = base.check, base.until
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FONT = ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if sys.platform != "darwin" else
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf")
 SCENE_STEPS = ["cuts", "frames", "pick", "embed"]
 DATASET_STEPS = ["cuts", "frames", "pick", "looks", "watermark", "motion", "keep", "clips", "describe", "export"]
 

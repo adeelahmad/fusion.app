@@ -22,12 +22,13 @@ you like, such as `;addr`. The note is only for you: it's searched, never typed.
 
 ## Quick Search: use it in any app
 
-Press **Option+Space** anywhere on a Mac (or **Search…** in Fusion's menu bar menu) and type. You see your dictionary,
-[what you copied](clipboard.md), lines of the archive, and recordings.
+Press **Option+Space** anywhere on a Mac (or **Search…** in Fusion's menu bar menu) and type. It finds everything
+[Cmd+K](getting-around.md#one-box-for-everything-cmdk) does: your dictionary, [what you copied](clipboard.md), lines of
+the archive, files, people, pages, things to do, sums and dates.
 
 | Key | What it does |
 |---|---|
-| Return | Inserts the text into the app you were in. A recording opens instead. |
+| Return | Inserts the text into the app you were in. What isn't a text (a file, a person, a page) opens in Fusion, and a thing to do is done there. |
 | ⌘Return | Opens where it's from in Fusion. |
 | ⌘S | Keeps something you copied, or a line, as a snippet. |
 | Esc | Closes it. |

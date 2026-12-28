@@ -1,0 +1,16 @@
+/* Worth knowing: a notice, and the steps it rests on, one under the other as they lead there. */
+.fu-ntby { margin: -10px 0 0; font-weight: 700; color: var(--fu-ink); }
+.fu-ntsteps { margin: 8px 0 0; padding: 0; list-style: none; }
+.fu-ntsteps > li { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding-bottom: 18px; }
+.fu-ntsteps > li:not(:last-child)::before { content: ''; position: absolute; left: 19px; top: 44px; bottom: 2px; width: 2px; background: var(--fu-line); }
+.fu-nticon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--fu-fill-2); color: var(--fu-ink); }
+.fu-ntsteps h4 { margin: 0; font: 600 1rem/1.4 var(--fu-font); color: var(--fu-ink-2); }
+.fu-ntquote { margin: 2px 0 0; font-size: 1.0625rem; line-height: 1.45; color: var(--fu-ink); overflow-wrap: anywhere; }
+.fu-ntwhere { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin: 2px 0 0; color: var(--fu-ink-2); }
+.fu-ntdraft { box-sizing: border-box; width: 100%; margin: 8px 0 10px; padding: 12px 14px; border: 1px solid var(--fu-ink-2); border-radius: 12px; background: var(--fu-surface); color: var(--fu-ink); font: 400 1rem/1.5 var(--fu-font); resize: vertical; }
+.fu-nthome { width: 100%; max-width: 640px; margin-top: 44px; text-align: left; }
+.fu-nthome h2 { margin: 0 0 8px; font: 800 1.1875rem/1.3 var(--fu-font); letter-spacing: -.01em; }
+.fu-nthome ul { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--fu-line); }
+.fu-nthome li a { display: flex; flex-direction: column; gap: 2px; padding: 14px 0; border-top: 1px solid var(--fu-line); color: var(--fu-ink); text-decoration: none; line-height: 1.4; }
+.fu-nthome li a:hover b { text-decoration: underline; }
+.fu-nthome li span { color: var(--fu-ink-2); }

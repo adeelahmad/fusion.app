@@ -14,7 +14,8 @@ computer or a node by `rust/nodes/src/sandboxes.rs`. ADR-031, ADR-036, ADR-037, 
 write and send, so a bad one damages only its own work folder.
 
 **How:** Light code (plugins, Python) runs in wasmtime in every build. Shells and heavy tools run in microVMs in
-builds with the `sandbox` feature. Plugin programs you allow run as you, with no box.
+builds with the `sandbox` feature. Plugin programs you allow run in the system's own sandbox on Linux and macOS, and as
+you on Windows.
 
 ```mermaid
 flowchart TB
@@ -31,13 +32,17 @@ flowchart TB
     TOOLS["OpenRefine, Label Studio"]
     TRAIN["Speech training"]
   end
-  PROG["Allowed plugin programs"]
+  subgraph OS["the system's sandbox"]
+    PROG["Allowed plugin programs"]
+  end
+  SCREEN["Plugin screens, in a frame"]
   ENGINE --> WT
   ENGINE -- "chosen folders" --> VMS
   ENGINE -- "emptied environment" --> PROG
+  SCREEN -- "only the calls you allowed" --> ENGINE
 ```
 
-*Three ways to run outside code; only the third has no box, and it needs your allow.*
+*Three ways to run outside code. The third needs your allow, and has no box on Windows or when you turn it off.*
 
 !!! video "Video coming: Check the sandbox and watch a VM appear (60 s)"
     Shows: `fusion sandbox check` printing *The sandbox works*, then a *Run a command* node running, and its VM on
@@ -48,8 +53,9 @@ flowchart TB
 | What | Box | Folders it sees | Network | Code | Status |
 |---|---|---|---|---|---|
 | WebAssembly plugin node | wasmtime, WASI preview 1 | `/work` (read-write), `/plugin` (read-only), `/input` (read-only) | None directly; through the host to hosts in `permissions.network`, HTTPS only | `rust/plugins/src/wasm.rs`, `net.rs` | ✅ every build |
-| Python node (`code.python`), `data.python` | CPython 3.12 for WASI in wasmtime | `/code` and `/input` (read-only), `/work`, `/packages` (read-only) | None (no sockets in preview 1) | `rust/plugins/src/python.rs`, `rust/refine/src/steps.rs` | ✅ every build |
-| Plugin program (`exec`) | None: a process running as you | Anything you can read | Anything | `rust/plugins/src/program.rs` | ⚙️ only once you allow the plugin |
+| Python node (`code.python`), `data.python` | CPython 3.12 for WASI in wasmtime | `/code` and `/input` (read-only), `/work`, `/packages` (read-only), and `/net` for its calls when it names sites | None directly (no sockets in preview 1); through the host to the sites the node names, HTTPS only | `rust/plugins/src/python.rs`, `rust/refine/src/steps.rs` | ✅ every build |
+| Plugin program (`exec`, `cli`, `mcp`) | Linux: Landlock and seccomp. macOS: `sandbox-exec`. Windows, or turned off: none | The plugin's folder and the item (read-only), its work folder, the system's programs and libraries; without the box, anything you can read | None, or any host once `permissions.network` names one | `rust/plugins/src/confine.rs`, `program.rs` | ⚙️ only once you allow the plugin; tested on Linux, not yet on a real Mac |
+| Plugin screen (`ui`) | A frame with an origin of its own (`sandbox="allow-scripts allow-forms"`) and a policy that loads nothing | None | None; Fusion's API only through the app, only the calls you allowed | `rust/plugins/src/screens.rs`, `web/src/plugins/PluginFrame.tsx`, `rust/app/src/plugin_calls.rs` | ✅ every build |
 | Ask chat's shell, AI agent's shell (`agent.run`) | microVM, Alpine 3.22, 1 CPU, 512 MiB | The conversation's folders (read-only unless you allowed writing), attachments (read-only), `/fusion` (its own bridge folder) | None | `rust/ask/src/sandbox.rs`, `rust/steps/src/agent.rs` | ⚙️ sandbox builds |
 | Run a command (`exec.cli`) | microVM, Alpine unless the node names an image; removed after its command | The item's folder read-only (on a node, only the file), an empty output folder | None | `rust/steps/src/cli.rs` | ⚙️ sandbox builds |
 | OpenRefine | microVM, Temurin 21 image pinned by digest, 2 CPUs, 2 GiB by default | OpenRefine (pinned by SHA-256) read-only, its workspace | No way out; port 3333 published on `127.0.0.1` | `rust/refine/src/host.rs` | ⚙️ sandbox builds |
@@ -66,7 +72,7 @@ flowchart TB
 | Memory | `memory_mb`, 1024 | `memory_mb`, 512 |
 | CPU | Epoch interruption (cancel stops it at once) | `cpu`, 200 billion instructions (fuel) |
 | Reply | 16 MiB | 16 MiB |
-| Calls out | 1000 a job; 30 s and 16 MiB a call (a file transfer up to 6 hours and 64 GiB); HTTPS only, plain HTTP only to a declared `localhost` or `127.0.0.1`; no redirects followed | None |
+| Calls out | 1000 a job; 30 s and 16 MiB a call (a file transfer up to 6 hours and 64 GiB); HTTPS only, plain HTTP only to a declared `localhost` or `127.0.0.1`; no redirects followed | The same rules, to the sites the node names (`network`); they are part of what is approved |
 | Secrets | Only the plugin's own secret settings, in its job; blanked out (`•••`) of anything it says back | None in its job |
 | Runs when | The plugin is in your plugins folder or linked; one installed from an index waits for your approval of its hosts, programs and hooks | Its code's SHA-256 is approved; code you save on the canvas or run yourself is approved as it goes |
 

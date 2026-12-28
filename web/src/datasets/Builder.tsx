@@ -36,7 +36,7 @@ export default function Builder({slug, advanced, onChanged}: {slug: string; adva
   let [made, setMade] = useState<{rows: Cand[]; unread: number; made: string; model: string} | null>(null);
   let m = info.data?.models.find(x => x.id === model) || info.data?.models[0];
   let workflows = tellFlows ? (flows.data?.flows || []).map(f => f.name || f.id) : [];
-  let ask = {mode, context, count: Number(count), workflows};
+  let ask = {mode, context, count: Number(count), workflows, dataset: slug};
   // the instructions shown follow the choices until you change them by hand
   let [edited, setEdited] = useState(false);
   useEffect(() => {
@@ -118,7 +118,7 @@ export default function Builder({slug, advanced, onChanged}: {slug: string; adva
       {m && !m.problem && (
         <span className="fu-muted">
           {m.local ? `Made with ${m.model || 'your model'} on this computer: nothing leaves it and it costs nothing.`
-              : `Made with ${m.model} at ${m.provider}: it costs money and counts in AI spend and your budgets.`}
+              : `Made with ${m.model} at ${m.provider}: it costs money and counts in AI spend and your budgets.${mode === 'like_kept' ? ' It reads up to 12 of your kept examples.' : ''}`}
         </span>
       )}
       {advanced && info.data && (
@@ -137,7 +137,7 @@ export default function Builder({slug, advanced, onChanged}: {slug: string; adva
               <input type="checkbox" checked={tellFlows} onChange={e => setTellFlows(e.target.checked)} />
               <span>{`Tell it about your workflows${flows.data ? ` (${flows.data.flows.length})` : ''}`}</span>
             </label>
-            <span className="fu-muted">{`It's always told about Fusion's ${info.data.tools.length} tools, except for Something else.`}</span>
+            <span className="fu-muted">{`It's always told about Fusion's ${info.data.tools.length} tools, except for Something else and More like the ones I kept.`}</span>
             {prompt === null ? (
               <Btn small onPress={showPrompt}>See and change the exact instructions</Btn>
             ) : (

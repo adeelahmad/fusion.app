@@ -87,6 +87,7 @@ async fn permit_with(
         chat: Some(7),
         note: &note,
         cancel: &cancel,
+        small: false,
     };
     let r = a.permit(&turn, tool, &args).await;
     (r, asked.load(Ordering::SeqCst))
@@ -180,6 +181,7 @@ async fn a_stopped_conversation_gives_up_its_question() {
         chat: Some(1),
         note: &note,
         cancel: &cancel,
+        small: false,
     };
     cancel.cancel();
     let r = a
@@ -215,10 +217,10 @@ fn steps_are_kept_and_an_undone_step_is_read_back_as_undone() {
 }
 
 #[test]
-fn the_tools_are_the_registry_and_the_generic_two() {
+fn the_tools_are_every_action_and_what_finds_the_rest() {
     let a = fresh("tools");
     let specs = a.specs();
-    assert_eq!(specs.len(), actions::registry::ACTIONS.len() + 3);
+    assert_eq!(specs.len(), actions::all().count() + 5);
     assert!(
         a.owns("fusion_api")
             && a.owns("collection_add")
@@ -237,17 +239,18 @@ async fn routes_are_found_by_words() {
         chat: None,
         note: &note,
         cancel: &cancel,
+        small: false,
     };
     let out = a
-        .call(&turn, "fusion_routes", &json!({"find": "datasets freeze"}))
+        .call(&turn, "find_actions", &json!({"find": "datasets freeze"}))
         .await
         .unwrap();
     assert!(out.contains("/freeze"), "{out}");
     let none = a
-        .call(&turn, "fusion_routes", &json!({"find": "zzzz"}))
+        .call(&turn, "find_actions", &json!({"find": "zzzz"}))
         .await
         .unwrap();
-    assert!(none.starts_with("No route"));
+    assert!(none.starts_with("Nothing fits"));
 }
 
 #[tokio::test]
@@ -320,6 +323,7 @@ async fn a_question_is_on_the_approvals_page_and_answered_there() {
         chat: Some(9),
         note: &note,
         cancel: &cancel,
+        small: false,
     };
     let r = a
         .permit(&turn, "collection_delete", &json!({"id": 3}))
@@ -340,4 +344,124 @@ async fn a_question_is_on_the_approvals_page_and_answered_there() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn a_request_brings_the_actions_nearest_to_it() {
+    let a = fresh("near");
+    let names: Vec<String> = a
+        .specs_for("make a collection called garden", 12)
+        .await
+        .iter()
+        .filter_map(|t| t["function"]["name"].as_str().map(str::to_string))
+        .collect();
+    assert!(
+        names.contains(&"collection_create".to_string()),
+        "{names:?}"
+    );
+    assert!(names.contains(&FIND.to_string()) && names.len() <= 17);
+    // a page asked for by name is opened, with no model asked
+    assert_eq!(
+        a.meant("open the backups page").await,
+        Meant::Do(vec![Choice {
+            name: OPEN.into(),
+            about: "Open Backups".into(),
+            args: Some(json!({"page": "/system/backups"})),
+            reads: true,
+        }])
+    );
+    // what's offered is found again by its words, and what takes reading first is a page
+    let pause = actions::action("pause").unwrap();
+    assert_eq!(
+        a.offered(&pause.short()).map(|c| c.name).as_deref(),
+        Some("pause")
+    );
+    let settings = choice(
+        actions::action("settings_set").unwrap(),
+        "change the speech language",
+    );
+    assert_eq!(settings.name, OPEN);
+}
+
+#[test]
+fn names_stand_for_ids() {
+    let list = json!([{"id": 1, "name": "Garden"}, {"id": 2, "name": "Garden plans"}, {"id": 3, "name": "Launch"}]);
+    assert_eq!(id_of(&list, "garden"), Ok(json!(1)));
+    assert_eq!(id_of(&list, "the launch collection"), Ok(json!(3)));
+    assert_eq!(id_of(&list, "plans"), Ok(json!(2)));
+    let todos = json!({"todos": [{"id": 7, "text": "Buy milk", "home_id": 2, "home": "Garden"}]});
+    assert_eq!(id_of(&todos, "buy milk"), Ok(json!(7)));
+    assert!(id_of(&list, "gard").unwrap_err().contains("Ask which one"));
+    assert!(
+        id_of(&list, "kitchen")
+            .unwrap_err()
+            .contains("Garden plans")
+    );
+    let flows = json!({"flows": [{"id": "pictures", "name": "Pictures"}]});
+    assert_eq!(
+        id_of(&flows, "the pictures workflow"),
+        Ok(json!("pictures"))
+    );
+}
+
+#[test]
+fn the_only_one_needs_no_name() {
+    assert_eq!(
+        only_one(&json!({"places": [{"id": 4, "name": "Disk", "label": "The disk"}]})),
+        Ok(json!(4))
+    );
+    let two = json!([{"id": 1, "name": "Disk"}, {"id": 2, "name": "NAS"}]);
+    assert!(only_one(&two).unwrap_err().contains("Disk, NAS"));
+    assert!(only_one(&json!([])).is_err());
+}
+
+#[tokio::test]
+async fn an_action_done_by_name_asks_as_itself() {
+    let a = fresh("do");
+    save_mode(&a.home, Mode::Autopilot).unwrap();
+    let call = |name: &str| json!({"action": name, "args": {"id": 3}});
+    assert_eq!(
+        permit_with(&a, DO, call("collections"), None).await,
+        (Ok(()), 0)
+    );
+    // (a delete behind do_action is still a delete)
+    let (r, asked) = permit_with(
+        &a,
+        DO,
+        call("collection_delete"),
+        Some(Answer::No(String::new())),
+    )
+    .await;
+    assert!(r.is_err() && asked == 1);
+    // neither finding an action nor a button to a page asks, in any mode
+    save_mode(&a.home, Mode::Ask).unwrap();
+    assert_eq!(
+        permit_with(&a, FIND, json!({"find": "tags"}), None).await,
+        (Ok(()), 0)
+    );
+    assert_eq!(
+        permit_with(&a, OPEN, json!({"page": "Tags"}), None).await,
+        (Ok(()), 0)
+    );
+}
+
+#[tokio::test]
+async fn secrets_and_settings_that_reach_far() {
+    let a = fresh("far");
+    save_mode(&a.home, Mode::Everything).unwrap();
+    // a password or key is never the AI's to type, whatever the mode
+    let key = json!({"method": "PUT", "path": "/api/settings", "body": {"ai_api_key": "abc"}});
+    let (r, asked) = permit_with(&a, "fusion_api", key, None).await;
+    assert!(r.is_err() && asked == 0, "{r:?}");
+}
+
+#[test]
+fn an_answer_is_made_to_fit() {
+    let rows: Vec<Value> = (0..500)
+        .map(|i| json!({"id": i, "name": format!("Recording {i}"), "note": null, "tags": []}))
+        .collect();
+    let t = text_of(&json!({ "rows": rows }), FEW);
+    assert!(t.chars().count() < FEW + 100, "{}", t.len());
+    assert!(t.contains("Recording 0") && t.contains("more") && !t.contains("null"));
+    assert_eq!(text_of(&json!({"ok": true}), FEW), r#"{"ok":true}"#);
 }

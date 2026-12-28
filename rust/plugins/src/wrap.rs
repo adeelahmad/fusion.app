@@ -25,6 +25,7 @@ use serde_json::{Map, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio_util::sync::CancellationToken;
 
+use crate::confine::Kept;
 use crate::folder::find_program;
 use crate::program::{Allowed, needs};
 use crate::wasm::{STDOUT_MAX, tail};
@@ -385,43 +386,35 @@ struct Ran {
     code: Option<i32>,
 }
 
-/// Starts `argv` in `cwd` with an emptied environment plus `env`, feeds it `stdin`, and waits (to `timeout`).
+/// A program to start: its words, where, with what environment, and what it's kept to.
+struct Program<'a> {
+    argv: &'a [String],
+    cwd: &'a Path,
+    env: &'a Map<String, Value>,
+    kept: &'a Kept,
+    job: &'a Job,
+}
+
+/// Starts the program with an emptied environment plus its `env`, feeds it `stdin`, and waits (to `timeout`).
 async fn run_program(
-    argv: &[String],
-    cwd: &Path,
-    env: &Map<String, Value>,
+    program: Program<'_>,
     stdin: Option<Vec<u8>>,
     timeout: Duration,
     cancel: &CancellationToken,
     progress: &(dyn Fn(f64) + Send + Sync),
 ) -> Result<Ran, ExecFailure> {
+    let Program {
+        argv,
+        cwd,
+        env,
+        kept,
+        job,
+    } = program;
     let Some(program) = argv.first() else {
         return Err(ExecFailure::Missing("a program".into()));
     };
-    let mut cmd = tokio::process::Command::new(program);
-    cmd.args(&argv[1..])
-        .current_dir(cwd)
-        .env_clear()
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    for k in [
-        "PATH",
-        "HOME",
-        "LANG",
-        "TMPDIR",
-        "SYSTEMROOT",
-        "USERPROFILE",
-    ] {
-        if let Some(v) = std::env::var_os(k) {
-            cmd.env(k, v);
-        }
-    }
-    for (k, v) in env {
-        cmd.env(k, text_of(v));
-    }
-    let mut child = match cmd.spawn() {
+    let make = |p: &str| crate::program::command(p, cwd, env, Stdio::piped());
+    let mut child = match kept.start(argv, make, job) {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Err(ExecFailure::Missing(program.clone()));
@@ -517,6 +510,7 @@ pub struct CliExec {
     cwd: PathBuf,
     timeout: Duration,
     allowed: Allowed,
+    kept: Kept,
     ports: Vec<String>,
 }
 
@@ -527,6 +521,7 @@ impl CliExec {
         cwd: PathBuf,
         timeout_s: Option<f64>,
         allowed: Allowed,
+        kept: Kept,
         ports: Vec<String>,
     ) -> CliExec {
         CliExec {
@@ -535,6 +530,7 @@ impl CliExec {
             cwd,
             timeout: timeout_of(timeout_s),
             allowed,
+            kept,
             ports,
         }
     }
@@ -551,6 +547,7 @@ impl Exec for CliExec {
         if !allowed(&self.allowed, &self.plugin) {
             return Err(ExecFailure::Missing(needs(&self.plugin)));
         }
+        let job = &crate::access::with_server(&self.plugin, job);
         std::fs::create_dir_all(&job.work)
             .map_err(|e| ExecFailure::Io(format!("work folder: {e}")))?;
         let spec = fill(&self.spec, &scope(job));
@@ -570,9 +567,13 @@ impl Exec for CliExec {
             .cloned()
             .unwrap_or_default();
         let ran = run_program(
-            &argv,
-            &self.cwd,
-            &env,
+            Program {
+                argv: &argv,
+                cwd: &self.cwd,
+                env: &env,
+                kept: &self.kept,
+                job,
+            },
             stdin,
             self.timeout,
             cancel,
@@ -734,6 +735,7 @@ pub struct McpExec {
     cwd: PathBuf,
     timeout: Duration,
     allowed: Allowed,
+    kept: Kept,
     network: Vec<String>,
     ports: Vec<String>,
 }
@@ -745,7 +747,7 @@ impl McpExec {
         cwd: PathBuf,
         timeout_s: Option<f64>,
         allowed: Allowed,
-        network: Vec<String>,
+        kept: Kept,
         ports: Vec<String>,
     ) -> McpExec {
         McpExec {
@@ -754,49 +756,37 @@ impl McpExec {
             cwd,
             timeout: timeout_of(timeout_s),
             allowed,
-            network,
+            kept,
+            network: Vec::new(),
             ports,
         }
+    }
+
+    /// The hosts it may reach (`permissions.network`).
+    pub fn network(mut self, hosts: Vec<String>) -> McpExec {
+        self.network = hosts;
+        self
     }
 
     async fn by_program(
         &self,
         spec: &Value,
+        job: &Job,
         cancel: &CancellationToken,
     ) -> Result<Value, ExecFailure> {
         let argv = argv_of(spec.get("command"));
         let Some(program) = argv.first() else {
             return Err(ExecFailure::Missing("the MCP server's program".into()));
         };
-        let mut cmd = tokio::process::Command::new(program);
-        cmd.args(&argv[1..])
-            .current_dir(&self.cwd)
-            .env_clear()
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true);
-        for k in [
-            "PATH",
-            "HOME",
-            "LANG",
-            "TMPDIR",
-            "SYSTEMROOT",
-            "USERPROFILE",
-        ] {
-            if let Some(v) = std::env::var_os(k) {
-                cmd.env(k, v);
-            }
-        }
-        for (k, v) in spec
+        let env = spec
             .get("env")
             .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
-            cmd.env(k, text_of(v));
-        }
-        let mut child = match cmd.spawn() {
+            .cloned()
+            .unwrap_or_default();
+        std::fs::create_dir_all(&job.work)
+            .map_err(|e| ExecFailure::Io(format!("work folder: {e}")))?;
+        let make = |p: &str| crate::program::command(p, &self.cwd, &env, Stdio::null());
+        let mut child = match self.kept.start(&argv, make, job) {
             Ok(c) => c,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return Err(ExecFailure::Missing(program.clone()));
@@ -914,7 +904,7 @@ impl Exec for McpExec {
             if !allowed(&self.allowed, &self.plugin) {
                 return Err(ExecFailure::Missing(needs(&self.plugin)));
             }
-            self.by_program(&spec, cancel).await?
+            self.by_program(&spec, job, cancel).await?
         } else {
             match self.by_url(&spec, cancel).await {
                 Ok(a) => a,
@@ -1072,6 +1062,7 @@ mod tests {
             std::env::current_dir().unwrap_or_default(),
             Some(10.0),
             allowed.clone(),
+            Default::default(),
             vec!["text".into()],
         );
         let job: Job = match serde_json::from_value(json!({
@@ -1093,6 +1084,7 @@ mod tests {
             PathBuf::from("."),
             None,
             blocked,
+            Default::default(),
             vec![],
         );
         assert!(matches!(e.ready(), Readiness::Blocked(n) if n == "plugin:p:programs"));

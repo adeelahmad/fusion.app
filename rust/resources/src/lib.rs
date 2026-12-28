@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 pub mod api;
+pub mod changes;
 pub mod derived;
 pub mod engine;
 pub mod language;

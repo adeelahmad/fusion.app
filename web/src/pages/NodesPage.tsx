@@ -41,7 +41,7 @@ interface Node {
   info: {version?: string; gpu?: string; device?: string; name?: string} | null;
 }
 interface Overview {
-  self: {id: string; pubkey: string; port: number; listening: boolean; listen_error?: string | null; enabled: boolean; noise: string; noise_missing?: string[]; info: {gpu: string; device: string; name: string; version: string; weight: number}};
+  self: {id: string; pubkey: string; port: number; listening: boolean; listen_error?: string | null; enabled: boolean; noise: string; noise_missing?: string[]; replaced?: boolean; kept?: {tasks: number; answers: number}; handed?: Record<string, number>; info: {gpu: string; device: string; name: string; version: string; weight: number}};
   nodes: Node[];
 }
 
@@ -76,6 +76,16 @@ export default function NodesPage() {
       ToastQueue.negative(e.message);
     }
   };
+  let takeOver = async () => {
+    try {
+      await post('/api/nodes/take-over');
+      ToastQueue.positive('This computer is in charge again', {timeout: 4000});
+      res.reload();
+    } catch (e: any) {
+      ToastQueue.negative(e.message);
+    }
+  };
+  let kept = o.self.kept;
   return (
     <Page>
       <PageHeader title="Nodes" description="Other machines running Fusion. Each is a full node - its own catalogue, web app, watched folders and transcription - and they keep in step whenever they can reach each other: edits, names, notes, collections and transcripts go both ways, and a file both can see is transcribed once."
@@ -90,6 +100,20 @@ export default function NodesPage() {
           <span className={style({color: 'neutral-subdued'})}>
             {o.self.info.gpu || 'CPU'} · device {o.self.info.device} · port {o.self.port} {o.self.listening ? '(listening)' : o.self.listen_error ? `(not listening: ${o.self.listen_error.replace(/^node: /, '')})` : '(listens once a node is added)'} · Fusion {o.self.info.version}
           </span>
+          {!!kept && kept.tasks + kept.answers > 0 && (
+            <span>{`Keeps ${plural(kept.tasks, 'task')} and ${plural(kept.answers, 'result')} for other machines, locked. Each goes once the machine that sent it has the result.`}</span>
+          )}
+          {o.self.replaced && (
+            <InlineAlert variant="notice" styles={style({marginTop: 8})}>
+              <Heading>Another computer took over</Heading>
+              <Content>
+                <div className={style({display: 'flex', flexDirection: 'column', gap: 8})}>
+                  <span>A backup of this Fusion runs on another computer now, and your nodes follow that one. Everything here is still here, but this computer gives out no more work. If you want this one in charge instead, take over again.</span>
+                  <div><Button variant="secondary" size="S" onPress={takeOver}>Take over</Button></div>
+                </div>
+              </Content>
+            </InlineAlert>
+          )}
           {o.self.noise && (
             <InlineAlert variant="informative" styles={style({marginTop: 8})}>
               <Heading>Node support isn't installed yet</Heading>
@@ -122,6 +146,9 @@ export default function NodesPage() {
                 <span className={style({color: 'neutral-subdued'})}>
                   {n.last_sync ? `synced ${ago(n.last_sync)}` : 'not synced yet'}{n.last_seen ? ` · seen ${ago(n.last_seen)}` : ''}{n.options.paths?.length ? ` · ${n.options.paths.length} path mapping${n.options.paths.length > 1 ? 's' : ''}` : ''}
                 </span>
+                {!!o.self.handed?.[n.id] && (
+                  <span>{`Has ${plural(o.self.handed[n.id], 'task')} of this computer's${n.status === 'offline' ? '. It carries on by itself, and the results come once it can be reached' : ''}`}</span>
+                )}
                 {n.status === 'offline' && n.error && <span className={style({color: 'negative'})}>{n.error}</span>}
                 {n.status === 'busy' && n.error && <span className={style({color: 'notice-1000'})}>{`Busy: ${n.error}`}</span>}
                 {nodePauseLine(n.id, pause.data) && <span className={style({color: 'notice-1000'})}>{nodePauseLine(n.id, pause.data)}</span>}
@@ -159,6 +186,10 @@ export default function NodesPage() {
       </DialogContainer>
     </Page>
   );
+}
+
+function plural(n: number, what: string) {
+  return `${n} ${what}${n === 1 ? '' : 's'}`;
 }
 
 function parseEnv(text: string) {

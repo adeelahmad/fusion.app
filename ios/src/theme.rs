@@ -58,13 +58,13 @@ pub fn good() -> Retained<UIColor> {
     color(0x05834E, 0x44C98E)
 }
 pub fn chip() -> Retained<UIColor> {
-    color(0xECECEC, 0x2E2E2E)
+    color(0xE9E9E9, 0x2E2E2E)
 }
 pub fn source() -> Retained<UIColor> {
-    color(0xE9EEFF, 0x26335F)
+    color(0xEBEFFF, 0x243054)
 }
 pub fn source_ink() -> Retained<UIColor> {
-    color(0x2747C7, 0xC5D1FF)
+    color(0x274DEA, 0x8AA6FF)
 }
 pub fn hit() -> Retained<UIColor> {
     color(0xFFE58A, 0x6B5600)

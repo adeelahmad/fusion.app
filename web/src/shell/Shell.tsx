@@ -9,7 +9,7 @@ import Contrast from '@react-spectrum/s2/icons/Contrast';
 import LockIcon from '@react-spectrum/s2/icons/Lock';
 import {post} from '../api';
 import {ASSISTANT_KEY, toggleAssistant, useDock} from '../assistant/dock';
-import {CollectionsSidebar} from '../components/CollectionsSidebar';
+import {CollectionsButton, CollectionsSidebar} from '../components/CollectionsSidebar';
 import {CostsButton} from '../components/CostsSettings';
 import {JobsButton} from '../components/BackgroundJobs';
 import {MonitorMeter} from '../components/MonitorMeter';
@@ -18,6 +18,7 @@ import {PauseControl} from '../components/Pause';
 import {NotificationBell} from '../notify/NotificationBell';
 import {navigate} from '../router';
 import {SearchBox} from '../search/SearchBox';
+import {openSpotlight} from '../spotlight/Spotlight';
 import {FusionMark} from '../ui/FusionMark';
 import {Line, LineIcon} from './icons';
 import {useCounts} from './counts';
@@ -63,16 +64,20 @@ function RailLink({place, current}: {place: Place; current: boolean}) {
 const assistantLabel = (pending: number) => `Assistant${pending ? `: ${pending} question${pending === 1 ? '' : 's'} waiting` : ''} (${ASSISTANT_KEY})`;
 
 /** A computer's rail. */
-export function Rail({place}: {place: Place | null}) {
+export function Rail({place, all}: {place: Place | null; all?: boolean}) {
   let {pending} = useDock();
   let settings = PLACES[PLACES.length - 1];
   return (
     <div className="fu-rail">
       <nav aria-label="Main" className="fu-railgroup">
         {PLACES.slice(0, -1).map(p => <RailLink key={p.id} place={p} current={place?.id === p.id} />)}
+        <a href="/more" className="fu-railitem" aria-label="All features" aria-current={all ? 'page' : undefined} onClick={e => go(e, '/more')}>
+          <Line name="more" /><span>All</span>
+        </a>
       </nav>
       <div className="fu-railgroup">
         <RailButton icon={<Line name="assistant" />} label={assistantLabel(pending)} count={pending} onPress={toggleAssistant}>Assistant</RailButton>
+        <CollectionsButton />
         <NotificationBell rail />
         <NamespaceSwitcher rail />
         <RailLink place={settings} current={place?.id === 'settings'} />
@@ -128,6 +133,8 @@ export function TopRow({phone, search, current, onAppearance, version, sections,
         <a href="/" className="fu-brand" aria-label="Fusion: home" onClick={e => go(e, '/')}><FusionMark size={30} /></a>
         <NamespaceSwitcher />
         <div className="fu-topend">
+          {/* (the search box under this row has its own button for it) */}
+          {!search && <button type="button" className="fu-iconbtn" aria-label="Find anything" onClick={() => openSpotlight()}><Line name="search" /></button>}
           <JobsButton />
           <CostsButton />
           <NotificationBell />

@@ -19,13 +19,14 @@ use pycompat::{Dict, Py};
 use crate::copies::{self as CP, Copier};
 use crate::offsite::{self as O, Snapshotter};
 
-pub const ROUTES: [&str; 8] = [
+pub const ROUTES: [&str; 9] = [
     "POST /api/storage/rclone/install",
     "POST /api/storage/remotes/{name}/share",
     "GET /api/storage/copies",
     "POST /api/storage/copies/run",
     "GET /api/storage/snapshots",
     "POST /api/storage/snapshots/now",
+    "POST /api/storage/stores/lock",
     "POST /api/storage/upload",
     "POST /api/storage/copy",
 ];
@@ -137,6 +138,9 @@ impl StorageMore {
             "GET /api/storage/copies" => {
                 // the default store: what's copied there, what's failing, and the copier's last round
                 let mut out = CP::status(st, &here.cfg)?;
+                // whether a place can be locked (there's a key), and what is in places that were the default before
+                out.insert(s("key"), Py::Bool(crate::backup::local(&here).is_some()));
+                out.insert(s("elsewhere"), Py::List(CP::elsewhere(st, &here.cfg)?));
                 let copier = self
                     .copier
                     .lock()
@@ -170,6 +174,11 @@ impl StorageMore {
                     me.copy_all(job)
                 })
             }
+            "POST /api/storage/stores/lock" => {
+                let at = fusion_reads::py::str_or_empty(get(&req.json()?, "place"));
+                let store = call(crate::locked_store::lock(&here, &at))?;
+                Reply::ok(Py::Dict(d(vec![("store", s(store))])))
+            }
             "GET /api/storage/snapshots" => {
                 // where snapshots go, the last one (or what went wrong), and this machine's there (?all=1: all)
                 let mut out = O::status(&here)?;
@@ -180,6 +189,10 @@ impl StorageMore {
                     .as_ref()
                     .is_some_and(|x| x.taking());
                 out.insert(s("taking"), Py::Bool(taking));
+                // whether the next one leaves locked (with this computer's key, or by the store itself)
+                let locks = crate::backup::local(&here).is_some()
+                    || O::store_is_locked(&here, &get(&out, "place").to_str()).unwrap_or(false);
+                out.insert(s("locked"), Py::Bool(locks));
                 out.insert(s("list"), Py::List(Vec::new()));
                 if get(&out, "place").truthy() && !ST::exe(&c).is_empty() {
                     let listed = call(if req.q("all").is_some_and(|x| !x.is_empty()) {
@@ -205,6 +218,9 @@ impl StorageMore {
                     return Err(value_error(
                         "no place for snapshots yet: pick a default store first (or set snapshot_store)",
                     ));
+                }
+                if let Some(why) = call(O::held_back(&here))? {
+                    return Err(value_error(why));
                 }
                 let Some(snap) = self
                     .snapshots

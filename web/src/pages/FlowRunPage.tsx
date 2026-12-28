@@ -233,7 +233,7 @@ function RunView({run}: {run: string}) {
     try {
       let r = await post<{run?: RunInfo; retried?: number}>(`/api/flows/runs/${encodeURIComponent(run)}/${what}`, body || {});
       r.run && setInfo(r.run);
-      ToastQueue.positive(what === 'pause' ? 'Pausing: running items finish, nothing new starts'
+      ToastQueue.positive(what === 'pause' ? 'Pausing: running steps stop within seconds, nothing new starts'
         : what === 'resume' ? 'Going on' : what === 'cancel' ? 'Cancelling: waiting items are cancelled, running ones stop'
         : r.retried ? `${plural(r.retried, 'item')} to try again` : 'Nothing to try again', {timeout: 3500});
       setChosen(new Set());

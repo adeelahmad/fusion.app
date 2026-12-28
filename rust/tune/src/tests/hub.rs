@@ -71,7 +71,7 @@ fn stand_in() -> (String, Arc<Mutex<Seen>>) {
                     .iter()
                     .map(|f| {
                         let p = f["path"].as_str().unwrap();
-                        json!({"path": p, "uploadMode": if p.ends_with(".safetensors") { "lfs" } else { "regular" }})
+                        json!({"path": p, "uploadMode": if p.ends_with(".safetensors") || p.ends_with(".parquet") { "lfs" } else { "regular" }})
                     })
                     .collect();
                 (200, json!({"files": files}))
@@ -240,6 +240,95 @@ fn an_adapter_is_published_privately_with_its_card_and_no_answers() {
         "{}",
     );
     assert_eq!(s, 404);
+}
+
+#[test]
+fn a_dataset_is_published_as_parquet_with_its_card() {
+    let (url, seen) = stand_in();
+    let h = fixture("hub-data").unwrap();
+    let st = h.api.store().unwrap();
+    hub::save(
+        &h.home(),
+        &hub::Setup {
+            endpoint: url.clone(),
+            token: TOKEN.into(),
+            user: "someone".into(),
+        },
+    )
+    .unwrap();
+    let d = fusion_datasets::store::create(
+        &st,
+        "garden",
+        "Garden \"answers\"",
+        Some("When to plant what."),
+        None,
+        Some("CC-BY-4.0"),
+    )
+    .unwrap();
+    let rows = (0..12)
+        .map(|n| {
+            (
+                fusion_datasets::rows::Row::new(
+                    "pair",
+                    format!("When do I plant bed {n}?"),
+                    "In March.".into(),
+                ),
+                Some(if n == 0 { "test" } else { "train" }.to_string()),
+            )
+        })
+        .collect();
+    fusion_datasets::edit::add(&st, &d, rows, "import", None, "kept").unwrap();
+    let at = [("id", "garden"), ("v", "1")];
+    let publish = "POST /api/datasets/{id}/versions/{v}/publish";
+    let (s, _) = call(&h.api, publish, &at, &[], "{}");
+    assert_eq!(s, 403, "only a finished version goes");
+    let v = fusion_datasets::store::version(&st, d.id, 1)
+        .unwrap()
+        .unwrap();
+    fusion_datasets::store::freeze(&st, &v, false).unwrap();
+
+    let (s, b) = call(
+        &h.api,
+        "GET /api/datasets/{id}/versions/{v}/card",
+        &at,
+        &[],
+        "",
+    );
+    assert_eq!(s, 200, "{b}");
+    let card = b["card"].as_str().unwrap();
+    for has in [
+        "pretty_name: \"Garden \\\"answers\\\"\"",
+        "license: cc-by-4.0",
+        "- n<1K",
+        "  - split: test\n    path: data/test.parquet",
+        "| train | 11 |",
+        "When to plant what.",
+    ] {
+        assert!(card.contains(has), "{has} isn't in\n{card}");
+    }
+    assert!(
+        seen.lock().unwrap().created.is_empty(),
+        "looking sends nothing"
+    );
+
+    let (s, b) = call(&h.api, publish, &at, &[], "{}");
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["repo"], "someone/garden");
+    assert_eq!(b["url"], format!("{url}/datasets/someone/garden"));
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.created[0]["type"], "dataset");
+    assert_eq!(seen.created[0]["private"], true);
+    assert_eq!(seen.uploaded.len(), 2);
+    let paths: Vec<&str> = seen
+        .commit
+        .iter()
+        .skip(1)
+        .filter_map(|l| l["value"]["path"].as_str())
+        .collect();
+    assert_eq!(
+        paths,
+        ["data/train.parquet", "data/test.parquet", "README.md"]
+    );
 }
 
 #[test]

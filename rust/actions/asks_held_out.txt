@@ -1,0 +1,59 @@
+# Requests in plain words for measuring only (rust/tools/actions_try.py --held-out): never tune the ranking, the
+# prompts or the actions' phrases to these. Once they've been used to change something they go to asks.txt, and new ones
+# come here. `-` is a question about what the archive says, which no action does.
+pause | take a break, I need the processor for a game
+resume | okay, back to work please
+memory monitor system performance | how busy is this machine
+catch_up | which friends should I ring this week
+catch_up_add | I told Imran I would fix his bike, don't let me forget
+collection_create | make me a collection named School plays
+collection_delete | delete my Launch collection for good
+collection_rename | rename Launch to Kickoff
+collection_add | include recording 6 in the Launch collection
+collections | what have I grouped into collections
+tag_add | mark recording 5 as private with a tag
+tags | which tags exist
+person_rename name_speakers | call Unknown 3 Daniel from now on
+people_merge | Liz is the same person as Elizabeth, put them together
+people | whose voices do you know
+flows | which workflows have I got
+flow_enable | turn the pictures workflow back on
+flow_runs | show me the latest workflow runs
+backup_now | run the backup
+backups | is my data backed up anywhere
+storage storage_local | what takes the most space here
+duplicates duplicates_look duplicates_scan | are any of my videos duplicated
+pictures_search search_everything | find a photo of a birthday cake
+scenes_search | look for the scene where the car breaks down
+add_folder | start watching /Users/me/Zoom for recordings
+watch | show the watched folders
+summarise | I want a summary of recording 7
+export_transcript | save recording 7's transcript as an srt
+transcribe_again reprocess | redo recording 3's transcription
+forget_recordings | I don't want recording 3 in the library any more
+note_add | put a note on recording 7: buy the blue paint
+datasets | list all datasets
+models | what AI models are on this computer
+spend spend_calls | show my AI spending
+budgets | what budget did I set for AI
+plugins | list the plugins
+screen_recording_start | can you record the screen
+mail_check | check for new mail now
+approvals | which steps are waiting for me to approve
+dictionary_add | add Rawalpindi to the dictionary
+notifications | what notifications do I have
+documents_of | show me Dad's documents
+relate_people | Hamza is Bilal's brother
+open_page | open the workflows page
+open_page | take me to datasets
+backups | meri backup kab hui thi
+resume | sigue trabajando
+people | quelles personnes connais-tu
+- | what did the vet say about the cat
+- | how much is the deposit on the flat
+- | who is bringing the dessert on Sunday
+- | why did Omar leave his job
+- | what was the plan for the garden
+- | did anyone mention the broken window
+- | when is the launch, did they say
+- | doctor ne kaunsi dawai batayi

@@ -215,7 +215,7 @@ export function AskSettings({onSaved}: {onSaved?: () => void}) {
     set(['web', 'order'], next);
   };
   let endpoints: any[] = s.models.endpoints || [];
-  let allEndpoints = [{id: 'main', label: `Settings › AI${opts.data ? ` (${opts.data.ai.provider} ${opts.data.ai.model})` : ''}`}, ...endpoints];
+  let allEndpoints = [{id: 'main', label: `Settings › Models${opts.data ? ` (${opts.data.ai.provider} ${opts.data.ai.model})` : ''}`}, ...endpoints];
   let choicePicker = (label: string, path: 'default' | 'fallback', allowNone: boolean) => {
     let c = s.models[path];
     return (
@@ -277,7 +277,7 @@ export function AskSettings({onSaved}: {onSaved?: () => void}) {
 
       <div className={block}>
         <h3 className={sub}>Models</h3>
-        <p className={note}>Settings › AI is the main one. Add others here (Ollama on this computer, a second provider); each question picks one, and the fallback takes over when a model can't be reached after its retries.</p>
+        <p className={note}>Settings › Models is the main one. Add others here (Ollama on this computer, a second provider); each question picks one, and the fallback takes over when a model can't be reached after its retries.</p>
         {endpoints.map((e: any, i: number) => (
           <div key={e.id || i} className={row}>
             <TextField label="Name" value={e.label} onChange={v => set(['models', 'endpoints', String(i), 'label'], v)} styles={style({width: 140})} />
@@ -332,8 +332,8 @@ export function AskSettings({onSaved}: {onSaved?: () => void}) {
           </div>
         )}
         <div className={row}>
-          <NumberField label="Steps, quick (0: Settings › AI)" value={s.defaults.steps_quick} minValue={0} maxValue={300} onChange={v => set(['defaults', 'steps_quick'], v || 0)} styles={style({width: 200})} />
-          <NumberField label="Steps, deep (0: Settings › AI)" value={s.defaults.steps_deep} minValue={0} maxValue={2000} onChange={v => set(['defaults', 'steps_deep'], v || 0)} styles={style({width: 200})} />
+          <NumberField label="Steps, quick (0: Settings › Models)" value={s.defaults.steps_quick} minValue={0} maxValue={300} onChange={v => set(['defaults', 'steps_quick'], v || 0)} styles={style({width: 200})} />
+          <NumberField label="Steps, deep (0: Settings › Models)" value={s.defaults.steps_deep} minValue={0} maxValue={2000} onChange={v => set(['defaults', 'steps_deep'], v || 0)} styles={style({width: 200})} />
           <NumberField label="Steps, a collection (0: 4 × deep)" value={s.defaults.steps_collect ?? 0} minValue={0} maxValue={2000} onChange={v => set(['defaults', 'steps_collect'], v || 0)} styles={style({width: 220})} />
           <NumberField label="Minutes, quick" value={s.defaults.minutes_quick} minValue={1} maxValue={240} onChange={v => set(['defaults', 'minutes_quick'], v || 1)} styles={style({width: 140})} />
           <NumberField label="Minutes, deep" value={s.defaults.minutes_deep} minValue={1} maxValue={240} onChange={v => set(['defaults', 'minutes_deep'], v || 1)} styles={style({width: 140})} />

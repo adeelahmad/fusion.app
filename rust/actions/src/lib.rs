@@ -4,7 +4,7 @@
 //! - [`registry::ACTIONS`]: named actions, one line each (a name, the route it calls, its parameters, its risk and
 //!   how to undo it). A new feature gets a tool by adding its line there.
 //! - [`routes()`]: every route of the API (rust/actions/routes.json, written by rust/tools/actions_routes.py from the
-//!   web app's calls and the app's route lists), offered through the generic `fusion_api` and `fusion_routes` tools,
+//!   web app's calls and the app's route lists), offered through the generic `fusion_api` tool (`find_actions` finds them),
 //!   so a route with no line of its own is still in reach.
 //! - [`never`]: routes no agent may call, whatever the mode: the ones that give permission (approvals, cost grants,
 //!   budgets, plugins' and Python's approvals, the assistant's own settings), sign-in, secrets and tokens.
@@ -12,7 +12,12 @@
 //!
 //! Nothing here does I/O: the app runs the calls (rust/app/src/assistant.rs).
 
+pub mod back;
+mod find;
+mod more;
 pub mod registry;
+
+pub use find::{Found, Meant, asks, closest, closest_pages, meant, page_asked, texts};
 
 use std::sync::LazyLock;
 
@@ -84,6 +89,15 @@ pub struct Action {
     pub params: &'static str,
     pub risk: Risk,
     pub undo: Option<Undo>,
+    /// What people say when they want it, `|` between ways: what finds it when no tool list can hold every action.
+    pub say: &'static str,
+    /// Arguments it has unless they're given (a JSON object), or "".
+    pub with: &'static str,
+    /// `id=collections`: the argument may be a name, looked up in that action's answer. `id=backups?`: it may also be
+    /// left out when there's only one. Space separated.
+    pub named: &'static str,
+    /// `argument=what it is`, `;` between: said in the tool where the argument's name doesn't say it.
+    pub parts: &'static str,
 }
 
 /// A registry line: `act(name, area, method, path, params, risk, summary)`.
@@ -105,14 +119,76 @@ pub const fn act(
         params,
         risk,
         undo: None,
+        say: "",
+        with: "",
+        named: "",
+        parts: "",
     }
 }
 
 impl Action {
+    /// What it does in a few words: its summary's first sentence, without what's in brackets.
+    pub fn short(&self) -> String {
+        let mut out = String::new();
+        let mut deep = 0u32;
+        for c in self.summary.chars() {
+            match c {
+                '(' => deep += 1,
+                ')' => deep = deep.saturating_sub(1),
+                ':' | '.' | ';' if deep == 0 => break,
+                c if deep == 0 => out.push(c),
+                _ => {}
+            }
+        }
+        out.trim().replace("  ", " ")
+    }
+
+    /// It takes names or a body that must be read somewhere first: more than a small model gets right in one go.
+    pub fn takes_reading(&self) -> bool {
+        self.name == "settings_set"
+            || self.summary.contains("(read ")
+            || self.summary.contains(" body as ")
+            || self.summary.contains("as the body")
+    }
+
     /// The same action, undone by `action` (with `rename`'s `to=from` pairs).
     pub const fn undo(mut self, action: &'static str, rename: &'static str) -> Action {
         self.undo = Some(Undo { action, rename });
         self
+    }
+
+    /// What people say when they want this, `|` between ways.
+    pub const fn say(mut self, phrases: &'static str) -> Action {
+        self.say = phrases;
+        self
+    }
+
+    /// Arguments it has unless they're given: a JSON object.
+    pub const fn with(mut self, json: &'static str) -> Action {
+        self.with = json;
+        self
+    }
+
+    /// `argument=list action` pairs: the argument may be a name, looked up in that action's answer.
+    pub const fn named(mut self, pairs: &'static str) -> Action {
+        self.named = pairs;
+        self
+    }
+
+    /// `argument=what it is` pairs, `;` between.
+    pub const fn parts(mut self, pairs: &'static str) -> Action {
+        self.parts = pairs;
+        self
+    }
+
+    /// The arguments that may be names, each with the action whose answer lists them, and whether it may be left out
+    /// when there's only one.
+    pub fn names(&self) -> Vec<(&'static str, &'static str, bool)> {
+        self.named
+            .split_whitespace()
+            .filter_map(|p| p.split_once('='))
+            .map(|(a, l)| (a, l.trim_end_matches('?'), l.ends_with('?')))
+            .collect()
     }
 
     /// The parts of the path taken from the arguments, in order.
@@ -124,10 +200,18 @@ impl Action {
     pub fn spec(&self) -> Value {
         let mut props = Map::new();
         let mut required: Vec<String> = Vec::new();
+        let names = self.names();
         for p in self.path_params() {
+            let what = if names.iter().any(|(n, ..)| *n == p) {
+                "its name or id"
+            } else if p == "name" {
+                "its name"
+            } else {
+                "its id, from the list"
+            };
             props.insert(
                 p.to_string(),
-                json!({"type": "string", "description": "part of the address"}),
+                json!({"type": "string", "description": what}),
             );
             required.push(p.to_string());
         }
@@ -135,13 +219,32 @@ impl Action {
             let schema = match kind {
                 "array" => json!({"type": "array", "items": {}}),
                 "object" => json!({"type": "object"}),
+                k if k.contains('|') => {
+                    json!({"type": "string", "enum": k.split('|').collect::<Vec<_>>()})
+                }
                 k => json!({"type": k}),
             };
             props.insert(name.to_string(), schema);
-            if needed {
+            if needed && !required.iter().any(|r| r == name) {
                 required.push(name.to_string());
             }
         }
+        for (name, what) in self.parts.split(';').filter_map(|p| p.split_once('=')) {
+            if let Some(p) = props.get_mut(name.trim()) {
+                p["description"] = json!(what.trim());
+            }
+        }
+        for (name, ..) in &names {
+            if let Some(p) = props.get_mut(*name)
+                && p.get("description").is_none()
+            {
+                p["description"] = json!("its name or id");
+            }
+        }
+        // what it has already, and what's plain when there's only one, needn't be said
+        let given = serde_json::from_str::<Value>(self.with).unwrap_or_default();
+        required
+            .retain(|r| given.get(r).is_none() && !names.iter().any(|(n, _, one)| n == r && *one));
         let mut about = self.summary.to_string();
         if let Some(u) = self.undo {
             about.push_str(&format!(" (can be undone: {})", u.action));
@@ -156,7 +259,29 @@ impl Action {
 
     /// The request this action makes with these arguments.
     pub fn request(&self, args: &Value) -> Result<Call, String> {
-        Call::build(self.method, self.path, args, &self.path_params())
+        let mut all = serde_json::from_str::<Value>(self.with)
+            .ok()
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default();
+        if let Some(given) = args.as_object() {
+            all.extend(given.clone());
+        }
+        // ("{about}" inside a fixed argument is the argument of that name, which isn't sent itself; one that isn't
+        // given is left out)
+        for (name, ..) in parse_params(self.params) {
+            let mark = format!("{{{name}}}");
+            if self.with.contains(&format!("\"{mark}\"")) {
+                let given = all.remove(name);
+                all.values_mut()
+                    .for_each(|v| put_in(v, &mark, given.as_ref()));
+            }
+        }
+        Call::build(
+            self.method,
+            self.path,
+            &Value::Object(all),
+            &self.path_params(),
+        )
     }
 }
 
@@ -189,7 +314,7 @@ pub fn parse_params(params: &str) -> Vec<(&str, &str, bool)> {
 }
 
 /// A request to the API.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Call {
     pub method: String,
     /// The path, its parts filled in and percent-encoded.
@@ -278,7 +403,7 @@ impl Call {
 }
 
 /// Percent-encoding for one path segment.
-fn encode(s: &str) -> String {
+pub(crate) fn encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
@@ -316,6 +441,36 @@ static ROUTES: LazyLock<Vec<Route>> = LazyLock::new(|| {
 /// Every route of the API (the generated list).
 pub fn routes() -> &'static [Route] {
     &ROUTES
+}
+
+/// A page of the app, as rust/actions/pages.json lists it (from the web app's own lists).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Page {
+    pub href: String,
+    pub label: String,
+    /// Its other name: a place and its first page are one address.
+    #[serde(default)]
+    pub also: String,
+    pub about: String,
+    /// What can be done there, and other names for it.
+    pub words: String,
+}
+
+#[derive(Deserialize, Default)]
+struct PagesFile {
+    pages: Vec<Page>,
+}
+
+static PAGES: LazyLock<Vec<Page>> = LazyLock::new(|| {
+    serde_json::from_str::<PagesFile>(include_str!("../pages.json"))
+        .map(|f| f.pages)
+        .unwrap_or_default()
+});
+
+/// Every page of the app (the generated list).
+pub fn pages() -> &'static [Page] {
+    &PAGES
 }
 
 /// The path with each `{x}` part as `{}` (two routes are the same when their shapes are).
@@ -367,9 +522,11 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     {
         return Some("cost approvals, budgets and prices are yours to set");
     }
-    if (p.starts_with("/api/plugins/") && (p.ends_with("/allow") || p.ends_with("/install")))
+    if (p.starts_with("/api/plugins/")
+        && (p.ends_with("/allow") || p.ends_with("/install") || has("as")))
         || p == "/api/python/approve"
         || p == "/api/python/settings"
+        || (p.starts_with("/api/python/packages") && m != "GET")
     {
         return Some("letting code run is yours to allow");
     }
@@ -381,9 +538,27 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
         || has("secrets")
         || has("secret-store")
         || has("password")
+        || has("passphrase")
         || has("keys")
+        || has("function-keys")
     {
         return Some("sign-in, tokens and secrets stay out of the AI's reach");
+    }
+    if m != "GET" && (p == "/api/backups/places" || p == "/api/backups/recovery") {
+        // (the answers show the recovery key)
+        return Some("the recovery key of your backups is shown to you, never to an AI");
+    }
+    if p == "/api/backups/gpg" || p == "/api/backups/passphrase" {
+        return Some("what opens your backups is yours alone to choose");
+    }
+    if p.starts_with("/api/mesh/phone") {
+        return Some("a device's private key stays out of the AI's reach");
+    }
+    if p == "/api/triage/delete/confirm" {
+        return Some("deleting files for good needs the words typed by you");
+    }
+    if p.starts_with("/api/encryption") && m != "GET" {
+        return Some("locking the archive, and its recovery key, are yours alone");
     }
     if p.starts_with("/api/phones") {
         // (the list carries the pairing code while one waits)
@@ -392,11 +567,24 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     if p.starts_with("/api/usage-stats") && m != "GET" {
         return Some("sharing usage statistics is your choice");
     }
+    if p.starts_with("/api/feature-use") && m != "GET" {
+        return Some("what you say worked for you, and whether use is counted, are yours to say");
+    }
     if p.starts_with("/api/ask/settings") && m != "GET" {
         return Some("which models and sources the AI may use is yours to set");
     }
+    if p.starts_with("/api/papers") && has("show") {
+        return Some("the numbers you hide on a document are shown to you, never to an AI");
+    }
     if p.starts_with("/api/clips") {
         return Some("what you copy is yours alone: no AI reads the clipboard history");
+    }
+    if p.starts_with("/api/spotlight") {
+        // (its answers have what you copied)
+        return Some("the box that finds everything is yours; the AI has its own search");
+    }
+    if p.starts_with("/api/recorder") {
+        return Some("cameras, microphones and screens are turned on by you, never by an AI");
     }
     if p.starts_with("/api/sync") {
         return Some("what your devices share, and its passphrase, are yours to set");
@@ -410,15 +598,85 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     None
 }
 
+/// Names in a body that hold a secret.
+const SECRET: [&str; 9] = [
+    "secret",
+    "token",
+    "password",
+    "passphrase",
+    "pass",
+    "api_key",
+    "apikey",
+    "private_key",
+    "recovery_key",
+];
+
+/// Whether a body carries a secret (a password, a token, a key): the person types those in Fusion, never in a chat,
+/// where a model, its provider and the conversation's history would keep them.
+pub fn holds_secret(body: &Value) -> bool {
+    match body {
+        Value::Object(m) => m.iter().any(|(k, v)| {
+            let k = k.to_ascii_lowercase();
+            let named = SECRET.iter().any(|s| {
+                k == *s || k.ends_with(&format!("_{s}")) || k.starts_with(&format!("{s}_"))
+            }) || k.contains("access_key")
+                || k.contains("secret");
+            (named && v.as_str().is_some_and(|t| !t.trim().is_empty())) || holds_secret(v)
+        }),
+        Value::Array(a) => a.iter().any(holds_secret),
+        _ => false,
+    }
+}
+
+/// Settings that decide where data goes, which programs run and who can reach Fusion.
+fn far_reaching(setting: &str) -> bool {
+    const ENDS: [&str; 7] = ["_url", "_bin", "_path", "_host", "_port", "_dir", "_args"];
+    const NAMES: [&str; 14] = [
+        "ai_provider",
+        "embed_provider",
+        "embed_model",
+        "db",
+        "root",
+        "auto_install",
+        "api_socket",
+        "rclone_config",
+        "node_enabled",
+        "node_inbox",
+        "peer_remotes",
+        "sql_console",
+        "repair_tools",
+        "archive_store",
+    ];
+    ENDS.iter().any(|e| setting.ends_with(e)) || NAMES.contains(&setting)
+}
+
+/// The risk of a call with what it carries: changing where data goes, which programs run or who can reach Fusion
+/// always asks first, though it's one more setting.
+pub fn call_risk(method: &str, path: &str, body: &Value) -> Risk {
+    let risk = route_risk(method, path);
+    let p = path.split('?').next().unwrap_or(path);
+    if risk == Risk::Change
+        && p.eq_ignore_ascii_case("/api/settings")
+        && body
+            .as_object()
+            .is_some_and(|m| m.keys().any(|k| far_reaching(k)))
+    {
+        return Risk::Destructive;
+    }
+    risk
+}
+
 /// Words in a path that mean money.
 const PAID: [&str; 6] = ["train", "rent", "pools", "machines", "remote", "gpu"];
 /// Words in a path that mean something hard to take back.
-const HARD: [&str; 12] = [
+const HARD: [&str; 14] = [
     "delete", "remove", "forget", "reset", "prune", "publish", "restore", "send", "revert", "wipe",
-    "purge", "rollback",
+    "purge", "rollback", "share", "confirm",
 ];
 /// Words in a path that reach this computer's files.
-const LOCAL: [&str; 6] = ["browse", "folders", "watch", "storage", "backups", "open"];
+const LOCAL: [&str; 9] = [
+    "browse", "folders", "watch", "storage", "backups", "open", "python", "install", "trust",
+];
 
 /// How risky a route is, from its method and the words in its path.
 pub fn risk_of(method: &str, path: &str) -> Risk {
@@ -444,8 +702,7 @@ pub fn risk_of(method: &str, path: &str) -> Risk {
 /// The risk of a call to a route: a named action's own, when one calls the same route; otherwise [`risk_of`].
 pub fn route_risk(method: &str, path: &str) -> Risk {
     let path = path.split('?').next().unwrap_or(path);
-    registry::ACTIONS
-        .iter()
+    all()
         .find(|a| a.method.eq_ignore_ascii_case(method) && fits(a.path, path))
         .map_or_else(|| risk_of(method, path), |a| a.risk)
 }
@@ -540,22 +797,33 @@ pub fn grant_key(tool: &str, risk: Risk, route: Option<(&str, &str)>) -> String 
     }
 }
 
-/// The action of this name.
-pub fn action(name: &str) -> Option<&'static Action> {
-    registry::ACTIONS.iter().find(|a| a.name == name)
+/// Every named action.
+pub fn all() -> impl Iterator<Item = &'static Action> {
+    registry::ACTIONS.iter().chain(more::MORE)
 }
 
-/// The generic tools over every route: `fusion_routes` finds routes, `fusion_api` calls one.
+/// The action of this name.
+pub fn action(name: &str) -> Option<&'static Action> {
+    all().find(|a| a.name == name)
+}
+
+/// The generic tools: `find_actions` finds what the tools at hand don't do (named actions, then routes), `do_action`
+/// does a named action, `fusion_api` calls a route.
 pub fn generic_specs() -> Vec<Value> {
     vec![
-        json!({"type": "function", "function": {"name": "fusion_routes",
-            "description": "Find routes of Fusion's API for what no named tool does: words in the path (like 'datasets versions', 'graph merge', 'mesh'), or an area. Returns each route's method, path, the names it takes and its risk. Call one with fusion_api.",
+        json!({"type": "function", "function": {"name": "find_actions",
+            "description": "Find what else Fusion can do, when no tool here does it: say what you want done in a few words. Returns named actions (do one with do_action) and routes of Fusion's API (call one with fusion_api), with what each takes and its risk.",
             "parameters": {"type": "object", "properties": {
-                "find": {"type": "string", "description": "words in the route's path"},
-                "method": {"type": "string", "description": "GET, POST, PUT, PATCH or DELETE"}},
+                "find": {"type": "string", "description": "what to do, in a few words, like 'rename a workflow' or 'mesh devices'"}},
                 "required": ["find"]}}}),
+        json!({"type": "function", "function": {"name": "do_action",
+            "description": "Do an action that find_actions found, by its name.",
+            "parameters": {"type": "object", "properties": {
+                "action": {"type": "string", "description": "the action's name"},
+                "args": {"type": "object", "description": "what it takes"}},
+                "required": ["action"]}}}),
         json!({"type": "function", "function": {"name": "fusion_api",
-            "description": "Call any route of Fusion's API (find them with fusion_routes): GET reads; the others change things and may ask the person first. Read a list (GET) before changing something in it, to learn the names and ids.",
+            "description": "Call any route of Fusion's API (find them with find_actions): GET reads; the others change things and may ask the person first. Read a list (GET) before changing something in it, to learn the names and ids.",
             "parameters": {"type": "object", "properties": {
                 "method": {"type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]},
                 "path": {"type": "string", "description": "like /api/collections/12"},
@@ -563,6 +831,19 @@ pub fn generic_specs() -> Vec<Value> {
                 "body": {"type": "object", "description": "the JSON body (POST, PUT, PATCH)"}},
                 "required": ["method", "path"]}}}),
     ]
+}
+
+/// An action as one line for the model: its name, what it takes, what it does.
+pub fn action_line(a: &Action) -> String {
+    let mut takes: Vec<String> = a.path_params().iter().map(|p| format!("{p}!")).collect();
+    takes.extend(a.params.split_whitespace().map(str::to_string));
+    format!(
+        "{}({}) [{}]: {}",
+        a.name,
+        takes.join(", "),
+        a.risk.word(),
+        a.summary
+    )
 }
 
 /// The routes whose path holds all these words (and the method, when given), best first, at most `limit`.
@@ -599,16 +880,29 @@ pub fn route_line(r: &Route) -> String {
     if !r.body.is_empty() {
         s.push_str(&format!(" body: {}", r.body.join(", ")));
     }
-    if let Some(a) = registry::ACTIONS
-        .iter()
-        .find(|a| a.method == r.method && shape(a.path) == shape(&r.path))
-    {
+    if let Some(a) = all().find(|a| a.method == r.method && shape(a.path) == shape(&r.path)) {
         s.push_str(&format!(" (tool {})", a.name));
     }
     s
 }
 
-/// The arguments an undo is called with: the action's, the answer's top-level fields over them, then `rename`.
+/// `given` wherever a value says `mark`; with nothing given, an object's key that says it is left out.
+fn put_in(v: &mut Value, mark: &str, given: Option<&Value>) {
+    match v {
+        Value::String(s) if s == mark => *v = given.cloned().unwrap_or_default(),
+        Value::Array(a) => a.iter_mut().for_each(|v| put_in(v, mark, given)),
+        Value::Object(m) => {
+            if given.is_none() {
+                m.retain(|_, v| v.as_str() != Some(mark));
+            }
+            m.values_mut().for_each(|v| put_in(v, mark, given));
+        }
+        _ => {}
+    }
+}
+
+/// The arguments an undo is called with: the action's, the answer's top-level fields over them, then `rename`
+/// (moved, not copied: putting a tag back mustn't also take it off).
 pub fn undo_args(undo: &Undo, args: &Value, answer: &Value) -> Value {
     let mut out = args.as_object().cloned().unwrap_or_default();
     if let Some(a) = answer.as_object() {
@@ -620,7 +914,7 @@ pub fn undo_args(undo: &Undo, args: &Value, answer: &Value) -> Value {
     }
     for pair in undo.rename.split_whitespace() {
         if let Some((to, from)) = pair.split_once('=')
-            && let Some(v) = out.get(from).cloned()
+            && let Some(v) = out.remove(from)
         {
             out.insert(to.to_string(), v);
         }

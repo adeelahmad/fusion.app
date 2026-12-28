@@ -77,7 +77,8 @@ export async function lookAtPictures() {
   }
 }
 
-export function PictureSearch({q}: {q: string}) {
+/** `quiet`: nothing is said when no picture shows the words (or none was looked at yet). */
+export function PictureSearch({q, quiet}: {q: string; quiet?: boolean}) {
   let [hits, setHits] = useState<PictureHit[]>([]);
   let [note, setNote] = useState('');
   let [sort, setSort] = useState('closest');
@@ -109,14 +110,14 @@ export function PictureSearch({q}: {q: string}) {
       });
     return () => ctl.abort();
   }, [q, sort, where]);
-  if (!q.trim() || (!hits.length && !note)) {
+  if (!q.trim() || (!hits.length && (quiet || !note))) {
     return null;
   }
   return (
     <section className="fu-section" data-attn="medium" aria-label="Pictures">
       <div className={style({display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap'})}>
         <h2 className="fu-h3">{hits.length ? `Pictures that show “${q.trim()}”` : 'Pictures'}</h2>
-        <div className={style({display: 'flex', gap: 8, alignItems: 'center'})}>
+        <div className={style({display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap'})}>
           <Picker aria-label="Sort" size="S" value={sort} onChange={k => setSort(String(k))} styles={style({width: 150})}>
             <PickerItem id="closest">Closest first</PickerItem>
             <PickerItem id="date">Oldest first</PickerItem>

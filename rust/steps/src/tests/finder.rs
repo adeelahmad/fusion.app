@@ -216,6 +216,54 @@ fn with_files(api: &Arc<Api>) -> Result<()> {
 }
 
 #[test]
+fn properties_given_to_files_are_searched() -> Result<()> {
+    let d = dir("finder-properties")?;
+    let (_, api) = fixture(&d)?;
+    with_files(&api)?;
+    let st = api.store()?;
+    for (rid, set) in [
+        (
+            9001,
+            json!({"client": "Acme Ltd", "budget": 1200, "due": "2027-03-01", "paid": true}),
+        ),
+        (9002, json!({"Client": "Bright", "budget": 300})),
+    ] {
+        let change = fusion_flow::MetaChange {
+            set: set.as_object().cloned().unwrap_or_default(),
+            ..Default::default()
+        };
+        fusion_resources::metadata::change(&st, rid, &change, "user")?;
+    }
+    for (q, want) in [
+        ("client:acme", vec!["x9001"]),
+        ("budget>1000", vec!["x9001"]),
+        ("budget<=300", vec!["x9002"]),
+        ("due<2027-06-01", vec!["x9001"]),
+        ("paid:yes", vec!["x9001"]),
+        ("client:nobody", vec![]),
+    ] {
+        let v = all(&api, &[("q", q)])?;
+        assert_eq!(refs(&v), want, "{q}: {v}");
+    }
+    let p = fusion_resources::metadata::properties(&st, "", 50)?;
+    assert_eq!(p["properties"][0]["resources"], json!(2), "{p}");
+    let keys: Vec<_> = p["properties"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|x| x["key"].clone())
+        .collect();
+    assert!(
+        !keys.contains(&json!("tags")) && keys.contains(&json!("due")),
+        "{p}"
+    );
+    // a name nobody uses is still searched as a word
+    let v = all(&api, &[("q", "nosuch:budget")])?;
+    assert!(refs(&v).contains(&"x9001".to_string()), "{v}");
+    Ok(())
+}
+
+#[test]
 fn one_list_over_everything() -> Result<()> {
     let d = dir("finder")?;
     let (_, api) = fixture(&d)?;
@@ -367,6 +415,20 @@ fn operators_and_tools_on_every_kind() -> Result<()> {
         .sum();
     assert_eq!(whole["total"], json!(tabs));
     assert_eq!(whole["sort"], json!("newest"));
+    // the library lists what a search leaves out too: the music, and what failed
+    let st = api.store()?;
+    db::exec(
+        &st,
+        "INSERT OR REPLACE INTO media_class(media_id, auto) VALUES (2, 'music')",
+        &[],
+    )?;
+    db::commit(&st)?;
+    let with_music = all(&api, &[("every", "1"), ("per", "100")])?;
+    assert_eq!(with_music["total"], whole["total"]);
+    let said = all(&api, &[("q", "budget"), ("type", "recording")])?;
+    assert!(!refs(&said).contains(&"m2".to_string()), "{said}");
+    db::exec(&st, "DELETE FROM media_class WHERE media_id = 2", &[])?;
+    db::commit(&st)?;
     let came = all(&api, &[("every", "1"), ("sort", "added"), ("per", "100")])?;
     assert_eq!(came["total"], whole["total"]);
     let at: Vec<f64> = came["results"]

@@ -14,7 +14,7 @@ use crate::db;
 use crate::py::{dict, int, s};
 use crate::storage as ST;
 
-pub const ROUTES: [&str; 20] = [
+pub const ROUTES: [&str; 22] = [
     "GET /api/storage",
     "GET /api/storage/providers",
     "POST /api/storage/remotes",
@@ -35,6 +35,8 @@ pub const ROUTES: [&str; 20] = [
     "POST /api/storage/local/free",
     "GET /api/storage/local/items",
     "PUT /api/storage/local/pin",
+    "GET /api/storage/local/leftovers",
+    "DELETE /api/storage/local/leftovers",
 ];
 
 /// `call(fn)`: what rclone says when it fails, as a ValueError (shown to the person).
@@ -178,6 +180,20 @@ pub fn handle(api: &Api, st: &Arc<Store>, route: &str, req: &Request) -> Option<
             }
             "POST /api/storage/local/free" => {
                 Reply::ok(crate::budget::make_room(&c, 0, &[])?.to_py())
+            }
+            "GET /api/storage/local/leftovers" => {
+                Reply::ok(crate::budget::leftovers::find(&c, st)?.to_py())
+            }
+            "DELETE /api/storage/local/leftovers" => {
+                let gone = crate::budget::leftovers::remove(&c, st)?;
+                api.log(
+                    st,
+                    Entry::new("settings").detail(dict([
+                        ("leftovers", int(gone.copies.len() as i64)),
+                        ("bytes", int(gone.bytes() as i64)),
+                    ])),
+                );
+                Reply::ok(gone.to_py())
             }
             "POST /api/storage/mkdir" => {
                 let d = req.json()?;

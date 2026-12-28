@@ -110,3 +110,17 @@
 .fu-exsteps li > b + span { margin-inline-start: 10px; }
 .fu-exsteps li > span + span { margin-inline-start: 10px; }
 .fu-extable .fu-items th { position: static; }
+.fu-tablelist, .fu-tablelook { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.fu-tablelist button { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.fu-tablelist button:hover { background: var(--fu-hover); }
+.fu-tablefield { display: flex; flex-direction: column; gap: 6px; }
+.fu-tablefield > label { font-weight: 600; }
+.fu-tablefield > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.fu-pick { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--fu-line); background: var(--fu-surface); color: var(--fu-ink); font: inherit; font-size: .875rem; cursor: pointer; }
+.fu-pick[aria-pressed="true"] { border-color: var(--fu-accent); background: var(--fu-accent-tint); }
+.fu-tablelook li { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 10px; background: var(--fu-well); overflow-wrap: anywhere; }
+.fu-dsnames { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fu-dsnames li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.fu-dsnames li > span { overflow-wrap: anywhere; }
+@media (max-width: 600px) { .fu-dsnames li { grid-template-columns: auto auto 1fr; } .fu-dsnames li > span { grid-column: 1 / -1; } }
+.fu-gympeople { display: grid; gap: 10px; margin: 0; padding: 14px; border: 1px solid var(--fu-line); border-radius: 14px; }

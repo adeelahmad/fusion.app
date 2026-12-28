@@ -83,8 +83,17 @@ impl std::fmt::Display for NotEmail {
 
 impl std::error::Error for NotEmail {}
 
-/// One message read.
+/// One message read: an RFC 5322 one (`.eml`), or Outlook's `.msg`.
 pub fn parse(raw: &[u8]) -> Result<Email, NotEmail> {
+    if crate::msg::is_msg(raw) {
+        crate::msg::parse(raw)
+    } else {
+        parse_eml(raw)
+    }
+}
+
+/// An RFC 5322 message read.
+pub(crate) fn parse_eml(raw: &[u8]) -> Result<Email, NotEmail> {
     let m = MessageParser::default()
         .parse(raw)
         .filter(|m| {

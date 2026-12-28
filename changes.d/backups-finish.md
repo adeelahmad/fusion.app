@@ -1,0 +1,1 @@
+- **Backups and snapshots finish while Fusion is working.** The copy of the catalogue started over whenever anything was written, so a large catalogue in use was never copied and its backup never ended. It is now copied as it was at one moment, and nothing waits for it.

@@ -33,6 +33,9 @@ pub struct VoiceSettings {
     /// browser's own voices, for when Fusion runs elsewhere) or "kokoro" (Fusion's own voices, made on
     /// the computer Fusion runs on).
     pub engine: String,
+    /// Who hears you: "auto" (Apple's on-device recognition for the languages it knows, on a Mac that has it, else
+    /// Fusion's own speech model) or "fusion" (always Fusion's own).
+    pub hearing: String,
 }
 
 impl Default for VoiceSettings {
@@ -44,6 +47,7 @@ impl Default for VoiceSettings {
             speak_replies: true,
             language: String::new(),
             engine: "fusion".into(),
+            hearing: "auto".into(),
         }
     }
 }
@@ -59,6 +63,9 @@ impl VoiceSettings {
         self.language = self.language.trim().chars().take(20).collect();
         if self.engine != "browser" && self.engine != "kokoro" {
             self.engine = "fusion".into();
+        }
+        if self.hearing != "fusion" {
+            self.hearing = "auto".into();
         }
         self
     }

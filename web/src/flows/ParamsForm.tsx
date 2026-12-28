@@ -1,7 +1,7 @@
 // A step's settings as a form, made from its JSON Schema (the subset the engine checks: type, enum, minimum and
 // maximum, lengths, items, required, default). A setting left at its default isn't written (the engine fills defaults
 // in, and work done with a default written out or left out is the same work).
-import {useEffect, useState} from 'react';
+import {ReactNode, useEffect, useState} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Checkbox} from '@react-spectrum/s2/Checkbox';
 import {ComboBox, ComboBoxItem} from '@react-spectrum/s2/ComboBox';
@@ -14,7 +14,11 @@ import {TextField} from '@react-spectrum/s2/TextField';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {useApi} from '../api';
 import {RunOnPicker, StepRunOnPicker} from '../components/RunOn';
+import {CodeEditor} from './CodeEditor';
+import {PortsField} from './PortsField';
+import {Cases, Conditions, TestEditor} from './Conditions';
 import {FlowSummary, JsonSchema} from './model';
+import {ToolPicker} from './ToolPicker';
 
 type Params = Record<string, unknown>;
 
@@ -61,14 +65,14 @@ export function ParamsForm({schema, value, onChange, readOnly}: {
   return (
     <div className={style({display: 'flex', flexDirection: 'column', gap: 16})}>
       {props.map(([k, s]) => (
-        <ParamField key={k} name={k} schema={s} value={value[k]} required={required.has(k)} readOnly={readOnly} onChange={v => set(k, v)} />
+        <ParamField key={k} name={k} schema={s} value={value[k]} all={value} required={required.has(k)} readOnly={readOnly} onChange={v => set(k, v)} />
       ))}
     </div>
   );
 }
 
-function ParamField({name, schema: s, value, required, readOnly, onChange}: {
-  name: string; schema: JsonSchema; value: unknown; required: boolean; readOnly?: boolean; onChange: (v: unknown) => void;
+function ParamField({name, schema: s, value, all, required, readOnly, onChange}: {
+  name: string; schema: JsonSchema; value: unknown; all: Record<string, unknown>; required: boolean; readOnly?: boolean; onChange: (v: unknown) => void;
 }) {
   let label = s.title || words(name);
   let t = typeOf(s);
@@ -82,6 +86,18 @@ function ParamField({name, schema: s, value, required, readOnly, onChange}: {
   let field;
   if (s['x-pick'] === 'flow') {
     field = <FlowField label={label} description={description} required={required} readOnly={readOnly} value={value} onChange={onChange} />;
+  } else if (s['x-pick'] === 'condition') {
+    field = <Picked label={label}><Conditions value={value} ports={['value']} none="No condition yet: add what to test." readOnly={readOnly} onChange={onChange} /></Picked>;
+  } else if (s['x-pick'] === 'test') {
+    field = <Picked label={label}><UntilField value={value} readOnly={readOnly} onChange={onChange} /></Picked>;
+  } else if (t === 'array' && s['x-pick'] === 'ports') {
+    field = <Picked label={label} description={s.description}><PortsField what={label} schema={s} value={value} readOnly={readOnly} onChange={onChange} /></Picked>;
+  } else if (t === 'array' && s.items?.['x-pick'] === 'condition') {
+    field = (
+      <Picked label={label} description="The first case that holds is the way out taken; when none does, it’s “other”.">
+        <Cases value={value} max={(s.maxItems as number) ?? 4} readOnly={readOnly} onChange={onChange} />
+      </Picked>
+    );
   } else if (Array.isArray(s.enum)) {
     let choices = s.enum;
     let at = choices.findIndex(c => JSON.stringify(c) === JSON.stringify(has ? value : s.default));
@@ -118,6 +134,9 @@ function ParamField({name, schema: s, value, required, readOnly, onChange}: {
     // where one of Fusion's own steps runs: this computer, a node or a pool of rented machines (ADR-134)
     field = <StepRunOnPicker label={label} step={s['x-step'] ?? ''} description={description} isDisabled={readOnly}
       value={typeof value === 'string' ? value : ''} onChange={v => onChange(v === '' ? undefined : v)} />;
+  } else if (t === 'string' && s.format === 'python') {
+    field = <CodeEditor label={label} params={all} description={s.description} readOnly={readOnly} value={typeof value === 'string' ? value : ''}
+      onChange={v => onChange(v === '' ? undefined : v)} />;
   } else if (t === 'string') {
     let long = s.format === 'textarea' || (s.maxLength ?? 0) > 160;
     let Field = long ? TextArea : TextField;
@@ -126,6 +145,9 @@ function ParamField({name, schema: s, value, required, readOnly, onChange}: {
         placeholder={typeof s.default === 'string' ? s.default : undefined}
         onChange={v => onChange(v === '' && !required ? undefined : v)} />
     );
+  } else if (t === 'array' && s['x-tools']) {
+    field = <ToolPicker label={label} groups={s['x-tools']} readOnly={readOnly} onChange={onChange}
+      value={Array.isArray(value) ? value.map(String) : Array.isArray(s.default) ? s.default.map(String) : ['all']} />;
   } else if (t === 'array' && Array.isArray(s['x-choices'])) {
     let choices = s['x-choices'];
     let given = Array.isArray(value) ? value.map(String) : Array.isArray(s.default) ? s.default.map(String) : [];
@@ -156,6 +178,29 @@ function ParamField({name, schema: s, value, required, readOnly, onChange}: {
       {field}
       {reset && <div>{reset}</div>}
     </div>
+  );
+}
+
+/** A setting made of several fields, under its name. */
+function Picked({label, description, children}: {label: string; description?: string; children: ReactNode}) {
+  return (
+    <div role="group" aria-label={label} className={style({display: 'flex', flexDirection: 'column', gap: 8})}>
+      <span className={style({font: 'ui', color: 'neutral-subdued'})}>{label}</span>
+      {description && <span className="fu-sidedoc">{description}</span>}
+      {children}
+    </div>
+  );
+}
+
+/** When a loop stops: a test on each round's result, or none (the body says when). */
+function UntilField({value, readOnly, onChange}: {value: unknown; readOnly?: boolean; onChange: (v: unknown) => void}) {
+  let test = value && typeof value === 'object' && 'cmp' in value ? (value as {path?: string; cmp?: string; value?: unknown}) : null;
+  return (
+    <>
+      <Switch isSelected={!!test} isReadOnly={readOnly} onChange={v => onChange(v ? {cmp: 'exists'} : undefined)}>Stop when a round’s result passes a test</Switch>
+      {test ? <div className="fu-cond"><TestEditor value={test} readOnly={readOnly} onChange={onChange} /></div>
+        : <span className="fu-sidedoc">Without a test, it goes on until the body says stop, or the most rounds.</span>}
+    </>
   );
 }
 

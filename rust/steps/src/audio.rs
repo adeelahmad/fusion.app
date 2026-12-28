@@ -24,7 +24,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use fusion_audio as A;
 use fusion_flow::step::{
@@ -41,6 +41,7 @@ use pycompat::Py;
 use serde_json::{Value, json};
 
 use crate::app_of;
+use crate::away::Where;
 
 /// The audio nodes.
 pub fn steps() -> Vec<Arc<dyn Step>> {
@@ -512,7 +513,7 @@ pub(crate) fn read_pcm(ctx: &StepCtx<'_>, inputs: &Inputs) -> Result<Pcm, StepEr
     .map_err(|e| StepError::transient(format!("the catalogue: {}", e.message)))?
     .ok_or_else(|| StepError::permanent(format!("the audio `{key}` isn't kept any more: run the stage before again")))?;
     let file = store
-        .path_of(&db::at(&row, "file").to_str())
+        .readable(&db::at(&row, "file").to_str(), &ctx.work_dir)
         .map_err(|e| StepError::permanent(format!("the audio `{key}`: {}", e.message)))?;
     Ok(Pcm {
         key,
@@ -522,7 +523,7 @@ pub(crate) fn read_pcm(ctx: &StepCtx<'_>, inputs: &Inputs) -> Result<Pcm, StepEr
 }
 
 /// The key a stage keeps its audio under: its kind and a digest of what it was made from.
-fn key_for(stage: &str, ctx: &StepCtx<'_>, from: &Value) -> String {
+pub(crate) fn key_for(stage: &str, ctx: &StepCtx<'_>, from: &Value) -> String {
     let d = fusion_flow::memo::value_digest(&json!({"from": from, "params": ctx.params}));
     format!(
         "{stage}-{}",
@@ -534,7 +535,7 @@ fn key_for(stage: &str, ctx: &StepCtx<'_>, from: &Value) -> String {
 }
 
 /// The audio a stage made: kept as a `pcm` derivative, and the value that names it.
-fn keep_pcm(
+pub(crate) fn keep_pcm(
     out: &mut StepOutputs,
     key: &str,
     file: PathBuf,
@@ -617,12 +618,25 @@ fn text(cfg: &fusion_config::Settings, k: &str) -> String {
     fusion_pipeline::work::text(cfg.get(k))
 }
 
-/// The workers' models (Silero, inaVAMOS, CAM++), made once a process with the settings then.
+/// The workers' models, and when they were last asked for.
+type HeldModels = Option<(Arc<fusion_pipeline::work::Models>, std::time::Instant)>;
+
+static MODELS: Mutex<HeldModels> = Mutex::new(None);
+
+/// The workers' models let go when no step has used them for this long (nor uses them now); true when there were any.
+pub fn let_go(unused: std::time::Duration) -> bool {
+    MODELS.try_lock().is_ok_and(|mut held| {
+        held.as_ref()
+            .is_some_and(|(m, at)| Arc::strong_count(m) == 1 && at.elapsed() >= unused)
+            && held.take().is_some()
+    })
+}
+
+/// The workers' models (Silero, inaVAMOS, CAM++), made with the settings then and kept while steps use them.
 fn models(env: &StepEnv) -> Result<Arc<fusion_pipeline::work::Models>, StepError> {
-    static M: OnceLock<Mutex<Option<Arc<fusion_pipeline::work::Models>>>> = OnceLock::new();
-    let slot = M.get_or_init(|| Mutex::new(None));
-    let mut held = slot.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(m) = held.as_ref() {
+    let mut held = MODELS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((m, at)) = held.as_mut() {
+        *at = std::time::Instant::now();
         return Ok(m.clone());
     }
     let cfg = settings(env)?;
@@ -634,7 +648,7 @@ fn models(env: &StepEnv) -> Result<Arc<fusion_pipeline::work::Models>, StepError
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_default();
     let m = Arc::new(fusion_pipeline::work::Models::new(&cfg, &voice));
-    *held = Some(m.clone());
+    *held = Some((m.clone(), std::time::Instant::now()));
     Ok(m)
 }
 
@@ -645,7 +659,11 @@ fn py_err(e: fusion_config::PyError) -> StepError {
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, StepError> + Send + 'static,
 ) -> Result<T, StepError> {
-    tokio::task::spawn_blocking(f)
+    let work = move || match fusion_ml::fetch::not_waiting(f) {
+        (_, Some(waits)) => Err(StepError::pending(10, waits)),
+        (r, None) => r,
+    };
+    tokio::task::spawn_blocking(work)
         .await
         .map_err(|e| StepError::crash(format!("the step's work stopped: {e}")))?
 }
@@ -709,8 +727,27 @@ struct Hear {
 /// Each piece heard: where it starts in the audio (seconds), and its segments (seconds from there).
 type Heard = Vec<(f64, Vec<fusion_reads::text::Seg>)>;
 
+/// What a stopped `asr.whisper` had heard, kept with its item: it carries on after these pieces.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+struct Before {
+    /// What it was told to hear, and how.
+    of: String,
+    pieces: usize,
+    /// How far into the next piece it got (seconds): what's heard of it is the last of `heard`.
+    #[serde(default)]
+    into: f64,
+    heard: Heard,
+}
+
 impl Hear {
-    fn run(self, wav: &Path, cancelled: &dyn Fn() -> bool) -> Result<Heard, StepError> {
+    /// `before`: what was heard already. `each` is told after every piece, and when it's stopped (`stop` set) part way.
+    fn run(
+        self,
+        wav: &Path,
+        before: Before,
+        each: &dyn Fn(&Before),
+        stop: &fusion_pipeline::whisper::Stop,
+    ) -> Result<Heard, StepError> {
         let model = if self.model.starts_with("hf:") {
             fusion_pipeline::preflight::hf_model(&self.model, &|m| log::info!("{m}"))
                 .map_err(|e| StepError::blocked("whisper model", e))?
@@ -736,22 +773,96 @@ impl Hear {
         } else {
             windows(&self.spans, WINDOW)
         };
-        let mut heard = Vec::new();
-        for (a, b) in pieces {
-            if cancelled() {
+        let many = pieces.len() > 1;
+        let mut so_far = before;
+        for (a, b) in pieces.into_iter().skip(so_far.pieces) {
+            if stop.load(std::sync::atomic::Ordering::SeqCst) {
                 return Err(StepError::cancelled());
             }
+            let from = a;
+            let a = a + std::mem::take(&mut so_far.into);
             let (i, j) = ((a * sr) as usize, ((b * sr) as usize).min(audio.len()));
             if j <= i {
+                so_far.pieces += 1;
                 continue;
             }
-            // no abort callback that captures anything: whisper-rs keeps a pointer to it past its life (a
-            // captured token read after it was freed hung the run); cancelling waits for this piece (<= 28 s)
-            let segs = fusion_pipeline::whisper::transcribe(&o, &audio[i..j], |_| {}, || false)
-                .map_err(StepError::permanent)?;
-            heard.push((a, segs));
+            let (segs, got_to) = fusion_pipeline::whisper::transcribe_until(
+                &o,
+                &audio[i..j],
+                |_| {},
+                Some(stop.clone()),
+            )
+            .map_err(StepError::permanent)?;
+            so_far.heard.push((a, segs));
+            if let Some(s) = got_to {
+                so_far.into = a - from + s;
+                each(&so_far);
+                return Err(StepError::cancelled());
+            }
+            so_far.pieces += 1;
+            if many {
+                each(&so_far);
+            }
         }
-        Ok(heard)
+        Ok(so_far.heard)
+    }
+}
+
+/// [`Hear::run`] on this machine, each piece kept as it's heard: a pause (or a crash) loses none of them.
+async fn hear_here(ctx: &StepCtx<'_>, hear: Hear, file: PathBuf) -> Result<Heard, StepError> {
+    let of = fusion_flow::memo::sha256_hex(
+        serde_json::to_string(&hear)
+            .map_err(|e| StepError::crash(e.to_string()))?
+            .as_bytes(),
+    );
+    let before = ctx
+        .checkpoint
+        .load()
+        .and_then(|v| serde_json::from_value::<Before>(v).ok())
+        .filter(|b| b.of == of)
+        .unwrap_or(Before {
+            of,
+            ..Before::default()
+        });
+    let stop = fusion_pipeline::whisper::Stop::default();
+    let told = stop.clone();
+    let give_up = || told.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let work = blocking(move || {
+        hear.run(
+            &file,
+            before,
+            &|b| {
+                let _ = tx.send(serde_json::to_value(b).unwrap_or_default());
+            },
+            &stop,
+        )
+    });
+    let mut paused = None;
+    let keep = async {
+        let mut asked = false;
+        loop {
+            tokio::select! {
+                () = ctx.cancel.cancelled(), if !asked => {
+                    asked = true;
+                    give_up();
+                }
+                v = rx.recv() => {
+                    let Some(v) = v else { break };
+                    if let Err(e) = ctx.checkpoint.save(&v) {
+                        give_up();
+                        paused.get_or_insert(e);
+                    }
+                }
+            }
+        }
+    };
+    let (heard, ()) = tokio::join!(work, keep);
+    match (heard, paused) {
+        // (told to pause after the last piece: it's done all the same)
+        (Ok(heard), _) => Ok(heard),
+        (Err(_), Some(e)) => Err(e),
+        (Err(e), None) => Err(e),
     }
 }
 
@@ -773,7 +884,7 @@ pub(crate) fn whisper_there(
         .get("audio")
         .ok_or_else(|| TaskError::cant("no audio came along"))?;
     let heard = hear
-        .run(wav, &|| cancel.load(std::sync::atomic::Ordering::SeqCst))
+        .run(wav, Before::default(), &|_| {}, cancel)
         .map_err(|e| {
             let fault = if e.class == fusion_flow::FailureClass::Cancelled {
                 Fault::Cancelled
@@ -807,6 +918,28 @@ fn hear_limit(wav: &Path) -> std::time::Duration {
     std::time::Duration::from_secs(20 * 60 + 4 * seconds)
 }
 
+/// The recording as 16 kHz mono with no ffmpeg.
+fn decode_here(src: &Path, wav: &Path) -> Result<(), StepError> {
+    let mut pcm = Vec::new();
+    fusion_reads::decode::mono_i16(src, A::SR, &mut |x| {
+        pcm.extend_from_slice(x);
+        Ok(())
+    })
+    .map_err(py_err)?;
+    if pcm.is_empty() {
+        return Err(StepError::permanent("no sound came out of it"));
+    }
+    A::sound::write_pcm16(wav, A::SR, 1, &pcm).map_err(py_err)
+}
+
+/// The Decode stage's output: the sound it made, kept.
+fn decoded(ctx: &StepCtx<'_>, wav: PathBuf) -> Result<StepOutputs, StepError> {
+    let mut out = StepOutputs::default();
+    let key = key_for("decoded", ctx, &json!(ctx.resource.content_digest()));
+    let v = keep_pcm(&mut out, &key, wav, &[])?;
+    Ok(out.value("audio", v))
+}
+
 // ------------------------------------------------------------------------------------------- the stages
 
 impl Node {
@@ -814,8 +947,15 @@ impl Node {
         let src = crate::meta::file_of(ctx).ok_or_else(|| {
             StepError::permanent("this recording has no file to read").with_kind("no file")
         })?;
-        let exe = ffmpeg(ctx.env)?;
         std::fs::create_dir_all(&ctx.work_dir).map_err(|e| StepError::transient(e.to_string()))?;
+        // with no ffmpeg on this computer yet, most sound is read in the program; it's fetched for what's left
+        if fusion_reads::tools::find("ffmpeg", &ffmpeg_setting(ctx.env)).is_none() {
+            let (w, s) = (ctx.work_dir.join("decoded.wav"), src.clone());
+            if blocking(move || Ok(decode_here(&s, &w).is_ok())).await? {
+                return decoded(ctx, ctx.work_dir.join("decoded.wav"));
+            }
+        }
+        let exe = ffmpeg(ctx.env)?;
         let (wav, tmp, setting) = (
             ctx.work_dir.join("decoded.wav"),
             ctx.work_dir.clone(),
@@ -871,10 +1011,7 @@ impl Node {
             ff(&exe, &again).map(|_| ())
         })
         .await?;
-        let mut out = StepOutputs::default();
-        let key = key_for("decoded", ctx, &json!(ctx.resource.content_digest()));
-        let v = keep_pcm(&mut out, &key, wav, &[])?;
-        Ok(out.value("audio", v))
+        decoded(ctx, wav)
     }
 
     async fn measure(&self, ctx: &StepCtx<'_>, pcm: Pcm) -> Result<StepOutputs, StepError> {
@@ -1161,6 +1298,69 @@ impl Node {
         Ok(StepOutputs::default().value("print", pycompat::to_json(&made)))
     }
 
+    /// Whisper's own part, here or on another machine.
+    async fn hear_at(
+        &self,
+        ctx: &StepCtx<'_>,
+        place: &fusion_sandbox::Place,
+        held: Option<&crate::away::Held>,
+        mut hear: Hear,
+        pcm: &Pcm,
+    ) -> Result<Heard, StepError> {
+        let model = std::mem::take(&mut hear.model);
+        if place.is_remote() {
+            let mut files = vec![TaskFile {
+                name: "audio".into(),
+                path: pcm.file.clone(),
+                keep: false,
+            }];
+            // a model from Hugging Face is downloaded there; a file goes along, once
+            if model.starts_with("hf:") {
+                hear.model = model;
+            } else {
+                let mut path = model_file(&model)?;
+                if fusion_pipeline::light::is(&path) {
+                    // `light` is several models; one Whisper that knows every language goes along
+                    path =
+                        fusion_pipeline::light::get(fusion_pipeline::light::Part::Whisper, &|m| {
+                            log::info!("{m}")
+                        })
+                        .map_err(|e| StepError::blocked("whisper model", e))?;
+                }
+                files.push(TaskFile {
+                    name: "model".into(),
+                    path,
+                    keep: true,
+                });
+            }
+            // the threads set here are for this machine's processor
+            hear.threads = 0;
+            let task = Task {
+                kind: "asr.whisper".into(),
+                version: 1,
+                what: "whisper".into(),
+                params: serde_json::to_value(&hear).map_err(|e| StepError::crash(e.to_string()))?,
+                files,
+                timeout: hear_limit(&pcm.file),
+            };
+            let out = match held {
+                Some(held) => crate::away::send_held(ctx, held, task).await?,
+                None => crate::away::send(ctx, place, task).await?,
+            };
+            serde_json::from_value(out).map_err(|e| {
+                StepError::permanent(format!("the other machine's answer can't be read: {e}"))
+            })
+        } else {
+            if model.starts_with("hf:") {
+                hear.model = model;
+            } else {
+                hear.model = model_file(&model)?.to_string_lossy().into_owned();
+            }
+            let file = pcm.file.clone();
+            hear_here(ctx, hear, file).await
+        }
+    }
+
     async fn whisper(
         &self,
         ctx: &StepCtx<'_>,
@@ -1200,55 +1400,30 @@ impl Node {
             spans: spans_of(inputs.get("spans")),
             model: String::new(),
         };
-        let place = crate::away::place(ctx.params);
-        let segs = if place.is_remote() {
-            let mut files = vec![TaskFile {
-                name: "audio".into(),
-                path: pcm.file.clone(),
-                keep: false,
-            }];
-            // a model from Hugging Face is downloaded there; a file goes along, once
-            if model.starts_with("hf:") {
-                hear.model = model;
-            } else {
-                let mut path = model_file(&model)?;
-                if fusion_pipeline::light::is(&path) {
-                    // `light` is several models; one Whisper that knows every language goes along
-                    path =
-                        fusion_pipeline::light::get(fusion_pipeline::light::Part::Whisper, &|m| {
-                            log::info!("{m}")
-                        })
-                        .map_err(|e| StepError::blocked("whisper model", e))?;
+        hear.model.clone_from(&model);
+        let segs = match crate::away::whereabouts(ctx.params) {
+            Where::At(place) => self.hear_at(ctx, &place, None, hear, &pcm).await?,
+            Where::Spread(pool) => loop {
+                let held = crate::away::free_machine(ctx, "asr.whisper", pool.as_deref()).await?;
+                match self
+                    .hear_at(ctx, &held.place, Some(&held), hear.clone(), &pcm)
+                    .await
+                {
+                    Err(e)
+                        if held.place.is_remote()
+                            && crate::away::machine_failed(&e)
+                            && !ctx.cancel.is_cancelled() =>
+                    {
+                        log::warn!(
+                            "whisper couldn't run on {}: {}; it goes to another machine",
+                            held.place.text(),
+                            e.message
+                        );
+                        held.rest();
+                    }
+                    out => break out?,
                 }
-                files.push(TaskFile {
-                    name: "model".into(),
-                    path,
-                    keep: true,
-                });
-            }
-            // the threads set here are for this machine's processor
-            hear.threads = 0;
-            let task = Task {
-                kind: "asr.whisper".into(),
-                version: 1,
-                what: "whisper".into(),
-                params: serde_json::to_value(&hear).map_err(|e| StepError::crash(e.to_string()))?,
-                files,
-                timeout: hear_limit(&pcm.file),
-            };
-            let out = crate::away::send(ctx, &place, task).await?;
-            serde_json::from_value(out).map_err(|e| {
-                StepError::permanent(format!("the other machine's answer can't be read: {e}"))
-            })?
-        } else {
-            if model.starts_with("hf:") {
-                hear.model = model;
-            } else {
-                hear.model = model_file(&model)?.to_string_lossy().into_owned();
-            }
-            let file = pcm.file.clone();
-            let cancel = ctx.cancel.clone();
-            blocking(move || hear.run(&file, &|| cancel.is_cancelled())).await?
+            },
         };
         let lines: Vec<Value> = segs
             .iter()
@@ -1515,7 +1690,8 @@ impl Step for Node {
         }
         let ffmpeg_needed = !matches!(
             self.stage,
-            Stage::Vad
+            Stage::Decode
+                | Stage::Vad
                 | Stage::SpeechCheck
                 | Stage::Print
                 | Stage::Whisper

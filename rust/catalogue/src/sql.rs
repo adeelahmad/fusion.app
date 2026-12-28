@@ -245,10 +245,15 @@ impl Conn {
         if uri {
             flags |= OpenFlags::SQLITE_OPEN_URI;
         }
-        let raw = Connection::open_with_flags(path, flags).map_err(error)?;
+        let raw = fusion_db::open_with_flags(path, flags).map_err(error)?;
         raw.busy_timeout(Duration::from_millis((timeout * 1000.0).max(0.0) as u64))
             .map_err(error)?;
         Ok(Conn { raw })
+    }
+
+    /// Attaches another database as `name`, plain or locked.
+    pub fn attach(&self, path: &str, name: &str) -> Result<()> {
+        fusion_db::attach(&self.raw, path, name).map_err(error)
     }
 
     pub fn in_transaction(&self) -> bool {

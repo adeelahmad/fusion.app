@@ -1,4 +1,4 @@
-//! The pairing link: `fusion-phone://pair?c=<code>&a=<address>…`, from Settings › iPhone and iPad's QR code.
+//! The pairing link: `fusion-phone://pair?c=<code>&k=<its key>&a=<address>…`, from Settings › iPhone and iPad's QR code.
 
 use std::net::Ipv4Addr;
 
@@ -11,6 +11,8 @@ pub const SCHEME: &str = "fusion-phone";
 pub struct Pair {
     pub code: String,
     pub addresses: Vec<String>,
+    /// Fusion's public key, which calls are locked for (ADR-170). "": a Fusion from before there was one.
+    pub key: String,
 }
 
 /// An address a phone may send its token to: https anywhere, or plain http only to a private address (the mesh,
@@ -31,6 +33,15 @@ pub fn address_ok(url: &str) -> bool {
     })
 }
 
+/// Fusion's public key from its words.
+pub(crate) fn key_of(words: &str) -> Option<Vec<u8>> {
+    use base64::Engine as _;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(words)
+        .ok()
+        .filter(|k| k.len() == 32)
+}
+
 /// The link's code and the addresses to try. Err: what to tell the person.
 pub fn parse(link: &str) -> Result<Pair, String> {
     let bad = || {
@@ -48,9 +59,17 @@ pub fn parse(link: &str) -> Result<Pair, String> {
     }
     let mut code = String::new();
     let mut addresses = Vec::new();
+    let mut key = String::new();
     for (k, v) in query.split('&').filter_map(|p| p.split_once('=')) {
         match k {
             "c" => code = decode(v),
+            // (one that can't be read is no reason to go without)
+            "k" => {
+                key = decode(v);
+                if key_of(&key).is_none() {
+                    return Err(bad());
+                }
+            }
             "a" => {
                 let a = decode(v);
                 if address_ok(&a) && !addresses.contains(&a) {
@@ -63,7 +82,11 @@ pub fn parse(link: &str) -> Result<Pair, String> {
     if code.is_empty() || addresses.is_empty() {
         return Err(bad());
     }
-    Ok(Pair { code, addresses })
+    Ok(Pair {
+        code,
+        addresses,
+        key,
+    })
 }
 
 #[cfg(test)]
@@ -78,6 +101,16 @@ mod tests {
         assert_eq!(
             p.addresses,
             ["https://f.example.com", "http://10.73.0.1:8765"]
+        );
+        assert_eq!(p.key, "");
+        let k = "A".repeat(43);
+        let p = parse(&format!(
+            "fusion-phone://pair?c=x&k={k}&a=https%3A%2F%2Ff.example.com"
+        ));
+        assert_eq!(p.unwrap().key, k);
+        assert!(
+            parse("fusion-phone://pair?c=x&k=AA&a=https%3A%2F%2Ff.example.com").is_err(),
+            "a key that can't be one"
         );
     }
 

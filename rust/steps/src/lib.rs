@@ -38,6 +38,9 @@
 //! - [`restore`]: restoring and upscaling (ADR-059): `image.upscale` (Real-ESRGAN, pictures and keyframes),
 //!   `image.restore_faces` (GFPGAN, or CodeFormer when picked) and `audio.restore_file` (the pipeline's repair chain,
 //!   kept as a FLAC).
+//! - [`making`]: a video ready to share or to work with (ADR-166): `video.subtitles`, `video.add_subtitles`,
+//!   `media.parts`, `media.split`, `video.transcode`, `video.cues`; [`blur`]: `video.redact`, faces and private text
+//!   blurred along a video.
 //! - [`agent`]: `agent.run` ("AI agent"): an objective worked on with the chat's tools and sandboxed shell, under its
 //!   own limits (turns, minutes, tokens, context, compaction), giving a structured answer (tags, items, metadata).
 //! - [`evals`]: `eval.set` (a frozen version's held-out rows as a fixed eval set) and `eval.compare` (a base and a
@@ -88,6 +91,7 @@ pub mod approve;
 pub mod audio;
 pub mod away;
 pub mod bench;
+pub mod blur;
 pub mod bodies;
 pub mod budget;
 pub mod builtin;
@@ -98,6 +102,7 @@ pub mod clips;
 pub mod control;
 pub mod data;
 pub mod decide;
+pub mod enlarge;
 pub mod evals;
 pub mod events;
 pub mod everything;
@@ -105,6 +110,7 @@ pub mod export;
 pub mod faces;
 pub mod facts;
 pub mod files;
+pub mod film;
 pub mod finder;
 pub mod functions;
 pub mod gemma;
@@ -113,15 +119,19 @@ pub mod http;
 pub mod image;
 pub mod judge;
 pub mod language;
+pub mod listen;
 pub mod llm;
 pub mod lookalike;
 pub mod loops;
+pub mod make;
 pub mod makedata;
+pub mod making;
 pub mod meaning;
 pub mod mediapipe;
 pub mod meta;
 pub mod metadata;
 pub mod objects;
+pub mod papers;
 pub mod picture_ops;
 pub mod pictures;
 pub mod pii;
@@ -210,12 +220,18 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     // functions: Lambda handlers in sandboxes (ADR-106, ADR-114)
     out.extend(functions::steps());
     out.extend(restore::steps());
+    out.extend(making::steps());
+    out.extend(blur::steps());
+    out.extend(enlarge::steps());
+    out.extend(listen::steps());
     out.extend(metadata::steps());
     out.extend(meaning::steps());
     // facts and questions in a file's text (ADR-118)
     out.extend(facts::steps());
     // what people said they would do for each other (ADR-144)
     out.extend(catchup::steps());
+    // whose document it is, suggested (ADR-148)
+    out.extend(papers::steps());
     out.extend(language::steps());
     out.extend(search::steps());
     out.extend(voices::steps());
@@ -232,6 +248,9 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     out.extend(words::steps());
     out.extend(writing::steps());
     out.extend(speak::steps());
+    // making texts, recordings and pictures (P12, ADR-167)
+    out.extend(make::steps());
+    out.extend(film::steps());
     out.extend(export::steps());
     // pose, gaze, cut-outs and sound search (ADR-088)
     out.extend(bodies::steps());

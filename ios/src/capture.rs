@@ -1,39 +1,33 @@
 //! Adding things: a recording, photos and videos, files, a web page. Each is kept on this device first
 //! ([`fusion_phone::outbox`]) and sent when the owner's Fusion answers.
 
-use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
-use std::ptr::NonNull;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use block2::RcBlock;
 use dispatch2::MainThreadBound;
-use fusion_phone::outbox;
-use fusion_phone::when::length;
+use fusion_phone::store::Folder;
+use fusion_phone::{changes, outbox};
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::{AnyObject, Bool, NSObject, ProtocolObject};
+use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadOnly, class, define_class, msg_send};
-use objc2_avf_audio::{AVAudioApplication, AVAudioRecorder, AVAudioSession};
-use objc2_core_foundation::CGFloat;
 use objc2_foundation::{
-    NSArray, NSDictionary, NSError, NSItemProvider, NSNumber, NSObjectProtocol, NSString, NSTimer,
-    NSURL,
+    NSArray, NSDictionary, NSError, NSItemProvider, NSObjectProtocol, NSString, NSURL,
 };
 use objc2_ui_kit::{
-    NSLayoutConstraint, NSTextAlignment, UIAlertActionStyle, UIDocumentInteractionController,
-    UIDocumentInteractionControllerDelegate, UIDocumentPickerDelegate,
-    UIDocumentPickerViewController, UIFont, UILabel, UIStackViewAlignment, UIViewController,
+    UIDocumentInteractionController, UIDocumentInteractionControllerDelegate,
+    UIDocumentPickerDelegate, UIDocumentPickerViewController, UIViewController,
 };
 use objc2_uniform_type_identifiers::UTType;
 
-use crate::draw::{button, label, stack};
+use crate::camera;
 use crate::list::ask;
-use crate::page::{PageView, question};
+use crate::page::PageView;
 use crate::platform::{
-    NO_FOLDER, background, clock, fetch_page, folder, new_id, ns, to_main, with_fusion,
+    NO_FOLDER, background, drop_folder, fetch_page, folder, new_id, ns, to_main, with_fusion,
 };
-use crate::theme;
+use crate::question::question;
 
 /// Send what waits, then show the screen again: once as they wait, once when they've gone.
 pub fn send(page: &PageView) {
@@ -53,15 +47,28 @@ pub fn send(page: &PageView) {
     });
 }
 
-/// Blocking.
+/// Take in what was put in Fusion's folder in the Files app, then send all that waits for Fusion: the changes made
+/// here, then what was added. Blocking.
 pub fn send_waiting() -> Result<(), String> {
     let folder = folder().ok_or(NO_FOLDER)?;
-    if outbox::waiting(&folder).is_empty() {
-        return Ok(());
+    // (kept there until this device is paired: there's nowhere to send it)
+    let taken = match drop_folder().filter(|_| folder.account().is_some()) {
+        Some(put) => outbox::take_from(&folder, &put, &new_id).map(|_| ()),
+        None => Ok(()),
+    };
+    if some_wait(&folder) {
+        with_fusion(|c, _| {
+            changes::send(&folder, c)?;
+            outbox::send(&folder, c, &|_, _| {})
+        })
+        .map_err(|e| e.to_string())?;
     }
-    with_fusion(|c, _| outbox::send(&folder, c, &|_, _| {}))
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    taken
+}
+
+/// Whether anything waits to be sent.
+pub fn some_wait(folder: &Folder) -> bool {
+    changes::waiting(folder) > 0 || outbox::some_wait(folder)
 }
 
 pub struct Answers {
@@ -88,6 +95,46 @@ define_class!(
             {
                 take_photos(&p, results);
             }
+        }
+
+        // the camera's two (UIImagePickerControllerDelegate)
+        #[unsafe(method(imagePickerController:didFinishPickingMediaWithInfo:))]
+        fn took(&self, picker: &UIViewController, info: &NSDictionary<NSString, AnyObject>) {
+            picker.dismissViewControllerAnimated_completion(true, None);
+            if let Some(p) = self.ivars().page.load() {
+                camera::took(&p, info);
+            }
+        }
+
+        #[unsafe(method(imagePickerControllerDidCancel:))]
+        fn no_photo(&self, picker: &UIViewController) {
+            picker.dismissViewControllerAnimated_completion(true, None);
+        }
+
+        // the scanner's three (VNDocumentCameraViewControllerDelegate)
+        #[unsafe(method(documentCameraViewController:didFinishWithScan:))]
+        fn scanned(&self, scanner: &UIViewController, scan: &AnyObject) {
+            scanner.dismissViewControllerAnimated_completion(true, None);
+            if let Some(p) = self.ivars().page.load() {
+                camera::scanned(&p, scan);
+            }
+        }
+
+        #[unsafe(method(documentCameraViewControllerDidCancel:))]
+        fn no_scan(&self, scanner: &UIViewController) {
+            scanner.dismissViewControllerAnimated_completion(true, None);
+        }
+
+        #[unsafe(method(documentCameraViewController:didFailWithError:))]
+        fn scan_failed(&self, scanner: &UIViewController, _why: &NSError) {
+            // (an alert can't open over a screen that's closing)
+            let to = self.ivars().page.clone();
+            let then = RcBlock::new(move || {
+                if let Some(p) = to.load() {
+                    camera::scan_failed(&p);
+                }
+            });
+            scanner.dismissViewControllerAnimated_completion(true, Some(&then));
         }
     }
 
@@ -153,7 +200,7 @@ fn take(files: &[PathBuf]) -> Result<(), String> {
     }
 }
 
-fn taken(page: &PageView, r: Result<(), String>) {
+pub fn taken(page: &PageView, r: Result<(), String>) {
     if let Err(why) = r {
         ask(page, "Some files weren't added", &why, Vec::new());
     }
@@ -254,6 +301,7 @@ pub fn link(page: &PageView) {
         page,
         "Add a web page",
         "https://",
+        "",
         "Add",
         true,
         move |address| {
@@ -284,293 +332,4 @@ pub fn link(page: &PageView) {
             );
         },
     );
-}
-
-pub struct Tape {
-    page: Weak<PageView>,
-    recorder: OnceCell<Retained<AVAudioRecorder>>,
-    file: OnceCell<PathBuf>,
-    time: OnceCell<Retained<UILabel>>,
-    says: OnceCell<Retained<UILabel>>,
-    timer: RefCell<Option<Retained<NSTimer>>>,
-    ended: Cell<bool>,
-}
-
-define_class!(
-    // SAFETY: UIViewController may be subclassed; its overridden method calls super; Recorder has no Drop.
-    #[unsafe(super(UIViewController))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "FusionRecorder"]
-    #[ivars = Tape]
-    struct Recorder;
-
-    unsafe impl NSObjectProtocol for Recorder {}
-
-    impl Recorder {
-        #[unsafe(method(viewDidLoad))]
-        fn view_did_load(&self) {
-            // SAFETY: the superclass's own method
-            let () = unsafe { msg_send![super(self), viewDidLoad] };
-            self.build();
-        }
-    }
-);
-
-pub fn record(page: &PageView) {
-    let to = MainThreadBound::new(Weak::new(page), page.mtm());
-    let to = std::sync::Mutex::new(Some(to));
-    let done = RcBlock::new(move |yes: Bool| {
-        let Some(to) = to
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        else {
-            return;
-        };
-        let yes = yes.as_bool();
-        to_main(move |mtm| {
-            let Some(p) = to.into_inner(mtm).load() else {
-                return;
-            };
-            if yes {
-                Recorder::start(&p);
-            } else {
-                ask(
-                    &p,
-                    "Fusion can't hear",
-                    "Recording needs the microphone. In Settings › Apps › Fusion, turn on Microphone.",
-                    Vec::new(),
-                );
-            }
-        });
-    });
-    // SAFETY: the block may run on any thread: it only hands over to the main one
-    unsafe { AVAudioApplication::requestRecordPermissionWithCompletionHandler(&done) };
-}
-
-impl Recorder {
-    fn start(page: &PageView) {
-        let mtm = page.mtm();
-        let made = (|| -> Result<_, String> {
-            let folder = folder().ok_or(NO_FOLDER)?;
-            let c = clock();
-            // (a file's name has no colon)
-            let name = format!("Recording {}.m4a", c.stamp(c.now as f64));
-            let file = outbox::place(&folder, &new_id(), &name)?;
-            let number = |n: i32| -> Retained<AnyObject> { NSNumber::new_i32(n).into() };
-            let settings = NSDictionary::from_retained_objects(
-                &[
-                    &*ns("AVFormatIDKey"),
-                    &*ns("AVSampleRateKey"),
-                    &*ns("AVNumberOfChannelsKey"),
-                    &*ns("AVEncoderBitRateKey"),
-                ],
-                // (AAC, 'aac ')
-                &[
-                    number(0x6161_6320),
-                    number(44_100),
-                    number(1),
-                    number(96_000),
-                ],
-            );
-            let url = NSURL::fileURLWithPath(&NSString::from_str(&file.to_string_lossy()));
-            // SAFETY: the settings are AVFoundation's own names (each constant holds its own name), each with a number
-            let r = unsafe {
-                let s = AVAudioSession::sharedInstance();
-                s.setCategory_error(&ns("AVAudioSessionCategoryPlayAndRecord"))
-                    .and_then(|()| s.setActive_error(true))
-                    .and_then(|()| {
-                        AVAudioRecorder::initWithURL_settings_error(
-                            <AVAudioRecorder as objc2::AnyThread>::alloc(),
-                            &url,
-                            &settings,
-                        )
-                    })
-                    .map_err(|e| e.localizedDescription().to_string())?
-            };
-            // SAFETY: a recorder just made
-            if !unsafe { r.record() } {
-                return Err("The microphone didn't start. Another app may be using it.".into());
-            }
-            Ok((r, file))
-        })();
-        let (recorder, file) = match made {
-            Ok(m) => m,
-            Err(why) => return ask(page, "This can't be recorded now", &why, Vec::new()),
-        };
-        let this = Recorder::alloc(mtm).set_ivars(Tape {
-            page: Weak::new(page),
-            recorder: recorder.into(),
-            file: file.into(),
-            time: OnceCell::new(),
-            says: OnceCell::new(),
-            timer: RefCell::new(None),
-            ended: Cell::new(false),
-        });
-        // SAFETY: UIViewController's plain initializer
-        let this: Retained<Recorder> = unsafe { msg_send![super(this), init] };
-        // (a slip of the finger doesn't close it)
-        this.setModalInPresentation(true);
-        let to = Weak::new(&*this);
-        let tick = RcBlock::new(move |_: NonNull<NSTimer>| {
-            if let Some(r) = to.load() {
-                r.tick();
-            }
-        });
-        // SAFETY: the block runs on this thread's run loop, the main one
-        let timer =
-            unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(0.5, true, &tick) };
-        this.ivars().timer.replace(Some(timer));
-        page.presentViewController_animated_completion(&this, true, None);
-    }
-
-    fn build(&self) {
-        let mtm = self.mtm();
-        let Some(view) = self.view() else { return };
-        view.setBackgroundColor(Some(&theme::page()));
-        let time = label(
-            "00:00",
-            &UIFont::monospacedDigitSystemFontOfSize_weight(56.0, theme::HEAVY),
-            &theme::ink(),
-            mtm,
-        );
-        let says = label(
-            "Recording",
-            &theme::font(17.0, theme::REGULAR),
-            &theme::quiet(),
-            mtm,
-        );
-        says.setTextAlignment(NSTextAlignment::Center);
-        let s = stack(true, 16.0, mtm);
-        s.setAlignment(UIStackViewAlignment::Center);
-        s.addArrangedSubview(&time);
-        s.addArrangedSubview(&says);
-        let on = |f: fn(&Recorder)| {
-            let to = Weak::new(self);
-            move || {
-                if let Some(r) = to.load() {
-                    f(&r);
-                }
-            }
-        };
-        s.addArrangedSubview(&button(
-            "Stop and add",
-            Some(&theme::main()),
-            &theme::white(),
-            mtm,
-            on(Recorder::done),
-        ));
-        s.addArrangedSubview(&button(
-            "Pause or continue",
-            Some(&theme::chip()),
-            &theme::ink(),
-            mtm,
-            on(Recorder::pause),
-        ));
-        s.addArrangedSubview(&button(
-            "Throw away",
-            None,
-            &theme::quiet(),
-            mtm,
-            on(Recorder::throw_away),
-        ));
-        view.addSubview(&s);
-        const EDGE: CGFloat = 24.0;
-        NSLayoutConstraint::activateConstraints(
-            &NSArray::from_retained_slice(&[
-                s.centerYAnchor()
-                    .constraintEqualToAnchor(&view.centerYAnchor()),
-                s.leadingAnchor()
-                    .constraintEqualToAnchor_constant(&view.leadingAnchor(), EDGE),
-                s.trailingAnchor()
-                    .constraintEqualToAnchor_constant(&view.trailingAnchor(), -EDGE),
-            ]),
-            mtm,
-        );
-        let _ = self.ivars().time.set(time);
-        let _ = self.ivars().says.set(says);
-    }
-
-    fn tick(&self) {
-        let t = self.ivars();
-        let (Some(r), Some(time), Some(says)) = (t.recorder.get(), t.time.get(), t.says.get())
-        else {
-            return;
-        };
-        // SAFETY: the recorder is this screen's own
-        let (on, at) = unsafe { (r.isRecording(), r.currentTime()) };
-        if on {
-            time.setText(Some(&ns(&length(at))));
-        }
-        // (a phone call pauses it too)
-        says.setText(Some(&ns(if on {
-            "Recording"
-        } else {
-            "Paused. Press Pause or continue to go on."
-        })));
-    }
-
-    fn pause(&self) {
-        if let Some(r) = self.ivars().recorder.get() {
-            // SAFETY: the recorder is this screen's own
-            unsafe {
-                if r.isRecording() {
-                    r.pause();
-                } else {
-                    let _ = AVAudioSession::sharedInstance().setActive_error(true);
-                    r.record();
-                }
-            }
-        }
-        self.tick();
-    }
-
-    /// Stop, once. None: it was stopped already.
-    fn stop(&self) -> Option<&PathBuf> {
-        let t = self.ivars();
-        if t.ended.replace(true) {
-            return None;
-        }
-        if let Some(timer) = t.timer.take() {
-            timer.invalidate();
-        }
-        // SAFETY: the recorder is this screen's own
-        unsafe {
-            t.recorder.get()?.stop();
-            let _ = AVAudioSession::sharedInstance().setActive_error(false);
-        }
-        self.dismissViewControllerAnimated_completion(true, None);
-        t.file.get()
-    }
-
-    fn done(&self) {
-        let Some(file) = self.stop() else { return };
-        let kept = outbox::keep(file);
-        if let Some(p) = self.ivars().page.load() {
-            match kept {
-                Ok(()) => send(&p),
-                Err(why) => ask(&p, "This recording wasn't kept", &why, Vec::new()),
-            }
-        }
-    }
-
-    fn throw_away(&self) {
-        let to = Weak::new(self);
-        ask(
-            self,
-            "Throw this recording away?",
-            "It can't be brought back.",
-            vec![(
-                "Throw away",
-                UIAlertActionStyle::Destructive,
-                Box::new(move || {
-                    if let Some(r) = to.load()
-                        && let Some(f) = r.stop()
-                    {
-                        let _ = std::fs::remove_file(f);
-                    }
-                }),
-            )],
-        );
-    }
 }

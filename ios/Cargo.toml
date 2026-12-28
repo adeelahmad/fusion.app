@@ -14,6 +14,8 @@ crate-type = ["staticlib", "lib"]
 [target.'cfg(target_os = "ios")'.dependencies]
 fusion-phone = { path = "../rust/phone" }
 fusion-dictionary = { path = "../rust/dictionary" }
+fusion-voice = { path = "../rust/voice" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Apple's frameworks (Zlib OR Apache-2.0 OR MIT)
 objc2 = "0.6"
@@ -24,9 +26,14 @@ block2 = "0.6"
 dispatch2 = "0.3"
 # the app's player and recorder, the file picker's kinds (the keyboard links none of these frameworks, so nothing here
 # may name one of their constants or functions: classes are looked up as the app runs)
-objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "AVAsset", "AVPlayer", "AVPlayerItem", "objc2-core-media"] }
-objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioApplication", "AVAudioRecorder", "AVAudioSession", "AVAudioSessionTypes", "block2"] }
-objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMTime", "objc2"] }
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "AVAnimation", "AVAsset", "AVAssetResourceLoader", "AVAssetSegmentReport", "AVAssetWriter", "AVAssetWriterInput", "AVCaptureAudioDataOutput", "AVCaptureDevice", "AVCaptureInput", "AVCaptureOutput", "AVCaptureOutputBase", "AVCaptureSession", "AVCaptureSessionPreset", "AVCaptureVideoDataOutput", "AVCaptureVideoPreviewLayer", "AVMediaFormat", "AVPlayer", "AVPlayerItem", "block2", "dispatch2", "objc2-core-foundation", "objc2-core-media", "objc2-quartz-core", "objc2-uniform-type-identifiers"] }
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioApplication", "AVAudioBuffer", "AVAudioEngine", "AVAudioFormat", "AVAudioIONode", "AVAudioNode", "AVAudioRecorder", "AVAudioSession", "AVAudioSessionTypes", "AVAudioTime", "AVAudioTypes", "AVSpeechSynthesis", "bitflags", "block2"] }
+objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMAttachment", "CMBase", "CMBlockBuffer", "CMFormatDescription", "CMSampleBuffer", "CMTime", "objc2", "objc2-core-audio-types", "objc2-core-video"] }
+objc2-core-audio-types = { version = "0.3", default-features = false, features = ["std", "bitflags", "CoreAudioBaseTypes"] }
+objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "objc2-core-foundation"] }
+# what the Apple Watch app asks
+objc2-watch-connectivity = { version = "0.3", default-features = false, features = ["std", "WCError", "WCSession", "WCSessionFile", "block2"] }
 objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType"] }
 # the keychain (MIT OR Apache-2.0)
 security-framework = "3"

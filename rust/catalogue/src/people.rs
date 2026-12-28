@@ -42,7 +42,7 @@ pub const SCHEMA: Schema = Schema {
 
 /// Every table whose rows point at a person, with the column that does. A table a catalogue doesn't have yet is
 /// skipped.
-pub const LINKS: [(&str, &str); 10] = [
+pub const LINKS: [(&str, &str); 12] = [
     ("face_prints", "voice_id"),
     ("face_rejects", "voice_id"),
     ("tagged_people", "voice_id"),
@@ -53,7 +53,100 @@ pub const LINKS: [(&str, &str); 10] = [
     ("kg_entities", "voice_id"),
     ("catchup_items", "voice_id"),
     ("catchup_people", "voice_id"),
+    // who a file is about, and whose document it seems to be (ADR-148)
+    ("resource_people", "voice_id"),
+    ("paper_people", "voice_id"),
 ];
+
+/// Tables that point at a person another way: from two columns, or as text (`v12`, as homes and links name things).
+/// `(table, column, whether it's text)`; written down as `table.column`.
+const MORE: [(&str, &str, bool); 6] = [
+    ("tie_answers", "src", false),
+    ("tie_answers", "dst", false),
+    ("onto_links", "src", true),
+    ("onto_links", "dst", true),
+    ("onto_classing", "target", true),
+    ("filings", "target", true),
+];
+
+/// One column that points at a person.
+struct Link {
+    /// How `person_merge_links` names it.
+    key: String,
+    tbl: &'static str,
+    col: &'static str,
+    text: bool,
+}
+
+impl Link {
+    /// A person's id as this column holds it.
+    fn value(&self, id: &Py) -> Py {
+        if self.text {
+            text(&format!("v{}", id.to_str()))
+        } else {
+            id.clone()
+        }
+    }
+}
+
+fn links() -> Vec<Link> {
+    let mut out: Vec<Link> = LINKS
+        .iter()
+        .map(|(tbl, col)| Link {
+            key: (*tbl).to_string(),
+            tbl,
+            col,
+            text: false,
+        })
+        .collect();
+    out.extend(MORE.iter().map(|(tbl, col, text)| Link {
+        key: format!("{tbl}.{col}"),
+        tbl,
+        col,
+        text: *text,
+    }));
+    out
+}
+
+/// Whether the owner said something of a person that isn't in a recording: whose document it is, who they're related
+/// to. Such a person stays when their last recording goes to someone else.
+pub(crate) fn held(db: &Db, id: &Py) -> Result<bool> {
+    let v = text(&format!("v{}", id.to_str()));
+    for (tbl, sql, args) in [
+        (
+            "resource_people",
+            "SELECT 1 AS x FROM resource_people WHERE voice_id = ? LIMIT 1",
+            vec![id.clone()],
+        ),
+        (
+            "onto_links",
+            "SELECT 1 AS x FROM onto_links WHERE src = ? OR dst = ? LIMIT 1",
+            vec![v.clone(), v],
+        ),
+    ] {
+        if has_table(db, tbl)? && db.one(sql, &args)?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// After people are deleted: what names them as text goes too, so a person made later with the same number doesn't
+/// find someone else's family.
+pub(crate) fn forget_gone(db: &mut Db) -> Result<()> {
+    for (tbl, col, _) in MORE.iter().filter(|m| m.2) {
+        if has_table(db, tbl)? {
+            db.execute(
+                &format!(
+                    "DELETE FROM {tbl} WHERE {col} GLOB 'v[0-9]*' AND CAST(substr({col}, 2) AS INTEGER) NOT IN \
+                     (SELECT id FROM voices)"
+                ),
+                &[],
+            )?;
+        }
+    }
+    Ok(())
+}
 
 /// The graph's merge, as `tbl` writes it.
 pub const GRAPH: &str = "kg_merges";
@@ -93,12 +186,13 @@ pub fn prepare(st: &Store, old: &str, new: &str) -> Result<()> {
         ) else {
             return Ok(false);
         };
-        for (tbl, col) in LINKS {
+        for l in links() {
+            let (tbl, col) = (l.tbl, l.col);
             if has_table(db, tbl)?
                 && db
                     .one(
                         &format!("SELECT 1 AS x FROM {tbl} WHERE {col} = ? LIMIT 1"),
-                        &[at(&src, "id").clone()],
+                        &[l.value(at(&src, "id"))],
                     )?
                     .is_some()
             {
@@ -110,8 +204,8 @@ pub fn prepare(st: &Store, old: &str, new: &str) -> Result<()> {
     if wanted { ensure(st) } else { Ok(()) }
 }
 
-fn column_of(tbl: &str) -> Option<&'static str> {
-    LINKS.iter().find(|(t, _)| *t == tbl).map(|(_, c)| *c)
+fn link_of(key: &str) -> Option<Link> {
+    links().into_iter().find(|l| l.key == key)
 }
 
 pub(crate) fn has_table(db: &Db, name: &str) -> Result<bool> {
@@ -139,25 +233,26 @@ pub(crate) fn move_links(db: &mut Db, merge_id: i64, gone: &Py, into: &Py) -> Re
         return Ok(0);
     }
     let mut n = 0;
-    for (tbl, col) in LINKS {
+    for l in links() {
+        let (tbl, col, key) = (l.tbl, l.col, l.key.as_str());
         if !has_table(db, tbl)? {
             continue;
         }
         let rows = db.dicts(
             &format!("SELECT rowid AS _rowid_, * FROM {tbl} WHERE {col} = ?"),
-            std::slice::from_ref(gone),
+            &[l.value(gone)],
         )?;
         for mut r in rows {
             let rid = r.remove_str("_rowid_").unwrap_or(Py::None);
             let done = db.execute(
                 &format!("UPDATE OR IGNORE {tbl} SET {col} = ? WHERE rowid = ?"),
-                &[into.clone(), rid.clone()],
+                &[l.value(into), rid.clone()],
             )?;
             if done.rowcount > 0 {
-                note(db, merge_id, tbl, rid, Py::None)?;
+                note(db, merge_id, key, rid, Py::None)?;
             } else {
                 // the kept person already has this one: it goes with the person merged in, kept here to come back
-                note(db, merge_id, tbl, Py::None, j(&Py::Dict(r))?)?;
+                note(db, merge_id, key, Py::None, j(&Py::Dict(r))?)?;
             }
             n += 1;
         }
@@ -176,9 +271,11 @@ pub(crate) fn restorable(db: &Db, merge_id: &Py, into: &Py) -> Result<i64> {
         "SELECT tbl, row_id, data FROM person_merge_links WHERE merge_id = ? AND tbl != ?",
         &[merge_id.clone(), text(GRAPH)],
     )? {
-        let tbl = at(&r, "tbl").to_str();
-        let Some(col) = column_of(&tbl) else { continue };
-        if !has_table(db, &tbl)? {
+        let Some(l) = link_of(&at(&r, "tbl").to_str()) else {
+            continue;
+        };
+        let (tbl, col) = (l.tbl, l.col);
+        if !has_table(db, tbl)? {
             continue;
         }
         let set_aside = at(&r, "data").truthy();
@@ -188,7 +285,7 @@ pub(crate) fn restorable(db: &Db, merge_id: &Py, into: &Py) -> Result<i64> {
                     &format!(
                         "SELECT 1 AS x FROM {tbl} WHERE rowid = ? AND ({col} = ? OR {col} IS NULL)"
                     ),
-                    &[at(&r, "row_id").clone(), into.clone()],
+                    &[at(&r, "row_id").clone(), l.value(into)],
                 )?
                 .is_some()
         {
@@ -224,9 +321,11 @@ pub(crate) fn move_back(db: &mut Db, merge_id: &Py, into: &Py, back: &Py) -> Res
         "SELECT tbl, row_id, data FROM person_merge_links WHERE merge_id = ? AND tbl != ? ORDER BY id",
         &[merge_id.clone(), text(GRAPH)],
     )? {
-        let tbl = at(&r, "tbl").to_str();
-        let Some(col) = column_of(&tbl) else { continue };
-        if !has_table(db, &tbl)? {
+        let Some(l) = link_of(&at(&r, "tbl").to_str()) else {
+            continue;
+        };
+        let (tbl, col) = (l.tbl, l.col);
+        if !has_table(db, tbl)? {
             continue;
         }
         if at(&r, "data").truthy() {
@@ -240,7 +339,11 @@ pub(crate) fn move_back(db: &mut Db, merge_id: &Py, into: &Py, back: &Py) -> Res
                 if !identifier(&k) {
                     return Err(PyError::new("ValueError", format!("a set-aside row of {tbl} has a column {k:?}")));
                 }
-                vals.push(if k == col { back.clone() } else { v.clone() });
+                vals.push(if k == col {
+                    l.value(back)
+                } else {
+                    v.clone()
+                });
                 cols.push(k);
             }
             if cols.is_empty() {
@@ -258,7 +361,7 @@ pub(crate) fn move_back(db: &mut Db, merge_id: &Py, into: &Py, back: &Py) -> Res
         } else {
             let done = db.execute(
                 &format!("UPDATE OR IGNORE {tbl} SET {col} = ? WHERE rowid = ? AND ({col} = ? OR {col} IS NULL)"),
-                &[back.clone(), at(&r, "row_id").clone(), into.clone()],
+                &[l.value(back), at(&r, "row_id").clone(), l.value(into)],
             )?;
             n += done.rowcount.max(0);
         }

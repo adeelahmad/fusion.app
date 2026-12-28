@@ -419,7 +419,8 @@ pub fn overview(st: &Store) -> Result<Py> {
     ]))
 }
 
-/// A new home: `{kind, name, parent_id?, status?, review_every_days?, aliases?, note?}`.
+/// A new home: `{kind, name, parent_id?, status?, review_every_days?, aliases?, note?}`. With `same_ok`, one of that
+/// kind and name that's there already is the answer: a phone may send the same one twice.
 pub fn create(st: &Store, d: &Dict) -> Result<Py> {
     let kind = text_field(d, "kind").unwrap_or_default();
     check_kind(&kind)?;
@@ -428,13 +429,18 @@ pub fn create(st: &Store, d: &Dict) -> Result<Py> {
         return Err(db::value_error("a home needs a name"));
     }
     SCHEMA.ensure(st)?;
-    if db::one(
+    let same = db::one(
         st,
         "SELECT id FROM homes WHERE kind = ? AND name = ? COLLATE NOCASE",
         &[s(&kind), s(&name)],
-    )?
-    .is_some()
-    {
+    )?;
+    if let Some(h) = same {
+        if d.get_str("same_ok").is_some_and(Py::truthy) {
+            return Ok(Py::Dict(shaped(get_home(
+                st,
+                i(at(&h, "id")).unwrap_or_default(),
+            )?)));
+        }
         return Err(db::value_error(format!(
             "there is already a {kind} called {name}"
         )));

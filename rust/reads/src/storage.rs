@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use fusion_config::env::Env;
@@ -1481,6 +1481,18 @@ pub fn token_urlsafe(n: usize) -> Result<String> {
 /// `make_store(cfg, name, base, chunk_size)`: NAME (crypt) over NAME-chunks (chunker) over BASE.
 /// Returns the two passwords (keep them).
 pub fn make_store(c: &Ctx, name: &str, base: &str, chunk_size: &str) -> Result<Py> {
+    let made = (token_urlsafe(24)?, token_urlsafe(24)?);
+    make_store_with(c, name, base, chunk_size, made)
+}
+
+/// The same with passwords of the caller's: the password and the salt.
+pub fn make_store_with(
+    c: &Ctx,
+    name: &str,
+    base: &str,
+    chunk_size: &str,
+    (password, salt): (String, String),
+) -> Result<Py> {
     let name = check_name(name)?;
     if remote_rx().search(base).is_none() {
         return Err(PyError::new(
@@ -1502,8 +1514,6 @@ pub fn make_store(c: &Ctx, name: &str, base: &str, chunk_size: &str) -> Result<P
             format!("{name} (or {chunks}) is already a remote"),
         ));
     }
-    let password = token_urlsafe(24)?;
-    let salt = token_urlsafe(24)?;
     run(
         c,
         &[
@@ -2182,6 +2192,122 @@ fn serve(c: &Ctx, remote: &str) -> Result<u16> {
     }
     procs.insert(remote.to_string(), (child, port));
     Ok(port)
+}
+
+/// A folder of a remote answering restic's REST protocol on this computer only, behind a name and password made for
+/// it: what backups write through. It stops when this goes.
+pub struct ServedRestic {
+    child: Child,
+    tag: String,
+    said: Arc<Mutex<std::collections::VecDeque<String>>>,
+    /// The address to use, its name and password in it (never to be logged).
+    pub url: String,
+}
+
+impl ServedRestic {
+    /// The last errors rclone gave, without its log's times: why something failed at the place.
+    pub fn errors(&self) -> Vec<String> {
+        self.said
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .cloned()
+            .collect()
+    }
+}
+
+impl Drop for ServedRestic {
+    fn drop(&mut self) {
+        let pid = self.child.id();
+        if matches!(self.child.try_wait(), Ok(None)) {
+            terminate(pid);
+            let end = Instant::now() + Duration::from_secs(5);
+            while matches!(self.child.try_wait(), Ok(None)) && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+        if let Ok(mut r) = RUNNING.lock()
+            && let Some(set) = r.get_mut(&self.tag)
+        {
+            set.remove(&pid);
+        }
+    }
+}
+
+/// `rclone serve restic` for a remote folder. A paused or stopped `tag` stops it ([`stop_running`]).
+pub fn serve_restic(c: &Ctx, uri: &str, tag: &str) -> Result<ServedRestic> {
+    let rc = exe(c);
+    if rc.is_empty() {
+        return Err(rclone_error(
+            "rclone isn't installed: Storage > Install rclone, or install it yourself and set rclone_path",
+        ));
+    }
+    let (user, pass) = (token_urlsafe(12)?, token_urlsafe(24)?);
+    let mut child = Command::new(&rc)
+        .envs(env(c))
+        .env("PATH", crate::tools::path())
+        .env("RCLONE_USER", &user)
+        .env("RCLONE_PASS", &pass)
+        .args(["--config", &conf(c).to_string_lossy()])
+        .args(["serve", "restic", uri, "--addr", "127.0.0.1:0"])
+        // (Google Drive's daily limit is an error at once, not hours of trying again)
+        .args(["--drive-stop-on-upload-limit", "--fast-list"])
+        // (what asks here tries again itself: with ten tries each, a dropped connection took minutes to be said)
+        .args(["--low-level-retries", "3"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| fusion_config::path::os_error(&e, &rc))?;
+    if let Ok(mut r) = RUNNING.lock() {
+        r.entry(tag.to_string()).or_default().insert(child.id());
+    }
+    let said = Arc::new(Mutex::new(std::collections::VecDeque::new()));
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    if let Some(pipe) = child.stderr.take() {
+        let said = said.clone();
+        std::thread::spawn(move || {
+            use std::io::BufRead as _;
+            for line in std::io::BufReader::new(pipe).lines() {
+                let Ok(line) = line else { break };
+                if let Some((_, rest)) = line.split_once("http://") {
+                    let _ = tx.send(rest.trim_end_matches(['/', ']']).to_string());
+                }
+                let low = line.to_lowercase();
+                if low.contains("error") || low.contains("failed") || low.contains("critical") {
+                    let text = stamp().sub_with(&line, 1, |_| String::new());
+                    let mut s = said.lock().unwrap_or_else(|e| e.into_inner());
+                    if s.back() != Some(&text) {
+                        s.push_back(text);
+                    }
+                    if s.len() > 20 {
+                        s.pop_front();
+                    }
+                }
+            }
+        });
+    }
+    let mut served = ServedRestic {
+        child,
+        tag: tag.to_string(),
+        said,
+        url: String::new(),
+    };
+    match rx.recv_timeout(Duration::from_secs(60)) {
+        Ok(addr) => {
+            served.url = format!("http://{user}:{pass}@{addr}/");
+            Ok(served)
+        }
+        Err(_) => {
+            let why = served
+                .errors()
+                .pop()
+                .unwrap_or_else(|| "it didn't start".into());
+            Err(rclone_error(format!("rclone serve restic: {why}")))
+        }
+    }
 }
 
 /// `SERVED.stop()`: every `rclone serve` stopped.

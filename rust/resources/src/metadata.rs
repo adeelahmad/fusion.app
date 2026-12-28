@@ -268,6 +268,35 @@ pub fn of(st: &Store, rid: i64) -> Result<Value> {
     Ok(json!({"facts": facts, "sources": sources, "own": own, "tags": tags}))
 }
 
+/// The properties in use: the keys of people's own facts (the tags aside), with how many resources have each and
+/// some of their values, most used first; `q` keeps the keys holding it. What a page suggests, and what a search
+/// can ask for (`budget>1000`).
+pub fn properties(st: &Store, q: &str, limit: i64) -> Result<Value> {
+    if !schema::here(st)?.present() {
+        return Ok(json!({"properties": []}));
+    }
+    let rows = db::all(
+        st,
+        "SELECT p.key AS key, COUNT(DISTINCT f.resource_id) AS n, json_group_array(DISTINCT CASE WHEN p.type IN \
+         ('text', 'integer', 'real') AND length(p.value) <= 60 THEN p.value END) AS vals FROM resource_facts f, \
+         json_each(CASE WHEN json_valid(f.data) THEN f.data ELSE '{}' END) p WHERE f.source = 'user' AND \
+         f.producer = 'user' AND p.key != 'tags' AND instr(lower(p.key), ?) > 0 GROUP BY lower(p.key) \
+         ORDER BY n DESC, key LIMIT ?",
+        &[Py::Str(q.trim().to_lowercase()), int(limit.clamp(1, 1000))],
+    )?;
+    Ok(json!({"properties": rows.iter().map(|r| {
+        let values: Vec<Value> = match json_of(db::at(r, "vals")) {
+            Value::Array(l) => l.into_iter().filter(|v| !v.is_null()).take(20).collect(),
+            _ => Vec::new(),
+        };
+        json!({
+            "key": db::at(r, "key").to_str(),
+            "resources": db::i(db::at(r, "n")).unwrap_or(0),
+            "values": values,
+        })
+    }).collect::<Vec<_>>()}))
+}
+
 /// The tags in use, with how many resources have each, most used first; `q` keeps those holding it.
 pub fn all_tags(st: &Store, q: &str, limit: i64) -> Result<Value> {
     if !schema::here(st)?.present() {

@@ -12,9 +12,9 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 219 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 36 are planned and not built yet).
+- 302 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 4 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
-- **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 16 and 14). Fewest: 4 and 4. Most: 26 and 26 (v0.1.0: 43 and 39).
+- **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 15 and 13). Fewest: 4 and 4. Most: 26 and 26 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
 - **Compute plugins and AI need no setup:** the plugins are built into the release (14 steps fewer on a Mac), and AI features use Fusion's own small model when nothing is set up (6 steps and a key become one wait for a 1.1 GB download).
 
@@ -71,6 +71,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Renamed pytts to Fusion, first step | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do: it is how Fusion is named. |
 | Rename, second step | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Press Cmd+, (Ctrl+,) to see Settings.  |
 | One binary | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do: ffmpeg and models download by themselves on first use. |
+| Sound read inside Fusion before ffmpeg is there | 4 (4+0) ? | 4 (4+0) ? | None. | Works as soon as a file is added. |
 | Resources and catalogue extensions | 7 (4+3) ? | 7 (4+3) ? | Blocks: Demo data. | Own steps: Open a recording.  |
 | Node roles | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Open a workflow (its nodes show their role).  |
 | Exactly-once commits | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do: always on. |
@@ -93,34 +94,56 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Mesh part 3 (PR 132, 141) | 16 (4+12) ? | 16 (4+12) ? | Blocks: A second machine as a node. SSH to the other machine. The release build is copied (Linux needs glibc 2.35, Ubuntu 22.04+); otherwise Fusion builds there, which needs passwordless sudo. | Own steps: Press Cmd+, (Ctrl+,); Open **Mesh**; Turn on **Take part in the mesh**. Other Fusion machines join by themselves over the node link; no phone needed. |
 | iPhone and iPad app with a keyboard, in Rust | 26 (4+22) ? | 26 (4+22) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: Add your Apple account in Xcode › Settings › Accounts (?); Connect the device and tap **Trust** (?); Turn on **Developer Mode** on it (?); Run `make iphone` (?); Wait for the build (?); Allow the app in Settings › General › VPN & Device Management (?); Open **Settings › iPhone and iPad**; Click **Pair a device**; Scan the code with the device's camera (?); Tap the link (?); Add the Fusion keyboard in the device's Settings (?); Turn on **Allow Full Access** (?). Needs a Mac with Xcode and Fusion's source; a free Apple account is enough, renewed every 7 days with `make iphone`. |
 | Your library on iPhone and iPad | 16 (4+12) ? | 16 (4+12) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: Open the app on the device; Tap **Library** (?). Once the app is on the device and paired (the row above). |
+| On iPhone and iPad, a recording as on the computer | 16 (4+12) ? | 16 (4+12) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: Open a recording; Tap a line (?). Once the app is paired. |
+| On iPhone and iPad, everything that waits for you | 15 (4+11) ? | 15 (4+11) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: Open **More › To review** (?). Once the app is paired. |
+| On iPhone and iPad, people and library as on the computer | 16 (4+12) ? | 16 (4+12) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: Open **Library**; Tap **Collections**, **Homes** or **Tags** (?). Once the app is paired. |
+| On iPhone and iPad, adding from anywhere | 16 (4+12) ? | 16 (4+12) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: In any app, tap **Share** (?); Pick **Fusion** (?). Once the app is paired. |
+| Record on iPhone and iPad with or without a connection | 17 (4+13) ? | 17 (4+13) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: Open **Capture**; Tap **Record** (?); Tap **Stop and add** (?). Once the app is paired. |
+| A page kept from Safari as you see it, also one only for you when you're signed in, and… | 16 (4+12) ? | 16 (4+12) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: On a page in Safari, tap **Share** (?); Pick **Fusion** (?). Once the app is paired. |
+| On iPhone and iPad, everything you opened before while your computer is away | 14 (4+10) ? | 14 (4+10) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Nothing more to do once the app is paired. |
+| On iPhone and iPad, Fusion from any other app | 16 (4+12) ? | 16 (4+12) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: Select words and tap **Share** (?); Pick **Search in Fusion** (?). Once the app is paired. |
+| On iPhone and iPad, every other page of Fusion inside the app | 17 (4+13) ? | 17 (4+13) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: Open **More**; Tap a place, then a page (?); Sign in (once) (?). Once the app is paired, and the whole app is open through the tunnel (Open Fusion from anywhere). |
+| On iPhone and iPad, words your archive suggests for the dictionary, what you copied on… | 16 (4+12) ? | 16 (4+12) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: Open **More › Suggested words** (?); Tap **Add** (?). Once the app is paired. |
+| Talk with Fusion on iPhone and iPad | 17 (4+13) ? | 17 (4+13) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: Tap the microphone at the top (?); Allow the microphone and speech recognition (?); Ask your question (?). Once the app is paired. |
+| Siri, Shortcuts and links on iPhone and iPad | 16 (4+12) ? | 16 (4+12) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: Say "Ask Fusion" (?); Say your question (?). Once the app is on the device and paired; Siri knows the phrases with no setting up. |
+| Apple Watch app | 17 (4+13) ? | 17 (4+13) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. | Own steps: Open the Watch app on the iPhone (?); Press **Install** beside Fusion (?); Open Fusion on the Watch (?). Once the app is on the iPhone and paired. |
 | Rented machine pools | 17 (4+13) ? | 17 (4+13) ? | Blocks: Compute plugins (built in). none: they come built into the release and show in Settings › Plugins. | Own steps: Press Cmd+, (Ctrl+,); Open **Plugins › AWS**; Paste the access key id; Paste the secret; Type the image (AMI id) (?); Type the security group (?); Type the price an hour (?); Save; Open **Sandboxes › Rented machines**; Click **Add a pool**; Click **Save**; Run a sandbox on the pool (?); Approve the start (?). Making the security group and picking the image happen in AWS's console (about 8 more steps there). Tried with a pretend provider only. |
 | Whisper on another machine's GPU | 24 (4+20) ? | 24 (4+20) ? | Blocks: A watched folder, Compute plugins (built in). files of your own; about 4 GB free for models; none: they come built into the release and show in Settings › Plugins. | Own steps: Press Cmd+, (Ctrl+,); Open **Plugins › Lambda**; Paste the API key; Type the SSH key name; Turn on **Let the instance end itself**; Type the firewall ruleset id (?); Save; Open **Sandboxes › Rented machines**; Click **Add a pool**; Pick **lambda** as the plugin; Paste the build address and its SHA-256 (?); Click **Save**; Open a flow and its **Transcribe (whisper)** node; Set **Run on** to the pool; Click **Run**; Approve the start (?). With a GPU node of your own: only the last four, without the approval. Making the CUDA build (make linux-gpu), putting it online and the firewall ruleset are more steps. Tried with pretend machines only. |
 | Namespaces (Work, Home and more) | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Open the namespace switcher; Click **New**; Type a name; Click **Create**.  |
 | Homes, the PARA way | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Library › Homes**; Open **Needs a home**; Pick a home for one.  |
+| To-dos in your projects and areas | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **Library › To-dos**; Type what there is to do; Press Enter.  |
 | Kinds of things (the ontology) | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Library › Kinds**; Open **Needs a kind**; Pick a kind for one.  |
 | AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed… | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Library › Homes**; Click **Ask AI to guess**; Wait; Press **File** on a guess.  |
 | Accessible app, website and docs (WCAG 2.2 AA) | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do. Text size: Appearance › Text size. |
 | A stopping server waits at most 10 s for open connections | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do. |
 | Stable Mac signing (the Keychain asks once, not every build) and the web app built with a… | 4 (4+0) ? | 4 (4+0) ? | None. | Only for builds made on the Mac (`make signing` once); the DMG is ad-hoc signed. |
+| One box for everything (Cmd+K, a button on every page, Quick Search on the Mac) | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Press **Cmd+K**; Type what you want; Press Enter.  |
 | Places by what you do | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do. |
 | Pages that showed errors for nothing fixed, after a sweep of every page | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do. |
 | Add a Linux GPU machine from the Mac | 15 (4+11) ? | 15 (4+11) ? | Blocks: A second machine as a node. SSH to the other machine. The release build is copied (Linux needs glibc 2.35, Ubuntu 22.04+); otherwise Fusion builds there, which needs passwordless sudo. | Own steps: Set **Device** to CUDA (NVIDIA); Wait for the build on the node (about 15 min) (?). With CUDA Fusion builds on the node. Without it, the newest release at adeelahmad/fusion.app (pre-releases included) is copied instead: no build, no sudo; it needs glibc 2.35 (Ubuntu 22.04+). |
 | Datasets page redesign | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **Teach › Datasets**; Open a dataset.  |
 | Topic passages show their real text and source (not the topic's name) | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **Teach › Topics**; Open a topic.  |
 | Long actions run in the background | 4 (4+0) ? | 4 (4+0) ? | None. | Nothing to do: any long action shows in **Jobs**. |
+| Change what Fusion found about a file as properties, and add your own, as in Logseq | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open a file's page; Press a value under **About it**; Type yours; Press Return.  |
+| Leftover copies in your storage found and deleted when you say so | 18 (4+14) ? | 18 (4+14) ? | Blocks: A watched folder, A storage remote (rclone). files of your own; about 4 GB free for models; an account at a storage service (S3, Drive, B2, SFTP...). | Own steps: Press **Find leftover copies**; Press **Delete**; Confirm.  |
 | Built-in demo | 6 (4+2) ? | 6 (4+2) ? | Blocks: Demo data. |  |
 | Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release… | 4 (4+0) ? | n/a | None. | This is the Mac base install. |
 | One-line install and update for Mac and Linux (site/install.sh) | 4 (4+0) ? | 4 (4+0) ? | None. | This is the base install (docs/install.md). |
 | Homebrew tap in the fusion.app repository | 4 (4+0) ? | 4 (4+0) ? | None. | Another way to the base install, for people who have Homebrew (2 commands then a wait). |
 | Models page (docs/models.md) | 4 (4+0) ? | 4 (4+0) ? | None. | A docs page; `fusion doctor` lists the same (needs the full path on a DMG install). |
 | Work spread over nodes | 17 (4+13) ? | 17 (4+13) ? | Blocks: A watched folder, A second machine as a node. files of your own; about 4 GB free for models; SSH to the other machine. The release build is copied (Linux needs glibc 2.35, Ubuntu 22.04+); otherwise Fusion builds there, which needs passwordless sudo. |  |
+| Nodes carry on while your Mac is away | 17 (4+13) ? | 17 (4+13) ? | Blocks: A watched folder, A second machine as a node. files of your own; about 4 GB free for models; SSH to the other machine. The release build is copied (Linux needs glibc 2.35, Ubuntu 22.04+); otherwise Fusion builds there, which needs passwordless sudo. | Nothing more to do once the node is added. |
+| Work shared over your own machines, and a pool's as the queue grows | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open a workflow with a **Transcribe (whisper)** node; Set **Run on** to **This computer and my other machines** (?). Needs a second machine added in **Settings › Your machines**. |
+| IPv6 addresses inside the mesh | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **Settings › Mesh**; Turn the mesh on (?); Turn on **IPv6 addresses inside the mesh too**. Each phone or laptop then needs its certificate renewed. |
 | Anonymous usage statistics, only if you say yes | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Click **Send anonymous statistics** on the first-run banner. Off by default; Settings › Privacy or `fusion usage-stats on\|off` changes it. |
+| What you use | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open **Settings › What you use**. Nothing to set up; it counts by itself, on your computer only. |
 | Docs site on MkDocs Material at /docs | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open fusion.app.adeelahmad.net/docs. Nothing to install: the docs are on the website. |
 | Suits the computer it starts on, for free | 8 (4+4) ? | 8 (4+4) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Nothing to set: Fusion picks it on its first start. |
-| Windows download with a one-line installer | n/a | n/a | None. | Windows only: open PowerShell, paste the line, press Return (3 steps). |
+| Windows download | n/a | n/a | None. | Windows only: open PowerShell, paste the line, press Return (3 steps). |
 | Live monitoring | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open **Settings › Monitor** (or click the bars top right). Another machine's charts need it added as a node first. |
 | To review | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open **Home › To review**. Nothing to set up. |
 | Capture | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **Capture**; Press **Record**. The browser asks once for the microphone. |
+| All features on one page | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Click **All** at the foot of the bar.  |
 
 ### Workflows and canvas
 
@@ -129,6 +152,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Flow engine in the app | 8 (4+4) ? | 8 (4+4) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Nothing more to do: every run uses it. |
 | Transcription shown as the built-in default flow | 8 (4+4) ? | 8 (4+4) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. |  |
 | Canvas | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Open a workflow; Click **Dry run**.  |
+| Pause and resume | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Click **Pause** beside the search box; Choose to stop now or finish first. Click **Resume** to carry on. |
 | Model and web steps | 14 (4+10) ? | 14 (4+10) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Workflows**; Copy a workflow; Drag in a Prompt node; Connect it; Type the prompt; Save; Click **Run**.  |
 | Rivet-style run visualizer | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Open a run; Click a file.  |
 | Workflow engine status and limits on the System page | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open **Settings › Queue and logs**.  |
@@ -158,6 +182,9 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Ask an AI agent | 14 (4+10) ? | 16 (4+12) ? | Blocks: Demo data, An AI model, from the Set up AI button, The sandbox (microVM). a provider account and key (or Ollama on this computer: about 5 more steps to install it and pull a model); Mac: Apple silicon. Linux: KVM (most PCs have it; most cloud VMs don't). | Own steps: Open **Workflows**; Click **Run…** on **Ask an AI agent**; Click **Run**. Without the sandbox the agent runs without its shell tool. |
 | Model as judge (llm.judge) and the 'Entities, judged, doubtful ones to an agent' flow | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Workflows**; Open 'Entities, judged'; Click **Run**.  |
 | AI spend ledger and budgets | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Press Cmd+, (Ctrl+,); Open **AI budgets**; Set a monthly budget; Save.  |
+| Webhooks | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Open a workflow with a webhook; Click its **Webhook** trigger; Type how many a minute; Save.  |
+| Approvals that need several people, and answering from a desktop notification | 13 (4+9) ? | 13 (4+9) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Copy a workflow; Drag in **Approve**; Type how many must approve; Save; Click **Run**; Press **Approve** on the notification (?). The notification's buttons need the desktop app. |
+| Conditions and an agent's tools picked from lists on the canvas | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Copy a workflow; Click an **If / else** or an agent node; Pick from the lists; Save.  |
 | Costs as one layer | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Press Cmd+, (Ctrl+,); Open **Costs**; Click **Yes** on what waits. Something must ask first: a training run or a rented machine (their own blocks). |
 | Cheap model for bulk work | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Press Cmd+, (Ctrl+,); Open **AI**; Turn on **Use a cheap model for bulk work**; Paste the DeepSeek API key; Click **Save**. Local instead: pick Ollama and type a model you pulled (Ollama install + pull are 2 more, no key). |
 
@@ -175,6 +202,8 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Functions | 12 (4+8) ? | 14 (4+10) ? | Blocks: The sandbox (microVM). Mac: Apple silicon. Linux: KVM (most PCs have it; most cloud VMs don't). | Own steps: Open **Automate › Functions**; Click **New function**; Type a name; Pick a runtime; Click **Make it**; Click **Run**; Wait, the first time, for the runtime's image (a few hundred MB) (?).  |
 | Function layers | 12 (4+8) ? | 14 (4+10) ? | Blocks: The sandbox (microVM). Mac: Apple silicon. Linux: KVM (most PCs have it; most cloud VMs don't). | Own steps: Open **Automate › Functions**; Click **New layer**; Type a name; Pick its .zip; Click **Make it**; Type the layer's name under **Layers** of a function; Click **Save**. After a function exists (the row above). |
 | Function invoke address | 10 (4+6) ? | 12 (4+8) ? | Blocks: The sandbox (microVM). Mac: Apple silicon. Linux: KVM (most PCs have it; most cloud VMs don't). | Own steps: Open **Automate › Functions**; Click **New invoke key**; Click **Make it**; Copy the secret; Run `aws lambda invoke --endpoint-url ...` on the calling machine. After a function exists; a machine on another network needs the mesh or Fusion's API listening there. |
+| Plugin screens and themes in sandboxed frames, scoped API tokens, OS sandbox for… | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Settings › Plugins**; Install a plugin; Allow it (?); Open its page.  |
+| Python node | 14 (4+10) ? | 14 (4+10) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Copy a workflow; Drag in **Python**; Type the sites and packages (?); Type the code; Approve the code; Save; Click **Run**.  |
 
 ### Chat (Ask)
 
@@ -186,10 +215,12 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | A shell per conversation in a microVM, Fusion's tools as commands | 11 (4+7) ? | 13 (4+9) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI), The sandbox (microVM). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama); Mac: Apple silicon. Linux: KVM (most PCs have it; most cloud VMs don't). | Own steps: Open **Home › Ask**; Turn the shell on for the chat (?); Ask for something that needs it.  |
 | Ask searches documents, emails and on-screen text by meaning too, citing pages | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder, An AI model (Fusion's own, or Settings › AI). files of your own; about 4 GB free for models; none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Home › Ask**; Type a question; Press Return. A folder with documents. |
 | Search by meaning on Google's EmbeddingGemma 2 (local, the default), an index per… | 8 (4+4) ? | 8 (4+4) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Nothing to do: it downloads once (350 MB) and indexes in the background. Another index: **Settings › Ask › Search by meaning › Use for search** (2 steps). |
+| Everything a chat changed in one list, with Undo on each and Undo all | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Home › Ask**; Ask it to change something; Click **Changes**; Click **Undo**.  |
 | Export Ask conversations | 12 (4+8) ? | 12 (4+8) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Home › Ask**; Ask a question; Click **Export**; Pick a format; Click **Export**. Several at once: **Select** in the history, tick them (2 more). |
 | Make a collection from conversations | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Home › Ask**; Ask a question; Click **Make a collection**; Click **Create**.  |
 | Voice chat | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Open **Ask**; Hold **Talk** and speak; Let go; Allow the microphone (once). Needs a speech model (Settings › Speech to text › Model) and an AI model for the answer. |
 | Assistant on every page | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Press **✦ Assistant** (⌘I); Type what you want; Press Return. It asks before steps your mode doesn't allow: Settings › Assistant. |
+| Do anything in the app by asking in the Ask chat | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **Ask**; Type what you want done; Press Return. With no AI set up, Fusion's own small model downloads once on the first question. |
 | Assistant permission modes | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **Settings › Assistant**; Pick a mode.  |
 
 ### Audio (the original app, kept)
@@ -204,6 +235,9 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Music or talk, reuse parts heard before, garbled-line repair, translation, sentiment and… | 8 (4+4) ? | 8 (4+4) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Translation and garbled-line repair with AI need the AI block. |
 | Restore the sound of a whole file (audio.restore_file) to a 48 kHz FLAC | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a recording; Open **⋯**; Click **Restore the sound**.  |
 | Waveform player with people at their timecodes (their face, else a letter), under the… | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open a recording; Press Play.  |
+| The small player at the bottom shows the sound's shape | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open a recording; Press **Play**; Open **Home**.  |
+| A two-channel call as text with who said what, taken from the channel, not guessed from… | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open a call; Click **Make a copy**; Click **As text, by the two sides of a call**; Click **Create**. Shown for recordings with two channels. |
+| Loudness as broadcasters measure it, with the stretches much louder than the rest | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Automate**; Open **Recording: how loud it is**; Click **Run**; Pick a recording.  |
 | Emotion analysis | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a recording; Open **Mood**; Click to run SenseVoice. SenseVoice (240 MB) downloads on first use. |
 | Sentiment analysis | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open a recording; Open **Mood**.  |
 | Transcribe the rest | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a recording marked **Transcribed in part**; Click **Transcribe the rest**. Only recordings transcribed where a known voice spoke. For all of them: Search, then **Transcribe the rest of all**. |
@@ -213,6 +247,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Feature | Mac steps | Linux steps | Prerequisites | Notes |
 |---|---|---|---|---|
 | Screen and meeting capture (source.screen) | 11 (4+7) ? | 11 (4+7) ? | Blocks: Screen capture. Linux: an X11 session. | Own steps: Wait for the first piece.  |
+| Cameras and screens | 10 (4+6) ? | 7 (4+3) ? | None. | Own steps: Open **Capture › Cameras and screens**; Click **Allow…** beside the cameras, microphones and screen; Say yes to each when macOS asks; Quit and reopen Fusion, for screens (?); Tick what to record; Press **Record**. One window alone and the computer's sound: Macs (Linux records its sound too). |
 | Mac screen capture through ScreenCaptureKit | 11 (4+7) ? | n/a | Blocks: Screen capture. Linux: an X11 session. | Own steps: Turn on **Record the computer's sound too**. macOS 15 or later (older Macs pause instead). |
 | Every video node runs by itself on keyframes (video-frames v5) | 9 (4+5) ? | 9 (4+5) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a video. A folder with videos. |
 | OCR on keyframes and pictures (image.ocr), searchable at its time, MCP on_screen | 9 (4+5) ? | 9 (4+5) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Search for words seen on screen.  |
@@ -227,6 +262,12 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Small video nodes from the owner's scripts | 13 (4+9) ? | 13 (4+9) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Copy a video workflow; Drag in the node; Save; Click **Run**.  |
 | Video workflows by frames and by shots | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Home › Scenes**; Type words.  |
 | Video training set (video-dataset) | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Open `video-dataset`; Click **Run**; Wait.  |
+| Subtitles on a video | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open a video; Click **Make a copy**; Click **With subtitles**; Click **Create**.  |
+| Blur every face, private text and private words along a video, to share it | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open a video; Click **Make a copy**; Click **With faces and private text blurred**; Click **Create**. The models that find faces and read text download on first use. |
+| Convert a recording | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open a video; Click **Make a copy**; Click **Smaller, or another format**; Click **Create**.  |
+| Find the black, frozen and silent parts of a video, and the subtitles it came with | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Automate**; Open **Video: quiet parts and its own subtitles**; Click **Run**; Pick a video.  |
+| Enlarge a whole video 2 or 4 times, with a before and after view | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open a video; Click **Make a copy**; Click **Larger and sharper**; Click **Create**. Detail downloads a model (70 MB) on first use. |
+| Split a long meeting into named parts where nobody is cut off | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open a recording; Click **Make a copy**; Click **Split into parts**; Click **Create**.  |
 
 ### Pictures
 
@@ -248,7 +289,10 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | People in this picture | 15 (4+11) ? | 15 (4+11) ? | Blocks: A watched folder, Face recognition on. files of your own; about 4 GB free for models. | Own steps: Open a picture; Click a face; Type the name.  |
 | A person's page suggests 'Looks like them' faces and 'Sounds like them' voices (from… | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **People**; Open a person; Click **It's them**.  |
 | Text read off photos searchable by meaning | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Search for words in a photo; Click **Show where**.  |
+| Every kind of file in a watched folder becomes a resource | 8 (4+4) ? | 8 (4+4) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. |  |
 | OCR in Urdu and other scripts | 9 (4+5) ? | 9 (4+5) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Search for words seen on a picture or a scan. Arabic script (Urdu) and the file's own language are read by default; the canvas node's Scripts picks others. |
+| On a Mac, Apple's own text recognition as a second reader of pictures and scans | 12 (4+8) ? | n/a | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Automate**; Open a workflow that reads text in pictures; Click the reading node; Pick **Apple's**. macOS only (Apple's Vision). |
+| AI apps ask who else may be a person, by voice and face, and pass on your yes or no | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Connect an AI app; Ask who else may be someone.  |
 
 ### Documents, email and web
 
@@ -265,6 +309,11 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Assign a document or an email to one or more people | 15 (4+11) ? | 15 (4+11) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Own steps: Open **Capture › Email**; Open an email; Type a name in **Assign to a person**; Click **Assign**. A document: open it, then the same two steps. |
 | Search by type | 15 (4+11) ? | 15 (4+11) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Own steps: Open **Library › Recordings**; Pick **Type › Email**; Type words; Press Return.  |
 | Every email backed up, held back or not, its archived copy carrying Fusion's details as… | 18 (4+14) ? | 18 (4+14) ? | Blocks: An email account (IMAP), A storage remote (rclone). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet; an account at a storage service (S3, Drive, B2, SFTP...). | Backups that take recordings take email too. |
+| Old mail from a mailbox file (.mbox: Gmail's Takeout, Apple Mail, Thunderbird), each… | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **Capture**; Drop the .mbox file. Gmail: Google Takeout makes the file. Apple Mail: Mailbox › Export Mailbox. |
+| Sign in to email with Google or Microsoft, without an app password, with an app you… | 14 (4+10) ? | 14 (4+10) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Register an app at Google or Microsoft (once); Open **Capture › Email accounts**; Open **Sign in with Google or Microsoft**; Paste the client id; Type your address; Click **Sign in**. Registering the app is free and takes about ten minutes. |
+| Zip, tar and gz files opened (each file inside comes in on its own), and older or rarer… | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **Capture**; Drop the file.  |
+| Follow websites and podcasts | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Open **Capture**; Click **Follow a website or podcast**; Paste its address; Click **Follow**.  |
+| Chats exported from WhatsApp and Telegram come in as conversations, a part for each day,… | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Export the chat in WhatsApp or Telegram; Open **Capture**; Drop the file.  |
 
 ### Search, tags and graph
 
@@ -282,11 +331,19 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Faces and Datasets tabs on each recording's page | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open a recording; Open **Faces** or **Datasets**.  |
 | Tags and metadata as nodes | 7 (4+3) ? | 7 (4+3) ? | Blocks: Demo data. | Own steps: Open **Library › Tags**.  |
 | search.tags, search.graph, search.content | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Copy a workflow; Drag in a search node; Save; Click **Run**.  |
+| Search by meaning stays quick in very large archives | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Search; Pick **By meaning**. Nothing to turn on. |
+| The graph covers every kind of file | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a document; Pick a name under **Mentioned**.  |
+| Tag many files at once from a search or the library | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Search; Click **Tag them**; Type a tag; Click **Add**.  |
 | Knowledge editor | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open a recording; Open **Notes**; Type /.  |
 | Visual whiteboards | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open a notes page; Switch to the whiteboard.  |
 | Connected notes | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open a notes page; Type @ and a name.  |
 | People graph | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **People**; Click the **Rank** column.  |
+| Photos from Apple | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Ask for **iCloud Photos** at privacy.apple.com, and download the files (?); Open **Capture › Photos from Apple**; Click **Find it in Downloads**; Click **Bring them over**. On a Mac with the library in Photos: choose **From the Photos app on this Mac** instead, and **Allow Full Access**. |
 | Catch up before you see or call someone | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **People › Catch up**; Pick your name (once). Recordings with named voices, yours among them. |
+| Worth knowing | 7 (4+3) ? | 7 (4+3) ? | Blocks: Demo data. | Own steps: Open **Home › Worth knowing**. Recordings, email, pictures or papers that Fusion has read. |
+| Try everything | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **Home › Try everything**; Press **Start**. It downloads the models each step needs, once. Asking and teaching a model need the chat model (1.1 GB). |
+| Documents under the people they belong to | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **People › Documents**; Drop a file or a folder; Press **File it**. Reading a photo of a paper downloads the text reader once. |
+| Family | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **People › Family**; Say who someone is and press **Add**.  |
 | Search like Google | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **Home**; Type a search with operators. Web results also need the address of a SearXNG server. |
 
 ### Datasets and evals
@@ -306,6 +363,11 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Eval questions (true/false, single choice, multiple choice, short answer, open) from… | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder, An AI model (Fusion's own, or Settings › AI). files of your own; about 4 GB free for models; none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Teach › Make examples**; Pick **Eval questions**; Click **Make**.  |
 | Genre and audience pairs per document, and every dataset prompt editable for the home… | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder, An AI model (Fusion's own, or Settings › AI). files of your own; about 4 GB free for models; none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Teach › Make examples › Prompts**; Edit a prompt; Save.  |
 | Topics word cloud and grid per namespace, a page per topic, and datasets generated from… | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Teach › Topics**; Pick topics; Click **Generate**.  |
+| A finished dataset as Parquet, or published to Hugging Face with a card, private unless… | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Datasets**; Open a dataset; Open **Finish and use**; Click **Parquet**. Publishing also needs a Hugging Face write token. |
+| Examples from a spreadsheet, CSV or JSON file | 13 (4+9) ? | 13 (4+9) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a dataset; Open **Make more**; Find the file under **From a table**; Press the columns; Click **Add**.  |
+| New examples written in the style of the ones you kept, each one yours to keep or throw… | 12 (4+8) ? | 12 (4+8) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open a dataset; Open **Make more**; Pick **More like the ones I kept**; Click **Make 10 examples**; Keep the good ones.  |
+| A Refine button on each version | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open a dataset; Turn on **Advanced**; Open **Finish and use**; Click **Refine**. OpenRefine itself needs the sandbox. |
+| People written several ways in a dataset become one name, matched to the people you know | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Teach › Datasets**; Open one that's being made; Open **Finish and use**; Click **Use this name**.  |
 | Similarity sets from Search | 12 (4+8) ? | 12 (4+8) ? | Blocks: Demo data. | Own steps: Open **Search**; Type words, press Return; Tick lines; Click **Build similarity set**; Answer pairs (repeat); Click **Save as dataset**. Uses the passages search by meaning has indexed (?). |
 | Facts and questions on every recording and file | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open a document or recording; Open **Facts** or **Questions**; Wait (the first time the models download) (?). Other languages download 2.2 GB more, once. |
 | Which passage answers? (reranking) | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Open a recording; Open **Questions**; Click **Rank passages**; Press 1 to 5 (repeat); Click **Save as dataset**. Needs search by meaning built (Settings › Ask) (?). |
@@ -325,23 +387,54 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Train on a rented GPU | 13 (4+9) ? | 13 (4+9) ? | Blocks: A watched folder, Compute plugins (built in). files of your own; about 4 GB free for models; none: they come built into the release and show in Settings › Plugins. | Own steps: Open **Fine-tune › Speech**; Paste the RunPod API key (asked there, saved when you train); Click **Train on RunPod**; Confirm the price; Wait. The compute plugins come built into the release. |
 | Spot GPUs for training on RunPod | 19 (4+15) ? | 19 (4+15) ? | Blocks: A watched folder, Compute plugins (built in). files of your own; about 4 GB free for models; none: they come built into the release and show in Settings › Plugins. | Own steps: Press Cmd+, (Ctrl+,); Open **Plugins › RunPod**; Paste the API key; Paste the S3 key; Paste the S3 secret; Turn **spot** on; Save; Open **Fine-tune › Speech**; Click **Train on RunPod**; Confirm the price; Wait. Tried against a stand-in RunPod only. |
 | Lambda Labs and Azure ML GPU training plugins | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, Compute plugins (built in). none: they come built into the release and show in Settings › Plugins. | Own steps: Open **Fine-tune › Chat model**; Paste the API key (asked there, saved when you start); Click **Fine-tune**; Confirm the price; Wait. The demo's frozen chat dataset is picked (the newest frozen one). A server other than OpenAI: set its address in Settings › Plugins (+3). Lambda and Azure take more keys, asked on the same page (see docs/user/remote-training.md). |
+| Live progress from rented speech training | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Add a provider's key in **Settings › Plugins**; Open **Teach › Training runs**; Start a speech training there. Costs what the provider charges. |
+| Scores of fine-tuned models on Workflows › Compare | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Run **Evaluate: fine-tuned vs base model**; Open **Automate › Workflows › Compare**; Pick two workflows.  |
 | The learning loop for every model Fusion trains, running by itself | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Teach › Models in use**; Click **Run now**; Wait; Click **Use it**.  |
+
+### Make
+
+| Feature | Mac steps | Linux steps | Prerequisites | Notes |
+|---|---|---|---|---|
+| Make page | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Say what it's about, or pick files; Click **Make it**.  |
+| Read a text aloud in one voice or two, made on this computer | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Click **Read aloud**; Paste a text; Click **Make it**.  |
+| Pictures by your own ComfyUI, with its plain workflow or yours | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Start ComfyUI; Open **Home › Make**; Click **Picture**; Say what to draw; Click **Make it**. ComfyUI is a separate free program with models of its own. |
+| Short videos from your pictures, moments of your videos and words read aloud | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Click **Video**; Find pictures and moments; Click **Make it**.  |
+| Podcast episodes from your files | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Click **Podcast episode**; Pick files; Click **Make it**. To follow them in a podcast app: turn on **Your episodes as a podcast** and paste its address there. |
+| Translate a text or a file into another language with your own model | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Click **Translate**; Paste a text or find a file; Type the language; Click **Make it**.  |
+| What changed since last time, for other programs | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Send `GET /api/changes` with your token; Keep `next`; Send it as `after` the next time. For programs of your own. |
+| Voice studio | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Click **Voice studio**; Type a line and pick its voice; Click **Make it**. A voice downloads the first time it's used. |
 
 ### Outputs and integrations
 
 | Feature | Mac steps | Linux steps | Prerequisites | Notes |
 |---|---|---|---|---|
 | Telegram bot, notifications, MCP server through the Cloudflare tunnel, transcript exports… | 16 (4+12) ? | 16 (4+12) ? | Blocks: The Telegram bot. a Telegram account. | Exports need no setup: open a recording › Export (2 steps). |
-| Encrypted backups and restore | 14 (4+10) ? | 14 (4+10) ? | Blocks: A storage remote (rclone). an account at a storage service (S3, Drive, B2, SFTP...). | Own steps: Open **Backups**; Type a passphrase; Click **Back up now**.  |
+| Locked databases | 9 (4+5) ? | 9 (4+5) ? | None. | Own steps: Open **Settings › Backups**; Click **Back up here** and keep the recovery key; Type the recovery key back; Click **Check now** once the backup is made; Press **Lock the databases**.  |
+| Vault | 4 (4+0) ? | 4 (4+0) ? | None. | The databases are locked first. Then a file's page › **Move to the vault**. |
+| Locked files | 4 (4+0) ? | 4 (4+0) ? | None. | They're locked with the databases. The ones from before: Settings › Backups › **Delete them**, under Locked databases. |
+| Locked default store | 14 (4+10) ? | 14 (4+10) ? | Blocks: A storage remote (rclone). an account at a storage service (S3, Drive, B2, SFTP...). | Own steps: Open **Settings › Backups**, click **Back up here** and keep the recovery key; Open **Settings › Storage** and choose a remote under **Default store**; Turn on **Lock what goes there** and press **Save**.  |
+| A copy of the databases and settings saved before an update changes anything (the last… | 4 (4+0) ? | 4 (4+0) ? | None. | Fusion makes it by itself. To go back: Settings › Backups › Go back to this copy. |
+| Storage remotes | 11 (4+7) ? | 11 (4+7) ? | Blocks: A storage remote (rclone). an account at a storage service (S3, Drive, B2, SFTP...). |  |
+| Encrypted backups and restore to your own storage | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **Backups**; Click **Back up here**; Keep the recovery key. A drive plugged in; a cloud drive needs a storage remote (rclone). |
+| GPG key or YubiKey | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **Settings › Backups** with backups on; Click **Add a GPG key or YubiKey**; Paste what `gpg --armor --export` prints and click **Add it**. Needs GnuPG and a key of your own that can encrypt. |
 | MCP tools added | 12 (4+8) ? | 12 (4+8) ? | Blocks: The MCP server, for an AI app on this computer. an MCP-capable AI app (Claude, Cursor, VS Code...). | Own steps: Ask the AI app about your archive.  |
 | MCP sign-in with OAuth 2.1 so ChatGPT and other remote apps can connect | 14 (4+10) ? | 14 (4+10) ? | Blocks: Remote access (Cloudflare quick tunnel) and OAuth. an account at the remote AI app. |  |
 | Real Telegram buttons for approvals (bot linked) | 20 (4+16) ? | 20 (4+16) ? | Blocks: The Telegram bot, Demo data. a Telegram account. | Own steps: Make and run a workflow with **Approve** (6 steps); Press **Approve** in Telegram.  |
+| Email to yourself | 14 (4+10) ? | 14 (4+10) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Own steps: Open **Home › Make**; Open something you made; Click **Email it to me**.  |
+| Share by label | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Library › Share**; Find files and label them; Click **See what goes in**; Click **Make the package**.  |
 | Your own dictionary and snippets | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Open **Capture › Dictionary**; Click **New entry**; Type the word; Click **Create**.  |
 | Clipboard history on the Mac, like Paste | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **Capture › Clipboard**; Turn on **Keep a history of what you copy**; Copy something. A Mac with Fusion.app open. |
 | Quick Search inserts what it finds into the app you're in | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Press **Option+Space**; Type a word; Press Return; Allow Fusion in **Accessibility** (once). A Mac, and something in the dictionary, the clipboard history or the archive. Elsewhere Return copies it. |
 | Fusion's keyboard for the Mac, an input method | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Menu bar: **Set Up Keyboard…**; Choose **Fusion Keyboard** in the input menu. A Mac, and something in the dictionary. |
+| Send to Fusion from any app | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Right-click a file; Click **Send to Fusion**. On a Mac, open Fusion.app once first; the Share menu and Finder's marks are turned on in System Settings › Extensions. |
 | Sync between devices through iCloud Drive or any synced folder | 10 (4+6) ? | 10 (4+6) ? | None. | Own steps: Open **Settings › Sync between devices**; Click **Make one**; Click **Save**; Turn on **Sync with your other devices**; Turn on what to sync; Do the same on the other computer with that passphrase. Two computers with iCloud Drive on, or another folder they share. |
 | Your models | 18 (4+14) ? | 18 (4+14) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Teach › Your models**; Type what it should know about; Click **Find files**; Tick the files; Click **Write the questions**; Wait; Read them; Click **Teach it**; Wait; Click **Use it in Ask**. Fusion's own free model does all of it: no AI key, no graphics card. The page says how long teaching takes first. |
+
+### Vision and business
+
+| Feature | Mac steps | Linux steps | Prerequisites | Notes |
+|---|---|---|---|---|
+| Training gyms | 12 (4+8) ? | 12 (4+8) ? | Blocks: Demo data. | Own steps: Open **Teach › Datasets**; Open a finished one; Open **Finish and use**; Click **Package to license**; Note who said yes; Click **Make the package**.  |
 
 ## Highest friction
 
@@ -353,8 +446,8 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Spot GPUs for training on RunPod | 19 (4+15) ? | 19 (4+15) ? | A watched folder, Compute plugins (built in) |
 | Mesh part 1 | 18 (4+14) ? | 18 (4+14) ? | The mesh, with one phone |
 | Mesh part 2 | 18 (4+14) ? | 18 (4+14) ? | The mesh, with one phone |
+| Leftover copies in your storage found and deleted when you say so | 18 (4+14) ? | 18 (4+14) ? | A watched folder, A storage remote (rclone) |
 | AWS steps for workflows | 18 (4+14) ? | 18 (4+14) ? | A watched folder, Compute plugins (built in) |
-| Every email backed up, held back or not, its archived copy carrying Fusion's details as… | 18 (4+14) ? | 18 (4+14) ? | An email account (IMAP), A storage remote (rclone) |
 
 ## Since v0.1.0
 
@@ -364,7 +457,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Compute plugins (built in) | 14 → 0 | 4 + 11 for the source base → 0 |
 | An AI model (Fusion's own, or Settings › AI) | 6 → 1 | 6 → 1 |
 | Base install (the install line) | 9 → 4 | 7 → 4 |
-| Median, every feature | 16 → 10 | 14 → 10 |
+| Median, every feature | 15 → 10 | 13 → 10 |
 | Most, any feature | 43 → 26 | 39 → 26 |
 
 - **One install line** (site/install.sh, [Installing Fusion](install.md)): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release, checks its SHA-256, installs without sudo, links `fusion` into ~/.local/bin and opens Fusion; run again, it updates. The Mac base drops from 9 steps to 4 (a curl download isn't quarantined, so no xattr or Open Anyway) and Linux from 7 to 4.
@@ -392,5 +485,5 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 ## Not counted
 
 - 7 rows with nothing for a user to set up: Branding kit; Releases; Security updates; CI; Real-server proofs; North star; Competitor scan.
-- 36 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
+- 4 planned or idea rows: not built yet ([the feature list](FEATURES.md)).
 

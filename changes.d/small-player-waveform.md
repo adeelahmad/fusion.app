@@ -1,0 +1,1 @@
+- The small player at the bottom shows the sound's shape: see where it's loud or quiet, and click to go there.

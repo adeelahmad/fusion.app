@@ -1,0 +1,46 @@
+/* Try everything: numbered steps, one open at a time, and the bar that follows to the page a step happens on. */
+.fu-tryintro { display: flex; flex-direction: column; gap: 22px; max-width: 64ch; font-size: 1.0625rem; line-height: 1.55; }
+.fu-tryintro p { margin: 0; }
+.fu-tryintro ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; }
+.fu-tryintro li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: start; }
+.fu-tryintro li svg { margin-top: 3px; color: var(--fu-positive); }
+.fu-btn.fu-trybig { display: inline-flex; align-items: center; min-height: 48px; padding: 0 24px; border-radius: 999px; font: 700 1.0625rem/1 var(--fu-font); text-decoration: none; }
+.fu-tryfar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; color: var(--fu-ink-2); }
+.fu-tryfar progress { flex: 1 1 200px; height: 8px; border: 0; border-radius: 99px; overflow: hidden; background: var(--fu-fill); appearance: none; }
+.fu-tryfar progress::-webkit-progress-bar { background: var(--fu-fill); }
+.fu-tryfar progress::-webkit-progress-value { background: var(--fu-accent); border-radius: 99px; }
+.fu-tryfar progress::-moz-progress-bar { background: var(--fu-accent); }
+.fu-trypart > h2 { margin: 0; font: 800 1.375rem/1.3 var(--fu-font); letter-spacing: -.015em; }
+.fu-trypart > p { margin: 4px 0 14px; max-width: 64ch; color: var(--fu-ink-2); line-height: 1.5; }
+.fu-trysteps { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--fu-line); }
+.fu-trystep { border-top: 1px solid var(--fu-line); }
+.fu-trystep h3 { margin: 0; font: inherit; }
+.fu-trystep h3 button { box-sizing: border-box; width: 100%; min-height: 64px; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 0; border: 0; background: none; color: var(--fu-ink); font: 400 1rem/1.35 var(--fu-font); text-align: left; cursor: pointer; }
+.fu-trystep h3 b { font-size: 1.0625rem; font-weight: 700; }
+.fu-trystep h3 button:hover b { text-decoration: underline; }
+.fu-trystep h3 em { font-style: normal; color: var(--fu-ink-2); }
+.fu-trynum { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--fu-fill-2); color: var(--fu-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.fu-trystep[data-open] .fu-trynum { background: var(--fu-ink); color: var(--fu-surface); }
+.fu-trynum[data-mark="works"], .fu-trystep[data-open] .fu-trynum[data-mark="works"] { background: var(--fu-good-bg); color: var(--fu-good); }
+.fu-trynum[data-mark="broken"], .fu-trystep[data-open] .fu-trynum[data-mark="broken"] { background: var(--fu-bad-bg); color: var(--fu-bad); }
+.fu-trybody { display: flex; flex-direction: column; gap: 16px; padding: 2px 0 26px 50px; max-width: 66ch; line-height: 1.55; font-size: 1.0625rem; }
+.fu-trybody p, .fu-trybody ol { margin: 0; } .fu-trybody > ol { padding-left: 1.3em; } .fu-trybody > ol > li + li { margin-top: 6px; }
+.fu-tryneeds { color: var(--fu-ink-2); }
+.fu-trysee { padding: 14px 18px; border-radius: 14px; background: var(--fu-fill-2); } .fu-trysee b { display: block; }
+.fu-trymarks { display: flex; flex-wrap: wrap; gap: 8px; } .fu-trymarks p { flex-basis: 100%; }
+.fu-trymarks .fu-btn, .fu-trybar .fu-btn, .fu-trysaw .fu-btn { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.fu-trysaw { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.fu-trysaw textarea { box-sizing: border-box; width: 100%; padding: 12px 14px; border: 1px solid var(--fu-ink-2); border-radius: 12px; background: var(--fu-surface); color: var(--fu-ink); font: 400 1rem/1.5 var(--fu-font); resize: vertical; }
+.fu-tryfiles { margin: 0; padding: 0; list-style: none; }
+.fu-tryfiles li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 40px; }
+.fu-tryfiles a { color: var(--fu-link); overflow-wrap: anywhere; } .fu-tryfiles em { font-style: normal; color: var(--fu-ink-2); }
+.fu-tryfiles [data-read] > span:first-child { color: var(--fu-positive); }
+.fu-tryfiles i { display: block; width: 14px; height: 14px; margin-left: 2px; border: 2px solid var(--fu-line); border-top-color: var(--fu-accent); border-radius: 50%; animation: fu-tryturn 1s linear infinite; }
+@keyframes fu-tryturn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .fu-tryfiles i { animation: none; } }
+.fu-trynow { padding: 16px 18px; border: 1px solid var(--fu-line); border-radius: 14px; } .fu-trynow h3 { margin: 0 0 6px; font: 700 1rem/1.4 var(--fu-font); }
+.fu-trynow ul { margin: 0; padding: 0; list-style: none; } .fu-trynow a { display: block; padding: 8px 0; color: var(--fu-ink); font-weight: 600; }
+.fu-trybar { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 4px; padding: 8px 16px; border-radius: 14px; background: var(--fu-accent-tint); color: var(--fu-ink); }
+.fu-trybar b { flex: 1 1 200px; }
+.fu-shell[data-phone] .fu-trybody { padding-left: 0; }
+.fu-shell[data-phone] .fu-trybar { margin: 0 12px 4px; } .fu-shell[data-phone] .fu-trybar b { flex-basis: 100%; }

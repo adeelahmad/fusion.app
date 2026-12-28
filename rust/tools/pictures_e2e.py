@@ -34,7 +34,8 @@ import sources_e2e as sources  # noqa: E402  (resources(), old())
 
 base.WORK = Path(os.environ.get("PICTURES_E2E_WORK") or base.FIXTURES / "pictures-e2e")
 check, until = base.check, base.until
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FONT = ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if sys.platform != "darwin" else
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf")
 STEPS = ["meta", "place", "sidecar", "decode", "colors", "codes", "phash", "embed", "objects", "caption", "moderate",
          "ocr", "meaning"]
 

@@ -660,7 +660,7 @@ pub(crate) fn vectors(home: &std::path::Path) -> Result<rusqlite::Connection> {
         std::fs::create_dir_all(d)
             .map_err(|e| fusion_config::path::os_error(&e, &d.to_string_lossy()))?;
     }
-    let con = rusqlite::Connection::open(&p).map_err(|e| sql_error(&e))?;
+    let con = fusion_db::open(&p).map_err(|e| sql_error(&e))?;
     con.busy_timeout(std::time::Duration::from_secs(30))
         .map_err(|e| sql_error(&e))?;
     con.execute_batch(
@@ -911,32 +911,78 @@ pub fn search_vec(
         "SELECT media_id, t0, t1, first, last, speakers, text, vector FROM chunks WHERE model = ?";
     let mut args: Vec<rusqlite::types::Value> =
         vec![rusqlite::types::Value::Text(model.to_string())];
-    let (sql, allowed) = match ids {
-        Some(ids) => {
-            args.extend(ids.iter().map(|i| rusqlite::types::Value::Integer(*i)));
-            (
-                format!(
-                    "{cols} AND media_id IN ({}) ORDER BY rowid",
-                    vec!["?"; ids.len()].join(", ")
-                ),
-                None,
+    let live = || -> Result<std::collections::HashSet<i64>> {
+        // (a deleted recording's passages may still be in the vectors: the catalogue's own only, not music)
+        Ok(db::all(
+            st,
+            &format!(
+                "SELECT id FROM media WHERE {}",
+                crate::audioclass::not_music("id")
+            ),
+            &[],
+        )?
+        .iter()
+        .filter_map(|r| db::i(at(r, "id")))
+        .collect())
+    };
+    let path = vectors_path(home);
+    let (sql, allowed) = if crate::rag_held::wanted(&path) {
+        let take = match ids {
+            Some(ids) => ids.iter().copied().collect(),
+            None => live()?,
+        };
+        let rowids = crate::rag_held::likely(&path, model, qv, k.saturating_mul(4), &take)
+            .map_err(|e| sql_error(&e))?;
+        (
+            format!("{cols} {} ORDER BY rowid", crate::rag_held::only(&rowids)),
+            None,
+        )
+    } else if let Some(ids) = ids {
+        args.extend(ids.iter().map(|i| rusqlite::types::Value::Integer(*i)));
+        (
+            format!(
+                "{cols} AND media_id IN ({}) ORDER BY rowid",
+                vec!["?"; ids.len()].join(", ")
+            ),
+            None,
+        )
+    } else {
+        (format!("{cols} ORDER BY rowid"), Some(live()?))
+    };
+    // (many passages: the nearest by a first look only)
+    let near = crate::coarse::rows(
+        &con,
+        home,
+        &crate::coarse::Which {
+            table: "chunks",
+            owner: "media_id",
+            model,
+            kind: None,
+        },
+        qv,
+        |m| match (&allowed, ids) {
+            (Some(live), _) => live.contains(&m),
+            (None, Some(ids)) => ids.contains(&m),
+            (None, None) => true,
+        },
+        k,
+        per_recording,
+    )?;
+    let sql = match near {
+        Some(rows) => {
+            args = vec![
+                rusqlite::types::Value::Text(rows),
+                rusqlite::types::Value::Text(model.to_string()),
+            ];
+            format!(
+                "{} ORDER BY rowid",
+                cols.replace(
+                    "WHERE model = ?",
+                    "WHERE rowid IN (SELECT value FROM json_each(?)) AND +model = ?"
+                )
             )
         }
-        None => {
-            // (a deleted recording's passages may still be in the vectors: the catalogue's own only, not music)
-            let live: std::collections::HashSet<i64> = db::all(
-                st,
-                &format!(
-                    "SELECT id FROM media WHERE {}",
-                    crate::audioclass::not_music("id")
-                ),
-                &[],
-            )?
-            .iter()
-            .filter_map(|r| db::i(at(r, "id")))
-            .collect();
-            (format!("{cols} ORDER BY rowid"), Some(live))
-        }
+        None => sql,
     };
     struct Hit {
         media_id: i64,

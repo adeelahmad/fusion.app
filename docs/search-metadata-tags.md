@@ -30,6 +30,13 @@ When a tag is new to a file, Fusion announces it as an event:
 A file's metadata is its facts from every source (the file itself, a sidecar, a model, you). For each key the best
 source wins: yours first. The metadata nodes change only yours, so what you set always wins.
 
+On a file's page, **About it** lists its title, date, author, description and place. Press a value to change it: Enter
+keeps it, Esc leaves it as it was, and **Put back** returns to what Fusion found. The file itself doesn't change.
+**Add property** keeps anything else, such as `client`, `budget` or `due`: numbers, `yes` or `no`, dates as
+`2027-03-01`, lists as `[a, b]`. Names and values you have used before are suggested. Search finds files by them, with
+`client:acme`, `budget>1000` or `due<2027-06-01`, and the nodes below read and change the same properties. A recording's
+page has its own fields instead (Settings › Map and fields).
+
 | Node | What it does |
 |---|---|
 | **Get metadata** (`meta.get`) | Puts out one key's value (`value`, `found`), all the facts (`facts`) and the tags (`tags`). A dot path reads inside an object: `exif.make`. Empty key: everything. |

@@ -1,6 +1,8 @@
 // /find - the results of one search over everything (ADR-141): the tabs with their counts, the Tools, the AI answer,
 // one list of every kind of file, and on a wide window what Fusion knows about the one picked beside it. The address
 // holds the whole search, so a link to it, Back and a reload all give the same page.
+import {PictureSearch} from '../components/PictureSearch';
+import {SoundSearch} from '../components/SoundSearch';
 import {useEffect, useRef, useState} from 'react';
 import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
@@ -26,6 +28,7 @@ import {asOneLine, askedOf, Card, findHref, Found, mediaId, NARROW, useLanguage}
 import {OtherDevices} from './OtherDevices';
 import {ResultRow, RowAction, Thumb} from './ResultRow';
 import {RunOnFiles} from './RunOnFiles';
+import {TagFiles} from './TagFiles';
 import {Tools} from './Tools';
 import {WebResults} from './Web';
 import './search.css';
@@ -107,6 +110,7 @@ function Named({d}: {d: Found}) {
   );
 }
 
+// (pictures by what they show and stretches by what they sound like are asked for beside the list: neither has words)
 export default function FindPage() {
   let {params} = useLocation();
   let language = useLanguage();
@@ -122,7 +126,7 @@ export default function FindPage() {
   let [tools, setTools] = useState(narrowed || !!asked.sort || window.innerWidth >= 1180);
   let [picked, setPicked] = useState<string | null>(null);
   let [over, setOver] = useState<Card | null>(null);
-  let [dialog, setDialog] = useState<{kind: 'keep'} | {kind: 'run'; one?: Card} | null>(null);
+  let [dialog, setDialog] = useState<{kind: 'keep'} | {kind: 'run' | 'tag'; one?: Card} | null>(null);
   let batch = useBatch(() => res.reload());
   let shown = useRef<Found | null>(null);
   if (res.data) {
@@ -150,8 +154,8 @@ export default function FindPage() {
       } else {
         setOver(c);
       }
-    } else if (a === 'run') {
-      setDialog({kind: 'run', one: c});
+    } else if (a === 'run' || a === 'tag') {
+      setDialog({kind: a, one: c});
     } else if (id != null) {
       batch.open(a, {ids: [id]}, 1);
     }
@@ -160,6 +164,7 @@ export default function FindPage() {
   let pics = tab === 'pictures';
   let strip = tab === 'all' && page === 1 && d ? d.results.filter(c => c.type === 'picture' && c.image) : [];
   let advanced = `/find/advanced${qs({...asked, tab: undefined})}`;
+  let asTable = `/search${qs({q: q || undefined})}`;
   let pages = d ? Math.ceil(d.total / d.per) : 0;
   return (
     <div className="fu-find" data-side={wide && !!current && !pics || undefined}>
@@ -205,6 +210,7 @@ export default function FindPage() {
                   <span role="status">{`${d.total.toLocaleString()} found`}</span>
                   <button type="button" className="fu-link" onClick={() => setDialog({kind: 'keep'})}>Save as a collection</button>
                   <button type="button" className="fu-link" onClick={async () => buildQa(await allRefs(asked))}>Make a dataset</button>
+                  <button type="button" className="fu-link" onClick={() => setDialog({kind: 'tag'})}>Tag them</button>
                   <button type="button" className="fu-link" onClick={() => setDialog({kind: 'run'})}>Run a workflow</button>
                   <button type="button" className="fu-link" onClick={async () => {
                     let ids = await recordings();
@@ -214,6 +220,7 @@ export default function FindPage() {
                       ToastQueue.info('Export writes transcripts, and none of these are recordings.', {timeout: 5000});
                     }
                   }}>Export</button>
+                  {(tab === 'recordings' || tab === 'all') && <a className="fu-link" href={asTable} onClick={e => go(e, asTable)}>Recordings as a table, with every filter</a>}
                 </div>
               )}
               {!d.total && !d.people.length && !d.things.length && (
@@ -245,6 +252,8 @@ export default function FindPage() {
                     : <a key={n} href={`/find${qs({...asked, page: n})}`} aria-current={n === page ? 'page' : undefined} aria-label={`Page ${n}`} onClick={e => go(e, `/find${qs({...asked, page: n})}`)}>{n}</a>))}
                 </nav>
               )}
+              {q && page === 1 && !narrowed && (tab === 'all' || pics) && <PictureSearch q={q} quiet={!pics} />}
+              {q && page === 1 && !narrowed && (tab === 'all' || tab === 'recordings') && <SoundSearch q={q} quiet={tab === 'all'} />}
               {q && tab === 'all' && page === 1 && !narrowed && <OtherDevices key={q} q={q} />}
               {q && tab === 'all' && page === 1 && <WebResults q={q} when={asked.when} />}
             </>
@@ -255,6 +264,8 @@ export default function FindPage() {
       {batch.dialogs}
       <DialogContainer onDismiss={() => setDialog(null)}>
         {dialog?.kind === 'keep' && <KeepDialog asked={asked} />}
+        {dialog?.kind === 'tag' && <TagFiles onDone={res.reload} refs={async () => (dialog.one ? [dialog.one.ref] : allRefs(asked))}
+          title={dialog.one ? dialog.one.title : `${d && d.total > MOST ? `The first ${MOST} of ` : 'The '}${plural(d?.total || 0, 'file')} this search found.`} />}
         {dialog?.kind === 'run' && (dialog.one
           ? <RunOnFiles refs={async () => [dialog.one!.ref]} title={dialog.one.title} />
           : <RunOnFiles refs={() => allRefs(asked)} title={`On ${d && d.total > MOST ? `the first ${MOST} of ` : 'the '}${plural(d?.total || 0, 'file')} this search found.`} />)}

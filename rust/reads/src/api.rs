@@ -884,6 +884,9 @@ pub fn handle(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
     if let Some(r) = crate::homes_api::handle(api, &st, route, req) {
         return r;
     }
+    if let Some(r) = crate::todos_api::handle(api, &st, route, req) {
+        return r;
+    }
     if let Some(r) = crate::day_api::handle(&st, route, req) {
         return r;
     }

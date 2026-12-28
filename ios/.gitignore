@@ -3,3 +3,4 @@ build/
 Local.xcconfig
 xcuserdata/
 project.xcworkspace/
+FusionNoWatch.xcodeproj/

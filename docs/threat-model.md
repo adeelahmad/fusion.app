@@ -121,18 +121,20 @@ and [what it does not](security/threat-model/not-provided.md).
 | Secrets, cloud, downloads, dependencies | OS secret store, budgets, SHA-256 pins, scans | Vault, spend-guard and pin tests; the [scan report](security/scan.md) |
 | Your other machines (ADR-100, ADR-101, ADR-102) | Noise with pinned keys; private routes only; Fusion as the mesh's CA with revocation | Route, wire and mesh unit tests; **not verified:** two physical machines |
 | Adding a phone by one QR (ADR-080, amended) | One-time 128-bit link, 10 minutes, key made at download and not kept, listener closes after use; on an untrusted network keep the key on the phone | `rust/mesh/src/phone.rs` tests; **not verified:** a real phone |
-| A paired iPhone or iPad (ADR-139) | Its own token, kept as a hash and ended by Unpair; 8 fixed calls, none that change recordings; clipboard history off for each device until turned on; no AI may see or change pairings | `rust/app/src/phones.rs` and `rust/phone` tests; **not verified:** a real device |
+| A paired iPhone or iPad (ADR-139) | Its own token, kept as a hash and ended by Unpair; calls and answers locked end to end, so the tunnel can't read them (ADR-170); 8 fixed calls, none that change recordings; clipboard history off for each device until turned on; no AI may see or change pairings | `rust/app/src/phones.rs` and `rust/phone` tests; **not verified:** a real device |
 | The sync folder (ADR-143) | Sealed before it's written (Argon2id, XChaCha20-Poly1305), each part bound to its device and place, so a changed or swapped file is refused; every part off until turned on; no AI may see or change sync; a passphrase of at least 12 characters, kept with the other secrets | `rust/sync` tests and `rust/tools/sync_e2e.py`; **not verified:** iCloud Drive itself. Whoever has the passphrase and the folder can write clips and words as one of your devices; an old copy of the whole folder put back isn't noticed |
-| Backups | AES-256-GCM, content-addressed chunks, key locked by passphrase (scrypt) and recovery key | Byte-for-byte parity with the original app's format; **not verified:** a full restore of a real archive on a new machine |
+| Backups | restic's format (AES-256-CTR with Poly1305-AES, a checksum on every piece), key opened by the recovery key or a passphrase | restic itself checks and restores them, and an empty computer gets everything back (`rust/tools/backup_e2e.py`, invented data); **not verified:** a real archive on a new machine |
 
 Every row in full, with its limits and the code that enforces it: [what Fusion provides](security/threat-model/provided-properties.md).
 
 ## Known gaps (alpha)
 
-- The catalogue is not encrypted at rest by Fusion; it relies on disk encryption.
-- What Fusion puts in the default store (copies of your files, offloaded files, and snapshots of the catalogue) is
-  encrypted only when that store is a secure store (Storage › **New secure store**). On a plain remote, the service that
-  keeps it can read it.
+- The databases are encrypted at rest only once you lock them (System › **Backups**, [how](user/encryption.md)). Files Fusion
+  makes, such as transcripts and thumbnails, are not: they rely on disk encryption.
+- What Fusion puts in the default store (copies of your files and offloaded files) is encrypted only when that store is a
+  secure store (Storage › **New secure store**). On a plain remote, the service that keeps it can read it. Snapshots of
+  the catalogue are locked once you set a passphrase (System › **Backups**); ones sent before that stay readable until you
+  delete them (`fusion store forget-readable`).
 - The macOS app is ad-hoc signed and not notarised (no Apple Developer account yet), so Gatekeeper can't vouch
   for it; check the published SHA-256.
 - Some dependencies carry advisories that can't be fixed until upstream moves (listed in the scan report, with why

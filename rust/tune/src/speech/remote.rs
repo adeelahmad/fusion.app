@@ -548,6 +548,7 @@ fn run(
             } else {
                 String::new()
             };
+            keep_progress(home, name, &ck);
             let _ = set_state(home, name, |s| {
                 s.message = format!("{plugin}: {msg}{money}")
             });
@@ -593,6 +594,21 @@ fn run(
             log::warn!("speech run {name}: {w}");
         }
         return Ok(true);
+    }
+}
+
+/// How far the remote trainer said it is, where a run on this computer writes it (`out/progress.jsonl`): the page
+/// shows both the same way. The result's own replaces it at the end.
+fn keep_progress(home: &Path, name: &str, ck: &Value) {
+    let Some(lines) = ck["progress"].as_array().filter(|l| !l.is_empty()) else {
+        return;
+    };
+    let body: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    let out = run_dir(home, name).join("out");
+    let done = std::fs::create_dir_all(&out)
+        .and_then(|()| std::fs::write(out.join("progress.jsonl"), body));
+    if let Err(e) = done {
+        log::warn!("speech run {name}: its progress can't be kept: {e}");
     }
 }
 

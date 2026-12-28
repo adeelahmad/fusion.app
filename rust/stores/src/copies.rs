@@ -158,6 +158,7 @@ pub fn pending(st: &Store, cfg: &Settings, limit: i64) -> Result<Vec<Dict>> {
     }
     let now = clock::time();
     let outputs = cfg.get("archive_outputs").truthy();
+    let vault = crate::vault::left_out(st, "m.id", "media_id")?;
     let rows = db::all(
         st,
         &format!(
@@ -165,7 +166,7 @@ pub fn pending(st: &Store, cfg: &Settings, limit: i64) -> Result<Vec<Dict>> {
              COALESCE(r.outputs_at, r.updated, 0) AS outputs_at, c.path AS copied, c.outputs_at AS \
              copied_outputs, c.at AS tried, c.error, COALESCE(c.tries, 0) AS tries FROM media m JOIN results r \
              ON r.media_id = m.id LEFT JOIN copies c ON c.media_id = m.id AND c.store = ? WHERE r.kind = 'ok' \
-             AND {FIRST_COPY} AND (c.path IS NULL OR c.error IS NOT NULL OR (? AND COALESCE(r.outputs_at, \
+             AND {FIRST_COPY} {vault} AND (c.path IS NULL OR c.error IS NOT NULL OR (? AND COALESCE(r.outputs_at, \
              r.updated, 0) > COALESCE(c.outputs_at, 0))) ORDER BY m.dated DESC LIMIT ?"
         ),
         &[s(&store), int(i64::from(outputs)), int(limit * 3)],
@@ -696,6 +697,25 @@ fn refresh(
     Ok(())
 }
 
+/// Places that were the default store before, and how many recordings and other files still have a copy there.
+pub fn elsewhere(st: &Store, cfg: &Settings) -> Result<Vec<Py>> {
+    let store = store_of(cfg)?;
+    let mut sql = "SELECT store, media_id AS id FROM copies WHERE path IS NOT NULL".to_string();
+    if archive::has_table(st, "archive_copies")? {
+        // (a recording is in both tables)
+        sql += " UNION ALL SELECT a.store, -a.resource_id FROM archive_copies a WHERE a.path IS NOT NULL AND NOT EXISTS \
+                (SELECT 1 FROM copies c WHERE c.store = a.store AND c.path = a.path)";
+    }
+    Ok(db::all(
+        st,
+        &format!("SELECT store, COUNT(*) AS copies FROM ({sql}) WHERE store != ? GROUP BY store ORDER BY store"),
+        &[s(&store)],
+    )?
+    .into_iter()
+    .map(Py::Dict)
+    .collect())
+}
+
 pub fn status(st: &Store, cfg: &Settings) -> Result<Dict> {
     let store = pycompat::strip(&str_or_empty(cfg.get("archive_store"))).to_string();
     let count = |sql: &str, args: &[Py]| -> Result<Py> {
@@ -765,6 +785,8 @@ struct CopierState {
     last: Dict,
     paused: bool,
     copying: Option<String>,
+    /// The key last seen beside a locked store ([`crate::locked_store::refresh`]).
+    key: Option<Py>,
 }
 
 impl Copier {
@@ -853,6 +875,22 @@ impl Copier {
         .await;
     }
 
+    /// After the passphrase changed, the key beside a locked store changes too. Asked of the store once for each key.
+    fn key_beside_the_store(&self) {
+        let here = crate::offsite::Here::new(self.cfg.clone(), self.env.clone(), self.home.clone());
+        let now = crate::backup::local(&here);
+        if now.is_none() || self.st().key == now {
+            return;
+        }
+        match crate::locked_store::refresh(&here) {
+            Ok(_) => self.st().key = now,
+            Err(e) => (self.log)(&format!(
+                "default store: its key wasn't brought up to date: {}",
+                e.message
+            )),
+        }
+    }
+
     async fn run_loop(self: Arc<Self>) {
         let store: Mutex<Option<Arc<Store>>> = Mutex::new(None);
         loop {
@@ -898,6 +936,7 @@ impl Copier {
                         cancelled: Some(&cancel),
                         progress: None,
                     };
+                    me.key_beside_the_store();
                     let got = run(&st, &ctx, &hooks, 50);
                     (Some(st), got)
                 })

@@ -4,7 +4,7 @@ through the pod's own HTTPS proxy (https://<pod>-8000.proxy.runpod.net), so a ru
 Python 3 standard library only; it runs on the rented pod, never on the owner's computer. Every request carries
 the header X-Fusion-Token, equal to FUSION_TOKEN (a random token Fusion makes for the run); anything else is 403.
 
-- GET /status: {"state": waiting|receiving|training|done|failed, "received", "out_size", "log"}
+- GET /status: {"state": waiting|receiving|training|done|failed, "received", "out_size", "log", "progress"}
 - PUT /job?offset=N: the body written at byte N of the job's tar
 - POST /start?size=N: the job's tar checked to be N bytes, unpacked into /w, and FUSION_COMMAND run there
   (FUSION_RESULT=/out.tar); done when /out.tar exists after, else failed
@@ -31,6 +31,7 @@ JOB = os.path.join(ROOT, "job.tar")
 OUT = os.path.join(ROOT, "out.tar")
 WORK = os.path.join(ROOT, "w")
 LOG = os.path.join(ROOT, "fusion.log")
+PROGRESS = os.path.join(ROOT, "progress.jsonl")
 TOKEN = os.environ.get("FUSION_TOKEN", "")
 COMMAND = os.environ.get("FUSION_COMMAND", "") or "sh remote.sh"
 MAX_SECONDS = int(float(os.environ.get("FUSION_MAX_SECONDS", "") or 14400))
@@ -57,6 +58,14 @@ def tail(n=40):
         return ""
 
 
+def progress():
+    try:
+        with open(PROGRESS, encoding="utf-8", errors="replace") as f:
+            return f.read(16384)
+    except OSError:
+        return ""
+
+
 def size_of(path):
     try:
         return os.path.getsize(path)
@@ -77,7 +86,7 @@ def run_job():
                 os.remove(JOB)
             except OSError:
                 pass
-            env = dict(os.environ, FUSION_RESULT=OUT, FUSION_MAX_SECONDS=str(MAX_SECONDS))
+            env = dict(os.environ, FUSION_RESULT=OUT, FUSION_PROGRESS=PROGRESS, FUSION_MAX_SECONDS=str(MAX_SECONDS))
             env.pop("FUSION_TOKEN", None)
             log("fusion: running " + COMMAND)
             with open(LOG, "ab") as out:
@@ -148,7 +157,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/status":
             with LOCK:
                 state = STATE["state"]
-            self.answer(200, {"state": state, "received": size_of(JOB), "out_size": size_of(OUT), "log": tail()})
+            self.answer(200, {"state": state, "received": size_of(JOB), "out_size": size_of(OUT), "log": tail(),
+                              "progress": progress()})
         elif path == "/out":
             self.send_out()
         else:

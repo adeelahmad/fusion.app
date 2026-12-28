@@ -255,6 +255,18 @@ body { margin: 0; }
 .fu-player .fu-ptitle:hover { text-decoration: underline; }
 .fu-player .fu-pstate { color: var(--fu-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fu-player input[type="range"] { flex: 1; min-width: 80px; accent-color: var(--fu-accent); }
+.fu-pwave { position: relative; flex: 1; min-width: 80px; height: 36px; display: flex; align-items: center; }
+.fu-pwave svg { position: absolute; inset: 2px 0; width: 100%; height: 32px; pointer-events: none; overflow: hidden; }
+.fu-pwave path { fill: none; stroke-width: 2; }
+.fu-pwave-rest { stroke: var(--fu-ink-2); opacity: .45; }
+.fu-pwave-played { stroke: var(--fu-accent); }
+/* the slider over the waveform: only its thumb shows, a thin line at the moment */
+.fu-pwave[data-shown] input[type="range"] { appearance: none; -webkit-appearance: none; width: 100%; height: 36px; margin: 0; background: transparent; cursor: pointer; border-radius: 4px; }
+.fu-pwave[data-shown] input[type="range"]::-webkit-slider-runnable-track { height: 36px; background: transparent; }
+.fu-pwave[data-shown] input[type="range"]::-moz-range-track { height: 36px; background: transparent; }
+.fu-pwave[data-shown] input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 3px; height: 36px; border-radius: 2px; background: var(--fu-ink); }
+.fu-pwave[data-shown] input[type="range"]::-moz-range-thumb { width: 3px; height: 36px; border: 0; border-radius: 2px; background: var(--fu-ink); }
+@media (forced-colors: active) { .fu-pwave svg { display: none; } }
 .fu-player .fu-perror { color: var(--fu-negative); }
 .fu-play { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--fu-accent); color: #fff; border: 0; cursor: pointer; flex: none; }
 
@@ -858,9 +870,17 @@ body[data-switching]::after { content: "Opening " attr(data-switching) "…"; po
 .fu-mbar > span[data-high] { background: var(--fu-warn); }
 .fu-sysmeter[data-alert] .fu-mbar > span { background: var(--fu-bad); }
 @media (prefers-reduced-motion: reduce) { .fu-mbar > span { transition: none; } }
-@media (max-width: 560px) { .fu-iconbtn.fu-sysmeter { display: none; } }
 
 /* the Monitor page: per-core bars */
 .fu-cores { display: grid; grid-template-columns: repeat(auto-fill, minmax(14px, 1fr)); gap: 4px; align-items: end; height: 56px; }
 .fu-cores > span { background: var(--fu-grey-bg); border-radius: 2px; height: 100%; display: flex; align-items: flex-end; overflow: hidden; }
 .fu-cores > span > span { display: block; width: 100%; background: var(--fu-accent); }
+
+/* The microphone is on (ADR-155): said above the composer for as long as it is */
+.fu-mic { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; background: var(--fu-bad-bg); color: var(--fu-ink); font: 14px/20px var(--fu-font); }
+.fu-mic-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--fu-negative); }
+.fu-mic[data-talking] .fu-mic-dot { animation: fu-mic-pulse 1.2s ease-in-out infinite; }
+.fu-mic-text { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.fu-mic-words { font-size: 16px; line-height: 24px; max-height: 96px; overflow-y: auto; overflow-wrap: anywhere; }
+@keyframes fu-mic-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--fu-negative) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .fu-mic[data-talking] .fu-mic-dot { animation: none; } }

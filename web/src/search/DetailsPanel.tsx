@@ -32,8 +32,10 @@ import {PlayerWave} from '../pages/file/Wave';
 import {BOOSTS, usePlayer} from '../player';
 import {AnalysisView} from '../resources/AnalysisView';
 import {AssignPeople} from '../resources/AssignPeople';
+import {PaperOf} from '../people/PaperCard';
 import {EmailOf} from '../resources/EmailOf';
 import {FacesOf} from '../resources/PeopleInPicture';
+import {Recorded} from '../resources/Recorded';
 import {TagsEditor} from '../resources/Tags';
 import {Act, Fold as PlainFold} from '../place/parts';
 import {go} from '../shell/Shell';
@@ -134,6 +136,7 @@ function RecordingDetails({c, id}: {c: Card; id: number}) {
           </div>
         </div>
       )}
+      <Recorded target={`m${id}`} />
       {doc && m && (
         <div className="fu-folds">
           <Fold id="summary" title="Summary" note={doc.ai_docs.some(d => d.workflow === 'summary') ? 'by AI' : 'not made yet'}>
@@ -215,6 +218,7 @@ function OtherDetails({c}: {c: Card}) {
       </Head>
       {c.type === 'picture' && <a className="fu-detpicture" href={c.href} onClick={e => go(e, c.href)}><img onError={e => { e.currentTarget.parentElement!.hidden = true; }} src={c.image || file} alt={c.description || c.title} loading="lazy" /></a>}
       {c.type === 'video' && r?.path && <video className="fu-detvideo" src={file} controls preload="metadata" />}
+      {(c.type === 'video' || c.type === 'recording') && <Recorded target={c.ref} />}
       {r && (
         <div className="fu-folds">
           {c.type === 'email' && <Fold id="email" title="The message">{() => <EmailOf target={c.ref} />}</Fold>}
@@ -223,6 +227,7 @@ function OtherDetails({c}: {c: Card}) {
               {() => <div className="fu-detstart">{(reader.data?.blocks || []).map(b => <p key={b.id}>{b.text.slice(0, 400)}</p>)}{reader.data && !reader.data.blocks.length && <p>No text read in it yet.</p>}</div>}</Fold>
           )}
           {r.resource_id != null && <Fold id="people" title="People">{() => <AssignPeople target={c.ref} />}</Fold>}
+          {r.resource_id != null && ['document', 'email', 'picture'].includes(c.type) && <Fold id="paper" title="File under a person">{() => <PaperOf target={c.ref} />}</Fold>}
           {c.type === 'picture' && <Fold id="faces" title="Faces">{() => <FacesOf resource={c.ref} />}</Fold>}
           {names.length > 0 && (
             <Fold id="mentioned" title="Mentioned" note={names.length}>

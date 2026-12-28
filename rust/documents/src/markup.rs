@@ -3,7 +3,7 @@
 
 use pulldown_cmark::{Event, HeadingLevel, MetadataBlockKind, Options, Parser, Tag, TagEnd};
 use scraper::{ElementRef, Html, Node, Selector};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::read::{Block, Doc, Format, Meta, iso_seconds, sections};
 
@@ -219,6 +219,33 @@ pub fn html(text: &str) -> Doc {
     if let Some(s) = content("meta[property='og:site_name']") {
         meta.extra.insert("site".into(), json!(s));
     }
+    let ld = linked_data(&page);
+    if meta.title.is_none() {
+        meta.title = ld.title;
+    }
+    if meta.author.as_ref().is_none_or(|a| a.starts_with("http")) {
+        meta.author = ld.author.or(meta.author.take());
+    }
+    if meta.created.is_none() {
+        meta.created = ld.published;
+    }
+    if meta.modified.is_none() {
+        meta.modified = ld.modified;
+    }
+    let link = first("link[rel='canonical']")
+        .and_then(|e| e.value().attr("href"))
+        .map(str::to_string);
+    if let Some(u) = saved_from(text)
+        .into_iter()
+        .chain(link)
+        .chain(content("meta[property='og:url']"))
+        .find(|u| u.starts_with("http://") || u.starts_with("https://"))
+    {
+        meta.extra.insert("url".into(), json!(u));
+    }
+    if let Some(t) = content("meta[property='og:type']").or(ld.kind) {
+        meta.extra.insert("type".into(), json!(t.to_lowercase()));
+    }
     let root = first("article")
         .or_else(|| first("main"))
         .or_else(|| first("[role='main']"))
@@ -230,6 +257,81 @@ pub fn html(text: &str) -> Doc {
         meta,
         parts: sections(doc),
     }
+}
+
+/// The address in the note browsers leave at the top of a page they save (`<!-- saved from url=(0023)https://… -->`),
+/// which Fusion leaves too.
+fn saved_from(text: &str) -> Option<String> {
+    let head: String = text.chars().take(4096).collect();
+    let at = head.split_once("saved from url=(")?.1;
+    let url = at.split_once(')')?.1.split_whitespace().next()?;
+    Some(url.trim_end_matches("-->").to_string()).filter(|u| !u.is_empty())
+}
+
+/// The note for a page Fusion saves itself.
+pub fn saved_note(url: &str) -> String {
+    let url: String = url
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(c, '<' | '>'))
+        .collect();
+    // ("--" would end the note early)
+    let url = url.replace("--", "%2D%2D");
+    format!("<!-- saved from url=({:04}){url} -->\n", url.len())
+}
+
+/// What a page says of itself in schema.org's JSON.
+#[derive(Default)]
+struct Linked {
+    title: Option<String>,
+    author: Option<String>,
+    published: Option<f64>,
+    modified: Option<f64>,
+    kind: Option<String>,
+}
+
+fn linked_data(page: &Html) -> Linked {
+    fn words(v: &Value) -> Option<String> {
+        match v {
+            Value::String(s) => Some(s.trim().to_string()).filter(|s| !s.is_empty()),
+            Value::Array(a) => {
+                let all: Vec<String> = a.iter().filter_map(words).collect();
+                (!all.is_empty()).then(|| all.join(", "))
+            }
+            Value::Object(o) => o.get("name").and_then(words),
+            _ => None,
+        }
+    }
+    let Some(q) = sel("script[type='application/ld+json']") else {
+        return Linked::default();
+    };
+    for script in page.select(&q).take(20) {
+        let raw: String = script.text().collect();
+        let Ok(v) = serde_json::from_str::<Value>(raw.trim()) else {
+            continue;
+        };
+        let things: Vec<&Value> = match &v {
+            Value::Array(a) => a.iter().collect(),
+            _ => match v["@graph"].as_array() {
+                Some(a) => a.iter().collect(),
+                None => vec![&v],
+            },
+        };
+        for t in things {
+            let title = words(&t["headline"]);
+            let published = t["datePublished"].as_str().and_then(iso_seconds);
+            if title.is_none() && published.is_none() {
+                continue;
+            }
+            return Linked {
+                title,
+                author: words(&t["author"]),
+                published,
+                modified: t["dateModified"].as_str().and_then(iso_seconds),
+                kind: words(&t["@type"]),
+            };
+        }
+    }
+    Linked::default()
 }
 
 /// Headings and paragraphs of an element (used for EPUB chapters too).

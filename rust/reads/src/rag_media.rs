@@ -240,13 +240,28 @@ pub fn search(
         return Ok(Vec::new());
     }
     let con = open(home)?;
+    let near = crate::coarse::rows(
+        &con,
+        home,
+        &crate::coarse::Which {
+            table: "media_chunks",
+            owner: "resource_id",
+            model,
+            kind: Some(kind.name()),
+        },
+        qv,
+        |r| only.is_none_or(|o| o.contains(&r)),
+        k,
+        per_file,
+    )?;
     let mut stmt = con
-        .prepare(
-            "SELECT resource_id, t0, t1, key, vector FROM media_chunks WHERE model = ? AND kind = ? ORDER BY rowid",
-        )
+        .prepare(&format!(
+            "SELECT resource_id, t0, t1, key, vector FROM media_chunks WHERE {} AND kind = ?3 ORDER BY rowid",
+            crate::coarse::narrowed(near.is_some())
+        ))
         .map_err(|e| sql_error(&e))?;
     let mut rows = stmt
-        .query(rusqlite::params![model, kind.name()])
+        .query(rusqlite::params![model, near, kind.name()])
         .map_err(|e| sql_error(&e))?;
     // (score, file, from, to, key): every file's best few, so one long video can't push the others out
     type Found = (f64, i64, Option<f64>, Option<f64>, String);

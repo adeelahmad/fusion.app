@@ -1,0 +1,1 @@
+- **Face mesh says how sure it is from 0 to 1**, as every other step does; it gave a number such as 22.

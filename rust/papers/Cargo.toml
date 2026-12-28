@@ -1,0 +1,29 @@
+[package]
+name = "fusion-papers"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Papers and family (ADR-148): documents filed under the people they're about, with a section, fields, an expiry and what replaced them; suggestions found by rules on this computer that wait for the owner; relationships between people as typed links; sensitive values kept from anything that leaves; /api/papers and /api/family"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+# the files themselves, their text, and who they are about (`resource_people`)
+fusion-resources = { path = "../resources" }
+# typed links between things (`onto_links`), and who the owner is
+fusion-datasets = { path = "../datasets" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+regex = "1"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

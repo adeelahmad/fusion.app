@@ -80,7 +80,7 @@ function stateOf(id: WorkerId, d: any): [string, Light] {
       let e = d.engine, now = e?.now;
       let parts: string[] = [];
       if (run) {
-        parts.push(run.suspended ? 'transcription paused' : `transcribing ${run.done || 0} of ${run.files}`);
+        parts.push(run.suspended ? 'transcription stopping' : `transcribing ${run.done || 0} of ${run.files}`);
       }
       if (now?.runs_working) {
         parts.push(plural(now.runs_working, 'flow run'));
@@ -169,7 +169,7 @@ function Controls({id, d, reload}: {id: WorkerId; d: any; reload: () => void}) {
       }
       return <>
         <LinkButton size="S" variant="secondary" href="/workflows/runs">Runs</LinkButton>
-        {d.run.suspended ? b('run', 'resume', 'Resume') : b('run', 'pause', 'Pause')}
+        {d.watcher?.status?.paused ? b('run', 'resume', 'Resume') : b('run', 'pause', 'Pause')}
         {b('run', 'drain', 'Drain')}
         {b('run', 'restart', 'Restart')}
         {b('run', 'kill', 'Stop now')}
@@ -240,7 +240,7 @@ function Facts({id, d, full}: {id: WorkerId; d: any; full?: boolean}) {
       out.push(<Line key="fr" k="Flow runs" v={`${now.runs_working} working of ${now.runs_active} not finished`} />,
         <Line key="steps" k="Steps" v={`${now.steps_running} running, ${now.steps_ready} ready`} />,
         <Line key="wait" k="Waiting for a place" v={now.runs_waiting?.length ? plural(now.runs_waiting.length, 'run') : null} />,
-        <Line key="pause" k="Paused" v={now.paused ? (now.paused === 'now' ? 'everything stopped where it was' : 'finishing what’s going') : null} />);
+        <Line key="pause" k="Paused" v={now.paused ? (now.paused === 'now' ? 'everything stopped, what it did is kept' : 'finishing what’s going') : null} />);
       if (full) {
         Object.entries(now.lanes || {}).forEach(([lane, [used, width]]: any) => out.push(
           <Line key={'lane-' + lane} k={`Lane ${lane}`} v={`${used} of ${width} going`} />));
@@ -506,7 +506,7 @@ function Details({id, d, reload}: {id: WorkerId; d: any; reload: () => void}) {
                 <TabPanel id="now">
                   <div className={style({display: 'flex', flexDirection: 'column', gap: 8, font: 'body-sm', paddingY: 12})}>
                     <Facts id={id} d={d} full />
-                    {id === 'run' && d.run ? <span className={style({color: 'neutral-subdued'})}>Pause stops its processes where they are (their memory kept). Drain lets the files being transcribed finish, then stops: the rest wait in the queue until you resume. Restart does the same and starts again right away, with any new settings. Stop now ends it at once (long files keep the pieces saved so far).</span> : null}
+                    {id === 'run' && d.run ? <span className={style({color: 'neutral-subdued'})}>Pause stops it within seconds and frees its memory: what it did is kept, and it carries on when you resume the watcher. Drain lets the files being transcribed finish, then stops: the rest wait in the queue until you resume. Restart does the same and starts again right away, with any new settings. Stop now ends it at once (long files keep the pieces saved so far).</span> : null}
                     {id === 'watcher' ? <span className={style({color: 'neutral-subdued'})}>Pause: no looks and no new runs. Drain: the run going finishes, then it pauses.</span> : null}
                     {id === 'search' ? <span className={style({color: 'neutral-subdued'})}>Search finds words however they're spelled: thik finds theek, lahre Lahore, and a word cut short finds the words it begins. Fusion keeps an index of every word in the transcripts and in each recording's details, built into Fusion (nothing to install) and kept in step with the catalogue: it's looked at every few seconds and built again when something changed. Search adds what it finds to the words as written. Index again builds it now.</span> : null}
                     {id === 'ai' ? <span className={style({color: 'neutral-subdued'})}>Every chat and embeddings call to the AI waits its turn here: a chat someone's waiting on first, then work started from a page (summaries, fixes), then work running on its own (indexing). A call the server answers with busy or rate-limited (429, 5xx), that can't reach it, is cut off, or gets no complete answer in time is tried again, waiting longer each time; one it refuses outright (a bad key, an unknown model) fails at once. Pause holds the calls not yet going (a chat still goes).</span> : null}

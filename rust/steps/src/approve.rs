@@ -10,6 +10,9 @@
 //! - **Answering.** `POST /api/approvals/{id}/answer` (the Approvals page, the Telegram buttons through the app's own
 //!   API, an agent) records who answered, how and when, and wakes the item (`Runner::wake_item`), so the run goes on
 //!   at once instead of at its next look.
+//! - **Several people.** With `people` above 1, that many have to approve before it goes on (as many saying no reject
+//!   it); with `who`, only the people named can answer, one answer each. Someone signed in from elsewhere (ADR-140)
+//!   answers under the name they signed in with; on this computer the person says who's answering.
 //! - **Timeout.** With `timeout_minutes` set, a request nobody answered in time is decided by `on_timeout` (reject
 //!   unless set to approve), and recorded as decided by the timeout.
 //! - **Audit.** Every request stays in approvals.json with its answer: approved or rejected, by whom, through what
@@ -102,12 +105,85 @@ pub struct Approval {
     pub answered_via: Option<String>,
     #[serde(default)]
     pub note: Option<String>,
+    /// How many have to approve (1: the first answer decides).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub people: u32,
+    /// Who can answer (empty: anyone).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub who: Vec<String>,
+    /// Each person's answer, when several are asked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub votes: Vec<Vote>,
+}
+
+/// One person's answer to a request several have to approve.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Vote {
+    pub by: String,
+    pub via: String,
+    pub approve: bool,
+    pub at: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+fn one() -> u32 {
+    1
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde hands a reference")]
+fn is_one(n: &u32) -> bool {
+    *n == 1
+}
+
+/// The most people a request can need.
+pub const MOST_PEOPLE: u32 = 20;
+
+fn same_name(a: &str, b: &str) -> bool {
+    // (Telegram's names come as "@ann (Telegram)")
+    let plain = |s: &str| {
+        let s = s.trim().to_lowercase();
+        s.trim_end_matches(" (telegram)").to_string()
+    };
+    plain(a) == plain(b)
 }
 
 impl Approval {
+    /// Whether it asks more than one person, or only certain people.
+    pub fn several(&self) -> bool {
+        self.people > 1 || !self.who.is_empty()
+    }
+
+    /// What the answers so far decide (None: more are needed).
+    fn decided(&self) -> Option<bool> {
+        let yes = self.votes.iter().filter(|v| v.approve).count();
+        let no = self.votes.len() - yes;
+        let need = self.people.max(1) as usize;
+        if yes >= need {
+            return Some(true);
+        }
+        let hopeless = !self.who.is_empty() && self.who.len().saturating_sub(no) < need;
+        (no >= need || hopeless).then_some(false)
+    }
+
+    /// The answers so far in words: `1 of 2 have approved (Ann)`.
+    pub fn so_far(&self) -> String {
+        let yes: Vec<&str> = self
+            .votes
+            .iter()
+            .filter(|v| v.approve)
+            .map(|v| v.by.as_str())
+            .collect();
+        let mut s = format!("{} of {} have approved", yes.len(), self.people);
+        if !yes.is_empty() {
+            s.push_str(&format!(" ({})", yes.join(", ")));
+        }
+        s
+    }
+
     /// The answer as the node puts it out on `answer`.
     pub fn answer_value(&self) -> Value {
-        json!({
+        let mut v = json!({
             "approved": self.state == State::Approved,
             "state": self.state.as_str(),
             "by": self.answered_by,
@@ -115,7 +191,11 @@ impl Approval {
             "at": self.answered_at,
             "note": self.note,
             "approval": self.id,
-        })
+        });
+        if self.several() {
+            v["votes"] = json!(self.votes);
+        }
+        v
     }
 
     /// Where the app shows it.
@@ -186,6 +266,9 @@ pub struct Ask {
     pub timeout_s: Option<f64>,
     pub on_timeout_approve: bool,
     pub telegram: bool,
+    /// How many have to approve, and who can answer (1 and nobody named: whoever answers first).
+    pub people: u32,
+    pub who: Vec<String>,
 }
 
 /// A new pending request; the one already made for this run's item when there is one (a crash between making it and
@@ -224,6 +307,9 @@ pub fn create(home: &Path, ask: Ask) -> std::result::Result<(Approval, bool), St
             answered_by: None,
             answered_via: None,
             note: None,
+            people: ask.people.clamp(1, MOST_PEOPLE),
+            who: ask.who,
+            votes: Vec::new(),
         };
         book.approvals.push(a.clone());
         Ok((a, true))
@@ -269,6 +355,10 @@ pub enum Refused {
     NotFound,
     /// Already decided (or withdrawn): the request as it stands.
     Decided(Box<Approval>),
+    /// Only the people named can answer, and this isn't one of them.
+    NotAsked(String, Vec<String>),
+    /// This person has answered already; more people are needed.
+    Answered(String),
     Io(String),
 }
 
@@ -286,13 +376,23 @@ impl std::fmt::Display for Refused {
                 a.state.as_str(),
                 a.answered_by.as_deref().unwrap_or("someone")
             ),
+            Refused::NotAsked(by, who) => write!(
+                f,
+                "this request is for {} to answer, not {by}: answer under one of those names",
+                who.join(", ")
+            ),
+            Refused::Answered(by) => write!(
+                f,
+                "{by} has answered already: someone else has to answer too"
+            ),
             Refused::Io(e) => write!(f, "{e}"),
         }
     }
 }
 
-/// A pending request decided: approved (or not), by whom, through what, with an optional note. Nothing else is done
-/// here (see [`answer`] for waking the run and telling Telegram).
+/// A person's answer to a pending request: approved (or not), by whom, through what, with an optional note. The
+/// request that comes back is still pending when it needs more people. The timeout decides it whoever is asked.
+/// Nothing else is done here (see [`answer`] for waking the run and telling Telegram).
 pub fn decide(
     home: &Path,
     id: i64,
@@ -308,18 +408,49 @@ pub fn decide(
         if a.state != State::Pending {
             return Ok(Err(Refused::Decided(Box::new(a.clone()))));
         }
+        let note: Option<String> = note
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(|n| n.chars().take(2000).collect());
+        let (approve, by) = if a.several() && via != "timeout" {
+            // the name as the request has it, so "ann" and "Ann" are one person
+            let by = match a.who.iter().find(|w| same_name(w, by)) {
+                Some(w) => w.clone(),
+                None if a.who.is_empty() => by.trim().to_string(),
+                None => return Ok(Err(Refused::NotAsked(by.to_string(), a.who.clone()))),
+            };
+            if a.votes.iter().any(|v| same_name(&v.by, &by)) {
+                return Ok(Err(Refused::Answered(by)));
+            }
+            a.votes.push(Vote {
+                by,
+                via: via.to_string(),
+                approve,
+                at: now(),
+                note: note.clone(),
+            });
+            let Some(yes) = a.decided() else {
+                return Ok(Ok(a.clone()));
+            };
+            let names: Vec<&str> = a
+                .votes
+                .iter()
+                .filter(|v| v.approve == yes)
+                .map(|v| v.by.as_str())
+                .collect();
+            (yes, names.join(", "))
+        } else {
+            (approve, by.to_string())
+        };
         a.state = if approve {
             State::Approved
         } else {
             State::Rejected
         };
         a.answered_at = Some(now());
-        a.answered_by = Some(by.to_string());
+        a.answered_by = Some(by);
         a.answered_via = Some(via.to_string());
-        a.note = note
-            .map(str::trim)
-            .filter(|n| !n.is_empty())
-            .map(|n| n.chars().take(2000).collect());
+        a.note = note;
         Ok(Ok(a.clone()))
     });
     match r {
@@ -363,6 +494,10 @@ pub fn answer(
         return Err(Refused::Decided(Box::new(gone)));
     }
     let a = decide(home, id, approve, by, via, note)?;
+    if a.state == State::Pending {
+        // more people are needed: the item goes on waiting
+        return Ok(a);
+    }
     if a.item > 0
         && let Some(runner) = fusion_flow::runner()
         && let Err(e) = runner.wake_item(a.item)
@@ -473,6 +608,15 @@ fn notification_body(a: &Approval) -> String {
         on.push_str(&format!(", file {name}"));
     }
     lines.push(on);
+    if !a.who.is_empty() {
+        lines.push(format!(
+            "For {} to answer; {} must approve.",
+            a.who.join(", "),
+            a.people
+        ));
+    } else if a.people > 1 {
+        lines.push(format!("{} people must approve.", a.people));
+    }
     if let Some(d) = a.deadline {
         let mins = ((d - a.created) / 60.0).round().max(1.0);
         lines.push(format!(
@@ -503,7 +647,7 @@ impl Approve {
                     "Stops the run here until a person approves or rejects, then passes the value on `approved` or \
                      `rejected` (what hangs off the other port is skipped). The request shows as a notification that \
                      opens the Approvals page, and as a Telegram message with Approve and Reject buttons when the bot \
-                     is linked. With a timeout, a request nobody answers in time is decided by `on_timeout`. Who \
+                     is linked. Several people can be needed (`people`), or only certain ones asked (`who`). With a timeout, a request nobody answers in time is decided by `on_timeout`. Who \
                      answered, how and when is kept, and comes out on `answer`.",
                 )
                 .group("control")
@@ -526,6 +670,10 @@ impl Approve {
                                   "description": "the question (empty: \"Go on with <flow> for <file>?\"); {file} and {flow} are filled in"},
                         "message": {"type": "string", "default": "",
                                     "description": "more for the person to read; {file}, {flow} and {value} are filled in"},
+                        "people": {"type": "integer", "title": "People who must approve", "default": 1, "minimum": 1, "maximum": MOST_PEOPLE,
+                                   "description": "how many have to approve before it goes on; as many saying no reject it"},
+                        "who": {"type": "array", "title": "Who can answer", "items": {"type": "string"}, "default": [],
+                                "description": "only these people, by name (someone signed in from elsewhere: the name or email they sign in with); empty: anyone"},
                         "timeout_minutes": {"type": "number", "default": 0, "minimum": 0,
                                             "description": "decide by itself after this long (0: wait for a person)"},
                         "on_timeout": {"type": "string", "enum": ["reject", "approve"], "default": "reject",
@@ -543,6 +691,18 @@ impl Default for Approve {
     fn default() -> Self {
         Approve::new()
     }
+}
+
+/// The people named, each once.
+fn names(v: Option<&Value>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for n in v.and_then(Value::as_array).into_iter().flatten() {
+        let n = n.as_str().unwrap_or("").trim();
+        if !n.is_empty() && !out.iter().any(|o| same_name(o, n)) {
+            out.push(n.to_string());
+        }
+    }
+    out
 }
 
 /// The value as text for a message: a string as it is, anything else as JSON.
@@ -649,6 +809,12 @@ impl Step for Approve {
                         timeout_s: (minutes > 0.0).then_some(minutes * 60.0),
                         on_timeout_approve: text("on_timeout") == "approve",
                         telegram: p.get("telegram").and_then(Value::as_bool).unwrap_or(true),
+                        people: p
+                            .get("people")
+                            .and_then(Value::as_u64)
+                            .and_then(|n| u32::try_from(n).ok())
+                            .unwrap_or(1),
+                        who: names(p.get("who")),
                     },
                 )
                 .map_err(|e| StepError::transient(e).with_kind("approvals"))?;
@@ -690,10 +856,14 @@ impl Step for Approve {
                     .min(LOOK_S);
                 Err(StepError::pending(
                     wait,
-                    format!(
-                        "waiting for a person to approve request {} (Approvals page or Telegram)",
-                        a.id
-                    ),
+                    if a.several() {
+                        format!("approval request {}: {}", a.id, a.so_far())
+                    } else {
+                        format!(
+                            "waiting for a person to approve request {} (Approvals page or Telegram)",
+                            a.id
+                        )
+                    },
                 ))
             }
             State::Withdrawn => Err(StepError::permanent(format!(
@@ -793,22 +963,30 @@ fn handle(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                     .filter(|t| !t.is_empty())
             };
             let via = match s("via").unwrap_or("app") {
-                v @ ("app" | "telegram" | "api") => v,
+                v @ ("app" | "telegram" | "api" | "notification") => v,
                 other => {
                     return Err(PyError::new(
                         "ValueError",
-                        format!("via: app, telegram or api (not {other})"),
+                        format!("via: app, notification, telegram or api (not {other})"),
                     ));
                 }
             };
-            let by: String = s("by").unwrap_or("you").chars().take(200).collect();
+            // through the tunnel, the name signed in with counts, not the one the page sends
+            let by = match (req.header("x-fusion-via"), req.header("x-fusion-who")) {
+                (Some("tunnel"), Some(who)) if !who.trim().is_empty() => who.trim(),
+                (Some("tunnel"), _) => "someone signed in from elsewhere",
+                _ => s("by").unwrap_or("you"),
+            };
+            let by: String = by.chars().take(200).collect();
             match answer(&home, id, approve, &by, via, s("note")) {
                 Ok(a) => ok(json!({"ok": true, "approval": a})),
                 Err(Refused::NotFound) => Err(PyError::new(
                     "LookupError",
                     format!("no approval request {id}"),
                 )),
-                Err(e @ Refused::Decided(_)) => Err(PyError::new("ValueError", e.to_string())),
+                Err(e @ (Refused::Decided(_) | Refused::NotAsked(..) | Refused::Answered(_))) => {
+                    Err(PyError::new("ValueError", e.to_string()))
+                }
                 Err(Refused::Io(e)) => Err(io(e)),
             }
         }
@@ -844,6 +1022,8 @@ mod tests {
             timeout_s,
             on_timeout_approve: false,
             telegram: false,
+            people: 1,
+            who: Vec::new(),
         }
     }
 
@@ -886,6 +1066,55 @@ mod tests {
         // kept on disk: read back as it was
         assert_eq!(get(&h, 1).unwrap(), Some(done.clone()));
         assert_eq!(done.answer_value()["approved"], json!(true));
+        let _ = std::fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn several_people_approve_one_answer_each() {
+        let h = home("several");
+        let two = |item, who: &[&str]| Ask {
+            people: 2,
+            who: who.iter().map(|w| (*w).to_string()).collect(),
+            ..ask(item, None)
+        };
+        let say = |id, yes, by| decide(&h, id, yes, by, "app", None);
+        let (a, _) = create(&h, two(1, &[])).unwrap();
+        let half = say(a.id, true, "Ann").unwrap();
+        assert_eq!(half.state, State::Pending);
+        assert_eq!(half.so_far(), "1 of 2 have approved (Ann)");
+        assert_eq!(
+            say(a.id, true, " ann "),
+            Err(Refused::Answered("ann".into()))
+        );
+        assert_eq!(say(a.id, false, "Bo").unwrap().state, State::Pending);
+        let done = say(a.id, true, "Cy").unwrap();
+        assert_eq!(done.state, State::Approved);
+        assert_eq!(done.answered_by.as_deref(), Some("Ann, Cy"));
+        assert_eq!(
+            done.answer_value()["votes"].as_array().map(Vec::len),
+            Some(3)
+        );
+        assert_eq!(get(&h, a.id).unwrap(), Some(done));
+
+        // only the people named, and one no is enough when the rest can't make up the number
+        let (b, _) = create(&h, two(2, &["Ann", "Bo"])).unwrap();
+        assert!(matches!(say(b.id, true, "Cy"), Err(Refused::NotAsked(..))));
+        assert_eq!(say(b.id, true, "ANN").unwrap().votes[0].by, "Ann");
+        let no = say(b.id, false, "Bo").unwrap();
+        assert_eq!(no.state, State::Rejected);
+        assert_eq!(no.answered_by.as_deref(), Some("Bo"));
+
+        // the timeout decides whoever is asked
+        let (c, _) = create(&h, two(3, &["Ann", "Bo"])).unwrap();
+        let t = decide(&h, c.id, true, "timeout", "timeout", None).unwrap();
+        assert_eq!((t.state, t.votes.len()), (State::Approved, 0));
+        // a request made before several could be asked reads as it did
+        let old: Approval = serde_json::from_value(
+            json!({"id": 1, "state": "pending", "title": "t", "flow": "f", "run": "r",
+            "node": "n", "item": 1, "resource": 1, "created": 0.0}),
+        )
+        .unwrap();
+        assert!(old.people == 1 && !old.several());
         let _ = std::fs::remove_dir_all(&h);
     }
 

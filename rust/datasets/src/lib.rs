@@ -44,6 +44,8 @@ pub mod keys;
 pub mod kinds;
 pub mod kinds_api;
 pub mod mask;
+pub mod parquet_file;
+pub mod people;
 pub mod rows;
 pub mod schema;
 pub mod secrets;

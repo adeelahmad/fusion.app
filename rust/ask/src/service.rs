@@ -37,6 +37,28 @@ struct Live {
     tx: Events,
     seq: AtomicU64,
     steps: Mutex<Vec<Value>>,
+    written: Mutex<Written>,
+}
+
+/// An answer as far as it's written, and the last event that's in it. Its pieces aren't stored, so whoever comes late
+/// has them from here.
+#[derive(Clone, Default)]
+struct Written {
+    seq: u64,
+    text: String,
+}
+
+impl Written {
+    fn hear(&mut self, seq: u64, ev: &Value) {
+        let text = ev["text"].as_str().unwrap_or_default();
+        match ev["type"].as_str().unwrap_or_default() {
+            "text" => self.text.push_str(text),
+            "restart" => self.text.clear(),
+            "answer" => self.text = text.to_string(),
+            _ => {}
+        }
+        self.seq = self.seq.max(seq);
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -1295,6 +1317,7 @@ impl Ask {
             && let Some(prev) = self.db.list(Some(chat_id), 1)?.into_iter().next()
             && prev.status != "running"
             && prev.status != "done"
+            && !allows_more(&prev.options, body)
         {
             return self.retry(&prev.id, &json!({})).await;
         }
@@ -1435,6 +1458,7 @@ impl Ask {
             tx,
             seq: AtomicU64::new(self.db.last_seq(&id).unwrap_or(0)),
             steps: Mutex::new(Vec::new()),
+            written: Mutex::default(),
         });
         lock(&self.live).insert(id.clone(), live.clone());
         let me = self.clone();
@@ -1444,19 +1468,103 @@ impl Ask {
         });
     }
 
-    fn emit(&self, id: &str, live: &Live, ev: Value) {
+    /// A fix's way back is kept with the conversation (its list of changes), not in the run's events.
+    fn keep_change(&self, run: &str, ev: &mut Value) {
+        let undo = match ev.as_object_mut().and_then(|o| o.remove("undo")) {
+            Some(Value::Array(u)) => u,
+            _ => Vec::new(),
+        };
+        let args = ev
+            .as_object_mut()
+            .and_then(|o| o.remove("args"))
+            .unwrap_or(Value::Null);
+        let Some(chat) = self.db.get(run).ok().flatten().map(|r| r.chat_id) else {
+            return;
+        };
+        let tool = ev["name"].as_str().unwrap_or_default().to_string();
+        if tool == "undo_fix" {
+            // the AI put one of its own changes back: the list says so
+            let same = |step: &Value| {
+                step["tool"] == "undo_fix"
+                    && ["batch", "merge"].iter().any(|k| {
+                        !step["args"][k].is_null()
+                            && crate::fixing::word(&step["args"][k])
+                                == crate::fixing::word(&args[k])
+                    })
+            };
+            for c in self.db.changes(chat).unwrap_or_default() {
+                if c.undone.is_none() && c.undo.iter().any(same) {
+                    let _ = self.db.change_undone(c.id, now());
+                }
+            }
+            return;
+        }
+        if undo.is_empty() {
+            return;
+        }
+        let (label, detail) =
+            crate::fixing::said(&tool, &args, ev["text"].as_str().unwrap_or_default());
+        let kept = self.db.add_change(&crate::store::Change {
+            chat_id: chat,
+            run_id: run.to_string(),
+            at: now(),
+            tool,
+            label,
+            detail,
+            undo,
+            ..Default::default()
+        });
+        if let Ok(n) = kept {
+            ev["change"] = json!(format!("f{n}"));
+        }
+    }
+
+    /// What a conversation's AI corrected in the archive, oldest first: `{id, at, label, detail, can_undo, undone}`.
+    pub fn changes(&self, chat: i64) -> Result<Vec<Value>, String> {
+        Ok(self
+            .db
+            .changes(chat)?
+            .into_iter()
+            .map(|c| {
+                json!({"id": format!("f{}", c.id), "at": c.at, "tool": c.tool, "label": c.label,
+                       "detail": c.detail, "can_undo": c.undone.is_none(), "undone": c.undone.is_some()})
+            })
+            .collect())
+    }
+
+    /// Puts one of them back.
+    pub fn undo_change(&self, chat: i64, id: &str) -> Result<String, Refused> {
+        let c = self
+            .db
+            .changes(chat)?
+            .into_iter()
+            .find(|c| format!("f{}", c.id) == id)
+            .ok_or("this conversation has no such change")?;
+        if c.undone.is_some() {
+            return Err("that change was already undone".into());
+        }
+        let rec = self.catalogue(&self.ai()?)?;
+        let said = crate::fixing::put_back(&rec, &c.undo)?;
+        self.db.change_undone(c.id, now())?;
+        Ok(said)
+    }
+
+    fn emit(&self, id: &str, live: &Live, mut ev: Value) {
         let seq = live.seq.fetch_add(1, Ordering::SeqCst) + 1;
         let kind = ev
             .get("type")
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
+        if kind == "fix" {
+            self.keep_change(id, &mut ev);
+        }
         if kind != "text" {
             let _ = self.db.add_event(id, seq, now(), &ev);
         }
         if matches!(
             kind.as_str(),
-            "tool" | "result" | "thinking" | "note" | "plan" | "phase"
+            "tool" | "result" | "thinking" | "note" | "plan" | "phase" | "open" | "choose"
         ) {
             let trimmed: serde_json::Map<String, Value> = ev
                 .as_object()
@@ -1482,6 +1590,7 @@ impl Ask {
                 steps.drain(..cut);
             }
         }
+        lock(&live.written).hear(seq, &ev);
         let _ = live.tx.send((seq, ev));
     }
 
@@ -1777,7 +1886,11 @@ impl Ask {
                 _ => None,
             },
             only: None,
-            assist: if o.assistant { self.assist() } else { None },
+            assist: match self.assist() {
+                Some(a) if o.assistant => Some(a),
+                Some(a) if o.act => Some(Arc::new(crate::assist::InAsk(a))),
+                _ => None,
+            },
             chat: o.chat_id,
         };
         let client = self.client(&ai)?;
@@ -1815,7 +1928,7 @@ impl Ask {
             emit,
             save: &save,
             limits: research::Limits::default(),
-            // the assistant's own opening (ADR-129); the sources' parts follow as for any question
+            // the assistant's own opening (ADR-129), or Ask's with how to act (ADR-154); the sources' parts follow
             instructions: sources.assist.as_ref().map(|a| a.instructions()),
             finish: None,
         };
@@ -1951,6 +2064,14 @@ impl Ask {
         Some((past, rx))
     }
 
+    /// The answer as far as it's written while a question is worked on, and the last event that's in it.
+    pub fn written(&self, id: &str) -> Option<(u64, String)> {
+        self.live(id).map(|l| {
+            let w = lock(&l.written).clone();
+            (w.seq, w.text)
+        })
+    }
+
     /// Try one thing from the settings: a web backend, a model endpoint, a folder.
     pub async fn test(&self, body: &Value) -> Value {
         let (s, _) = self.files.load();
@@ -2010,5 +2131,57 @@ impl Ask {
             };
         }
         json!({"ok": false, "message": "nothing to test"})
+    }
+}
+
+/// Whether a run may do more than a question says it may: going on with it would give the question what it was
+/// refused (a phone's only reads, whatever the conversation it's in was allowed).
+fn allows_more(run: &Value, question: &Value) -> bool {
+    ["fixes", "assistant", "act", "sandbox_write"]
+        .iter()
+        .any(|k| run[k] == true && question[k] == false)
+        || ["dirs", "folders"].iter().any(|k| {
+            let some = |v: &Value| v[k].as_array().is_some_and(|a| !a.is_empty());
+            some(run) && question[k].is_array() && !some(question)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn going_on_never_gives_what_the_question_was_refused() {
+        let phone = json!({"act": false, "fixes": false, "assistant": false, "sandbox_write": false, "dirs": [], "folders": []});
+        for run in [
+            json!({"act": true}),
+            json!({"fixes": true}),
+            json!({"assistant": true}),
+            json!({"sandbox_write": true}),
+            json!({"dirs": ["/home/me/letters"]}),
+            json!({"folders": ["letters"]}),
+        ] {
+            assert!(allows_more(&run, &phone), "{run}");
+            assert!(!allows_more(&run, &json!({})), "{run}");
+            assert!(!allows_more(&run, &run), "{run}");
+        }
+        assert!(!allows_more(&json!({"act": false, "dirs": []}), &phone));
+    }
+
+    #[test]
+    fn whoever_comes_late_has_the_answer_so_far() {
+        let mut w = Written::default();
+        for (n, ev) in [
+            (3, json!({"type": "tool", "text": "not part of it"})),
+            (4, json!({"type": "text", "text": "Let me"})),
+            (5, json!({"type": "restart"})),
+            (6, json!({"type": "text", "text": "It came "})),
+            (7, json!({"type": "text", "text": "up"})),
+        ] {
+            w.hear(n, &ev);
+        }
+        assert_eq!((w.seq, w.text.as_str()), (7, "It came up"));
+        w.hear(8, &json!({"type": "answer", "text": "It came up in May."}));
+        assert_eq!((w.seq, w.text.as_str()), (8, "It came up in May."));
     }
 }

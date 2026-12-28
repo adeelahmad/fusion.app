@@ -1,0 +1,31 @@
+[package]
+name = "fusion-send-mac"
+description = "Fusion in the Mac's Share menu and in Finder (ADR-152): two app extensions inside Fusion.app that put what you send in Fusion's folder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "fusion-share"
+path = "src/bin/share.rs"
+
+[[bin]]
+name = "fusion-finder"
+path = "src/bin/finder.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+desktop-core.workspace = true
+fusion-send = { path = "../../rust/send" }
+serde_json.workspace = true
+libc = "0.2"
+# The versions Tauri uses, and Finder Sync's of the same release.
+objc2 = "0.6"
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+objc2-finder-sync = "0.3"

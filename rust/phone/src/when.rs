@@ -61,6 +61,18 @@ impl Clock {
         format!("{d} {} {y}", MONTHS[m])
     }
 
+    /// The day it's in, from midnight to midnight, where the device is.
+    pub fn day_of(&self, at: f64) -> (i64, i64) {
+        let from = self.local(at).div_euclid(86400) * 86400 - (self.offset)(at.floor() as i64);
+        (from, from + 86400)
+    }
+
+    /// `14:05`.
+    pub fn time(&self, at: f64) -> String {
+        let s = self.local(at).rem_euclid(86400);
+        format!("{:02}:{:02}", s / 3600, s % 3600 / 60)
+    }
+
     /// `Monday`.
     pub fn weekday(&self, at: f64) -> &'static str {
         let days = self.local(at).div_euclid(86400).rem_euclid(7);
@@ -80,11 +92,35 @@ impl Clock {
         )
     }
 
+    /// Today, or so many days from now, as `2027-01-31`.
+    pub fn date(&self, days: i64) -> String {
+        let (y, m, d) = civil(self.local(self.now as f64).div_euclid(86400) + days);
+        format!("{y}-{:02}-{d:02}", m + 1)
+    }
+
+    /// A day given as `2027-01-31`, in words, and whether it has passed.
+    pub fn due(&self, day: &str) -> (String, bool) {
+        let shown = if day == self.date(0) {
+            "Today".into()
+        } else if day == self.date(1) {
+            "Tomorrow".into()
+        } else if day == self.date(-1) {
+            "Yesterday".into()
+        } else {
+            let mut parts = day.split('-').map(|p| p.parse::<usize>().unwrap_or(0));
+            let (y, m, d) = (parts.next(), parts.next(), parts.next());
+            match (y, m.and_then(|m| MONTHS.get(m.wrapping_sub(1))), d) {
+                (Some(y), Some(m), Some(d)) => format!("{d} {m} {y}"),
+                _ => day.into(),
+            }
+        };
+        (shown, !day.is_empty() && *day < *self.date(0))
+    }
+
     /// `Today, 14:05`, else the day.
     pub fn moment(&self, at: f64) -> String {
         let (local, now) = (self.local(at), self.local(self.now as f64));
-        let s = local.rem_euclid(86400);
-        let time = format!("{:02}:{:02}", s / 3600, s % 3600 / 60);
+        let time = self.time(at);
         match now.div_euclid(86400) - local.div_euclid(86400) {
             0 => format!("Today, {time}"),
             1 => format!("Yesterday, {time}"),
@@ -134,6 +170,7 @@ mod tests {
         assert_eq!(c.moment(1_716_200_000.0), "Today, 20:13");
         assert_eq!(c.moment(1_716_200_000.0 - 86400.0), "Yesterday, 20:13");
         assert_eq!(c.stamp(1_716_200_000.0), "2024-05-20 20.13");
+        assert_eq!(c.day_of(1_716_200_000.0), (1_716_127_200, 1_716_213_600));
         // past midnight where the device is
         assert_eq!(c.day(1_716_213_600.0 + 60.0), "21 May 2024");
         assert_eq!(c.day(1_709_200_000.0), "29 February 2024");

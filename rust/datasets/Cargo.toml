@@ -8,6 +8,8 @@ publish = false
 description = "Fusion's datasets (plan P8, ADR-028): the fusion_datasets catalogue extension (the ontology, datasets, versions, content-addressed rows, provenance, review decisions), PII masking with keyed pseudonyms, splits, freezing, exporters, and /api/datasets and /api/ontology"
 
 [dependencies]
+# files Fusion keeps locked (ADR-150)
+fusion-crypt = { path = "../crypt" }
 pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
 fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
@@ -22,9 +24,15 @@ sha2 = "0.10"
 getrandom = "0.3"
 regex = "1"
 fastrand = "2"
+# Parquet files (exports): columns only, none of arrow
+parquet = { version = "60.2", default-features = false, features = ["snap"] }
 log = "0.4"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 
 [workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

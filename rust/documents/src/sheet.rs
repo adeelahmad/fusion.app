@@ -71,7 +71,7 @@ pub fn read(path: &Path, limits: &Limits, format: Format) -> Result<Doc, ReadErr
     })
 }
 
-fn cell(d: &Data) -> String {
+pub(crate) fn cell(d: &Data) -> String {
     match d {
         Data::Empty => String::new(),
         Data::String(s) => s.replace(['\t', '\n', '\r'], " "),

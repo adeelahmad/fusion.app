@@ -4,20 +4,22 @@
 //!
 //! The program gets the job on stdin and answers on stdout; stderr is its log, and `progress` lines move
 //! the bar as they come. Its environment is emptied but for PATH, HOME, LANG and TMPDIR (no keys from
-//! Fusion's own); it's stopped at its time cap or when the item is cancelled. It runs as the owner, with
-//! no OS sandbox yet (planned: anytopdf's, see docs/design/plugin-sandbox.md).
+//! Fusion's own); it's stopped at its time cap or when the item is cancelled. It runs as the owner, in the
+//! system's sandbox when its plugin's is on ([`crate::confine`], ADR-162).
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use fusion_flow::Readiness;
 use fusion_flow::contract::{Exec, ExecFailure, Job, Reply, parse_progress};
+use serde_json::{Map, Value};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio_util::sync::CancellationToken;
 
+use crate::confine::Kept;
 use crate::folder::find_program;
 use crate::wasm::{STDOUT_MAX, tail};
 
@@ -29,6 +31,38 @@ pub fn needs(plugin: &str) -> String {
     format!("plugin:{plugin}:programs")
 }
 
+/// A program about to start in `cwd`, its environment emptied but for what every program needs, plus `env`.
+pub(crate) fn command(
+    program: &str,
+    cwd: &Path,
+    env: &Map<String, Value>,
+    stderr: Stdio,
+) -> tokio::process::Command {
+    let mut cmd = tokio::process::Command::new(program);
+    cmd.current_dir(cwd)
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(stderr)
+        .kill_on_drop(true);
+    for k in [
+        "PATH",
+        "HOME",
+        "LANG",
+        "TMPDIR",
+        "SYSTEMROOT",
+        "USERPROFILE",
+    ] {
+        if let Some(v) = std::env::var_os(k) {
+            cmd.env(k, v);
+        }
+    }
+    for (k, v) in env {
+        cmd.env(k, crate::wrap::text_of(v));
+    }
+    cmd
+}
+
 pub struct ProgramExec {
     plugin: String,
     argv: Vec<String>,
@@ -37,6 +71,7 @@ pub struct ProgramExec {
     allowed: Allowed,
     /// What it declares it needs (MiB); the OS holds it to that where it can (ADR-053).
     memory_mb: Option<u64>,
+    kept: Kept,
 }
 
 impl ProgramExec {
@@ -55,7 +90,14 @@ impl ProgramExec {
             timeout: Duration::from_secs_f64(timeout_s.unwrap_or(60.0).clamp(0.05, 86_400.0)),
             allowed,
             memory_mb: None,
+            kept: Kept::default(),
         }
+    }
+
+    /// How the system keeps it.
+    pub fn kept(mut self, kept: Kept) -> ProgramExec {
+        self.kept = kept;
+        self
     }
 
     /// Its memory cap (the node's `memory_mb`).
@@ -95,29 +137,11 @@ impl Exec for ProgramExec {
         let Some(program) = self.argv.first() else {
             return Err(ExecFailure::Missing("a program".into()));
         };
+        let job = &crate::access::with_server(&self.plugin, job);
         std::fs::create_dir_all(&job.work)
             .map_err(|e| ExecFailure::Io(format!("work folder: {e}")))?;
-        let mut cmd = tokio::process::Command::new(program);
-        cmd.args(&self.argv[1..])
-            .current_dir(&self.cwd)
-            .env_clear()
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        for k in [
-            "PATH",
-            "HOME",
-            "LANG",
-            "TMPDIR",
-            "SYSTEMROOT",
-            "USERPROFILE",
-        ] {
-            if let Some(v) = std::env::var_os(k) {
-                cmd.env(k, v);
-            }
-        }
-        let mut child = match cmd.spawn() {
+        let make = |p: &str| command(p, &self.cwd, &Map::new(), Stdio::piped());
+        let mut child = match self.kept.start(&self.argv, make, job) {
             Ok(c) => c,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return Err(ExecFailure::Missing(program.clone()));

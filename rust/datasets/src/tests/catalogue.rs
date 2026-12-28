@@ -400,6 +400,10 @@ fn rows_go_in_masked_and_versions_freeze() -> Result<()> {
     .map_err(|x| fail(x.to_string()))?;
     assert_eq!(manifest["digest"], json!(digest));
     assert!(export::export(&st, &h.home(), &d, &v1, "jsonl")?.already);
+    // the same rows as Parquet, beside it
+    let p = export::export(&st, &h.home(), &d, &v1, "parquet")?;
+    assert_eq!(p.digest, e.digest);
+    assert!(p.files.iter().all(|f| f.name.ends_with(".parquet")));
     // a file changed on disk: exported again
     std::fs::write(dir.join(&e.files[0].name), "{}\n").map_err(super::os)?;
     let redone = export::export(&st, &h.home(), &d, &v1, "jsonl")?;

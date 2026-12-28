@@ -22,13 +22,21 @@ anyhow = "1"
 async-trait = "0.1"
 tokio = { version = "1", features = ["rt"] }
 sha2 = "0.10"
+# signing in with Google or Microsoft (MIT/Apache-2.0; both already in the binary)
+ureq = { version = "3", features = ["platform-verifier"] }
+getrandom = "0.3"
 tempfile = "3"
 # MIME (Apache-2.0 OR MIT): headers, bodies (HTML to text), attachments, encoded words
 mail-parser = { version = "0.11", default-features = false }
+# Outlook's .msg is an OLE compound file (MIT; already in the binary for documents)
+cfb = "0.16"
 # IMAP (MIT/Apache-2.0) over rustls with ring (both already in the binary), as anytopdf-imap pins it
 imap = { version = "=3.0.0-alpha.15", default-features = false }
+imap-proto = "0.16"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"
+# sending to yourself (MIT), over the same rustls and ring
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls", "ring", "rustls-native-certs"] }
 # TCP keepalive on the IMAP socket (MIT/Apache-2.0; already in the binary through tokio and others)
 socket2 = "0.6"
 
@@ -42,3 +50,7 @@ rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"]
 all = { level = "warn", priority = -1 }
 
 [workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

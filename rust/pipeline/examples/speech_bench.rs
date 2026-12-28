@@ -104,7 +104,7 @@ fn main() -> Result<(), String> {
                 .map_err(|e| e.0)?;
             return Ok(heard.into_iter().map(|h| h.text).collect());
         }
-        let segs = transcribe(&o, x, |_| {}, || false)?;
+        let segs = transcribe(&o, x, |_| {}, None)?;
         Ok(segs.into_iter().map(|s| s.2 + " ").collect())
     };
     let quiet = vec![0.0f32; 16_000];

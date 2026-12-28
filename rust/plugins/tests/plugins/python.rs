@@ -482,3 +482,312 @@ async fn a_python_node_waits_for_approval_then_runs() {
         .collect();
     assert_eq!(outs, vec![json!(3)]);
 }
+
+// ------------------------------------------------------------------------------------------------ calls out, ports, packages
+
+/// A server here that answers each request with its first line and body, `n` times.
+fn echo_server(n: usize) -> u16 {
+    use std::io::Read;
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for s in l.incoming().take(n) {
+            let mut s = s.unwrap();
+            let mut got = Vec::new();
+            let mut buf = [0u8; 4096];
+            loop {
+                let k = s.read(&mut buf).unwrap_or(0);
+                got.extend_from_slice(&buf[..k]);
+                let text = String::from_utf8_lossy(&got).into_owned();
+                let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                    continue;
+                };
+                let len = head
+                    .lines()
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(|v| v.trim().parse::<usize>().unwrap())
+                    })
+                    .unwrap_or(0);
+                if body.len() < len {
+                    continue;
+                }
+                let line = head.lines().next().unwrap_or("").to_string();
+                let answer = json!({"line": line, "body": body}).to_string();
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}",
+                    answer.len()
+                );
+                break;
+            }
+        }
+    });
+    port
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn code_calls_the_sites_its_node_names_and_no_others() {
+    let port = echo_server(2);
+    let code = "import fusion\n\
+                def run(job):\n\
+                \x20   url = job['inputs']['input']\n\
+                \x20   a = fusion.http(url + '/one').json()\n\
+                \x20   b = fusion.http(url + '/two', json={'x': 1}).json()\n\
+                \x20   try:\n\
+                \x20       fusion.http('https://example.org/')\n\
+                \x20       other = 'answered'\n\
+                \x20   except fusion.CallError as e:\n\
+                \x20       other = str(e)\n\
+                \x20   return [a['line'], b['line'], b['body'], other]\n";
+    let r = py(
+        "calls",
+        code,
+        json!(format!("http://127.0.0.1:{port}")),
+        json!({"network": ["127.0.0.1"]}),
+    )
+    .await;
+    let o = out(&r);
+    assert_eq!(o[0], "GET /one HTTP/1.1");
+    assert_eq!(o[1], "POST /two HTTP/1.1");
+    assert_eq!(o[2], "{\"x\": 1}");
+    assert!(
+        o[3].as_str().unwrap().contains("isn't one of the hosts"),
+        "{o}"
+    );
+
+    // no sites named: no calls at all
+    let r = py(
+        "no-calls",
+        "import fusion\ndef run(job):\n    return fusion.http('http://127.0.0.1:1/')\n",
+        Value::Null,
+        json!({}),
+    )
+    .await;
+    assert!(error_of(r).contains("may call no sites"));
+}
+
+#[test]
+fn the_sites_are_part_of_what_is_approved() {
+    use fusion_plugins::python::approval_text;
+    let code = "result = 1";
+    assert_eq!(approval_text(code, &json!({})), code);
+    let one = approval_text(code, &json!({"network": ["b.org", "A.org", "a.org"]}));
+    assert_eq!(one, "# May call: a.org, b.org\nresult = 1");
+    let flow = json!({"nodes": [{"id": "p", "step": "code.python",
+                                 "params": {"code": code, "network": ["a.org", "b.org"]}}]});
+    assert_eq!(codes_in(&flow), vec![one]);
+}
+
+#[test]
+fn a_node_has_the_ports_it_names() {
+    use fusion_flow::Step;
+    let step = PythonStep::new(&scratch("python-ports"));
+    assert!(step.fitted(&json!({"code": "x"})).is_none());
+    let s = step
+        .fitted(&json!({
+            "inputs": [{"name": "text", "type": "Text"}, {"name": "more", "optional": true}],
+            "outputs": [{"name": "words", "type": "Json"}, {"name": "summary", "type": "Text"}],
+        }))
+        .unwrap();
+    let names = |p: &[fusion_flow::Port]| {
+        p.iter()
+            .map(|p| format!("{}:{}:{}", p.name, p.ty, p.optional))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        names(&s.spec().inputs),
+        ["text:Text:false", "more:Any:true", "resource:Resource:true"]
+    );
+    assert_eq!(
+        names(&s.spec().outputs),
+        ["words:Json:false", "summary:Text:false"]
+    );
+    assert!(s.spec().memo);
+    let calls = step.fitted(&json!({"network": ["a.org"]})).unwrap();
+    assert!(!calls.spec().memo, "what a site answers isn't kept");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_named_outputs_come_back_by_name() {
+    let ports = json!({"outputs": [{"name": "words", "type": "Json"}, {"name": "summary", "type": "Text"}]});
+    let r = py(
+        "named",
+        "def run(job):\n    return {'words': 3, 'summary': 'hi'}\n",
+        Value::Null,
+        ports.clone(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(r.outputs.get("words"), Some(&json!(3)));
+    assert_eq!(r.outputs.get("summary"), Some(&json!("hi")));
+    let r = py("unnamed", "result = 3", Value::Null, ports).await;
+    assert!(error_of(r).contains("return a dict of the node's outputs: words, summary"));
+}
+
+/// A wheel made here: its files, and the metadata.
+fn wheel(name: &str, version: &str, files: &[(&str, &str)], needs: &[&str]) -> Vec<u8> {
+    let info = format!("{name}-{version}.dist-info");
+    let mut all: Vec<(String, String)> = files
+        .iter()
+        .map(|(n, t)| (n.to_string(), t.to_string()))
+        .collect();
+    let needs: String = needs
+        .iter()
+        .map(|n| format!("Requires-Dist: {n}\n"))
+        .collect();
+    all.push((
+        format!("{info}/METADATA"),
+        format!("Metadata-Version: 2.1\nName: {name}\nVersion: {version}\nSummary: made here\n{needs}\nwords\n"),
+    ));
+    let record: String = all.iter().map(|(n, _)| format!("{n},,\n")).collect();
+    all.push((
+        format!("{info}/RECORD"),
+        format!("{record}{info}/RECORD,,\n"),
+    ));
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (n, t) in all {
+        z.start_file(n, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        z.write_all(t.as_bytes()).unwrap();
+    }
+    z.finish().unwrap().into_inner()
+}
+
+/// An index here (the shape PyPI's JSON has) with these wheels.
+fn index(wheels: Vec<(&'static str, &'static str, Vec<u8>)>) -> String {
+    use std::io::Read;
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://127.0.0.1:{}", l.local_addr().unwrap().port());
+    let base = at.clone();
+    std::thread::spawn(move || {
+        for s in l.incoming() {
+            let mut s = s.unwrap();
+            let mut buf = [0u8; 4096];
+            let k = s.read(&mut buf).unwrap_or(0);
+            let head = String::from_utf8_lossy(&buf[..k]).into_owned();
+            let path = head.split(' ').nth(1).unwrap_or("").to_string();
+            let mut body = Vec::new();
+            if let Some(name) = path
+                .strip_prefix("/pypi/")
+                .and_then(|p| p.strip_suffix("/json"))
+            {
+                let mut releases = serde_json::Map::new();
+                for (n, v, w) in wheels.iter().filter(|(n, _, _)| *n == name) {
+                    releases.insert(v.to_string(), json!([{
+                        "filename": format!("{n}-{v}-py3-none-any.whl"), "url": format!("{base}/w/{n}/{v}"),
+                        "digests": {"sha256": sha256_hex(w)}, "requires_python": ">=3.8", "yanked": false}]));
+                }
+                if !releases.is_empty() {
+                    body = json!({"releases": releases}).to_string().into_bytes();
+                }
+            } else if let Some((_, _, w)) = wheels
+                .iter()
+                .find(|(n, v, _)| path == format!("/w/{n}/{v}"))
+            {
+                body = w.clone();
+            }
+            let status = if body.is_empty() {
+                "404 Not Found"
+            } else {
+                "200 OK"
+            };
+            let _ = write!(
+                s,
+                "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = s.write_all(&body);
+        }
+    });
+    format!("{at}/pypi")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn packages_come_in_with_what_they_need_and_go_away_whole() {
+    use fusion_plugins::pypi::{install_from, list, remove};
+    let index = index(vec![
+        (
+            "greet",
+            "1.0",
+            wheel("greet", "1.0", &[("greet.py", "x = 'old'\n")], &[]),
+        ),
+        (
+            "greet",
+            "1.2",
+            wheel(
+                "greet",
+                "1.2",
+                &[(
+                    "greet/__init__.py",
+                    "from loud import up\ndef hi():\n    return up('hi')\n",
+                )],
+                &[
+                    "loud (>=1,<2)",
+                    "winonly; sys_platform == 'win32'",
+                    "dev; extra == 'dev'",
+                ],
+            ),
+        ),
+        (
+            "loud",
+            "1.5",
+            wheel(
+                "loud",
+                "1.5",
+                &[("loud.py", "def up(s):\n    return s.upper()\n")],
+                &[],
+            ),
+        ),
+        (
+            "loud",
+            "2.0",
+            wheel("loud", "2.0", &[("loud.py", "nope\n")], &[]),
+        ),
+        (
+            "fast",
+            "1.0",
+            wheel("fast", "1.0", &[("fast.so", "ELF")], &[]),
+        ),
+    ]);
+    let (home, work) = home("packages");
+    let (h, i) = (home.clone(), index.clone());
+    let got = tokio::task::spawn_blocking(move || install_from(&h, "Greet", &i))
+        .await
+        .unwrap()
+        .unwrap();
+    let names: Vec<String> = got
+        .iter()
+        .map(|p| format!("{} {}", p.name, p.version))
+        .collect();
+    assert_eq!(names, ["greet 1.2", "loud 1.5"]);
+    let exec = PythonExec::with_runtime(&home, runtime());
+    let r = try_code_with(
+        exec,
+        "import greet\nresult = greet.hi()",
+        Value::Null,
+        json!({}),
+        &work,
+    )
+    .await;
+    assert_eq!(out(&r), json!("HI"));
+
+    let (h, i) = (home.clone(), index.clone());
+    let (compiled, missing) = tokio::task::spawn_blocking(move || {
+        (
+            install_from(&h, "fast", &i),
+            install_from(&h, "nothere", &i),
+        )
+    })
+    .await
+    .unwrap();
+    assert!(compiled.unwrap_err().contains("compiled parts"));
+    assert!(missing.unwrap_err().contains("no such package"));
+
+    assert!(remove(&home, "greet").unwrap());
+    assert!(!remove(&home, "greet").unwrap());
+    assert_eq!(list(&home).len(), 1);
+    assert!(!home.join("python/packages/greet").exists());
+    assert!(home.join("python/packages/loud.py").exists());
+}

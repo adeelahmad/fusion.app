@@ -34,7 +34,9 @@ nothing is sent. If you do, once a day Fusion sends a random install id, its ver
 processor kind, whether it's a new install or an update, and how many times each part of the app was used, to Google
 Analytics. Never file names, text, people, faces, voices, settings or anything in your library. Change it in
 Settings › Privacy or with `fusion usage-stats off`; `FUSION_NO_USAGE_STATS=1` or `DO_NOT_TRACK=1` forces it off.
-[docs/usage-stats.md](docs/usage-stats.md) lists every field. Fusion has **no crash reporting or update check**.
+[docs/usage-stats.md](docs/usage-stats.md) lists every field. Fusion also counts, on your computer only, how often you
+open and use each feature, so you can see it in Settings › What you use. That is never sent, and has its own switch
+([docs/user/what-you-use.md](docs/user/what-you-use.md)). Fusion has **no crash reporting or update check**.
 (The project's website, fusion.app.adeelahmad.net, uses Google Tag Manager to count visits and clicks, such as
 downloads, links to GitHub and searches of the feature list; [docs/analytics.md](docs/analytics.md) lists every
 event. The app itself loads nothing from Google.)

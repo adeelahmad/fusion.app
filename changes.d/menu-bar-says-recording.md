@@ -1,0 +1,1 @@
+- The icon in the menu bar says "Recording", "paused" or "one file at a time" as soon as it is so. Before, it only changed when Fusion started or stopped answering.

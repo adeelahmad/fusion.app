@@ -37,6 +37,10 @@ ALLOW = {
 # what a newer program works out again: (table, column, value) of rows it may replace; and columns that only say when
 AGAIN = {("resource_facts", "producer", b"lang.detect@1")}
 WHEN = {("runs", "updated"), ("runs", "cursor"), ("runs", "counts")}
+# a run that was going on may go on and end: what that changes in it
+GOING, ENDS = (b"running", b"queued", b"waiting"), ("state", "finished", "error")
+# what the test itself writes, when the older program has the column too
+WROTE = {("mail_inbox", "left_out")}
 READS = ["/api/info", "/api/stats", "/api/voices", "/api/people", "/api/collections", "/api/tags", "/api/resources?limit=50",
          "/api/graph?limit=50", "/api/graph/people", "/api/flows", "/api/datasets", "/api/mail/inbox?show=all", "/api/homes",
          "/api/kinds", "/api/search?q=budget", "/api/search/all?q=budget", "/api/dictionary", "/api/clips", "/api/sync"]
@@ -118,7 +122,24 @@ def run(program, env, wait):
     return app, bad
 
 
-def compare(before):
+def settled():
+    """No workflow has a job left to do, on a slow or busy computer too (four minutes at most)."""
+    path = HOME / "flows.db"
+
+    def left():
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
+        try:
+            return con.execute("SELECT COUNT(*) FROM items WHERE state IN ('ready', 'retry', 'running')").fetchone()[0]
+        finally:
+            con.close()
+    for _ in range(120):
+        if not path.is_file() or not left():
+            return
+        time.sleep(2)
+
+
+def compare(before, written=()):
+    """What of `before` is changed or gone; `written`: the (table, column) this test wrote to itself."""
     lost = []
     for path, tables in before.items():
         now = note(path)
@@ -128,7 +149,16 @@ def compare(before):
             if t not in now or not set(cols) <= set(now[t][0]):
                 lost.append(f"{path.name} {t}: the table or a column is gone")
                 continue
-            keep = [i for i, c in enumerate(cols) if (t, c) not in WHEN]
+            keep = [i for i, c in enumerate(cols) if (t, c) not in WHEN and (t, c) not in written]
+            going = t == "runs" and "state" in cols
+            if going:  # the runs that had not ended are held to everything but how they ended
+                on = [r for r in rows if r[cols.index("state")] in GOING]
+                rows = [r for r in rows if r not in on]
+                part = [i for i in keep if cols[i] not in ENDS]
+                here = {tuple(r[now[t][0].index(cols[i])] for i in part) for r in now[t][1]}
+                bad = [r for r in on if tuple(r[i] for i in part) not in here]
+                if bad:
+                    lost.append(f"{path.name} {t}: {len(bad)} of {len(on)} runs going on changed or gone, e.g. {str(bad[0])[:160]}")
             rows = [tuple(r[i] for i in keep) for r in rows if not any((t, c, r[i]) in AGAIN for i, c in enumerate(cols))]
             at = [now[t][0].index(cols[i]) for i in keep]
             left = {}
@@ -154,7 +184,8 @@ def main():
     app, bad = run(OLD, env, 5)
     app.stop()
     invent()
-    app, _ = run(OLD, env, WAIT // 2)  # settled: what the older program does by itself is done
+    app, _ = run(OLD, env, WAIT // 2)  # what the older program does by itself
+    settled()
     app.stop()
     before = {p: note(p) for p in dbs()}
     fe.check(sum(len(r) for t in before.values() for _, r in t.values()) > 500,
@@ -172,7 +203,7 @@ def main():
     con.close()
     status, said = app.api("POST", f"/api/voices/{urllib.parse.quote(name)}/reject", {"prints": [pid]})
     fe.check(status == 200, f"and to a table that's new ({status} {json.dumps(said)[:120]})")
-    lost = compare(before)
+    lost = compare(before, WROTE)
     fe.check(not lost, "and what was there stays" + "".join("\n    " + x for x in lost))
     app.stop()
     for p in dbs():
@@ -181,7 +212,7 @@ def main():
 
     app, bad = run(OLD, env, 5)
     fe.check(not bad, f"the older program opens it again and answers {bad}")
-    lost = compare(before)
+    lost = compare(before, WROTE)
     fe.check(not lost, "with everything still there" + "".join("\n    " + x for x in lost))
     app.stop()
     if not os.environ.get("KEEP"):

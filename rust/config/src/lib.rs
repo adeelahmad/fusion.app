@@ -18,6 +18,7 @@ pub mod path;
 pub mod ports;
 pub mod prefs;
 pub mod py;
+pub mod screen;
 pub mod settings;
 pub mod speech_model;
 mod table;

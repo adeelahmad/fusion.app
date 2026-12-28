@@ -84,7 +84,7 @@ export function PrepOptions({value, onChange, inheritLabel = 'As in Settings', i
     let next: Prep = {...prepValues(p), ...patch, preset: 'custom'};
     onChange(next);
   };
-  let about = mode === 'inherit' ? 'What Settings › Audio clean-up says (for every recording)'
+  let about = mode === 'inherit' ? 'What Settings › Languages and speech › Audio clean-up says (for every recording)'
     : mode === 'custom' ? 'Each one as you set it below' : PRESETS.find(x => x[0] === mode)?.[2];
   return (
     <div className={style({display: 'flex', flexDirection: 'column', gap: 12})}>

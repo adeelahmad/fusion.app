@@ -3,7 +3,62 @@
 <plist version="1.0">
 <dict>
 	<!-- voice chat (ADR-131): the window asks for the microphone when you talk to Ask or the assistant -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Fusion copies your photos and videos into a folder of your own, when you ask it to. It never changes or deletes anything in Photos.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Fusion listens while you talk to Ask or the assistant. What you say is heard on this Mac and isn't kept.</string>
+	<string>Fusion listens while you talk to Ask or the assistant, and records the microphones you tick when you press Record. What you say to Ask is heard on this Mac and isn't kept.</string>
+	<!-- Cameras and screens (ADR-158) -->
+	<key>NSCameraUsageDescription</key>
+	<string>Fusion shows and records the cameras you tick, and only then. The recording stays on this Mac.</string>
+	<key>NSCameraUseContinuityCameraDeviceType</key>
+	<true/>
+	<!-- Send to Fusion in every app's Services menu and Finder's right-click menu (ADR-152, src/services.rs) -->
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Send to Fusion</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>sendToFusion</string>
+			<key>NSPortName</key>
+			<string>Fusion</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.url</string>
+				<string>public.utf8-plain-text</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Send to Fusion with a note</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>sendToFusionWithNote</string>
+			<key>NSPortName</key>
+			<string>Fusion</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.url</string>
+				<string>public.utf8-plain-text</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

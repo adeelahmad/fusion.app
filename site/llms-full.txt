@@ -27,7 +27,7 @@ Every recording transcribed, cleaned up and tied to the people speaking.
 - **Waveform player** (Developed, not yet tested for real): See the waveform with people's faces at the moments they speak, under videos too.
 - **One person, one row** (Developed and tested): Speakers with the same name become one person, and you can merge or unmerge people.
 - **Accurate notifications** (Developed and tested): Each finished run tells you how many files were transcribed, and quiet runs stay quiet.
-- **Loudness, channels and alignment** (Open (coming soon)): Two-channel calls, loudness, audio tags and word alignment, plus a mini waveform.
+- **Loudness, channels and alignment** (Developed, not yet tested for real): Two-channel calls written down with who said what, loudness as broadcasters measure it, and the sound's shape in the small player.
 
 ## Video and screen
 
@@ -46,8 +46,8 @@ Meetings, screen recordings and home videos, searchable frame by frame.
 - **Video toolkit** (Developed, not yet tested for real): Frames every few seconds, shot cuts, motion and still stretches, clips, summary reels, tracked objects, and frames to a video or PDF.
 - **Video training sets** (Developed, not yet tested for real): Scores shots for looks, watermarks and motion, drops the poor ones, captions the rest and exports them for training.
 - **Input recorder** (Open (coming soon)): Real clicks and keystrokes recorded between frames, only when you choose to.
-- **Subtitles and redaction** (Open (coming soon)): Burned-in subtitles, transcoding, and blurring faces or personal details along a video.
-- **Whole-video upscaling** (Open (coming soon)): Upscale entire videos with a before and after view, and split long meetings.
+- **Subtitles and blurring** (Developed, not yet tested for real): Subtitles from the transcript, a translation or your own text, and copies with faces, private text and private words hidden.
+- **Split, convert and enlarge** (Developed, not yet tested for real): Long meetings in named parts, videos small enough to send, and old ones made larger with a before and after view.
 
 ## Pictures
 
@@ -60,11 +60,12 @@ Your photo library, understood on your own computer.
 - **Objects and captions** (Developed, not yet tested for real): Spots objects, finds things you describe, reads handwriting and writes captions.
 - **Show where** (Developed, not yet tested for real): Draws a box around the words or thing you searched for in a picture.
 - **Photo text by meaning** (Developed, not yet tested for real): Text read off photos is searchable by what it means, not just exact words.
+- **Text in many scripts** (Developed, not yet tested for real): Reads Urdu, Arabic, Hindi, Russian, Greek, Korean, Thai, Chinese, Japanese and more in pictures and scans, on your computer.
 - **Your existing tags** (Developed, not yet tested for real): Reads XMP, IPTC and Google Takeout details, and links tagged names to people.
 - **Sensitive picture flags** (Developed, not yet tested for real): Flags nudity, violence or weapons, and can keep them out of datasets.
 - **Restore and upscale** (Developed and tested): Restores faces in old photos and upscales pictures and video frames 2x or 4x.
-- **Any file in your folders** (Open (coming soon)): Other kinds of file in watched folders become browsable items too.
-- **More text engines** (Open (coming soon)): Apple's own text reader on the Mac, and Urdu text in pictures.
+- **Any file in your folders** (Developed, not yet tested for real): Every other kind of file in a watched folder has a page of its own too.
+- **More text engines** (Developed, not yet tested for real): Apple's own text recognition as a second reader, on a Mac.
 
 ## Documents, email and web
 
@@ -81,9 +82,12 @@ Everything you read and write, searchable in one place.
 - **Files about people** (Developed, not yet tested for real): Assign a document or an email to one or more people, and it's listed on their page beside the recordings they speak in.
 - **Every email archived** (Developed, not yet tested for real): Every message goes into your backups, with Fusion's details written into its headers.
 - **Per-folder rules** (Developed and tested): Choose which kinds of file each folder or mailbox takes and what happens to them.
-- **More email** (Open (coming soon)): Mailbox archives, conversation threads, Gmail sign-in and several folders per account.
-- **More formats** (Open (coming soon)): Records in documents, archives, Outlook messages, XPS and Visio.
-- **Web and feeds** (Open (coming soon)): Web pages, RSS feeds, media from links, and chat-app exports.
+- **Old mail and whole conversations** (Developed, not yet tested for real): Bring in years of mail from Gmail, Apple Mail or Thunderbird, and read each conversation in one place.
+- **Sign in to email with Google or Microsoft** (Developed, not yet tested for real): No app password, with an app you register there once.
+- **Zips and older documents** (Developed, not yet tested for real): Zip files opened, and old Word, PowerPoint, RTF, XPS, Visio and Outlook files read.
+- **Websites and podcasts you follow** (Developed, not yet tested for real): New articles and episodes come in by themselves, and podcasts are written down.
+- **Keep a web page from Safari** (Experimental): One tap on iPhone or iPad keeps the page as you see it, and only the pages you choose.
+- **WhatsApp and Telegram chats** (Developed, not yet tested for real): Drop in an exported chat and search it, day by day, with who wrote what.
 
 ## People and faces
 
@@ -94,10 +98,17 @@ People are the centre: their voices, faces and names in one place.
 - **Faces page** (Developed, not yet tested for real): Name groups of lookalike faces, merge, remove a wrong one or forget a face.
 - **Right matches** (Developed and tested): Fix wrong matches with Select all, Select none and a similarity slider, or add faces by hand.
 - **Tag people in a picture** (Developed, not yet tested for real): Type a name under a face and it shows on that person's page.
+- **Record several cameras at once** (Developed, not yet tested for real): Cameras, microphones, screens and windows together, each on its own track. Watch them side by side, or hear one microphone alone.
+- **Send anything to Fusion** (Developed, not yet tested for real): Right-click a file, a link or some words in any app. It works while Fusion is closed, and the original stays put.
+- **Take your photos out of iCloud** (Developed, not yet tested for real): Originals, Live Photos, albums and favourites into folders of your own, with a check that nothing is missing.
 - **Catch up before you call** (Developed, not yet tested for real): What you said you'd do, what to ask about and who it's been a while with, each with the moment to play. Free, on your computer.
+- **Worth knowing** (Developed, not yet tested for real): The trip you booked is on the day you promised to drive Mum. Fusion puts calls, email, photos and papers side by side, and shows how it knows. Free, on your computer.
+- **Try everything first** (Developed, not yet tested for real): A guided session on an invented family's files, in a space of its own. Real work on your computer, no account and no key.
+- **Family papers in order** (Developed, not yet tested for real): Drop a folder of passports, reports and leases. Fusion says whose each is and when it expires; one press files them. Numbers stay hidden.
+- **Your family, drawn** (Developed, not yet tested for real): Say who someone's mother is once and it reads both ways. What seems to follow is asked, never assumed.
 - **Suggestions with clips** (Developed, not yet tested for real): A person's page suggests faces that look like them and voices that sound like them, with clips to check.
 - **Merge and unmerge** (Developed and tested): Combine two people into one with all their faces, voices, email and links, and split them back anytime.
-- **Suggestions for agents** (Open (coming soon)): AI apps will be able to read and act on person suggestions.
+- **Suggestions for agents** (Developed, not yet tested for real): AI apps can ask who else may be a person, by voice and face, and pass on your yes or no.
 
 ## Search and knowledge
 
@@ -105,6 +116,9 @@ Find anything, then see how it all connects.
 
 - **Search everything** (Developed and tested): Words, meaning and file names, with spelling variants, filters, sorting and paging.
 - **Google's operators** (Developed, not yet tested for real): Quotes, minus, OR, intitle:, filetype:, site: and 2019..2023 work in the search box, with person:, tag: and folder: for your own archive.
+- **One box for everything** (Developed, not yet tested for real): Press Cmd+K to jump to any page, setting, person or file, do a sum, or start something.
+- **Answers with sources** (Developed, not yet tested for real): An AI answer above your results, from a model on your computer, with numbered sources. Results from the web too, if you add a search server.
+- **One list of what waits for you** (Developed, not yet tested for real): Voices to name, things to file, emails, possible doubles and approvals, answered in one place.
 - **Knowledge graph** (Developed and tested): An interactive map of people, places and things, with groups, claims and snapshots.
 - **Who matters most, and who goes together** (Developed, not yet tested for real): Each person's rank among your people, and the cluster of people heard with them most, on the People page and every person's page.
 - **3D graph and other views** (Developed and tested): Turn the map in 3D, or lay it out as groups, trees or a list and table. Walk from item to item, box or lasso a selection, find the path between two, export it.
@@ -123,9 +137,10 @@ Find anything, then see how it all connects.
 - **Kinds of things** (Developed, not yet tested for real): Say what each thing is (a person, place, event or your own kind) and link things with typed links.
 - **AI guesses where things go** (Developed, not yet tested for real): Ask AI where things belong and what they are. Its guesses wait for you, and nothing changes until you say so.
 - **Your day** (Developed, not yet tested for real): One page per day: what was recorded, the files from it, who was heard and what you filed.
-- **Smarter search** (Open (coming soon)): A 'by meaning' box on the Search page and fast search for very large archives.
-- **Richer graph** (Open (coming soon)): Topics, keyphrases, places and categories for every kind of file.
-- **Properties and bulk tags** (Open (coming soon)): Edit details as properties, type synonyms and tag in bulk.
+- **Quick in huge archives** (Developed, not yet tested for real): Search by meaning stays fast as your library grows.
+- **Every kind of file in the graph** (Developed, not yet tested for real): People, places, topics and key phrases from documents, email, web pages and chats.
+- **Properties you can change** (Developed, not yet tested for real): Correct what Fusion found about a file, or add your own properties, and search by them.
+- **Tag many files at once** (Developed, not yet tested for real): Tag everything a search finds in one go, by hand or from an AI app.
 
 ## Knowledge workspace
 
@@ -136,6 +151,7 @@ Write, draw and link your own thinking next to everything Fusion found.
 - **Connected notes** (Developed, not yet tested for real): Type @ for people and names, # for recordings and collections. Each page lists the pages that link to it, so notes, people and sources stay connected.
 - **Your own dictionary** (Developed, not yet tested for real): Words and snippets with shortcuts, and ideas for more from your own recordings, documents and email.
 - **Clipboard history** (Developed, not yet tested for real): Everything you copy on your Mac, searchable, pictures too. Forbid apps, set a limit or keep it all. It stays on your computer unless you sync it.
+- **To-dos where they belong** (Developed, not yet tested for real): To-dos in your projects and areas, added on the computer, by Siri, or from the Watch with no connection.
 - **Sync between your computers** (Developed, not yet tested for real): Your dictionary, clipboard history and search index through iCloud Drive. You choose what goes, locked with your passphrase first.
 - **A keyboard for your archive** (Developed, not yet tested for real): Type your snippets, what you copied and lines of your archive into any app, with Quick Search or Fusion's own Mac keyboard.
 
@@ -144,6 +160,8 @@ Write, draw and link your own thinking next to everything Fusion found.
 Your own AI engineers: tell them what you want and they do it, asking before anything risky.
 
 - **An assistant on every page** (Developed, not yet tested for real): Ask it to find, organise, clean, train or set something up. It uses Fusion the way you would, step by step, with Undo on each change.
+- **Do anything by asking** (Developed, not yet tested for real): Say it in the Ask chat: "back up now", "put this in the Launch collection". Fusion's own small model does it, free, on your computer.
+- **Undo what a chat did** (Developed, not yet tested for real): See everything a chat changed in one list, and undo one change or all of them.
 - **You choose what it may do** (Developed, not yet tested for real): Ask for everything, Autopilot or Allow everything. It asks before touching your files, deleting, sending or spending.
 - **Ask with citations** (Developed and tested): Answers come out whole, cite your recordings, documents and email, and continue where they stopped.
 - **Deep research and reports** (Developed, not yet tested for real): Quick answers or deep research over many steps, and a report saved with your notes. Stop any time and continue from the last step.
@@ -172,7 +190,8 @@ Automate anything on a visual canvas, no code needed.
 - **Search everything at once** (Developed, not yet tested for real): One sentence or picture finds what was said, written, photographed, filmed or heard.
 - **Decisions you can count on** (Developed, not yet tested for real): Choose one, yes or no, or a score, by a small local model that says how sure it is.
 - **Read aloud** (Developed, not yet tested for real): Any text spoken in one of 59 voices and ten languages, made on your computer.
-- **Run control** (Developed and tested): Pause, resume, cancel, retry a failed item or replay from any step, and see a file's path through a run.
+- **Run control** (Developed and tested): Cancel, retry a failed item or replay from any step, and see a file's path through a run.
+- **Pause and resume** (Developed, not yet tested for real): Pause a run, a machine or everything. The work stops, its memory is freed, and Resume carries on where it stopped.
 - **Webhooks and triggers** (Developed and tested): Start or resume runs from webhooks, events, tags or new files.
 - **Flow control** (Developed, not yet tested for real): Limits, throttles, debounce, priorities, waits and scheduled sleeps.
 - **Traces and dashboard** (Developed, not yet tested for real): Step logs, a run timeline, events and bulk re-runs.
@@ -183,7 +202,7 @@ Automate anything on a visual canvas, no code needed.
 - **Run any program** (Developed and tested): Use a command-line tool as a step, safely inside a sandbox.
 - **Your Lambda functions, locally** (Developed, not yet tested for real): Run AWS Lambda handlers unchanged on your own machines, in AWS's own runtime images, with their layers, from a workflow, a Step Functions file, or an AWS SDK pointed at Fusion over your private network or the mesh.
 - **AWS steps** (Experimental): S3 files, Lambda functions, SQS, SNS and EventBridge, Step Functions, DynamoDB, Batch and Fargate container jobs, and SageMaker processing as workflow steps, with your own AWS keys or a role. Jobs that bill by the hour are priced first and stopped at your budget.
-- **More workflow tools** (Open (coming soon)): Hook time limits, group approvals, a condition builder and tool picker on the canvas.
+- **More workflow tools** (Developed, not yet tested for real): Limits for webhooks, approvals by several people, and conditions and tools picked from lists.
 - **Marketplace** (Developed, not yet tested for real): Install workflows and plugins others share, and publish your own as a pull request on GitHub.
 
 ## Datasets
@@ -211,8 +230,9 @@ Turn your own knowledge into clean, private training data.
 - **Facts and questions** (Developed, not yet tested for real): Every recording, document and email gets the facts it states and the questions it answers, in its own language (English, Urdu, Punjabi, Hindi and more), found by small local models and checked against the text. Change any of them: every version is kept.
 - **Which passage answers?** (Developed, not yet tested for real): A question and the passages search found for it, stacked: pick the one that answers it. Your picks become a reranking dataset.
 - **Build Q&A** (Developed, not yet tested for real): Pick recordings or files and get every question they answer, with its answer and passage, as a ready-to-train Q&A dataset.
-- **More export formats** (Open (coming soon)): Parquet and Hugging Face datasets with a card, plus picture rows.
-- **Synthetic data** (Open (coming soon)): Generated rows that grow your curated data, each one reviewed by you.
+- **Parquet and Hugging Face** (Developed, not yet tested for real): Download a dataset as Parquet, or publish it with a card, private by default.
+- **Examples from a spreadsheet** (Developed, not yet tested for real): Pick the columns, and each row becomes an example.
+- **More like the ones you kept** (Developed, not yet tested for real): New examples in the style of yours, each one reviewed by you.
 
 ## Training and evaluation
 
@@ -233,16 +253,20 @@ Train small models that are truly yours, and prove they got better.
 - **Your own GPU machine** (Experimental): Add a Linux GPU box from your Mac and Fusion sets itself up there.
 - **Publish to Hugging Face** (Experimental): Publish your trained adapters to a private Hugging Face repository.
 - **Vision and computer-use models** (Open (coming soon)): Train models on your screen and meeting datasets.
-- **An AI model of your own** (Developed, not yet tested for real): Teach Fusion's own model from the files you pick, on this computer, free and with no graphics card.
-- **Live training progress** (Open (coming soon)): Watch remote training as it happens and see eval scores beside your workflows.
+- **Larger local models** (Open (coming soon)): Fine-tune larger language models on your own graphics card.
+- **Live training progress** (Experimental): Watch a rented training as it happens, and see the scores beside your workflows.
 
 ## Create
 
 Make new things from what you know.
 
-- **Make text, speech, images and clips** (Open (coming soon)): Generation steps and a Make page, including image workflows.
-- **Bulletins and podcasts** (Open (coming soon)): Scripts, episodes and a feed made from your sources, with translation.
-- **Voice studio** (Open (coming soon)): Your own voice studio, with a familiar way of working.
+- **Write from your files** (Developed, not yet tested for real): Summaries, letters, posts and translations, written on your computer.
+- **Read aloud** (Developed, not yet tested for real): Your text in one voice or two, made on your computer.
+- **Pictures from words** (Developed, not yet tested for real): Drawn by your own ComfyUI, with its workflow or yours.
+- **Email it to yourself** (Developed, not yet tested for real): Anything you made, sent to your own address and nowhere else.
+- **Short clips** (Developed, not yet tested for real): Clips from your pictures, videos and words.
+- **Your own podcast** (Developed, not yet tested for real): Episodes made from your files, with a private feed for your podcast app.
+- **Voice studio** (Developed, not yet tested for real): A script line by line, each with its own voice.
 
 ## Privacy, storage and devices
 
@@ -251,43 +275,53 @@ Private by default, one app, running on your own hardware.
 - **One app, nothing to install** (Developed and tested): A single download for Mac and Linux. Everything it needs comes on first use, checked against its checksum.
 - **Install with one line** (Developed, not yet tested for real): Paste one line in Terminal on a Mac or Linux: it fetches the newest release, checks it, installs it without a password and opens Fusion. Paste it again to update, or use Homebrew.
 - **Local first** (Developed and tested): Your data and models stay on your computer, with cloud AI only if you choose it.
+- **Free on an ordinary computer** (Developed, not yet tested for real): No graphics card and no paid AI needed: a new install picks small models that suit the computer it's on.
 - **Secrets in your keychain** (Developed, not yet tested for real): Passwords and keys live in your system's secure store.
 - **Crash-safe** (Developed and tested): Nothing is lost or written twice after a crash.
 - **Watched folders** (Developed and tested): Point Fusion at folders, local or remote, and new files are picked up by themselves.
 - **Memory limit** (Developed and tested): One memory budget for everything Fusion runs.
 - **Storage limit** (Developed and tested): Set a limit. Rarely used files move to your storage and come back when opened.
 - **Pins and streaming** (Developed and tested): Pin files to keep them local, stream the rest, and see your biggest items.
-- **Encrypted backups** (Developed and tested): Encrypted backups and restore to your own storage.
-- **Your own storage** (Developed and tested): Connect cloud or network storage, kept encrypted.
+- **A copy before every update** (Developed, not yet tested for real): Fusion saves its databases and settings before an update, so you can go back.
+- **Locked databases** (Developed, not yet tested for real): Lock what Fusion knows with a key kept in your computer's own secret store. A passphrase or your recovery key opens it again.
+- **A vault, and locked copies** (Developed, not yet tested for real): Move a recording, photo or document into a vault that only Fusion opens. Copies in your own storage can be locked too, and a GPG key can be one more way in.
+- **Encrypted backups** (Developed, not yet tested for real): Pick a drive or cloud drive once. Fusion backs up by itself, checks the backups and puts everything back on a new computer. Very large archives are still being proven, so keep another copy for now.
+- **Your own storage** (Developed and tested): Connect cloud or network storage, and keep files there instead of on your disk.
 - **Sandboxed tools** (Developed, not yet tested for real): Tools run in small isolated virtual machines, on by default on the Mac.
 - **Sandboxes page** (Developed, not yet tested for real): See every sandbox, its disk use and logs, and clean up idle ones.
 - **Private network** (Developed, not yet tested for real): Add phones and laptops by QR and reach Fusion securely from anywhere, no public IP.
-- **Remote access** (Developed and tested): Open Fusion from any browser behind a sign-in (Google, GitHub, or a username and password), and connect AI apps, over a Cloudflare tunnel.
+- **Remote access** (Developed, not yet tested for real): Open Fusion from any browser behind a sign-in (Google, GitHub, or a username and password), and connect AI apps, over a Cloudflare tunnel.
 - **Plugins** (Developed and tested): Add capabilities safely with sandboxed plugins, installed with your approval.
+- **Plugin screens and themes** (Developed, not yet tested for real): Plugins can add pages, panels on a file and themes, each in a safe frame, and use only the data you allow.
 - **Any API, program or MCP tool as a node** (Developed, not yet tested for real): Wrap an API call, a command-line program or an MCP server's tool as a node in a few lines of YAML, no code.
-- **Python steps** (Developed and tested): Run Python safely inside the sandbox.
+- **Python steps** (Developed and tested): Run Python safely inside the sandbox, with packages, and calls only to the sites you name.
 - **Desktop app** (Developed and tested): A native app with the Fusion mark in the menu bar, and Settings on Cmd+,.
-- **Fusion for Windows** (Developed, not yet tested for real): Paste one line in PowerShell, and Fusion opens in your browser. Windows 10 and 11, 64-bit; no app window of its own yet.
-- **Anonymous statistics, only if you say yes** (Developed, not yet tested for real): Fusion asks once whether to send anonymous counts (version, system, which pages are used). Off by default; you can preview exactly what is sent.
+- **Windows app** (Developed, not yet tested for real): Paste one line in PowerShell, and Fusion opens in your browser. An installer and a window of its own come with the next release.
+- **Anonymous statistics, only if you say yes** (Developed, not yet tested for real): Fusion asks once whether to send anonymous counts (version, system, which parts are used). Off by default; you can preview exactly what is sent.
+- **What you use** (Developed, not yet tested for real): See how often you use each feature, what you left and what you never opened. Counted on your computer, never sent.
 - **Install with Homebrew** (Developed, not yet tested for real): brew install for the Mac app and the fusion command, updated with each release.
 - **Native settings** (Developed and tested): Settings are stored the way your system expects them to be.
-- **Clean navigation** (Developed and tested): Places by what you do, with search at the front, on a computer and a phone.
+- **Clean navigation** (Developed, not yet tested for real): Places by what you do, with search at the front, on a computer and a phone.
 - **Quick restarts** (Developed and tested): Fusion closes within seconds when you quit or restart.
 - **Regular updates** (Developed and tested): Versioned releases with release notes and regular security updates.
 - **Distributed computing** (Developed, not yet tested for real): Spread the work over machines you own: a NAS, a Mac, a GPU server. The fastest free machine gets each recording first, a busy one is skipped, and each recording is done once.
+- **Works while your Mac is away** (Developed, not yet tested for real): Your other machines finish what they were given. Your phone, iPad and Watch show what they have and keep your changes. It all syncs by itself.
+- **Transcribe on another machine's GPU** (Experimental): Send the heavy listening to your own GPU machine first, or a rented one with your OK. Only the sound goes there.
 - **Work in the background** (Developed and tested): Long jobs run in the background with progress and Stop, and tell you when they finish.
 - **Private mesh networking** (Developed, not yet tested for real): Fusion runs its own Nebula network: it issues the certificates, adds machines and phones (by QR), relays between them, and lets you edit it in Settings › Mesh. No VPN to set up, no commercial mesh provider.
 - **iPhone and iPad app and keyboard** (Experimental): Search, listen and add to your library from your phone. Its keyboard brings your words, snippets and a search of your archive to any app. The archive stays on your computer.
+- **Record on iPhone, iPad and Apple Watch** (Experimental): Put the phone on the table and record, with no connection. Film, or record the whole screen. It reaches your computer by itself, written down with who said what.
+- **Siri, Shortcuts and Apple Watch** (Experimental): Ask your library something by voice, use it in your own shortcuts, or record and get answers from your wrist. Other apps get an answer only when you allow it.
 - **Sandboxes on a chosen machine** (Developed, not yet tested for real): Run any sandboxed tool or training on another of your machines, over your private network only.
-- **Intelligent auto-scaling** (Open (coming soon)): Add compute as the queue grows and within your budget: your own machines first, then cloud ones, with GPUs for transcription.
-- **Lighter download** (Open (coming soon)): Fewer first-use downloads.
-- **Share bundles** (Open (coming soon)): Email yourself results, or publish a bundle filtered by privacy.
-- **Your data, your terms** (Open (coming soon)): Package and license de-identified data, with your consent and control.
+- **Intelligent auto-scaling** (Developed, not yet tested for real): Add compute as the queue grows and within your budget: your own machines first, then cloud ones, with GPUs for transcription.
+- **Lighter first use** (Developed, not yet tested for real): Waveforms and voice samples of common sound files need nothing downloaded.
+- **Share bundles** (Developed, not yet tested for real): Say who may have a file, and package only that.
+- **Your data, your terms** (Developed, not yet tested for real): Package a dataset for others to train on, with consent noted and your terms.
 - **Every model, listed** (Developed, not yet tested for real): What each built-in model is for, its size, its licence and when it downloads; each one pinned and checked before use.
 - **Accessible to everyone** (Developed, not yet tested for real): Works by keyboard and screen reader, with clear contrast in light and dark and text up to 150%. Checked on every page.
 - **Metadata in your archive** (Developed, not yet tested for real): Every file Fusion copies to your archive carries its tags, people, homes and the original's checksum inside it, readable by any photo or media app. Your originals never change.
 - **Live monitoring** (Developed, not yet tested for real): Processor, memory and graphics (Apple Silicon and NVIDIA), live, for this machine and every machine you added. Limits warn you when one stays high.
-- **Voice chat** (Developed, not yet tested for real): Talk to Fusion and hear the answer: hold to talk or go hands-free, interrupt any time. Heard on your computer by Whisper, spoken by your Mac's own voices.
+- **Voice chat** (Developed, not yet tested for real): Talk to Fusion and hear the answer: hold to talk or go hands-free, interrupt any time. Your words show as you speak and never leave your computer.
 
 ## Technical catalogue
 
@@ -296,7 +330,7 @@ Private by default, one app, running on your own hardware.
 - Renamed pytts to Fusion, first step: fusion command (pytts kept as a link), FUSION_ env vars win, Fusion.app, nothing recorded changes
 - Rename, second step: Fusion everywhere (pytts renamed in code, messages and docs), the Fusion mark in the menu bar, Cmd+, opens Settings; stored names kept so nothing breaks
 - One binary: no Python anywhere, remote nodes get the fusion binary, ffmpeg downloaded on first use and pinned, every model pinned with its licence
-- Single-binary leftovers: decode audio in Rust, ONNX Runtime linked statically, rclone and untrunc stay opt-in
+- Sound read inside Fusion before ffmpeg is there: waveforms, voice samples and the Decode node (rclone and untrunc stay opt-in)
 - Resources and catalogue extensions: every file a resource, facts by source of trust, derivatives, resources API
 - Node roles: nine roles (source, meta, derive, extract, make, dataset, output, control, query), the core keeps each role's output, fusion plugin new
 - Exactly-once commits: commit ledger, nothing written twice after a crash, Idempotency-Key on outgoing requests
@@ -317,18 +351,33 @@ Private by default, one app, running on your own hardware.
 - Open Fusion from anywhere: the whole app through the Cloudflare tunnel behind a sign-in, with Google, GitHub or any OpenID Connect provider for the people you list, or a username and password; signed-in browsers listed and signed out in one click
 - Mesh part 2: the tunnel inside Fusion (Nebula responder, lighthouse, web and API at 10.73.0.1): no NAT trouble, no public IP
 - Mesh part 3 (PR 132, 141): Fusion-to-Fusion handshakes, relays, dual-stack UDP, machines enrolled automatically over the node link, sandboxes placed on a chosen node over mesh or private addresses only
-- iPhone and iPad app with a keyboard, in Rust: your dictionary's words and snippets as you type in any app, kept on the device and in step with Fusion; archive and clipboard search over the Cloudflare tunnel, then the mesh; paired by QR, unpaired in one click
+- iPhone and iPad app with a keyboard, in Rust: your dictionary's words and snippets as you type in any app, kept on the device and in step with Fusion; archive and clipboard search over the Cloudflare tunnel, then the mesh, locked end to end so the tunnel can't read it; paired by QR, unpaired in one click
 - Your library on iPhone and iPad: search and ask from Home, files by day, recordings played from any line, people, faces to name and approvals; record, add photos, files or a link, kept on the device until your computer has them; switches for each device
+- On iPhone and iPad, a recording as on the computer: the text follows the sound, speed and skipping, summary, chapters, find in the text, copy, share or export, name or correct who's speaking, fix, add or delete a line, what the AI wrote and can write, clean noise, notes, tags and going back a version
+- On iPhone and iPad, everything that waits for you: voices to name with a clip to hear, faces, homes, kinds, email, possible doubles, answers and approvals; each answered with a tap and undone with another; alerts marked read; a number on the tab when something waits
+- On iPhone and iPad, people and library as on the computer: a person's profile, topics, homes, rename and merge, and catch up; collections, tags, homes, kinds, days, topics and places; any file put in its home, tagged or collected; lists sorted and filtered; several files collected, tagged or put in a home at once; your own fields filled in; documents scanned, filed under their person and watched for when they run out, and who's family
+- On iPhone and iPad, adding from anywhere: the camera, paper scanned into one PDF, Share to Fusion from other apps, using the app while it records, and sending on after the app is closed
+- Record on iPhone and iPad with or without a connection: sound with the screen locked, video with either camera, or the whole screen with its sound and yours; kept as it's made, sent in parts, deleted on the device once your computer has checked it; who agreed and what isn't in it stay with the recording; protected video is left out
+- A page kept from Safari as you see it, also one only for you when you're signed in, and only when you ask
+- On iPhone and iPad, everything you opened before while your computer is away: a line on top says it isn't connected and from when the page is; changes, notes, answers and recordings wait on the device and are sent by themselves, in order and once each, when the computer is back
+- On iPhone and iPad, Fusion from any other app: a note, people, tags and a collection on what you share; Search in Fusion for words you select or a file; and a Send to Fusion folder in the Files app
+- On iPhone and iPad, every other page of Fusion inside the app: the assistant, Teach, Automate, Settings and the rest, listed by place as on the computer
+- On iPhone and iPad, words your archive suggests for the dictionary, what you copied on the computer to look through, and shortcuts for an iPad's own keyboard
+- Talk with Fusion on iPhone and iPad: ask out loud, see your words as you speak, hear the answer while it's written, and speak over it to stop it; Apple's on-device recognition for ten languages, your own computer for the rest
+- Siri, Shortcuts and links on iPhone and iPad: ask, search, add a note, a to-do, a project, files or a web page, record, hear what waits and catch up, by voice or in a shortcut; other apps ask through x-callback links, and get an answer only once you allow it
+- Apple Watch app: ask and hear the answer, record with the wrist down, add a to-do, a note, a project or an area, tick off to-dos, approve or reject what waits, catch up; through the iPhone in your pocket, and what you add or record waits on the Watch when it's out of reach
 - Rented machine pools: sandboxes that wait go to your own machines first, then start cloud machines (EC2 through plugin.aws.machine, on demand or spot), which join the mesh and stop when idle or after their hours; each start needs your grant (asked on the Approvals page and in Telegram, or allowed until a date) and fits your AI budgets; a spot machine taken back is replaced and its run tried again
 - Whisper on another machine's GPU: a Transcribe (whisper) node runs on one of your nodes or a pool; a pool tries your own GPU machines first, then rents one from Lambda Cloud (plugin.lambda.machine) with your grant; only the sound, the model and the settings go there
 - Namespaces (Work, Home and more): kept apart in every way, each its own home; a switcher you can reorder; search across them as a facet; MCP lists them and searches one or all
 - Homes, the PARA way: projects, areas and resources, nested; one home per topic, person, dataset or collection; recordings follow their topics; Needs a home with guesses; Review of projects; Undo; /api/homes, MCP list_homes and get_home
+- To-dos in your projects and areas: add them on the computer, by Siri, a shortcut, a link, the Apple Watch or the assistant, with or without a connection; tick off, a due day, move, Undo; /api/todos
 - Kinds of things (the ontology): Person, Organisation, Place, Project, Event and your own kinds, nested; typed links between things (works on, member of, attended…) checked against their kinds; Needs a kind with DBpedia and name guesses; Undo; /api/kinds, MCP list_kinds and get_kind
 - AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed until you press), links offered from the graph (From the graph), and Library › Day: one day's recordings, files, people heard, things filed and notes, with Back and Next; /api/day, MCP get_day
 - Branding kit: Fusion's name, mark, icons and colours in one place for the web app, the desktop shell, the README and link previews
 - Accessible app, website and docs (WCAG 2.2 AA): every control by keyboard with a visible focus ring, Esc closes overlays and focus goes back, focus moves to each new page, 4.5:1 text contrast in light and dark, never colour alone, text size up to Largest (150%), checked on every page by axe (rust/tools/a11y_check.py)
 - A stopping server waits at most 10 s for open connections
 - Stable Mac signing (the Keychain asks once, not every build) and the web app built with a supported Node
+- One box for everything (Cmd+K, a button on every page, Quick Search on the Mac): pages by today's and old names, settings, people, topics, files and what was said in them, workflows, dictionary, clipboard and things to do, with sums, measures and dates answered; typos forgiven, what you opened lately first
 - Places by what you do: a bar with Home, Library, People, Capture, Teach, Automate and Settings (tabs on a phone), each with its sections; Home is one search box
 - Pages that showed errors for nothing fixed, after a sweep of every page
 - Add a Linux GPU machine from the Mac: Fusion copies the latest release build or builds itself there (CUDA when the GPU has it, CMake 3.18+ brought along, nvcc found, says why a build failed), then updates incrementally
@@ -338,29 +387,33 @@ Private by default, one app, running on your own hardware.
 - Long actions run in the background: the dialog closes, a Jobs list in the header shows progress and Stop, a toast says when it ends
 - Security updates: wasmtime, snow, x25519-dalek and web libraries
 - CI: Windows links the C runtime statically; builds and clippy 1.100 on the owner's self-hosted Mac runner (hosted runners blocked by billing); cargo fmt checked in every Rust workspace
-- Edit curated metadata as properties, Logseq-style
-- Storage leftovers: sweep orphaned offloaded copies, offload the inbox
+- Change what Fusion found about a file as properties, and add your own, as in Logseq
+- Leftover copies in your storage found and deleted when you say so; recordings from other nodes move to the store too
 - Built-in demo: six invented, transcribed meetings with named speakers, loaded from the first-run Welcome (Explore the demo) or `fusion demo load --use` into a namespace of their own (Demo)
 - Mac DMG with the fusion program inside Fusion.app, built and attached to a GitHub release by the Desktop workflow (the full Tauri app, clippy with the sandbox feature, an unsigned DMG with READ ME FIRST)
 - One-line install and update for Mac and Linux (site/install.sh): `curl -fsSL https://fusion.app.adeelahmad.net/install.sh | sh` finds the newest release (pre-releases too), checks its SHA-256, installs without sudo and opens Fusion; an optional folder becomes a watched folder
 - Homebrew tap in the fusion.app repository: a cask for Fusion.app (with `fusion` on PATH, quarantine cleared) and a formula for the command line on Mac and Linux (with `brew services`), pointed at each release by a pull request the Desktop workflow opens
 - Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained
 - Work spread over nodes: watched recordings are shared, each claimed once; a slower node waits node_defer_minutes for a faster free one (weight: GPU 10, Apple silicon 5, CPU 1, or node_weight); Send to sends a folder's recordings to a node
-- Coming soon: real auto-scaling, starting more machines (own first, then cloud within budget) as the queue grows
-- Mesh next: IPv6 inside the mesh; tested on two physical machines
-- Anonymous usage statistics, only if you say yes: one question on first run (off by default), a fixed set of fields (version, system, which pages and nodes are used, counts), Settings › Privacy and fusion usage-stats on|off|status|preview
+- Nodes carry on while your Mac is away: a node or rented machine keeps the work it was given and its results, locked, through restarts on either side, and hands them over when your Mac is back, each once; a pause for a node that can't be reached is applied as soon as it answers; a Mac restored from a backup takes over, and nodes refuse the old one
+- Work shared over your own machines, and a pool's as the queue grows
+- IPv6 addresses inside the mesh
+- Anonymous usage statistics, only if you say yes: one question on first run (off by default), a fixed set of fields (version, system, which parts of the app are used, counts), Settings › Privacy and fusion usage-stats on|off|status|preview
+- What you use: how often each feature is opened, used and goes wrong, what you left and never opened, counted on this computer and never sent; mark what works for you in one press, save the counts as a file, switch it off or clear it
 - Docs site on MkDocs Material at /docs: user guides, architecture and flow diagrams, the threat model, security scan, network list, extending guides (build a node, a plugin); docs as pages on the website with a sitemap
 - Suits the computer it starts on, for free: without a graphics card a new install uses small speech models (`light`) that tell the language themselves, keeps to 60% of the memory below 16 GB, and uses Fusion's own AI model with no key
-- Windows download with a one-line installer
+- Windows download: the desktop app and installer for Windows
 - Live monitoring: processor, memory and graphics charts (Apple Silicon through Metal/MPS, NVIDIA through CUDA, each card), the last 10 minutes, the busiest programs and Fusion's share, for this machine and every node or rented machine, a meter in the header, limits that alert
 - To review: everything waiting for you in one list (voices to name, homes, kinds, email, possible doubles, approvals, answers to check), answered in place
 - Capture: record with the microphone, add or drop files, paste a link, and see what is being uploaded and read
+- All features on one page: every page, what it does and where it was before the new design; old page names found by search; what the new design had hidden is back
 
 ### Workflows and canvas
 
 - Flow engine in the app: typed ports, memo by content (done work never re-runs), lanes for CPU/GPU/disk/remote, retries with backoff, flows.db
 - Transcription shown as the built-in default flow; your daily transcription runs exactly as before
-- Canvas: wrong connections refused, versions kept, dry run, run page with pause, resume, cancel, retry, review steps
+- Canvas: wrong connections refused, versions kept, dry run, run page with resume, cancel, retry, review steps
+- Pause and resume: a node, a run, a machine or everything
 - Model and web steps: prompt (AI prompt node fed by earlier steps' text, data and resource), map, reduce, ask with citations, HTTP request with an allow-list; waits for a model server that isn't up
 - Rivet-style run visualizer: one file's path through a run, replay from any step
 - Workflow engine status and limits on the System page: runs at once, retries and waits, most steps per file
@@ -390,9 +443,9 @@ Private by default, one app, running on your own hardware.
 - Ask an AI agent: a built-in workflow ready to run (one agent.run with a sample objective, manual only), and a Set up AI button wherever AI is missing that opens Settings › AI with a model picked
 - Model as judge (llm.judge) and the 'Entities, judged, doubtful ones to an agent' flow
 - AI spend ledger and budgets: every model call priced, budgets per month, workflow, run and file; AI budget, Estimate AI cost, Within budget?, Maths nodes; remote training priced too
-- hook.wait time limit, fusion hooks CLI, per-hook rate limits
-- Quorum approvals, desktop notification actions
-- Condition builder and tool-picker widgets on the canvas
+- Webhooks: a limit on how often each may fire, a time limit on 'Wait for a webhook', and `fusion hooks` on the command line
+- Approvals that need several people, and answering from a desktop notification
+- Conditions and an agent's tools picked from lists on the canvas
 - Costs as one layer: every external use (AWS operations, plugins' paid calls out, rented machines, remote training, routers' billed calls) estimated before it runs, your OK asked for machines, training and anything over $1, the real cost written, machines metered by the hour and stopped at the cap
 - Cheap model for bulk work: a second, small model beside the main one (DeepSeek hosted, any OpenAI-compatible server, or free on this computer through Ollama) that cleans up names in the graph, guesses labels, kinds and homes, makes questions and answers and ranks at scale; every call priced, a local one at an editable price per 100,000 tokens
 
@@ -409,7 +462,7 @@ Private by default, one app, running on your own hardware.
 - Function layers: Lambda layers (a .zip of shared code and libraries) kept once, up to 5 per function, laid over each other in order at /opt; Functions › Layers, fusion functions layers
 - Function invoke address: Lambda's own Invoke API (POST /2015-03-31/functions/NAME/invocations) so AWS SDKs and aws lambda invoke --endpoint-url call your functions; private and mesh routes only, never a tunnel; invoke keys signed as AWS signs (or a Bearer secret), limited to some functions; Event invocations (tried again when they fail) and DryRun, log tails
 - Plugin screens and themes in sandboxed frames, scoped API tokens, OS sandbox for programs, hot reload
-- Python node: network through the host, packages, typed ports per node, a code editor on the canvas
+- Python node: calls the sites you name, packages from PyPI, its own typed inputs and outputs, a code editor with Try it
 
 ### Chat (Ask)
 
@@ -419,12 +472,13 @@ Private by default, one app, running on your own hardware.
 - A shell per conversation in a microVM, Fusion's tools as commands; fix tools for transcripts and the graph, each fix a training label
 - Ask searches documents, emails and on-screen text by meaning too, citing pages
 - Search by meaning on Google's EmbeddingGemma 2 (local, the default), an index per embedding model kept side by side: pick which one search uses, add or remove one; MCP search_meaning takes an index
-- A 'changes in this conversation' list with one-click undo
+- Everything a chat changed in one list, with Undo on each and Undo all
 - Export Ask conversations: one, several or all, as JSON in the OpenAI chat messages shape (system, user, assistant with tool_calls, tool results), JSON Lines dataset rows, Markdown (reports included), HTML or PDF; a file each in a zip or all in one; also `fusion chats export` and the MCP export_chat tool
 - Make a collection from conversations: the recordings, documents and pictures the AI opened through its tools (and, if you like, the recordings its answers cite) in a new collection; also `fusion chats collect`
-- Voice chat: talk to Ask (and the assistant) and hear the answers; push to talk (hold the button or Space) or hands-free (a pause sends, talking over an answer stops it); heard on this computer by the transcription's whisper.cpp model, spoken by macOS's own voices (as `say`) or the browser's elsewhere; voice, pace and language in Settings › Voice
-- Assistant on every page: a chat docked at the bottom of every page (⌘I / Ctrl+I) that can do any action in Fusion as a tool call, from one action registry (about 110 named actions plus every route of the app's API), each step shown with Undo where it can be undone; shows its plan first (Run it all, Step by step, Don’t do it); its questions also wait on the Approvals page and Telegram
-- Assistant permission modes: Ask for everything, Autopilot (reads and changes run, local files, deleting, sending and paying ask) or Allow everything (only paid steps ask); allow once or for the whole conversation; never reaches permissions, budgets, secrets or sign-in
+- Voice chat: talk to Ask (and the assistant) and hear the answers; push to talk (hold the button or Space) or hands-free (a pause sends, talking over an answer stops it); words show while you speak and the answer is read while it's written; heard on this computer, on a Mac by Apple's on-device recognition for the languages it has and by the transcription's whisper.cpp model for the rest (Urdu, Punjabi, Hindi) and on every other system; spoken by macOS's own voices (as `say`) or the browser's elsewhere; a line says when the microphone is on; voice, pace and language in Settings › Voice
+- Assistant on every page: a chat docked at the bottom of every page (⌘I / Ctrl+I) that can do any action in Fusion as a tool call, from one action registry (about 230 named actions, every page and every route of the app's API), each step shown with Undo where it can be undone; shows its plan first (Run it all, Step by step, Don’t do it); its questions also wait on the Approvals page and Telegram
+- Do anything in the app by asking in the Ask chat: say it in your own words and Fusion does it, or offers a few actions to pick from; the same three permission modes beside the question box; opens pages; works with Fusion's own small model on this computer
+- Assistant permission modes: Ask for everything, Autopilot (reads and changes run, local files, deleting, sending and paying ask) or Allow everything (nothing asks; budgets still hold); allow once or for the whole conversation; never reaches permissions, budgets, secrets or sign-in
 
 ### Audio (the original app, kept)
 
@@ -436,7 +490,9 @@ Private by default, one app, running on your own hardware.
 - Music or talk, reuse parts heard before, garbled-line repair, translation, sentiment and mentions per line
 - Restore the sound of a whole file (audio.restore_file) to a 48 kHz FLAC
 - Waveform player with people at their timecodes (their face, else a letter), under the video too; offloaded files play from the store copy
-- audio.tagging, loudness, channels (two-channel calls), align; a mini player waveform
+- The small player at the bottom shows the sound's shape; click it to go there
+- A two-channel call as text with who said what, taken from the channel, not guessed from the voice
+- Loudness as broadcasters measure it, with the stretches much louder than the rest; a text you have lined up with what is said
 - Emotion analysis: SenseVoice's estimate of each spoken line's emotion (happy, sad, angry, neutral...) and the sounds around it, as chips on the line and counts on the recording's Mood and sounds tab; a model's estimate, never a verified state; no new node infers emotion
 - Sentiment analysis: each line's tone from its words (VADER for English and translations, a word list for Roman Urdu), charted through the conversation and per speaker; a person's Sentiment tab by month with their warmest and hardest lines; text.sentiment node for documents, email and web pages
 - Transcribe the rest: recordings voice rules transcribed in part (only known voices, some voices left out) are marked and filled in; only what no line covers is transcribed and merged in, corrections kept
@@ -444,6 +500,7 @@ Private by default, one app, running on your own hardware.
 ### Screen, meetings and video
 
 - Screen and meeting capture (source.screen): off by default, pause, excluded apps and titles, keep days; keyframes linked to who was speaking
+- Cameras and screens: record several cameras, microphones, screens, windows and the computer's sound at once, each on its own track of one ordinary video; live pictures and levels, saved sets, a check of the disk and the computer first; on the recording's page side by side or one alone, one microphone alone, and who spoke at which microphone
 - Mac screen capture through ScreenCaptureKit: private windows cut out of the picture instead of a pause, the computer's own sound (calls, videos) with the microphone, MP4 by the system's encoder
 - Every video node runs by itself on keyframes (video-frames v5): OCR, meaning, CLIP, scenes, objects, captions, faces found, face restore, upscale for small videos; 'Look at my videos' backfill
 - OCR on keyframes and pictures (image.ocr), searchable at its time, MCP on_screen
@@ -459,8 +516,12 @@ Private by default, one app, running on your own hardware.
 - Small video nodes from the owner's scripts: frames every N seconds, shot cuts, drop repeated frames (Keyframes in 3 parts, Keyframes kept), motion events and still stretches, cut a clip, summary reel, frames to a video or a PDF, objects tracked across frames; built-in flow video-analysis
 - Video workflows by frames and by shots; Scene search page (/scenes): find shots by words, by a dropped or pasted still, or like a frame, with % match, timecodes and the clip; video-scenes runs by itself on new videos; MCP search_scenes
 - Video training set (video-dataset): shots scored for looks (LAION aesthetic), watermark and motion, poor ones dropped, clipped, captioned (Florence-2), exported for finetrainers and as a Hugging Face video folder
-- video.subtitles, cues, transcode; video.redact (blur faces and PII along a track)
-- Whole-video upscaling, before / after view, meeting splitting
+- Subtitles on a video: drawn in or as a track, from the transcript, its translation or your own text
+- Blur every face, private text and private words along a video, to share it
+- Convert a recording: smaller, another size, small enough to send, or only the sound
+- Find the black, frozen and silent parts of a video, and the subtitles it came with
+- Enlarge a whole video 2 or 4 times, with a before and after view
+- Split a long meeting into named parts where nobody is cut off
 
 ### Pictures
 
@@ -480,10 +541,10 @@ Private by default, one app, running on your own hardware.
 - People in this picture: tag a person by their face; person page Faces tab
 - A person's page suggests 'Looks like them' faces and 'Sounds like them' voices (from recordings and from your workflows), with clips; It's them, Not them, Undo
 - Text read off photos searchable by meaning; Show where draws a box around the words or thing you searched for in a picture (MCP search_pictures show_where)
-- source.scan node: other kinds of file in watched folders as resources
+- Every kind of file in a watched folder becomes a resource
 - OCR in Urdu and other scripts: lines also read by PP-OCRv5 recognisers for Arabic script (Urdu, Shahmukhi Punjabi, Persian, Arabic), Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu and Chinese/Japanese, local, pinned models of 8 to 17 MB; image.ocr and doc.ocr `scripts` (auto: Arabic script and the file's language)
-- Apple Vision OCR engine on macOS
-- MCP tools for person suggestions
+- On a Mac, Apple's own text recognition as a second reader of pictures and scans
+- AI apps ask who else may be a person, by voice and face, and pass on your yes or no
 
 ### Documents, email and web
 
@@ -498,9 +559,12 @@ Private by default, one app, running on your own hardware.
 - Assign a document or an email to one or more people; their page lists it on a Resources tab, with the email they're in
 - Search by type: email, documents, pictures, videos or every file, by their words, name, title or sender
 - Every email backed up, held back or not, its archived copy carrying Fusion's details as X-Fusion headers (resource id, status, why, people)
-- email.split (mbox), email.thread, OAuth2 / Gmail sign-in, several folders
-- doc.records, archive.split, embedded chunks; .msg, XPS, Visio
-- Web pages, RSS feeds, media from URLs, links; web.snapshot as a plugin; chat-app exports
+- Old mail from a mailbox file (.mbox: Gmail's Takeout, Apple Mail, Thunderbird), each message once; whole conversations in the Inbox and on an email's page; more than one folder of an account; Outlook .msg
+- Sign in to email with Google or Microsoft, without an app password, with an app you register there once
+- Zip, tar and gz files opened (each file inside comes in on its own), and older or rarer documents read: .doc, .ppt, RTF, XPS, Visio, Outlook .msg, and files inside a PDF; spreadsheets, CSV and JSON as records
+- Follow websites and podcasts: new articles come in as pages and episodes as recordings, from a site's address, its RSS, Atom or JSON feed, or an OPML list
+- Chats exported from WhatsApp and Telegram come in as conversations, a part for each day, with who wrote what; saved web pages (.mhtml, .webarchive, .html) too
+- Videos and sound from video sites' links; a picture of a web page as it looked (web.snapshot, a plugin)
 
 ### Search, tags and graph
 
@@ -516,14 +580,19 @@ Private by default, one app, running on your own hardware.
 - Faces and Datasets tabs on each recording's page: who is seen in it, and every dataset row made from it, its transcript or other derived files, linked
 - Tags and metadata as nodes: meta.get/put/update, tag.add/remove, Tags page, tag.added events, 'like' test in If / Switch; names confirmed by the owner
 - search.tags, search.graph, search.content; voice.index/search; face.index/search/tag
-- A 'By meaning' box on the Search page; an index for very large archives
-- Graph over every resource kind, topics and keyphrases, text.entities, places, classify
-- Type synonyms in search.graph, MCP tools for tags, bulk tagging
+- Search by meaning stays quick in very large archives: a rough look at every passage in memory, then the closest compared exactly
+- The graph covers every kind of file: people, places, organisations and topics named in documents, emails, web pages and chats, and each one's key phrases
+- Tag many files at once from a search or the library; AI apps list tags, and set them with your own token; the graph takes everyday words for types (cities, companies)
 - Knowledge editor: BlockSuite (the editor AFFiNE is built on) on every recording, collection, person, topic and graph name; slash menu for blocks, pictures and files dropped in, kept as you type
 - Visual whiteboards: any notes page switches to an endless canvas (BlockSuite edgeless) to arrange notes, shapes and pictures in space
 - Connected notes: @ links people and graph names, # links recordings and collections; each page lists the pages that link to it
 - People graph: rank and clusters. Each person's rank among your people (PageRank over who shares recordings, pictures, emails and documents, weighted by how often) and their cluster (people heard together more than with the rest, by Leiden), on the People page (Rank and Cluster columns, a Cluster filter) and on each person's page, with "How do they know…" (the chain of people between two people); the map's path search now walks with petgraph
+- Photos from Apple: a whole photo library out of iCloud Photos into plain folders (originals, edits, Live Photos, videos, dates, places, albums, favourites), from Apple's data download on any computer or the Photos app on a Mac; stops and goes on, keeps duplicates once, says what's missing, checks every file by checksum; never changes anything at Apple; albums become collections; command fusion photos
 - Catch up before you see or call someone: what you said you'd do for them, what they said they'd do for you, what to ask about, and who you haven't talked to in a while, each with the words and the moment to play; found by rules on your computer, free; nothing sent to anyone; an AI model reads closer only when you ask; workflow catch-up, step people.catch_up, MCP catch_up
+- Worth knowing: what your files say together that no one of them says alone: a trip on the day of an operation you promised to drive to, a passport that runs out too soon, food a guest can't have, a bill above the price agreed; every step with its words and the moment to play; a wrong step taken back at once; guesses marked as guesses; found by rules on your computer, free; nothing sent
+- Try everything: a guided session on an invented family's calls, email, photos and papers, in a namespace of its own; files read in front of you with Fusion's own free models; each step marked as working or not, with one report to copy; one press deletes it all; fusion try
+- Documents under the people they belong to: drop a file or a folder, photograph a paper or forward an email, and Fusion says what it is (30 types), whose, its number and its dates; one press files one, or all that wait; one document can belong to several people; a newer version takes the old one's place; what's expiring comes up by itself; numbers stay hidden until shown and out of remote AI models, connected apps, datasets, sync and logs; found by rules on your computer, free; step people.papers, MCP list_documents
+- Family: who is what to whom, drawn a generation a row; said once in your own words, it reads both ways; what seems to follow (a sibling, the other parent) is asked, never assumed, and never from faces or voices; MCP list_family
 - Search like Google: its operators (quotes, -, OR, intitle:, inurl:, site:, filetype:, AROUND, *, 2019..2023) with Fusion's own (person:, type:, tag:, folder:); one ranked list over recordings, videos, pictures, documents, email and web pages, with tabs, tools, Advanced search and suggestions; an AI answer with numbered sources from a local model; web results from your SearXNG address
 
 ### Datasets and evals
@@ -541,9 +610,11 @@ Private by default, one app, running on your own hardware.
 - Eval questions (true/false, single choice, multiple choice, short answer, open) from documents, each scored by its own rule in Compare models; a Leaderboard (Elo) from your blind picks on Better answer?; a Playground that asks up to three models side by side
 - Genre and audience pairs per document, and every dataset prompt editable for the home (Make data › Prompts); tokens and cost per model, day and source on the AI spend page
 - Topics word cloud and grid per namespace, a page per topic, and datasets generated from picked topics: review the grounded data first, OpenRefine round trip with automatic re-import, then models, sample count, grounded or general, and your own prompt; the Refine tab goes and each dataset opens in OpenRefine (new version) or Label Studio with a template
-- Parquet export, Hugging Face dataset export and card, picture rows
-- Synthetic data that augments a curated dataset, each row reviewed by you
-- A Refine button per version, reconciliation against the graph's people
+- A finished dataset as Parquet, or published to Hugging Face with a card, private unless you say otherwise; pictures go inside their rows
+- Examples from a spreadsheet, CSV or JSON file: pick the columns that ask and the ones that answer
+- New examples written in the style of the ones you kept, each one yours to keep or throw out; test examples are never shown to the model
+- A Refine button on each version: clean its words in OpenRefine or with ready fixes, and it comes back as a new draft
+- People written several ways in a dataset become one name, matched to the people you know
 - Similarity sets from Search: tick lines (or pick recordings) › Build similarity set › each passage you chose beside its nearest passage on Same or not? › Passages; not similar brings the next nearest, similar closes it; answers train search by meaning and are saved as the similar-passages dataset (sentence1, sentence2, label), every answer kept in an audit trail
 - Facts and questions on every recording and file: local models find the sentences that state something and the questions the text answers, each question kept only when a reader finds the same answer (English: T5-small writer, TinyRoBERTa reader; other languages such as Urdu, Roman Urdu, Punjabi and Hindi: Fusion's own model writes in the passage's language, XLM-R reads; ADR-132); editable, versioned, with history and lineage (passage, quote, models, run)
 - Which passage answers? (reranking): a question with the passages search by meaning found for it stacked, its own passage among them unmarked; pick the best (1 to 5) or none (0); picks saved as the reranking dataset (query, pos, neg), every pick kept
@@ -564,28 +635,42 @@ Private by default, one app, running on your own hardware.
 - Real-server proofs: a real IMAP server (Dovecot), the MCP SDK's OAuth client, nebula 1.10, the trainer on a CPU and each provider's API shape; four bugs fixed
 - Vision and computer-use model training from screen and meeting datasets
 - Local LLM fine-tuning (LoRA on your own Q&A datasets, such as Unsloth in a VM)
-- Live progress from remote trainers; eval.compare scores on Workflows › Compare
+- Live progress from rented speech training: the step and loss while it runs, on RunPod, Lambda, Azure and AWS
+- Scores of fine-tuned models on Workflows › Compare: the evaluation keeps the model's word overlap with the right answers
 - The learning loop for every model Fusion trains, running by itself: your corrections (Same or not? answers for faces, voices and pictures; passage answers and similarity sets for search by meaning; Which passage answers? picks for reranking; corrected lines for the speech model; Better answer? picks for the cheap model) become a frozen dataset version, a model is trained and judged on held-out corrections against the one in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; on by itself every 20 new corrections or weekly (the cheap model only when you turn it on); Learning page, seven learning-* workflows, learning_status MCP tool, a demo world
-- Fine-tune in the fewest steps: the provider key asked on the Fine-tune page and saved on Start, RunPod data through the pod's own HTTPS proxy (no S3 key), the newest frozen dataset picked by default, the price confirmed through the cost layer
 
 ### Make
 
-- ComfyUI workflow node; make.text, make.speech (TTS), make.image, make.clip; Make page
-- Bulletin script, podcast episode and feed; translate; out.webhook, out.changes
-- Own voice studio with an ElevenLabs-like way of working (no branding copied)
+- Make page: write a summary, letter, post or anything you describe from files you pick or everything new from the last days
+- Read a text aloud in one voice or two, made on this computer
+- Pictures by your own ComfyUI, with its plain workflow or yours
+- Short videos from your pictures, moments of your videos and words read aloud; with words only, your own pictures that fit
+- Podcast episodes from your files: a script for two or a bulletin for one, read aloud, and a private feed any podcast app can follow
+- Translate a text or a file into another language with your own model
+- What changed since last time, for other programs
+- Voice studio: a script line by line, each with its own voice, pace and pause, heard before it's made
 
 ### Outputs and integrations
 
 - Telegram bot, notifications, MCP server through the Cloudflare tunnel, transcript exports (text, subtitles, Markdown, JSON, PDF), IIIF
-- Encrypted backups and restore; storage remotes; nodes over Noise with schedules; desktop app (Tauri)
+- Locked databases: every database in SQLCipher's format with a key kept in the system's secret store, opened again by the passphrase or the recovery key; an existing archive changed over with every row compared, and back
+- Vault: a recording, photo or document moved out of your folders and locked, so that only Fusion opens and plays it, and taken out again
+- Locked files: the frames, thumbnails, page images, face pictures and attachments Fusion makes are locked in rclone's crypt format in a locked archive, the ones from before too, and readable again when you go back
+- Locked default store: copies leave this computer locked in rclone's crypt format, names and contents, and a new computer opens them with the passphrase or the recovery key
+- A copy of the databases and settings saved before an update changes anything (the last three kept, room checked first), and going back to one
+- Storage remotes; nodes over Noise with schedules; desktop app (Tauri)
+- Encrypted backups and restore to your own storage: one press on a drive or cloud drive, only what changed is sent, they go on after an interruption, check themselves, put files back as a test, and hold everything a new computer needs
+- GPG key or YubiKey: your own OpenPGP key opens the backups and a locked archive too, as a further recovery key encrypted to it
 - MCP tools added: search_results, search_faces, resource_info, video_frames, on_screen, search_pictures, search_meaning, similar_pictures, nearby_pictures, find_duplicates, mesh
 - MCP sign-in with OAuth 2.1 so ChatGPT and other remote apps can connect; you allow each app in Settings › MCP
 - Real Telegram buttons for approvals (bot linked)
-- Email to yourself, publish a bundle filtered by privacy label
+- Email to yourself: anything you made, or a workflow's result, sent to your own address and nowhere else
+- Share by label: files marked private, for people you choose or for anyone, and a package of only what its audience may have, with contact details covered and where pictures were taken left out
 - Your own dictionary and snippets: words and texts with shortcuts, ideas from the archive (people you named, names heard often, words you corrected, lines you reuse), the same file the Mac and iPhone keyboards use
 - Clipboard history on the Mac, like Paste: text, links, pictures (their words too) and files, searchable, with forbidden apps, limits or none; secrets left out, no AI reads it; pictures are files of their own, so an 11 GB history stays quick
-- Quick Search inserts what it finds into the app you're in: snippets, what you copied, lines of the archive; recordings still open; ⌘S keeps a line as a snippet
+- Quick Search inserts what it finds into the app you're in: snippets, what you copied, lines of the archive, sums and dates; files, people and pages open; ⌘S keeps a line as a snippet
 - Fusion's keyboard for the Mac, an input method: types your dictionary as you go (Tab picks), ;; searches what you copied and the archive; carried inside Fusion.app and updated with it
+- Send to Fusion from any app: files, folders, links and selected words, with an optional note, people, tags and collection; Services, Share menu and Finder (with a mark on the files Fusion has, and Show in Fusion) on a Mac, right-click menus on Windows and Linux, a bookmark for any browser, fusion send and fusion known; works while Fusion is closed; the original never moves
 - Sync between devices through iCloud Drive or any synced folder: choose the dictionary, the clipboard history and the search index (words, meaning, which kinds of files); locked with your passphrase; other devices' files found from Search
 - Your models: Fusion's own chat model taught what's in your files, on this computer (a LoRA trained in the binary); questions written from the files you tick, read by you; answers before and after on questions kept out of the teaching; used in Ask by name, or downloaded as a PEFT adapter
 
@@ -593,4 +678,4 @@ Private by default, one app, running on your own hardware.
 
 - North star: a platform for human-to-bot knowledge transfer (any modality in, curated datasets, models you own out, all local)
 - Competitor scan: nobody does the full loop; watch Screenpipe
-- Licensable 'training gyms': clean, de-identify and package your data for AI labs, with consent and control
+- Training gyms: a finished dataset packaged for someone else to train or test on, on your terms, with a yes noted for everyone in it, details checked, and held-out tasks with a grader

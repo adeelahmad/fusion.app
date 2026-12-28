@@ -50,7 +50,11 @@ At most once a day (and once more when Fusion is updated), one request to Google
 `feature` is one of a fixed list of names built into Fusion (`approvals`, `ask`, `datasets`, `faces`, `flows`, `mail`,
 `search`, `tune`, `voices`… the full list is in Settings › Privacy and in `FEATURES` in
 [rust/app/src/usage.rs](../rust/app/src/usage.rs)), or `other`. It is the first word after `/api/` of a change you
-made in the app (not a page you looked at), so nothing you typed or named can end up in it.
+made in the app, or the name on the same list that Fusion keeps for that feature. It is never a page you looked at or
+a search, and nothing you typed or named can end up in it.
+
+Fusion also counts what you use for you alone, on your computer: [What you use](user/what-you-use.md). None of that is
+sent, whatever you answer here.
 
 ## What is never sent
 
@@ -79,3 +83,8 @@ A build can send only when it was built with `FUSION_GA_MEASUREMENT_ID` (a GA4 w
 stream › Measurement Protocol API secrets**). The release workflow reads them from the repository's Actions secrets
 of the same names. A build without them never asks and can't send. Setting the same variables at run time overrides
 the built-in ones, for testing against GA's debug view. The decision is [ADR-107](../rust/DECISIONS.md).
+
+A new page, a route that changes something, or a feature in `docs/features/features.json` needs its name in
+`rust/app/uses.json` ([ADR-165](../rust/DECISIONS.md)): `python3 -I rust/tools/feature_use.py --check` says what is
+missing, and CI fails without it. Someone's saved counts mark the features they confirmed as tested with
+`python3 -I rust/tools/feature_use.py --apply FILE`, then `make features`.

@@ -697,13 +697,14 @@ fn act(me: &Runtime, req: &Request) -> Result<Reply> {
                 return Err(value_error("no run going"));
             };
             match action.as_str() {
-                "pause" => {
-                    if !w.suspend_run() {
-                        return Err(value_error("this run can't be paused here"));
-                    }
-                }
+                // stopped, its memory given back; it carries on from what's saved after Resume
+                "pause" => w.put_down(crate::pause::SOON),
                 "resume" => {
-                    w.resume_run();
+                    if me.pausing.active() {
+                        me.pausing.resume("from the app");
+                    } else {
+                        w.resume();
+                    }
                 }
                 "stop" | "drain" => w.drain_run(true), // the files on the GPU finish, the rest wait
                 "restart" => w.drain_run(false),       // the same, and a new run starts right away

@@ -1,0 +1,26 @@
+[package]
+name = "fusion-db"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "How Fusion opens its databases: plain or locked with the archive's key (ADR-150)"
+
+[features]
+# the crate using this one runs its tests on locked databases
+test-locked = []
+
+[dependencies]
+rusqlite = { version = "=0.43.0", default-features = false, features = ["backup"] }
+
+[dev-dependencies]
+rusqlite = { version = "=0.43.0", default-features = false, features = ["backup", "bundled"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+libsqlite3-sys = { path = "../sqlite" }

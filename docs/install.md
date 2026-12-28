@@ -28,13 +28,17 @@ irm https://fusion.app.adeelahmad.net/install.ps1 | iex
 
 The first release with a Windows build is 0.6.0.
 It needs no administrator rights. It checks the download's SHA-256, puts Fusion in
-`%LOCALAPPDATA%\Programs\Fusion`, adds it to the Start menu and your PATH, and opens it in your browser. Fusion runs in
-a small window of its own: close that to stop it. Paste the line again to update.
+`%LOCALAPPDATA%\Programs\Fusion`, adds it to the Start menu and your PATH, and opens it in a window of its own. Closing the
+app stops Fusion. Paste the line again to update.
 
-By hand: download `fusion-Windows-X64.zip` from [Releases](https://github.com/adeelahmad/fusion.app/releases), unpack it and
-run `fusion.exe serve --open`. Fusion isn't signed with a paid certificate, so Windows may ask before it runs a copy you
-downloaded in a browser: choose **More info**, then **Run anyway**. Sandboxed tools (Label Studio, Run a command) need
-a Mac or Linux.
+By hand: download `Fusion-<version>-Windows-X64-setup.exe` from
+[Releases](https://github.com/adeelahmad/fusion.app/releases) and open it. Fusion isn't signed with a paid certificate, so
+Windows asks before it runs a copy you downloaded in a browser: choose **More info**, then **Run anyway**. To remove
+Fusion, use Windows' Settings › Apps; your recordings, settings and models stay in `%USERPROFILE%\.config\fusion`.
+
+For the command line only: `fusion-Windows-X64.zip`, unpacked, then `fusion.exe serve --open`. The window needs Microsoft's
+WebView2, which Windows 11 has and the installer adds to Windows 10. Sandboxed tools (Label Studio, Run a command) need a
+Mac or Linux.
 
 ## What it needs
 

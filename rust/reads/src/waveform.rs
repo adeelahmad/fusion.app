@@ -95,8 +95,10 @@ pub fn outline(pcm: &[u8], n: usize, duration: Option<f64>) -> Vec<u8> {
 pub fn compute(ffmpeg: &str, path: &str, n: usize, duration: Option<f64>) -> Result<Vec<u8>> {
     use std::process::{Command, Stdio};
     let rate = format!("{}", RATE as i64);
+    let served = crate::vault::served(path)?;
     let mut child = Command::new(ffmpeg)
-        .args(["-nostdin", "-hide_banner", "-v", "error", "-i", path])
+        .args(["-nostdin", "-hide_banner", "-v", "error", "-i"])
+        .arg(served.source())
         .args(["-vn", "-ac", "1", "-ar", &rate, "-f", "s16le", "-"])
         .env("PATH", crate::tools::path())
         .stdin(Stdio::null())
@@ -109,6 +111,16 @@ pub fn compute(ffmpeg: &str, path: &str, n: usize, duration: Option<f64>) -> Res
         let _ = out.read_to_end(&mut pcm);
     }
     let _ = child.wait();
+    Ok(outline(&pcm, n, duration))
+}
+
+/// [`compute`] with no ffmpeg.
+pub fn compute_here(path: &str, n: usize, duration: Option<f64>) -> Result<Vec<u8>> {
+    let mut pcm = Vec::new();
+    crate::decode::mono_i16(std::path::Path::new(path), RATE as u32, &mut |x| {
+        pcm.extend(x.iter().flat_map(|v| v.to_le_bytes()));
+        Ok(())
+    })?;
     Ok(outline(&pcm, n, duration))
 }
 
@@ -171,9 +183,23 @@ pub fn get_from(
             None => return Ok(None),
         }
     }
-    let ff = crate::tools::need_ffmpeg(ffmpeg)?;
     let duration = crate::py::number(at(&m, "duration"));
-    let peaks = compute(&ff, &path, usize::try_from(n).unwrap_or(1).max(1), duration)?;
+    let n_peaks = usize::try_from(n).unwrap_or(1).max(1);
+    // with no ffmpeg here yet, most sound is read in the program; ffmpeg is fetched for what's left
+    let own = if crate::tools::find("ffmpeg", ffmpeg).is_none() {
+        compute_here(&path, n_peaks, duration).ok()
+    } else {
+        None
+    };
+    let peaks = match own {
+        Some(p) => p,
+        None => compute(
+            &crate::tools::need_ffmpeg(ffmpeg)?,
+            &path,
+            n_peaks,
+            duration,
+        )?,
+    };
     if peaks.is_empty() {
         return Ok(None);
     }

@@ -89,7 +89,7 @@ export function FieldsPanel({target, empty, onChanged, settingsHint = true}: {
     <div className={'fu-fieldsbox ' + style({display: 'flex', flexDirection: 'column', gap: 16})}>
       {!fields.length && (empty ?? (
         <p className="fu-muted" style={{margin: 0}}>
-          No fields yet.{settingsHint ? ' Add them in Settings › Fields, one set for each kind of thing.' : ''}
+          No fields yet.{settingsHint ? ' Add them in Settings › Map and fields, one set for each kind of thing.' : ''}
         </p>
       ))}
       {[...groups.entries()].map(([g, list]) => (
@@ -152,7 +152,7 @@ export function FieldInput({field: f, onSave}: {field: FieldVal; onSave: (value:
               onSave(choices.filter(x => next.has(x)));
             }}>{c}</Check>
           ))}
-          {!choices.length && <span className="fu-muted">No choices yet: add them in Settings › Fields.</span>}
+          {!choices.length && <span className="fu-muted">No choices yet: add them in Settings › Map and fields.</span>}
         </div>
       );
     }
@@ -569,7 +569,7 @@ export function LinkEditor({r, from, onChanged, onClose}: {r: RelationRow; from:
           </label>
         </div>
       </div>
-      <FieldsPanel target={`r${r.id}`} empty={<span className="fu-muted">No fields for links yet: Settings › Fields › Links.</span>} />
+      <FieldsPanel target={`r${r.id}`} empty={<span className="fu-muted">No fields for links yet: Settings › Map and fields › Links.</span>} />
     </div>
   );
 }

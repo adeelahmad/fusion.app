@@ -239,6 +239,18 @@ pub fn run(
     name: &str,
     a: &Value,
 ) -> Result<String, String> {
+    run_noting(rec, scope, name, a, &mut Vec::new())
+}
+
+/// [`run`], which also gives how to put back what it changed: steps for [`put_back`], in the order they're done.
+/// Empty: nothing changed.
+pub fn run_noting(
+    rec: &Recordings,
+    scope: Option<&Scope>,
+    name: &str,
+    a: &Value,
+    undo: &mut Vec<Value>,
+) -> Result<String, String> {
     let st = rec.store();
     match name {
         "fix_line" => {
@@ -271,6 +283,9 @@ pub fn run(
                 .find(|x| x.idx == l.idx)
                 .map(|x| show(&x))
                 .unwrap_or_default();
+            undo.push(
+                json!({"tool": "undo_fix", "args": {"file_id": file, "batch": out["batch"]}}),
+            );
             Ok(format!(
                 "changed in #{file} (batch {}; undo_fix file_id={file} batch={} puts it back):\nwas: {before}\nnow: {after} [#{file} @ {}]",
                 out["batch"].as_str().unwrap_or_default(),
@@ -349,6 +364,7 @@ pub fn run(
             fusion_reads::catalog::touch(st, file, None).map_err(err)?;
             fusion_reads::db::commit(st).map_err(err)?;
             fusion_reads::catalog::write_sidecars(st, file).map_err(err)?;
+            undo.push(json!({"tool": "undo_fix", "args": {"file_id": file, "batch": batch}}));
             Ok(format!(
                 "changed {} line{} of #{file} (batch {batch}; undo_fix file_id={file} batch={batch} puts them back):\n{listing}{more}",
                 hits.len(),
@@ -367,7 +383,22 @@ pub fn run(
             if changes.is_empty() {
                 return Err("say what to change: name, type, description or notes".into());
             }
+            let old = rec.rows(
+                "SELECT name, type, description, notes FROM kg_entities WHERE id = ?",
+                &[Py::Int(id.into())],
+            )?;
             fusion_reads::graph_edit::edit(st, id, &changes).map_err(err)?;
+            if let Some(old) = old.first() {
+                let mut args = json!({"id": format!("e{id}")});
+                for (k, _) in changes.iter() {
+                    let k = k.to_str();
+                    args[&k] = match old.get_str(&k) {
+                        Some(v) if v.truthy() => json!(v.to_str()),
+                        _ => json!(""),
+                    };
+                }
+                undo.push(json!({"tool": "graph_fix", "args": args}));
+            }
             let r = rec.rows(
                 "SELECT name, type FROM kg_entities WHERE id = ?",
                 &[Py::Int(id.into())],
@@ -419,6 +450,10 @@ pub fn run(
                 .iter()
                 .filter_map(|r| r.get_str("id").map(Py::to_str))
                 .collect();
+            // the last merge comes apart first
+            for m in ids.iter().filter_map(|m| m.parse::<i64>().ok()) {
+                undo.push(json!({"tool": "undo_fix", "args": {"merge": m}}));
+            }
             Ok(format!(
                 "merged {} into e{keep} {kept:?} (undo_fix merge=<id> puts one back; merge ids: {})",
                 names.join(", "),
@@ -431,7 +466,22 @@ pub fn run(
                     .trim_start_matches(['r', 'R', '#'])
                     .parse()
                     .map_err(|_| "remove: the relation's id (r5)".to_string())?;
+                let old = rec.rows(
+                    "SELECT src, dst, type, description FROM kg_relations WHERE id = ?",
+                    &[Py::Int(rid.into())],
+                )?;
                 fusion_reads::graph_edit::delete_relation(st, rid).map_err(err)?;
+                if let Some(o) = old.first() {
+                    let t = |k: &str| {
+                        o.get_str(k)
+                            .filter(|v| v.truthy())
+                            .map(Py::to_str)
+                            .unwrap_or_default()
+                    };
+                    undo.push(json!({"tool": "graph_link", "args": {
+                        "from": format!("e{}", t("src")), "to": format!("e{}", t("dst")),
+                        "type": t("type"), "description": t("description")}}));
+                }
                 return Ok(format!("took out relation r{rid}"));
             }
             let (from, to) = (entity(s(a, "from"))?, entity(s(a, "to"))?);
@@ -440,6 +490,7 @@ pub fn run(
             let rid =
                 fusion_reads::graph_edit::add_relation(st, from, to, typ, s(a, "description"))
                     .map_err(err)?;
+            undo.push(json!({"tool": "graph_link", "args": {"remove": format!("r{rid}")}}));
             Ok(format!(
                 "added r{rid}: e{from} {fname:?} -{typ}-> e{to} {tname:?} (graph_link remove=r{rid} takes it out)"
             ))
@@ -463,7 +514,9 @@ pub fn run(
                 ));
             }
             let ban = a.get("ban").and_then(Value::as_bool) == Some(true);
+            let kept = fusion_reads::graph_edit::forgotten(st, id).map_err(err)?;
             fusion_reads::graph_edit::forget(st, id, ban).map_err(err)?;
+            undo.push(json!({"tool": "bring_back", "args": {"kept": kept}}));
             Ok(format!(
                 "took e{id} {name:?} ({typ}) out of the graph{}",
                 if ban {
@@ -490,6 +543,69 @@ pub fn run(
         }
         other => Err(format!("unknown tool {other}")),
     }
+}
+
+/// A value as plain words.
+pub(crate) fn word(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.trim().to_string(),
+        Value::Null => String::new(),
+        v => v.to_string(),
+    }
+}
+
+/// A change as the conversation's list of changes says it: a title, and what it was and is now.
+pub(crate) fn said(tool: &str, args: &Value, text: &str) -> (String, String) {
+    let file = word(&args["file_id"]);
+    let label = match tool {
+        "fix_line" => format!("Corrected a line of recording #{file}"),
+        "fix_words" => format!(
+            "Corrected “{}” to “{}” in recording #{file}",
+            word(&args["find"]),
+            word(&args["replace"])
+        ),
+        "graph_fix" => "Corrected a name in the graph".into(),
+        "graph_merge" => "Merged names in the graph".into(),
+        "graph_link" if args["remove"].is_null() => "Added a relation to the graph".into(),
+        "graph_link" => "Took a relation out of the graph".into(),
+        "graph_forget" => "Took a name out of the graph".into(),
+        t => t.replace('_', " "),
+    };
+    // the first line of a transcript fix is for the model (its batch, how to undo it)
+    let text = match text.split_once('\n') {
+        Some((_, rest)) if tool.starts_with("fix_") => rest,
+        _ => text,
+    };
+    // so is what a graph tool says in brackets about undoing
+    let mut detail = text.to_string();
+    for hint in [" (undo_fix ", " (graph_link remove="] {
+        if let Some(a) = detail.find(hint)
+            && let Some(b) = detail[a..].rfind(')')
+        {
+            detail.replace_range(a..=a + b, "");
+        }
+    }
+    (label, detail)
+}
+
+/// Puts a change back, from the steps [`run_noting`] gave.
+pub fn put_back(rec: &Recordings, steps: &[Value]) -> Result<String, String> {
+    let mut said = Vec::new();
+    for st in steps {
+        let args = &st["args"];
+        said.push(match st["tool"].as_str().unwrap_or_default() {
+            "bring_back" => {
+                let id = fusion_reads::graph_edit::bring_back(
+                    rec.store(),
+                    args["kept"].as_str().unwrap_or_default(),
+                )
+                .map_err(err)?;
+                format!("e{id} is back")
+            }
+            tool => run(rec, None, tool, args)?,
+        });
+    }
+    Ok(said.join("\n"))
 }
 
 #[cfg(test)]
@@ -708,5 +824,67 @@ mod tests {
         let gone = run(&f.rec, None, "graph_forget", &json!({"id": "e2"})).unwrap();
         assert!(gone.contains("took e2"), "{gone}");
         assert!(entity_name(&f.rec, 2).is_err());
+    }
+
+    /// Each fix gives the steps that put it back, and they do.
+    #[test]
+    fn every_change_gives_its_way_back() {
+        let f = fx();
+        let entities = |f: &Fx| -> Vec<String> {
+            ["kg_entities", "kg_relations", "kg_evidence"]
+                .iter()
+                .flat_map(|t| {
+                    let cols = if *t == "kg_entities" {
+                        "id || name || type"
+                    } else {
+                        "id"
+                    };
+                    f.rec
+                        .rows(&format!("SELECT {cols} AS x FROM {t} ORDER BY id"), &[])
+                        .unwrap()
+                        .into_iter()
+                        .map(move |r| format!("{t}:{}", r.get_str("x").unwrap().to_str()))
+                })
+                .collect()
+        };
+        let before = entities(&f);
+        let thing = f
+            .rec
+            .rows(
+                "SELECT id FROM kg_entities WHERE type != 'Person' ORDER BY id LIMIT 1",
+                &[],
+            )
+            .unwrap()[0]
+            .get_str("id")
+            .unwrap()
+            .to_str();
+        let todo = [
+            (
+                "graph_fix",
+                json!({"id": "e5", "name": "Saira", "notes": "x"}),
+            ),
+            (
+                "graph_link",
+                json!({"from": "e4", "to": "e5", "type": "parent of"}),
+            ),
+            ("graph_merge", json!({"keep": "e4", "others": ["e5"]})),
+            ("graph_forget", json!({"id": thing, "ban": true})),
+        ];
+        for (tool, args) in todo {
+            let mut undo = Vec::new();
+            let text = run_noting(&f.rec, None, tool, &args, &mut undo).unwrap();
+            assert!(!undo.is_empty(), "{tool}: {text}");
+            assert_ne!(entities(&f), before, "{tool}");
+            let (_, detail) = said(tool, &args, &text);
+            assert!(!detail.contains("undo_fix"), "{detail}");
+            put_back(&f.rec, &undo).unwrap();
+            assert_eq!(entities(&f), before, "{tool}");
+        }
+        let mut undo = Vec::new();
+        let args = json!({"file_id": 1, "find": "party", "replace": "parti", "apply": true});
+        let text = run_noting(&f.rec, None, "fix_words", &args, &mut undo).unwrap();
+        assert!(said("fix_words", &args, &text).1.contains("->"), "{text}");
+        put_back(&f.rec, &undo).unwrap();
+        assert!(text_of(&f.rec, 1, 2).contains(" party "));
     }
 }

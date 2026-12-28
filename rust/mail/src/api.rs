@@ -9,12 +9,17 @@
 //! - `DELETE /api/mail/accounts/{id}`: no longer watched; its password forgotten; the mail taken stays.
 //! - `POST /api/mail/accounts/{id}/test`: log in and open the folder (with the body's changes, unsaved), take nothing.
 //! - `POST /api/mail/accounts/{id}/look`: look for new mail now.
+//! - `POST /api/mail/accounts/{id}/folders`: the account's folders, to pick which are watched.
 //! - `GET /api/mail/people?q=&person=&limit=`: the addresses seen and who they are.
 //! - `PUT /api/mail/people`: `{address, person}` links an address to a person by name (made when new); `person: null`
 //!   says it isn't who it was linked to.
-//! - `GET /api/mail/inbox?show=relevant|all|held|waiting&q=&account=&resource=&offset=&limit=`: the Inbox, newest first (ADR-122), with
+//! - `GET /api/mail/inbox?show=relevant|all|held|waiting&q=&account=&resource=&threads=1&offset=&limit=`: the Inbox, newest first (ADR-122), with
 //!   counts of relevant and held-back mail. Email catalogued before the Inbox is added to it as it's listed.
 //! - `GET /api/mail/inbox/{id}`: one message to read (headers, body, attachments) and why it was or wasn't taken in.
+//! - `POST /api/mail/signin`: signing in with Google or Microsoft (`{provider, client_id, client_secret, user, port}`;
+//!   the app may be left out to sign in again): `{url}`, to open in the browser. `POST /api/mail/signin/done`
+//!   (`{state, code}`, as the browser brings them back): the account, made or signed in again, and whether it works.
+//! - `GET /api/mail/inbox/{id}/thread`: the whole conversation it's in, oldest first, held-back messages too.
 //! - `POST /api/mail/inbox/{id}/import`: a held-back message taken in (`{people: [names]}` also assigns it to them):
 //!   its resource.
 //! - `POST /api/mail/inbox/{id}/leave`: a held-back message left out: `show=waiting` no longer has it (`{undo: true}`
@@ -28,19 +33,23 @@ use fusion_reads::api::{Api, Reply, Request};
 use serde_json::{Map, Value, json};
 
 use crate::settings::{self, Account, MailSettings};
-use crate::{inbox, people, watch};
+use crate::{inbox, people, signin, watch};
 
-pub const ROUTES: [&str; 12] = [
+pub const ROUTES: [&str; 16] = [
     "GET /api/mail",
     "POST /api/mail/accounts",
     "PUT /api/mail/accounts/{id}",
     "DELETE /api/mail/accounts/{id}",
     "POST /api/mail/accounts/{id}/test",
     "POST /api/mail/accounts/{id}/look",
+    "POST /api/mail/accounts/{id}/folders",
+    "POST /api/mail/signin",
+    "POST /api/mail/signin/done",
     "GET /api/mail/people",
     "PUT /api/mail/people",
     "GET /api/mail/inbox",
     "GET /api/mail/inbox/{id}",
+    "GET /api/mail/inbox/{id}/thread",
     "POST /api/mail/inbox/{id}/import",
     "POST /api/mail/inbox/{id}/leave",
 ];
@@ -222,6 +231,66 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
             save(&home, &s)?;
             Ok(json!({"account": shown(&home, &a, &watch::statuses()), "test": test}))
         }
+        "POST /api/mail/signin" => {
+            let b = body(req)?;
+            let text = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").trim();
+            let port = b
+                .get("port")
+                .and_then(Value::as_u64)
+                .and_then(|p| u16::try_from(p).ok())
+                .filter(|p| *p > 0)
+                .ok_or_else(|| Failure::bad("port: where Fusion's pages are on this computer"))?;
+            let (mut app, mut key) = (
+                text("client_id").to_string(),
+                text("client_secret").to_string(),
+            );
+            if app.is_empty() {
+                // (signing in again: with the app it was made with)
+                let s = settings::load(&home);
+                if let Some((i, k)) = s
+                    .accounts
+                    .iter()
+                    .filter(|a| a.user.eq_ignore_ascii_case(text("user")))
+                    .find_map(|a| signin::app_of(&home, &a.id))
+                {
+                    (app, key) = (i, k);
+                }
+            }
+            let url = signin::start(text("provider"), &app, &key, text("user"), port)
+                .map_err(Failure::bad)?;
+            Ok(json!({"url": url}))
+        }
+        "POST /api/mail/signin/done" => {
+            let b = body(req)?;
+            let text = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").trim();
+            let done = signin::finish(text("state"), text("code")).map_err(Failure::bad)?;
+            let mut s = settings::load(&home);
+            let known = s
+                .accounts
+                .iter()
+                .position(|a| a.user.eq_ignore_ascii_case(&done.user));
+            let at = known.unwrap_or_else(|| {
+                let taken: Vec<String> = s.accounts.iter().map(|a| a.id.clone()).collect();
+                s.accounts.push(Account {
+                    id: settings::new_id(&done.user, done.provider.imap, &taken),
+                    user: done.user.clone(),
+                    ..Account::default()
+                });
+                s.accounts.len() - 1
+            });
+            let a = &mut s.accounts[at];
+            a.auth = "oauth2".into();
+            a.host = done.provider.imap.into();
+            (a.port, a.tls) = (0, "implicit".into());
+            a.smtp = done.provider.smtp.into();
+            let a = a.clone();
+            keep_secret(&home, &a.id, Some(&done.secret))?;
+            done.use_for(&home, &a.id);
+            save(&home, &s)?;
+            let test = settings::secret(&home, &a.id)
+                .map(|p| watch::test(&a, &p).unwrap_or_else(|e| json!({"ok": false, "error": e})));
+            Ok(json!({"account": shown(&home, &a, &watch::statuses()), "test": test}))
+        }
         "PUT /api/mail/accounts/{id}" => {
             let b = body(req)?;
             let mut s = settings::load(&home);
@@ -246,7 +315,26 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
                 crate::imap::WatchState::take_the_rest(&state)
                     .map_err(|e| Failure::server(format!("can't take the older mail: {e:#}")))?;
             }
+            for folder in a.more_folders() {
+                // (the folder of an account that's another one now starts again; the rest carry on)
+                let state = a.folder_dir(&home, &folder).join("state.json");
+                if (&a.host, &a.user) != (&was.host, &was.user) {
+                    if let Err(e) = std::fs::remove_file(&state)
+                        && e.kind() != std::io::ErrorKind::NotFound
+                    {
+                        return Err(Failure::server(format!(
+                            "can't start on the folder {folder} ({}): {e}",
+                            state.display()
+                        )));
+                    }
+                } else if a.backfill && !was.backfill {
+                    crate::imap::WatchState::take_the_rest(&state).map_err(|e| {
+                        Failure::server(format!("can't take the older mail: {e:#}"))
+                    })?;
+                }
+            }
             if let Some(secret) = secret_in(&b)? {
+                signin::forget(&home, &id);
                 keep_secret(&home, &id, secret.as_deref())?;
             }
             for x in s.accounts.iter_mut().filter(|x| x.id == id) {
@@ -259,6 +347,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
             let mut s = settings::load(&home);
             the_account(&s, &id)?;
             s.accounts.retain(|a| a.id != id);
+            signin::forget(&home, &id);
             keep_secret(&home, &id, None)?;
             save(&home, &s)?;
             Ok(json!({"removed": id}))
@@ -280,6 +369,15 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
             let secret = settings::secret(&home, &id)
                 .ok_or_else(|| Failure::bad("give the account's password (or token) first"))?;
             watch::look_now(api, &a, &secret).map_err(|e| Failure {
+                status: 502,
+                message: e,
+            })
+        }
+        "POST /api/mail/accounts/{id}/folders" => {
+            let a = the_account(&settings::load(&home), &id)?;
+            let secret = settings::secret(&home, &id)
+                .ok_or_else(|| Failure::bad("give the account's password (or token) first"))?;
+            watch::folders(&a, &secret).map_err(|e| Failure {
                 status: 502,
                 message: e,
             })
@@ -322,20 +420,31 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
             let num = |k: &str, d: i64| req.q(k).and_then(|v| v.parse::<i64>().ok()).unwrap_or(d);
             inbox::list(
                 &st,
-                show,
-                req.q("q"),
-                req.q("account"),
-                req.q("resource")
-                    .map(|r| r.trim_start_matches('x'))
-                    .and_then(|r| r.parse::<i64>().ok()),
-                num("offset", 0),
-                num("limit", 50),
+                &inbox::Asked {
+                    show,
+                    q: req.q("q"),
+                    account: req.q("account"),
+                    resource: req
+                        .q("resource")
+                        .map(|r| r.trim_start_matches('x'))
+                        .and_then(|r| r.parse::<i64>().ok()),
+                    threads: matches!(req.q("threads"), Some("1" | "true")),
+                    offset: num("offset", 0),
+                    limit: num("limit", 50),
+                },
             )
             .map_err(|e| Failure::server(e.message))
         }
         "GET /api/mail/inbox/{id}" => {
             let st = api.store().map_err(|e| Failure::server(e.message))?;
             inbox::get(&st, inbox_id(&id)?).map_err(|e| match e.kind {
+                "KeyError" => Failure::missing(e.message),
+                _ => Failure::server(e.message),
+            })
+        }
+        "GET /api/mail/inbox/{id}/thread" => {
+            let st = api.store().map_err(|e| Failure::server(e.message))?;
+            inbox::thread(&st, inbox_id(&id)?).map_err(|e| match e.kind {
                 "KeyError" => Failure::missing(e.message),
                 _ => Failure::server(e.message),
             })

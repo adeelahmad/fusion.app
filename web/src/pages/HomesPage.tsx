@@ -19,6 +19,7 @@ import {navigate} from '../router';
 import {useEvents} from '../events';
 import {runInBackground} from '../jobs';
 import {Empty, ErrorNote, Page, PageHeader} from '../components/Page';
+import {TodoList} from './TodosPage';
 import './homes.css';
 
 export type Kind = 'project' | 'area' | 'resource';
@@ -408,6 +409,11 @@ function HomeView({id, homes, onChanged}: {id: number; homes: Home[]; onChanged:
         )}
       </div>
       <TextField label="Note" value={note} onChange={setNote} onBlur={() => note !== (h!.note || '') && save({note})} styles={style({width: 'full'})} />
+
+      <section className={card}>
+        <h3 className={style({font: 'title', margin: 0})}>To-dos</h3>
+        <TodoList home={id} homes={homes} />
+      </section>
 
       <section className={card}>
         <h3 className={style({font: 'title', margin: 0})}>Homes in it</h3>

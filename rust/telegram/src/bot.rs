@@ -113,6 +113,9 @@ impl std::fmt::Display for BotError {
 }
 
 /// A bot: where the Bot API is and the bot's token. (No Debug: it would show the token.)
+/// What leaves a message before it's sent: the numbers the owner keeps hidden (ADR-148). The app gives it as it starts.
+pub static SCREEN: std::sync::OnceLock<fn(&str) -> Option<String>> = std::sync::OnceLock::new();
+
 pub struct Bot {
     base: String,
     token: String,
@@ -160,10 +163,16 @@ impl Bot {
     /// A method's answer (`result`), or why there's none.
     async fn call(&self, method: &str, body: &Value, wait: Duration) -> Result<Value, BotError> {
         let url = format!("{}/bot{}/{method}", self.base, self.token);
+        let mut body = body.clone();
+        if let (Some(f), Some(Value::String(t))) = (SCREEN.get(), body.get_mut("text"))
+            && let Some(clean) = f(t)
+        {
+            *t = clean;
+        }
         let answer = self
             .client
             .post(url)
-            .json(body)
+            .json(&body)
             .timeout(wait)
             .send()
             .await

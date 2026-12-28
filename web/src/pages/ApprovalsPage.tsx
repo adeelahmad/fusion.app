@@ -2,6 +2,7 @@
 // answered, how (here, Telegram, the API, a timeout) and when. A notification opens this page on the request.
 import {useEffect, useState} from 'react';
 import {Button} from '@react-spectrum/s2/Button';
+import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {SegmentedControl, SegmentedControlItem} from '@react-spectrum/s2/SegmentedControl';
 import {StatusLight} from '@react-spectrum/s2/StatusLight';
 import {Text} from '@react-spectrum/s2/Text';
@@ -35,6 +36,10 @@ export interface Approval {
   answered_by: string | null;
   answered_via: string | null;
   note: string | null;
+  /** how many have to approve, who can answer, and the answers so far (when several are asked) */
+  people?: number;
+  who?: string[];
+  votes?: {by: string; via: string; approve: boolean; at: number; note?: string}[];
 }
 
 type Show = 'pending' | 'all' | 'approved' | 'rejected';
@@ -45,7 +50,7 @@ const row = style({display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wra
 const pre = style({font: 'code-sm', whiteSpace: 'pre-wrap', overflow: 'auto', maxHeight: 240, padding: 8,
   borderRadius: 'default', backgroundColor: 'gray-100', margin: 0});
 
-const VIA: Record<string, string> = {app: 'in the app', telegram: 'in Telegram', api: 'through the API',
+const VIA: Record<string, string> = {app: 'in the app', telegram: 'in Telegram', notification: 'from a notification', api: 'through the API',
   timeout: 'by the timeout', 'run ended': 'when its run ended'};
 
 function stateLight(a: Approval) {
@@ -66,13 +71,26 @@ function contextText(v: unknown) {
 
 function ApprovalCard({a, focus, onAnswered}: {a: Approval; focus: boolean; onAnswered: () => void}) {
   let [note, setNote] = useState('');
+  let several = (a.people ?? 1) > 1 || !!a.who?.length;
+  // (someone signed in from elsewhere answers under that name whatever this says)
+  let [by, setBy] = useState(() => {
+    let last = several ? localStorage.getItem('fusion.approver') || '' : '';
+    return a.who?.length && !a.who.some(w => w.toLowerCase() === last.toLowerCase()) ? '' : last;
+  });
   let [busy, setBusy] = useState<'' | 'yes' | 'no'>('');
   let answer = async (approve: boolean) => {
+    if (several && !by.trim()) {
+      ToastQueue.negative('Say who’s answering first', {timeout: 4000});
+      return;
+    }
     setBusy(approve ? 'yes' : 'no');
     try {
-      await post(`/api/approvals/${a.id}/answer`, {approve, note: note.trim() || undefined});
+      let r = await post<{approval: Approval}>(`/api/approvals/${a.id}/answer`, {approve, note: note.trim() || undefined, by: several ? by.trim() : undefined});
+      if (several) {
+        localStorage.setItem('fusion.approver', by.trim());
+      }
       let mine = a.flow === 'assistant';
-      ToastQueue.positive(approve ? (mine ? 'Allowed: the assistant goes on' : 'Approved: the flow goes on')
+      ToastQueue.positive(r.approval.state === 'pending' ? 'Recorded: more people have to answer before the flow goes on' : approve ? (mine ? 'Allowed: the assistant goes on' : 'Approved: the flow goes on')
         : (mine ? 'Not allowed: the assistant won’t do it' : 'Rejected: the flow takes its rejected branch'),
         {timeout: 4000});
       onAnswered();
@@ -104,8 +122,24 @@ function ApprovalCard({a, focus, onAnswered}: {a: Approval; focus: boolean; onAn
         )}
       </div>
       {ctx && <pre className={pre}>{ctx}</pre>}
+      {several && (
+        <div>
+          <Text>{a.state === 'pending' || a.votes?.length ? `${(a.votes || []).filter(v => v.approve).length} of ${a.people ?? 1} have approved` : ''}
+            {a.who?.length ? `${a.state === 'pending' || a.votes?.length ? ' · ' : ''}Asked: ${a.who.join(', ')}` : ''}</Text>
+          {!!a.votes?.length && (
+            <ul className={style({margin: 0, paddingStart: 20})}>
+              {a.votes.map(v => <li key={v.by}>{`${v.by} ${v.approve ? 'approved' : 'rejected'} ${VIA[v.via] || ''} ${ago(v.at)}${v.note ? `: ${v.note}` : ''}`}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
       {a.state === 'pending' ? (
         <form className={row} onSubmit={e => { e.preventDefault(); answer(true); }}>
+          {several && (a.who?.length ? (
+            <Picker aria-label="Who’s answering" placeholder="Who’s answering?" value={a.who.find(w => w.toLowerCase() === by.toLowerCase()) ?? null} onChange={k => setBy(String(k))}>
+              {a.who.map(w => <PickerItem key={w} id={w} isDisabled={a.votes?.some(v => v.by === w)}>{w}</PickerItem>)}
+            </Picker>
+          ) : <TextField aria-label="Who’s answering" placeholder="Who’s answering?" value={by} onChange={setBy} styles={style({width: 180})} />)}
           <TextField aria-label="Note" placeholder="A note with your answer (optional)" value={note} onChange={setNote}
             autoFocus={focus} styles={style({flexGrow: 1, minWidth: 200})} />
           <Button variant="accent" type="submit" isPending={busy === 'yes'} isDisabled={!!busy}>

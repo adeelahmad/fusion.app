@@ -349,8 +349,14 @@ fn sample(api: &Api, st: &Arc<Store>, req: &Request) -> Result<Reply> {
                 .map_err(|e| fusion_config::path::os_error(&e, &dir.to_string_lossy()))?;
         }
         let cfg = api.cfg()?;
-        let ff = crate::tools::need_ffmpeg(&crate::py::str_or_empty(cfg.get("ffmpeg_path")))?;
-        L::make_sample(&ff, &path, turns, &dest, 12.0, true)?;
+        let setting = crate::py::str_or_empty(cfg.get("ffmpeg_path"));
+        // with no ffmpeg here yet, most sound is read in the program; ffmpeg is fetched for what's left
+        let here = crate::tools::find("ffmpeg", &setting).is_none()
+            && L::make_sample("", &path, turns, &dest, 12.0, true).is_ok();
+        if !here {
+            let ff = crate::tools::need_ffmpeg(&setting)?;
+            L::make_sample(&ff, &path, turns, &dest, 12.0, true)?;
+        }
     }
     let start = turns
         .first()

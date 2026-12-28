@@ -683,3 +683,53 @@ async fn a_step_tries_an_own_gpu_machine_before_renting() {
     drop((first, second));
     keeper.abort();
 }
+
+/// Work goes to the machines a full pool has, ahead of its turn, so they've enough to do while this computer is
+/// away; and once it's back, they're held until their work is fetched (ADR-156).
+#[tokio::test]
+async fn a_full_pool_gets_work_ahead_and_a_restart_holds_its_machines_again() {
+    let h = home("ahead");
+    let pool = Pool { max: 1, ..gpu() };
+    fusion_scale::pool::save_pools(&h, &[pool]).unwrap();
+    let fake = Fake::new(1.0);
+    let join = Arc::new(FakeJoin {
+        eager: true,
+        ..FakeJoin::default()
+    });
+    let (t, clock) = Time::new();
+    let s = Scaler::new(&h, fake.clone(), join.clone(), None, clock.clone());
+    let keeper = tokio::spawn(s.clone().run());
+    let mut all = Vec::new();
+    for n in 0..5 {
+        let what = format!("whisper {n}");
+        let l = tokio::time::timeout(
+            Duration::from_secs(10),
+            s.acquire_step("gpu", &what, "asr.whisper"),
+        );
+        all.push(l.await.unwrap().unwrap());
+    }
+    assert!(all.iter().all(|l| l.node == "NODE-fusion-gpu-1"));
+    assert_eq!(fake.state().launched.len(), 1);
+    // a sandbox still waits for room
+    let sandbox = tokio::time::timeout(
+        Duration::from_millis(300),
+        s.acquire_machine("gpu", "a sandbox", None),
+    );
+    assert!(sandbox.await.is_err());
+    keeper.abort();
+    drop(s);
+
+    // this computer was away for an hour
+    t.add(3600.0);
+    let s = Scaler::new(&h, fake.clone(), join, None, clock);
+    let held = s.hold("NODE-fusion-gpu-1");
+    assert!(held.is_some() && s.hold("ANOTHER").is_none());
+    s.tick().await;
+    t.add(1800.0);
+    s.tick().await;
+    assert_eq!(fake.running(), 1, "its work isn't fetched yet");
+    drop(held);
+    t.add(601.0);
+    s.tick().await;
+    assert_eq!(fake.running(), 0);
+}

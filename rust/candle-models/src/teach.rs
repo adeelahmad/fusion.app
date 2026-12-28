@@ -511,9 +511,47 @@ fn thinned(all: Vec<(Vec<u32>, usize)>, most: usize) -> Vec<(Vec<u32>, usize)> {
 /// The error a stopped training ends with.
 pub const STOPPED: &str = "stopped";
 
+/// Where a teaching stood when it was stopped: what it had learned and its place in the rounds, in the processor's
+/// memory, so that the model itself can be let go meanwhile ([`teach_from`]).
+pub struct Place {
+    vars: Vec<Tensor>,
+    rng: u64,
+    order: Vec<usize>,
+    round: usize,
+    /// The groups of the round it had done.
+    group: usize,
+    done: usize,
+    before: Option<f64>,
+    first_loss: Option<f64>,
+    recent: Option<f64>,
+    best: Option<(f64, usize, Lora)>,
+}
+
 /// Teaches the model at `weights` the `examples`, holding `check` aside to know when it's best. `step` is told where
 /// it is, and answers false to stop.
 pub fn teach(
+    weights: &Path,
+    tokenizer: &Path,
+    device: &Device,
+    examples: &[Example],
+    check: &[Example],
+    plan: &Plan,
+    step: &mut dyn FnMut(Step) -> bool,
+) -> Result<Taught> {
+    let mut place = None;
+    teach_from(
+        &mut place, weights, tokenizer, device, examples, check, plan, step,
+    )
+}
+
+/// [`teach`], from the place it was stopped at when there is one. When `step` stops it once it's learning, its place
+/// is left in `place`: the same call later carries on from there.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "teach's own, and the place it stopped at"
+)]
+pub fn teach_from(
+    place: &mut Option<Place>,
     weights: &Path,
     tokenizer: &Path,
     device: &Device,
@@ -626,6 +664,18 @@ pub fn teach(
         device: device.clone(),
     };
 
+    let mut from_place = place.take();
+    if let Some(p) = &from_place {
+        if p.vars.len() != vars.len() {
+            return Err(Error(
+                "the teaching can't carry on: its model or its questions changed".into(),
+            ));
+        }
+        for (v, kept) in vars.iter().zip(&p.vars) {
+            v.set(&kept.to_device(device)?)?;
+        }
+    }
+    let learned = vars.clone();
     let mut opt = AdamW::new(
         vars,
         ParamsAdamW {
@@ -639,20 +689,32 @@ pub fn teach(
     let per_round = groups(&kept, &order, plan.pack).len();
     let of = per_round * plan.rounds.max(1);
     let warm = (of / 20).clamp(1, 20);
-    let before = if held.is_empty() {
-        None
-    } else {
-        Some(head.check(&held, plan.pack, false)?)
+    let before = match &from_place {
+        Some(p) => p.before,
+        None if held.is_empty() => None,
+        None => {
+            let loss = head.check(&held, plan.pack, false)?;
+            go(step(Step::Checked { round: 0, loss }))?;
+            Some(loss)
+        }
     };
-    if let Some(loss) = before {
-        go(step(Step::Checked { round: 0, loss }))?;
-    }
     let mut best: Option<(f64, usize, Lora)> = None;
     let (mut done, mut first_loss, mut recent) = (0usize, None, None);
     let mut rounds = 0;
-    for round in 1..=plan.rounds.max(1) {
-        rng.shuffle(&mut order);
-        for group in groups(&kept, &order, plan.pack) {
+    let first_round = from_place.as_ref().map_or(1, |p| p.round);
+    for round in first_round..=plan.rounds.max(1) {
+        let mut skip = 0;
+        if let Some(p) = from_place.take() {
+            (rng, order, skip) = (Shuffle(p.rng), p.order, p.group);
+            (done, first_loss, recent, best) = (p.done, p.first_loss, p.recent, p.best);
+        } else {
+            rng.shuffle(&mut order);
+        }
+        for (g, group) in groups(&kept, &order, plan.pack)
+            .into_iter()
+            .enumerate()
+            .skip(skip)
+        {
             let rate = if done < warm {
                 (done + 1) as f64 / warm as f64
             } else {
@@ -671,11 +733,29 @@ pub fn teach(
             first_loss.get_or_insert(loss);
             recent = Some(recent.map_or(loss, |r: f64| r * 0.8 + loss * 0.2));
             done += 1;
-            go(step(Step::Learning {
+            let on = step(Step::Learning {
                 done,
                 of,
                 loss: recent.unwrap_or(loss),
-            }))?;
+            });
+            if !on {
+                *place = Some(Place {
+                    vars: learned
+                        .iter()
+                        .map(|v| v.as_detached_tensor().to_device(&Device::Cpu)?.copy())
+                        .collect::<candle_core::Result<_>>()?,
+                    rng: rng.0,
+                    order,
+                    round,
+                    group: g + 1,
+                    done,
+                    before,
+                    first_loss,
+                    recent,
+                    best,
+                });
+                return Err(Error(STOPPED.into()));
+            }
         }
         rounds = round;
         let score = if held.is_empty() {
@@ -827,6 +907,59 @@ mod tests {
             (loss(&mut m)? - after).abs() < 0.02,
             "{} {after}",
             loss(&mut m)?
+        );
+        Ok(())
+    }
+
+    /// Stopped part way and taken up again, it ends as if it had never stopped being taught: every group counted
+    /// once, and what it learned kept.
+    #[test]
+    fn carries_on_from_where_it_was_stopped() -> Result<()> {
+        let dir = tiny::dir("place")?;
+        let (w, t) = (tiny::weights(&dir)?, tokenizer(&dir)?);
+        let all = [
+            example("who has it ?", "Priya"),
+            example("where is the key ?", "on the hook"),
+            example("kiln opens ?", "at nine"),
+        ];
+        let plan = Plan {
+            rounds: 12,
+            rate: 0.02,
+            ..Plan::default()
+        };
+        let (mut place, mut seen, mut rounds) = (None, Vec::new(), 0);
+        let made = loop {
+            let mut here = 0;
+            let got = teach_from(
+                &mut place,
+                &w,
+                &t,
+                &Device::Cpu,
+                &all,
+                &[],
+                &plan,
+                &mut |s| {
+                    if let Step::Learning { done, .. } = s {
+                        seen.push(done);
+                        here += 1;
+                        return here < 5;
+                    }
+                    true
+                },
+            );
+            match got {
+                Ok(m) => break m,
+                Err(e) if e.0 == STOPPED && place.is_some() => rounds += 1,
+                Err(e) => return Err(e),
+            }
+        };
+        assert!(rounds >= 2, "stopped {rounds} times");
+        assert_eq!(seen, (1..=seen.len()).collect::<Vec<_>>());
+        assert!(
+            made.last_loss < made.first_loss * 0.7,
+            "{} {}",
+            made.first_loss,
+            made.last_loss
         );
         Ok(())
     }

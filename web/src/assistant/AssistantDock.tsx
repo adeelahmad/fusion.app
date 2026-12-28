@@ -3,14 +3,14 @@
 // changes) in its header; questions it asks wait there for your answer, even while the dock is closed.
 import {useEffect, useState} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
-import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {Text} from '@react-spectrum/s2/Text';
-import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Close from '@react-spectrum/s2/icons/Close';
 import {AskPanel} from '../components/AskPanel';
 import {navigate, useLocation} from '../router';
-import {AssistantMode, MODE_LABELS, keep, kept, overview, setMode} from './assistant';
+import {keep, kept, overview} from './assistant';
+import {ModePicker, ModeWarning, useMode} from './ModePicker';
+import {opened} from '../shell/opened';
 import {assistantPending, openAssistant, toggleAssistant, useDock} from './dock';
 import './assistant.css';
 
@@ -28,9 +28,9 @@ function isAssistantKey(e: KeyboardEvent, mac: boolean) {
 
 export function AssistantDock() {
   let {pathname} = useLocation();
-  let {open} = useDock();
+  let {open, asked} = useDock();
   let [chat, setChat] = useState(() => kept().chat);
-  let [mode, setModeState] = useState<AssistantMode | null>(null);
+  let [mode, setModeState] = useMode();
   let mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
   useEffect(() => {
@@ -43,6 +43,12 @@ export function AssistantDock() {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [mac]);
+
+  useEffect(() => {
+    if (open) {
+      opened('#assistant');
+    }
+  }, [open]);
 
   // the mode, and questions waiting while the dock is closed
   useEffect(() => {
@@ -59,25 +65,11 @@ export function AssistantDock() {
       alive = false;
       window.clearInterval(t);
     };
-  }, [open]);
+  }, [open, setModeState]);
 
   if (pathname === '/login') {
     return null;
   }
-
-  let change = async (m: AssistantMode) => {
-    let before = mode;
-    setModeState(m);
-    try {
-      await setMode(m);
-      if (m === 'everything') {
-        ToastQueue.neutral('Allow everything is on: the assistant won’t ask before deleting or spending. Budgets still apply.', {timeout: 8000});
-      }
-    } catch (e: any) {
-      setModeState(before);
-      ToastQueue.negative(`The mode didn’t change: ${e.message}`, {timeout: 8000});
-    }
-  };
 
   if (!open) {
     return null;  // (opened from the rail, the phone's top row, or the key)
@@ -92,19 +84,15 @@ export function AssistantDock() {
       }}>
       <header className="fu-assist-head">
         <h2 className={style({font: 'title-sm', margin: 0})}>Assistant</h2>
-        {mode && (
-          <Picker aria-label="Permission mode" size="S" value={mode} onChange={k => change(k as AssistantMode)} styles={style({width: 180})}>
-            {(['ask', 'autopilot', 'everything'] as AssistantMode[]).map(m => <PickerItem key={m} id={m}>{MODE_LABELS[m]}</PickerItem>)}
-          </Picker>
-        )}
+        {mode && <ModePicker mode={mode} />}
         <div className={style({marginStart: 'auto', display: 'flex', gap: 4})}>
           <ActionButton size="S" isQuiet onPress={() => navigate(chat ? `/ask?chat=${chat}` : '/ask')}><Text>Full page</Text></ActionButton>
           <ActionButton size="S" isQuiet aria-label="Close the assistant" onPress={() => openAssistant(false)}><Close /></ActionButton>
         </div>
       </header>
-      {mode === 'everything' && <p className="fu-assist-warn" role="note">Allow everything: nothing asks first, not even deletes or paid steps.</p>}
+      <ModeWarning mode={mode} />
       <div className="fu-assist-body">
-        <AskPanel assistant height="100%" chat={chat ?? undefined} suggestions={SUGGESTIONS}
+        <AskPanel assistant height="100%" now={asked} chat={chat ?? undefined} suggestions={SUGGESTIONS}
           onChat={id => {
             if (id !== chat) {
               setChat(id);

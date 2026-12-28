@@ -907,6 +907,12 @@ pub fn merge_values(parts: Vec<(Shard, Values)>) -> Values {
 pub trait Step: Send + Sync + 'static {
     fn spec(&self) -> &StepSpec;
 
+    /// This step as a node with these params has it, when they change its spec: the Python node's own ports, or its
+    /// outputs not kept because its code calls out. None (the default): it's the same for every node.
+    fn fitted(&self, _params: &Value) -> Option<std::sync::Arc<dyn Step>> {
+        None
+    }
+
     /// Whether it can run here now; looked at before each item is started.
     fn ready(&self, _env: &StepEnv) -> Readiness {
         Readiness::Ready

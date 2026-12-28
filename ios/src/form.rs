@@ -11,15 +11,18 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_core_foundation::CGFloat;
 use objc2_foundation::{NSArray, NSObjectProtocol};
 use objc2_ui_kit::{
-    NSLayoutConstraint, NSObjectUIAccessibility, UIBarButtonItem, UIBarButtonSystemItem, UIColor,
+    NSLayoutConstraint, NSObjectUIAccessibility, UIBarButtonItem, UIBarButtonSystemItem,
     UIContentSizeCategoryAdjusting, UIFont, UIFontTextStyleBody, UIFontTextStyleFootnote, UILabel,
     UILayoutConstraintAxis, UIStackView, UITextAutocapitalizationType, UITextAutocorrectionType,
-    UITextBorderStyle, UITextField, UITextInputTraits, UITextView, UIView, UIViewController,
+    UITextBorderStyle, UITextField, UITextView, UIView, UIViewController,
 };
 use serde_json::{Map, json};
 
+use crate::draw::{TOUCH, boxed, fill, hint_in};
 use crate::list::ask;
-use crate::platform::{NO_FOLDER, folder, new_id, ns};
+use crate::page::{line_up, margins};
+use crate::platform::{NO_FOLDER, folder, new_id, ns, set_text_trait};
+use crate::theme;
 
 struct Fields {
     text: Retained<UITextView>,
@@ -46,6 +49,16 @@ define_class!(
     unsafe impl NSObjectProtocol for Form {}
 
     impl Form {
+        #[unsafe(method(viewWillLayoutSubviews))]
+        fn will_lay_out(&self) {
+            // SAFETY: the superclass's own method
+            let () = unsafe { msg_send![super(self), viewWillLayoutSubviews] };
+            let side = line_up(self);
+            if let Some(v) = self.view() {
+                margins(&v, side);
+            }
+        }
+
         #[unsafe(method(viewDidLoad))]
         fn view_did_load(&self) {
             // SAFETY: the superclass's own method
@@ -77,16 +90,27 @@ fn label(text: &str, mtm: MainThreadMarker) -> Retained<UILabel> {
         l.setFont(Some(&UIFont::preferredFontForTextStyle(
             UIFontTextStyleFootnote,
         )));
-        l.setTextColor(Some(&UIColor::secondaryLabelColor()));
+        l.setTextColor(Some(&theme::quiet()));
     }
     l
 }
 
-fn field(value: &str, hint: &str, name: &str, mtm: MainThreadMarker) -> Retained<UITextField> {
+/// A box around what's typed in, tall enough for a finger.
+pub fn framed(inside: &UIView, across: CGFloat, down: CGFloat) -> Retained<UIView> {
+    let v = UIView::new(inside.mtm());
+    let inner = boxed(&theme::edge(), 1.0, 12.0, &v);
+    fill(&inner, inside, across, down);
+    v.heightAnchor()
+        .constraintGreaterThanOrEqualToConstant(TOUCH)
+        .setActive(true);
+    v
+}
+
+pub fn field(value: &str, hint: &str, name: &str, mtm: MainThreadMarker) -> Retained<UITextField> {
     let f = UITextField::new(mtm);
     f.setText(Some(&ns(value)));
-    f.setPlaceholder(Some(&ns(hint)));
-    f.setBorderStyle(UITextBorderStyle::RoundedRect);
+    hint_in(&f, hint);
+    f.setBorderStyle(UITextBorderStyle::None);
     f.setAdjustsFontForContentSizeCategory(true);
     // SAFETY: a constant of UIKit's
     f.setFont(Some(&UIFont::preferredFontForTextStyle(unsafe {
@@ -113,7 +137,7 @@ impl Form {
     fn build(&self) {
         let mtm = self.mtm();
         let Some(view) = self.view() else { return };
-        view.setBackgroundColor(Some(&UIColor::systemBackgroundColor()));
+        view.setBackgroundColor(Some(&theme::page()));
         let state = self.ivars();
         let e = state.entry.clone().unwrap_or_else(|| Entry {
             text: state.text.clone(),
@@ -126,12 +150,18 @@ impl Form {
         text.setFont(Some(&UIFont::preferredFontForTextStyle(unsafe {
             UIFontTextStyleBody
         })));
-        text.setBackgroundColor(Some(&UIColor::secondarySystemBackgroundColor()));
-        text.layer().setCornerRadius(8.0);
+        text.setBackgroundColor(Some(&theme::surface()));
         text.setAccessibilityLabel(Some(&ns("Word or text")), mtm);
         let shortcut = field(&e.shortcut, ";addr", "Shortcut", mtm);
-        shortcut.setAutocapitalizationType(UITextAutocapitalizationType::None);
-        shortcut.setAutocorrectionType(UITextAutocorrectionType::No);
+        for (name, to) in [
+            (
+                sel!(setAutocapitalizationType:),
+                UITextAutocapitalizationType::None.0,
+            ),
+            (sel!(setAutocorrectionType:), UITextAutocorrectionType::No.0),
+        ] {
+            set_text_trait(&shortcut, name, to);
+        }
         let note = field(&e.note, "Optional", "Note", mtm);
         let stack = UIStackView::new(mtm);
         stack.setAxis(UILayoutConstraintAxis::Vertical);
@@ -139,17 +169,17 @@ impl Form {
         stack.setTranslatesAutoresizingMaskIntoConstraints(false);
         let add = |v: &UIView| stack.addArrangedSubview(v);
         add(&label("Word or text", mtm));
-        add(&text);
+        add(&framed(&text, 8.0, 4.0));
         add(&label(
             "Shortcut. Type it with the Fusion keyboard, then a space, and the text takes its place.",
             mtm,
         ));
-        add(&shortcut);
+        add(&framed(&shortcut, 13.0, 2.0));
         add(&label("Note. The keyboard finds the entry by it too.", mtm));
-        add(&note);
+        add(&framed(&note, 13.0, 2.0));
         view.addSubview(&stack);
         let room = view.safeAreaLayoutGuide();
-        let margins = view.readableContentGuide();
+        let margins = view.layoutMarginsGuide();
         const GAP: CGFloat = 16.0;
         const TALL: CGFloat = 180.0;
         NSLayoutConstraint::activateConstraints(

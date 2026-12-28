@@ -1,3 +1,4 @@
+import {nowNames} from './names';
 import type {Highlight} from './pages/file/Highlights';
 // Talking to `fusion api` (through `fusion ui`, which serves this app and forwards /api and /media).
 import {useCallback, useEffect, useRef, useState} from 'react';
@@ -6,7 +7,7 @@ export class ApiError extends Error {
   status: number;
   data: any;
   constructor(message: string, status: number, data?: any) {
-    super(message);
+    super(nowNames(message));
     this.status = status;
     this.data = data;
   }

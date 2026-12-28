@@ -102,7 +102,8 @@ Fusion runs as you. Other programs you run can read what you can read, so this b
 out of easy reach, not about stopping them. Secrets files move into the OS secret store when it answers, else stay
 owner-only (0600); `web.token` stays an owner-only file so local tools can sign in ([secrets](secrets-and-keys.md)). Ask's
 file tools never read secret-looking files (`.env`, SSH keys, `credentials.json`, `web.token` and others) or Fusion's
-home (`rust/ask/src/folders.rs`). The catalogue is not encrypted by Fusion.
+home (`rust/ask/src/folders.rs`). The databases are encrypted once you [lock them](../user/encryption.md); the
+key is in the secret store, so a program running as you may still ask for it.
 
 ## 3. The sandbox VM
 
@@ -127,7 +128,7 @@ flowchart LR
 *A WebAssembly plugin sees three folders and calls out only through the host.*
 
 WebAssembly modules and Python code run in wasmtime with WASI preview 1: no sockets, no environment, time, memory
-and CPU caps. Calls out go through the host, to hosts in `permissions.network` only. An outside program (`exec`) runs
+and CPU caps. Calls out go through the host, to hosts in `permissions.network` (a plugin) or the sites the node names (Python) only. An outside program (`exec`) runs
 only once you allow that plugin, with an emptied environment, as you, and with no OS sandbox. Detail:
 [sandbox](sandbox.md).
 
@@ -171,6 +172,11 @@ sequenceDiagram
   the MCP token can't be changed through it.
 - **Webhooks.** `POST /hooks/<id>` through the tunnel is handed to the app's hook handler, marked
   `X-Fusion-Via: tunnel`; the hook's own token is the check.
+- **A paired phone (ADR-139, ADR-170).** Its calls (`/phone/v1/sealed`) and their answers are locked between the phone and
+  Fusion with the Noise protocol (`rust/envelope`), under a key the phone reads from the pairing code, so the tunnel's
+  operator sees only when there was a call and how big it was. The phone never goes back to an open call, and takes
+  nothing said outside of the lock as Fusion's word. An app from before this sends its calls in the tunnel's own
+  encryption, which Cloudflare can open.
 - **Telegram.** The bot polls Telegram (no port open). It acts only for the one linked owner; everything it sends
   passes through Telegram's servers, which are not end-to-end encrypted. Its questions go through the app's own API
   with `web.token`.

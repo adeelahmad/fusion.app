@@ -1,0 +1,1 @@
+- **A question from your iPhone or iPad only looks things up,** also in a conversation where Ask may do things on your computer, and when you say "continue".

@@ -16,5 +16,6 @@ mod install;
 mod net;
 mod python;
 mod run;
+mod screens;
 mod secrets;
 mod wat;

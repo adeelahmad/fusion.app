@@ -4,6 +4,8 @@ import {defineConfig} from 'vite';
 import react from '@vitejs/plugin-react';
 import macros from 'unplugin-parcel-macros';
 import optimizeLocales from '@react-aria/optimize-locales-plugin';
+import {FEATURES, PLACES} from './src/shell/places';
+import {TOPICS} from './src/settings/topics';
 
 const api = process.env.PYTTS_API || 'http://127.0.0.1:8767';
 
@@ -45,12 +47,31 @@ function accentVars() {
   ];
 }
 
+// The app's pages by name, for the box that finds everything (rust/app/src/spotlight): from places.ts, so a page added
+// there is found by itself, by its old name too.
+function placesFile() {
+  let also = new Map(TOPICS.map(t => [t.href || `/settings/${t.id}`, t.also]));
+  let pages = [
+    ...PLACES.map(p => ({href: p.href, label: p.label, place: '', icon: p.icon, about: p.about})),
+    {href: '/more', label: 'All features', place: '', icon: 'more', about: 'Everything Fusion can do, and where it is'},
+    ...FEATURES.map(f => ({href: f.href, label: f.label, place: f.place.label, icon: f.icon || f.place.icon, about: f.about, was: f.was, can: f.can, also: also.get(f.href)}))
+  ];
+  return {
+    name: 'fusion-places',
+    apply: 'build' as const,
+    generateBundle(this: any) {
+      this.emitFile({type: 'asset', fileName: 'places.json', source: JSON.stringify(pages.filter((p, i) => !pages.some((o, j) => j > i && o.href === p.href && o.label === p.label)))});
+    }
+  };
+}
+
 export default defineConfig({
   plugins: [
     macros.vite(), // must be first: runs the style macros at build time
     {...optimizeLocales.vite({locales: ['en-US']}), enforce: 'pre'},
     react(),
-    ...accentVars()
+    ...accentVars(),
+    placesFile()
   ],
   base: '/',
   build: {

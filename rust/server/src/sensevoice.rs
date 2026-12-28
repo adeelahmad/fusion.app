@@ -193,6 +193,7 @@ pub fn listen_and_store(api: &Api, st: &Store, mid: i64, job: Option<&Arc<Job>>)
             "the recording's file isn't there",
         ));
     }
+    fusion_reads::vault::refuse(&path)?;
     let spans: Vec<(Py, f64, f64)> = db::rows(
         st,
         "SELECT idx, t0, t1 FROM segments WHERE media_id = ? AND t0 IS NOT NULL ORDER BY idx",

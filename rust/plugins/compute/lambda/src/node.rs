@@ -95,7 +95,7 @@ impl Ctx<'_> {
         let Some(fs) = ck["fs_id"].as_str() else {
             return Ok(true);
         };
-        for key in ["job.tar", "out.tar"] {
+        for key in ["job.tar", "out.tar", "progress.jsonl"] {
             let _ = self.s3_call("DELETE", fs, key, "", json!({}));
         }
         let r = self.api_call("DELETE", &format!("/filesystems/{fs}"), None);
@@ -447,7 +447,7 @@ pub fn script(
     let mut s = format!(
         "#!/bin/bash\nset -u\nfor i in $(seq 1 120); do [ -f {dir}/job.tar ] && break; sleep 5; done\n\
          if [ ! -f {dir}/out.tar ]; then\n  mkdir -p /w && tar -xf {dir}/job.tar -C /w && cd /w && \
-         FUSION_RESULT=/w/out.tar FUSION_MAX_SECONDS={max_s} timeout {max_s} {command}\n  \
+         FUSION_RESULT=/w/out.tar FUSION_PROGRESS={dir}/progress.jsonl FUSION_MAX_SECONDS={max_s} timeout {max_s} {command}\n  \
          [ -f /w/out.tar ] && cp /w/out.tar {dir}/out.tar.part && mv {dir}/out.tar.part {dir}/out.tar && sync\nfi\n"
     );
     if let Some((api, key)) = end_with {
@@ -603,6 +603,10 @@ fn poll(c: &Ctx<'_>, mut ck: Value) -> Value {
         let s = if state.is_empty() { "gone" } else { &state };
         let e = format!("the instance {id} is {s} and wrote no result");
         return c.wind_up(ck.clone(), json!({"error": e, "facts": billed(&ck)}));
+    }
+    if state == "active" {
+        let p = c.s3_call("GET", &fs, "progress.jsonl", "", json!({}));
+        job::keep_progress(&mut ck, p["body"].as_str().filter(|_| status(&p) == 200));
     }
     ck["message"] = json!(match state.as_str() {
         "active" => format!("training on Lambda ({:.0} min so far)", elapsed / 60.0),

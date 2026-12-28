@@ -8,14 +8,15 @@
 //!   runs): with a default store set and offloading on, copied there (rclone checks each copy) and dropped here,
 //!   least recently used first. Each leaves `.<name>.remote` beside it, which says where; it's fetched back when it's
 //!   read (`bring_back`, `ensure`). The whisper model the settings name and the adapter and speech model in use stay;
-//! - the node inbox: counted, never touched.
+//! - the node inbox (recordings other nodes sent): the same, but only recordings the catalogue has transcribed. One that
+//!   already has the same copy in the default store isn't copied again.
 //!
 //! The limit and the switch are in `<home>/storage.json` (`local_gb`, 0 or missing: no limit; `offload`, default
 //! true; `pinned`, memo keys and datasets/ or tune/ folders never offloaded), set from Storage › Local storage. With no file nothing changes.
 //! When room can't be made, [`check`] says so plainly and new work stops there: a run takes no more files, the
 //! watcher leaves recordings for later, a flow's step that writes files fails.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -26,6 +27,8 @@ use serde_json::{Value, json};
 
 use crate::py::{dict, float, int, s};
 use crate::storage as ST;
+
+pub mod leftovers;
 
 pub const FILE: &str = "storage.json";
 /// Where offloaded files go below the default store.
@@ -187,8 +190,6 @@ pub enum How {
     Drop,
     /// Copied to the default store, then dropped; fetched back when read.
     Offload,
-    /// Counted, never touched.
-    Keep,
 }
 
 impl How {
@@ -196,7 +197,6 @@ impl How {
         match self {
             How::Drop => "cache",
             How::Offload => "offload",
-            How::Keep => "kept",
         }
     }
 }
@@ -290,7 +290,7 @@ pub fn parts(c: &ST::Ctx) -> Vec<Part> {
             How::Offload,
             BIG,
         ),
-        part("inbox", "Node inbox", inbox(c), How::Keep, 0),
+        part("inbox", "Node inbox", inbox(c), How::Offload, 0),
     ]
 }
 
@@ -534,12 +534,65 @@ fn remote_for(store: &str, part: &str, root: &Path, p: &Path) -> Option<String> 
         .components()
         .map(|c| c.as_os_str().to_string_lossy().to_string())
         .collect();
-    let base = format!("{PREFIX}/{part}/{}", rel.join("/"));
-    Some(if store.ends_with(':') || store.ends_with('/') {
-        format!("{store}{base}")
+    Some(under(store, &format!("{PREFIX}/{part}/{}", rel.join("/"))))
+}
+
+/// `rel` below the store.
+fn under(store: &str, rel: &str) -> String {
+    if store.ends_with(':') || store.ends_with('/') {
+        format!("{store}{rel}")
     } else {
-        format!("{store}/{base}")
-    })
+        format!("{store}/{rel}")
+    }
+}
+
+/// The inbox's recordings that may move: transcribed (one still waiting must be here for its run), each with the copy
+/// the default store already has of it, if it has one. Empty when the catalogue can't be read: nothing moves then.
+fn heard(c: &ST::Ctx, store: &str) -> HashMap<PathBuf, Option<(String, u64)>> {
+    let db = c.cfg.get("db").to_str();
+    if !Path::new(&fusion_config::path::expanduser(&db, c.env)).is_file() {
+        return HashMap::new();
+    }
+    let rows = fusion_catalogue::Store::new(&db).and_then(fusion_catalogue::Store::open).and_then(|st| {
+        crate::db::all(
+            &st,
+            "SELECT m.path, c.path AS copy, c.size FROM media m JOIN results r ON r.media_id = m.id AND \
+             r.kind = 'ok' LEFT JOIN copies c ON c.media_id = m.id AND c.store = ? AND c.error IS NULL",
+            &[s(store)],
+        )
+    });
+    match rows {
+        Ok(rows) => rows
+            .iter()
+            .map(|r| {
+                let at = |k: &str| crate::db::at(r, k);
+                let copy = match (at("copy"), crate::db::i(at("size"))) {
+                    (Py::Str(p), Some(n)) if n > 0 => Some((p.clone(), n as u64)),
+                    _ => None,
+                };
+                (PathBuf::from(at("path").to_str()), copy)
+            })
+            .collect(),
+        Err(e) => {
+            crate::logs::warning(&format!("storage: the inbox stays here: {}", e.message));
+            HashMap::new()
+        }
+    }
+}
+
+/// Whether the store has a file of this size there now.
+fn stored(c: &ST::Ctx, remote: &str, size: u64) -> bool {
+    ST::run(
+        c,
+        &["lsjson", "--stat", remote],
+        300.0,
+        true,
+        Some("offload"),
+    )
+    .ok()
+    .and_then(|r| serde_json::from_str::<Value>(r.stdout.trim()).ok())
+    .and_then(|v| v.get("Size")?.as_u64())
+        == Some(size)
 }
 
 /// What `.<name>.remote` says: where the copy is, and the size and time of the file it is a copy of.
@@ -558,14 +611,27 @@ fn write_sidecar(p: &Path, remote: &str, size: u64, mtime: i64) -> Result<()> {
     std::fs::write(&side, text).map_err(|e| os_error(&e, &side))
 }
 
-/// One file copied to the store (unless the copy there is of this very file) and dropped here.
-fn offload_one(c: &ST::Ctx, store: &str, part: &Part, f: &File) -> Result<()> {
+/// One file copied to the store (unless the copy there is of this very file) and dropped here. `copy`: a copy of it
+/// the store may have already, with its size.
+fn offload_one(
+    c: &ST::Ctx,
+    store: &str,
+    part: &Part,
+    f: &File,
+    copy: Option<&(String, u64)>,
+) -> Result<()> {
     let remote = remote_for(store, part.name, &part.dir, &f.path)
         .ok_or_else(|| value_error("not in its part"))?;
     let t = mtime(&f.path);
     let same =
         read_sidecar(&f.path).is_some_and(|(r, sz, mt)| r == remote && sz == f.size && mt == t);
-    if !same {
+    if let Some((there, size)) = copy
+        && *size == f.size
+        && stored(c, there, f.size)
+    {
+        write_sidecar(&f.path, there, f.size, t)?;
+    } else if !same {
+        leftovers::note(c.home, &remote)?;
         ST::run(
             c,
             &["copyto", &f.path.to_string_lossy(), &remote],
@@ -621,11 +687,17 @@ pub fn make_room(c: &ST::Ctx, need: u64, keep: &[PathBuf]) -> Result<Room> {
     'parts: for part in &ps {
         let how = match part.how {
             How::Offload if store.is_none() => continue,
-            How::Keep => continue,
             // (rclone serve has it open: rclone holds it within its own size meanwhile)
             How::Drop if part.name == "stream" && ST::serving() => continue,
             h => h,
         };
+        let heard = if part.name == "inbox" {
+            heard(c, store.as_deref().unwrap_or_default())
+        } else {
+            HashMap::new()
+        };
+        // (the catalogue has a watched folder's real path)
+        let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
         let mut fs: Vec<File> = files(&part.dir)
             .into_iter()
             .filter(|f| {
@@ -635,6 +707,7 @@ pub fn make_room(c: &ST::Ctx, need: u64, keep: &[PathBuf]) -> Result<Room> {
                     && now.duration_since(f.used).is_ok_and(|age| age >= IN_USE)
                     && !is_pinned(c.home, &l.pinned, &f.path)
                     && !busy.iter().any(|b| f.path.starts_with(b))
+                    && (part.name != "inbox" || heard.contains_key(&real(&f.path)))
             })
             .collect();
         fs.sort_by(|a, b| a.used.cmp(&b.used).then(b.size.cmp(&a.size)));
@@ -644,7 +717,13 @@ pub fn make_room(c: &ST::Ctx, need: u64, keep: &[PathBuf]) -> Result<Room> {
             }
             let done = match how {
                 How::Drop => std::fs::remove_file(&f.path).map_err(|e| os_error(&e, &f.path)),
-                _ => offload_one(c, store.as_deref().unwrap_or_default(), part, &f),
+                _ => offload_one(
+                    c,
+                    store.as_deref().unwrap_or_default(),
+                    part,
+                    &f,
+                    heard.get(&real(&f.path)).and_then(Option::as_ref),
+                ),
             };
             match done {
                 Ok(()) => {
@@ -688,7 +767,7 @@ pub fn make_room(c: &ST::Ctx, need: u64, keep: &[PathBuf]) -> Result<Room> {
         "Raise the limit under Storage › Local storage, or set a default store there so older files move to it."
             .to_string()
     } else {
-        "What's left is kept here (the inbox, the models in use, pinned or just-used files). Raise the limit under \
+        "What's left is kept here (recordings not transcribed yet, the models in use, pinned or just-used files). Raise the limit under \
          Storage › Local storage, or unpin something there."
             .to_string()
     };

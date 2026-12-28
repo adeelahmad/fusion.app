@@ -22,6 +22,7 @@ import {collectionsChanged} from '../App';
 import {Empty, ErrorNote, Page, PageHeader, Section} from '../components/Page';
 import {RuleBuilder} from '../components/RuleBuilder';
 import {channel} from '../channel';
+import {useIntent} from '../spotlight/intent';
 
 export default function CollectionsPage() {
   let res = useApi<(Collection & {first?: number; last?: number})[]>('/api/collections');
@@ -89,8 +90,10 @@ export default function CollectionsPage() {
 
 /** The New collection button and its dialog. */
 export function NewCollection() {
+  let [open, setOpen] = useState(false);
+  useIntent(['new-collection'], () => setOpen(true));
   return (
-    <DialogTrigger>
+    <DialogTrigger isOpen={open} onOpenChange={setOpen}>
       <Button variant="accent"><Add /><Text>New collection</Text></Button>
       <NewCollectionDialog />
     </DialogTrigger>

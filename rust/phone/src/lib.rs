@@ -7,20 +7,43 @@
 //! - [`keyboard`]: the keys, shift, the bar above them, search, and what each press does to the text.
 //! - [`page`] and [`screens`]: what each of the app's screens holds, made from what Fusion answers (ADR-142).
 //! - [`outbox`]: what was recorded or added here, kept until Fusion has it.
+//! - [`tape`]: a recording being made, which a crash can't undo, sent while it grows (ADR-157).
+//! - [`kept`]: what Fusion answered before, for when the computer is away; [`changes`]: what's to be told once it's
+//!   back (ADR-156).
+//! - [`quick`]: what Siri, Shortcuts and the Watch ask in one go; [`links`]: what other apps' links may (ADR-149).
+//! - [`talk`]: a conversation, out loud or typed (ADR-155).
 //! - [`when`]: days, times and lengths in words.
 //!
 //! The iOS code (`ios/`) draws these and brings two things in: a way to send an HTTP call ([`client::Http`]) and the
 //! keychain ([`store::Secrets`]).
 
+pub mod changes;
 pub mod client;
+mod fields;
+pub mod kept;
 pub mod keyboard;
 pub mod link;
+pub mod links;
+pub mod mix;
+pub mod narrow;
+mod organise;
 pub mod outbox;
 pub mod page;
+mod papers;
+mod places;
+pub mod quick;
+pub mod recording;
+pub mod review;
 pub mod screens;
+pub mod sent;
 pub mod store;
 pub mod sync;
+#[cfg(feature = "talk")]
+pub mod talk;
+pub mod tape;
 mod text;
+mod todos;
+mod typing;
 pub mod when;
 
 /// Milliseconds since 1970, as the dictionary keeps its times.

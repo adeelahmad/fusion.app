@@ -115,13 +115,14 @@ pub fn embedded(ffmpeg_setting: &str, path: &str, index: i64) -> Option<Vec<u8>>
     if !Path::new(path).is_file() {
         return None;
     }
+    let served = crate::vault::served(path).ok()?;
     let mut cmd = Command::new(ff);
     cmd.args([
         "-v",
         "error",
         "-nostdin",
         "-i",
-        path,
+        served.source(),
         "-map",
         &format!("0:{index}"),
         "-c",

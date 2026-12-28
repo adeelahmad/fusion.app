@@ -461,7 +461,7 @@ impl StepHost<'_, '_> {
                 result_port,
                 wrap,
             } => {
-                let Some(step) = runner.catalog().get(&kind).cloned() else {
+                let Some(step) = runner.catalog().get(&kind) else {
                     return Err(task_failed(
                         "params",
                         &format!("there's no step '{kind}' here"),

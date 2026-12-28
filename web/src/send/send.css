@@ -1,0 +1,15 @@
+/* Sent to Fusion (SendPage.tsx). */
+.fu-sendone { max-width: 640px; display: flex; flex-direction: column; gap: 24px; }
+.fu-sendwhat { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 18px; border: 1px solid var(--fu-line); border-radius: 20px; background: var(--fu-surface); }
+.fu-sendwhat b { font-size: 1.1875rem; overflow-wrap: anywhere; } .fu-sendwhat > span:not(.fu-state) { color: var(--fu-ink-2); overflow-wrap: anywhere; } .fu-sendwhat p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.fu-sendwhat blockquote { margin: 4px 0 0; padding-left: 12px; border-left: 3px solid var(--fu-line); color: var(--fu-ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.fu-sendform { display: flex; flex-direction: column; gap: 18px; }
+.fu-sendfield { display: flex; flex-direction: column; gap: 6px; } .fu-sendfield label { font-weight: 600; }
+.fu-sendfield input, .fu-sendfield textarea { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid var(--fu-ink-3); border-radius: 12px; background: var(--fu-surface); color: var(--fu-ink); font: 400 1rem/1.4 var(--fu-font); resize: vertical; }
+.fu-sendfield input::placeholder { color: var(--fu-ink-3); opacity: 1; }
+.fu-sendfield input:focus-visible, .fu-sendfield textarea:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: 1px; }
+.fu-sendnames { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.fu-sendnames li { display: inline-flex; align-items: center; padding-left: 14px; border-radius: 999px; background: var(--fu-accent-tint); color: var(--fu-ink); }
+.fu-sendnames button { width: 40px; height: 40px; border: 0; background: none; color: inherit; font-size: 1.25rem; cursor: pointer; border-radius: 50%; }
+.fu-sendacts { display: flex; flex-wrap: wrap; gap: 10px; } .fu-sendacts .fu-btn { min-height: 44px; padding: 0 20px; border-radius: 999px; display: inline-flex; align-items: center; text-decoration: none; }
+.fu-sendsay { line-height: 1.5; } .fu-sendsay p { margin: 0 0 12px; } .fu-sendsay pre { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--fu-fill-2); color: var(--fu-ink); overflow-x: auto; }

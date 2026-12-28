@@ -1,0 +1,1 @@
+- A Transcribe (whisper) node can share its queue between this computer and your other machines, and ask a pool for more when files pile up: Run on › This computer and my other machines.

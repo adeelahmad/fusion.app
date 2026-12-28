@@ -42,22 +42,22 @@ flowchart LR
 | Path in the home | What it holds | Code | Backed up |
 |---|---|---|---|
 | `pytts.db` | The catalogue (SQLite). The name is kept from before the rename | `rust/config/src/settings.rs`, `rust/catalogue` | ✅ |
-| `flows.db` | The flow engine's runs, items, events, traces; a lock file beside it keeps a second runner off | `rust/flow/src/db.rs` | no (rebuilt) |
+| `flows.db` | The flow engine's runs, items, events, traces; a lock file beside it keeps a second runner off | `rust/flow/src/db.rs` | ✅ |
 | `derived/<memo[0:2]>/<memo>/<name>` | Files steps made: keyframes, crops, thumbnails, restored audio | `rust/resources/src/derived.rs` | no (rebuildable) |
 | `flows/<id>.json` and their history | Flows you made or cloned | `rust/steps/src/files.rs` | ✅ |
-| `ask.db`, `ask.json` | Ask's runs and checkpoints; its settings | `rust/ask/src/store.rs` | `ask.json` only |
+| `ask.db`, `ask.json` | Ask's runs and checkpoints; its settings | `rust/ask/src/store.rs` | ✅ |
 | `lancedb/vectors.db` | Collection indexes for search by meaning (SQLite, despite the folder name) | `rust/reads/src/rag.rs` | ✅ |
 | `<catalogue>.dbpedia.db` | The DBpedia answer cache and the chosen node | `rust/reads/src/dbpedia.rs` | not listed |
-| `config.yml`, `flows.json`, `plugins.json`, `mcp.json`, `telegram.json`, `prompts/` | Settings. On macOS and Windows the `config.yml` values can live in the plist or registry instead | `rust/config/src/prefs.rs`, `rust/native-prefs` | ✅ (list in `rust/stores/src/backup.rs`) |
-| `web.token` | The API's access token | `rust/app/src/guard.rs` | not listed |
-| Secrets files (`secrets.yml`, `ask-secrets.json`, `mail-secrets.json`, `mesh-ca.key` and others) | Keys and passwords; moved into the Keychain, Credential Manager or Secret Service when that's on | `rust/config/src/vault.rs` (`FILES`) | `secrets.yml` and `ask-secrets.json`, inside the encrypted backup |
-| `mesh.json`, `faces.json`, `approvals.json`, `mail.json`, `storage.json`, `sandboxes.json` | Small settings and records, one file each | the crate that owns each | not listed |
-| `models/`, `whisper.cpp/`, `python/` | Downloaded models and runtimes, pinned by checksum, shared by every namespace | `rust/ml/src/models.rs` | not listed |
-| `capture/screen` | Screen recordings, when screen capture is on | `rust/server/src/capture.rs` | not listed |
-| `logs/` | Logs, one per watcher run in `logs/runs/` | `rust/reads/src/logs.rs` | not listed |
+| `config.yml`, `flows.json`, `plugins.json`, `mcp.json`, `telegram.json`, `prompts/` | Settings. On macOS and Windows the `config.yml` values can live in the plist or registry instead | `rust/config/src/prefs.rs`, `rust/native-prefs` | ✅ |
+| `web.token` | The API's access token | `rust/app/src/guard.rs` | no |
+| Secrets files (`secrets.yml`, `ask-secrets.json`, `mail-secrets.json`, `mesh-ca.key` and others) | Keys and passwords; moved into the Keychain, Credential Manager or Secret Service when that's on | `rust/config/src/vault.rs` (`FILES`) | ✅ (the backup is encrypted) |
+| `mesh.json`, `faces.json`, `approvals.json`, `mail.json`, `storage.json`, `sandboxes.json` | Small settings and records, one file each | the crate that owns each | ✅ |
+| `models/`, `whisper.cpp/`, `python/` | Downloaded models and runtimes, pinned by checksum, shared by every namespace | `rust/ml/src/models.rs` | no |
+| `capture/screen` | Screen recordings, when screen capture is on | `rust/server/src/capture.rs` | with the recordings |
+| `logs/` | Logs, one per watcher run in `logs/runs/` | `rust/reads/src/logs.rs` | no |
 | `spaces/<id>/` | Each extra namespace, a full home of its own (ADR-076) | `rust/config/src/namespaces.rs` | per namespace |
 
-*Backed up* means the file is in the backup's contents (`CONTENTS` and `SETTINGS_FILES` in `rust/stores/src/backup.rs`). Recordings are a part of the backup you turn on or off. Never read or print the secrets files; the table only names them.
+*Backed up* means the file goes into a backup. Everything in the home does, but for what can be made or downloaded again: `made_again` in `rust/stores/src/repository.rs` lists that. Recordings are a part of the backup you turn on or off. Never read or print the secrets files; the table only names them. How backups work: ADR-164 in `rust/DECISIONS.md` and [the guide](../user/backups.md).
 
 ## The records that matter
 
@@ -139,7 +139,7 @@ erDiagram
 |---|---|---|---|
 | Default store | Every transcribed recording and its transcripts, and every picture, video, sound and document of its own, copied to one rclone remote, so other machines can play them | `rust/stores/src/copies.rs` | ✅ |
 | Metadata in the archive | Each copy carries Fusion's ids, lineage, tags, people, homes, collections and the original's SHA-256 as XMP inside it (JPEG, PNG, MP4/MOV/M4A, WAV, MP3, PDF) or beside it (`<copy>.xmp`); originals only read; `archive_copies` keeps the checksums (ADR-120) | `rust/xmp`, `rust/stores/src/archive.rs` | ✅ |
-| Snapshots | The catalogue and its indexes, cut in 1 MiB chunks stored once by SHA-256, plus a manifest per snapshot | `rust/stores/src/offsite.rs` | ✅ |
+| Snapshots | The catalogue and its indexes, cut in 1 MiB chunks stored once by SHA-256, plus a manifest per snapshot. With a passphrase set, sealed with AES-256-GCM under names only the key makes, in `locked/<key id>/` (ADR-150) | `rust/stores/src/offsite.rs` | ✅ |
 | Encrypted backups | The catalogue, settings, transcript files and the recordings (each part on or off) to an rclone remote or a local folder, on a schedule, checked now and then | `rust/stores/src/backup.rs` | ✅ |
 | Storage limit | `local_gb` in `storage.json`. Mirrors and caches are dropped first; derived files and big dataset or training files are copied to the default store and dropped here (a `.<name>.remote` file says where), then fetched back when read | `rust/reads/src/budget.rs` | ✅ |
 | Memory limit | One budget for models, flow items, plugins and VMs | `rust/memory` | ✅ |

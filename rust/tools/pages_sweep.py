@@ -24,7 +24,8 @@ import flows_e2e as fe  # noqa: E402  (its App, setup, http and checks)
 
 fe.WORK = Path(os.environ.get("PAGES_SWEEP_WORK") or fe.ROOT / "rust/app/target/pages-sweep")
 CHROME = os.environ.get("CHROME") or next(
-    (str(p) for p in Path("/opt/pw-browsers").glob("chromium-*/chrome-linux*/chrome")), "/usr/bin/google-chrome")
+    (str(p) for p in Path("/opt/pw-browsers").glob("chromium-*/chrome-linux*/chrome")), "/usr/bin/google-chrome" if sys.platform != "darwin" else
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
 # every fixed address App.tsx routes (the ones with a part in them are found as links, or named in MORE)
 PAGES = [
@@ -32,14 +33,14 @@ PAGES = [
     "/playground", "/tags", "/approvals", "/graph", "/ask", "/watch", "/nodes", "/workflows", "/workflows/runs",
     "/workflows/hooks", "/workflows/dashboard", "/workflows/compare", "/workflows/events", "/datasets",
     "/datasets/topics", "/datasets/refine", "/datasets/tune", "/storage", "/sandboxes", "/functions", "/system", "/system/backups",
-    "/duplicates", "/scenes", "/settings", "/settings/music", "/settings/notifications", "/settings/plugins",
-    "/homes", "/homes/needs", "/homes/review", "/kinds", "/kinds/needs", "/kinds/relations", "/day", "/day/2024-03-02",
-    "/review", "/capture", "/capture/new", "/capture/screen", "/capture/email", "/capture/phone", "/teach", "/models", "/learning",
-    "/people?show=unnamed", "/people?show=voices", "/people?show=text", "/people?view=table", "/catch-up", "/make-data?tab=prompts",
+    "/duplicates", "/scenes", "/make", "/share", "/settings", "/settings/music", "/settings/notifications", "/settings/use", "/settings/plugins", "/plugin-pages",
+    "/homes", "/homes/needs", "/homes/review", "/todos", "/kinds", "/kinds/needs", "/kinds/relations", "/day", "/day/2024-03-02",
+    "/review", "/capture", "/capture/record", "/capture/new", "/send", "/send?url=https://example.org/kitchen&title=Kitchen", "/capture/screen", "/capture/email", "/capture/phone", "/capture/photos", "/teach", "/models", "/learning",
+    "/people?show=unnamed", "/people?show=voices", "/people?show=text", "/people?view=table", "/catch-up", "/family", "/papers", "/review?part=papers", "/make-data?tab=prompts",
     "/resources?tab=all&view=grid", "/resources?tab=all&view=table", "/resources?tab=all&view=timeline",
     "/settings/all", "/settings/account", "/settings/phones", "/settings/sync", "/settings/mesh", "/settings/looks", "/settings/speech", "/settings/models", "/settings/costs", "/settings/search",
     "/settings/assistant", "/settings/map", "/settings/computer", "/settings/files", "/settings/connected", "/settings/privacy",
-    "/dictionary", "/dictionary/ideas", "/clipboard", "/inbox", "/inbox?show=all", "/search?type=email", "/search?type=documents",
+    "/dictionary", "/dictionary/ideas", "/clipboard", "/noticed", "/try", "/inbox", "/inbox?show=all", "/search?type=email", "/search?type=documents",
 ]
 # datasets other pages link to before they exist, and a made-up one: each must show as empty
 MORE = ["/datasets/prefer-sft", "/datasets/prefer-dpo", "/datasets/same-faces", "/datasets/no-such-dataset"]

@@ -1,12 +1,11 @@
-//! `pytts backup` (commands.py's `backup_cmd`): encrypted backups from the command line - the status, the
-//! passphrase (and the recovery key, shown once), adding a place, a backup now, the backups at a place
-//! (this computer's or another's), checking them, and putting one back. The work is fusion-stores'
-//! (backup.rs), as the API's; the backups are the original's format, so either opens the other's.
+//! `fusion backup`: encrypted backups from the command line - the status, adding a place (the first makes the key and
+//! shows the recovery key, once), the passphrase, a backup now, the backups at a place (this computer's or another's),
+//! checking them, and putting one back. The work is fusion-stores' (backup.rs, repository.rs), as the API's.
 
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
 
 use fusion_config::PyError;
-use fusion_stores::backup::{self as BK, text_of};
+use fusion_stores::backup::{self as BK};
 use fusion_stores::offsite::{self as O, Here};
 use pycompat::argparse::{Kind, Namespace, Nargs, Opts, Type};
 use pycompat::{Dict, Py};
@@ -106,11 +105,25 @@ fn getpass(prompt: &str) -> Result<String, Fail> {
 }
 
 /// `secret(what)`: the passphrase, or with --recovery-key the recovery key.
-fn secret(ns: &Namespace, what: &str) -> Result<(String, String), Fail> {
+pub fn secret(ns: &Namespace, what: &str) -> Result<(String, String), Fail> {
     if arg(ns, "recovery_key").truthy() {
         return Ok((String::new(), getpass("Recovery key: ")?));
     }
     Ok((getpass(&format!("{what}: "))?, String::new()))
+}
+
+/// Something typed that the screen doesn't show.
+pub fn hidden(prompt: &str) -> Result<String, String> {
+    getpass(prompt).map_err(said)
+}
+
+/// What a failure says, for a caller with its own kind of error.
+pub fn said(e: Fail) -> String {
+    match e {
+        Fail::System(text) => text,
+        Fail::Error(e) => e.message,
+        Fail::Parse(_) | Fail::Run(_) => "no passphrase given".to_string(),
+    }
 }
 
 /// `pick()`: the places set up here, or the one named.
@@ -145,8 +158,9 @@ pub fn backup(ctx: &Ctx, argv: &[String]) -> Done {
     let mut p = C::parser(
         "backup",
         "Encrypted backups: the catalogue and its indexes, your settings, the transcript files and the recordings, \
-         to an rclone remote or a folder here, each place on its own schedule (the web app makes them; Backups in \
-         the app). The passphrase locks the key; the recovery key, shown once, opens the backups if it's forgotten.",
+         to an rclone remote or a folder here, each place on its own schedule (Fusion makes them while it's open; \
+         Backups in the app). The recovery key, shown once, opens them on any computer; a passphrase does too, if \
+         you set one. They're in restic's format: fusion backup password shows what opens them in restic itself.",
     );
     p.add(
         &["action"],
@@ -156,6 +170,8 @@ pub fn backup(ctx: &Ctx, argv: &[String]) -> Done {
             .str_choices(&[
                 "status",
                 "passphrase",
+                "recovery",
+                "password",
                 "add",
                 "now",
                 "list",
@@ -267,7 +283,7 @@ pub fn backup(ctx: &Ctx, argv: &[String]) -> Done {
         &["--full"],
         Opts::new()
             .kind(Kind::StoreTrue)
-            .help("check: fetch and open every piece (else 50 of them)"),
+            .help("check: read everything there (else the next part of it)"),
     );
     let ns = C::parse(&p, argv, ctx)?;
     let cfg = C::settings(ctx, &ns, &[])?;
@@ -288,8 +304,10 @@ fn act(ns: &Namespace, h: &Here) -> Done {
         "status" => status(ns, h),
         "passphrase" => {
             let (old, rec) = match BK::local(h) {
-                None => (String::new(), String::new()),
-                Some(_) => secret(ns, "Current passphrase")?,
+                Some(have) if at(&at(&have, "doc"), "passphrase").truthy() => {
+                    secret(ns, "Current passphrase")?
+                }
+                _ => (String::new(), String::new()),
             };
             let new = getpass("New passphrase: ")?;
             if new != getpass("Again: ")? {
@@ -298,15 +316,32 @@ fn act(ns: &Namespace, h: &Here) -> Done {
             let r = BK::set_passphrase(h, &new, &old, &rec)?;
             let key = at(&r, "recovery_key");
             if key.truthy() {
-                println!(
-                    "Your recovery key (shown this once; keep it somewhere safe, away from this computer):"
-                );
-                println!("\n    {}\n", key.to_str());
-                println!(
-                    "With it, or the passphrase, these backups open on any computer. Without both, nobody can."
-                );
+                show_recovery(&key.to_str());
             } else {
-                println!("passphrase changed (each place gets it with its next backup)");
+                println!("the passphrase is set (each place gets it with its next backup)");
+            }
+            Ok(0)
+        }
+        "recovery" => {
+            show_recovery(&BK::renew_recovery(h)?);
+            println!(
+                "The recovery key before it stops working at each place with its next backup."
+            );
+            Ok(0)
+        }
+        "password" => {
+            let Some((key, _)) = BK::local_place_key(h) else {
+                return Err(bk("no backups yet: fusion backup add"));
+            };
+            println!("{}", key.restic_password());
+            for dest in pick(ns, h)? {
+                eprintln!(
+                    "{}: restic -r {}/{}/{} snapshots",
+                    at(&dest, "name").to_str(),
+                    at(&dest, "target").to_str().trim_end_matches('/'),
+                    O::machine(h),
+                    fusion_stores::repository::DIR
+                );
             }
             Ok(0)
         }
@@ -314,7 +349,8 @@ fn act(ns: &Namespace, h: &Here) -> Done {
         "now" => {
             let mut n = 0;
             for dest in pick(ns, h)? {
-                let r = BK::take(h, &dest, &note, None)?;
+                let r =
+                    fusion_stores::repository::take(h, &dest, &note, None, &Default::default())?;
                 n += 1;
                 let pruned = at(&r, "pruned");
                 println!(
@@ -340,13 +376,15 @@ fn act(ns: &Namespace, h: &Here) -> Done {
         "check" => {
             let full = arg(ns, "full").truthy();
             for dest in pick(ns, h)? {
-                let r = BK::verify(h, &dest, if full { None } else { Some(50) })?;
+                let r =
+                    fusion_stores::repository::verify(h, &dest, full, &note, &Default::default())?;
                 println!(
-                    "{}: backup {}: {} pieces there, {} opened: fine",
+                    "{}: backup {}: {} files there, {} read, {} put back to try them: fine",
                     at(&dest, "name").to_str(),
                     at(&r, "backup").to_str(),
                     at(&r, "pieces").to_str(),
-                    at(&r, "checked").to_str()
+                    at(&r, "checked").to_str(),
+                    at(&r, "restored").to_str()
                 );
             }
             Ok(0)
@@ -355,15 +393,25 @@ fn act(ns: &Namespace, h: &Here) -> Done {
     }
 }
 
+fn show_recovery(key: &str) {
+    println!(
+        "Your recovery key (shown this once; keep it somewhere safe, away from this computer):"
+    );
+    println!("\n    {key}\n");
+    println!(
+        "It opens these backups on any computer. Without it, or a passphrase you set, nobody can."
+    );
+}
+
 fn status(ns: &Namespace, h: &Here) -> Done {
     let st = BK::status(h)?;
     let ready = at(&st, "ready");
     let mut lines = vec![format!(
         "{}{}",
         if at(&at(&st, "key"), "set").truthy() {
-            "passphrase set"
+            "the key is on this computer"
         } else {
-            "no passphrase yet: fusion backup passphrase"
+            "no backups yet: fusion backup add, and where"
         },
         if ready.truthy() {
             format!("; {}", ready.to_str())
@@ -395,7 +443,7 @@ fn status(ns: &Namespace, h: &Here) -> Done {
         };
         let failed = match at(&dest, "error") {
             e if e.truthy() => format!("; failed: {}", at(&e, "error").to_str()),
-            _ => String::new(),
+            _ => format!("; {}", at(&dest, "say").to_str()),
         };
         let what: Vec<String> = list_of(&at(&dest, "contents"))
             .iter()
@@ -472,19 +520,10 @@ fn add(ns: &Namespace, h: &Here) -> Done {
             ),
         ),
     ]));
-    let dest = BK::clean_destination(&given, false)?;
-    let Some(have) = BK::local(h) else {
-        return Err(bk("set a passphrase first: fusion backup passphrase"));
-    };
-    BK::ensure_place(
-        &BK::Target::new(h, &text_of(&dest, "target")),
-        &at(&have, "doc"),
-        &text_of(&have, "key_id"),
-        &O::machine(h),
-    )?;
-    let mut all = BK::destinations(h);
-    all.push(dest.clone());
-    BK::save_destinations(h, all)?;
+    let (dest, key) = fusion_stores::places::add(h, &given)?;
+    if let Some(key) = key {
+        show_recovery(&key);
+    }
     let id = at(&dest, "id").to_str();
     C::out(
         ns,
@@ -537,8 +576,8 @@ fn list_or_restore(ns: &Namespace, h: &Here, action: &str) -> Done {
         Err(e) => return Err(e.into()),
     };
     if action == "list" {
-        for name in BK::snapshots(h, &target, &folder)? {
-            let m = BK::manifest(h, &target, &name, &keys, &folder)?;
+        for m in BK::listed(h, &target, &folder, &keys)? {
+            let name = at(&m, "name").to_str();
             let bytes = match &m {
                 Py::Dict(x) => x.get_str("bytes").cloned().unwrap_or_else(|| int(0)),
                 _ => int(0),
@@ -551,7 +590,12 @@ fn list_or_restore(ns: &Namespace, h: &Here, action: &str) -> Done {
                     .collect(),
                 _ => Vec::new(),
             };
-            println!("{name}: {} MB, {}", mb(&bytes), counts.join(", "));
+            let part = if at(&m, "partial").truthy() {
+                " (what was sent so far)"
+            } else {
+                ""
+            };
+            println!("{name}: {} MB, {}{part}", mb(&bytes), counts.join(", "));
         }
         return Ok(0);
     }
@@ -564,6 +608,8 @@ fn list_or_restore(ns: &Namespace, h: &Here, action: &str) -> Done {
         what = BK::CONTENTS.iter().map(|c| (*c).to_string()).collect();
     }
     let (name, to) = (text(ns, "backup"), text(ns, "to"));
+    // (a new computer goes on with the key the backups have)
+    keys.adopt(h)?;
     let r = BK::restore(
         h,
         &target,
@@ -577,6 +623,7 @@ fn list_or_restore(ns: &Namespace, h: &Here, action: &str) -> Done {
         },
         &note,
         None,
+        None,
     )?;
     println!(
         "backup {} of {}: {} files put back, {} there already",
@@ -585,6 +632,12 @@ fn list_or_restore(ns: &Namespace, h: &Here, action: &str) -> Done {
         at(&r, "files").to_str(),
         at(&r, "skipped").to_str()
     );
+    if at(&r, "failed").truthy() {
+        println!(
+            "{} couldn't be put back (said above): run it again, or pick an older backup",
+            at(&r, "failed").to_str()
+        );
+    }
     if at(&r, "pending").truthy() {
         let users = O::catalogue(h).map(|db| O::in_use(&db)).unwrap_or_default();
         if let Some(who) = users.first() {

@@ -37,7 +37,7 @@ pub const CASES: usize = 4;
 pub const KINDS: [&str; 6] = ["audio", "video", "image", "document", "email", "webpage"];
 
 fn predicate_schema() -> Value {
-    json!({"type": "object", "description": "a test, as a node's `when` is written: {\"op\": \"output\", \"port\": \"value\", \"test\": {\"path\": \"/language\", \"cmp\": \"eq\", \"value\": \"ur\"}}, {\"op\": \"kind\", \"any\": [\"video\"]}, {\"op\": \"fact\", \"key\": \"duration\", \"cmp\": \"gt\", \"value\": 600}, all/any/not"})
+    json!({"type": "object", "x-pick": "condition", "description": "a test, as a node's `when` is written: {\"op\": \"output\", \"port\": \"value\", \"test\": {\"path\": \"/language\", \"cmp\": \"eq\", \"value\": \"ur\"}}, {\"op\": \"kind\", \"any\": [\"video\"]}, {\"op\": \"fact\", \"key\": \"duration\", \"cmp\": \"gt\", \"value\": 600}, all/any/not"})
 }
 
 /// A test from params (None: not given).

@@ -10,7 +10,8 @@
 //! 4. IBANs (a country's length, mod 97);
 //! 5. runs of digits, read whole (a run glued to letters is a code, not a number): card numbers (13 to 19 digits, Luhn
 //!    and a card network's prefix), Australian TFNs (the ATO's weights, mod 11) and ABNs (mod 89) where they're written
-//!    as such or named, phone numbers (Australian mobiles, landlines and 1300/1800, North American 3-3-4, and any
+//!    as such or named, phone numbers (Australian mobiles, landlines and 1300/1800, Pakistani and UK numbers with their
+//!    leading 0, North American 3-3-4, and any
 //!    `+<country>` number of 8 to 15 digits);
 //! 6. street addresses (a number, capitalized words, a street type; `PO Box n`);
 //! 7. the owner's own rules (`pii_rules`: regular expressions and lists);
@@ -650,6 +651,14 @@ fn phone_of(run: &str, d: &[u8], g: &[usize]) -> Option<(String, &'static str)> 
         10 if g == [3, 3, 4] && d[0] >= 2 && d[3] >= 2 => {
             Some((format!("1{digits}"), "phone.nanp"))
         }
+        // Pakistan's mobiles (0300 1234567) and landlines (042 35761234), written with the leading 0
+        11 if matches!(first2, "03" | "04" | "05" | "06") => {
+            Some((format!("92{}", &digits[1..]), "phone.pk"))
+        }
+        // the UK's, the same length (020 7946 0958, 07700 900123)
+        11 if matches!(first2, "01" | "02" | "07" | "08") => {
+            Some((format!("44{}", &digits[1..]), "phone.uk"))
+        }
         11 if g == [1, 3, 3, 4] && d[0] == 1 && d[1] >= 2 && d[4] >= 2 => {
             Some((digits, "phone.nanp"))
         }
@@ -984,6 +993,9 @@ impl Masker {
     /// The text with every span found masked, and the masks' spans (in the masked text, in characters) under
     /// `field`. Masks already there are listed too (rule `mask`), so a row's spans name every mask in it.
     pub fn mask(&self, field: &str, text: &str) -> (String, Vec<MaskSpan>) {
+        // the numbers the owner keeps hidden on their documents, whatever the rules say (ADR-148)
+        let clean = fusion_config::screen::text(text);
+        let text = clean.as_deref().unwrap_or(text);
         let found = find(text, &self.names, &self.rules);
         let mut out = String::with_capacity(text.len());
         let mut spans = Vec::new();

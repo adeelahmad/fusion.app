@@ -1,0 +1,1 @@
+- What an iPhone or iPad and your computer say to each other is now locked end to end, recordings you play included: a Cloudflare tunnel passes it on and can't read it. New pairings do this from the first call; a device that's paired already starts after its next contact (docs/user/iphone.md).

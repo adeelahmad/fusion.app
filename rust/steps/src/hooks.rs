@@ -19,7 +19,7 @@
 //!   token; a new one, the old one stops working), `POST /api/hooks/{id}/test` (a call as if from outside, signed in),
 //!   `POST /hooks/{id}` (the call). Agents use the same routes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -49,6 +49,10 @@ pub const RECENT: usize = 20;
 pub const WAIT: &str = "hook.wait";
 /// How long a waiting item sleeps before it looks again by itself (a call wakes it at once).
 const LOOK_AGAIN_S: u64 = 3600;
+/// The calls a minute a new hook takes, unless it's made with another number (0: no limit).
+pub const PER_MINUTE: u32 = 60;
+/// The most `per_minute` can be.
+const MOST_PER_MINUTE: u64 = 100_000;
 /// Most of a call's body kept with the call (for the Workflows page).
 const PEEK: usize = 2048;
 
@@ -111,6 +115,9 @@ pub struct Hook {
     pub scope: Option<Value>,
     #[serde(default = "yes")]
     pub enabled: bool,
+    /// The most calls taken in a minute (None: no limit); the rest get 429.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per_minute: Option<u32>,
     pub created: f64,
     #[serde(default)]
     pub recent: Vec<Call>,
@@ -280,6 +287,49 @@ fn action_of(v: Option<&Value>) -> Result<Option<Action>> {
     }
 }
 
+/// `per_minute` as given: 0 is no limit.
+fn per_minute(v: &Value) -> Result<Option<u32>> {
+    match v {
+        Value::Null => Ok(None),
+        v => match v.as_u64().filter(|n| *n <= MOST_PER_MINUTE) {
+            Some(0) => Ok(None),
+            Some(n) => Ok(u32::try_from(n).ok()),
+            None => Err(value_error(format!(
+                "per_minute: the most calls taken in a minute, 1 to {MOST_PER_MINUTE}, or 0 for no limit"
+            ))),
+        },
+    }
+}
+
+/// When each hook's calls of the last minute came (this process's; a restart starts afresh).
+static TAKEN: Mutex<BTreeMap<String, VecDeque<f64>>> = Mutex::new(BTreeMap::new());
+
+/// Takes one more call at `at` when fewer than `most` came in the minute before; else the seconds until one can.
+fn take(calls: &mut VecDeque<f64>, most: u32, at: f64) -> std::result::Result<(), u64> {
+    // (a clock put back doesn't hold calls for longer than a minute)
+    while calls.front().is_some_and(|t| at - t >= 60.0 || *t > at) {
+        calls.pop_front();
+    }
+    match calls.front() {
+        Some(first) if calls.len() >= most as usize => {
+            Err((first + 60.0 - at).ceil().clamp(1.0, 60.0) as u64)
+        }
+        _ => {
+            calls.push_back(at);
+            Ok(())
+        }
+    }
+}
+
+/// Whether the hook takes this call now, or how many seconds from now.
+fn within_limit(hook: &Hook) -> std::result::Result<(), u64> {
+    let Some(most) = hook.per_minute else {
+        return Ok(());
+    };
+    let mut taken = TAKEN.lock().unwrap_or_else(|e| e.into_inner());
+    take(taken.entry(hook.id.clone()).or_default(), most, now())
+}
+
 fn scope_given(v: Option<&Value>) -> Result<Option<Option<Value>>> {
     match v {
         None => Ok(None),
@@ -379,6 +429,16 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             };
             let header = |k: &str| req.header(k).map(str::to_string);
             let (status, v) = deliver(api, req.param("id"), &header, &req.body, via);
+            if let Some(wait) = v.get("retry_after_s").and_then(Value::as_u64) {
+                return Ok(Reply::Raw {
+                    status,
+                    headers: vec![
+                        ("Content-Type".into(), "application/json".into()),
+                        ("Retry-After".into(), wait.to_string()),
+                    ],
+                    body: v.to_string().into_bytes(),
+                });
+            }
             Ok(with_status(status, v))
         }
         "GET /api/flows/runs/{run}/steps" => {
@@ -423,6 +483,10 @@ fn create(home: &Path, req: &Request) -> Result<Reply> {
         .map(str::trim)
         .unwrap_or("")
         .to_string();
+    let per_minute = match b.get("per_minute") {
+        None | Some(Value::Null) => Some(PER_MINUTE),
+        Some(v) => per_minute(v)?,
+    };
     let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut hooks = load(home);
     let id = loop {
@@ -442,6 +506,7 @@ fn create(home: &Path, req: &Request) -> Result<Reply> {
         action,
         scope,
         enabled: true,
+        per_minute,
         created: now(),
         recent: Vec::new(),
     };
@@ -479,9 +544,10 @@ fn change(home: &Path, req: &Request) -> Result<Reply> {
                 }
             }
             "scope" => h.scope = scope_given(Some(v))?.flatten(),
+            "per_minute" => h.per_minute = per_minute(v)?,
             other => {
                 return Err(value_error(format!(
-                    "PATCH changes title, enabled, action and scope, not {other}"
+                    "PATCH changes title, enabled, action, scope and per_minute, not {other}"
                 )));
             }
         }
@@ -551,6 +617,8 @@ pub fn deliver(
             403,
             json!({"error": "this hook is off: turn it on in Workflows › the workflow › Triggers"}),
         )
+    } else if let Some(wait) = (via != "test").then(|| within_limit(&hook).err()).flatten() {
+        too_many(&hook, wait)
     } else {
         let payload: Value = if body.iter().all(u8::is_ascii_whitespace) {
             json!({})
@@ -588,8 +656,24 @@ pub fn deliver(
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(Value::as_i64).collect())
         .unwrap_or_default();
-    remember(&home, id, call);
+    // (one refusal of a burst is kept, so the calls that came through stay in the list)
+    if status != 429 || hook.recent.last().is_none_or(|c| c.status != 429) {
+        remember(&home, id, call);
+    }
     (status, answer)
+}
+
+fn too_many(hook: &Hook, wait: u64) -> (u16, Value) {
+    (
+        429,
+        json!({
+            "error": format!(
+                "this hook takes {} calls a minute and has had them: try again in {wait} s",
+                hook.per_minute.unwrap_or_default()
+            ),
+            "retry_after_s": wait,
+        }),
+    )
 }
 
 fn run_hook(api: &Arc<Api>, home: &Path, hook: &Hook, payload: &Value) -> Result<(u16, Value)> {
@@ -772,15 +856,23 @@ impl Wait {
                     "Holds each item here until the webhook named in `hook` is called (POST /hooks/<id> with its \
                      token; make one with action \"resume\" on the workflow's page). Puts out what it was given on \
                      `value` and the call's JSON body on `payload`. A call can name a run, an item or a resource to \
-                     let only those go on.",
+                     let only those go on. With `timeout_minutes`, an item whose call hasn't come by then fails, or \
+                     goes on along `late`.",
                 )
                 .group("control")
                 .role(Role::Control)
                 .input(Port::new("value", PortType::Any).optional().doc("passed on when the hook is called"))
                 .output(Port::new("value", PortType::Any).doc("what it was given"))
                 .output(Port::new("payload", PortType::Json).doc("the call's JSON body"))
-                .params(json!({"type": "object", "required": ["hook"], "properties": {"hook": {"type": "string",
-                    "description": "the id of the webhook (action \"resume\") that lets items go on"}}}))
+                .output(Port::new("late", PortType::Any).doc("what it was given, when no call came in time and `on_timeout` is go_on"))
+                .params(json!({"type": "object", "required": ["hook"], "properties": {
+                    "hook": {"type": "string",
+                             "description": "the id of the webhook (action \"resume\") that lets items go on"},
+                    "timeout_minutes": {"type": "number", "title": "Time limit (minutes)", "default": 0, "minimum": 0,
+                                        "description": "wait at most this long for the call (0: for as long as it takes)"},
+                    "on_timeout": {"type": "string", "title": "When the time is up", "enum": ["fail", "go_on"], "default": "fail",
+                                   "x-names": {"fail": "The item fails", "go_on": "It goes on along “late”"},
+                                   "description": "what happens to an item whose call didn't come in time"}}}))
                 .memo(false),
         }
     }
@@ -816,12 +908,55 @@ impl Step for Wait {
                 let value = inputs.get("value").cloned().unwrap_or(Value::Bool(true));
                 Ok(StepOutputs::default()
                     .value("value", value)
-                    .value("payload", payload))
+                    .value("payload", payload)
+                    .value("late", Value::Null))
             }
-            Err(_) => Err(StepError::pending(
-                LOOK_AGAIN_S,
-                format!("waiting for webhook {hook} to be called"),
-            )),
+            Err(_) => {
+                let minutes = ctx
+                    .params
+                    .get("timeout_minutes")
+                    .and_then(Value::as_f64)
+                    .filter(|m| *m > 0.0);
+                let Some(minutes) = minutes else {
+                    return Err(StepError::pending(
+                        LOOK_AGAIN_S,
+                        format!("waiting for webhook {hook} to be called"),
+                    ));
+                };
+                let since = ctx
+                    .checkpoint
+                    .load()
+                    .and_then(|c| c.get("since").and_then(Value::as_f64));
+                let since = match since {
+                    Some(t) => t,
+                    None => {
+                        let t = now();
+                        ctx.checkpoint.save(&json!({"since": t}))?;
+                        t
+                    }
+                };
+                let left = since + minutes * 60.0 - now();
+                if left > 0.0 {
+                    return Err(StepError::pending(
+                        (left.ceil() as u64).clamp(1, LOOK_AGAIN_S),
+                        format!(
+                            "waiting for webhook {hook} to be called ({} min left)",
+                            (left / 60.0).ceil()
+                        ),
+                    ));
+                }
+                if ctx.params.get("on_timeout").and_then(Value::as_str) == Some("go_on") {
+                    let value = inputs.get("value").cloned().unwrap_or(Value::Bool(true));
+                    return Ok(StepOutputs::default()
+                        .value("value", Value::Null)
+                        .value("payload", Value::Null)
+                        .value("late", value));
+                }
+                Err(StepError::permanent(format!(
+                    "webhook {hook} wasn't called within {minutes} min"
+                ))
+                .with_kind("timeout"))
+            }
         }
     }
 }
@@ -886,6 +1021,24 @@ mod tests {
     }
 
     #[test]
+    fn a_hook_takes_so_many_calls_a_minute() {
+        let mut calls = VecDeque::new();
+        assert_eq!(take(&mut calls, 2, 100.0), Ok(()));
+        assert_eq!(take(&mut calls, 2, 110.0), Ok(()));
+        // the third waits until the first is a minute old; a refused call isn't counted
+        assert_eq!(take(&mut calls, 2, 120.0), Err(40));
+        assert_eq!(take(&mut calls, 2, 159.5), Err(1));
+        assert_eq!(take(&mut calls, 2, 160.0), Ok(()));
+        assert_eq!(calls.len(), 2);
+        // the clock put back: what's from later doesn't count
+        assert_eq!(take(&mut calls, 1, 50.0), Ok(()));
+        assert_eq!(per_minute(&json!(0)).unwrap(), None);
+        assert_eq!(per_minute(&json!(5)).unwrap(), Some(5));
+        assert!(per_minute(&json!("many")).is_err());
+        assert!(per_minute(&json!(-1)).is_err());
+    }
+
+    #[test]
     fn tokens_are_new_each_time() {
         let a = new_token().unwrap();
         let b = new_token().unwrap();
@@ -905,6 +1058,7 @@ mod tests {
             action: Action::Start,
             scope: None,
             enabled: true,
+            per_minute: None,
             created: 0.0,
             recent: Vec::new(),
         };

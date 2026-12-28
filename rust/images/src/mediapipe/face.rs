@@ -315,13 +315,10 @@ fn one(img: &RgbImage, region: Region, at: f32, movements: bool) -> Result<Optio
     }))
 }
 
-/// The model gives how sure it is that this is a face twice: as it is, and before the sigmoid.
+/// How sure the model is that this is a face, 0 to 1: the first of its two single numbers, given before the sigmoid.
+/// (The second is something else: it's near 1 for a plain grey square too.)
 fn presence(v: &[f32]) -> Option<f32> {
-    match *v {
-        [] => None,
-        [one] => Some(sigmoid(one)),
-        [a, b, ..] => Some(if (sigmoid(a) - b).abs() < 1e-3 { b } else { a }),
-    }
+    v.first().map(|&a| sigmoid(a))
 }
 
 type V3 = [f64; 3];
@@ -494,6 +491,14 @@ fn strongest(mut m: [[f64; 4]; 4]) -> [f64; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_face_is_between_not_at_all_and_quite_sure() {
+        // what the model gave for a face, and for a plain grey square
+        assert!(presence(&[22.2383]).is_some_and(|p| p > 0.999 && p <= 1.0));
+        assert!(presence(&[-14.2037, 0.9999]).is_some_and(|p| p < 0.001));
+        assert_eq!(presence(&[]), None);
+    }
 
     #[test]
     fn a_turned_scaled_and_moved_shape_is_found_again() {

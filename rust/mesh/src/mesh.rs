@@ -12,7 +12,7 @@
 //! - A revoked device's certificates (every one it was ever given) are on the blocklist that Fusion's own hosts and the
 //!   configs it writes carry; restoring the device takes them off again (undo instead of a confirm dialog).
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -109,6 +109,18 @@ impl Pair {
     pub fn pem(&self) -> String {
         format!("{}{}", self.v2, self.v1)
     }
+
+    /// The IPv6 mesh address the certificate holds (ADR-168).
+    pub fn address6(&self) -> Option<Ipv6Addr> {
+        Certificate::from_pem_all(&self.v2)
+            .ok()?
+            .iter()
+            .flat_map(|c| &c.details.networks)
+            .find_map(|n| match n.addr {
+                IpAddr::V6(a) => Some(a),
+                IpAddr::V4(_) => None,
+            })
+    }
 }
 
 /// The certificate authority.
@@ -152,6 +164,10 @@ pub struct Settings {
     /// Fusion manages the mesh by itself (ADR-102): each compute node joins as a Fusion machine when it connects,
     /// and gets renewed certificates. Off: nodes join only when added by hand here.
     pub auto_nodes: bool,
+    /// Whether machines also get an IPv6 address inside the mesh (ADR-168). Off until turned on: Nebula doesn't start
+    /// on a machine that has IPv6 turned off when its certificate holds an IPv6 address.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ipv6: bool,
 }
 
 impl Default for Settings {
@@ -161,6 +177,7 @@ impl Default for Settings {
             port: DEFAULT_PORT,
             public_addresses: Vec::new(),
             auto_nodes: true,
+            ipv6: false,
         }
     }
 }
@@ -200,6 +217,10 @@ pub struct Member {
 pub struct State {
     pub version: u32,
     pub network: String,
+    /// The mesh's IPv6 network (ADR-168), like fd12:3456:789a::/96: each address in it ends with the machine's IPv4
+    /// one. Made with the CA; a mesh whose CA is older has none, as its CA allows only the IPv4 network.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub network6: Option<String>,
     pub settings: Settings,
     pub ca: Option<Ca>,
     pub devices: Vec<Device>,
@@ -213,6 +234,7 @@ impl Default for State {
         State {
             version: 1,
             network: DEFAULT_NETWORK.into(),
+            network6: None,
             settings: Settings::default(),
             ca: None,
             devices: Vec::new(),
@@ -230,6 +252,36 @@ impl State {
             ));
         }
         Ok(p.masked())
+    }
+
+    /// The mesh's IPv6 network, when it has one.
+    pub fn network6(&self) -> Done<Option<Prefix>> {
+        let Some(n) = self.network6.as_deref() else {
+            return Ok(None);
+        };
+        let p = Prefix::parse(n)?;
+        if !p.addr.is_ipv6() || p.bits != BITS6 {
+            return Err(Problem::bad(format!(
+                "the mesh's IPv6 network must end in /{BITS6}, like fd12:3456:789a::/{BITS6}"
+            )));
+        }
+        Ok(Some(p.masked()))
+    }
+
+    /// The IPv6 address that goes with a mesh address, while the mesh gives them.
+    pub fn address6(&self, address: &str) -> Option<Ipv6Addr> {
+        if !self.settings.ipv6 {
+            return None;
+        }
+        v6_of(&self.network6().ok()??, address.parse().ok()?)
+    }
+
+    /// This machine's IPv6 address in the mesh it's on (its own, or another Fusion's).
+    pub fn own_address6(&self) -> Option<Ipv6Addr> {
+        match self.device(THIS) {
+            Ok(d) => d.certs.address6(),
+            Err(_) => self.member.as_ref()?.certs.address6(),
+        }
     }
 
     pub fn device(&self, id: &str) -> Done<&Device> {
@@ -275,6 +327,39 @@ impl State {
             }
         }
         Err(Problem::bad("the mesh's network is full"))
+    }
+}
+
+/// How long the mesh's IPv6 prefix is: the 32 bits left are the IPv4 address.
+pub const BITS6: u8 = 96;
+
+/// `v4`'s address in the mesh's IPv6 network.
+pub fn v6_of(network6: &Prefix, v4: Ipv4Addr) -> Option<Ipv6Addr> {
+    let IpAddr::V6(base) = network6.addr else {
+        return None;
+    };
+    let mut o = base.octets();
+    o[12..].copy_from_slice(&v4.octets());
+    Some(Ipv6Addr::from(o))
+}
+
+/// The mesh address an IPv6 one goes with, when it's in the mesh's IPv6 network.
+pub fn v4_of(network6: &Prefix, v6: Ipv6Addr) -> Option<Ipv4Addr> {
+    let IpAddr::V6(base) = network6.addr else {
+        return None;
+    };
+    let (o, b) = (v6.octets(), base.octets());
+    (o[..12] == b[..12]).then(|| Ipv4Addr::new(o[12], o[13], o[14], o[15]))
+}
+
+/// A new mesh's IPv6 network: a private one of its own (RFC 4193), from its CA's public key.
+fn network6_from(public: &[u8; 32]) -> Prefix {
+    let mut o = [0u8; 16];
+    o[0] = 0xfd;
+    o[1..6].copy_from_slice(&public[..5]);
+    Prefix {
+        addr: IpAddr::from(o),
+        bits: BITS6,
     }
 }
 
@@ -367,8 +452,13 @@ fn ensure_ca(home: &Path, s: &mut State, now: i64) -> Done<()> {
         not_after: now + CA_LIFE,
         issuer: String::new(),
     };
-    let v2 = Certificate::sign(Version::V2, details.clone(), &public, None, &key)?;
+    let six = network6_from(&public);
+    let mut both = details.clone();
+    both.networks.push(six);
+    // (a v1 certificate can't hold IPv6: Nebula before 1.10 sees the IPv4 mesh as before)
+    let v2 = Certificate::sign(Version::V2, both, &public, None, &key)?;
     let v1 = Certificate::sign(Version::V1, details, &public, None, &key)?;
+    s.network6 = Some(six.to_string());
     s.ca = Some(Ca {
         name,
         certs: pair(&v2, &v1)?,
@@ -407,7 +497,11 @@ fn sign_device(home: &Path, s: &State, d: &mut Device, now: i64, life: i64) -> D
         not_after: (now + life).min(ca2.details.not_after),
         issuer: String::new(),
     };
-    let v2 = Certificate::sign(Version::V2, details.clone(), &public, Some(&ca2), &key)?;
+    let mut both = details.clone();
+    if let Some(v6) = s.address6(&d.address) {
+        both.networks.push(Prefix::new(IpAddr::V6(v6), BITS6)?);
+    }
+    let v2 = Certificate::sign(Version::V2, both, &public, Some(&ca2), &key)?;
     let v1 = Certificate::sign(Version::V1, details, &public, Some(&ca1), &key)?;
     d.certs = pair(&v2, &v1)?;
     for f in &d.certs.fingerprints {
@@ -501,6 +595,26 @@ pub fn enable(home: &Path, on: bool, now: i64) -> Done<State> {
             ensure_this(home, s, now)?;
         }
         s.settings.enabled = on;
+        Ok(s.clone())
+    })
+}
+
+/// IPv6 addresses inside the mesh, on or off (ADR-168). This machine has its new certificate at once, the
+/// others when theirs is renewed.
+pub fn set_ipv6(home: &Path, on: bool, now: i64) -> Done<State> {
+    change(home, |s| {
+        if on && s.ca.is_some() && s.network6.is_none() {
+            return Err(Problem::bad(
+                "this mesh was made before Fusion had IPv6 inside it, and its certificate authority allows IPv4 only. \
+                 Reset the mesh to have IPv6: every device then joins again",
+            ));
+        }
+        s.settings.ipv6 = on;
+        if let Some(i) = s.devices.iter().position(|d| d.id == THIS) {
+            let mut d = s.devices[i].clone();
+            sign_device(home, s, &mut d, now, FUSION_LIFE)?;
+            s.devices[i] = d;
+        }
         Ok(s.clone())
     })
 }

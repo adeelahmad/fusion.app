@@ -12,8 +12,12 @@
 //! /api/plugins/{id}/settings` (`{key: value}`; secrets go to plugin-secrets.json, the rest to
 //! plugins.json; null takes one away), `POST /api/plugins/{id}/hooks` (`{"on": bool}`), `GET
 //! /api/plugins/available`, `POST /api/plugins/install` (`{"id", "approve"}`: 409 with what it asks for
-//! until approved), `DELETE /api/plugins/{id}`. Plugins are read when the flow runner starts: a new plugin,
-//! link or setting takes effect at the next start; an allow at once.
+//! until approved), `DELETE /api/plugins/{id}`. A plugin added, changed or taken away takes effect at once
+//! ([`reload`], ADR-162): after a change here, and within a few seconds of one on disk ([`keep_watch`]).
+//!
+//! Its own screens (ADR-162): `GET /api/plugins/screens`, `GET /api/plugins/{id}/ui/{screen}` (one document, put in
+//! a frame), `GET`/`PUT /api/plugins/theme`; `allow` also takes `{"api"}` (the calls it asks for) and `{"confined"}`
+//! (its programs in the system's sandbox); `POST /api/plugins/{id}/token`. Its calls: plugin_calls.rs.
 //!
 //! The compute plugins come built into the program (build.rs, when they were built as WebAssembly first, as
 //! release builds do): every read of the plugins first unpacks them into `<home>/plugins/.bundled/`, once per
@@ -35,6 +39,7 @@ const USAGE: &str = "usage: fusion plugin new <id> --role <role> [--dir <folder>
        fusion plugin check <folder>\n\
        fusion plugin run <folder|id> <node> [--file <path>] [--kind <kind>] [--params <json>] [--settings <json>]\n\
        fusion plugin list | link <folder> | unlink <id|folder> | allow <id> [--off] | secret <id> <key> [--clear]\n\
+       fusion plugin sandbox <id> [--off] | api <id> [--off] | token <id> [--off] | reload\n\
        fusion plugin hooks <id> [--off] | available | install <id|file.zip> [--yes] | uninstall <id>\n\
 roles: source, meta, derive, extract, make, dataset, output, control, query";
 
@@ -368,7 +373,7 @@ fn other(cmd: &str, rest: &[String]) -> Result<ExitCode, String> {
             };
             let p = h.link(Path::new(dir), VERSION)?;
             println!(
-                "Linked `{}` ({}). Fusion takes it at its next start.",
+                "Linked `{}` ({}). A running Fusion takes it in a few seconds.",
                 p.id,
                 p.dir.display()
             );
@@ -393,8 +398,14 @@ fn other(cmd: &str, rest: &[String]) -> Result<ExitCode, String> {
             let ps = with_bundled(h);
             ps.allow(id, !off)?;
             println!(
-                "`{id}`'s programs are {} (they run as you, outside Fusion's sandbox).",
-                if off { "no longer allowed" } else { "allowed" }
+                "`{id}`'s programs are {}.",
+                if off {
+                    "no longer allowed"
+                } else if fusion_plugins::confine::is_on(&with_bundled(home()).confined, id) {
+                    "allowed, in the system's sandbox (fusion plugin sandbox <id> --off lets them out)"
+                } else {
+                    "allowed (they run as you: this system has no sandbox for them, or it's off)"
+                }
             );
             Ok(ExitCode::SUCCESS)
         }
@@ -412,6 +423,7 @@ fn other(cmd: &str, rest: &[String]) -> Result<ExitCode, String> {
             }
             if clear {
                 h.set_secret(id, key, None)?;
+                h.save(&h.config()?)?; // (its new time tells a running Fusion)
                 println!("Took `{key}` away from `{id}`.");
             } else {
                 eprintln!("Type or paste the value, then Enter:");
@@ -420,6 +432,7 @@ fn other(cmd: &str, rest: &[String]) -> Result<ExitCode, String> {
                     .read_line(&mut v)
                     .map_err(|e| e.to_string())?;
                 h.set_secret(id, key, Some(v.trim()))?;
+                h.save(&h.config()?)?;
                 println!("Kept `{key}` for `{id}` in {}.", h.secrets_file().display());
             }
             Ok(ExitCode::SUCCESS)
@@ -432,9 +445,67 @@ fn other(cmd: &str, rest: &[String]) -> Result<ExitCode, String> {
             let ps = with_bundled(h);
             let n = set_hooks(&ps, id, !off)?;
             println!(
-                "`{id}`'s {n} hook(s) are {} (Fusion takes it at its next start).",
+                "`{id}`'s {n} hook(s) are {} (a running Fusion takes it in a few seconds).",
                 if off { "off" } else { "on" }
             );
+            Ok(ExitCode::SUCCESS)
+        }
+        "sandbox" => {
+            let off = flag(&mut args, "--off");
+            let [id] = args.as_slice() else {
+                return Err("sandbox needs a plugin id".into());
+            };
+            with_bundled(h).confine(id, !off)?;
+            println!(
+                "`{id}`'s programs run {}.",
+                if off {
+                    "as you, and can read what you can"
+                } else {
+                    "in the system's sandbox: they read the plugin's folder and the item, and write their work folder"
+                }
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        "api" => {
+            let off = flag(&mut args, "--off");
+            let [id] = args.as_slice() else {
+                return Err("api needs a plugin id".into());
+            };
+            let ps = with_bundled(h);
+            allow_api(&ps, id, !off)?;
+            let calls = ps.api_calls().remove(id).unwrap_or_default();
+            if calls.is_empty() {
+                println!("`{id}` may call nothing of Fusion's API.");
+            } else {
+                println!("`{id}` may call:\n  {}", calls.join("\n  "));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "token" => {
+            let off = flag(&mut args, "--off");
+            let [id] = args.as_slice() else {
+                return Err("token needs a plugin id".into());
+            };
+            if with_bundled(h.clone()).get(id).is_none() {
+                return Err(format!("there's no plugin `{id}`"));
+            }
+            match fusion_plugins::access::new_token(&h, id, !off)? {
+                Some(t) => println!(
+                    "{t}\nIt's shown this once, and reaches only what `{id}` may call: send it as\n  \
+                     Authorization: Bearer <token>\nto http://127.0.0.1:<Fusion's API port>/as-plugin/api/..."
+                ),
+                None => println!("`{id}` has no token now."),
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "reload" => {
+            // (a running Fusion looks every few seconds; this says what it will find)
+            h.save(&h.config()?)?;
+            let ps = with_bundled(h);
+            println!("{} plugin(s) read again.", ps.loaded.len());
+            for (d, why) in &ps.refused {
+                println!("refused: {}: {why}", d.display());
+            }
             Ok(ExitCode::SUCCESS)
         }
         "available" => {
@@ -467,13 +538,14 @@ fn other(cmd: &str, rest: &[String]) -> Result<ExitCode, String> {
             match out {
                 fusion_plugins::install::Outcome::NeedsApproval { plugin, asks, .. } => {
                     println!(
-                        "`{}` {} asks for:\n  hosts it calls: {}\n  programs it runs: {}\n  events it hooks: {}\n\
+                        "`{}` {} asks for:\n  hosts it calls: {}\n  programs it runs: {}\n  events it hooks: {}\n  calls of Fusion's API: {}\n\
                          Run the same command with --yes to install it.",
                         plugin.id,
                         plugin.version,
                         list(&asks["network"]),
                         list(&asks["programs"]),
-                        list(&asks["hooks"])
+                        list(&asks["hooks"]),
+                        list(&asks["api"])
                     );
                     Ok(ExitCode::from(3))
                 }
@@ -481,7 +553,7 @@ fn other(cmd: &str, rest: &[String]) -> Result<ExitCode, String> {
                     plugin, replaced, ..
                 } => {
                     println!(
-                        "{} `{}` {}. Fusion takes it at its next start.",
+                        "{} `{}` {}. A running Fusion takes it in a few seconds.",
                         if replaced { "Updated" } else { "Installed" },
                         plugin.id,
                         plugin.version
@@ -511,13 +583,14 @@ pub fn load(home: &Path) -> Arc<Plugins> {
     for (d, why) in &ps.refused {
         fusion_reads::logs::warning(&format!("plugins: {} isn't taken: {why}", d.display()));
     }
+    fusion_plugins::access::set(ps.api_calls());
     if let Ok(mut l) = LOADED.write() {
         *l = Some(ps.clone());
     }
     ps
 }
 
-pub const ROUTES: [&str; 7] = [
+pub const ROUTES: [&str; 13] = [
     "GET /api/plugins",
     "POST /api/plugins/{id}/allow",
     "PUT /api/plugins/{id}/settings",
@@ -525,6 +598,12 @@ pub const ROUTES: [&str; 7] = [
     "GET /api/plugins/available",
     "POST /api/plugins/install",
     "DELETE /api/plugins/{id}",
+    "GET /api/plugins/screens",
+    "GET /api/plugins/{id}/ui/{screen}",
+    "GET /api/plugins/theme",
+    "PUT /api/plugins/theme",
+    "POST /api/plugins/{id}/token",
+    "POST /api/plugins/reload",
 ];
 
 /// The plugins taken at the runner's start, if it started.
@@ -551,6 +630,123 @@ fn reply(status: u16, v: Value) -> Reply {
     Reply::Json {
         status,
         body: fusion_resources::model::py_of_json(&v),
+    }
+}
+
+/// The plugins read again and put in the running engine: their steps, their hooks' flows, your flows that use
+/// them, and what each may call. Answers what wasn't taken, in words.
+pub fn reload(home: &Path) -> Vec<String> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let before = loaded();
+    let ps = load(home);
+    let mut bad: Vec<String> = ps
+        .refused
+        .iter()
+        .map(|(d, why)| format!("{}: {why}", d.display()))
+        .collect();
+    let Some(r) = fusion_flow::runner() else {
+        return bad;
+    };
+    let now = ps.flows();
+    for old in before.iter().flat_map(|b| b.flows()) {
+        if !now.iter().any(|f| f.id == old.id) {
+            r.remove_flow(&old.id);
+        }
+    }
+    let mut not_taken = |id: &str, p: &[fusion_flow::Problem]| {
+        let line = format!("{id}: {}", problems_text(p));
+        if !bad.contains(&line) {
+            bad.push(line);
+        }
+    };
+    for (id, p) in r.replace_steps("plugin.", ps.steps()) {
+        not_taken(&id, &p);
+    }
+    // yours that use a plugin's node: one that was missing until now is taken
+    let yours = fusion_steps::files::FlowFiles::for_home(home)
+        .list()
+        .into_iter()
+        .filter_map(|l| l.flow.ok())
+        .filter(|f| f.nodes.iter().any(|n| n.step.starts_with("plugin.")));
+    for f in now.into_iter().chain(yours) {
+        let id = f.id.clone();
+        if let Err(p) = r.put_flow(f) {
+            not_taken(&id, &p);
+        }
+    }
+    bad
+}
+
+/// What the plugins' files look like now (names, sizes, times): a change means they're read again.
+fn look(home: &Home) -> u64 {
+    use std::hash::{Hash, Hasher};
+    fn note(p: &Path, h: &mut impl Hasher) {
+        if let Ok(m) = p.metadata() {
+            p.hash(h);
+            m.len().hash(h);
+            m.modified().ok().hash(h);
+        }
+    }
+    fn walk(dir: &Path, depth: usize, left: &mut usize, h: &mut impl Hasher) {
+        let mut entries: Vec<_> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .collect();
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        for e in entries {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            // (a plugin's build folders change all the time and aren't the plugin)
+            if name.starts_with('.') || name == "node_modules" || name == "target" || *left == 0 {
+                continue;
+            }
+            *left -= 1;
+            match e.file_type() {
+                Ok(t) if t.is_dir() && depth > 0 => walk(&e.path(), depth - 1, left, h),
+                Ok(t) if t.is_file() => note(&e.path(), h),
+                _ => {}
+            }
+        }
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    note(&home.config_file(), &mut h);
+    note(&home.secrets_file(), &mut h);
+    let mut left = 2000;
+    walk(&home.plugins_dir(), 4, &mut left, &mut h);
+    for l in home.config().map(|c| c.links).unwrap_or_default() {
+        walk(Path::new(&l), 3, &mut left, &mut h);
+    }
+    h.finish()
+}
+
+/// Takes a plugin's change on disk (`fusion plugin install`, an edit, a new folder) while Fusion runs.
+pub fn keep_watch(home: PathBuf) {
+    let watch = move || {
+        let h = Home::new(&home);
+        let mut taken = look(&h);
+        let mut last = taken;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            let now = look(&h);
+            // (once it has stopped changing: a copy half made isn't a plugin yet)
+            if now != taken && now == last {
+                for b in reload(&home) {
+                    fusion_reads::logs::warning(&format!("plugins: {b}"));
+                }
+                taken = now;
+            }
+            last = now;
+        }
+    };
+    if let Err(e) = std::thread::Builder::new()
+        .name("fusion-plugins".into())
+        .spawn(watch)
+    {
+        fusion_reads::logs::warning(&format!("plugins: changes on disk aren't watched: {e}"));
     }
 }
 
@@ -588,12 +784,27 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
             reply(200, v)
         }
         "POST /api/plugins/{id}/allow" => {
-            let allow = body
-                .get("programs")
-                .and_then(Value::as_bool)
-                .unwrap_or(true);
-            match ps.allow(&id, allow) {
-                Ok(()) => reply(200, json!({"id": id, "programs_allowed": allow})),
+            let on = |k: &str| body.get(k).and_then(Value::as_bool);
+            let done = (|| -> Result<(), String> {
+                if let Some(ok) = on("api") {
+                    allow_api(&ps, &id, ok)?;
+                }
+                if let Some(keep) = on("confined") {
+                    ps.confine(&id, keep)?;
+                }
+                match on("programs") {
+                    Some(ok) => ps.allow(&id, ok),
+                    None if on("api").is_none() && on("confined").is_none() => ps.allow(&id, true),
+                    None => Ok(()),
+                }
+            })();
+            match done {
+                Ok(()) => reply(
+                    200,
+                    json!({"id": id, "programs_allowed": ps.is_allowed(&id),
+                           "confined": fusion_plugins::confine::is_on(&ps.confined, &id),
+                           "api_allowed": ps.api_calls().remove(&id).unwrap_or_default()}),
+                ),
                 Err(e) if ps.get(&id).is_none() => fusion_reads::api::fail(&e, 404),
                 Err(e) => fusion_reads::api::fail(&e, 500),
             }
@@ -642,7 +853,8 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
                 }
                 Ok(o) => {
                     let mut v = o.describe();
-                    v["applies"] = json!("at the next start");
+                    v["applies"] = json!("now");
+                    v["not_taken"] = json!(reload(&home));
                     reply(200, v)
                 }
                 Err(e) => fusion_reads::api::fail(&e, 400),
@@ -653,13 +865,69 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
                 let _ = set_hooks(&ps, &id, false);
             }
             match fusion_plugins::install::uninstall(&ps.home, &id) {
-                Ok(to) => reply(
-                    200,
-                    json!({"id": id, "moved_to": to.to_string_lossy(), "applies": "at the next start"}),
-                ),
+                Ok(to) => {
+                    reload(&home);
+                    reply(
+                        200,
+                        json!({"id": id, "moved_to": to.to_string_lossy(), "applies": "now"}),
+                    )
+                }
                 Err(e) => fusion_reads::api::fail(&e, 404),
             }
         }
+        "GET /api/plugins/screens" => {
+            let mut v = fusion_plugins::screens::listed(&ps.loaded);
+            v["theme"] = json!(ps.home.config().ok().and_then(|c| c.theme));
+            reply(200, v)
+        }
+        "GET /api/plugins/{id}/ui/{screen}" => {
+            let screen = req.params.get("screen").cloned().unwrap_or_default();
+            let html = ps
+                .get(&id)
+                .ok_or_else(|| format!("there's no plugin `{id}`"))
+                .and_then(|p| fusion_plugins::screens::document(p, &screen));
+            match html {
+                Ok(html) => reply(200, json!({"html": html})),
+                Err(e) => fusion_reads::api::fail(&e, 404),
+            }
+        }
+        "GET /api/plugins/theme" => {
+            let worn = ps.home.config().ok().and_then(|c| c.theme);
+            // (a plugin that's gone, or whose theme no longer checks, leaves Fusion's own look)
+            let css = worn
+                .as_deref()
+                .and_then(|id| ps.get(id))
+                .and_then(|p| fusion_plugins::screens::theme(p).ok());
+            reply(200, json!({"plugin": worn, "css": css}))
+        }
+        "PUT /api/plugins/theme" => {
+            let want = body.get("plugin").and_then(Value::as_str);
+            let ok = match want {
+                None => Ok(String::new()),
+                Some(id) => ps
+                    .get(id)
+                    .ok_or_else(|| format!("there's no plugin `{id}`"))
+                    .and_then(fusion_plugins::screens::theme),
+            };
+            match ok.and_then(|css| ps.home.set_theme(want).map(|()| css)) {
+                Ok(css) => reply(200, json!({"plugin": want, "css": css})),
+                Err(e) => fusion_reads::api::fail(&e, 400),
+            }
+        }
+        "POST /api/plugins/{id}/token" => {
+            let on = body.get("on").and_then(Value::as_bool).unwrap_or(true);
+            if ps.get(&id).is_none() {
+                return Some(Ok(fusion_reads::api::fail(
+                    &format!("there's no plugin `{id}`"),
+                    404,
+                )));
+            }
+            match fusion_plugins::access::new_token(&ps.home, &id, on) {
+                Ok(t) => reply(200, json!({"id": id, "token": t})),
+                Err(e) => fusion_reads::api::fail(&e, 500),
+            }
+        }
+        "POST /api/plugins/reload" => reply(200, json!({"not_taken": reload(&home)})),
         _ => {
             let Some(p) = ps.get(&id) else {
                 return Some(Ok(fusion_reads::api::fail(
@@ -668,11 +936,25 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
                 )));
             };
             match put_settings(&ps, p, &body) {
-                Ok(v) => reply(200, v),
+                Ok(v) => {
+                    reload(&home);
+                    reply(200, v)
+                }
                 Err(e) => fusion_reads::api::fail(&e, 400),
             }
         }
     }))
+}
+
+/// The calls a plugin asks for allowed, or none.
+fn allow_api(ps: &Plugins, id: &str, ok: bool) -> Result<(), String> {
+    let p = ps
+        .get(id)
+        .ok_or_else(|| format!("there's no plugin `{id}`"))?;
+    let calls: &[String] = if ok { &p.permissions.api } else { &[] };
+    ps.home.allow_api(id, calls)?;
+    fusion_plugins::access::set(ps.api_calls());
+    Ok(())
 }
 
 /// `PUT /api/plugins/{id}/settings`: each key its manifest declares; secrets to plugin-secrets.json (never
@@ -706,7 +988,7 @@ fn put_settings(ps: &Plugins, p: &Plugin, body: &Value) -> Result<Value, String>
     }
     let shown = Value::Object(mine.clone());
     ps.home.save(&c)?;
-    Ok(json!({"id": p.id, "settings": shown, "applies": "at the next start"}))
+    Ok(json!({"id": p.id, "settings": shown, "applies": "now"}))
 }
 
 /// `fusion plugin ...`.

@@ -20,6 +20,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+CHROME = os.environ.get("CHROME") or ("/usr/bin/google-chrome" if sys.platform != "darwin" else
+                                       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
 
 def built(release):
@@ -143,7 +145,7 @@ def wait(what, ok, seconds=30):
 def ui(app, token):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path="/usr/bin/google-chrome",
+        b = p.chromium.launch(executable_path=CHROME,
                               args=["--no-sandbox", "--disable-gpu", "--no-proxy-server"])
         page = b.new_page(viewport={"width": 1400, "height": 1100})
         errors = []

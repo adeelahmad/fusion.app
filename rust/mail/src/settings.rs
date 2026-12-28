@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 
 use crate::imap::{Credential, ImapConfig, SenderPolicy, TlsMode, WatchOptions};
 
@@ -27,6 +28,9 @@ pub const KINDS: [&str; 10] = [
     "audio", "video", "image", "sequence", "document", "email", "mailbox", "webpage", "archive",
     "other",
 ];
+
+/// The most folders watched beside the first.
+pub const MAX_FOLDERS: usize = 30;
 
 /// Only relevant mail becomes a resource ([`Account::filter`]).
 pub const FILTER_RELEVANT: &str = "relevant";
@@ -52,6 +56,9 @@ pub struct Account {
     pub auth: String,
     /// The folder watched.
     pub mailbox: String,
+    /// More folders of the same account to take mail from (Sent, a label), looked at every `poll_minutes` and
+    /// whenever `mailbox` has something new.
+    pub folders: Vec<String>,
     pub enabled: bool,
     /// Take the mail already there too, the first time (else only what arrives from now on).
     pub backfill: bool,
@@ -75,6 +82,9 @@ pub struct Account {
     pub kinds: Vec<String>,
     /// Flows on or off for its mail; absent: the flow's own default.
     pub flows: BTreeMap<String, bool>,
+    /// The server mail is sent through (`smtp.example.org:465`), for what Fusion sends to this same address; empty:
+    /// worked out from `host`.
+    pub smtp: String,
     /// Which mail becomes a resource (ADR-122): `relevant` (the default: only mail with a meaningful attachment or
     /// someone or something you know in it; the rest is held back in the Inbox) or `all`. Every message is kept on
     /// disk and backed up either way.
@@ -92,6 +102,7 @@ impl Default for Account {
             user: String::new(),
             auth: "password".into(),
             mailbox: "INBOX".into(),
+            folders: Vec::new(),
             enabled: true,
             backfill: false,
             mark_seen: false,
@@ -104,6 +115,7 @@ impl Default for Account {
             ca_file: None,
             kinds: Vec::new(),
             flows: BTreeMap::new(),
+            smtp: String::new(),
             filter: FILTER_RELEVANT.into(),
         }
     }
@@ -132,6 +144,37 @@ impl Account {
     /// Where it keeps its state and messages.
     pub fn dir(&self, home: &Path) -> PathBuf {
         home.join(DIR).join(&self.id)
+    }
+
+    /// The folders after the first, each once.
+    pub fn more_folders(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for f in &self.folders {
+            let f = f.trim();
+            if !f.is_empty() && f != self.mailbox && !out.iter().any(|o| o == f) {
+                out.push(f.to_string());
+            }
+        }
+        out
+    }
+
+    /// Where one of [`Account::more_folders`] keeps its state and messages: a folder of its own beside the
+    /// account's (UIDs mean something only within one mailbox), which the backups find as they find the account's.
+    pub fn folder_dir(&self, home: &Path, folder: &str) -> PathBuf {
+        let mut slug: String = folder
+            .to_ascii_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .take(32)
+            .collect();
+        slug.truncate(slug.trim_end_matches('-').len());
+        let sum = format!("{:x}", Sha256::digest(folder.as_bytes()));
+        home.join(DIR).join(format!(
+            "{}--{}-{}",
+            self.id,
+            slug.trim_matches('-'),
+            &sum[..8]
+        ))
     }
 
     /// What its mail's resources carry as `watch_path`.
@@ -170,6 +213,12 @@ impl Account {
         }
         if self.mailbox.trim().is_empty() {
             out.push("give the folder to watch, such as INBOX".into());
+        }
+        if self.folders.len() > MAX_FOLDERS {
+            out.push(format!("at most {MAX_FOLDERS} more folders to watch"));
+        }
+        if self.folders.iter().any(|f| f.contains(['\r', '\n', '\0'])) {
+            out.push("a folder's name is one line".into());
         }
         match self.tls_mode() {
             Err(e) => out.push(e),
@@ -216,7 +265,10 @@ impl Account {
     pub fn config(&self, secret: &str) -> Result<ImapConfig, String> {
         let tls = self.tls_mode()?;
         let credential = match self.auth.as_str() {
-            "oauth2" => Credential::OAuth2Token(secret.to_string()),
+            "oauth2" => match crate::signin::of_handle(secret) {
+                Some((home, id)) => Credential::SignIn { home, id },
+                None => Credential::OAuth2Token(secret.to_string()),
+            },
             _ => Credential::Password(secret.to_string()),
         };
         Ok(ImapConfig {
@@ -325,8 +377,19 @@ fn secrets(home: &Path) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-/// The account's password or token, when one is kept.
+/// The account's password or token, when one is kept. A sign-in with Google or Microsoft is named, not given
+/// ([`crate::signin::handle`]): [`Account::config`] takes either.
 pub fn secret(home: &Path, id: &str) -> Option<String> {
+    let s = raw_secret(home, id)?;
+    Some(if crate::signin::is_signin(&s) {
+        crate::signin::handle(home, id)
+    } else {
+        s
+    })
+}
+
+/// What's kept for the account, as it is.
+pub(crate) fn raw_secret(home: &Path, id: &str) -> Option<String> {
     secrets(home)
         .get(id)
         .and_then(Value::as_str)

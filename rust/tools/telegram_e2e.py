@@ -30,6 +30,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+CHROME = os.environ.get("CHROME") or ("/usr/bin/google-chrome" if sys.platform != "darwin" else
+                                       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
 
 def built(release):
@@ -472,7 +474,7 @@ def ui_part(app, bot, env):
     try:
         wait("the web app answers", lambda: http("GET", f"http://127.0.0.1:{port}/")[0] == 200)
         with sync_playwright() as p:
-            b = p.chromium.launch(executable_path="/usr/bin/google-chrome",
+            b = p.chromium.launch(executable_path=CHROME,
                                   args=["--no-sandbox", "--disable-gpu", "--no-proxy-server"])
             page = b.new_page(viewport={"width": 1400, "height": 1200})
             errors = []
@@ -536,6 +538,7 @@ def main():
     bot, llm = FakeBot(), FakeLLM()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTTS_", "FUSION_", "WFT_"))}
     env.update(PYTTS_HOME=str(WORK / "home"), LANG="C.UTF-8", TZ="UTC", TMPDIR=str(WORK / "tmp"),
+               FUSION_BUILTIN_AI="0",  # "no AI" below means none at all, not Fusion's own model getting ready
                PYTTS_TELEGRAM_API=bot.url)
     app = App(env, free_port())
     app.start()

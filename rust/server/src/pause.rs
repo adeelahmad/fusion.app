@@ -1,6 +1,10 @@
 //! This node's pause (pytts/pausing.py) and the pause routes (pytts/web/pause_api.py): pause (what's in progress
-//! finishes, nothing new starts) or pause now (it all stops where it is), here, on another node or everywhere,
-//! and resume; this node's workers (a limit, a schedule), here or another node's.
+//! finishes, nothing new starts) or pause now (it all stops within seconds, keeping what it has done), here, on
+//! another node or everywhere, and resume; this node's workers (a limit, a schedule), here or another node's.
+//!
+//! Either way the memory goes back: the programs doing the work end, and the models nobody is using are unloaded, for
+//! as long as the pause lasts (one the person uses meanwhile, in a chat say, is unloaded again half a minute later).
+//! Everything that works in the background asks [`fusion_reads::rest`] whether it may.
 
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
@@ -16,6 +20,75 @@ use pycompat::{Dict, Py};
 use crate::runtime::Runtime;
 
 const MODES: [&str; 2] = ["finish", "now"];
+
+/// How long a transcription stopped now has to finish and save the pieces it's on, before it's stopped without them.
+pub const SOON: Duration = Duration::from_secs(15);
+/// The same for one that may finish what it's on.
+const IN_TIME: Duration = Duration::from_secs(60 * 60);
+/// While paused, a model used since is unloaded once it's been idle this long.
+const USED_SINCE: Duration = Duration::from_secs(30);
+
+/// Lets models go, and gives their memory back to the computer, for as long as work is paused (one thread).
+fn keep_letting_go() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        let started = std::thread::Builder::new()
+            .name("pause-memory".into())
+            .spawn(|| {
+                let mut said = false;
+                loop {
+                    let paused = fusion_reads::rest::since();
+                    let early = fusion_reads::rest::settling();
+                    if let Some(unused) = paused
+                        .map(|at| at.elapsed().min(USED_SINCE))
+                        .or(early.then_some(Duration::from_secs(5)))
+                    {
+                        let gone = fusion_memory::let_go(unused);
+                        if !gone.is_empty() {
+                            fusion_reads::logs::info(&format!(
+                                "pause: unloaded {}",
+                                gone.join(", ")
+                            ));
+                        }
+                        // (again for a while: what the work itself held is freed as it ends)
+                        let fresh = paused.is_none_or(|at| at.elapsed() < Duration::from_secs(120));
+                        if fresh || !gone.is_empty() {
+                            fusion_memory::give_back();
+                        }
+                        // (a transcription program has had its time to end by then)
+                        if paused.is_some_and(|at| at.elapsed() > SOON + Duration::from_secs(10))
+                            && !said
+                            && fusion_reads::rest::going().is_empty()
+                            && fusion_memory::global().kept().is_empty()
+                        {
+                            said = true;
+                            fusion_reads::logs::info(&format!(
+                                "pause: Fusion uses {} now",
+                                fusion_memory::size(fusion_memory::footprint())
+                            ));
+                        }
+                    }
+                    said &= paused.is_some();
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            });
+        if let Err(e) = started {
+            fusion_reads::logs::warning(&format!("pause: models can't be unloaded: {e}"));
+        }
+    });
+}
+
+/// Tells the rest of Fusion how it's paused.
+fn rest(state: Option<&Dict>) {
+    let how = state
+        .and_then(|st| st.get_str("mode").map(Py::to_str))
+        .map(|m| match m.as_str() {
+            "now" => fusion_reads::rest::How::Now,
+            _ => fusion_reads::rest::How::Finish,
+        });
+    fusion_reads::rest::set(how);
+    keep_letting_go();
+}
 
 /// This node's pause, held over the watcher, the sender and the copier (as they are, and as they start).
 pub struct Pausing {
@@ -41,21 +114,6 @@ fn state_file(api: &Api) -> Option<std::path::PathBuf> {
     )
 }
 
-/// Whether the catalogue's write lock can be had (taken and let go at once).
-fn catalogue_free(db: &str) -> bool {
-    let Ok(con) = rusqlite::Connection::open(db) else {
-        return true;
-    };
-    let _ = con.busy_timeout(Duration::from_secs(1));
-    match con.execute_batch("BEGIN IMMEDIATE") {
-        Ok(()) => {
-            let _ = con.execute_batch("ROLLBACK");
-            true
-        }
-        Err(_) => false,
-    }
-}
-
 impl Pausing {
     pub fn new(api: Arc<Api>) -> Arc<Pausing> {
         let state = crate::runtime::pause_state(&api);
@@ -69,6 +127,10 @@ impl Pausing {
             fusion_reads::logs::info(&format!(
                 "pause: this node's work is paused (since {when}, {by}); Resume ends it"
             ));
+        }
+        rest(state.as_ref());
+        if state.is_some() {
+            fusion_reads::llmgate::GATE.pause(true);
         }
         Arc::new(Pausing {
             api,
@@ -116,7 +178,7 @@ impl Pausing {
         }
     }
 
-    /// What's still at work: finishing (a pause to finish) or stopped where it is (a pause now).
+    /// What's still at work: finishing, or on its way to a stop.
     fn going(&self) -> Vec<String> {
         let mut out = Vec::new();
         let Some(me) = self.rt() else {
@@ -138,12 +200,7 @@ impl Pausing {
                     if n == 1 { "" } else { "s" }
                 )
             };
-            let suspended = w.status().get_str("suspended").is_some_and(Py::truthy);
-            out.push(if suspended {
-                format!("{what}, stopped where it is")
-            } else {
-                what
-            });
+            out.push(what);
         }
         if let Some(snd) = lock(&me.sender).clone()
             && let Some(cur) = snd
@@ -167,6 +224,7 @@ impl Pausing {
         {
             out.push(format!("copying {what} to the default store"));
         }
+        out.extend(fusion_reads::rest::going());
         out
     }
 
@@ -175,7 +233,9 @@ impl Pausing {
             return dict([("paused", Py::Bool(false))]);
         };
         let going = self.going();
-        let still = going.iter().any(|g| !g.ends_with("stopped where it is")); // finishing, not held
+        let still = !going.is_empty();
+        let kept = fusion_memory::global().kept();
+        let used = fusion_memory::footprint().div_ceil(fusion_memory::MIB);
         let queued = self
             .rt()
             .and_then(|me| lock(&me.watcher).clone())
@@ -198,6 +258,9 @@ impl Pausing {
             ("state", s(if still { "pausing" } else { "paused" })),
             ("going", list(going.into_iter().map(s).collect())),
             ("queued", int(i64::try_from(queued).unwrap_or(0))),
+            // what Fusion takes of the computer's memory now, and the models it hasn't let go of yet
+            ("memory_mb", int(i64::try_from(used).unwrap_or(0))),
+            ("models", list(kept.into_iter().map(s).collect())),
         ])
     }
 
@@ -213,6 +276,7 @@ impl Pausing {
             .is_some_and(|w| w.get_str("mode").is_some_and(|m| m.to_str() == "now"))
             && mode == "finish"
         {
+            self.hold().await; // (what started meanwhile stops too)
             return Ok(self.status()); // stopped already: a gentler pause changes nothing
         }
         let since = was
@@ -225,11 +289,12 @@ impl Pausing {
         st.insert(s("since"), since);
         st.insert(s("by"), s(by));
         self.save(Some(&st));
+        rest(Some(&st));
         *lock(&self.state) = Some(st);
         let how = if mode == "finish" {
             "finishing what's in progress, then paused"
         } else {
-            "stopped where it is"
+            "stopping now, keeping what's done"
         };
         fusion_reads::logs::info(&format!(
             "pause: {how} ({})",
@@ -244,10 +309,11 @@ impl Pausing {
     pub fn resume(&self, by: &str) -> Py {
         let was = lock(&self.state).take();
         self.save(None);
+        rest(None);
         fusion_reads::llmgate::GATE.pause(false);
         if let Some(me) = self.rt() {
             if let Some(w) = lock(&me.watcher).clone() {
-                w.resume(); // (a run stopped where it was carries on)
+                w.resume(); // (a run stopped part way carries on from what it saved)
             }
             if let Some(snd) = lock(&me.sender).clone() {
                 snd.resume();
@@ -283,10 +349,7 @@ impl Pausing {
             let st = w.status();
             let flag = |k: &str| st.get_str(k).is_some_and(Py::truthy);
             if now {
-                w.pause(); // no looks, no new runs
-                if w.run_going() && !flag("suspended") {
-                    self.stop_where_it_is(&w, &me).await;
-                }
+                w.put_down(SOON); // no looks, no new runs; the one going stops, what it did saved
             } else if w.run_going() {
                 if !flag("draining") && !flag("paused") {
                     w.drain_run(true); // the files it's on finish; the rest wait in the queue
@@ -294,6 +357,10 @@ impl Pausing {
             } else {
                 w.pause();
             }
+        }
+        let own = lock(&me.own_runs).clone();
+        for w in own {
+            w.put_down(if now { SOON } else { IN_TIME });
         }
         let sender = lock(&me.sender).clone();
         if let Some(snd) = sender {
@@ -303,31 +370,6 @@ impl Pausing {
         if let Some(cp) = copier {
             cp.pause(now);
         }
-    }
-
-    /// Stop the run's processes where they are - never in the middle of writing to the catalogue (it's let go
-    /// on a moment and stopped again); if it can't be stopped clear of a write, it's stopped for good.
-    async fn stop_where_it_is(&self, w: &Arc<fusion_watch::Watcher>, me: &Runtime) {
-        let db = me.api.db_path();
-        for _ in 0..5 {
-            if !w.suspend_run() {
-                break; // can't stop processes here (Windows)
-            }
-            tokio::time::sleep(Duration::from_millis(200)).await;
-            let d = db.clone();
-            if tokio::task::spawn_blocking(move || catalogue_free(&d))
-                .await
-                .unwrap_or(true)
-            {
-                return;
-            }
-            w.resume_run();
-            tokio::time::sleep(Duration::from_millis(300)).await;
-        }
-        fusion_reads::logs::info(
-            "pause: the run couldn't be stopped where it was; it's stopped, its files wait in the queue",
-        );
-        w.kill_run();
     }
 
     fn tell(&self) {
@@ -378,6 +420,7 @@ fn nodes(api: &Api) -> Result<Vec<Py>> {
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
+    let waiting = wishes(api);
     for p in N::peers(&st)? {
         let p = Py::Dict(p);
         let info = at(&p, "info").clone();
@@ -395,9 +438,14 @@ fn nodes(api: &Api) -> Result<Vec<Py>> {
             _ => dict([("paused", Py::Bool(false))]),
         };
         let can_pause = matches!(&info, Py::Dict(d) if d.get_str("paused").is_some());
+        // what it's told once it can be reached: pause or resume
+        let wish = waiting
+            .get_str(&id)
+            .map_or(Py::None, |w| at(w, "t").clone());
         out.push(dict([
             ("id", s(id)),
             ("name", s(named)),
+            ("waiting", wish),
             ("status", status),
             ("version", at(&info, "version").clone()),
             ("can_pause", Py::Bool(can_pause)),
@@ -573,9 +621,21 @@ async fn ask_pause(me: &Runtime, n: &Py, msg: &Dict) -> Py {
     let mut res = dict([("node", s(id.as_str())), ("name", s(named.as_str()))]);
     let set = |res: &mut Py, k: &str, v: Py| fusion_reads::py::set(res, k, v);
     let asked = match me.nodes.ready().await {
-        Ok(svc) => svc.ask(&id, m, 30.0).await,
+        Ok(svc) => svc.ask_if_up(&id, m, 30.0).await,
         Err(e) => Err(e),
     };
+    // the last press counts: one from before that never got there is forgotten
+    let away = matches!(asked, Ok(None));
+    if let Err(e) = wish(&me.api, &id, away.then_some(msg)) {
+        fusion_reads::logs::warning(&format!("pause: {named}'s couldn't be kept: {e}"));
+    } else if away {
+        if let Some(me) = me.pausing.rt() {
+            me.keep_asking_pauses();
+        }
+        set(&mut res, "waiting", Py::Bool(true));
+        return res;
+    }
+    let asked = asked.map(Option::unwrap_or_default);
     let r = match asked {
         Ok(r) => r,
         Err(e) => {
@@ -609,6 +669,97 @@ async fn ask_pause(me: &Runtime, n: &Py, msg: &Dict) -> Py {
     remember(&me.api, &id, &paused);
     set(&mut res, "paused", paused);
     res
+}
+
+fn wishes_file(api: &Api) -> Option<std::path::PathBuf> {
+    Some(state_file(api)?.with_file_name("pause-wishes.json"))
+}
+
+/// The pauses and resumes that nodes don't know of yet, by node: they couldn't be reached.
+fn wishes(api: &Api) -> Dict {
+    let read = || match db_loads(&std::fs::read_to_string(wishes_file(api)?).ok()?) {
+        Some(Py::Dict(d)) => Some(d),
+        _ => None,
+    };
+    read().unwrap_or_default()
+}
+
+fn db_loads(t: &str) -> Option<Py> {
+    pycompat::json_loads(t).ok()
+}
+
+/// Keeps what a node is to do once it can be reached (None: nothing any more).
+fn wish(api: &Api, id: &str, msg: Option<&Dict>) -> std::io::Result<()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = lock(&ONE);
+    let mut all = wishes(api);
+    if msg.is_none() && all.get_str(id).is_none() {
+        return Ok(());
+    }
+    match msg {
+        Some(m) => {
+            all.insert(s(id), Py::Dict(m.clone()));
+        }
+        None => {
+            all.remove_str(id);
+        }
+    }
+    let Some(p) = wishes_file(api) else {
+        return Ok(());
+    };
+    if all.0.is_empty() {
+        return std::fs::remove_file(&p);
+    }
+    let text = pycompat::json_dumps(&Py::Dict(all), true)
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+    fusion_config::vault::write_disk(&p, text.as_bytes(), true)
+}
+
+impl Runtime {
+    /// Tells the nodes that couldn't be reached to pause or resume, as soon as they can be.
+    pub fn keep_asking_pauses(self: &Arc<Self>) {
+        static ASKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        use std::sync::atomic::Ordering::SeqCst;
+        if wishes(&self.api).0.is_empty() || ASKING.swap(true, SeqCst) {
+            return;
+        }
+        let me = Arc::downgrade(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                let Some(me) = me.upgrade() else {
+                    break;
+                };
+                let known = nodes(&me.api).unwrap_or_default();
+                for (id, msg) in wishes(&me.api).0 {
+                    let Py::Dict(msg) = msg else {
+                        continue;
+                    };
+                    let id = id.to_str();
+                    match known.iter().find(|n| at(n, "id").to_str() == id) {
+                        Some(n) => {
+                            let r = ask_pause(&me, n, &msg).await;
+                            if !at(&r, "waiting").truthy() {
+                                me.api.publish(&dict([
+                                    ("type", s("pause")),
+                                    ("results", list(vec![r])),
+                                ]));
+                            }
+                        }
+                        None => {
+                            let _ = wish(&me.api, &id, None);
+                        }
+                    }
+                }
+                if wishes(&me.api).0.is_empty() {
+                    ASKING.store(false, SeqCst);
+                    // (one may have come in between)
+                    me.keep_asking_pauses();
+                    break;
+                }
+            }
+        });
+    }
 }
 
 /// What the node said, kept with it (the next sync says it again).
@@ -673,7 +824,7 @@ pub async fn route(me: &Runtime, route: &str, req: &Request) -> Option<Result<Re
                 };
                 if !MODES.contains(&mode.as_str()) {
                     return Some(Err(value_error(
-                        "mode is finish (what's in progress finishes) or now (it all stops where it is)",
+                        "mode is finish (what's in progress finishes) or now (it all stops within seconds)",
                     )));
                 }
                 dict([("t", s("pause")), ("mode", s(mode))])

@@ -229,6 +229,8 @@ struct ActiveRun {
     feed: Option<FeedState>,
     token: CancellationToken,
     pausing: Arc<AtomicBool>,
+    /// Since when it's paused.
+    paused_at: Option<Instant>,
     counts: Counts,
     budget: Option<Budget>,
     spent: f64,
@@ -851,6 +853,7 @@ impl Sched {
                     feed,
                     token: CancellationToken::new(),
                     pausing: Arc::new(AtomicBool::new(phase == RunPhase::Paused)),
+                    paused_at: (phase == RunPhase::Paused).then(Instant::now),
                     counts: c,
                     budget: budget.and_then(|b| serde_json::from_str(&b).ok()),
                     spent: spent.and_then(|s| s.parse().ok()).unwrap_or(0.0),
@@ -3379,8 +3382,9 @@ impl Sched {
                         .remote
                         .get(name)
                         .copied()
-                        // a pool of machines keeps its own count of what runs at once (fusion-scale)
-                        .unwrap_or(if name.starts_with("pool:") {
+                        // a pool of machines keeps its own count of what runs at once (fusion-scale), and so does
+                        // work spread over the owner's machines (fusion-sandbox's spread)
+                        .unwrap_or(if name.starts_with("pool:") || name == "spread" {
                             lanes.io.max(lanes.remote_default)
                         } else {
                             lanes.remote_default
@@ -4275,6 +4279,21 @@ impl Sched {
                 r.token.cancel();
             }
         }
+        // a paused run: a step that saves its place stops there; one that hasn't by now is stopped, and runs again
+        // after Resume
+        let patience = Duration::from_secs_f64(self.sh.cfg.pause_patience_s.max(0.0));
+        for r in self.running.values_mut().filter(|r| r.reason.is_none()) {
+            if self
+                .runs
+                .get(&r.run)
+                .and_then(|x| x.paused_at)
+                .is_some_and(|t| t.elapsed() >= patience)
+            {
+                r.reason = Some(Reason::PauseNow);
+                r.signalled = Some(Instant::now());
+                r.token.cancel();
+            }
+        }
         if let Some(s) = self.stopping.as_mut()
             && s.signalled_at.is_none()
             && Instant::now() >= s.deadline
@@ -4856,13 +4875,8 @@ impl Sched {
                 format!("no flow '{flow}'"),
             )]);
         };
-        if !opts.off.is_empty() || opts.input.is_some() {
-            c = Arc::new(for_this_run(
-                &c.flow,
-                &opts.off,
-                opts.input.as_ref(),
-                &self.sh.catalog,
-            )?);
+        if !opts.off.is_empty() || opts.input.is_some() || !opts.params.is_empty() {
+            c = Arc::new(for_this_run(&c.flow, opts, &self.sh.catalog)?);
         }
         let prio = c
             .flow
@@ -4909,6 +4923,7 @@ impl Sched {
                 feed,
                 token: CancellationToken::new(),
                 pausing: Arc::new(AtomicBool::new(false)),
+                paused_at: None,
                 counts: Counts::default(),
                 budget: c.flow.budget.clone(),
                 spent: 0.0,
@@ -5052,6 +5067,7 @@ impl Sched {
         }
         r.phase = to;
         r.pausing.store(to == RunPhase::Paused, Ordering::SeqCst);
+        r.paused_at = (to == RunPhase::Paused).then(Instant::now);
         exec(
             &self.db,
             "UPDATE runs SET state = ?2, updated = ?3 WHERE id = ?1",
@@ -5218,6 +5234,7 @@ impl Sched {
                 feed,
                 token: CancellationToken::new(),
                 pausing: Arc::new(AtomicBool::new(false)),
+                paused_at: None,
                 counts: c,
                 budget: budget.and_then(|b| serde_json::from_str(&b).ok()),
                 spent: spent.and_then(|s| s.parse().ok()).unwrap_or(0.0),
@@ -5611,35 +5628,54 @@ fn by_role(spec: &crate::step::StepSpec, mut out: StepOutputs) -> Result<StepOut
     Ok(out)
 }
 
-/// The flow with these nodes switched off for one run (P16): each one's `when` never holds, so its items are
-/// skipped, and so are the items of nodes that depend only on it. A node it doesn't have is a problem.
-/// The flow as this run takes it: `off`'s nodes switched off (the run dialog's toggles), and `input`'s fields laid
-/// over the params of its input nodes (a loop's element or round, [`crate::runner::INPUT_STEP`]).
+/// Lays `given`'s fields over a node's params.
+fn lay_over(params: &mut Value, given: &serde_json::Map<String, Value>) {
+    if !params.is_object() {
+        *params = Value::Object(serde_json::Map::new());
+    }
+    if let Value::Object(p) = params {
+        for (k, v) in given {
+            p.insert(k.clone(), v.clone());
+        }
+    }
+}
+
+/// The flow as this run takes it: `off`'s nodes switched off (the run dialog's toggles, P16: each one's `when` never
+/// holds, so its items are skipped, and so are the items of nodes that depend only on it), `input`'s fields laid over
+/// the params of its input nodes (a loop's element or round, [`crate::runner::INPUT_STEP`]), and `params`' over the
+/// nodes they name. A node it doesn't have is a problem.
 fn for_this_run(
     flow: &Flow,
-    off: &[String],
-    input: Option<&Value>,
+    opts: &RunOptions,
     cat: &crate::catalog::Catalog,
 ) -> Result<Compiled, Vec<Problem>> {
     let mut f = flow.clone();
-    if let Some(Value::Object(given)) = input {
+    if let Some(Value::Object(given)) = &opts.input {
         for n in f
             .nodes
             .iter_mut()
             .filter(|n| n.step == crate::runner::INPUT_STEP)
         {
-            if !n.params.is_object() {
-                n.params = Value::Object(serde_json::Map::new());
-            }
-            if let Value::Object(p) = &mut n.params {
-                for (k, v) in given {
-                    p.insert(k.clone(), v.clone());
-                }
-            }
+            lay_over(&mut n.params, given);
         }
     }
     let mut problems = Vec::new();
-    for id in off {
+    for (id, given) in &opts.params {
+        match (f.nodes.iter_mut().find(|n| &n.id == id), given) {
+            (Some(n), Value::Object(g)) => lay_over(&mut n.params, g),
+            (Some(_), _) => problems.push(Problem::new(
+                "params",
+                "params",
+                format!("the settings for '{id}' must be an object"),
+            )),
+            (None, _) => problems.push(Problem::new(
+                "params",
+                "unknown_node",
+                format!("the flow has no node '{id}' to set"),
+            )),
+        }
+    }
+    for id in &opts.off {
         match f.nodes.iter_mut().find(|n| &n.id == id) {
             Some(n) => {
                 n.when = Some(Predicate::Not {

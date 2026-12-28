@@ -1,0 +1,39 @@
+{
+ "order": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<",
+ "letters": "pictures/letters.png",
+ "texts": [
+  {
+   "text": "{{-1746|short}}",
+   "x": 596,
+   "y": 500,
+   "scale": 0.475,
+   "step": 23
+  },
+  {
+   "text": "{{68|short}}",
+   "x": 1016,
+   "y": 500,
+   "scale": 0.475,
+   "step": 23
+  },
+  {
+   "text": "P<UTOHARTLEY<<THEO<<<<<<<<<<<<<<<<<<<<<<<<<<",
+   "x": 96,
+   "y": 836,
+   "scale": 0.62,
+   "step": 30.2
+  },
+  {
+   "strip": true,
+   "number": "X12345678",
+   "country": "UTO",
+   "born": "170814",
+   "sex": "M",
+   "day": 68,
+   "x": 96,
+   "y": 916,
+   "scale": 0.62,
+   "step": 30.2
+  }
+ ]
+}

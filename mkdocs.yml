@@ -98,6 +98,7 @@ nav:
       - Install with one line: install.md
       - Install on a Mac: install-macos.md
       - Fewest steps to each feature: setup-steps.md
+      - Try everything, a guided session: user/try-everything.md
       - The full guide: user/guide.md
       - Getting around: user/getting-around.md
       - Models Fusion uses: models.md
@@ -159,6 +160,13 @@ nav:
       - Finding things:
           - To review: user/to-review.md
           - Bring things in: user/capture.md
+          - Cameras and screens: user/cameras-and-screens.md
+          - Photos out of iCloud: user/photos-from-apple.md
+          - 'Websites, podcasts, chats and archives': user/websites.md
+          - Sign in to email: user/email-sign-in.md
+          - Make something from your files: user/make.md
+          - Share only what you mean to: user/share.md
+          - Send to Fusion from any app: user/send-to-fusion.md
           - Search like Google: user/search.md
           - Search by meaning: search-by-meaning.md
           - Search, metadata and tags: search-metadata-tags.md
@@ -168,11 +176,16 @@ nav:
           - The day page: user/day.md
           - Dictionary, snippets and the Mac keyboard: user/dictionary.md
           - Clipboard history: user/clipboard.md
+          - Backups: user/backups.md
+          - The copy before an update: user/before-updates.md
+          - Lock what Fusion keeps: user/encryption.md
           - Notifications: user/notifications.md
+          - What you use: user/what-you-use.md
           - Long actions in the background: user/background-jobs.md
           - 'Monitor: processor, memory and graphics': user/monitor.md
       - Recordings:
           - A recording's page: user/recording-page.md
+          - Make a copy: user/copies.md
           - Transcribe the rest: user/transcribe-the-rest.md
           - The player: user/player.md
           - Faces and Datasets tabs: user/recording-faces-datasets.md
@@ -183,6 +196,8 @@ nav:
       - People and the graph:
           - A person's voices and faces: user/people.md
           - Catch up before you see someone: user/catch-up.md
+          - "Worth knowing: what your files say together": user/worth-knowing.md
+          - Documents and family: user/papers.md
           - Faces: user/faces.md
           - Same or not?: user/same-or-not.md
           - Clean up names: user/clean-up-names.md
@@ -192,6 +207,7 @@ nav:
       - Organising:
           - Namespaces: user/namespaces.md
           - Homes: user/homes.md
+          - To-dos: user/todos.md
           - Kinds: user/kinds.md
           - Topics: user/topics.md
           - Metadata in your archive: user/archive-metadata.md
@@ -218,6 +234,8 @@ nav:
           - The mesh: user/mesh.md
           - Remote access: user/remote-access.md
           - iPhone and iPad: user/iphone.md
+          - Record on iPhone, iPad and Apple Watch: user/recording-on-iphone.md
+          - Siri, Shortcuts and Apple Watch: user/siri-shortcuts-watch.md
           - Sync between devices: user/sync.md
           - Rented machines: user/rented-machines.md
           - The sandbox: user/sandbox.md

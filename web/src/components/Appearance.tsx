@@ -10,7 +10,11 @@ import {SegmentedControl, SegmentedControlItem} from '@react-spectrum/s2/Segment
 import {Switch} from '@react-spectrum/s2/Switch';
 import {Link} from '@react-spectrum/s2/Link';
 import {TextField} from '@react-spectrum/s2/TextField';
+import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
+import {ToastQueue} from '@react-spectrum/s2/Toast';
+import {useScreens, wearTheme} from '../plugins/PluginFrame';
 import {DEFAULT_LOOK, Density, TextSize, Theme, useTheme} from '../theme';
+import {keep, kept} from '../kept';
 import {buttonFill, contrast, isHex, S2_ACCENT} from '../color';
 
 const ACCENTS: [string, string, string][] = [
@@ -25,11 +29,29 @@ const ACCENTS: [string, string, string][] = [
   ['#4b5563', 'Graphite', '#4b5563']
 ];
 
+/** The themes your plugins bring (none: nothing to pick). */
+function PluginThemes() {
+  let {themes, theme} = useScreens();
+  if (!themes.length) {
+    return null;
+  }
+  return (
+    <section>
+      <h3>Theme</h3>
+      <Picker aria-label="Theme" selectedKey={theme && themes.some(t => t.plugin === theme) ? theme : ''}
+        onSelectionChange={k => wearTheme(k ? String(k) : null).catch(e => ToastQueue.negative(e.message))}>
+        {[<PickerItem key="" id="">Fusion</PickerItem>, ...themes.map(t => <PickerItem key={t.plugin} id={t.plugin}>{t.name}</PickerItem>)]}
+      </Picker>
+    </section>
+  );
+}
+
 /** Every choice about looks; each takes effect as it's made. */
 export function Looks() {
   let {look, setLook} = useTheme();
   let preset = ACCENTS.find(a => a[0] === look.accent);
   let [custom, setCustom] = useState(preset ? '' : look.accent);
+  let [home, setHome] = useState(() => kept('home') || 'search');
   let shown = look.accent || S2_ACCENT;
   let fill = buttonFill(shown);
   let ratio = contrast(fill, '#ffffff');
@@ -82,6 +104,7 @@ export function Looks() {
             : `White text on it: ${ratio.toFixed(1)}:1${ratio >= 4.5 ? ', easy to read' : ''}.`}
         </p>
       </section>
+      <PluginThemes />
       <section>
         <h3>Text size</h3>
         <SegmentedControl aria-label="Text size" selectedKey={look.text} onSelectionChange={k => setLook({text: k as TextSize})}>
@@ -97,6 +120,16 @@ export function Looks() {
         <SegmentedControl aria-label="Spacing" selectedKey={look.density} onSelectionChange={k => setLook({density: k as Density})}>
           <SegmentedControlItem id="comfortable">Comfortable</SegmentedControlItem>
           <SegmentedControlItem id="compact">Compact</SegmentedControlItem>
+        </SegmentedControl>
+      </section>
+      <section>
+        <h3>Home shows</h3>
+        <SegmentedControl aria-label="Home shows" selectedKey={home} onSelectionChange={k => {
+          setHome(String(k));
+          keep('home', String(k));
+        }}>
+          <SegmentedControlItem id="search">The search box</SegmentedControlItem>
+          <SegmentedControlItem id="dashboard">The Dashboard</SegmentedControlItem>
         </SegmentedControl>
       </section>
       <section>

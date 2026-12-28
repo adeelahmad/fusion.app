@@ -1,0 +1,311 @@
+# Requests in plain words and the action (or actions) each means, to measure how often the right one is found
+# (src/tests.rs, and rust/tools/actions_try.py with a model). Written apart from the registry's own phrases: don't copy
+# one into the other. `action other_action | what was said`.
+pause | can you pause everything, my laptop's fan is going crazy
+pause free_memory | stop using so much of my memory
+pause | stop whatever you're doing in the background please
+resume | ok you can carry on working now
+memory monitor system | what's eating my RAM
+free_memory | unload the AI models from memory
+catch_up | who haven't I spoken to in ages
+catch_up_person | I'm seeing Bilal tomorrow, what should I ask him about
+catch_up_add | I promised Hina I'd send her the lease by Friday, note it down
+catch_up_mark | I've sent Hina the lease, tick that promise off
+catch_up catch_up_person | what did I say I'd do for people
+collection_create | make me a collection called Road trips
+collections | what collections have I got
+collection_delete | get rid of the Road trips collection
+collection_rename | call the Road trips collection Holidays instead
+collection collections | what's inside the Holidays collection
+tag_add | tag file r12 as urgent
+tag_remove | take the urgent tag off r12
+tagged | show everything tagged urgent
+tags | which tags am I using
+pictures_search | find photos of the sea
+pictures_search | do I have any pictures of a red car
+scenes_search | find the bit in my videos where someone is cooking
+sounds_search | where in my recordings can you hear a baby crying
+duplicates duplicates_look duplicates_scan | have I got the same photo twice anywhere
+person | tell me about Sara
+person_rename | Sara's name should be Sarah with an h
+people_merge | Ali and Ali Khan are the same guy, join them
+unmerge merges | I merged Omar and Umar by mistake, split them
+person_feed person | what has Ali been talking about lately
+people | who are the people in my archive
+voices | are there voices you don't recognise
+face_suggestions faces | show me faces you're not sure about
+summarise | give me a summary of recording 34
+summarise | write up the minutes for recording 12
+transcript recording_info export_transcript | show me the transcript of recording 7
+line_fix | line 5 of recording 7 is wrong, it should say Lahore
+transcribe_again | recording 7 came out as rubbish, transcribe it once more
+transcribe_rest_many partial_recordings | finish the recordings that are only half transcribed
+failed | did anything fail to import
+failed_retry | have another go at the files that failed
+export_recordings | export recordings 3 and 4 as PDF
+add_folder | keep an eye on /Users/me/Voice Memos for new files
+watch | which folders are you watching
+look_for_files | see if there are any new files
+add_link | save https://example.org/article for me
+note_add | leave a note on recording 9 saying call the plumber
+home_create | start a new project called Kitchen renovation
+homes_needs | what still needs to be filed
+homes_suggest | file everything where you think it belongs
+homes | which projects do I have
+namespace_use | switch over to my Work space
+dictionary_add | add the word Gujranwala to my dictionary
+dictionary_add | make a snippet so that typing adr gives my address
+dictionary | which snippets do I have
+dictionary_delete | delete the snippet adr
+teach_model | I want my own AI model that knows my recipes
+taught_models | which models have I taught
+datasets | list my datasets
+dataset_create | set up a new dataset for customer calls
+dataset_export | export the customer calls dataset as jsonl
+dataset_delete | throw away the customer calls dataset
+flows | what automations do I have
+flow_enable | switch off the pictures workflow
+flow_enable | turn the email workflow on
+flow_run | run the summaries workflow on everything
+flow_runs failed | which workflows broke this week
+flow_cancel | stop that workflow run
+jobs | what are you working on right now
+job_cancel | cancel the job that's running
+approvals | is anything waiting for my ok
+backups | when did you last back up my stuff
+backup_now | do a backup right now
+backup_check | make sure my backup actually works
+storage_local storage | how much space are you taking up on my disk
+storage_free | make some room on my hard drive
+sort_out | which big old files could I get rid of
+nodes nodes_monitor | which of my other computers are online
+monitor | how hard is my computer working
+spend | how much money have I spent on AI
+spend_calls spend | what did last month's AI bill go on
+budgets | what are my spending limits
+day | what did I do yesterday
+day | show me 14 March 2026
+mail_inbox | any new emails
+mail_inbox | show me the email from the landlord
+mail_check | go and check for new mail
+mail | is my Gmail account working
+settings | what are my current settings
+settings_set | change the language setting to Urdu
+workers_set | only work on one file at a time
+notifications | what notifications did I miss
+notifications_dismiss notifications_read | clear all those notifications
+screen_recording_start | start recording my screen
+screen_recording_stop | stop the screen recording
+words | what words do I say the most
+word_trend | how often do I mention Lahore over the years
+graph_page graph_search person | tell me everything about the textile factory
+graph_path | how is Bilal connected to the factory
+graph_build | update the knowledge graph with the new recordings
+graph_snapshot | keep a copy of the graph as it is before I change it
+marketplace | is there anything new to install
+plugins | what plugins are installed
+evals eval_compare | is my tuned model better than the original
+learning | what have you learnt from my corrections
+statistics dashboard | how many hours did I record this month
+server_info | what version are you
+logs | show me the logs
+music | show me songs, not conversations
+sandboxes | are any virtual machines running
+functions | what functions do I have
+outside_apps | can ChatGPT get at my stuff
+topic_add | add a topic called Gardening with words like soil and seeds
+field_add | I want a field called Budget on my recordings
+forget_recordings | delete recording 44 from my library
+file_people_set | document r8 is about my mother
+pause | I need my computer for a video call, stop everything for now
+resume | right, back to work you go
+memory monitor system performance pause_status | why is my Mac so slow today, is it you?
+catch_up catch_up_person | which of my friends have I been neglecting
+catch_up_add | remind me I told Sana I'd lend her my drill
+collection_create | start a new collection named Allotment
+collections | show me all my collections
+collection_delete | bin the Allotment collection
+collection_rename | the Allotment collection should be called Vegetable patch
+tag_add | put the label invoices on file r3
+tags | which tags am I using
+person_rename | Speaker 4 is actually Farah, fix the name
+people_merge | Farah and Farah Khan are one and the same person
+voices | who are the voices you couldn't put a name to
+flows | list my workflows
+flow_enable | switch the pictures workflow off
+flow_run | run the pictures workflow now
+flow_runs | did any of my workflows fail yesterday
+backup_now | take a backup right now
+backups | when was my last backup
+backup_check | make sure the backups can actually be read
+storage storage_local | how much disk are you taking up
+storage_free | clear some space on my disk
+duplicates duplicates_look | do I have the same video saved twice
+scenes_search pictures_search search_everything | find the bit of video where a dog is on the beach
+pictures_search search_everything | look for photos with a red car
+sounds_search | find where a baby is crying
+search_everything search words search_all | search for anything mentioning roof tiles
+web_search | look up tomorrow's weather in Leeds on the internet
+add_folder | also keep an eye on my Downloads folder
+watch | which folders are you watching
+add_link | save this page for me https://example.com/article
+transcribe_again reprocess | recording 5 came out garbled, do it over
+summarise | write me a summary of recording 2
+export_transcript | give me the transcript of recording 2 as subtitles
+note_add | jot down on recording 2 that the price was wrong
+line_fix | in recording 2 the third line should say Tuesday, not Thursday
+datasets | what datasets have I made
+dataset_make dataset_create qa_dataset | build a question and answer dataset from my notes on gardening
+dataset_export | download the gardening dataset
+taught_models | which models have I trained myself
+teach_model teach_start | teach a model from my cooking recordings
+models | which AI models are installed
+settings_set | change the speech language to Urdu
+spend spend_calls | how much money have I spent on AI this month
+plugins | what plugins are installed
+nodes mesh | what other computers are connected
+screen_recording_start | record my screen
+screen_recording_stop | that's enough, stop recording
+mail_check | see if there's any new email
+approvals | is anything waiting for my OK
+jobs workers pause_status | what are you busy with
+log logs | show me the error log
+server_info | what version of Fusion is this
+dictionary_add | add Rahimpur to my dictionary
+pause | hold off on all the processing until I say so
+resume | you can start working again
+memory monitor system performance | how much memory are you taking
+catch_up | who should I get back in touch with
+catch_up_add | make a note that I owe Bilal twenty pounds
+catch_up_add | Hina said she'd bring the cake on Saturday, write that down
+collection_create | I'd like a collection for the launch videos
+collection_delete | the Launch collection can go, delete it
+collection_rename | give the Launch collection the name Our launch
+collection_add | put recording 4 into the Launch collection
+collections | which collections are there
+tag_add | mark r8 with the tag taxes
+tags | show the tags
+person_rename name_speakers | the person called Unknown 3 is my cousin Tariq
+people_merge | Jo and Joanna are one person, combine them
+people | list everyone you know about
+flows | what workflows are there
+flow_enable | make the pictures workflow stop running from now on
+flow_runs | how did the last workflow runs go
+backup_now | back everything up
+backups | where are my backups kept
+storage storage_local | what is using up my disk
+duplicates duplicates_look duplicates_scan | are there copies of the same recording
+pictures_search search_everything | find me the photos of a sailing boat
+scenes_search | which videos have somebody riding a horse
+add_folder | watch the folder /Users/me/Dictaphone from now on
+watch | are you watching any folders
+summarise | could you sum up recording 11 for me
+export_transcript | I need recording 11 as a subtitle file
+transcribe_again reprocess | do the transcription of recording 6 again
+forget_recordings | recording 6 shouldn't be in the library, take it out
+note_add | leave a note on recording 11: ask about the invoice
+datasets | show my datasets
+dataset_export | save the customer calls dataset as a file
+models | what models do you have here
+spend spend_calls | what have the AI services cost me so far
+budgets | what's the most I let you spend
+plugins | which plugins do I have
+screen_recording_start | start capturing what's on my screen
+mail_check | fetch my new mail
+approvals | what do I need to approve
+dictionary_add | teach the dictionary the word Zubaida
+notifications | have I missed any notifications
+collections | mujhe apni collections dikhao
+pause | sab kuch rok do, laptop garam ho raha hai
+backup_now | haz una copia de seguridad ahora
+models | quels modèles sont installés
+pause | give my computer a rest, stop working for now
+resume | carry on with the work now
+memory monitor system performance | is the computer struggling
+catch_up | whom have I not spoken to in a while
+catch_up_add | remember that Omar promised to return my ladder
+collection_create | start a new collection named Garden
+collection_delete | I no longer need the Launch collection, remove it
+collection_rename | change what the Launch collection is called to Release day
+collection_add | recording 7 belongs in the Launch collection, add it there
+collections | list all my collections please
+tag_add | label recording 8 as urgent
+tags | what labels have I used
+person_rename name_speakers | Unknown 3 is really called Nadia, fix the name
+people_merge | Bob and Robert are the same man, merge them
+people | who are the people in here
+flows | show my workflows
+flow_enable | switch off the workflow for pictures
+flow_runs | did any workflows fail lately
+backup_now | save a backup right now
+backups | do I have a backup set up
+storage storage_local | how much room do my files take
+duplicates duplicates_look duplicates_scan | find files I have twice
+pictures_search search_everything | pictures with a red bicycle in them
+scenes_search | find the part of a video where a dog jumps in the water
+add_folder | keep an eye on /Users/me/Voice Memos for new files
+watch | which folders do you check for new files
+summarise | write a short summary of recording 9
+export_transcript | give me the transcript of recording 9 as a Word file
+transcribe_again reprocess | the transcript of recording 5 is bad, redo it
+forget_recordings | drop recording 5 from the library
+note_add | add a note to recording 9: call the plumber back
+datasets | which datasets have I made
+models | which AI models can you use
+spend spend_calls | how much money went on AI this month
+budgets | what's my spending limit
+plugins | show me the plugins that are installed
+screen_recording_start | record my screen please
+mail_check | see if any new email has come
+approvals | is anything waiting for my OK
+dictionary_add | add the word biryani to my dictionary
+notifications | show my latest notifications
+people | log kaun kaun hain is mein
+resume | kaam dobara shuru karo
+collections | muéstrame mis colecciones
+backup_now | fais une sauvegarde maintenant
+pause | my fan is loud, stop what you're doing in the background
+resume | you may continue with your background jobs
+memory monitor system performance | what is eating my RAM right now
+catch_up | who do I owe a reply
+catch_up_add | Sana will send me the photos by Monday, keep track of that
+collection_create | set up a collection for my cooking videos
+collection_delete | get rid of the Launch collection
+collection_rename | the Launch collection should be called Invoices instead
+collection_add | file 3 goes into the Launch collection
+collections | what collections do I have
+tag_add | tag recording 2 with holidays
+tags | list the tags I have
+person_rename name_speakers | the name Unknown 3 should be Farah
+people_merge | Sam and Samuel are duplicates of one person, join them
+people | give me a list of the people you recognise
+flows | list the automations
+flow_enable | stop using the pictures workflow
+flow_runs | what have the workflows been doing today
+backup_now | please make a backup
+backups | when was my last backup
+storage storage_local | why is my disk full
+duplicates duplicates_look duplicates_scan | do I have the same file more than once
+pictures_search search_everything | show me photos with snow and mountains
+scenes_search | in which video does someone blow out candles
+add_folder | add /Users/me/Recordings to the folders you watch
+watch | what folders are being watched at the moment
+summarise | summarise recording 4 for me
+export_transcript | export recording 4 as subtitles
+transcribe_again reprocess | transcribe recording 2 once more
+forget_recordings | remove recording 2 from my library
+note_add | write a note on recording 4: check the date with Hassan
+datasets | do I have any datasets
+models | which speech and chat models are installed
+spend spend_calls | what did I spend on AI last week
+budgets | how much am I allowed to spend on AI
+plugins | what plugins are there
+screen_recording_start | begin a screen recording
+mail_check | look for new messages in my inbox
+approvals | show what needs my approval
+dictionary_add | remember the spelling Khadijah in the dictionary
+notifications | any new notifications for me
+collections | meri collections kaun si hain
+pause | ruk jao, abhi kuch mat karo
+flows | enséñame los flujos de trabajo
+backup_now | mach jetzt ein Backup

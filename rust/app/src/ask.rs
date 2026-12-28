@@ -399,6 +399,102 @@ async fn stop_meaning(State(s): State<AskState>, m: Method, h: HeaderMap) -> Res
     ok(s.ask.stop_meaning())
 }
 
+/// Everything a conversation changed, oldest first: what its AI corrected in the archive (Ask's own list), and what
+/// the assistant did in it with Fusion's actions.
+fn changes_of(s: &AskState, chat: i64) -> Result<Vec<Value>, String> {
+    let mut all = s.ask.changes(chat)?;
+    all.extend(
+        crate::assistant::shared(&crate::assistant::home())
+            .steps(Some(chat))
+            .into_iter()
+            .map(|st| {
+                json!({"id": st.id, "at": st.at, "tool": st.tool, "label": st.label, "detail": st.detail(),
+                       "can_undo": st.can_undo(), "undone": st.undone})
+            }),
+    );
+    all.sort_by(|a, b| {
+        let at = |v: &Value| v["at"].as_f64().unwrap_or(0.0);
+        at(a).total_cmp(&at(b))
+    });
+    Ok(all)
+}
+
+async fn undo_one(s: &AskState, chat: i64, id: &str) -> Result<(), String> {
+    if id.starts_with('f') {
+        let (ask, id) = (s.ask.clone(), id.to_string());
+        return tokio::task::spawn_blocking(move || ask.undo_change(chat, &id))
+            .await
+            .map_err(|e| e.to_string())?
+            .map(|_| ())
+            .map_err(|e| e.0);
+    }
+    let a = crate::assistant::shared(&crate::assistant::home());
+    if !a.steps(Some(chat)).iter().any(|x| x.id == id) {
+        return Err("this conversation has no such change".into());
+    }
+    a.undo(id).await.map(|_| ())
+}
+
+async fn chat_changes(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    Path(id): Path<i64>,
+) -> Response {
+    guarded!(s, m, h);
+    match changes_of(&s, id) {
+        Ok(v) => ok(json!({"changes": v})),
+        Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    }
+}
+
+/// Undoes one change (`f12`, or an assistant step's id), `last` for the newest that can be, or with `all` every one that
+/// can be, newest first. Answers
+/// `{undone, failed: [{id, label, why}], changes}`.
+async fn undo_changes(
+    State(s): State<AskState>,
+    m: Method,
+    h: HeaderMap,
+    Path((chat, change)): Path<(i64, String)>,
+) -> Response {
+    guarded!(s, m, h);
+    let wanted: Vec<Value> = match changes_of(&s, chat) {
+        Ok(v) if change == "all" => v
+            .into_iter()
+            .rev()
+            .filter(|c| c["can_undo"] == true)
+            .collect(),
+        Ok(v) if change == "last" => v
+            .into_iter()
+            .rev()
+            .find(|c| c["can_undo"] == true)
+            .into_iter()
+            .collect(),
+        Ok(v) => v
+            .into_iter()
+            .filter(|c| c["id"] == change.as_str())
+            .collect(),
+        Err(e) => return fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    };
+    if wanted.is_empty() && change != "all" {
+        return fail(
+            StatusCode::NOT_FOUND,
+            "this conversation has no such change",
+        );
+    }
+    let (mut undone, mut failed) = (0, Vec::new());
+    for c in &wanted {
+        match undo_one(&s, chat, c["id"].as_str().unwrap_or_default()).await {
+            Ok(()) => undone += 1,
+            Err(why) if change != "all" => return fail(StatusCode::CONFLICT, &why),
+            Err(why) => failed.push(json!({"id": c["id"], "label": c["label"], "why": why})),
+        }
+    }
+    ok(
+        json!({"undone": undone, "failed": failed, "changes": changes_of(&s, chat).unwrap_or_default()}),
+    )
+}
+
 #[derive(serde::Deserialize, Default)]
 struct EventsQuery {
     after: Option<u64>,
@@ -494,7 +590,7 @@ pub(crate) fn sse(
 
 /// The Ask routes; every other request still goes to the original.
 /// Ask's routes (for the 405 answers' Allow when the front door runs without the original).
-pub const ROUTES: [&str; 23] = [
+pub const ROUTES: [&str; 25] = [
     "POST /api/ask",
     "GET /api/ask/options",
     "GET /api/ask/models",
@@ -508,6 +604,8 @@ pub const ROUTES: [&str; 23] = [
     "POST /api/ask/settings/test",
     "GET /api/ask/chats/{id}/settings",
     "PUT /api/ask/chats/{id}/settings",
+    "GET /api/ask/chats/{id}/changes",
+    "POST /api/ask/chats/{id}/changes/{change}/undo",
     "GET /api/ask/meaning",
     "POST /api/ask/meaning/build",
     "POST /api/ask/meaning/stop",
@@ -539,6 +637,11 @@ pub fn router(state: AskState) -> Router<Original> {
         .route(
             "/api/ask/chats/{id}/settings",
             get(get_chat_settings).put(put_chat_settings),
+        )
+        .route("/api/ask/chats/{id}/changes", get(chat_changes))
+        .route(
+            "/api/ask/chats/{id}/changes/{change}/undo",
+            post(undo_changes),
         )
         .route("/api/ask/meaning", get(meaning))
         .route("/api/ask/meaning/build", post(build_meaning))

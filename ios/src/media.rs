@@ -4,22 +4,29 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock, mpsc};
 
-use dispatch2::MainThreadBound;
+use dispatch2::{DispatchQueue, MainThreadBound};
 use fusion_phone::client::Problem;
 use fusion_phone::screens;
 use fusion_phone::store::Secrets;
-use objc2::rc::{Retained, Weak};
-use objc2::runtime::AnyObject;
-use objc2::{MainThreadMarker, MainThreadOnly, class, msg_send};
-use objc2_av_foundation::{AVPlayer, AVPlayerItem, AVURLAsset};
-use objc2_avf_audio::AVAudioSession;
-use objc2_core_media::{CMTime, CMTimeFlags};
-use objc2_foundation::{NSArray, NSData, NSDictionary, NSHTTPCookie, NSString, NSURL};
-use objc2_ui_kit::{UIImage, UIImageView, UIViewController};
+use objc2::rc::{Retained, Weak, autoreleasepool};
+use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::{
+    AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
+};
+use objc2_av_foundation::{
+    AVAssetResourceLoader, AVAssetResourceLoaderDelegate, AVAssetResourceLoadingRequest,
+    AVPlayerItem, AVURLAsset,
+};
+use objc2_foundation::{
+    NSArray, NSData, NSDictionary, NSError, NSHTTPCookie, NSObject, NSObjectProtocol, NSString,
+    NSURL,
+};
+use objc2_ui_kit::{UIActivityViewController, UIImage, UIImageView};
+use objc2_uniform_type_identifiers::UTType;
 
-use crate::list::ask;
+use crate::list::{ask, in_the_middle};
 use crate::page::PageView;
-use crate::platform::{Keychain, background, ns, to_main, with_fusion};
+use crate::platform::{Keychain, background, ns, reached, to_main, with_fusion};
 
 /// How many pictures are kept to show again (each is small: 480 pixels a side at most).
 const KEPT: usize = 160;
@@ -100,12 +107,30 @@ pub fn show(path: &str, v: &UIImageView) {
     let _ = queue().send((path.to_string(), to));
 }
 
-/// Where the player finds a recording or video, and the token it brings.
-fn source(id: &str) -> Result<(String, String), Problem> {
+/// Where the player finds a recording or video.
+pub enum Source {
+    /// It asks Fusion by itself, at this address with this token (a Fusion that doesn't lock calls yet).
+    Open(String, String),
+    /// This app asks for it with this call, locked as every other (ADR-170).
+    Locked(String),
+}
+
+/// Where a recording or video is (`clean`: without its noise), and whether it has a picture.
+pub fn source(id: &str, clean: bool) -> Result<(Source, bool), Problem> {
     let token = Keychain.token().ok_or(Problem::Unpaired)?;
     with_fusion(|c, _| {
-        c.address(&screens::plays(c, id)?)
-            .map(|a| (a, token))
+        let call = screens::plays(c, id)?;
+        let film = call.contains("video=1");
+        let call = if clean {
+            format!("{call}&clean=1")
+        } else {
+            call
+        };
+        if c.locks() {
+            return Ok((Source::Locked(call), film));
+        }
+        c.address(&call)
+            .map(|a| (Source::Open(reached(&a), token), film))
             .ok_or(Problem::Unreachable)
     })
 }
@@ -125,28 +150,146 @@ fn cookie(url: &NSURL, token: &str) -> Option<Retained<NSHTTPCookie>> {
     unsafe { NSHTTPCookie::cookieWithProperties(&all) }
 }
 
-pub fn play(on: &PageView, id: &str, at: f64) {
-    let (id, to) = (id.to_string(), Weak::new(on));
-    background(
-        on.mtm(),
-        move || source(&id),
-        move |r, mtm| {
-            let Some(p) = to.load() else { return };
-            match r {
-                Ok((address, token)) => start(&p, &address, &token, at, mtm),
-                Err(why) => ask(&p, "This can't be played now", &why.to_string(), Vec::new()),
+/// What a player plays from there, and what must be kept for as long as it does.
+pub fn item(
+    from: &Source,
+    mtm: MainThreadMarker,
+) -> Option<(Retained<AVPlayerItem>, Option<Retained<Fetches>>)> {
+    match from {
+        Source::Open(address, token) => Some((open_item(address, token, mtm)?, None)),
+        Source::Locked(call) => {
+            // (an address of a kind iOS doesn't know, so that it asks this app)
+            let url = NSURL::URLWithString(&ns("fusion-sealed://fusion/media"))?;
+            let fetches = Fetches::new(call);
+            let queue = DispatchQueue::new("fusion.player", None);
+            // SAFETY: made on the main thread; the loader's methods are called on the queue given, and the player keeps
+            // what answers them
+            unsafe {
+                let asset = AVURLAsset::URLAssetWithURL_options(&url, None);
+                asset
+                    .resourceLoader()
+                    .setDelegate_queue(Some(ProtocolObject::from_ref(&*fetches)), Some(&queue));
+                Some((
+                    AVPlayerItem::playerItemWithAsset(&asset, mtm),
+                    Some(fetches),
+                ))
             }
-        },
-    );
+        }
+    }
 }
 
-fn start(on: &UIViewController, address: &str, token: &str, at: f64, mtm: MainThreadMarker) {
-    let Some(url) = NSURL::URLWithString(&ns(address)) else {
-        return;
-    };
-    let Some(cookie) = cookie(&url, token) else {
-        return;
-    };
+/// How much of a recording is fetched at once.
+const PART: u64 = 1 << 20;
+
+define_class!(
+    /// Fetches what a player asks for, a part at a time, each a locked call.
+    // SAFETY: NSObject has no rules for its subclasses, and this has no Drop
+    #[unsafe(super(NSObject))]
+    #[name = "FusionFetches"]
+    #[ivars = String]
+    pub struct Fetches;
+
+    // SAFETY: NSObjectProtocol has no rules
+    unsafe impl NSObjectProtocol for Fetches {}
+
+    // SAFETY: the one method has the protocol's own signature
+    unsafe impl AVAssetResourceLoaderDelegate for Fetches {
+        #[unsafe(method(resourceLoader:shouldWaitForLoadingOfRequestedResource:))]
+        fn wanted(
+            &self,
+            _: &AVAssetResourceLoader,
+            request: &AVAssetResourceLoadingRequest,
+        ) -> bool {
+            let (call, request) = (self.ivars().clone(), Wanted(request.retain()));
+            std::thread::spawn(move || request.answer(&call));
+            true
+        }
+    }
+);
+
+impl Fetches {
+    fn new(call: &str) -> Retained<Fetches> {
+        let this = Fetches::alloc().set_ivars(call.to_string());
+        // SAFETY: NSObject's own init
+        unsafe { msg_send![super(this), init] }
+    }
+}
+
+/// One of the player's questions.
+struct Wanted(Retained<AVAssetResourceLoadingRequest>);
+
+// SAFETY: a loading request is made to be answered later and from any thread, and only the one it's sent to has this
+unsafe impl Send for Wanted {}
+
+impl Wanted {
+    fn answer(self, call: &str) {
+        // SAFETY: these are a loading request's own methods, called by the one thread that answers it, until it's
+        // cancelled or finished
+        unsafe {
+            let done = autoreleasepool(|_| self.told(call));
+            if self.0.isCancelled() {
+                return;
+            }
+            match done {
+                Ok(()) => self.0.finishLoading(),
+                Err(_) => self.0.finishLoadingWithError(Some(&NSError::new(
+                    // NSURLErrorCannotConnectToHost
+                    -1004,
+                    &ns("NSURLErrorDomain"),
+                ))),
+            }
+        }
+    }
+
+    /// # Safety
+    /// Only from the thread that answers this.
+    unsafe fn told(&self, call: &str) -> Result<(), Problem> {
+        // SAFETY: as the caller promises
+        unsafe {
+            let data = self.0.dataRequest();
+            let mut at = data
+                .as_ref()
+                .and_then(|d| u64::try_from(d.currentOffset()).ok())
+                .unwrap_or(0);
+            let asked = data.as_ref().map_or(2, |d| {
+                if d.requestsAllDataToEndOfResource() {
+                    u64::MAX
+                } else {
+                    u64::try_from(d.requestedLength()).unwrap_or(0)
+                }
+            });
+            let mut end = at.saturating_add(asked);
+            let mut first = self.0.contentInformationRequest();
+            while at < end && !self.0.isCancelled() {
+                let part = with_fusion(|c, _| c.part(call, at, PART.min(end - at)))?;
+                if let Some(i) = first.take() {
+                    let kind = part.kind.split(';').next().unwrap_or_default().trim();
+                    if let Some(t) = UTType::typeWithMIMEType(&ns(kind)) {
+                        i.setContentType(Some(&t.identifier()));
+                    }
+                    i.setContentLength(i64::try_from(part.of).unwrap_or(i64::MAX));
+                    i.setByteRangeAccessSupported(true);
+                }
+                end = end.min(part.of);
+                // (a Fusion that sends all of it at once: only what was asked for)
+                let most = usize::try_from(end.saturating_sub(at)).unwrap_or(usize::MAX);
+                let bytes = part.bytes.get(..most).unwrap_or(&part.bytes);
+                if bytes.is_empty() {
+                    break;
+                }
+                if let Some(d) = &data {
+                    autoreleasepool(|_| d.respondWithData(&NSData::with_bytes(bytes)));
+                }
+                at += bytes.len() as u64;
+            }
+            Ok(())
+        }
+    }
+}
+
+fn open_item(address: &str, token: &str, mtm: MainThreadMarker) -> Option<Retained<AVPlayerItem>> {
+    let url = NSURL::URLWithString(&ns(address))?;
+    let cookie = cookie(&url, token)?;
     let cookies: Retained<AnyObject> = NSArray::from_retained_slice(&[cookie]).into();
     let bearer: Retained<AnyObject> = ns(&format!("Bearer {token}")).into();
     let headers: Retained<AnyObject> =
@@ -159,50 +302,81 @@ fn start(on: &UIViewController, address: &str, token: &str, at: f64, mtm: MainTh
         ],
         &[cookies, headers],
     );
-    // SAFETY: the options' own names (a constant holds its own name), each with its kind of value; the player and
-    // its view are made and used on the main thread; AVKit is linked into the app, and its class makes a view controller
+    // SAFETY: the options' own names (a constant holds its own name), each with its kind of value, made on the main thread
     unsafe {
         let asset = AVURLAsset::URLAssetWithURL_options(&url, Some(&options));
-        let item = AVPlayerItem::playerItemWithAsset(&asset, mtm);
-        let player = AVPlayer::playerWithPlayerItem(Some(&item), mtm);
-        if at > 0.0 {
-            player.seekToTime(CMTime {
-                value: (at * 600.0) as i64,
-                timescale: 600,
-                flags: CMTimeFlags::Valid,
-                epoch: 0,
-            });
-        }
-        // heard with the ringer off too, as any player is
-        let _ = AVAudioSession::sharedInstance()
-            .setCategory_error(&ns("AVAudioSessionCategoryPlayback"));
-        let view: Retained<UIViewController> = msg_send![class!(AVPlayerViewController), new];
-        let () = msg_send![&*view, setPlayer: &*player];
-        on.presentViewController_animated_completion(&view, true, None);
-        player.play();
+        Some(AVPlayerItem::playerItemWithAsset(&asset, mtm))
     }
+}
+
+/// Fetch what a call answers and keep it as a file of this name, one at a time: what was fetched before goes.
+fn fetched(call: &str, name: &str) -> Result<String, String> {
+    // (its name is its owner's: never a way to another folder)
+    let name = name.replace(['/', '\\'], " ");
+    let name = name.trim_matches(['.', ' ']);
+    let b = with_fusion(|c, _| c.bytes(call)).map_err(|e| e.to_string())?;
+    let dir = std::env::temp_dir().join("opened");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let at = dir.join(if name.is_empty() { "File" } else { name });
+    std::fs::write(&at, b).map_err(|e| e.to_string())?;
+    Ok(at.to_string_lossy().into_owned())
+}
+
+/// Fetch a file and offer what iOS can do with it: send it to somebody, save it, print it.
+pub fn send(on: &PageView, call: &str, name: &str) {
+    let (call, name, to) = (call.to_string(), name.to_string(), Weak::new(on));
+    on.busy(true);
+    background(
+        on.mtm(),
+        move || fetched(&call, &name),
+        move |r, mtm| {
+            let Some(p) = to.load() else { return };
+            p.busy(false);
+            let at = match r {
+                Ok(at) => at,
+                Err(why) => return ask(&p, "This file didn't come", &why, Vec::new()),
+            };
+            let file: Retained<AnyObject> = NSURL::fileURLWithPath(&ns(&at)).into();
+            // SAFETY: a file's address is one of the things this shares
+            let sheet = unsafe {
+                UIActivityViewController::initWithActivityItems_applicationActivities(
+                    UIActivityViewController::alloc(mtm),
+                    &NSArray::from_retained_slice(&[file]),
+                    None,
+                )
+            };
+            in_the_middle(&sheet, &p);
+            p.presentViewController_animated_completion(&sheet, true, None);
+        },
+    );
+}
+
+/// Put the text a call answers on the clipboard.
+pub fn copy_from(on: &PageView, call: &str) {
+    let (call, to) = (call.to_string(), Weak::new(on));
+    on.busy(true);
+    background(
+        on.mtm(),
+        move || with_fusion(|c, _| c.bytes(&call)),
+        move |r, _| {
+            let Some(p) = to.load() else { return };
+            p.busy(false);
+            match r {
+                Ok(b) => p.copy(&String::from_utf8_lossy(&b)),
+                Err(why) => ask(&p, "The text didn't come", &why.to_string(), Vec::new()),
+            }
+        },
+    );
 }
 
 /// Fetch the file itself and show it as iOS shows any file, from where it can be shared or saved.
 pub fn open(on: &PageView, id: &str, name: &str) {
-    let (id, to) = (id.to_string(), Weak::new(on));
-    // (its name is its owner's: never a way to another folder)
-    let name = name.replace(['/', '\\'], " ");
-    let name = name.trim_matches(['.', ' ']).to_string();
+    let (call, name, to) = (format!("file?id={id}"), name.to_string(), Weak::new(on));
     on.busy(true);
     background(
         on.mtm(),
-        move || -> Result<String, String> {
-            let b =
-                with_fusion(|c, _| c.bytes(&format!("file?id={id}"))).map_err(|e| e.to_string())?;
-            let dir = std::env::temp_dir().join("opened");
-            // one at a time: what was opened before goes
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-            let at = dir.join(if name.is_empty() { "File" } else { &name });
-            std::fs::write(&at, b).map_err(|e| e.to_string())?;
-            Ok(at.to_string_lossy().into_owned())
-        },
+        move || fetched(&call, &name),
         move |r, _| {
             let Some(p) = to.load() else { return };
             p.busy(false);

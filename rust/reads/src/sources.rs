@@ -40,12 +40,12 @@ pub const IMAGE_EXTS: [&str; 15] = [
     "jpg", "jpeg", "png", "gif", "heic", "heif", "avif", "webp", "tif", "tiff", "bmp", "dng",
     "cr2", "nef", "arw",
 ];
-pub const DOCUMENT_EXTS: [&str; 15] = [
+pub const DOCUMENT_EXTS: [&str; 18] = [
     "pdf", "txt", "md", "rtf", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp",
-    "csv", "epub",
+    "csv", "epub", "xps", "oxps", "vsdx",
 ];
 pub const EMAIL_EXTS: [&str; 3] = ["eml", "msg", "mbox"];
-pub const WEBPAGE_EXTS: [&str; 4] = ["html", "htm", "mhtml", "webarchive"];
+pub const WEBPAGE_EXTS: [&str; 5] = ["html", "htm", "mhtml", "mht", "webarchive"];
 pub const ARCHIVE_EXTS: [&str; 7] = ["zip", "tar", "gz", "tgz", "7z", "rar", "xz"];
 
 /// The kinds a folder may hold that only come in when its `kinds` name them.
@@ -182,6 +182,10 @@ impl SourceRules {
                     out.push((*e).to_string());
                 }
             }
+        }
+        // looked inside: Telegram's export of a chat is a document (the watcher leaves other JSON alone)
+        if self.kinds.iter().any(|k| k == "other") && !out.iter().any(|x| x == "json") {
+            out.push("json".into());
         }
         out
     }

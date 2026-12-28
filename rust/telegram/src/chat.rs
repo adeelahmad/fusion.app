@@ -261,6 +261,9 @@ impl Telegram {
                 Ok(v) if v["approval"]["flow"] == "assistant" => {
                     "Not allowed: the assistant won't do it.".to_string()
                 }
+                Ok(v) if v["approval"]["state"] == "pending" => {
+                    "Recorded. More people have to answer before the flow goes on.".to_string()
+                }
                 Ok(_) if approve => "Approved: the flow goes on.".to_string(),
                 Ok(_) => "Rejected: the flow takes the rejected branch.".to_string(),
                 Err(e) => format!("Not recorded: {}", trim_dot(&e)),

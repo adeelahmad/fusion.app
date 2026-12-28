@@ -31,5 +31,17 @@ fn main() {
     let out = std::path::Path::new(&std::env::var("OUT_DIR").expect("cargo sets it")).join("app_config.json");
     std::fs::write(&out, config.to_string()).unwrap_or_else(|e| panic!("write {}: {e}", out.display()));
 
+    // Siri's and Shortcuts' actions (scripts/shortcuts.sh, src/shortcuts.rs): Swift, and nothing in Rust names it
+    println!("cargo:rerun-if-env-changed=FUSION_SHORTCUTS");
+    if let Ok(made) = std::env::var("FUSION_SHORTCUTS") {
+        let library = format!("{made}/libFusionShortcuts.a");
+        println!("cargo:rerun-if-changed={library}");
+        println!("cargo:rustc-link-arg-bins=-Wl,-force_load,{library}");
+        println!("cargo:rustc-link-arg-bins=-Wl,-needed_framework,AppIntents");
+        // (Swift's own libraries are part of macOS)
+        println!("cargo:rustc-link-arg-bins=-L/usr/lib/swift");
+        println!("cargo:rustc-link-arg-bins=-Wl,-rpath,/usr/lib/swift");
+    }
+
     tauri_build::build()
 }

@@ -261,7 +261,7 @@ fn a_v1_ledger_is_brought_forward() {
     let h = home("v1");
     std::fs::create_dir_all(&h).unwrap();
     {
-        let c = Connection::open(h.join("spend.db")).unwrap();
+        let c = fusion_db::open(h.join("spend.db")).unwrap();
         c.execute_batch(&format!("{SCHEMA}PRAGMA user_version = 1;"))
             .unwrap();
         c.execute(

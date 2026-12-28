@@ -17,7 +17,10 @@
 //!   there they're held to the budget by the accounting alone. A transcription run in its own process gets
 //!   what's free as its own limit ([`ENV`], [`share_for_child`]).
 //!
-//! No limit (the default) changes nothing: everything is admitted and nothing is unloaded.
+//! - **Caches that keep no [`Resident`]** say how to let them go with [`also`], so they're unloaded too.
+//!
+//! No limit (the default) admits everything. Models are still unloaded once they've been unused for
+//! [`Config::idle`], and while Fusion is paused.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -27,7 +30,9 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 mod child;
+mod free;
 pub use child::limit_pid;
+pub use free::{also, footprint, give_back, let_go};
 
 /// A mebibyte.
 pub const MIB: u64 = 1 << 20;
@@ -43,7 +48,7 @@ pub const ENV: &str = "FUSION_MEMORY_LIMIT_MB";
 pub struct Config {
     /// Bytes; 0: no limit.
     pub limit: u64,
-    /// A model unused this long is unloaded (only while there is a limit); zero: never.
+    /// A model unused this long is unloaded, limit or not; zero: never.
     pub idle: Duration,
 }
 
@@ -307,7 +312,7 @@ impl Budget {
     fn evict(
         &self,
         mut enough: impl FnMut(&Budget) -> bool,
-        idle_for: Option<Duration>,
+        old: &dyn Fn(Instant) -> bool,
     ) -> Vec<String> {
         let mut candidates: Vec<(Instant, u64, String, Unload)> = {
             let b = lock(&self.book);
@@ -319,7 +324,7 @@ impl Budget {
                     }
                     Hold::Lease => None,
                 })
-                .filter(|(last, ..)| idle_for.is_none_or(|d| last.elapsed() >= d))
+                .filter(|(last, ..)| old(*last))
                 .collect()
         };
         candidates.sort_by_key(|c| (c.0, c.1));
@@ -382,7 +387,7 @@ impl Budget {
                 }
             }
             // no room: let idle models go first
-            self.evict(|me| me.fits(bytes), None);
+            self.evict(|me| me.fits(bytes), &|_| true);
             if self.fits(bytes) {
                 continue;
             }
@@ -422,7 +427,19 @@ impl Budget {
 
     /// Models unused for `older_than` (all unused ones when None) unloaded; their names.
     pub fn unload_idle(&self, older_than: Option<Duration>) -> Vec<String> {
-        self.evict(|_| false, older_than)
+        self.evict(|_| false, &|last| {
+            older_than.is_none_or(|d| last.elapsed() >= d)
+        })
+    }
+
+    /// The models kept now, by name.
+    pub fn kept(&self) -> Vec<String> {
+        lock(&self.book)
+            .entries
+            .values()
+            .filter(|e| matches!(e.hold, Hold::Resident { .. }))
+            .map(|e| e.what.clone())
+            .collect()
     }
 
     /// What's free under the limit now (None: no limit).
@@ -489,6 +506,11 @@ impl Budget {
 
 /// The process tree's resident memory: this process and every process under it.
 pub fn process_tree() -> u64 {
+    sum_tree(|_, resident| resident)
+}
+
+/// `each` of this process and every process under it (its pid, its resident memory), added up.
+pub(crate) fn sum_tree(each: impl Fn(u32, u64) -> u64) -> u64 {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
     static SYS: LazyLock<Mutex<Option<System>>> = LazyLock::new(|| Mutex::new(System::new().ok()));
     let mut sys = SYS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -518,7 +540,7 @@ pub fn process_tree() -> u64 {
     }
     found
         .iter()
-        .filter_map(|pid| procs.get(pid).map(sysinfo::Process::memory))
+        .filter_map(|pid| procs.get(pid).map(|p| each(pid.as_u32(), p.memory())))
         .sum()
 }
 
@@ -538,10 +560,10 @@ pub fn global() -> &'static Budget {
     &GLOBAL
 }
 
-/// Set the limit (and start unloading idle models while there is one).
+/// Set the limit, and start unloading idle models.
 pub fn configure(config: Config) {
     GLOBAL.configure(config);
-    if config.limit > 0 && !config.idle.is_zero() {
+    if !config.idle.is_zero() {
         start_idle_unloader();
     }
 }
@@ -555,13 +577,18 @@ fn start_idle_unloader() {
                 loop {
                     std::thread::sleep(Duration::from_secs(30));
                     let c = GLOBAL.config();
-                    if c.limit > 0 && !c.idle.is_zero() {
-                        for m in GLOBAL.unload_idle(Some(c.idle)) {
-                            eprintln!(
-                                "fusion: unloaded {m} (unused for {} min)",
-                                c.idle.as_secs() / 60
-                            );
-                        }
+                    if c.idle.is_zero() {
+                        continue;
+                    }
+                    let gone = let_go(c.idle);
+                    for m in &gone {
+                        eprintln!(
+                            "fusion: unloaded {m} (unused for {} min)",
+                            c.idle.as_secs() / 60
+                        );
+                    }
+                    if !gone.is_empty() {
+                        give_back();
                     }
                 }
             });

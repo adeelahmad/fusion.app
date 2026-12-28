@@ -31,9 +31,17 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
 }
 
 /// The file a step reads for a resource: its own path, else its `content` derivative's file (None: it has neither).
+/// In a locked archive, and for a file in the vault, that's a readable copy in the step's work folder, which goes when the step is done.
 pub fn file_of(ctx: &StepCtx<'_>) -> Option<PathBuf> {
     if let Some(p) = ctx.resource.path.as_deref().filter(|p| !p.is_empty()) {
-        return Some(PathBuf::from(p));
+        let p = PathBuf::from(p);
+        // (a file in the vault: the step gets a readable copy too)
+        if fusion_crypt::door::is_ours(&p) {
+            return fusion_crypt::door::readable(&p, &ctx.work_dir)
+                .map_err(|e| log::warn!("x{}: {e}", ctx.resource.id))
+                .ok();
+        }
+        return Some(p);
     }
     let app = app_of(ctx.env)?;
     let st = app.api.store().ok()?;
@@ -47,7 +55,8 @@ pub fn file_of(ctx: &StepCtx<'_>) -> Option<PathBuf> {
     let file = db::at(&row, "file").to_str();
     let home = fusion_reads::api::home(&app.api);
     DerivedStore::for_home(&home, &app.api.env)
-        .path_of(&file)
+        .readable(&file, &ctx.work_dir)
+        .map_err(|e| log::warn!("x{}: {}", ctx.resource.id, e.message))
         .ok()
 }
 
@@ -60,7 +69,13 @@ pub(crate) async fn blocking<T: Send + 'static>(
     ctx: &StepCtx<'_>,
     f: impl FnOnce() -> Result<T, StepError> + Send + 'static,
 ) -> Result<T, StepError> {
-    let task = tokio::task::spawn_blocking(f);
+    let task = tokio::task::spawn_blocking(move || {
+        // (a model on its way: the step comes back for it, and its place is free for others meanwhile)
+        match fusion_ml::fetch::not_waiting(f) {
+            (_, Some(waits)) => Err(StepError::pending(10, waits)),
+            (r, None) => r,
+        }
+    });
     tokio::select! {
         () = ctx.cancel.cancelled() => Err(StepError::cancelled()),
         done = task => match done {

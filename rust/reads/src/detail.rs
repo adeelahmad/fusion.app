@@ -68,6 +68,11 @@ fn end_of(g: &Dict) -> f64 {
 /// Chapters from the transcript alone: cut near even times at the longest pause (a change of
 /// speaker helps), each titled by the words that set it apart from the rest of the recording.
 pub fn auto_chapters(segments: &[Dict], duration: Option<f64>) -> Vec<Py> {
+    chapters_every(segments, duration, None)
+}
+
+/// [`auto_chapters`], or about one every `every_s` seconds (at most 200): how a long meeting is split into parts.
+pub fn chapters_every(segments: &[Dict], duration: Option<f64>, every_s: Option<f64>) -> Vec<Py> {
     let segs: Vec<&Dict> = segments
         .iter()
         .filter(|g| {
@@ -82,10 +87,10 @@ pub fn auto_chapters(segments: &[Dict], duration: Option<f64>) -> Vec<Py> {
         Some(d) => d,
         None => end_of(last),
     };
-    let n: usize = if total < 240.0 {
-        1
-    } else {
-        ((total / 360.0).round_ties_even() as i64).clamp(2, 12) as usize
+    let n: usize = match every_s.filter(|e| *e > 0.0) {
+        Some(every) => ((total / every).round_ties_even() as i64).clamp(1, 200) as usize,
+        None if total < 240.0 => 1,
+        None => ((total / 360.0).round_ties_even() as i64).clamp(2, 12) as usize,
     };
     let mut cuts: Vec<usize> = vec![0];
     for k in 1..n {

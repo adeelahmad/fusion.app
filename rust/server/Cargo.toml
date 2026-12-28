@@ -22,6 +22,7 @@ fusion-stores = { path = "../stores" }
 # screen capture catalogues a silent recording as a video resource (ADR-045)
 fusion-resources = { path = "../resources" }
 rusqlite = { version = "=0.43.0", default-features = false }
+fusion-db = { path = "../db" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
@@ -43,3 +44,7 @@ screencapturekit = { version = "=12.0.2", features = ["macos_15_0"] }
 all = { level = "warn", priority = -1 }
 
 [workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

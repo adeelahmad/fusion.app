@@ -86,8 +86,11 @@ class App:
             time.sleep(0.1)
             if tok.is_file():
                 self.token = tok.read_text().strip()
-                if self.api("GET", "/api/info")[0] == 200:
-                    return
+                try:  # (the token is there a moment before anything listens)
+                    if self.api("GET", "/api/info")[0] == 200:
+                        return
+                except urllib.error.URLError:
+                    pass
         raise SystemExit(f"the app didn't start: see {self.log}")
 
     def headers(self):
@@ -113,7 +116,8 @@ class App:
                 self.proc.wait()
 
 
-FONT = Path("/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf")
+FONT = Path("/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf" if sys.platform != "darwin" else
+            "/System/Library/Fonts/Supplemental/Arial.ttf")
 
 
 def make_home():

@@ -25,7 +25,8 @@ def browser(app, env, work, top):
     web = subprocess.Popen([str(base.RUST), "ui", "--port", str(port), "--api", f"http://127.0.0.1:{app.port}"], env=env,
                            cwd=str(work), stdout=open(work / "ui.log", "a"), stderr=subprocess.STDOUT)
     site = f"http://127.0.0.1:{port}"
-    chrome = next((c for c in ("/usr/bin/google-chrome", "/opt/pw-browsers/chromium") if Path(c).exists()), None)
+    chrome = next((c for c in ("/usr/bin/google-chrome", "/opt/pw-browsers/chromium",
+                               "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome") if Path(c).exists()), None)
     try:
         def answers():
             try:

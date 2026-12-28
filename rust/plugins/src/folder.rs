@@ -10,6 +10,8 @@ use fusion_flow::step::{StepSpec, kind_ok};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::screens::Ui;
+
 /// The setting types a manifest can declare.
 pub const SETTING_TYPES: [&str; 5] = ["boolean", "number", "string", "choice", "secret"];
 
@@ -51,6 +53,10 @@ pub struct Permissions {
     /// Hosts it may reach (shown; WebAssembly nodes have no network of their own in v1).
     #[serde(default)]
     pub network: Vec<String>,
+    /// The calls of Fusion's own API it may make (`GET /api/resources/{id}`), once the owner allows them
+    /// ([`crate::access`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub api: Vec<String>,
 }
 
 /// A plugin, read and checked.
@@ -68,6 +74,8 @@ pub struct Plugin {
     pub permissions: Permissions,
     pub nodes: Vec<NodeManifest>,
     pub hooks: Vec<Hook>,
+    /// Its own pages, panels and theme.
+    pub ui: Ui,
     /// Things worth knowing that don't stop it loading (a program not found on this computer).
     pub warnings: Vec<Problem>,
 }
@@ -91,6 +99,8 @@ struct Raw {
     nodes: Vec<NodeManifest>,
     #[serde(default)]
     hooks: Vec<Hook>,
+    #[serde(default)]
+    ui: Ui,
 }
 
 impl Plugin {
@@ -150,7 +160,7 @@ impl Plugin {
             "dir": self.dir.to_string_lossy(), "nodes": nodes,
             "settings": self.settings, "permissions": self.permissions,
             "programs": self.has_programs(),
-            "hooks": self.hooks,
+            "hooks": self.hooks, "ui": self.ui,
             "warnings": self.warnings.iter().map(ToString::to_string).collect::<Vec<_>>(),
         })
     }
@@ -379,8 +389,20 @@ pub fn check(dir: &Path, version: &str) -> Result<Plugin, Vec<Problem>> {
             ),
         ));
     }
-    if raw.nodes.is_empty() {
-        problems.push(Problem::new("nodes", "nodes", "the plugin has no nodes"));
+    if raw.nodes.is_empty() && raw.ui.is_empty() {
+        problems.push(Problem::new(
+            "nodes",
+            "nodes",
+            "the plugin has no nodes, pages, panels or theme",
+        ));
+    }
+    for (at, m) in raw.ui.check(&dir) {
+        problems.push(Problem::new(at, "ui", m));
+    }
+    for a in &raw.permissions.api {
+        if let Err(m) = crate::access::may_ask(a) {
+            problems.push(Problem::new("permissions.api", "api", m));
+        }
     }
     let mut seen = std::collections::BTreeSet::new();
     let mut warnings = Vec::new();
@@ -514,6 +536,7 @@ pub fn check(dir: &Path, version: &str) -> Result<Plugin, Vec<Problem>> {
         permissions: raw.permissions,
         nodes: raw.nodes,
         hooks: raw.hooks,
+        ui: raw.ui,
         warnings,
     };
     for (i, h) in plugin.hooks.iter().enumerate() {

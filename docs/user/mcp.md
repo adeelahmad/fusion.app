@@ -17,7 +17,7 @@ assistant you already use, on your terms.
 
 ## The tools
 
-50 tools: 42 built into the server, and 8 for your recordings that come from Ask (they appear once you have
+52 tools: 44 built into the server, and 8 for your recordings that come from Ask (they appear once you have
 recordings). With several namespaces (Work, Home), the recordings' tools take a `namespace` argument: an id or `all`.
 
 | Capability | Tools |
@@ -28,7 +28,7 @@ recordings). With several namespaces (Work, Home), the recordings' tools take a 
 | Everything at once | `search_everything` (recordings' words, files' text, pictures, moments of videos and sounds, by meaning or like a file) |
 | Decisions | `decide` (one of the answers you give, a yes or no, or a score, about a text, with how likely each answer is) |
 | Sound and voices | `search_sounds`, `list_speakers` |
-| People and days | `get_person`, `get_dossier` (a topic, person or place as its page shows it), `get_day`, `catch_up` (what you promised someone, what they promised you, what to ask about) |
+| People and days | `get_person`, `person_suggestions` (who else may be this person, by voice and face; with Fusion's own token, `confirm_person_suggestions` and `reject_person_suggestions`), `get_dossier` (a topic, person or place as its page shows it), `get_day`, `catch_up` (what you promised someone, what they promised you, what to ask about), `list_documents` (whose passport, report or lease, and what's expiring; hidden numbers left out), `list_family` |
 | Recordings | `list_recordings`, `read_recording`, `recording_info`, `find_duplicates` |
 | Documents, email and files | `read_document` (a file's text by page, its language and the names it says), `list_files` (by kind or language), `list_languages` |
 | How things are organised | `list_collections`, `list_namespaces`, `list_kinds`, `get_kind`, `list_homes`, `get_home`, `resource_info` |

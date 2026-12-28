@@ -5,7 +5,9 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {get} from '../api';
 import {navigate, useLocation} from '../router';
 import {Line, LineIcon} from '../shell/icons';
-import {Mic, transcribe, warmUp} from '../voice/voice';
+import {Mic, Saying, warmUp} from '../voice/voice';
+import {findFeatures} from '../shell/places';
+import {openSpotlight, SPOTLIGHT_KEY} from '../spotlight/Spotlight';
 import {askedOf, findHref, Suggestion} from './model';
 import './search.css';
 
@@ -22,6 +24,7 @@ export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}
   let [hearing, setHearing] = useState<'off' | 'listening' | 'reading'>('off');
   let input = useRef<HTMLInputElement>(null);
   let mic = useRef<Mic | null>(null);
+  let saying = useRef<Saying | null>(null);
   let id = useId();
   useEffect(() => setQ(here), [here]);
 
@@ -70,6 +73,12 @@ export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}
     }
   };
 
+  let visit = (href: string) => {
+    setOpen(false);
+    navigate(href);
+    input.current?.blur();
+  };
+
   // "/" as on Google; a recording's page keeps it for finding in the transcript
   useEffect(() => {
     let onKey = (e: KeyboardEvent) => {
@@ -87,23 +96,29 @@ export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  useEffect(() => () => mic.current?.close(), []);
+  useEffect(() => () => {
+    saying.current?.drop();
+    mic.current?.close();
+  }, []);
 
   let stop = async () => {
     let m = mic.current;
     if (!m) {
       return;
     }
+    let said = saying.current;
     mic.current = null;
-    let {blob, seconds} = m.end();
-    m.close();
-    if (seconds < 0.4) {
+    saying.current = null;
+    if (!said) {
+      m.close();
       setHearing('off');
       return;
     }
     setHearing('reading');
     try {
-      let text = (await transcribe(blob)).text.trim();
+      let words = said.finish();       // (takes the last of the sound at once)
+      m.close();
+      let text = await words;
       if (text) {
         setQ(text);
         go(text);
@@ -134,15 +149,21 @@ export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}
     }
     mic.current = m;
     m.begin();
+    saying.current = new Saying(m, words => words && setQ(words));
     setHearing('listening');
     setTimeout(() => mic.current === m && stop(), LONGEST_MS);
   };
 
-  let shown = open && list.length > 0;
+  // the app's own pages by name, old names too ("duplicates", "graph"): under what the archive has, two at most
+  let pages = open && q.trim().length > 2 ? findFeatures(q).slice(0, 2) : [];
+  let all = list.length + pages.length;
+  let shown = open && all > 0;
   return (
     <form role="search" className="fu-search" data-big={big || undefined} data-open={shown || undefined} onSubmit={e => {
       e.preventDefault();
-      if (shown && at >= 0) {
+      if (shown && at >= list.length) {
+        visit(pages[at - list.length].href);
+      } else if (shown && at >= 0) {
         take(list[at]);
       } else {
         go(q);
@@ -164,12 +185,12 @@ export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}
             if (e.key === 'ArrowDown') {
               e.preventDefault();
               setOpen(true);
-              if (list.length) {
-                setAt(x => (x + 1) % list.length);
+              if (all) {
+                setAt(x => (x + 1) % all);
               }
             } else if (e.key === 'ArrowUp' && shown) {
               e.preventDefault();
-              setAt(x => (x <= 0 ? list.length - 1 : x - 1));
+              setAt(x => (x <= 0 ? all - 1 : x - 1));
             } else if (e.key === 'Escape' && shown) {
               e.preventDefault();
               e.stopPropagation();
@@ -185,6 +206,12 @@ export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}
         <button type="button" className="fu-searchbtn" aria-label={hearing === 'listening' ? 'Stop and search' : 'Search by voice'} aria-pressed={hearing === 'listening'} disabled={hearing === 'reading'} onClick={speak}>
           <Line name="mic" size={22} />
         </button>
+        {!big && (
+          <button type="button" className="fu-keybtn" title="Find pages, people, settings and things to do" onClick={() => {
+            setOpen(false);
+            openSpotlight(q);
+          }}><span className="fu-sr-only">Find anything </span>{SPOTLIGHT_KEY}</button>
+        )}
         {big && <button type="submit" className="fu-searchgo" aria-label="Search"><Line name="go" size={22} /></button>}
       </div>
       {shown && (
@@ -194,6 +221,13 @@ export function SearchBox({big, autoFocus}: {big?: boolean; autoFocus?: boolean}
               <Line name={ICON[s.kind] || 'search'} size={20} />
               <span className="fu-suggesttext">{s.text}</span>
               {s.about && <span className="fu-suggestabout">{s.about}</span>}
+            </li>
+          ))}
+          {pages.map((f, i) => (
+            <li key={f.href} id={`${id}-${list.length + i}`} role="option" aria-selected={list.length + i === at} onMouseDown={e => e.preventDefault()} onClick={() => visit(f.href)}>
+              <Line name={f.icon || f.place.icon} size={20} />
+              <span className="fu-suggesttext">{`Open ${f.label}`}</span>
+              <span className="fu-suggestabout">{f.why || (f.place.label === f.label ? 'Page' : f.place.label)}</span>
             </li>
           ))}
         </ul>

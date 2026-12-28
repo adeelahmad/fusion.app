@@ -305,7 +305,7 @@ fn the_flows_api_end_to_end() -> Result<()> {
     assert_eq!(one["flow"]["nodes"].as_array().map(Vec::len), Some(7));
     assert_eq!(one["live"]["watching"], json!(true));
     let steps = get(&api, "GET /api/flows/steps", &[], &[])?;
-    assert_eq!(steps["steps"].as_array().map(Vec::len), Some(189));
+    assert_eq!(steps["steps"].as_array().map(Vec::len), Some(206));
     let types = get(&api, "GET /api/flows/types", &[], &[])?;
     assert_eq!(types["types"].as_array().map(Vec::len), Some(35));
     for route in [
@@ -1423,12 +1423,18 @@ fn the_flows_api_end_to_end() -> Result<()> {
     let far = Arc::new(Far::default());
     fusion_sandbox::set_remote(Some(far.clone()));
     fusion_sandbox::set_pools(Some(far.clone()));
+    // and wherever there's room (ADR-169): this machine is busy, the first node naps, the second does it
+    fusion_sandbox::spread::set_here_free(Some(Arc::new(|| false)));
     let model = home.join("stand-in.bin");
     std::fs::write(&model, "a model").map_err(|e| fail(e.to_string()))?;
     let model = whisper
         .clone()
         .unwrap_or_else(|| model.to_string_lossy().into_owned());
-    for (id, at) in [("away", "node:GPU"), ("rented", "pool:gpu")] {
+    for (id, at) in [
+        ("away", "node:GPU"),
+        ("rented", "pool:gpu"),
+        ("spread", "spread"),
+    ] {
         nodes.push(json!({"id": id, "step": "asr.whisper",
             "params": {"model": model, "language": "en", "run_on": at}}));
         edges.push(json!({"from": "level.audio", "to": format!("{id}.audio")}));
@@ -1509,7 +1515,7 @@ fn the_flows_api_end_to_end() -> Result<()> {
     }
 
     // what came back from the other machines, on the recording's clock and kept as text
-    for id in ["away", "rented"] {
+    for id in ["away", "rented", "spread"] {
         let lines = out(id)["transcript"]["lines"].clone();
         assert!(
             lines.as_array().is_some_and(|l| !l.is_empty()),
@@ -1536,11 +1542,12 @@ fn the_flows_api_end_to_end() -> Result<()> {
     went.sort();
     assert_eq!(
         went,
-        ["GPU", "POOL-1", "POOL-2"],
-        "the pool's run went again"
+        ["BOX", "GPU", "NAP", "POOL-1", "POOL-2"],
+        "the pool's run went again, and the spread one to the next node"
     );
     fusion_sandbox::set_remote(None);
     fusion_sandbox::set_pools(None);
+    fusion_sandbox::spread::set_here_free(None);
 
     // webhooks (ADR-062): a call with the hook's token starts a run named for the hook; another lets the items waiting
     // at a hook.wait step go on with the call's body; off, deleted and old tokens refused
@@ -1714,6 +1721,58 @@ fn the_flows_api_end_to_end() -> Result<()> {
         "{its:?}"
     );
 
+    // more calls than the hook takes in a minute (the two above count): 429, saying when to try again
+    post(
+        &api,
+        "PATCH /api/hooks/{id}",
+        &[("id", &rid_hook)],
+        json!({"per_minute": 3}),
+    )?;
+    let auth = [("x-fusion-hook-token", rtoken.as_str())];
+    let (status, _) = hook_call(&rid_hook, &auth, json!({}));
+    assert_eq!(status, 409, "the third is taken (nothing waits)");
+    let (status, _) = hook_call(&rid_hook, &auth, json!({}));
+    assert_eq!(status, 429);
+
+    // a time limit on the wait: the item fails, or goes on along `late`
+    let limited = |on: &str| {
+        json!({"title": "Waits a little", "triggers": ["manual"], "nodes": [
+            {"id": "w", "step": "hook.wait",
+             "params": {"hook": rid_hook, "timeout_minutes": 0.001, "on_timeout": on}},
+            {"id": "after", "step": "meta.fs"}],
+            "edges": [{"from": "w.late", "to": "after.go"}]})
+    };
+    for (on, waited, then) in [("fail", "failed", "skipped"), ("go_on", "done", "done")] {
+        post(
+            &api,
+            "PUT /api/flows/{id}",
+            &[("id", "waits-little")],
+            limited(on),
+        )?;
+        let run = post(
+            &api,
+            "POST /api/flows/{id}/runs",
+            &[("id", "waits-little")],
+            json!({"scope": {"by": "ids", "ids": ["m1"]}}),
+        )?;
+        let run = run["run"].as_str().unwrap_or_default().to_string();
+        until(20.0, "the wait's time to be up", || {
+            !matches!(state_of(&api, &run).as_str(), "running" | "queued" | "")
+        })?;
+        let its = items(&api, &run)?;
+        let state = |node: &str| {
+            its.iter()
+                .find(|i| i["node"] == json!(node))
+                .map(|i| i["state"].clone())
+        };
+        assert_eq!(state("w"), Some(json!(waited)), "{on}: {its:?}");
+        if then == "done" {
+            assert_eq!(state("after"), Some(json!(then)), "{on}: {its:?}");
+        } else {
+            assert_ne!(state("after"), Some(json!("done")), "{on}: {its:?}");
+        }
+    }
+
     // flows.json
     let s = get(&api, "GET /api/flows/settings", &[], &[])?;
     assert_eq!(
@@ -1753,6 +1812,19 @@ impl fusion_sandbox::Remote for Far {
     fn manage(&self, _: &str, _: &str, _: &str, _: usize) -> std::result::Result<Value, String> {
         Err("no sandboxes there".into())
     }
+    fn step_machines(&self, _: &str) -> Vec<fusion_sandbox::native::StepMachine> {
+        ["BOX", "NAP"]
+            .map(|id| fusion_sandbox::native::StepMachine {
+                machine: fusion_sandbox::Machine {
+                    place: format!("node:{id}"),
+                    name: id.into(),
+                    ready: true,
+                    note: String::new(),
+                },
+                gpu: id == "NAP",
+            })
+            .into()
+    }
     fn run_step<'a>(
         &'a self,
         node: &'a str,
@@ -1763,7 +1835,7 @@ impl fusion_sandbox::Remote for Far {
             if let Ok(mut w) = self.went.lock() {
                 w.push(node.to_string());
             }
-            if node == "POOL-1" {
+            if node == "POOL-1" || node == "NAP" {
                 return Err(TaskError::away("the link dropped"));
             }
             let (kind, version) = (task.kind.as_str(), task.version);

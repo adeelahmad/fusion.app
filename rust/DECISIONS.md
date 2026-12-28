@@ -1025,6 +1025,14 @@ gets what the limit leaves after everything else (at least a tenth of the limit)
 played once stays until the limit is reached and then the least recently used goes. rclone, not Fusion, does the
 caching and its eviction; Fusion sets its size when it starts it. A union remote over local folders isn't needed:
 files here are already served directly with ranges.
+Amended 2026-12-27 (leftovers and the inbox): every upload is written down first in `<home>/offloaded.txt` (one address a
+line; the notes beside moved files are added when it's first read). Storage › Local storage › Find leftover copies lists
+the copies in `.fusion/offload/` that this record names and nothing here points to: no file, no `.remote` note, no row
+naming the file or its step's result, and for datasets and models no folder. They're deleted only when the owner presses
+Delete, and looked for again first. Copies not in the record are counted and never deleted, because several computers may
+share a store and a copy doesn't say whose it is. If the store or the catalogue can't be read, nothing is listed. The
+node inbox now moves too, last, and only recordings the catalogue has transcribed; when the default store already has the
+same copy of a recording (`copies`), the note points there and nothing is uploaded twice.
 
 Amended 2026-12-04 (rclone's secrets, with ADR-042): rclone keeps its remotes' passwords and tokens in rclone.conf,
 only obscured (reversible). When the home keeps its secrets in the OS store, Fusion's own rclone.conf is encrypted
@@ -1475,8 +1483,6 @@ Decision:
   outputs, replay), `POST /api/flows/runs/{run}/items/{item}/replay` (409 while the resource is still going through).
 Not adopted: Rivet's sleep, message wait, race and try/rollback primitives as node kinds; the `control` role covers
 gates, and a race or sleep node can come later as an ordinary node if a flow needs one.
-
-
 
 ## ADR-051: What a picture shows (P10 pass 2): CLIP vectors, zero-shot tags and search by words
 
@@ -5348,6 +5354,29 @@ tunnel (ADR-140) needs a sign-in in a browser and can't record in the background
 each phone has its own switches. Sending stops when iOS suspends the app and goes on when it's opened. The assistant,
 Teach, Automate and Settings open in the browser. Not run on a device yet.
 
+**Amended 2026-12-27: a phone does what the web app does with a recording, what waits and how things are put in order.**
+The owner: "we don't want to lose any of those features, and I mean including in the UI". `PASSED` grows by the calls
+that read along, fix and share a recording, answer everything on To review, and keep homes, collections, tags, kinds,
+people and catch-ups; reads need `library`, all else `change`. Still no call that reaches settings, sign-in, workflows,
+plugins or files outside the library: those pages open as Fusion's own web pages in Safari's view inside the app
+(SFSafariViewController), behind ADR-140's sign-in, which the app never sees. `rust/phone/src/places.rs` lists every
+page, and a test fails when the web app's list (`web/src/shell/places.ts`, `web/src/settings/topics.ts`) has one it
+doesn't. A phone somebody else holds could now rename, merge and delete a collection or a home too, each of which can be
+undone or keeps the files; the answer stays the same: unpair it, or turn off `change`.
+Share to Fusion is an extension of its own (`$(FUSION_ID).share`, class `FusionShare`), with the app's folder and
+keychain, the way the keyboard is; background sending is the task `$(FUSION_ID).send`. Both names stay.
+
+**Amended 2026-12-27: sending and looking up from anywhere on an iPhone and iPad.** The owner: "integrate sharekit
+action kit ... as well as finder extension on ios and mac ... such as sending anything to fusion". Search in Fusion is an
+extension too (`$(FUSION_ID).look`, class `FusionLook`): the app's own screens over another app. What goes with a sent
+thing (note, people, tags, a collection: ADR-152's four, in its words) is asked for on Share's own screen after the file is
+kept, so nobody waits for a form, and no third extension is needed: a free Apple account may make ten app ids in a week.
+The Files app shows one folder of ours, Send to Fusion, whose files are moved to the outbox. New calls: `known` (has
+Fusion this file? by its content key; needs `library`), `choices` and `with` (needs `change`). Names that stay: the
+extension's id, the folder's name, and `with=` on `add`.
+Documents and family (ADR-148) are answered on the phone too. `papers/{id}/show` isn't passed on: a hidden number shows
+on the computer only, though a phone that may see the library can open the file it's written in.
+
 ## ADR-143: Sync between devices is sealed files in a folder they share
 
 Status: accepted (2026-12-27; the owner asked for "The clipboard n search index data maube allow user to choose from
@@ -5487,3 +5516,947 @@ names `mine/<id>`; the Ask endpoints `mine-<id>` (saved with conversations); `/a
 **Consequences:** a new base model needs every model taught again, from the same facts. A model of 1.5 billion parameters
 learns facts and turns of phrase, not judgement, and answers wrongly with confidence when asked about something near
 what it learned; Ask, which reads the files as well, is the place to use it.
+
+## ADR-147: A copy of the databases and settings before a new version changes them
+
+**Date:** 2026-12-27. **Status:** decided.
+
+**Context.** Migrations only add (ADR-025), and an older program opens an archive a newer one has used, which
+`upgrade_e2e.py` checks. That protects against what we thought of. A mistake in a new version, a full disk or a crash
+halfway could still harm the one place a person's transcripts, people and notes are, and Fusion made no copy unless the
+person had set up backups.
+
+**Decision.** `fusion_stores::before_update` runs before anything opens a database.
+1. **When:** a build other than the last one used on this home (its version, and its file's size and time, since two
+   builds can say the same version).
+2. **What:** every SQLite database and settings file at the top of the home, `clips/clips.db`, `flows/` and `prompts/`,
+   and a catalogue or config.yml kept elsewhere. Not the recordings, made files, models or search indexes (large, and
+   never rewritten by an update), and never a file named for a secret, token or key.
+3. **No copy, no update.** With too little room, older copies go first, never the newest. If it still doesn't fit, the
+   program stops having changed nothing and says how much to free. `fusion copies skip` is the person's way past it. We
+   chose stopping over starting with a warning: a disk that full can't hold what Fusion writes next either.
+4. **Whole or not there:** made in `<time>.part`, synced, renamed, then the program is noted. Going back saves what's
+   there now, lays every file beside its place, then renames; a stop halfway is finished at the next start.
+5. **Three are kept.** Files made since a copy stay when going back.
+
+**One-way doors:** `<home>/before-updates/<UTC time>/copy.json` (`format` 1), `last.json`, `go-back.json`; the command
+`fusion copies`; `/api/before-updates`.
+
+**Consequences:** the first start of a new version takes as long as copying the databases (no time on APFS, Btrfs and
+XFS, which clone). Someone developing Fusion gets a copy for each build they run on a home, three at most.
+
+## ADR-148: Documents under people, and family: suggested by rules, filed by a press
+
+Status: accepted (2026-12-27; the owner asked for relationships between people as a graph, documents under one or more
+people with their numbers and dates, and suggestions that "a human clicks and approve"; then "maintaining and adding
+them is a hasle"). Names picked by the thread; the owner to confirm.
+
+**Context.** People keep family papers in folders with names like "passport new" and "passport old", and give up on
+keeping them in order. A notes app can hold them, but every field is typed by hand and every file moved by hand. Fusion
+already reads documents, pictures and email, and people are its hub.
+
+**Decision.**
+1. **A document is a file already in the library**, with a type, a section, fields and the people it's about. Nothing
+   is copied. Whose it is goes in `resource_people` (`by = 'papers'`), as for any file about a person.
+2. **Rules, no model.** `rust/papers` knows 30 types by their words and the strip at the foot of a passport
+   (ICAO 9303, its check digits checked). Whose it is comes from the names on it, never from a face or a voice.
+3. **Nothing is filed until the owner says so.** What was left out isn't suggested again.
+4. **The measure is presses:** one for a file, one for everything that waits, one for a newer version, which also marks
+   the old one as replaced. `rust/tools/papers_e2e.py` counts them and fails above that.
+5. **Relationships are said once.** One link reads both ways (`parent_of` is mother, child, daughter in the owner's own
+   words). What seems to follow is a question. A document never spreads along a relationship.
+6. **Hidden numbers.** A field marked `secret` is read and written only by `hidden.rs`. It isn't in lists or search, and
+   showing one is refused to agents. `fusion_config::screen` takes hidden values out of what goes to an AI model that
+   isn't Fusion's own or on the owner's network, to MCP and to Telegram; datasets mask them and won't export one. They
+   are plain in the catalogue file until ADR-150 encrypts the whole of it.
+7. **No passwords.** That's a password manager's job.
+8. **Fusion's own folder is looked in when it's the watched one.** Files added by hand are kept in `<home>/added`, and
+   the watcher left out everything under the home, so they were kept but never read.
+
+**One-way doors:** the catalogue extension `fusion_papers` (tables `papers`, `paper_fields`,
+`paper_people`, `tie_words`, `tie_answers`), its states `waiting|filed|no`, sections, types and field names; the link
+kinds `parent_of`, `partner_of`, `sibling_of`, `grandparent_of`, `relative_of`, `friend_of`, `works_with`, `knows`; the
+step `people.papers`, `/api/papers…`, `/api/family…`, the pages `/papers` and `/family`, the MCP tools
+`list_documents` and `list_family`, the usage names.
+
+**Consequences:** the rules need their words kept up (`cues.rs`), and read English best. A number that wasn't read
+can't be taken out of what's sent. The file itself still shows everything to whoever opens it. A picture of a paper
+isn't sent to a model elsewhere at all when it holds a hidden number.
+
+## ADR-153: Worth knowing, and a guided session on an invented family
+
+Status: accepted (2026-12-27; the owner asked to test everything in one session, with a demonstration of what only such
+a program can do: connect what's in different files, say where each fact is from, notice what needs attention, act on a
+press, and learn from a correction). Names picked by the thread; the owner to confirm.
+
+**Context.** Search finds what you look for, and Catch up lists promises. Nothing told anyone that the trip booked by
+email is on the day of the operation they promised by phone to drive to. And there was no way to see Fusion work without
+first giving it a life's worth of files: the demo holds six meetings, all read beforehand.
+
+**Decision.**
+1. **`rust/noticed` puts files side by side by rules.** It keeps facts (a trip, a party, a food someone can't have, a
+   price, a bill, a passport's last day), each with its words and its place, and joins them into notices of four kinds.
+   It uses Catch up's promises and Documents' fields rather than reading for those again. No model, so it's free, works
+   offline and gives the same answer twice.
+2. **Every notice shows the steps it rests on.** A step that isn't in the files says it's common knowledge, and a notice
+   that rests on something only usually so says it's a guess.
+3. **A wrong step is taken back where it's shown.** What rested on it goes at once, and the same words aren't read that
+   way again.
+4. **It never acts outside Fusion.** It drafts a message to copy, and puts a thing on the Catch up list when asked.
+5. **The guided session is a namespace** (ADR-076) made from `rust/demo/family.tar.gz`. A `try.json` in its home makes it
+   the session's; nothing of `/api/try` writes to a home without one. Deleting it is deleting the namespace.
+6. **What it shows is Fusion's own work.** Three recordings were read by Fusion as the pack was made, and kept with its
+   mistakes. The rest is read in front of the person. There's no prepared answer anywhere in it, and the page says so.
+7. **Days are written as it's made,** in the email, on the passport and in the catalogue, so what's to come always is.
+8. **A step is an entry in a list** (`web/src/tryout/steps.tsx`, `hands.tsx`): what to do, what to see, where. A feature
+   adds its own.
+
+**One-way doors:** the catalogue extension `fusion_noticed` (its tables), notice kinds and keys, `/api/noticed…`,
+`/api/try…`, `/noticed`, `/try`, `try.json`, step ids (marks are kept under them), `fusion try`, the usage names
+`noticed` and `try`.
+
+**Consequences:** rules see only what they know, in English or through a translation; the page says not to rely on it
+alone. The pack adds to the binary. While the session is open the owner's own new files wait, as with any namespace.
+
+## ADR-149: Siri, Shortcuts, links from other apps and the Apple Watch ask one thing: a question in, an answer out
+
+**Date:** 2026-12-27. **Status:** accepted (the owner: "Apple Watch version should allow you to add things or query
+things, and Siri integration, like having ability to ask Siri to get something, and shortcuts application implementation
+as well, or X callback"). Names picked by the thread; the owner to confirm. Builds on ADR-139 and ADR-142.
+
+**Context.** Four doors to the same few things: ask, search, add, hear what waits, catch up. The owner wants most of it
+in Rust and has a free Apple account. Apple's rules decide the rest: App Intents are read out of Swift source as the app
+is built; a Watch app draws with SwiftUI alone; Rust ships no ready-made standard library for the older Watches
+(`arm64_32`); SiriKit, push and associated domains need a paid account, App Intents, App Shortcuts, URL schemes and
+Watch apps don't.
+
+**Decision.**
+1. **One question, one answer.** `rust/phone/src/quick.rs` takes a `Quick` (`ask`, `search`, `note`, `waiting`, `decide`,
+   `catch_up`, `copied`) and gives a `Said` (words to speak, the whole text, results, whether it waits). It's tested on
+   any computer against a real Fusion. Siri, Shortcuts, links and the Watch each carry it and add nothing.
+2. **Swift only where nothing else works:** `ios/shared/Intents.swift`, a bridge to four C functions of ours, and
+   `ios/watch/`. No logic in it.
+3. **The Watch has no pairing.** It asks the iPhone over WatchConnectivity, which starts the iPhone's app when needed. So
+   a lost Watch holds no token, and it may do what its iPhone may. Recordings and notes wait on the Watch as files.
+4. **A link proves nothing about who sent it** (iOS doesn't say). One that opens a screen does so. One that adds
+   something shows it, each time. One that wants an answer (x-callback's `x-success`) shows the question and the app it
+   goes to: once, always, or no. An app is known by its scheme; answers never go to the web, mail, calls or Fusion's own
+   schemes. The allowed ones are listed in Set up and are forgotten with the pairing. A link never starts the microphone.
+5. **Every App Intent needs an unlocked device,** adding included. Approving isn't one: a misheard word would do it. The
+   Watch has buttons for it.
+6. **The token can be read while the iPhone is locked**, once it was unlocked since it started, on that device only: a
+   Watch asks an iPhone in a pocket. It was readable only while unlocked. An app updated from before keeps it again once.
+7. **Over in 24 seconds.** iOS gives a background action about 30. Ask searches first, so a slow model still leaves the
+   closest match.
+8. **No tool intents for now.** Apple's Siri AI preview (iOS 27.3) lets Siri fill in a question by itself, but an app that
+   has one tool intent loses its App Shortcuts in Siri, and it's a preview. Asked again when it's released.
+9. One more call for a paired device: `GET /phone/v1/catchup` (Library).
+10. **On the Mac, Fusion.app is the same door.** `scripts/shortcuts.sh` compiles the same Swift into the app, and
+    `desktop/src-tauri/src/shortcuts.rs` has the same C functions. It calls `/phone/v1/…` on this computer with the
+    owner's token (`PhonesState::here`), which that address takes only from a local name and never through the tunnel.
+    An answer to another app is asked about each time: the Mac app has no list to take a standing yes back from.
+    Without Xcode the app is built without the actions. On Windows and Linux such links only open the page.
+
+**One-way doors:** the scheme `fusion` on iOS; the links' actions (`ask`, `search`, `add`, `record`, `open`) and their
+parts (`q`, `limit`, `text`, `url`, `ref`, `name`, `person`, `screen`), what comes back (`text`, `found`, `kept`,
+`errorCode`, `errorMessage`); the App Intents' type and parameter names, which people's shortcuts keep; the Watch app's
+id `<app id>.watch`; `catchup`; `links.json` on the device.
+
+**Consequences:** Siri asks for the question after the phrase: Apple lets a phrase hold no free text. English phrases only
+so far. Two apps can claim one scheme, and iOS picks which gets an allowed answer. A Mac whose Xcode has no watchOS builds
+the app without the Watch.
+
+## ADR-150: What Fusion keeps is locked, with one key
+
+**Date:** 2026-12-27. **Status:** decided (the owner chose "Lock what Fusion keeps" that day); built in steps, each switched
+on only for an archive whose owner says so.
+
+**Context.** Passwords, backups and sync are encrypted. The databases, the files Fusion makes and the copies in a plain
+default store are not: whoever reads the disk or the remote reads everything. The owner asked for encryption at rest as
+Signal Desktop does it, with SQLCipher and rclone's crypt. Measurements and traps:
+`rust/research/encryption-2026-12-27.md`.
+
+**Decision.**
+1. **One key.** 32 random bytes, the ones the backups already have (`backup-key.json`, in the system's secret store). Each
+   use has its own keys from it (HKDF-SHA256, `Keys::of(master, key id, purpose)`), so nothing sealed for one use is
+   taken for another. It never changes when the passphrase does.
+2. **Ways in.** `keys.json` holds the key locked by the passphrase (scrypt) and by the recovery key, as backups always
+   had it, and lies beside whatever leaves the computer. Its new list `more` is room for others: `{"kind": "recovery",
+   "sealed": ..}` is the key locked by a further recovery key. A kind that a version doesn't know is passed over. A GPG
+   key (or a YubiKey) opens the archive this way: the further recovery key is encrypted to it, so Fusion needs no GnuPG,
+   and what `gpg --decrypt` prints goes where the recovery key goes. Optional, and out of sight for everyone else.
+3. **Databases** in the SQLCipher 4 format, through SQLite3 Multiple Ciphers (MIT): no OpenSSL, and SQLCipher itself opens
+   the files. Not ChaCha20, which is faster but which few other tools open.
+4. **Files Fusion makes** in rclone's crypt format, read and written in Rust, with size and checksum in the locked
+   database (the format doesn't notice a file cut at a block's edge).
+5. **The person's own folders stay as they are.** A private vault is there for what they choose to put in it.
+6. **An existing archive** is locked only after the person has typed the recovery key back and a backup has been
+   checked. A copy is locked, compared row by row and only then takes the original's place. The readable one stays until
+   they say it can go.
+7. Signal's code is AGPL-3.0: its design, none of its code.
+8. **As built for the databases (2026-12-27).** The purpose is `databases`; its contents key is SQLCipher's raw key, the same
+   for every database of a home. A file's first 16 bytes say whether it's locked, so plain and locked ones work side by
+   side and a stop halfway leaves an archive that opens. `<home>/databases-locked.json` (format 1) says they're locked and
+   holds what `keys.json` holds, so the passphrase or the recovery key opens an archive whose secret store is gone. The
+   readable ones stay as `<file>.readable` until the person deletes them; Fusion suggests it after 14 days and never does
+   it by itself. A database that comes out of another computer's backup gets this computer's key, or brings its own to a
+   computer that has none.
+9. **The default store (2026-12-27).** "Lock what goes there" makes a secure store (rclone crypt over chunker, 64M) in
+   `<place>/locked`. Its two passwords are the archive's keys for `default store <id> password` and `default store <id>
+   salt`, base64url; `<place>/locked-keys.json` holds the id and the same `keys` as `keys.json`. So the recovery key opens it
+   on a new computer, and rclone opens it with the two passwords. A store in use moves only when the person asks; its
+   readable copies stay, and are counted.
+10. **The files Fusion makes (2026-12-27).** The purpose is `files`; its contents key locks each file of `<home>/derived`
+    in rclone's crypt format, names as they are. Everything reads and writes them through `fusion_crypt::door`, plain or
+    locked, so both work side by side. A row's size and digest are the contents'. A program that needs a file gets a
+    readable copy in the step's work folder, deleted with it. New files are locked once the databases are. Those from
+    before are locked when the person deletes the readable databases, since until then "go back" is one press; going
+    back unlocks them all, while Fusion runs. What the person had made (`made`) stays readable: they open it themselves.
+    These files aren't in backups and can be made again, so a lost key costs time, not data.
+11. **The vault (2026-12-27).** A file of the person's own goes in only when they ask for that file, and only once the
+    databases are locked. It becomes `<home>/vault/<16 hex>/file.<ending>`, the transcripts beside it `1.<ending>`, …, and
+    `about.json` (`{format: 1, id, name, at, files: [{file, was, size, sha256}]}`), each locked with the contents key of
+    `files`. The file's row points there; the table `vault` says what's inside. The locked copy is read back and
+    compared before the row changes, and the original is compared again before it's deleted. ffmpeg reads a locked file
+    from an address on this computer that nobody can guess (`fusion_crypt::serve`), so playing one leaves nothing readable.
+    Unlike the files Fusion makes, these may be the only copy, so `vault` belongs in every backup.
+    (They go with the home, ADR-164.) On a computer that has a key already, what comes back is locked again with that.
+12. **A GPG key (2026-12-28).** Its entry in `more` is a `recovery` one with `openpgp: {fingerprint, who, at, message}`: the
+    key's own recovery key, encrypted to it as an armored OpenPGP message (the container with AES-256 that every GnuPG since
+    2.0 opens). The crate `pgp` (rPGP; MIT or Apache-2.0) reads the public key and writes the message. Fusion checks that
+    the key signed itself, wasn't revoked or expired, and has a part that encrypts. A version that doesn't know `openpgp`
+    still takes the recovery key it gives. It's a restic password too, `fusion GPG key <last 16>`.
+
+**One-way doors:** the two formats; the purposes' names (`databases`, `snapshot`, `files`); `databases-locked.json`;
+`more`, its kind `recovery` and that kind's `openpgp`; that the backups' key is the key
+for everything; `locked/` and `locked-keys.json` in a default store, and its two purposes; the vault's folder, its names and `about.json`.
+
+**Consequences:** with the computer, the passphrase and every recovery key gone, nobody can open the archive. Whoever is
+already inside an unlocked computer still reads it. `rust/tools/encryption_speed.py` measures what locking costs; on a Mac
+it's still to be run, on the next build tried there. Until then Fusion locks nothing unless asked and suggests nothing.
+
+## ADR-156: The Mac is in charge, and nothing stops when it's away
+
+**Date:** 2026-12-27. **Status:** decided (the owner chose "Keep the Mac in charge" on the card that listed the new files
+and messages).
+
+**Context.** One computer (the Mac) holds the archive. Nodes, rented machines, iPhone, iPad and Watch all needed it there:
+a step on a node was thrown away 180 seconds after the Mac went quiet, and lost when either side restarted. The owner
+wants a node to "continue doing that unless I pause it or stop it and keep the results to itself", and devices to work
+from what they saved. Their words for it: central authority, distributed autonomy.
+
+**Principles, and what they mean here.**
+
+| Principle | Here |
+|---|---|
+| Graceful degradation | Each device does what it can alone, and says that the Mac isn't connected |
+| Eventual consistency | What was done apart comes together by itself on reconnecting |
+| Distributed autonomy | A node needs nothing from the Mac for a task it has |
+| Offline-first | A connection adds to what works; it isn't what makes it work |
+| User sovereignty | No server of anyone else's: the machines talk to each other |
+
+| Component | Mac connected | Mac away |
+|---|---|---|
+| iPhone, iPad | Everything | Recording, what was opened before, changes queued |
+| Apple Watch | Recording and questions | Recording, what it saved |
+| Nodes, rented machines | Take and do work | Go on with the work they have |
+| Mac | Coordinates | Brings the changes together when it's back |
+
+**Which work goes on without the Mac.** Work that was handed over whole before it went: the step, its settings and its
+files. A machine starts nothing else. It never decides to spend money, use a key, send a message or write to the archive.
+
+**Decision.**
+1. **Hand tasks over** (`fusion-nodes` `handed`, `kept`). A step for a node is written down on the Mac, its files go over in
+   pieces with a checksum each, and from then on the node owns it: a queue on its disk, through restarts. A pause of the
+   run holds its tasks there; a cancel deletes them. A node says it knows this with `keeps: 1` in `step.hello`; others
+   work as before.
+2. **Durable acknowledgement.** A node deletes a result only when the Mac says so, and the Mac says so only when the
+   result is in the archive on its disk. Where backups are on, it waits for a backup that began later than that.
+3. **Scoped delegation.** A node takes tasks only from machines it trusts, and each has its time limit. A rented machine
+   stops at its hour limit with or without the Mac.
+4. **Crash-safe.** Each task has an id made once, and asking for it again changes nothing. Every file is written beside
+   its place and moved there. So either side can stop at any moment.
+5. **Locked while it waits.** Files and results on a node are in rclone's crypt format (ADR-150), with a key only that
+   machine has.
+6. **Who's in charge** (`turn`). A Mac restored from a backup has the lost one's identity, so nodes know it. Each takeover
+   raises a number that goes with every message. A machine that heard a number refuses those before it, for good. Two
+   takeovers from one backup get the same number, and their random ids decide, the same way everywhere. The one refused
+   gives out no more work and says so. Taking over is always a person's act: a Mac asleep and a Mac lost look the same.
+7. **Work done for the lost Mac isn't done again.** The new one may not know of it. The node keeps it for a week, and
+   when the new Mac sends the same work, that is its result.
+8. **Edits on both sides** go through the nodes' sync as before: different things merge; for the same thing both sides
+   pick the same one, and the other transcript stays in the recording's History. After a takeover a node reads the new
+   Mac's changes from the start again, because they are counted anew.
+9. **iPhone and iPad** keep the answers behind what was opened (`rust/phone/src/kept.rs`, in the app alone, 200 MB) and a
+   list of changes (`changes.json`). A change goes in its order with an id of its own in the address (`_once`), and
+   Fusion remembers the last 500 of each device (`phone-changes.json`), so one told twice counts once. The device also
+   says which takeover it heard of last (`_turn`): a computer that was replaced answers 421 and the device goes on to the
+   next address. A device can't prove a takeover, so what it says never stops the nodes' work.
+10. **No date decides** between machines, except claims on watched files, which had one already; a claim of a node that's
+    away now holds a day longer.
+
+**Not chosen:** a database where every machine is equal. Each kind of data would need its own rule for conflicts, and one
+person with one main computer doesn't need it.
+
+**One-way doors:** the requests `step.begin`, `step.piece`, `step.ready`, `step.tasks`; `turn` and `newer` on messages;
+`coordinator.json`; `_once` and `_turn` on a device's calls, `phone-changes.json`; the folders `sandbox-remote/kept` and `sandbox-remote/handed`; `node-task-key.json`.
+
+**Where a principle doesn't hold yet.**
+- A machine that reaches only the old Mac follows it until it hears of the new one.
+- A copy of a home made by other means than Fusion's restore (Migration Assistant, Time Machine) has no number of its own:
+  two such Macs running at once look like one. Press Take over on the one to keep.
+- An old Mac's own edits after it was replaced stay on it. To bring them over, it has to become a node with a key of its
+  own, which Fusion doesn't do by itself yet.
+- On iPhone and iPad a page shows a change only once the Mac has it, and recordings to play and whole files need the Mac.
+- A change the Mac made just before it lost power, before it noted the change's id, is made again when it's told again.
+- A rented machine that reached its hour limit before the Mac came back is gone with its results; that work is done again.
+- Recordings sent to a node's inbox (Send to) stay there as ordinary files, as they always did.
+- A node with an older Fusion needs the Mac connected, as before.
+
+**Next, when it's wanted:** a read-only copy of the Mac on another machine, which answers searches while the Mac is off
+and can be made the one in charge. It needs nothing changed here: messages may carry fields that others don't know, and
+making it the one in charge is a takeover. Several Macs that all accept changes come after that, if still needed.
+
+## ADR-151: Photos out of iCloud become plain files, with a list that proves they came
+
+**Date:** 2026-12-27. **Status:** decided.
+
+**Context.** The owner asked whether Apple allows integrating iCloud Photos, then: "the idea is to get the hell out" of
+Apple's ecosystem. So this is a way out, not a link. Apple has two doors a person may open themselves: the copy of their
+data (privacy.apple.com), and PhotoKit on a Mac, which also fetches originals that are only in iCloud. The web API that
+some tools use is unofficial, wants the person's Apple password, and breaks; we don't touch it.
+
+**Decision.**
+1. **Files, not a store.** `rust/photos` writes `YYYY/YYYY-MM/NAME.EXT`, byte for byte, with second copies in folders of
+   their own (Live Photo videos, Before editing, RAW, Hidden, Recently deleted, Other files). What a file doesn't say
+   itself goes in an `.xmp` beside it, which other photo programs read. The folder is then a watched one like any other.
+2. **A list is the proof.** `What came over.jsonl` has a line a picture, written after its files are flushed and renamed.
+   It's what resuming, keeping duplicates once and "Check every file" go by. The numbers at the end are counted from the
+   list and the files, not from what the run thinks it did.
+3. **Nothing is dropped in silence.** Apple documents neither its download's layout nor its checksum. Files are told by
+   what's in them; what isn't recognised is copied and counted; names in Apple's lists without a file, missing zips and
+   albums whose picture can't be told are shown. Apple's checksum (SHA-1 with a prefix, worked out by others) only ever
+   says that a file is right, never that it's wrong.
+4. **PhotoKit in a process of its own** (`fusion photos-app`, JSON lines). macOS ends a process that asks for photos
+   without the app's permission text, and iCloud can hang; neither may take Fusion down.
+5. **Read only.** There's no call in the crate that changes a library. PhotoKit has no read-only level, so macOS says
+   "Full Access"; the page says why.
+6. **Albums are collections**, each picture put in once, so taking one out lasts.
+7. **Pictures' dates.** The library's date and place now also come from a picture's own facts (`taken`, `latitude`,
+   `longitude`), the note beside it before the camera's. Pictures taken in before get theirs once, in the background.
+
+**One-way doors:** the folder names above and `What came over.jsonl` (a folder made now must still resume later),
+`<home>/photos.json`, `<home>/photos-albums.json`, `/api/photos…`, `fusion photos`. Picked by the thread for the owner to
+confirm.
+
+**Consequences:** photos take their size again on a disk. When everything Fusion stores is encrypted, this folder stays
+plain unless the person says otherwise: it's theirs, outside Fusion's home, and meant to open without Fusion. Face names,
+captions and Memories don't come: Apple gives them to nobody.
+
+## ADR-157: Recording on iPhone, iPad and Apple Watch: grows on the device, leaves it only when Fusion has it
+
+**Date:** 2026-12-27. **Status:** decided.
+
+**Context.** The owner: record sound, video and the whole phone's screen, on the Watch too, "regardless of the connection
+and synchronous when the Mac is available", with consent, and keep a web page only when asked. Asked about protected
+video: "Ofcourse we respect drm".
+
+**Decision.**
+1. **A file that only grows, of use at every moment.** Sound is AAC in ADTS frames; video is H.264 and AAC in MP4
+   fragments of 2 seconds, straight from Apple's writer. A crash, a flat battery or a call costs seconds. Each break starts
+   a new part; the parts one after the other are the file. A `.tape-<id>` folder in the outbox (`rust/phone/src/tape.rs`)
+   holds them, with what's known of the recording in `about.json`.
+2. **The same `add` as every file.** The pieces go as they're made (`up`, `from`), so there's no second way to stream. The
+   last says `sha` (SHA-256 of the whole), `began` and `about`. Fusion answers only when the file is on its disk with that
+   checksum, and only then does the device delete its own.
+3. **An ordinary recording on the computer.** `rust/app/src/incoming.rs` puts it in an ordinary container (`.m4a`, `.mp4`;
+   nothing is encoded again), adds it to the catalogue, and queues it for transcription. What a stop interrupts is
+   done at the next start.
+4. **What's known stays with it**: metadata `recorded.on`, `recorded.how` (`sound`, `camera`, `screen`), `recorded.agreed`
+   and `recorded.gaps` (`at`, `lasted`, `why`: `paused`, `interrupted`, `protected`, `cut`), shown on its page.
+5. **Never out of sight.** It starts only by a press. A Live Activity shows it (iOS demands one). The app asks to tell
+   people, has a line to hold up, and keeps who agreed.
+6. **Protected video stays out.** iOS blacks its picture but hands over its sound; while the screen is black the phone's
+   own sound is left out too, and a gap says so. The mix is ours (`mix.rs`), 2.5 seconds behind, so the sound is hushed
+   from the moment the screen turned black.
+7. **ReplayKit's extension**, though iOS 27 has ScreenCaptureKit: Xcode 26 is what builds this now, and the extension
+   works on both.
+8. **Safari through Share**, not a Safari extension: `share/Page.js` runs in the page only when Fusion is picked. Hidden
+   fields and scripts are left out.
+9. **Swift** for the Live Activity, the widgets and the actions alone (`ios/widgets`, `ios/app/Live.swift`,
+   `ios/shared/Recording.swift`): Apple has no other way.
+
+**One-way doors:** the metadata names above, `sha`/`began`/`about` in `add`, the actions `StartRecording`, `PauseRecording`,
+`StopRecording`, the widget kinds `record` and `record-control`. Picked by the thread for the owner to confirm.
+
+**Consequences:** two more app ids (`.screen`, `.widgets`): a free Apple account may make 10 in 7 days, and Fusion uses 6.
+Phone calls can't be recorded, and the camera stops with the screen locked. A protected video in a part of the screen has
+its picture blacked by iOS, but Fusion can't tell and keeps its sound.
+
+## ADR-166: Copies made from a recording, by workflows that take their settings for one run
+
+**Date:** 2026-12-27. **Status:** decided by the thread, names for the owner to confirm.
+
+**Context.** The open items of the features list: subtitles, blurring faces and private text along a video, splitting a
+long meeting, converting, enlarging a whole video, loudness, two-channel calls, lining up a text, Apple's own text
+recognition. They have to work for somebody who never opens the canvas, and be nodes like everything else.
+
+**Decision.**
+1. **One node a job, one built-in workflow a wish.** "Make a copy" on a recording's page runs a built-in workflow over that
+   file (`POST /api/flows/{id}/runs`) with `params`: settings by node id, for that run only. They're checked as saved
+   ones are, and never change the workflow.
+2. **The original is never written to.** What is made is a derivative of the file, in Fusion's own store.
+   `DELETE /api/resources/{id}/derivatives/{did}` deletes one, and only of the kinds in `COPIES`: nothing else a file has
+   can be deleted that way.
+3. **Hiding is meant for sharing.** `video.redact` follows a face between looks and keeps it hidden a little before and
+   after, silences the private words said, and writes none of the original's metadata. It can miss, and says so
+   wherever it's offered.
+4. **What a model draws in is a guess**, and enlarging with `detail` says so. `quick`, which has no model, is the default.
+5. **Loudness is measured, not felt.** `audio.loudness` gives LUFS and the louder stretches. It names no mood.
+6. **Apple's text recognition is a choice** (`engine: apple` in `image.ocr` and `doc.ocr`), never the default. Off a Mac
+   the built-in reader does the job, so a workflow made on a Mac works everywhere.
+7. **`source.scan` stays unbuilt.** ADR-060's watcher already takes every kind of file in, which ADR-068 found too.
+8. **Saying who somebody is, through MCP,** takes the owner's own token (`confirm_person_suggestions`,
+   `reject_person_suggestions`). Any connected app may read `person_suggestions`.
+
+**One-way doors.** Steps: `video.subtitles`, `video.add_subtitles`, `media.parts`, `media.split`, `video.transcode`,
+`video.cues`, `video.redact`, `video.upscale`, `audio.loudness`, `audio.channels`, `audio.align`. Workflows: `video-subtitles`,
+`video-script-subtitles`, `video-blur`, `split-recording`, `video-convert`, `video-larger`, `video-quiet-parts`, `call-sides`,
+`loudness`. Derivatives: `subtitled`, `subtitles`, `subtitles-found`, `redacted`, `part`, `converted`, `sound`, `enlarged`, `call`,
+`aligned`, `loudness`, `cues`. The run's `params`. The three MCP tools.
+
+**Consequences:** copies take room on the disk until they're deleted. Subtitles that are pictures (DVD, Blu-ray) aren't read.
+
+## ADR-152: One folder that other apps send through
+
+**Date:** 2026-12-28. **Status:** decided.
+
+**Context.** The owner asked for ShareKit, action and Finder extensions on iOS and the Mac, for "sending anything to
+fusion". Every system has its own doors (Services, Share and Finder Sync extensions; Explorer's and the Linux file
+managers' menus; a browser's share), each in a process of its own, and Fusion is often closed. The owner also wants no
+part of Fusion to depend on Apple.
+
+**Decision.**
+1. **The way in is a folder, not a call.** `rust/send` writes `<home>/sent/<id>/what.json` and copies of the files under a
+   hidden name, flushes them and renames the folder. So a sender needs no server, no token and no database, and can't
+   leave half a thing. The running app looks there every second and takes in what it finds as if it had been added in
+   Fusion; the waiting copy is deleted once the file is in the library.
+2. **Copies only.** What's sent is never moved, changed or linked to. On APFS, Btrfs and XFS the copy is a clone.
+3. **Contents decide.** A file Fusion has already (its content key) isn't added again; the note, people and tags go on
+   the one there is.
+4. **What goes with it is the same everywhere:** `note`, `people`, `tags`, `collection`, asked in that order, all optional.
+5. **The Mac's doors belong to Fusion.app:** services in its Info.plist, answered by the app; two small Rust extensions
+   (`desktop/send`) in `Contents/PlugIns`. An extension must be sandboxed; its entitlements allow Fusion's home and, for
+   Finder's, reading files and asking 127.0.0.1. Finder's extension is an extra: the services do its job without it.
+6. **Windows and Linux entries are plain files and registry values under the person's own account**, each running
+   `fusion send`. An installed Fusion writes them once at its first start, and `fusion menus off` takes them away for good.
+7. **Finder's marks are cheap:** `/api/known` looks at a file's place, then its size, and reads the start and end of it
+   only when the library has something as big.
+
+**One-way doors:** the folder `sent/` with `what.json` (`v` 1), `files/` and `choices.json`; the commands `fusion send`,
+`fusion known` and `fusion menus`; `/api/sent…` and `/api/known`; the bundle ids `local.pytts.desktop.share` and
+`local.pytts.desktop.finder`; the notification kind `sent`. Picked by the thread for the owner to confirm.
+
+**Consequences:** `sent/` holds plain copies until they're taken in, and `choices.json` holds names, both readable only by
+the account; the work on encrypting what Fusion keeps has to cover them. A home moved with `FUSION_HOME` is out of the
+extensions' reach. Without a paid Apple account the extensions run only once the person has opened Fusion.app and turned
+them on.
+
+## ADR-155: Talking with Fusion: Apple's on-device speech where it hears a language, Fusion's own everywhere else
+
+**Date:** 2026-12-27 · **Status:** accepted (the owner asked for it: "leverage the Apple's built-in speech synthesizer and
+speech to text, where we have like ask have like microphone where you could talk with LLM")
+
+**Context.** Voice chat (ADR-131) sent a whole recording once the person stopped, and read an answer once it was all
+written. Apple has three ways to turn speech into words. `SFSpeechRecognizer` and WebKit's `SpeechRecognition` may send
+sound to Apple. `SpeechAnalyzer` with `SpeechTranscriber` (macOS and iOS 26) runs on the device only. It is Swift only.
+
+**Decision.**
+1. **Only `SpeechTranscriber`.** Never `SFSpeechRecognizer` or the browser's recognition, so no sound can reach Apple.
+   `rust/voice/apple/Ear.swift` wraps it in C functions, compiled by `build.rs` on a Mac (Swift is linked already,
+   ADR-115). A Mac whose tools can't build it gets a Fusion without it. The iPhone app compiles the same file.
+2. **Per language.** Apple's hears the languages it has a model for. Fusion's whisper.cpp hears the rest (Urdu, Punjabi
+   and Hindi among them), and everything on Windows, Linux and older Macs. No language set: Apple's starts in the
+   system's language, and after 2 s Fusion's model says which language it is and takes over when it's another. Nothing
+   depends on Apple: `hearing: "fusion"` never uses it.
+3. **Words while you speak.** The page sends pieces to `POST /api/voice/hear?id=` (`next`, `last`, `drop`, `language`,
+   `system`) and gets the words so far. One route, answered at once, not a socket: it goes through the tunnel and the
+   sign-in like every other. A turn Fusion doesn't know is 410, and the page sends all of it to `/api/voice/transcribe`.
+4. **Reading while it's written.** Whole sentences only, never inside code or a link.
+5. **Talking over it.** The answer is turned down first; sound that stays loud is the person, not the answer coming back
+   through the microphone.
+6. **The microphone says it's on**, with the words and a button that turns it off, for as long as it is.
+7. **Yes and no by voice** only for the assistant's steps with risk `read` or `change`. `local`, `destructive` and `paid`
+   need a press, since words can be misheard or come from someone else in the room.
+8. **A voice that can read the text's writing**, or a message that there is none.
+
+**One-way doors:** `hearing` (`auto`, `fusion`) in `voice.json`; `POST /api/voice/hear` and its parameters.
+
+**Measured** on the owner's Mac (macOS 26.5, very busy), from a command-line program: ten languages (Cantonese, Chinese, English,
+French, German, Italian, Japanese, Korean, Portuguese, Spanish); first words after 1.1 s, the last 0.4 to 1.2 s after the end;
+no permission asked. Urdu, Punjabi and Hindi aren't among them (`DictationTranscriber`, the older one, has Hindi). macOS
+speaks Hindi, not Urdu or Punjabi. A model's install can hang unless its language is reserved first. `rust/tools/applespeech/probe.swift` prints all this.
+
+**Consequences:** macOS downloads a language's model from Apple when it's first needed (`docs/network.md`). Building
+Fusion on a Mac needs the macOS 26 SDK for Apple's hearing; with it, a build that fails there stops. Every program with
+fusion-voice in it needs `/usr/lib/swift` in its rpath (its own `build.rs`), or it doesn't start on a Mac.
+
+**Amended 2026-12-27: the iPhone and iPad.** The same turn (`fusion_voice::turn`) runs on the device: Apple's ear for a
+language it has, and the paired computer for the rest, asked over the phone's own calls. The conversation is
+`rust/phone/src/talk.rs`; the app only brings sound in, reads aloud and draws (`ios/src/talk.rs`). `Ear.swift` is in the app
+alone: `app/main.c` hands its functions to Rust, so the keyboard and Share to Fusion, which share the Rust library, link no
+speech. A question from a phone is an Ask question that only reads, whatever the caller sends: a phone can lie on a
+table. The microphone is off when the screen closes or the app leaves the front.
+**One-way doors:** `/api/talk`, `/api/talk/{id}`, `POST /api/voice/language`, and the phone's calls `talk`, `heard` and
+`language` (all need `library`).
+
+## ADR-158: Cameras, microphones and screens at once become one ordinary video, a track for each
+
+**Status:** accepted, 2026-12-27.
+
+**Context.** The owner asked to pick cameras and sound devices on the Mac, several at a time, with the desktop too. The
+screen capture there was (ADR-045, ADR-115) records one screen in the background in short pieces, and stays as it is. The
+phone's recordings (ADR-157) end as one file that says how it was made.
+
+**Decision.**
+
+1. **No new stored shape.** A finished recording is one MP4 (M4A without a picture) in `<home>/added`, read like any file
+   added by hand. The main picture and a mix of all the sound come first, so every player and every step that takes "the"
+   picture or sound gets the right one. Then each other picture and each sound is a stream of its own, named
+   `<kind>: <name>` in `handler_name` (kinds: mix, camera, microphone, sound, screen, window). A file whose tracks have no
+   such names is an ordinary video.
+2. **Written as it goes, each track alone.** While it records, `<home>/recorder/<time>/` holds a file for each track (video
+   readable when cut short, sound as plain samples with a table of clock points) and a journal. A crash or a full disk
+   costs at most the last two seconds; the next start puts the rest together. One device failing ends its own track only.
+3. **One clock.** Devices' clocks drift apart by seconds over hours. Every piece is stamped with the computer's own clock
+   and each sound is resampled, by a line fitted through its clock points, to that clock.
+4. **The system's own way on a Mac** (AVFoundation for cameras and microphones, ScreenCaptureKit for screens, windows and
+   sound), ffmpeg elsewhere, behind one trait (`source::Backend`).
+5. **Only a press at the computer starts it.** A request through the tunnel or from a paired device sees that it records,
+   and can pause or stop it. `/api/recorder` is out of reach for every AI (`fusion_actions::never`). Opening the page
+   turns nothing on. The bar on every page and the menu bar icon say it's recording. The sentence about telling everyone
+   stands beside the button and doesn't block it, as on the phone; names of who agreed are optional.
+6. **Protected video isn't recorded**, and nothing is done to get round that. Whether macOS hands over the sound of a
+   film whose picture is black can't be told from the outside, so the page speaks of the picture only.
+7. **How it was made** is kept as metadata with the phone's names: `recorded.on`, `recorded.how`, `recorded.agreed`,
+   `recorded.gaps`.
+
+**One-way doors:** the track names in `handler_name` and the four `recorded.*` keys. `<home>/recorder.json` (sets) and
+`recorder-waiting.json` can change with a Fusion that reads the old ones.
+
+**Consequences:** while it's put together, a recording takes its size twice on the disk; the check before recording
+counts that. macOS ends a program that opens a camera without the app's permission text, so a Fusion started some other
+way than an app that has it lists no cameras and says why.
+
+## ADR-165: What you use is counted by feature, on this computer only
+
+**Date:** 2026-12-27. **Status:** decided.
+
+**Context.** The owner asked whether use is still tracked after the redesign, to decide what to change and build. It was,
+badly: ADR-107 counts the first word of a changing route, so 48 words of newer routes fell under `other`, 13 names in its
+list matched nothing, pages and searches were never seen, and without a yes and a key there was nothing at all. They
+also said features they already use are tested, which nothing recorded.
+
+**Decision.**
+1. **One list of features,** `rust/app/uses.json`: id, name, place, pages, the requests that are its use, the steps that
+   run by themselves, where earlier use left a trace, its rows in features.json, and the ADR-107 name it is sent under.
+   `rust/tools/feature_use.py --check` (CI, `make features CHECK=1`) fails when a page, a changing route, or an untested
+   feature isn't in it.
+2. **Counted here, sent nowhere.** `rust/app/src/feature_use.rs` keeps opened, used and went wrong by day in
+   `<install home>/feature-use.json`. On by default, since it never leaves; a switch, Clear, and ADR-107's two variables
+   turn it off. An address is matched and dropped, never stored.
+3. **Only a person's use:** requests with the web app's header and without the assistant's, players' files, exports and
+   paired phones. 2xx and 3xx are a use, other answers a failure, except 401, 403 and 409. The same thing read again
+   within 30 s is one use.
+4. **Earlier use** is read from the open namespace's databases each time the page is shown, and not stored.
+5. **"These work" is the person's word,** never inferred: used features are proposed, one press confirms, and no agent may
+   call it (`rust/actions` `never`). `--apply` turns an exported file's list into `verified`.
+
+**What is sent (ADR-107) keeps its shape:** the same event with the same two fields, names from the same fixed list. Five
+names joined the list (`fields`, `notes`, `notifications`, `prefer`, `system`) and three that matched nothing left it.
+Sending pages opened or searches would be a new kind of data, and needs the owner's OK.
+
+**One-way doors:** the ids in `uses.json` (they key the saved counts), `feature-use.json`, the export's `kind`
+`fusion-feature-use`, `/api/feature-use`.
+
+## ADR-161: The Python node calls sites, uses packages and has ports of its own
+
+**Date:** 2026-12-27. **Status:** decided (the owner asked for every open item to be built).
+
+**Context.** ADR-040 gave the Python node no network, one input, one output, and a packages folder filled by hand.
+
+**Decision.**
+1. **Calls.** The param `network` names hosts (`api.example.org`, `*.example.org`). The code calls `fusion.http(url, …)`.
+   This CPython build can't call the host, so a call is a file in a folder of its own that a thread answers under the
+   plugins' rules (`net::call_for`: HTTPS, no redirects, caps). What the owner approves is the code **and** its hosts
+   (`approval_text`); code without hosts has the hash it always had. A node that calls out isn't memoised.
+2. **Ports.** The params `inputs` and `outputs` (`[{name, type, optional}]`) replace the node's ports. The engine asks a
+   step for the shape its params give it (`Step::fitted`), so any step can do this.
+3. **Packages.** `fusion python add` fetches pure-Python wheels from PyPI with what they need, checks each SHA-256 and
+   unpacks them into the home's packages folder. A compiled package is refused in words.
+4. **The engine can swap steps while it runs** (`Runner::replace_steps`): runs under way finish with the ones they had.
+
+**One-way doors:** the params `network`, `inputs`, `outputs`; `import fusion` with `http`, `Answer`, `CallError`; the first
+line of the approved text (`# May call: …`).
+
+**Consequences:** nodes saved before this run as they did, with their approval. A package runs with the code's own
+limits: it sees what the code sees and nothing more.
+
+## ADR-162: Plugins have screens, themes and a say in Fusion's API, and their programs a sandbox
+
+**Date:** 2026-12-27. **Status:** decided (the owner asked for every open item to be built).
+
+**Context.** ADR-027 planned a plugin's own UI, scoped API tokens and a sandbox for programs, and full-trust scripts in the
+app. Until now a plugin had nodes only, its programs ran as the owner, and every change waited for a restart.
+
+**Decision.**
+1. **Screens** (`ui.pages`, `ui.panels`) are HTML files shown in a frame with an origin of its own
+   (`sandbox="allow-scripts allow-forms"`). Fusion answers one document with its parts put in and a policy that loads
+   nothing, and the app's own page lets a frame go nowhere else. A screen's one way out is `window.fusion`, messages to
+   the app around it.
+2. **The API** (`permissions.api`): a list of calls (`GET /api/resources/{id}`). What a plugin may ask for at all is a
+   short list of areas; the owner's OK is kept per call. The app makes a screen's call at `/api/plugins/{id}/as/api/...`: the
+   plugin is in the address, so a call that lost it on the way fails instead of running as the owner. A program calls
+   `/as-plugin/api/...` with a token (`fpl_...`), made for each run of Fusion and handed over in its job's `server`, or made
+   by hand and kept as a SHA-256. The assistant can't allow, install, or make tokens.
+3. **Themes** (`ui.theme`) are style sheets, checked so that they can load nothing.
+4. **Programs run in the system's sandbox:** Landlock and seccomp on Linux, `sandbox-exec` on macOS, nothing on Windows
+   (AppContainer needs rights on every folder it reads; for later). Newly allowed programs start in it; ones allowed
+   before run as they did until the owner turns it on. The system can't tell hosts apart, so a named host opens the
+   internet. If the sandbox can't start, the program doesn't run.
+5. **Changes take effect while Fusion runs:** the plugin folders are looked at every 3 seconds, and the engine swaps the
+   steps (`Runner::replace_steps`, ADR-161).
+6. **No full-trust scripts** (ADR-027's `ui.js`): one of them could do anything the owner can, and a frame that asks
+   covers what plugins need.
+
+**One-way doors:** the manifest's `ui` (`pages`, `panels`: `id`, `title`, `file`, `doc`, `kinds`; `theme`) and
+`permissions.api`; `window.fusion` (`api`, `about`, `open`), its messages, the `--fusion-...` colours; the job's `server`;
+the token's `fpl_`; plugins.json's `confined`, `allow_api` and `theme`; the file plugin-tokens.json.
+
+**Consequences:** a plugin can be only screens, or only a theme. A theme can still hide or disguise parts of the app: it's
+worn only when the owner picks it, and leaves with the plugin.
+
+## ADR-168: IPv6 inside the mesh: each machine has an IPv6 address that ends with its IPv4 one
+
+**Date:** 2026-12-27. **Status:** decided (the owner asked for every open item to be built).
+
+**Context.** ADR-102 left addresses inside the mesh IPv4. Nebula takes several networks in a v2 certificate, and a v1
+certificate holds IPv4 only.
+
+**Decision.**
+
+1. **A new mesh gets a private IPv6 network** with its certificate authority: `fd` and 40 bits of the CA's public key
+   (RFC 4193), a /96. A machine's IPv6 address is that prefix and its IPv4 address in the last 32 bits, so there is one
+   address to give out, and either names the machine.
+2. **Off until turned on** (`settings.ipv6`): Nebula doesn't start on a machine with IPv6 turned off when its
+   certificate holds an IPv6 address. On, v2 certificates hold both addresses and v1 ones the IPv4 one as before, and
+   the configs Fusion writes start handshakes in v2 (`pki.initiating_version`), as a v1 tunnel carries no IPv6.
+3. **Fusion's tunnel knows machines by the IPv4 address.** An IPv6 packet, a lighthouse question or a relay request is
+   matched to it; a packet's source must still be the sender's own address, and a tunnel made with a v1 certificate
+   carries no IPv6.
+4. **A mesh made before this stays IPv4.** Its CA allows only the IPv4 network, and a new CA would cut off every device
+   until it joins again. Resetting the mesh makes a new one, with IPv6.
+
+**One-way doors:** `network6` and `settings.ipv6` in `mesh.json` (optional; older files read the same); the /96 with the IPv4 address in it.
+
+## ADR-169: Work spread over the owner's machines, and a pool's as the queue grows: `run_on: spread`
+
+**Date:** 2026-12-27. **Status:** decided (the owner asked for every open item to be built).
+
+**Context.** A step could run on one node or one pool picked in the flow (ADR-134). With several machines, all but one
+stood idle, and nothing started a machine because of a long queue.
+
+**Decision.**
+1. **Two more values of `run_on`:** `spread` (this machine, then ready nodes that are free, the ones with a GPU first)
+   and `spread:pool:<id>` (the same, then the pool). `""` stays this machine, so saved flows, their memo keys and where
+   sound goes are unchanged. Nothing is rented unless the flow names a pool.
+2. **One queue in the process** (`fusion_sandbox::spread`), one piece at a time per machine. The lane `remote:spread` is
+   as wide as the io lanes, since the queue decides.
+3. **A pool is asked for one more machine when more than two pieces wait for each machine in use.** The pool's own rules
+   stay in charge: its most machines, idle stop, hour limit, grant and budget (ADR-109, ADR-112).
+4. **A machine that can't do its piece rests for five minutes** and the piece goes elsewhere. A failure of the work
+   itself (a bad file) isn't tried on other machines.
+5. **This machine takes none while the library is being transcribed**, as the GPU lane does.
+
+**One-way doors:** the values `spread` and `spread:pool:<id>`.
+
+**Consequences:** tested with pretend nodes and pools. Only `asr.whisper` travels so far; another step joins with its
+line in `away::JOBS`.
+- Spread work isn't handed over to a node to keep (ADR-156): the machine is held until its answer comes, and work whose
+  machine goes away is done again on another. An item that waits by itself would free its machine here and could be sent
+  to a second one when it's looked at again. A place picked in the flow (`node:`, `pool:`) is handed over as ADR-156 says.
+
+## ADR-159: Pausing stops everything and frees its memory
+Status: accepted (2026-12-27). Amends ADR-053 (when idle models go) and what "Pause now" did (`rust/server/src/pause.rs`).
+**Context.** The owner paused their Mac and Fusion's programs still held over 12 GB. "Pause now" froze the transcription
+program with SIGSTOP, all its memory held; models in Fusion's own process stayed loaded, for good without a memory limit;
+and indexing, backfills, learning, mail, sync, workflows' own runs and jobs didn't ask whether work was paused at all.
+
+**Decision.**
+1. **One question.** Whatever works in the background asks `fusion_reads::rest`: `begin(what)` before it starts, `hold()`
+   between two pieces, `Job::go_on()` in a job. `what` is what the screen names while it finishes. New background work
+   must ask too. Work a person starts themselves and waits for (Ask, a backup, an install) goes ahead.
+2. **Pause now ends programs, it doesn't freeze them.** The transcription is told to stop, saves the pieces it's on, and
+   is ended after 15 s. After Resume its unfinished files are first, from what they saved. A workflow's item goes back to
+   ready, uncounted, and `asr.whisper` and teaching keep their place. A paused workflow run does the same after 10 s.
+3. **The memory goes back.** While paused, a model unused for 30 s is unloaded, and freed memory is handed to the system
+   (`malloc_trim`; `malloc_zone_pressure_relief` on a Mac). Models outside the budget register with `fusion_memory::also`.
+4. **Idle models go after 10 minutes with or without a limit** (`idle_minutes` in `memory.json`; 0: never). No limit stays the
+   default.
+5. **The screen says what's so:** `/api/pause` has `memory_mb` and `models`; `state` is `paused` only when nothing works.
+
+**One-way doors:** none. `/api/pause`'s bodies and `paused.json` are as they were; the two fields are added.
+
+**Consequences:** Resume loads the models again (seconds), and up to one piece of a long recording is heard twice when it
+takes over 15 s. A job started by hand isn't kept through a restart, as before.
+
+## ADR-154: Any app action by asking for it in the Ask chat, with a model of any size
+
+**Date:** 2026-12-27. **Status:** decided. Builds on ADR-129.
+
+**Context.** The owner asked to do any app action by asking for it in the Ask chat, with permissions like a coding
+agent's. ADR-129 gave that to the assistant at the foot of each page, for models good at calling tools. Fusion's own
+model (1.5B, 8,192 tokens) isn't one: given tools, it said "I've stopped the background job for you" and had done
+nothing. People without a paid model have only that one.
+
+**Decision.**
+1. **Ask acts too.** `act: true` on `POST /api/ask` gives a conversation the assistant's actions under the same three
+   modes, picked beside the question box. Without it Ask only reads, as before.
+2. **Everything has a name, or a reason.** A route without an action in `rust/actions` must be in `left-out.txt` under
+   a reason, or its tests fail. Actions carry what people say (`say`), what each part is (`parts`), and which parts may
+   be given by name (`named`). `pages.json`, made from the web app's own lists, is what `open_page` opens.
+3. **A large model gets the 40 nearest actions,** and `find_actions` and `do_action` for the rest. `find_actions`
+   replaces `fusion_routes`.
+4. **The small model never decides alone that something was done.** Code runs the steps: a page's name opens it; the
+   embedding model (ADR-125) compares the request with every action's words and with questions people ask of their
+   archive; one clear winner is it; when two are close the model picks a number, and if it doesn't agree with the
+   nearest the person is offered up to four. The model fills in the parts as JSON, and code drops what the person
+   didn't say. Then the action runs under the mode, and the model says what came of it. An error is told as an error.
+5. **Out of reach in every mode,** as in ADR-129: the mode, answers to its own questions, budgets, keys, sign-in.
+6. **AI apps over MCP get nothing new.** The owner asked for this in Ask.
+
+**Measured** by `rust/tools/actions_try.py` with Fusion's own model, on requests nothing was tuned on
+(`asks_held_out.txt`, the fourth
+round of them, English with some Urdu, Spanish and French): of 48 things to do, 37 were right at once, 5 more were among
+the few offered, 6 were wrong. In Autopilot none of the 6 would have changed anything: each only looked something up or
+asked again. Earlier rounds: about 31 and 9 of 49, then 33 and 7 of 47. Most answers take 1 to 20 s on 4 busy processors.
+
+**One-way doors:** `act` on `POST /api/ask`; the tool names `find_actions`, `do_action`, `open_page`; action names, since
+"Allow in this conversation" and the steps log keep them.
+
+**Consequences:** the vectors of the actions' words are kept in `models/fastembed/actions.vec` and made again when the
+words change. Until the embedding model (314 MB) is here, the match is by words, and the person is offered more choices.
+
+## ADR-163: To-dos are one small table, and anything short is added the way a file is
+
+**Date:** 2026-12-27. **Status:** accepted (the owner: "some basic features should still work, like add this to my Fusion
+list or something, or to-dos or tasks or something, or area or project or something", also with no connection). Names
+picked by the thread; the owner to confirm. Builds on ADR-097, ADR-139 and ADR-149.
+
+**Context.** Fusion had projects and areas and nowhere to say what there is to do in them. Catch up (ADR-144) holds what
+people said to each other, found in recordings; that isn't a list someone writes. A phone or Watch must be able to add
+while the computer is asleep, and nothing may be added twice or lost.
+
+**Decision.**
+1. **Catalogue extension `fusion_todos`**, v1, one table `todos(id, uid, text, home_id, due, by, done, deleted, created,
+   updated)`, made with the first to-do (`rust/reads/src/todos.rs`). No lists of its own: a project, an area or a
+   resource is the list, or none is.
+2. **`uid` is made where the to-do is written** and is unique. The same one again answers the to-do as it is, so a device
+   that lost an answer sends it again. A deleted one keeps its row (`deleted`), so it doesn't come back and other
+   devices hear of it. `updated` is the computer's clock. Calls take the number or the uid.
+3. **A home is named as people say it:** its name, then its other words, a project before an area before a resource. No
+   match: the to-do is added without one and the answer says so (`home_missing`). No home is made by guessing.
+4. **A deleted home leaves its to-dos.** They point at its id, which is never used again, so Undo puts them back.
+5. **Offline there's no new queue.** The phone's outbox takes a small file whose name ends in `.fusion-add`:
+   `{"what": "todo"|"project"|"area", "text", "home"}`. It's told to Fusion as what it is, under the file's own id. The
+   Watch hands the iPhone the same file. One that Fusion refuses (an older Fusion) waits and doesn't hold up others.
+   `POST /api/homes` takes `same_ok`, for a project sent twice.
+6. **Paired devices** get `todos` (Library) and `todo` (add, change, delete; Change), and make projects through `homes`.
+7. **No reminders.** The day is shown, not announced.
+
+**One-way doors:** the table and its columns; `/api/todos`; `.fusion-add` and its keys; the links `todo`, `project` and
+`area` with `text`, `home`, `name`; the App Intents `AddTodoToFusion`, `AddProjectToFusion`, `AddAreaToFusion`,
+`TodosInFusion` and their parameters.
+
+**Consequences:** ticking off or changing a to-do offline is the sync work's (ADR-156), which uses the uid.
+
+## ADR-160: Old mail, websites, chats and archives come in as what they are
+
+**Date:** 2026-12-28. **Status:** decided.
+
+**Context.** Much of what a person has is inside something else: years of mail in one `.mbox`, a chat in an exported
+text file, a folder in a zip, a site's articles behind a feed. The owner asked for the open features to be built.
+
+**Decision.**
+1. **What's inside becomes files of its own.** `email.split` and `archive.split` put what they take out in Fusion's
+   folders as items of their kinds, and the flows of those kinds do the rest. The container stays as it is. Limits on
+   files and bytes stop a zip that swells.
+2. **Feeds are a watched folder with a list.** `<home>/feeds.json` holds the sites followed; each new entry is a page or
+   an episode in `feeds/<title>/`. A feed is fetched by the same guarded client as Ask's web pages, which refuses
+   addresses on the person's own network.
+3. **A conversation is worked out, not stored in the mail.** `mail_threads` joins messages by their Message-ID,
+   In-Reply-To and References; the subject alone never joins two.
+4. **Tagging from an AI app needs the owner's own token**, as other writes do.
+5. **The rough index for meaning search is in memory only.** One bit a number, made from the stored vectors when there
+   are 40,000 or more, and the best of it compared exactly. Nothing on disk changes, so it can be replaced freely.
+6. **A published dataset is private unless the person says otherwise**, and only a finished version goes.
+
+**One-way doors:** the flows `web-page`, `archive` and `mailbox`; the steps `archive.split`, `doc.records`,
+`doc.embedded`, `email.split` and `email.thread`; `<home>/feeds.json` and the folder `feeds/`; the tables
+`mail_threads` and `mail_inbox.thread`; the Parquet columns `id, split, kind, input, output, data, pii, source, image`;
+the MCP tools `tags`, `tag_files` and `read_conversation`. Picked by the thread for the owner to confirm.
+
+**Consequences:** signing in to Google or Microsoft mail still needs an app registered by the person, so app passwords
+stay for now.
+
+## ADR-167: Things are made by workflows, and a private podcast feed and email sign-in open two narrow doors
+
+**Date:** 2026-12-28. **Status:** decided.
+
+**Context.** The open features left for "Make" and "Outputs" were text, speech, pictures, translations, a podcast feed,
+and email to oneself. Signing in to email without an app password was open too: Google and Microsoft ask for an app
+registered with them, and Fusion has none.
+
+**Decision.**
+1. **Making is a workflow with no file** (ADR-113). The Make page starts one of five built-in flows, and what comes out
+   is a made resource with its sources, model and settings (`generations`). There is no other store or queue.
+2. **What a run is asked can't choose where text goes.** The `ask` input sets words, files and voices, never the
+   server or provider. Those are the node's.
+3. **ComfyUI stays outside.** Fusion talks to one the person runs, on this computer unless the owner's allowed
+   addresses say otherwise.
+4. **The podcast feed is read without signing in**, because podcast apps can't sign in. Its address holds a 256-bit
+   random key, off until asked for, renewed or ended in one press, and compared in constant time. It serves only
+   recordings made as episodes. The tunnel's own sign-in still comes first.
+5. **Email goes only to the account's own address.** The step has no field for another one.
+6. **Email sign-in uses the person's own registered app**, with PKCE and a one-time state, and the browser returns to a
+   page on this computer. The refresh token is kept where passwords are, and access tokens only in memory.
+
+**One-way doors:** the steps `make.text`, `make.translate`, `make.speech`, `make.image` and `out.email`; the flows
+`make-text`, `make-episode`, `make-speech`, `make-translation` and `make-picture`; the ports `f1` and `gain` of
+`eval.compare`; `<home>/podcast.json` and the addresses `/public/podcast/{key}/…`; `mail.json`'s `smtp`; the kept
+sign-in `{provider, client_id, client_secret, refresh}`; `GET /api/changes` and its `after`, `next` and `what`; `FUSION_PROGRESS`, which compute plugins set for the trainer.
+Picked by the thread for the owner to confirm.
+
+**Not done, and why:** videos from video sites need a program that Fusion can't ship in one binary, so they're left for a
+plugin. Training vision and computer-use models, and larger language models than ADR-146's, needs a rented or large GPU.
+
+## ADR-164: Backups are restic repositories, written by Fusion
+
+**Context.** Backups never finished on a large archive in use. One cause was the copy of the catalogue (it started over at
+every write, fixed in PR 260). The other was the format, the original app's: pieces of 1 MiB, each a file of its own.
+4 GB made 9,101 files and took 168 s on a local disk, and a cloud drive takes about two new files a second. A backup that was
+stopped had to list and read everything again, documents and pictures weren't in it, and only a Fusion that knew the format could
+open it. The owner chose restic's format on 2026-12-27.
+
+**Decision.**
+1. **The format is restic's**, repository version 2, at `<place>/<machine>/repository/`. rustic_core (Rust, MIT or Apache-2.0)
+   reads and writes it inside the binary. Cloud drives go through the rclone Fusion already has (`rclone serve restic`
+   on 127.0.0.1, with a password made for each run). Chunks are 1 to 8 MiB, 4 on average, so the index of a very large archive
+   stays small. The same 4 GB takes 14 s and 125 files.
+2. **One key.** The repository's key comes from the backups' key (`Keys::of(master, key id, "restic repository")`), so the
+   recovery key and the passphrase go on opening everything (ADR-150). Each is also a restic password: its key file is made
+   when it's set and kept in keys.json under `restic`. `fusion backup password` shows a third, for this computer.
+3. **What's in it:** files at their own paths, and `/fusion-backup/{catalogue,settings,email}` with `files.jsonl`
+   (`["recordings", "/path"]` a line). A snapshot has the tag `fusion`, and `partial` while a large backup is under way; its
+   description is JSON (`format` 1).
+4. **Fusion's home goes in whole**, but for a list of what can be made or downloaded again. What a new feature keeps is
+   backed up without anyone listing it.
+5. **A computer's identity** (its node key, the mesh, paired phones, the tasks it handed out) goes back only to the same computer or to
+   one that has nothing yet, so two never act as one.
+6. **No passphrase to start.** The first place makes the key and shows the recovery key. A passphrase is a choice.
+7. **Nothing of the person's is deleted.** Backups in the old format are read and put back, never pruned. A damaged file at
+   the place is moved to `damaged/`. Only Fusion's own backups are thinned out, as the place's settings say, and a
+   snapshot made with restic itself is left alone.
+
+**Not taken:** running the restic program (a second binary to install and to talk to), and our own format mended (nobody
+else's tools would open it, and we'd test alone what restic's users test every day).
+
+**One-way doors:** the place of the repository, the key's purpose name, the paths under `/fusion-backup`, the tags, and
+`restic` in keys.json.
+
+**Consequences:** an older Fusion doesn't see the new backups. rustic_core is a beta library, so its version is pinned, and
+`rust/tools/backup_e2e.py` has restic itself check and restore what it writes.
+
+## ADR-171: Videos are made from what the person has; the studio's voices are ready-made ones
+
+2026-12-28. `make.clip` puts the person's own pictures and moments of videos in a row, with words read aloud over them,
+by ffmpeg. With words only it looks for their own pictures that fit (the CLIP index). `make.speech` also takes `lines`:
+`[{text, voice, pace, pause}]`, which the voice studio in Home › Make writes.
+
+**Why this and not generated video:** the models that make moving pictures from words need a strong graphics card and
+several GB. ComfyUI runs them for whoever has both, through `make.image`'s way of calling it. A video of what really
+happened is what most people want to send.
+
+**No voice copying.** Pocket TTS can copy a voice from a few seconds of it, but its makers give out the part that listens
+only on request, and an archive full of other people's voices is the wrong place to make it easy. If the owner wants
+their own voice in the studio, it takes their going-ahead, that part of the model, and a sentence read on the spot, never
+a recording from the archive.
+
+**One-way doors:** the step's name `make.clip`, the flow `make-clip`, and the parameters `items` (`ref`, `key`, `start`,
+`end`, `seconds`), `shape`, `each_s`, `sound`, and `lines`.
+
+## ADR-172: Who may have a file is a property of the file, and a package holds only that
+
+2026-12-28. The label is the person's own property `privacy` (ADR-066's metadata): `private`, `shareable` or `public`.
+Library › Share makes a zip of the files at or above an audience's label: `index.html`, `files/` and `words/`.
+
+- **A file without a label never goes in**, and labels are read again when the package is made. The safe answer is the
+  one that happens by itself.
+- **Nothing is sent.** Hosting would need an account or an open port, and once something is out it can't be called back.
+- **Hidden things are taken out where that can be done surely:** pictures are written again, videos and recordings are
+  copied without their metadata and data tracks. When that fails, the file stays out and the page says why. Documents go
+  in as they are, and the page says so.
+- **It isn't access control.** The label doesn't change what search, plugins or AI apps read (namespaces and scopes do).
+
+**One-way doors:** the property's key and its three words, which the person's searches and workflows can name.
+
+## ADR-173: A dataset leaves only as a package with everyone's yes, and stays the owner's
+
+2026-12-28. "Package to license" on a finished version writes a zip (`fusion-gym/1`): `README.md`, `TERMS.txt`,
+`data/<part>.jsonl`, `tasks/tasks.jsonl`, `tasks/answers.jsonl`, `tasks/grade.py`, `images/`, `manifest.json`.
+
+- **People first.** Someone is "in" an example when they're named in it, or their voice, face or name is on a file it was
+  made from. That takes in too many rather than too few. Without a yes and how it was said, the package isn't made, or
+  their examples are left out.
+- **The record stays home.** `gym-consent.json` beside the version says who agreed, how, and to which examples. The
+  package has only how many. Examples go out without ids of recordings or files.
+- **Held out for real.** Tasks are the version's own test part, or a fixed pick by id; a question that's also in the
+  examples to learn from isn't a task.
+- **No market.** Fusion doesn't send, host, price or sell. The terms are plain words to start from.
+- `grade.py` is for whoever gets the package. Fusion never runs it, so Fusion still needs no Python.
+
+**One-way doors:** the package's format word and its file names, which other people's tools will read.
+
+## ADR-170: A phone's calls are locked end to end, inside of whatever carries them
+
+**Date:** 2026-12-28. **Status:** accepted (the owner: "we need everything encrypted ... not only encrypted in transit, but
+also encryption at rest"; format picked by the thread). Builds on ADR-139 and ADR-142.
+
+**Context.** A phone reaches Fusion through a Cloudflare tunnel. Its HTTPS ends at Cloudflare, which passes the call on
+through its own encrypted tunnel, so Cloudflare's computers hold the phone's token, searches, transcripts and recordings
+in the open for a moment. The mesh has no such place.
+
+**Decision.**
+1. **One locked call around any other.** `POST /phone/v1/sealed` carries a whole call (method, path, token, time, body)
+   and its answer, in `rust/envelope`. What's said is the same as before, and answered by the same code.
+2. **Noise `NK_25519_ChaChaPoly_SHA256`**, a message each way, with the crate the nodes use (`snow`). The phone knows
+   Fusion's key; Fusion knows the phone by the token inside. Each message holds a fresh key, and what follows is locked
+   with it in pieces of 64 KiB (STREAM, ChaCha20-Poly1305), so a long file is locked as it's sent and one that's cut short,
+   reordered or changed isn't taken. No cryptography of our own.
+3. **Fusion's key** is `phones.key` in the install's top home, one for every space, in the OS's secret store where the home
+   uses it. Its public half is `k=` in the pairing link. A phone paired before learns it from its next `hello`, and never
+   takes another after that.
+4. **No way back.** A phone with the key never sends an open call. An open answer, another key's, or "you're unpaired" said
+   outside of the lock is nobody's word: the phone keeps its pairing and says what to do.
+5. **A call is taken once,** and within 5 minutes of its time by the computer's clock. The list of those taken is in
+   memory: a call caught just before Fusion restarts could be sent again within those minutes.
+6. **iOS's player** can't lock calls, so the app fetches for it, in parts of 1 MB. The cookie stays for older apps.
+
+**What it doesn't hide:** that there was a call, when, from where and how big. A call's contents are safe as long as
+`phones.key` is; an answer's stay safe even if that key is stolen later. An app from before this, webhooks, the MCP server
+and the web app through the tunnel are as they were: whoever runs the tunnel can read those.
+
+**One-way doors:** `/phone/v1/sealed` and its format (`FSE1`), `k=` in the link, `key` in `hello`, `phones.key`.
+
+**Consequences:** a Fusion from before this can't read a newer pairing's calls: going back to one needs the phone paired
+again. A video played this way can't be sent to a TV with AirPlay from the player.

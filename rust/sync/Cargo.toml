@@ -12,7 +12,7 @@ name = "fusion_sync"
 
 [features]
 # what a device that searches the others' files keeps (<home>/sync/theirs.db); a phone may do without
-kept = ["dep:rusqlite"]
+kept = ["dep:rusqlite", "dep:fusion-db"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -26,6 +26,7 @@ getrandom = "0.3"
 flate2 = "1"
 # the catalogue's own rusqlite, bundled as in the app (ADR-015)
 rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"], optional = true }
+fusion-db = { path = "../db", optional = true }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
@@ -33,3 +34,7 @@ unwrap_used = "warn"
 expect_used = "warn"
 
 [workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

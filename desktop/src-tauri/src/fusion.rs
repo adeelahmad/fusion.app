@@ -41,8 +41,10 @@ pub const A_LIMIT_CONFIGURED: &str = "pytts_limit_configured";
 pub const A_ADD: &str = "pytts_add_file";
 pub const A_SEARCH: &str = "pytts_search";
 pub const A_KEYBOARD: &str = "fusion_keyboard";
+pub const A_STOP_RECORDING: &str = "fusion_stop_recording";
 /// Their labels, in the menu's order.
-pub const ACTIONS: [(&str, &str); 7] = [
+pub const ACTIONS: [(&str, &str); 8] = [
+    (A_STOP_RECORDING, "Stop Recording"),
     (A_PAUSE, "Pause Workers"),
     (A_RESUME, "Resume Workers"),
     (A_LIMIT_ONE, "Limit Workers to 1"),
@@ -53,10 +55,10 @@ pub const ACTIONS: [(&str, &str); 7] = [
 ];
 /// The menu bar menu's Fusion part (`wrapper::presence::tray_settings`).
 #[cfg(target_os = "macos")]
-pub const TRAY_ITEMS: [&str; 7] = [A_PAUSE, A_RESUME, A_LIMIT_ONE, A_LIMIT_CONFIGURED, A_ADD, A_SEARCH, A_KEYBOARD];
+pub const TRAY_ITEMS: [&str; 8] = [A_STOP_RECORDING, A_PAUSE, A_RESUME, A_LIMIT_ONE, A_LIMIT_CONFIGURED, A_ADD, A_SEARCH, A_KEYBOARD];
 /// The menu's Fusion part; the keyboard is a Mac's.
 #[cfg(not(target_os = "macos"))]
-pub const TRAY_ITEMS: [&str; 6] = [A_PAUSE, A_RESUME, A_LIMIT_ONE, A_LIMIT_CONFIGURED, A_ADD, A_SEARCH];
+pub const TRAY_ITEMS: [&str; 7] = [A_STOP_RECORDING, A_PAUSE, A_RESUME, A_LIMIT_ONE, A_LIMIT_CONFIGURED, A_ADD, A_SEARCH];
 /// Fusion's Settings page, opened in the web app's window by the app menu's Settings… (Cmd+, on a Mac,
 /// Ctrl+, elsewhere): the web app's router follows `popstate`, so the page changes without a reload.
 pub const SETTINGS_SCRIPT: &str = "if (location.pathname !== '/settings') { history.pushState(null, '', '/settings'); \
@@ -70,6 +72,8 @@ pub struct Live {
     known: AtomicBool,
     paused: AtomicBool,
     limited: AtomicBool,
+    /// Cameras, microphones or screens are being recorded (ADR-158).
+    recording: AtomicBool,
     /// The window was put in the menu bar (macOS: the Dock icon went with it).
     in_menu_bar: AtomicBool,
     /// The last pop-up shown (Fusion's `seq`), once the first look has said where they are.
@@ -148,7 +152,11 @@ fn start(app: AppHandle, small: WebviewWindow, open: fn(&AppHandle) -> tauri::Re
     if !P::wait_until_up(&[P::PORT, P::API_PORT], Duration::from_secs(120), ended) {
         let why = if ended() { "it stopped as it started" } else { "it didn't answer within two minutes" };
         log::error!("Fusion: {why}");
-        show(&small, "failed", &format!("{why}: see {}", logs.join(P::LOG).display()));
+        let said = app
+            .try_state::<Started>()
+            .and_then(|s| s.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().and_then(P::Serve::said))
+            .filter(|_| ended());
+        show(&small, "failed", &said.unwrap_or_else(|| format!("{why}: see {}", logs.join(P::LOG).display())));
         return;
     }
     let main = app.clone();
@@ -191,6 +199,34 @@ mod tests {
         assert_eq!(super::percent("it stopped: see /a b/#x%"), "it%20stopped%3A%20see%20/a%20b/%23x%25");
         assert_eq!(super::percent("é"), "%C3%A9");
     }
+
+    /// The menu bar once only changed with `known`: a recording started or a pause went unsaid.
+    #[test]
+    fn any_value_that_changes_is_a_change() {
+        use std::sync::atomic::AtomicBool;
+        let was = [AtomicBool::new(true), AtomicBool::new(false), AtomicBool::new(false)];
+        let look = |now: [bool; 3]| super::keep([(&was[0], now[0]), (&was[1], now[1]), (&was[2], now[2])]);
+        assert!(!look([true, false, false]), "nothing changed");
+        assert!(look([true, true, false]), "one changed, the first as it was");
+        assert!(!look([true, true, false]), "and it was kept");
+        assert!(look([true, false, true]), "two changed at once");
+        assert!(!look([true, false, true]), "both were kept");
+        assert!(look([false, false, true]), "the first changed alone");
+    }
+
+    #[test]
+    fn only_a_pressed_button_answers_an_approval() {
+        let item = |kind: &str, link: &str| serde_json::json!({"kind": kind, "link": link});
+        assert_eq!(super::approval_of(&item("approval", "/approvals?id=42")), Some(42));
+        assert_eq!(super::approval_of(&item("approval", "/approvals")), None);
+        assert_eq!(super::approval_of(&item("run", "/approvals?id=42")), None);
+        assert_eq!(super::approval_of(&serde_json::json!({"kind": "approval"})), None);
+        assert_eq!(super::answer_of("Approve"), Some(true));
+        assert_eq!(super::answer_of("reject"), Some(false));
+        for other in ["Later", "", "closed", "2"] {
+            assert_eq!(super::answer_of(other), None, "{other}");
+        }
+    }
 }
 
 /// Stop the `fusion serve` this app started (none: nothing to do).
@@ -212,6 +248,7 @@ pub fn tray_action(app: &AppHandle, id: &str) -> bool {
         A_RESUME => post(app, "/api/pause/resume", json!({"where": "here"})),
         A_LIMIT_ONE => post(app, "/api/workers", json!({"limit": 1, "by": "menu bar"})),
         A_LIMIT_CONFIGURED => post(app, "/api/workers", json!({"limit": null, "by": "menu bar"})),
+        A_STOP_RECORDING => post(app, "/api/recorder/stop", json!({})),
         A_ADD => add_files(app),
         A_SEARCH => open_quick(app),
         A_KEYBOARD => {
@@ -234,6 +271,7 @@ pub fn item_enabled(app: &AppHandle, action: &str) -> bool {
         A_RESUME => known && paused,
         A_LIMIT_ONE => known && !limited,
         A_LIMIT_CONFIGURED => known && limited,
+        A_STOP_RECORDING => l.recording.load(Ordering::Relaxed),
         _ => true,
     }
 }
@@ -278,14 +316,17 @@ fn poll(app: &AppHandle) {
     }
     let paused = api.as_ref().and_then(|a| a.get("/api/pause").ok()).map(|v| v["here"]["paused"]["paused"].as_bool().unwrap_or(false));
     let limited = api.as_ref().and_then(|a| a.get("/api/workers").ok()).map(|v| !v["limit"].is_null());
+    let recording = api.as_ref().and_then(|a| a.get("/api/recorder").ok()).is_some_and(|v| v["state"].as_str().is_some_and(|s| s != "off"));
     let known = paused.is_some() && limited.is_some();
     let (paused, limited) = (paused.unwrap_or(false), limited.unwrap_or(false));
-    let changed = live.known.swap(known, Ordering::Relaxed)
-        != known | (live.paused.swap(paused, Ordering::Relaxed) != paused) | (live.limited.swap(limited, Ordering::Relaxed) != limited);
+    // every one is looked at and kept (no short cut), and any that differs counts
+    let now = [(&live.known, known), (&live.paused, paused), (&live.limited, limited), (&live.recording, recording)];
+    let changed = keep(now);
     if !changed {
         return;
     }
     let tip = match (known, paused, limited) {
+        _ if recording => "Fusion: recording".to_string(),
         (false, _, _) => "Fusion: not answering".to_string(),
         (true, true, _) => "Fusion: paused".to_string(),
         (true, false, true) => "Fusion: one file at a time".to_string(),
@@ -295,10 +336,17 @@ fn poll(app: &AppHandle) {
     {
         crate::tray::apply(app, &crate::load_settings(app).config);
         if let Some(t) = app.tray_by_id("main") {
+            // (words beside the icon, where the system shows them: a recording is never out of sight)
+            let _ = t.set_title(recording.then_some("Recording"));
             let _ = t.set_tooltip(Some(&tip));
         }
     }
     let _ = tip;
+}
+
+/// Keeps each value, and says whether any of them is new.
+fn keep<const N: usize>(now: [(&AtomicBool, bool); N]) -> bool {
+    now.into_iter().filter(|(was, is)| was.swap(*is, Ordering::Relaxed) != *is).count() > 0
 }
 
 /// The pop-ups Fusion has had since the last look, as the system's notifications (none of the ones from before this
@@ -314,7 +362,89 @@ fn popups(app: &AppHandle, live: &Live, api: &P::Api) {
     }
     for item in v["items"].as_array().into_iter().flatten() {
         let title = item["title"].as_str().unwrap_or("Fusion");
-        notify(title, item["body"].as_str().unwrap_or(""));
+        let body = item["body"].as_str().unwrap_or("");
+        match approval_of(item) {
+            Some(id) => ask(title, body, id),
+            None => notify(title, body),
+        }
+    }
+}
+
+/// The request an approval's pop-up is about: its link is `/approvals?id=<number>`.
+fn approval_of(item: &Value) -> Option<i64> {
+    if item["kind"].as_str() != Some("approval") {
+        return None;
+    }
+    item["link"].as_str()?.strip_prefix("/approvals?id=")?.parse().ok()
+}
+
+/// An approval's pop-up with Approve and Reject on it, answered without opening Fusion. Each system's own way to ask:
+/// a Linux desktop's notification with buttons, macOS's alert that waits a minute and never takes the keyboard's
+/// words as a yes (Later is its default), a plain notification on Windows and where neither is there: the request
+/// stays on the Approvals page until it's answered.
+fn ask(title: &str, body: &str, id: i64) {
+    if cfg!(windows) {
+        notify(title, body);
+        return;
+    }
+    let (title, body) = (title.to_string(), body.to_string());
+    std::thread::spawn(move || {
+        let Some(yes) = asked(&title, &body) else { return };
+        let done = P::Api::local()
+            .map_err(|e| e.to_string())
+            .and_then(|api| api.post(&format!("/api/approvals/{id}/answer"), &json!({"approve": yes, "via": "notification"})));
+        if let Err(e) = done {
+            notify("Your answer wasn't recorded", &e);
+        }
+    });
+}
+
+/// What was pressed (None: neither).
+fn asked(title: &str, body: &str) -> Option<bool> {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let pressed = |out: std::io::Result<std::process::Output>| -> Option<String> {
+        out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    };
+    #[cfg(target_os = "linux")]
+    let said = pressed(
+        std::process::Command::new("notify-send")
+            .args(["--app-name=Fusion", "--wait", "--action=approve=Approve", "--action=reject=Reject", "--", title, body])
+            .output(),
+    );
+    #[cfg(target_os = "macos")]
+    let said = pressed(
+        std::process::Command::new("osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "set a to display alert (item 1 of argv) message (item 2 of argv) buttons {\"Reject\", \"Approve\", \"Later\"} default button \"Later\" giving up after 60",
+                "-e",
+                "if gave up of a then return \"\"",
+                "-e",
+                "return button returned of a",
+                "-e",
+                "end run",
+                "--",
+                title,
+                body,
+            ])
+            .output(),
+    );
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let said: Option<String> = None;
+    if said.is_none() {
+        // (a desktop whose notify-send has no buttons, or none at all)
+        notify(title, body);
+    }
+    answer_of(said.as_deref().unwrap_or(""))
+}
+
+fn answer_of(pressed: &str) -> Option<bool> {
+    match pressed.to_ascii_lowercase().as_str() {
+        "approve" => Some(true),
+        "reject" => Some(false),
+        _ => None,
     }
 }
 
@@ -356,6 +486,7 @@ fn add_files(app: &AppHandle) {
 
 /// The system's dialog for picking files (macOS: AppleScript's; Linux: zenity or kdialog; Windows: PowerShell's).
 fn pick_files() -> Result<Vec<String>, String> {
+    #[cfg(not(windows))]
     use std::process::Command;
     #[cfg(target_os = "macos")]
     let out = Command::new("osascript")
@@ -378,7 +509,7 @@ fn pick_files() -> Result<Vec<String>, String> {
         .output()
         .or_else(|_| Command::new("kdialog").args(["--getopenfilename", "--multiple", "--separate-output", "."]).output());
     #[cfg(windows)]
-    let out = Command::new("powershell")
+    let out = P::quiet("powershell")
         .args([
             "-NoProfile",
             "-Command",
@@ -417,7 +548,7 @@ fn notify(title: &str, text: &str) {
             $x.Item(0).AppendChild($t.CreateTextNode($env:PYTTS_NOTE_TITLE)) > $null; \
             $x.Item(1).AppendChild($t.CreateTextNode($env:PYTTS_NOTE_TEXT)) > $null; \
             [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Fusion').Show([Windows.UI.Notifications.ToastNotification]::new($t))";
-        let _ = std::process::Command::new("powershell")
+        let _ = P::quiet("powershell")
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", script])
             .env("PYTTS_NOTE_TITLE", title)
             .env("PYTTS_NOTE_TEXT", text)
@@ -529,40 +660,27 @@ pub fn bind_quick(app: &AppHandle, keys: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Quick Search's search, all at once: your dictionary, what you copied, lines of the archive, and recordings (the
-/// words, and their other spellings when Sonic runs). Nothing typed yet: the newest you copied and your entries.
+/// Quick Search's search, the same one as ⌘K in the app (`GET /api/spotlight`): `part` is `names` (at once: pages,
+/// people, things to do, your dictionary, what you copied), `words` or `files` (what's in the files, by its words and
+/// then by meaning too), or `lines` (lines of the archive to put in, `GET /api/dictionary/archive`). `today` is the
+/// day here, as `2026-12-31`.
 #[tauri::command]
-pub async fn fusion_quick_search(q: String) -> Result<Value, String> {
-    let q = P::query(q.trim());
-    let ask = |path: String| std::thread::spawn(move || P::Api::local().map_err(|e| e.to_string()).and_then(|api| api.get(&path)));
-    let some = !q.is_empty();
-    let entries = ask(format!("/api/dictionary?q={q}&limit={}", if some { 4 } else { 5 }));
-    let clips = ask(format!("/api/clips?q={q}&limit={}", if some { 4 } else { 8 }));
-    let lines = some.then(|| ask(format!("/api/dictionary/archive?q={q}&limit=5")));
-    let files = some.then(|| ask(format!("/api/search?q={q}&per=6")));
-    let answer = |t: std::thread::JoinHandle<Result<Value, String>>| t.join().unwrap_or_else(|_| Err("the search stopped".into()));
-    let (entries, clips) = (answer(entries), answer(clips));
-    let lines = lines.map(answer).and_then(Result::ok).unwrap_or_default();
-    let files = files.map(answer).transpose();
-    // Fusion not answering is said; one kind of result missing (an older Fusion) isn't
-    let files = match (files, &entries) {
-        (Err(e), Err(_)) => return Err(e),
-        (Ok(None), Err(e)) => return Err(e.clone()),
-        (f, _) => f.ok().flatten().unwrap_or_default(),
+pub async fn fusion_quick_find(q: String, part: String, today: String) -> Result<Value, String> {
+    let (q, today) = (P::query(q.trim()), P::query(&today));
+    let path = match part.as_str() {
+        "lines" => format!("/api/dictionary/archive?q={q}&limit=4"),
+        "words" => format!("/api/spotlight?q={q}&part=files&by=words&who=quick"),
+        "files" => format!("/api/spotlight?q={q}&part=files&who=quick"),
+        _ => format!("/api/spotlight?q={q}&today={today}"),
     };
-    let items = |v: Value| v["items"].as_array().cloned().unwrap_or_default();
-    Ok(json!({
-        "entries": items(entries.unwrap_or_default()),
-        "clips": items(clips.unwrap_or_default()),
-        "lines": items(lines),
-        "results": files["results"].as_array().cloned().unwrap_or_default(),
-        "total": files["total"].as_u64().unwrap_or(0),
-    }))
+    let asked = std::thread::spawn(move || P::Api::local().map_err(|e| e.to_string())?.get(&path));
+    asked.join().unwrap_or_else(|_| Err("The search stopped. Type again.".into()))
 }
 
-/// Shows a page of Fusion in its window (`/file/12?t=30`), Quick Search hidden.
-fn go(app: &AppHandle, to: &str) -> Result<(), String> {
-    if !to.starts_with('/') || to.starts_with("//") {
+/// Shows a page of Fusion in its window (`/file/12?t=30`), or does what an address beginning `!` names there (`text`:
+/// what the assistant is given), Quick Search hidden.
+fn go(app: &AppHandle, to: &str, text: &str) -> Result<(), String> {
+    if !to.starts_with(['/', '!']) || to.starts_with("//") {
         return Err("That isn't a page of Fusion.".into());
     }
     if let Some(q) = app.get_webview_window(QUICK) {
@@ -570,10 +688,11 @@ fn go(app: &AppHandle, to: &str) -> Result<(), String> {
     }
     out_of_menu_bar(app);
     let w = app.get_webview_window(desktop_core::wrapper::LABEL).ok_or("Fusion's window isn't open yet")?;
-    // the web app's own router (no reload); the address itself when that isn't there
+    // as the app's own box does it (no reload); the address itself when the app isn't on the page yet
     let js = format!(
-        "(function(u){{try{{history.pushState(null,'',u);dispatchEvent(new PopStateEvent('popstate'));}}catch(e){{location.assign(u);}}}})({})",
-        Value::String(to.to_string())
+        "(function(u,t){{if(window.fusionDo)window.fusionDo(u,t);else if(u[0]==='/')location.assign(u);}})({},{})",
+        Value::String(to.to_string()),
+        Value::String(text.to_string())
     );
     w.eval(&js).map_err(|e| e.to_string())?;
     let _ = w.unminimize();
@@ -582,16 +701,10 @@ fn go(app: &AppHandle, to: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Open a recording (at a time) in Fusion's window, Quick Search hidden.
+/// Open what was picked in Fusion's window, or do it there.
 #[tauri::command]
-pub fn fusion_quick_open(app: AppHandle, id: i64, t: Option<f64>) -> Result<(), String> {
-    go(&app, &format!("/file/{id}{}", t.map(|t| format!("?t={}", t.max(0.0).floor() as i64)).unwrap_or_default()))
-}
-
-/// Open where something was found (a line's document, the Dictionary or Clipboard page) in Fusion's window.
-#[tauri::command]
-pub fn fusion_quick_go(app: AppHandle, to: String) -> Result<(), String> {
-    go(&app, &to)
+pub fn fusion_quick_go(app: AppHandle, to: String, text: Option<String>) -> Result<(), String> {
+    go(&app, &to, &text.unwrap_or_default())
 }
 
 /// All of a clip: its type and bytes.

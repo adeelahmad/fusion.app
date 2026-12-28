@@ -1,13 +1,14 @@
 // The collections, down the side like a chat app's channels: # family-dinners. Starred ones first, then the
 // rest; a collection with recordings that came in since you last opened it is bold with how many, and on top (New
 // ones on top, on unless you turn it off; the one you open keeps its place while it's open); the one open is
-// filled. Sections fold, sort by name, newest recording or size; + makes one, Browse lists them all. Alt+↑/↓ moves
-// between them, ⌘⇧D (Ctrl+Shift+D) shows or hides the bar. Kept beside every page; on a narrow window it opens
-// over the page from the header.
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+// filled. Sections fold, sort by name, newest recording or size; + makes one, Browse lists them all. Under the
+// Library's sections, and from Collections in the rail on every page (a phone has them in More). Alt+↑/↓ moves between
+// them from anywhere.
+import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {MenuTrigger, Menu, MenuItem, MenuSection, Header as MenuHeader} from '@react-spectrum/s2/Menu';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
-import {DialogContainer} from '@react-spectrum/s2/Dialog';
+import {DialogContainer, DialogTrigger} from '@react-spectrum/s2/Dialog';
+import {Popover} from '@react-spectrum/s2/Popover';
 import {Text} from '@react-spectrum/s2/Text';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import More from '@react-spectrum/s2/icons/More';
@@ -18,6 +19,8 @@ import {useEvents} from '../events';
 import {NewCollectionDialog} from '../pages/CollectionsPage';
 import {channel} from '../channel';
 import {keep, kept} from '../kept';
+import {Line} from '../shell/icons';
+import {RailButton} from '../shell/RailButton';
 
 type Row = Collection & {starred?: number | null; new?: number; last?: number | null};
 type Sort = 'name' | 'recent' | 'size';
@@ -58,6 +61,23 @@ export function useSidebarCollections() {
   });
   return {rows, setRows, reload: load};
 }
+
+/** The collections as the bar lists them. The one open (and `held`) stays with the new ones. */
+function inOrder(rows: Row[], sort: Sort, newTop: boolean, openId: number, held: number | null) {
+  let by: Record<Sort, (a: Row, b: Row) => number> = {
+    name: (a, b) => channel(a.name).localeCompare(channel(b.name)),
+    recent: (a, b) => (b.last || 0) - (a.last || 0) || channel(a.name).localeCompare(channel(b.name)),
+    size: (a, b) => b.members - a.members || channel(a.name).localeCompare(channel(b.name))
+  };
+  let list = [...rows].sort(by[sort]);
+  if (newTop) {
+    let fresh = (c: Row) => ((c.new || 0) > 0 && c.id !== openId) || c.id === held;
+    list.sort((a, b) => Number(fresh(b)) - Number(fresh(a)));  // (a stable sort: the chosen order among each)
+  }
+  return list;
+}
+
+const openIn = (pathname: string) => Number((pathname.match(/^\/collections\/(\d+)/) || [])[1] || 0);
 
 function Item({c, current, onStar}: {c: Row; current: boolean; onStar: (c: Row) => void}) {
   let fresh = (c.new || 0) > 0 && !current;
@@ -111,7 +131,8 @@ export function CollectionsSidebar({onNavigate, embedded}: {onNavigate?: () => v
   let [held, setHeld] = useState<number | null>(null);
   let [shut, setShut] = useState<Record<string, boolean>>(() => stored('side.shut', {}));
   let [making, setMaking] = useState(false);
-  let openId = Number((pathname.match(/^\/collections\/(\d+)/) || [])[1] || 0);
+  let id = useId();
+  let openId = openIn(pathname);
   let rowsRef = useRef(rows);
   rowsRef.current = rows;
   useEffect(() => {
@@ -119,39 +140,9 @@ export function CollectionsSidebar({onNavigate, embedded}: {onNavigate?: () => v
     setHeld(row && (row.new || 0) > 0 ? openId : null);
   }, [openId]);
 
-  let sorted = useMemo(() => {
-    let list = [...(rows || [])];
-    let by: Record<Sort, (a: Row, b: Row) => number> = {
-      name: (a, b) => channel(a.name).localeCompare(channel(b.name)),
-      recent: (a, b) => (b.last || 0) - (a.last || 0) || channel(a.name).localeCompare(channel(b.name)),
-      size: (a, b) => b.members - a.members || channel(a.name).localeCompare(channel(b.name))
-    };
-    list.sort(by[sort]);
-    if (newTop) {
-      let fresh = (c: Row) => ((c.new || 0) > 0 && c.id !== openId) || c.id === held;
-      list.sort((a, b) => Number(fresh(b)) - Number(fresh(a)));  // (a stable sort: the chosen order among each)
-    }
-    return list;
-  }, [rows, sort, newTop, openId, held]);
+  let sorted = useMemo(() => inOrder(rows || [], sort, newTop, openId, held), [rows, sort, newTop, openId, held]);
   let starred = sorted.filter(c => c.starred);
   let rest = sorted.filter(c => !c.starred);
-  let order = [...(shut.starred ? [] : starred), ...(shut.all ? [] : rest)];
-
-  // Alt+↑ / Alt+↓: the collection above or below the open one
-  useEffect(() => {
-    let key = (e: KeyboardEvent) => {
-      if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !order.length) {
-        return;
-      }
-      let at = order.findIndex(c => c.id === openId);
-      let next = order[at < 0 ? (e.key === 'ArrowDown' ? 0 : order.length - 1) : (at + (e.key === 'ArrowDown' ? 1 : -1) + order.length) % order.length];
-      e.preventDefault();
-      navigate(`/collections/${next.id}`);
-      onNavigate?.();
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [order, openId, onNavigate]);
 
   let toggle = (k: string) => setShut(s => {
     let n = {...s, [k]: !s[k]};
@@ -179,16 +170,16 @@ export function CollectionsSidebar({onNavigate, embedded}: {onNavigate?: () => v
       <div className="fu-sidescroll">
         {starred.length > 0 && (
           <section>
-            <SectionHead id="side-starred" label="Starred" open={!shut.starred} onToggle={() => toggle('starred')} count={starred.length} />
+            <SectionHead id={`${id}-starred`} label="Starred" open={!shut.starred} onToggle={() => toggle('starred')} count={starred.length} />
             {!shut.starred && (
-              <ul id="side-starred" className="fu-chans">
+              <ul id={`${id}-starred`} className="fu-chans">
                 {starred.map(c => <Item key={c.id} c={c} current={c.id === openId} onStar={star} />)}
               </ul>
             )}
           </section>
         )}
         <section>
-          <SectionHead id="side-all" label="Collections" open={!shut.all} onToggle={() => toggle('all')} count={unread || rest.length}>
+          <SectionHead id={`${id}-all`} label="Collections" open={!shut.all} onToggle={() => toggle('all')} count={unread || rest.length}>
             <span className="fu-sideacts">
               <MenuTrigger>
                 <ActionButton isQuiet size="XS" aria-label="Collections: sort and more"><More /></ActionButton>
@@ -225,7 +216,7 @@ export function CollectionsSidebar({onNavigate, embedded}: {onNavigate?: () => v
             </span>
           </SectionHead>
           {!shut.all && (
-            <ul id="side-all" className="fu-chans">
+            <ul id={`${id}-all`} className="fu-chans">
               {rest.map(c => <Item key={c.id} c={c} current={c.id === openId} onStar={star} />)}
               {rows && !rows.length && <li className="fu-sideempty">No collections yet: group recordings by hand or by rules.</li>}
             </ul>
@@ -248,5 +239,41 @@ export function CollectionsSidebar({onNavigate, embedded}: {onNavigate?: () => v
         {making && <NewCollectionDialog />}
       </DialogContainer>
     </nav>
+  );
+}
+
+/** Collections in the rail: the bar on any page, with how many have something new, and Alt+↑/↓ from anywhere. */
+export function CollectionsButton() {
+  let {pathname} = useLocation();
+  let {rows} = useSidebarCollections();
+  let [open, setOpen] = useState(false);
+  let openId = openIn(pathname);
+  let unread = (rows || []).filter(c => (c.new || 0) > 0 && c.id !== openId).length;
+  useEffect(() => {
+    let key = (e: KeyboardEvent) => {
+      if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !rows?.length) {
+        return;
+      }
+      let shut = stored<Record<string, boolean>>('side.shut', {});
+      let list = inOrder(rows, stored('side.sort', 'name'), stored('side.newtop', true), openId, null);
+      let order = [...(shut.starred ? [] : list.filter(c => c.starred)), ...(shut.all ? [] : list.filter(c => !c.starred))];
+      if (!order.length) {
+        return;
+      }
+      let at = order.findIndex(c => c.id === openId);
+      let down = e.key === 'ArrowDown';
+      let next = order[at < 0 ? (down ? 0 : order.length - 1) : (at + (down ? 1 : -1) + order.length) % order.length];
+      e.preventDefault();
+      navigate(`/collections/${next.id}`);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [rows, openId]);
+  useEffect(() => setOpen(false), [pathname]);
+  return (
+    <DialogTrigger isOpen={open} onOpenChange={setOpen}>
+      <RailButton icon={<Line name="folder" />} label={`Collections${unread ? `, ${unread} with something new` : ''}`} count={unread}>Collections</RailButton>
+      <Popover placement="right bottom"><div className="fu-collpop"><CollectionsSidebar onNavigate={() => setOpen(false)} /></div></Popover>
+    </DialogTrigger>
   );
 }

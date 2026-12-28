@@ -28,7 +28,7 @@ export function SearchSettings() {
   }, [data.data]);
   let search = {answers: 'questions', web: false, model: null, ...(s?.search || {})};
   let searxng = {url: '', user: '', ...(s?.web?.searxng || {})};
-  let endpoints: any[] = [{id: 'main', label: `Settings › AI${opts.data ? ` (${opts.data.ai.provider} ${opts.data.ai.model})` : ''}`}, ...(s?.models?.endpoints || [])];
+  let endpoints: any[] = [{id: 'main', label: `Settings › Models${opts.data ? ` (${opts.data.ai.provider} ${opts.data.ai.model})` : ''}`}, ...(s?.models?.endpoints || [])];
   let save = async () => {
     setBusy('save');
     setError('');

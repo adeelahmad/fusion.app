@@ -55,6 +55,18 @@ CREATE INDEX IF NOT EXISTS mail_inbox_dated ON mail_inbox(relevant, dated);
 CREATE INDEX IF NOT EXISTS mail_inbox_resource ON mail_inbox(resource_id);
 "#;
 
+/// v4: conversations ([`crate::threads`]): each message id seen (a message's own, and the ones it answers) and the
+/// thread it's in.
+const V4: &str = r#"
+CREATE TABLE IF NOT EXISTS mail_threads (
+  message_id TEXT PRIMARY KEY,        -- without its < >
+  thread INTEGER NOT NULL);           -- the first message's mail_inbox.id
+CREATE INDEX IF NOT EXISTS mail_threads_thread ON mail_threads(thread);
+CREATE INDEX IF NOT EXISTS mail_inbox_message ON mail_inbox(message_id);
+"#;
+
+const V5: &str = "CREATE INDEX IF NOT EXISTS mail_inbox_thread ON mail_inbox(thread);";
+
 const STEPS: &[SchemaStep] = &[
     SchemaStep {
         version: 1,
@@ -71,10 +83,24 @@ const STEPS: &[SchemaStep] = &[
         sql: "",
         tolerate: false,
     },
+    SchemaStep {
+        version: 4,
+        sql: V4,
+        tolerate: false,
+    },
+    // (v4's column is there only once its step is done)
+    SchemaStep {
+        version: 5,
+        sql: V5,
+        tolerate: false,
+    },
 ];
 
-/// v3: when the user said to leave a held-back message out (To review stops asking about it).
-const COLUMNS: &[Column] = &[(3, "mail_inbox", "left_out", "REAL")];
+/// v3: when the user said to leave a held-back message out (To review stops asking about it). v4: its thread.
+const COLUMNS: &[Column] = &[
+    (3, "mail_inbox", "left_out", "REAL"),
+    (4, "mail_inbox", "thread", "INTEGER"),
+];
 
 pub const SCHEMA: Schema = Schema {
     key: KEY,
@@ -82,7 +108,12 @@ pub const SCHEMA: Schema = Schema {
     columns: COLUMNS,
 };
 
-pub const TABLES: [&str; 3] = ["mail_addresses", "mail_people", "mail_inbox"];
+pub const TABLES: [&str; 4] = [
+    "mail_addresses",
+    "mail_people",
+    "mail_inbox",
+    "mail_threads",
+];
 
 pub const EXTENSION: Extension = Extension {
     name: "fusion_mail",

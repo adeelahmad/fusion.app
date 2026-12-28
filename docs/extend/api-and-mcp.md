@@ -42,6 +42,7 @@ sequenceDiagram
 | Changes | Every method other than GET and HEAD needs the header `X-Fusion: 1` (no cross-site forms). |
 | Host | When it listens on this computer, the `Host` must be `127.0.0.1`, `localhost` or `::1` (no DNS rebinding). |
 | Errors | JSON `{"error": "..."}` with the status: 401 not signed in, 403 refused, 404 not found, 400 bad input, 503 a tool is missing, 507 storage full. |
+| A plugin's own token | A plugin's program calls `http://127.0.0.1:<port>/as-plugin/api/...` with `Authorization: Bearer fpl_...`, and only what its `permissions.api` names and you allowed. Make or take away the token in Settings › Plugins. It isn't a sign-in: it works nowhere else. |
 | No sign-in | `/iiif/...` and `/public/...` (GET), `POST /hooks/<id>` (its own token), `POST /api/login`. |
 
 ```sh
@@ -80,9 +81,11 @@ There are several hundred routes. They group by their first segment:
 | `POST /api/flows/runs/{run}/cancel`, `pause`, `resume`, `retry` | Steer a run. |
 | `GET /api/flows/steps`, `GET /api/flows/types` | The node catalogue and port types. |
 | `GET /api/approvals?state=pending`, `POST /api/approvals/{id}/answer` | Approvals ([Approvals](../approvals.md)). |
+| `GET /api/changes?after=&limit=` | What came in or changed since you last asked, oldest first: `{changes: [{ref, kind, title, what, first_seen, updated}], next, more}`. Keep `next` and send it as `after` the next time. `what` is `new`, `changed` or `gone`. |
 | `POST /api/events`, `GET /api/events/heard` | Send an event; the last events heard ([Flow control](../flow-control.md)). |
 | `GET /api/plugins` and the rest of `/api/plugins` | [Plugin reference](plugin-reference.md). |
 | `GET /api/python`, `POST /api/python/run`, `POST /api/python/approve` | The Python node's runtime, a direct run, approving code. |
+| `POST /api/python/packages`, `DELETE /api/python/packages/{name}` | Packages from PyPI the code may import. |
 | `GET /api/ai/status`, `GET /api/ai/models` | The AI endpoint in Settings › AI and its models. |
 
 </details>
@@ -114,7 +117,7 @@ For an MCP client on this computer, copy the setup shown under **Connecting a cl
 | Documents and languages | `read_document` (Ask and API), `list_files`, `list_languages` (API) | Both |
 | Pictures and video | `search_faces`, `search_pictures`, `similar_pictures`, `nearby_pictures`, `search_scenes`, `video_frames` | API |
 | Sound | `search_sounds` | API |
-| People and days | `get_person`, `get_dossier`, `get_day`, `catch_up` | API |
+| People and days | `get_person`, `get_dossier`, `get_day`, `catch_up`, `list_documents`, `list_family` | API |
 | Organising | `list_collections`, `list_namespaces`, `list_kinds`, `get_kind`, `list_homes`, `get_home` | API |
 | Ask conversations | `list_chats`, `export_chat` (OpenAI chat messages, JSON Lines or Markdown) | API |
 | Machines and learning | `mesh_status`, `job_status`, `learning_status` | API |

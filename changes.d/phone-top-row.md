@@ -1,0 +1,2 @@
+- On a phone, the row on top fits the screen again when a namespace is open: its last buttons were cut off.
+- Fusion closes, restarts and changes namespace within half a minute, also while a model download hangs or waits to try again. It could take minutes.

@@ -206,3 +206,17 @@ fn the_process_tree_is_measured() {
     assert!(process_tree() > 0);
     assert!(total_memory() > 0);
 }
+
+#[test]
+fn a_pause_unloads_what_nobody_uses() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    static LEFT: AtomicUsize = AtomicUsize::new(1);
+    also("an uncounted model", |unused| {
+        unused.is_zero() && LEFT.swap(0, SeqCst) > 0
+    });
+    assert!(!let_go(Duration::from_secs(3600)).contains(&"an uncounted model".to_string()));
+    assert!(let_go(Duration::ZERO).contains(&"an uncounted model".to_string()));
+    assert!(!let_go(Duration::ZERO).contains(&"an uncounted model".to_string()));
+    give_back();
+    assert!(footprint() > 0);
+}

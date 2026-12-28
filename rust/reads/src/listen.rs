@@ -218,9 +218,33 @@ fn wav16(samples: &[i16], rate: u32) -> Vec<u8> {
     out
 }
 
+/// Seconds `a..b` of the media as one channel, by ffmpeg; nothing when it can't be read there.
+fn cut(ffmpeg: &str, src: &Path, a: f64, b: f64) -> Result<Vec<f32>> {
+    let out = std::process::Command::new(ffmpeg)
+        .args(["-nostdin", "-v", "error", "-ss", &format!("{a:.3}")])
+        .args(["-t", &format!("{:.3}", b - a), "-i"])
+        .arg(src)
+        .args(["-vn", "-ac", "1", "-ar", &SAMPLE_RATE.to_string()])
+        .args(["-f", "f32le", "-"])
+        .env("PATH", crate::tools::path())
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| fusion_config::path::os_error(&e, ffmpeg))?;
+    if !out.status.success() {
+        return Ok(Vec::new());
+    }
+    Ok(out
+        .stdout
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+        .collect())
+}
+
 /// `make_sample(media, turns, out_wav, seconds, exact)`: the turns (the longest up to `seconds`,
 /// or exactly these) cut out of the media, seeking per turn, into one WAV with short gaps between
-/// them. Returns its length in seconds.
+/// them. Returns its length in seconds. With no `ffmpeg` (empty), the sound is read in the program.
 pub fn make_sample(
     ffmpeg: &str,
     media: &str,
@@ -231,7 +255,8 @@ pub fn make_sample(
 ) -> Result<f64> {
     let tmp = crate::files_api::mkdtemp("pytts_l_")?;
     let done = (|| {
-        let mut src = std::path::PathBuf::from(media);
+        let served = crate::vault::served(media)?;
+        let mut src = std::path::PathBuf::from(served.source());
         if fusion_config::path::PurePath::new(media)
             .suffix()
             .to_lowercase()
@@ -246,35 +271,20 @@ pub fn make_sample(
         };
         let gap = (GAP_S * SAMPLE_RATE as f64) as usize;
         let mut pieces: Vec<Vec<f32>> = Vec::new();
-        for (a, b) in order {
-            let out = std::process::Command::new(ffmpeg)
-                .args(["-nostdin", "-v", "error", "-ss", &format!("{a:.3}")])
-                .args(["-t", &format!("{:.3}", b - a), "-i"])
-                .arg(&src)
-                .args([
-                    "-vn",
-                    "-ac",
-                    "1",
-                    "-ar",
-                    &SAMPLE_RATE.to_string(),
-                    "-f",
-                    "f32le",
-                    "-",
-                ])
-                .env("PATH", crate::tools::path())
-                .stdin(std::process::Stdio::null())
-                .output()
-                .map_err(|e| fusion_config::path::os_error(&e, ffmpeg))?;
-            if !out.status.success() || out.stdout.is_empty() {
+        // no ffmpeg named: read in the program
+        let here = if ffmpeg.is_empty() {
+            crate::decode::parts(&src, SAMPLE_RATE as u32, &order)?
+        } else {
+            Vec::new()
+        };
+        for (k, (a, b)) in order.into_iter().enumerate() {
+            let mut x = match here.get(k) {
+                Some(x) => x.clone(),
+                None => cut(ffmpeg, &src, a, b)?,
+            };
+            if x.is_empty() {
                 continue;
             }
-            let mut x: Vec<f32> = out
-                .stdout
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| f32::from_le_bytes(*b))
-                .collect();
             let fade = (x.len() / 2).min((0.01 * SAMPLE_RATE as f64) as usize);
             if fade > 0 {
                 let n = x.len();

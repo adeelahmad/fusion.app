@@ -1,0 +1,1 @@
+- **The sandbox starts the first time on a busy Mac:** macOS checks a new program when it first runs, and the first VM could fail with "upgrade required" while it did. Fusion now waits for that check.

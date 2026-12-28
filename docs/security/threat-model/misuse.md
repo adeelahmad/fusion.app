@@ -32,7 +32,8 @@
 <summary>Code and data (1 minute)</summary>
 
 - **Allowing a plugin's programs because its WebAssembly nodes were fine.** The allow is for the plugin's outside
-  programs, which run as you with no OS sandbox. Allow only plugins whose authors you trust.
+  programs, which on Windows, or with *Keep its programs in the sandbox* off, run as you. Allow only plugins whose
+  authors you trust.
 - **Approving a Python node without reading it.** Approval is by the code's SHA-256: what you approve is what runs.
   Read the first lines Settings › Plugins › Python shows.
 - **Adding your home folder, or a folder with keys, to an Ask conversation and turning the shell on.** The shell sees

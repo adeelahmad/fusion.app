@@ -82,8 +82,8 @@ tested automatically but not yet used for real (or limited, as noted), 💡 plan
 | Other machines of yours as nodes, and the mesh | ⚙️ | Built, not yet verified on real devices |
 | MCP server for ChatGPT, Claude and other assistants | ✅ | Read-only tools; OAuth 2.1 sign-in for remote apps is ⚙️ |
 | The whole learning loop running by itself | 💡 | Every stage exists; joining them without hand-offs is the next milestone |
-| Auto-scaling over your machines and the cloud | 💡 | |
-| Windows release | ⚙️ | New in 0.6.0: opens in the browser, no app window or sandbox yet |
+| Auto-scaling over your machines and the cloud | ⚙️ | For transcription steps in workflows; tested with pretend machines |
+| Windows release | ⚙️ | New in 0.6.0: opens in the browser, no sandbox yet; an installer with its own window comes with the next release |
 
 Every model Fusion runs, with its size and licence, is on [the models page](models.md). How many steps each feature
 takes from nothing is on [the setup steps page](setup-steps.md).

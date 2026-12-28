@@ -652,7 +652,7 @@ fn print_list(env: &Env) -> Result<(), String> {
 }
 
 /// Switch through the running app when there is one (it restarts on the namespace), else just write the list.
-fn use_one(env: &Env, want: &str) -> Result<String, String> {
+pub fn use_one(env: &Env, want: &str) -> Result<String, String> {
     let id = {
         let reg = Registry::load(&root(env))?;
         reg.find(want)

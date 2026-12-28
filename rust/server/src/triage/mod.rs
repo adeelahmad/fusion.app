@@ -435,7 +435,7 @@ fn check_all(api: &Arc<Api>, ids: &[i64], job: &Arc<Job>) -> Result<Py> {
                 let c = inspect::rclone_ctx(&cfg, api, &home);
                 loop {
                     let i = next.fetch_add(1, Ordering::SeqCst);
-                    if i >= total || job.is_cancelled() {
+                    if i >= total || !job.go_on() {
                         break;
                     }
                     let mut it = items[i].clone();

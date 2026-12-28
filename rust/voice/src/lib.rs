@@ -5,12 +5,18 @@
 //!   speaks with, called in-process; when it gives nothing back, `/usr/bin/say` writes the file instead.
 //!   Elsewhere there is none here, and the web app speaks with the browser's own voices;
 //! - [`settings`]: the owner's voice settings (`voice.json` in Fusion's home);
+//! - [`apple`]: Apple's on-device speech recognition on macOS 26 and later (ADR-155);
+//! - [`turn`]: one thing being said, heard while it's said, by Apple's or by Fusion's own model;
+//! - [`pick`]: a voice that can read a text's alphabet;
 //! - [`speakable`]: an answer's Markdown turned into what is worth saying aloud.
 //!
-//! Speech to text is the pipeline's built-in whisper.cpp; the app joins the two (`rust/app/src/voice.rs`).
+//! Fusion's own speech to text is the pipeline's; the app joins them (`rust/app/src/voice.rs`).
 
+pub mod apple;
+pub mod pick;
 pub mod settings;
 pub mod speech;
+pub mod turn;
 pub mod wav;
 
 mod text;

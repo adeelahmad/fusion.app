@@ -296,3 +296,57 @@ fn facts_decide_the_canonical_columns_best_source_first() -> Result<()> {
     assert!(model::add_part(&st, 999, "page:1", Kind::Image, None).is_err());
     Ok(())
 }
+
+/// Pictures say `taken`, `latitude` and `longitude`: the list's date and place come from them (ADR-151).
+#[test]
+fn a_pictures_own_date_and_place() -> Result<()> {
+    let d = dir("pictures-dated")?;
+    let st = Store::new(&d.0.join("pytts.db").to_string_lossy())?.open()?;
+    let (pic, _) = model::add(&st, &{
+        let mut r = model::NewResource::new(Kind::Image, Origin::Found);
+        r.path = Some("/p/IMG_2.HEIC".into());
+        r
+    })?;
+    let col = |c: &str| {
+        scalar(
+            &st,
+            &format!("SELECT {c} FROM resources WHERE id = ?"),
+            &[int(pic)],
+        )
+    };
+    let say = |source: Source, producer: &str, facts: &str| {
+        model::write_facts(&st, pic, source, producer, &super::json(facts)?, None)
+    };
+    say(
+        Source::Embedded,
+        "image.meta@1",
+        r#"{"taken": "2016-10-08T19:54:00+02:00", "latitude": -37.81, "longitude": 144.96}"#,
+    )?;
+    assert_eq!(col("dated")?, Py::Float(1_475_949_240.0));
+    assert_eq!(
+        (col("lat")?, col("lon")?),
+        (Py::Float(-37.81), Py::Float(144.96))
+    );
+    // a note beside it puts the camera's date right, and says nothing of the place
+    say(
+        Source::Sidecar,
+        "meta.sidecar@1",
+        r#"{"taken": "1987-06-12T12:00:00Z"}"#,
+    )?;
+    assert_eq!(col("dated")?, Py::Float(550_497_600.0));
+    assert_eq!(col("lat")?, Py::Float(-37.81));
+    // the person's own word before both; nonsense is no date
+    say(Source::User, "user", r#"{"dated": 100.0}"#)?;
+    assert_eq!(col("dated")?, Py::Float(100.0));
+    say(Source::User, "user", r#"{"taken": "last summer"}"#)?;
+    assert_eq!(col("dated")?, Py::Float(550_497_600.0));
+    // one taken in before this was read: once
+    st.with(|db| {
+        db.execute("UPDATE resources SET dated = NULL, lat = NULL", &[])?;
+        db.commit()
+    })?;
+    assert_eq!(model::date_pictures(&st)?, 1);
+    assert_eq!(col("dated")?, Py::Float(550_497_600.0));
+    assert_eq!(model::date_pictures(&st)?, 0);
+    Ok(())
+}

@@ -105,8 +105,8 @@
    [
     "📊",
     "Loudness, channels and alignment",
-    "Two-channel calls, loudness, audio tags and word alignment, plus a mini waveform.",
-    "s"
+    "Two-channel calls written down with who said what, loudness as broadcasters measure it, and the sound's shape in the small player.",
+    "u"
    ]
   ]
  },
@@ -197,15 +197,15 @@
    ],
    [
     "💬",
-    "Subtitles and redaction",
-    "Burned-in subtitles, transcoding, and blurring faces or personal details along a video.",
-    "s"
+    "Subtitles and blurring",
+    "Subtitles from the transcript, a translation or your own text, and copies with faces, private text and private words hidden.",
+    "u"
    ],
    [
     "⬆️",
-    "Whole-video upscaling",
-    "Upscale entire videos with a before and after view, and split long meetings.",
-    "s"
+    "Split, convert and enlarge",
+    "Long meetings in named parts, videos small enough to send, and old ones made larger with a before and after view.",
+    "u"
    ]
   ]
  },
@@ -259,6 +259,12 @@
     "u"
    ],
    [
+    "🔤",
+    "Text in many scripts",
+    "Reads Urdu, Arabic, Hindi, Russian, Greek, Korean, Thai, Chinese, Japanese and more in pictures and scans, on your computer.",
+    "u"
+   ],
+   [
     "🏷️",
     "Your existing tags",
     "Reads XMP, IPTC and Google Takeout details, and links tagged names to people.",
@@ -279,14 +285,14 @@
    [
     "📁",
     "Any file in your folders",
-    "Other kinds of file in watched folders become browsable items too.",
-    "s"
+    "Every other kind of file in a watched folder has a page of its own too.",
+    "u"
    ],
    [
     "🔠",
     "More text engines",
-    "Apple's own text reader on the Mac, and Urdu text in pictures.",
-    "s"
+    "Apple's own text recognition as a second reader, on a Mac.",
+    "u"
    ]
   ]
  },
@@ -365,21 +371,39 @@
    ],
    [
     "✉️",
-    "More email",
-    "Mailbox archives, conversation threads, Gmail sign-in and several folders per account.",
-    "s"
+    "Old mail and whole conversations",
+    "Bring in years of mail from Gmail, Apple Mail or Thunderbird, and read each conversation in one place.",
+    "u"
+   ],
+   [
+    "🔐",
+    "Sign in to email with Google or Microsoft",
+    "No app password, with an app you register there once.",
+    "u"
    ],
    [
     "🧩",
-    "More formats",
-    "Records in documents, archives, Outlook messages, XPS and Visio.",
-    "s"
+    "Zips and older documents",
+    "Zip files opened, and old Word, PowerPoint, RTF, XPS, Visio and Outlook files read.",
+    "u"
    ],
    [
     "🌐",
-    "Web and feeds",
-    "Web pages, RSS feeds, media from links, and chat-app exports.",
-    "s"
+    "Websites and podcasts you follow",
+    "New articles and episodes come in by themselves, and podcasts are written down.",
+    "u"
+   ],
+   [
+    "🧷",
+    "Keep a web page from Safari",
+    "One tap on iPhone or iPad keeps the page as you see it, and only the pages you choose.",
+    "x"
+   ],
+   [
+    "💬",
+    "WhatsApp and Telegram chats",
+    "Drop in an exported chat and search it, day by day, with who wrote what.",
+    "u"
    ]
   ]
  },
@@ -421,9 +445,51 @@
     "u"
    ],
    [
+    "🎥",
+    "Record several cameras at once",
+    "Cameras, microphones, screens and windows together, each on its own track. Watch them side by side, or hear one microphone alone.",
+    "u"
+   ],
+   [
+    "📤",
+    "Send anything to Fusion",
+    "Right-click a file, a link or some words in any app. It works while Fusion is closed, and the original stays put.",
+    "u"
+   ],
+   [
+    "🖼️",
+    "Take your photos out of iCloud",
+    "Originals, Live Photos, albums and favourites into folders of your own, with a check that nothing is missing.",
+    "u"
+   ],
+   [
     "☕",
     "Catch up before you call",
     "What you said you'd do, what to ask about and who it's been a while with, each with the moment to play. Free, on your computer.",
+    "u"
+   ],
+   [
+    "💡",
+    "Worth knowing",
+    "The trip you booked is on the day you promised to drive Mum. Fusion puts calls, email, photos and papers side by side, and shows how it knows. Free, on your computer.",
+    "u"
+   ],
+   [
+    "🧭",
+    "Try everything first",
+    "A guided session on an invented family's files, in a space of its own. Real work on your computer, no account and no key.",
+    "u"
+   ],
+   [
+    "🪪",
+    "Family papers in order",
+    "Drop a folder of passports, reports and leases. Fusion says whose each is and when it expires; one press files them. Numbers stay hidden.",
+    "u"
+   ],
+   [
+    "👪",
+    "Your family, drawn",
+    "Say who someone's mother is once and it reads both ways. What seems to follow is asked, never assumed.",
     "u"
    ],
    [
@@ -441,8 +507,8 @@
    [
     "🤖",
     "Suggestions for agents",
-    "AI apps will be able to read and act on person suggestions.",
-    "s"
+    "AI apps can ask who else may be a person, by voice and face, and pass on your yes or no.",
+    "u"
    ]
   ]
  },
@@ -463,6 +529,24 @@
     "🔎",
     "Google's operators",
     "Quotes, minus, OR, intitle:, filetype:, site: and 2019..2023 work in the search box, with person:, tag: and folder: for your own archive.",
+    "u"
+   ],
+   [
+    "⌘",
+    "One box for everything",
+    "Press Cmd+K to jump to any page, setting, person or file, do a sum, or start something.",
+    "u"
+   ],
+   [
+    "💡",
+    "Answers with sources",
+    "An AI answer above your results, from a model on your computer, with numbered sources. Results from the web too, if you add a search server.",
+    "u"
+   ],
+   [
+    "☑️",
+    "One list of what waits for you",
+    "Voices to name, things to file, emails, possible doubles and approvals, answered in one place.",
     "u"
    ],
    [
@@ -575,21 +659,27 @@
    ],
    [
     "🧠",
-    "Smarter search",
-    "A 'by meaning' box on the Search page and fast search for very large archives.",
-    "s"
+    "Quick in huge archives",
+    "Search by meaning stays fast as your library grows.",
+    "u"
    ],
    [
     "🌳",
-    "Richer graph",
-    "Topics, keyphrases, places and categories for every kind of file.",
-    "s"
+    "Every kind of file in the graph",
+    "People, places, topics and key phrases from documents, email, web pages and chats.",
+    "u"
    ],
    [
     "✏️",
-    "Properties and bulk tags",
-    "Edit details as properties, type synonyms and tag in bulk.",
-    "s"
+    "Properties you can change",
+    "Correct what Fusion found about a file, or add your own properties, and search by them.",
+    "u"
+   ],
+   [
+    "✏️",
+    "Tag many files at once",
+    "Tag everything a search finds in one go, by hand or from an AI app.",
+    "u"
    ]
   ]
  },
@@ -631,6 +721,12 @@
     "u"
    ],
    [
+    "✅",
+    "To-dos where they belong",
+    "To-dos in your projects and areas, added on the computer, by Siri, or from the Watch with no connection.",
+    "u"
+   ],
+   [
     "🔄",
     "Sync between your computers",
     "Your dictionary, clipboard history and search index through iCloud Drive. You choose what goes, locked with your passphrase first.",
@@ -655,6 +751,18 @@
     "✦",
     "An assistant on every page",
     "Ask it to find, organise, clean, train or set something up. It uses Fusion the way you would, step by step, with Undo on each change.",
+    "u"
+   ],
+   [
+    "🪄",
+    "Do anything by asking",
+    "Say it in the Ask chat: \"back up now\", \"put this in the Launch collection\". Fusion's own small model does it, free, on your computer.",
+    "u"
+   ],
+   [
+    "↩️",
+    "Undo what a chat did",
+    "See everything a chat changed in one list, and undo one change or all of them.",
     "u"
    ],
    [
@@ -807,8 +915,14 @@
    [
     "⏯️",
     "Run control",
-    "Pause, resume, cancel, retry a failed item or replay from any step, and see a file's path through a run.",
+    "Cancel, retry a failed item or replay from any step, and see a file's path through a run.",
     "v"
+   ],
+   [
+    "⏸️",
+    "Pause and resume",
+    "Pause a run, a machine or everything. The work stops, its memory is freed, and Resume carries on where it stopped.",
+    "u"
    ],
    [
     "🪝",
@@ -873,8 +987,8 @@
    [
     "✨",
     "More workflow tools",
-    "Hook time limits, group approvals, a condition builder and tool picker on the canvas.",
-    "s"
+    "Limits for webhooks, approvals by several people, and conditions and tools picked from lists.",
+    "u"
    ],
    [
     "🛍️",
@@ -1019,15 +1133,21 @@
    ],
    [
     "📦",
-    "More export formats",
-    "Parquet and Hugging Face datasets with a card, plus picture rows.",
-    "s"
+    "Parquet and Hugging Face",
+    "Download a dataset as Parquet, or publish it with a card, private by default.",
+    "u"
+   ],
+   [
+    "📋",
+    "Examples from a spreadsheet",
+    "Pick the columns, and each row becomes an example.",
+    "u"
    ],
    [
     "🧬",
-    "Synthetic data",
-    "Generated rows that grow your curated data, each one reviewed by you.",
-    "s"
+    "More like the ones you kept",
+    "New examples in the style of yours, each one reviewed by you.",
+    "u"
    ]
   ]
  },
@@ -1130,15 +1250,15 @@
    ],
    [
     "🦙",
-    "An AI model of your own",
-    "Teach Fusion's own model from the files you pick, on this computer, free and with no graphics card.",
-    "u"
+    "Larger local models",
+    "Fine-tune larger language models on your own graphics card.",
+    "s"
    ],
    [
     "📡",
     "Live training progress",
-    "Watch remote training as it happens and see eval scores beside your workflows.",
-    "s"
+    "Watch a rented training as it happens, and see the scores beside your workflows.",
+    "x"
    ]
   ]
  },
@@ -1151,21 +1271,45 @@
   "rows": [
    [
     "🖌️",
-    "Make text, speech, images and clips",
-    "Generation steps and a Make page, including image workflows.",
-    "s"
+    "Write from your files",
+    "Summaries, letters, posts and translations, written on your computer.",
+    "u"
+   ],
+   [
+    "🔊",
+    "Read aloud",
+    "Your text in one voice or two, made on your computer.",
+    "u"
+   ],
+   [
+    "🖼️",
+    "Pictures from words",
+    "Drawn by your own ComfyUI, with its workflow or yours.",
+    "u"
+   ],
+   [
+    "💌",
+    "Email it to yourself",
+    "Anything you made, sent to your own address and nowhere else.",
+    "u"
+   ],
+   [
+    "🎬",
+    "Short clips",
+    "Clips from your pictures, videos and words.",
+    "u"
    ],
    [
     "📻",
-    "Bulletins and podcasts",
-    "Scripts, episodes and a feed made from your sources, with translation.",
-    "s"
+    "Your own podcast",
+    "Episodes made from your files, with a private feed for your podcast app.",
+    "u"
    ],
    [
     "🎤",
     "Voice studio",
-    "Your own voice studio, with a familiar way of working.",
-    "s"
+    "A script line by line, each with its own voice.",
+    "u"
    ]
   ]
  },
@@ -1193,6 +1337,12 @@
     "Local first",
     "Your data and models stay on your computer, with cloud AI only if you choose it.",
     "v"
+   ],
+   [
+    "🪶",
+    "Free on an ordinary computer",
+    "No graphics card and no paid AI needed: a new install picks small models that suit the computer it's on.",
+    "u"
    ],
    [
     "🔑",
@@ -1231,15 +1381,33 @@
     "v"
    ],
    [
+    "↩️",
+    "A copy before every update",
+    "Fusion saves its databases and settings before an update, so you can go back.",
+    "u"
+   ],
+   [
+    "🔒",
+    "Locked databases",
+    "Lock what Fusion knows with a key kept in your computer's own secret store. A passphrase or your recovery key opens it again.",
+    "u"
+   ],
+   [
+    "🗝️",
+    "A vault, and locked copies",
+    "Move a recording, photo or document into a vault that only Fusion opens. Copies in your own storage can be locked too, and a GPG key can be one more way in.",
+    "u"
+   ],
+   [
     "🔐",
     "Encrypted backups",
-    "Encrypted backups and restore to your own storage.",
-    "v"
+    "Pick a drive or cloud drive once. Fusion backs up by itself, checks the backups and puts everything back on a new computer. Very large archives are still being proven, so keep another copy for now.",
+    "u"
    ],
    [
     "☁️",
     "Your own storage",
-    "Connect cloud or network storage, kept encrypted.",
+    "Connect cloud or network storage, and keep files there instead of on your disk.",
     "v"
    ],
    [
@@ -1264,13 +1432,19 @@
     "🌐",
     "Remote access",
     "Open Fusion from any browser behind a sign-in (Google, GitHub, or a username and password), and connect AI apps, over a Cloudflare tunnel.",
-    "v"
+    "u"
    ],
    [
     "🧩",
     "Plugins",
     "Add capabilities safely with sandboxed plugins, installed with your approval.",
     "v"
+   ],
+   [
+    "🎨",
+    "Plugin screens and themes",
+    "Plugins can add pages, panels on a file and themes, each in a safe frame, and use only the data you allow.",
+    "u"
    ],
    [
     "🔌",
@@ -1281,7 +1455,7 @@
    [
     "🐍",
     "Python steps",
-    "Run Python safely inside the sandbox.",
+    "Run Python safely inside the sandbox, with packages, and calls only to the sites you name.",
     "v"
    ],
    [
@@ -1292,14 +1466,20 @@
    ],
    [
     "🪟",
-    "Fusion for Windows",
-    "Paste one line in PowerShell, and Fusion opens in your browser. Windows 10 and 11, 64-bit; no app window of its own yet.",
+    "Windows app",
+    "Paste one line in PowerShell, and Fusion opens in your browser. An installer and a window of its own come with the next release.",
     "u"
    ],
    [
     "📊",
     "Anonymous statistics, only if you say yes",
-    "Fusion asks once whether to send anonymous counts (version, system, which pages are used). Off by default; you can preview exactly what is sent.",
+    "Fusion asks once whether to send anonymous counts (version, system, which parts are used). Off by default; you can preview exactly what is sent.",
+    "u"
+   ],
+   [
+    "📈",
+    "What you use",
+    "See how often you use each feature, what you left and what you never opened. Counted on your computer, never sent.",
     "u"
    ],
    [
@@ -1318,7 +1498,7 @@
     "🧭",
     "Clean navigation",
     "Places by what you do, with search at the front, on a computer and a phone.",
-    "v"
+    "u"
    ],
    [
     "⚡",
@@ -1339,6 +1519,18 @@
     "u"
    ],
    [
+    "🔌",
+    "Works while your Mac is away",
+    "Your other machines finish what they were given. Your phone, iPad and Watch show what they have and keep your changes. It all syncs by itself.",
+    "u"
+   ],
+   [
+    "⚡",
+    "Transcribe on another machine's GPU",
+    "Send the heavy listening to your own GPU machine first, or a rented one with your OK. Only the sound goes there.",
+    "x"
+   ],
+   [
     "⏳",
     "Work in the background",
     "Long jobs run in the background with progress and Stop, and tell you when they finish.",
@@ -1357,6 +1549,18 @@
     "x"
    ],
    [
+    "🎙️",
+    "Record on iPhone, iPad and Apple Watch",
+    "Put the phone on the table and record, with no connection. Film, or record the whole screen. It reaches your computer by itself, written down with who said what.",
+    "x"
+   ],
+   [
+    "⌚",
+    "Siri, Shortcuts and Apple Watch",
+    "Ask your library something by voice, use it in your own shortcuts, or record and get answers from your wrist. Other apps get an answer only when you allow it.",
+    "x"
+   ],
+   [
     "🧭",
     "Sandboxes on a chosen machine",
     "Run any sandboxed tool or training on another of your machines, over your private network only.",
@@ -1366,25 +1570,25 @@
     "📈",
     "Intelligent auto-scaling",
     "Add compute as the queue grows and within your budget: your own machines first, then cloud ones, with GPUs for transcription.",
-    "s"
+    "u"
    ],
    [
     "🎁",
-    "Lighter download",
-    "Fewer first-use downloads.",
-    "s"
+    "Lighter first use",
+    "Waveforms and voice samples of common sound files need nothing downloaded.",
+    "u"
    ],
    [
     "📤",
     "Share bundles",
-    "Email yourself results, or publish a bundle filtered by privacy.",
-    "s"
+    "Say who may have a file, and package only that.",
+    "u"
    ],
    [
     "💼",
     "Your data, your terms",
-    "Package and license de-identified data, with your consent and control.",
-    "s"
+    "Package a dataset for others to train on, with consent noted and your terms.",
+    "u"
    ],
    [
     "📋",
@@ -1413,7 +1617,7 @@
    [
     "🎙️",
     "Voice chat",
-    "Talk to Fusion and hear the answer: hold to talk or go hands-free, interrupt any time. Heard on your computer by Whisper, spoken by your Mac's own voices.",
+    "Talk to Fusion and hear the answer: hold to talk or go hands-free, interrupt any time. Your words show as you speak and never leave your computer.",
     "u"
    ]
   ]

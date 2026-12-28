@@ -21,6 +21,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"
 base64 = "0.22"
+# a plugin's token for Fusion's API (ADR-162; the version ureq's TLS brings; MIT/Apache-2.0)
+getrandom = "0.3"
 # a WebAssembly node's calls out (to its declared hosts only), and installing from an index: the same ureq and
 # features as fusion-steps' http.request
 ureq = { version = "3", features = ["platform-verifier"] }
@@ -36,6 +38,13 @@ tokio-util = "0.7"
 wasmtime = { version = "51", default-features = false, features = ["cranelift", "runtime", "std", "cache", "parallel-compilation"] }
 wasmtime-wasi = { version = "51", default-features = false, features = ["p1"] }
 
+# the box a plugin's programs run in (ADR-162): Landlock and seccomp, both in the kernel (MIT/Apache-2.0;
+# Apache-2.0/BSD-3-Clause)
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4"
+seccompiler = "0.5"
+libc = "0.2"
+
 [dev-dependencies]
 # a stand-in secret store for the vault test (the version fusion-config uses)
 keyring-core = "1.1"
@@ -48,3 +57,7 @@ sha2 = "0.10"
 all = { level = "warn", priority = -1 }
 
 [workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

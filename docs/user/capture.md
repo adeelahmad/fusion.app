@@ -1,13 +1,19 @@
 # Bring things in
 
-**Capture** has four ways to add something now:
+**Capture** has five ways to add something now:
 
 - **Record** a talk or a meeting with the microphone. A bar stays at the bottom while it records, on every page. Press
   **Stop and save** and Fusion writes it down. The browser asks once for the microphone.
+- **Cameras and screens** records several cameras, microphones, screens and windows at once, each on its own track. See
+  [cameras-and-screens.md](cameras-and-screens.md).
 - **Screen** records what you do. See [screen-capture.md](screen-capture.md).
 - **Add files**, or drop them anywhere on the page. They are copied into Fusion's folder; the ones on your disk stay as
   they are.
 - **Paste a link** to a web page and Fusion keeps the page.
+- **Follow a website or podcast**, and what's new on it comes in by itself. See [websites.md](websites.md), which also
+  lists the chats, zip files and older documents Fusion opens.
+
+From any other app, right-click and choose **Send to Fusion**. See [send-to-fusion.md](send-to-fusion.md).
 
 **Working on now** shows what is being uploaded and read. If a file didn't arrive, press **Try again** in its row.
 

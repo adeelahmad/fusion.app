@@ -32,7 +32,11 @@ export interface InboxItem {
   resource_id: number | null;
   ref: string | null;
   people: string[];
+  thread: number | null;
+  in_thread: number;
 }
+interface ThreadMessage extends InboxItem {this: boolean; to?: string[]; body?: string; quoted?: boolean; error?: string}
+interface ThreadOf {thread: number; total: number; people: string[]; messages: ThreadMessage[]}
 interface InboxPage {total: number; relevant: number; held: number; items: InboxItem[]}
 interface Message extends InboxItem {
   message: {subject?: string | null; from?: string[]; to?: string[]; cc?: string[]; date?: string | null; body?: string;
@@ -55,7 +59,7 @@ export default function InboxPage() {
   let [q, setQ] = useState(params.get('q') || '');
   let [page, setPage] = useState(0);
   let [open, setOpen] = useState<number | null>(Number(params.get('id')) || null);
-  let res = useApi<InboxPage>(`/api/mail/inbox${qs({show, q: q || null, offset: page * PER, limit: PER})}`);
+  let res = useApi<InboxPage>(`/api/mail/inbox${qs({show, q: q || null, threads: 1, offset: page * PER, limit: PER})}`);
   useEffect(() => setPage(0), [show, q]);
   let d = res.data;
   return (
@@ -81,17 +85,20 @@ export default function InboxPage() {
           {!d ? <Loading /> : d.items.length === 0 ? (
             <Empty title={show === 'held' ? 'Nothing held back' : 'No email yet'}>
               {show === 'held' ? 'Every email so far was worth keeping.'
-                : 'Add an email account in Settings › Email and new mail shows here as it comes.'}
+                : 'Add an email account in Settings › Connected apps and new mail shows here as it comes.'}
             </Empty>
           ) : (
-            <ul className="fu-inbox-list" aria-label="Messages, newest first">
+            <ul className="fu-inbox-list" aria-label="Conversations, newest first">
               {d.items.map(m => (
                 <li key={m.id}>
                   <button type="button" className="fu-inbox-row" data-held={heldBack(m) || undefined}
                     aria-current={open === m.id || undefined} onClick={() => setOpen(m.id)}>
                     <span className="fu-inbox-from">{sender(m)}</span>
                     <span className="fu-inbox-date">{m.dated ? dateTime(m.dated) : ''}</span>
-                    <span className="fu-inbox-subject">{m.subject || '(no subject)'}</span>
+                    <span className="fu-inbox-subject">
+                      {m.subject || '(no subject)'}
+                      {m.in_thread > 1 && <span className="fu-inbox-count">{` · ${plural(m.in_thread, 'message')}`}</span>}
+                    </span>
                     <span className="fu-inbox-why">
                       {heldBack(m) ? 'Held back: ' : ''}
                       {(m.reasons || []).join('; ')}
@@ -111,7 +118,7 @@ export default function InboxPage() {
           )}
         </Section>
         <div className="fu-inbox-reader">
-          {open ? <Reader key={open} id={open} onChange={res.reload} /> : (
+          {open ? <Reader key={open} id={open} onChange={res.reload} onOpen={setOpen} /> : (
             <Empty title="Pick a message">It opens here, like a document. Assign it to people so it’s on their page.</Empty>
           )}
         </div>
@@ -120,7 +127,7 @@ export default function InboxPage() {
   );
 }
 
-export function Reader({id, onChange, inLibrary}: {id: number; onChange: () => void; inLibrary?: boolean}) {
+export function Reader({id, onChange, inLibrary, onOpen}: {id: number; onChange: () => void; inLibrary?: boolean; onOpen?: (id: number) => void}) {
   let res = useApi<Message>(`/api/mail/inbox/${id}`);
   let [busy, setBusy] = useState(false);
   if (res.error) {
@@ -183,11 +190,49 @@ export function Reader({id, onChange, inLibrary}: {id: number; onChange: () => v
           </ul>
         </Section>
       )}
-      <Section title="Message">
+      {m.in_thread > 1 && <Conversation id={id} count={m.in_thread} onOpen={onOpen} />}
+      <Section title={m.in_thread > 1 ? 'This message, whole' : 'Message'}>
         {msg.error ? <Text>{msg.error}</Text> : (
           <div className="fu-inbox-body">{msg.body || '(no text)'}{msg.cut ? '\n\n… the rest is in the file.' : ''}</div>
         )}
       </Section>
     </article>
+  );
+}
+
+// The whole conversation, oldest first, held-back messages too: each folds open to what its sender wrote, without the
+// older messages it quotes. This message and the newest one start open.
+function Conversation({id, count, onOpen}: {id: number; count: number; onOpen?: (id: number) => void}) {
+  let res = useApi<ThreadOf>(`/api/mail/inbox/${id}/thread`);
+  let t = res.data;
+  let go = (m: ThreadMessage) => onOpen ? onOpen(m.id) : navigate(m.ref ? `/resource/${m.ref}` : `/inbox?show=all&id=${m.id}`);
+  return (
+    <Section title={`Conversation (${plural(count, 'message')})`}
+      description={t && t.people.length > 0 ? `Between ${t.people.slice(0, 6).join(', ')}${t.people.length > 6 ? ` and ${t.people.length - 6} more` : ''}` : undefined}>
+      <ErrorNote error={res.error} onRetry={res.reload} />
+      {!t ? !res.error && <Loading /> : (
+        <ol className="fu-thread">
+          {t.messages.map((m, i) => (
+            <li key={m.id}>
+              <details open={m.this || i === t!.messages.length - 1}>
+                <summary>
+                  <span className="fu-thread-from">{sender(m)}{m.this ? ' (this message)' : ''}</span>
+                  <span className="fu-inbox-date">{m.dated ? dateTime(m.dated) : ''}</span>
+                  <span className="fu-thread-start">{(m.body || m.error || '').slice(0, 140)}</span>
+                </summary>
+                <div className="fu-inbox-body">{m.error || m.body || '(no text)'}</div>
+                {(heldBack(m) || !m.this) && (
+                  <div className="fu-thread-foot">
+                    {heldBack(m) && <span className="fu-muted">Held back</span>}
+                    {!m.this && <Button size="S" variant="secondary" onPress={() => go(m)} aria-label={`Open the message from ${sender(m)}`}>Open</Button>}
+                  </div>
+                )}
+              </details>
+            </li>
+          ))}
+        </ol>
+      )}
+      {t && t.total > t.messages.length + 10 && <Text>{`Showing the first ${t.messages.length} of ${t.total}.`}</Text>}
+    </Section>
   );
 }

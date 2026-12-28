@@ -1379,6 +1379,28 @@ impl Compiler {
             ));
         }
         let numeric = matches!(op, "=" | "!=" | ">" | ">=" | "<" | "<=" | "between");
+        // a field of your own that holds dates, kept as year-month-day: due < 2027-06-01
+        let day = |v: &Py| {
+            pycompat::re!(r"\d{4}-\d{2}(-\d{2})?")
+                .fullmatch(&v.to_str())
+                .is_some()
+        };
+        if t == "json" && numeric {
+            let dated = format!("CAST({x} AS TEXT) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]*'");
+            if op == "between" {
+                if let Ok((lo, hi)) = pair(value)
+                    && day(&lo)
+                    && day(&hi)
+                {
+                    self.args.push(s(lo.to_str()));
+                    self.args.push(s(hi.to_str()));
+                    return Ok(format!("({dated} AND CAST({x} AS TEXT) BETWEEN ? AND ?)"));
+                }
+            } else if day(value) {
+                self.args.push(s(value.to_str()));
+                return Ok(format!("({dated} AND CAST({x} AS TEXT) {op} ?)"));
+            }
+        }
         if matches!(t, "number" | "duration" | "size") || (t == "json" && numeric) {
             let conv = |v: &Py| -> R<f64> {
                 match t {

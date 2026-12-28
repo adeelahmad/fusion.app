@@ -127,8 +127,41 @@ export function popupPermission(): NotificationPermission | 'unsupported' {
   return typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported';
 }
 
+let worker: ServiceWorkerRegistration | null = null;
+
+/** An approval's pop-up with Approve and Reject on it, where the browser can (a service worker shows it); false: the
+ * plain one is shown instead. */
+function popWithButtons(n: Note): boolean {
+  // (its link opens the request: /approvals?id=12)
+  let approval = n.kind === 'approval' ? Number(new URLSearchParams((n.link || '').split('?')[1]).get('id')) : 0;
+  if (!approval || !worker?.active) {
+    return false;
+  }
+  worker.showNotification(n.title, {
+    body: n.body || undefined, tag: `fusion-${n.id}`, requireInteraction: true, data: {approval, link: n.link, note: n.id},
+    // (`actions` is missing from TypeScript's own list of options)
+    ...({actions: [{action: 'approve', title: 'Approve'}, {action: 'reject', title: 'Reject'}]} as object)
+  }).catch(() => {});
+  return true;
+}
+
 /** Pop-ups, once for the whole app. */
 export function usePopups() {
+  useEffect(() => {
+    let sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+    let maxed = Number((window as any).Notification?.maxActions ?? 0);
+    if (!sw || maxed < 2) {
+      return;
+    }
+    sw.register('/notify-sw.js').then(r => { worker = r; }).catch(() => {});
+    let opened = (e: MessageEvent) => {
+      if (e.data?.type === 'fusion-open' && typeof e.data.link === 'string') {
+        navigate(e.data.link);
+      }
+    };
+    sw.addEventListener('message', opened);
+    return () => sw.removeEventListener('message', opened);
+  }, []);
   useEvents(ev => {
     if (ev?.type !== 'notify' || !ev.popup || !ev.note || ev.desktop) {
       return;
@@ -145,6 +178,9 @@ export function usePopups() {
         timeout: 8000, actionLabel: n.link ? 'Open' : undefined, onAction: n.link ? open : undefined, shouldCloseOnAction: true
       });
     } else if (popupPermission() === 'granted') {
+      if (popWithButtons(n)) {
+        return;
+      }
       try {
         let pop = new Notification(n.title, {body: n.body || undefined, tag: `fusion-${n.id}`});
         pop.onclick = () => {

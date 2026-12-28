@@ -99,7 +99,21 @@ pub fn run_ffmpeg(
     args: &[String],
     cancel: &CancellationToken,
 ) -> Result<(Vec<u8>, String), StepError> {
-    let mut child = Command::new(exe)
+    run_ffmpeg_in(exe, args, None, cancel)
+}
+
+/// [`run_ffmpeg`] from the folder `dir` (a filter that names a file reads it there, with no path to escape).
+pub fn run_ffmpeg_in(
+    exe: &str,
+    args: &[String],
+    dir: Option<&Path>,
+    cancel: &CancellationToken,
+) -> Result<(Vec<u8>, String), StepError> {
+    let mut cmd = Command::new(exe);
+    if let Some(d) = dir {
+        cmd.current_dir(d);
+    }
+    let mut child = cmd
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -143,40 +157,36 @@ pub fn run_ffmpeg(
     let stdout = reader.join().unwrap_or_default();
     let said = String::from_utf8_lossy(&err_reader.join().unwrap_or_default()).into_owned();
     if !status.success() {
-        if said.contains("matches no streams")
-            || said.contains("Stream specifier ':v:0'")
-            || said.contains("does not contain any stream")
-        {
-            return Err(StepError::permanent("this file has no picture").with_kind("no video"));
-        }
-        let last = said
-            .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        return Err(StepError::permanent(format!(
-            "ffmpeg couldn't do it: {}",
-            if last.is_empty() {
-                status.to_string()
-            } else {
-                last
-            }
-        ))
-        .with_kind("unreadable"));
+        return Err(why_failed(&said, &status.to_string()));
     }
     Ok((stdout, said))
 }
 
-fn base_args() -> Vec<String> {
+/// Why ffmpeg failed, from what it said.
+pub(crate) fn why_failed(said: &str, status: &str) -> StepError {
+    if said.contains("matches no streams")
+        || said.contains("Stream specifier ':v:0'")
+        || said.contains("does not contain any stream")
+    {
+        return StepError::permanent("this file has no picture").with_kind("no video");
+    }
+    let last = said
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or(status)
+        .trim();
+    StepError::permanent(format!("ffmpeg couldn't do it: {last}")).with_kind("unreadable")
+}
+
+pub(crate) fn base_args() -> Vec<String> {
     ["-nostdin", "-hide_banner", "-loglevel", "info", "-y"]
         .iter()
         .map(|s| s.to_string())
         .collect()
 }
 
-fn path_arg(p: &Path) -> String {
+pub(crate) fn path_arg(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
@@ -192,7 +202,7 @@ pub fn duration_said(stderr: &str) -> Option<f64> {
 }
 
 /// The encoder for videos Fusion writes: H.264 when this ffmpeg has it, else MPEG-4 part 2 (every build has it).
-fn video_codec(exe: &str) -> &'static str {
+pub(crate) fn video_codec(exe: &str) -> &'static str {
     let has_x264 = Command::new(exe)
         .args(["-hide_banner", "-encoders"])
         .stdin(Stdio::null())
@@ -203,7 +213,7 @@ fn video_codec(exe: &str) -> &'static str {
     if has_x264 { "libx264" } else { "mpeg4" }
 }
 
-fn codec_args(codec: &str) -> Vec<String> {
+pub(crate) fn codec_args(codec: &str) -> Vec<String> {
     let q: &[&str] = if codec == "libx264" {
         &["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"]
     } else {
@@ -1073,7 +1083,7 @@ impl Default for Summary {
     }
 }
 
-fn scenes_of(v: Option<&Value>) -> Vec<(f64, Option<f64>)> {
+pub(crate) fn scenes_of(v: Option<&Value>) -> Vec<(f64, Option<f64>)> {
     v.and_then(Value::as_array)
         .into_iter()
         .flatten()
@@ -1205,7 +1215,7 @@ impl Default for FramesVideo {
 }
 
 /// An even number at least 2 (H.264 and yuv420p need even sides).
-fn even(x: u32) -> u32 {
+pub(crate) fn even(x: u32) -> u32 {
     (x.max(2) / 2) * 2
 }
 

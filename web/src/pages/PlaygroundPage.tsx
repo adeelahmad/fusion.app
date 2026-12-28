@@ -79,7 +79,7 @@ export default function PlaygroundPage() {
   return (
     <Page width="full">
       <PageHeader title="Playground"
-        description="Ask up to three models the same thing side by side. Add models in Settings › AI and Ask endpoints." />
+        description="Ask up to three models the same thing side by side. Add models in Settings › Models and Ask endpoints." />
       <Section label="Models" attn="medium">
         <CheckboxGroup label="Models to compare" orientation="horizontal" value={picked} onChange={choose}>
           {models.map(m => (

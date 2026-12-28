@@ -290,6 +290,19 @@ pub fn add(
     model: Option<&str>,
     state: &str,
 ) -> Result<Staged> {
+    add_from(st, d, rows, made, model, state, 0)
+}
+
+/// [`add`], for rows that came from a file of the library (`resource_id`; 0: from none): each says where it's from.
+pub fn add_from(
+    st: &Store,
+    d: &Dataset,
+    rows: Vec<(Row, Option<String>)>,
+    made: &str,
+    model: Option<&str>,
+    state: &str,
+    resource_id: i64,
+) -> Result<Staged> {
     if ![REVIEW, KEPT].contains(&state) {
         return Err(value_error("state: review or kept"));
     }
@@ -312,7 +325,11 @@ pub fn add(
     // (rows from no resource still name the resources table in their foreign keys: a home that has never made a
     // resource gets its tables first, as a writer may)
     fusion_resources::schema::ensure(st)?;
-    store::stage(st, &d.slug, &examples, &Origin::default(), state)
+    let origin = Origin {
+        resource_id,
+        ..Origin::default()
+    };
+    store::stage(st, &d.slug, &examples, &origin, state)
 }
 
 fn refuse_frozen(v: &Version) -> Result<()> {

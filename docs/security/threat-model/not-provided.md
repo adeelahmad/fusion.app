@@ -25,17 +25,20 @@
 
 ## Known gaps (alpha)
 
-- The catalogue is not encrypted at rest by Fusion; it relies on disk encryption.
-- What Fusion puts in the default store (copies of your files, offloaded files, and snapshots of the catalogue) is
-  encrypted only when that store is a secure store (Storage › **New secure store**). On a plain remote, the service that
-  keeps it can read it.
+- The databases are readable on the disk until you [lock them](../../user/encryption.md). Transcript files, pictures and
+  other files Fusion makes aren't locked at all yet; they rely on disk encryption.
+- What Fusion puts in the default store (copies of your files and offloaded files) is encrypted only when that store is
+  locked (Storage › **Lock what goes there**, or a secure store). On a plain remote, the service that keeps it can read it. Snapshots of
+  the catalogue are locked once you set a passphrase (System › **Backups**); ones sent before that stay readable until you
+  delete them (`fusion store forget-readable`).
 - The macOS app is ad-hoc signed and not notarised (no Apple Developer account yet), so Gatekeeper can't vouch
   for it; check the published SHA-256.
 - Some dependencies carry advisories that can't be fixed until upstream moves (listed in the [scan report](../scan.md),
   with why they don't reach Fusion's own use).
 - No external security audit yet.
-- A plugin's outside programs, once allowed, run as you with an emptied environment and no OS sandbox
-  (`rust/plugins/src/program.rs`).
+- A plugin's outside programs, once allowed, run as you with an emptied environment and no sandbox on Windows, and
+  anywhere you turn *Keep its programs in the sandbox* off (`rust/plugins/src/confine.rs`). In the sandbox, a program
+  whose plugin names a host can reach any host.
 - A WebAssembly plugin's calls out are checked by host name; the host's addresses are not checked, so a declared name
   that points at a private address is called. Calls a plugin makes through `fusion.http` are not priced by the spend
   guard (a compute plugin's reported training cost is).

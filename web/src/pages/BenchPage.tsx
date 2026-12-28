@@ -318,7 +318,7 @@ function UseSection({slug, x, act, busy, job}: Acts) {
   let crit = x.bench.criteria;
   return (
     <Section title="Use: the judge and the agent"
-      description={`The judge (${x.bench.judge_model.model || 'Settings › AI'}) is trusted on a question when its Cohen's kappa with the experts is at least ${x.bench.trust_kappa}. Experts' agreement with each other is the ceiling.`}>
+      description={`The judge (${x.bench.judge_model.model || 'Settings › Models'}) is trusted on a question when its Cohen's kappa with the experts is at least ${x.bench.trust_kappa}. Experts' agreement with each other is the ceiling.`}>
       <table className="fu-table">
         <thead><tr><th>Question</th><th>Experts agree</th><th>Experts' kappa</th>{x.calibrations.map(c => <th key={c.model}>Judge {c.model.split('/').pop()}: kappa (agree)</th>)}</tr></thead>
         <tbody>
@@ -439,15 +439,15 @@ function Settings({slug, b, act, busy}: {slug: string; b: Bench; act: Acts['act'
       guide, criteria: parse(criteria, 'Questions'), categories: parse(categories, 'Risky categories'), trust_kappa: trust});
   }, () => 'Saved');
   return (
-    <Section title="The agent and the guide" description="What the simulated customers' goals come from, what the tools answer from, and what experts and the judge label by. Models are Settings › AI's unless named.">
+    <Section title="The agent and the guide" description="What the simulated customers' goals come from, what the tools answer from, and what experts and the judge label by. Models are Settings › Models' unless named.">
       <form onSubmit={e => { e.preventDefault(); save(); }} style={{display: 'grid', gap: 12}}>
         <TextArea label="The agent's instructions (its system prompt)" value={system} onChange={setSystem} styles={style({width: '100%'})} />
         <TextArea label="Its tools (JSON: name, description, parameters)" value={tools} onChange={setTools} styles={style({width: '100%'})} />
         <TextArea label="Mock data the tools answer from (nothing real is called)" value={mock} onChange={setMock} styles={style({width: '100%'})} />
         <div style={{display: 'flex', gap: 12, flexWrap: 'wrap'}}>
-          <TextField label="Agent model" value={agentModel} onChange={setAgentModel} placeholder="Settings › AI's" />
-          <TextField label="Customer and tool model" value={simModel} onChange={setSimModel} placeholder="Settings › AI's" />
-          <TextField label="Judge model" value={judgeModel} onChange={setJudgeModel} placeholder="Settings › AI's" />
+          <TextField label="Agent model" value={agentModel} onChange={setAgentModel} placeholder="Settings › Models'" />
+          <TextField label="Customer and tool model" value={simModel} onChange={setSimModel} placeholder="Settings › Models'" />
+          <TextField label="Judge model" value={judgeModel} onChange={setJudgeModel} placeholder="Settings › Models'" />
           <NumberField label="Trust the judge from kappa" value={trust} onChange={v => setTrust(Number.isFinite(v) ? v : 0.6)} minValue={0} maxValue={1} step={0.05} styles={style({width: 180})} />
         </div>
         <TextArea label="Annotation guide" value={guide} onChange={setGuide} styles={style({width: '100%'})} />

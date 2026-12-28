@@ -1,0 +1,1 @@
+- AI apps connected over MCP can ask who else may be a person (`person_suggestions`: voices and faces, how alike, and when to listen). With Fusion's own MCP token they can also pass on your yes or no.

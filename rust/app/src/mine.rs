@@ -739,7 +739,7 @@ fn write_facts(api: &Arc<Api>, home: &Path, id: &str, job: &Job) -> Result<(), S
             total,
             &format!("Writing questions: passage {} of {total}", i + 1),
         );
-        if job.is_cancelled() {
+        if !job.go_on() {
             return Err(STOPPED.into());
         }
         let reply = match w.write(ask_for_facts(&f.title, passage), 700) {
@@ -767,7 +767,7 @@ fn write_facts(api: &Arc<Api>, home: &Path, id: &str, job: &Job) -> Result<(), S
             {
                 continue;
             }
-            if job.is_cancelled() {
+            if !job.go_on() {
                 return Err(STOPPED.into());
             }
             let asks = w.other_ways(&q, &a, passage).unwrap_or_else(|_| vec![q]);
@@ -884,7 +884,7 @@ fn teach_it(api: &Arc<Api>, home: &Path, id: &str, job: &Job) -> Result<(), Stri
                 thin.len(),
                 "Writing other ways to ask your questions",
             );
-            if job.is_cancelled() {
+            if !job.go_on() {
                 return Err(STOPPED.into());
             }
             let f = &mut known[*i];
@@ -914,11 +914,8 @@ fn teach_it(api: &Arc<Api>, home: &Path, id: &str, job: &Job) -> Result<(), Stri
 
     progress(job, 0, 1, "Getting the model ready");
     let (weights, tokenizer) = local_ai::files()?;
-    local_ai::unload();
     let light = fusion_memory::total_memory() < LARGE;
     let room = fusion_memory::model_size(&weights, 0) + if light { ROOM } else { PLENTY };
-    let lease =
-        fusion_memory::admit("Teaching your model", room, WAIT).map_err(|e| e.to_string())?;
     let plan = Plan {
         light,
         ..Plan::of(examples.len())
@@ -930,27 +927,42 @@ fn teach_it(api: &Arc<Api>, home: &Path, id: &str, job: &Job) -> Result<(), Stri
             Step::Learning { done, of, .. } => progress(job, done, of, "Learning"),
             Step::Checked { .. } => {}
         }
-        !job.is_cancelled()
+        !job.is_cancelled() && fusion_reads::rest::state().is_none()
     };
+    let mut place = None;
     let mut run = |device: &fusion_candle::Device| {
-        teach::teach(
-            &weights, &tokenizer, device, &examples, &check, &plan, &mut step,
+        teach::teach_from(
+            &mut place, &weights, &tokenizer, device, &examples, &check, &plan, &mut step,
         )
     };
-    let device = fusion_candle::pick_device("auto", true);
-    let made = match run(&device) {
-        // the graphics chip ran out of room, or can't do a step: the processor can
-        Err(e) if e.0 != STOPPED && !device.is_cpu() => {
-            eprintln!(
-                "fusion: teaching on the graphics chip failed ({}), so the processor takes over",
-                e.0
-            );
-            run(&fusion_candle::Device::Cpu)
+    let mut on_cpu = false;
+    let made = loop {
+        if !job.go_on() {
+            return Err(STOPPED.into());
         }
-        r => r,
-    }
-    .map_err(|e| e.0)?;
-    drop(lease);
+        local_ai::unload();
+        let _room =
+            fusion_memory::admit("Teaching your model", room, WAIT).map_err(|e| e.to_string())?;
+        let device = if on_cpu {
+            fusion_candle::Device::Cpu
+        } else {
+            fusion_candle::pick_device("auto", true)
+        };
+        match run(&device) {
+            Ok(made) => break made,
+            // paused: the model was let go, and it carries on from the same place after Resume
+            Err(e) if e.0 == STOPPED && !job.is_cancelled() => {}
+            // the graphics chip ran out of room, or can't do a step: the processor can
+            Err(e) if e.0 != STOPPED && !device.is_cpu() => {
+                eprintln!(
+                    "fusion: teaching on the graphics chip failed ({}), so the processor takes over",
+                    e.0
+                );
+                on_cpu = true;
+            }
+            Err(e) => return Err(e.0),
+        }
+    };
 
     // before and after, on questions it never saw
     let mut done = Vec::new();
@@ -959,7 +971,7 @@ fn teach_it(api: &Arc<Api>, home: &Path, id: &str, job: &Job) -> Result<(), Stri
     };
     for (i, (q, wanted)) in tests.iter().enumerate() {
         progress(job, i, of, "Asking it questions it hasn't seen");
-        if job.is_cancelled() {
+        if !job.go_on() {
             return Err(STOPPED.into());
         }
         let before = ask("", q)?;

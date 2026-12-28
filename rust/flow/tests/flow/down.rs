@@ -181,7 +181,7 @@ impl Rig {
 
 /// A server's wait as flows.db keeps it (meta `down:<need>`), read beside the runner.
 fn kept(dir: &Path, need: &str) -> Option<Value> {
-    let c = rusqlite::Connection::open_with_flags(
+    let c = fusion_db::open_with_flags(
         dir.join("flows.db"),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )

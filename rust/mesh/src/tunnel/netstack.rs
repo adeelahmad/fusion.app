@@ -1,17 +1,17 @@
-//! Fusion's own address on the mesh, in userspace: IPv4 packets from the tunnel go into smoltcp (0BSD), which answers
+//! Fusion's own address on the mesh, in userspace: IP packets from the tunnel go into smoltcp (0BSD), which answers
 //! pings and takes TCP connections on the served ports; each connection is carried to the same port on this
 //! machine's loopback, where Fusion's web app and API listen. No TUN device, no root, nothing for the user to set up.
 
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpStream};
+use std::net::{Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpStream};
 use std::time::Duration;
 
 use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
 use smoltcp::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use smoltcp::socket::tcp;
 use smoltcp::time::Instant;
-use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address};
+use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
 /// The mesh's MTU (what Fusion's configs give devices).
 pub const MTU: usize = 1300;
@@ -97,7 +97,7 @@ fn tcp_socket() -> tcp::Socket<'static> {
 }
 
 impl Stack {
-    /// The stack at `address` in a network of `prefix` bits, serving `ports`.
+    /// The stack at `address` in a network of `prefix` bits serving `ports`.
     pub fn new(address: Ipv4Addr, prefix: u8, ports: Vec<u16>) -> Stack {
         let mut device = Queue::default();
         let mut config = Config::new(HardwareAddress::Ip);
@@ -124,6 +124,19 @@ impl Stack {
         };
         s.listen();
         s
+    }
+
+    /// The IPv6 address it's at too (ADR-168), or none.
+    pub fn set_six(&mut self, six: Option<(Ipv6Addr, u8)>) {
+        self.iface.update_ip_addrs(|addrs| {
+            addrs.retain(|a| matches!(a.address(), IpAddress::Ipv4(_)));
+            if let Some((a, bits)) = six {
+                let _ = addrs.push(IpCidr::new(
+                    IpAddress::Ipv6(Ipv6Address::from(a.octets())),
+                    bits,
+                ));
+            }
+        });
     }
 
     fn now(&self) -> Instant {
@@ -206,7 +219,7 @@ impl Stack {
         });
     }
 
-    /// An IPv4 packet that came through the tunnel.
+    /// An IP packet that came through the tunnel.
     pub fn input(&mut self, packet: Vec<u8>) {
         self.device.rx.push_back(packet);
     }

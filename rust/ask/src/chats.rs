@@ -7,7 +7,8 @@ use serde_json::{Map, Value, json};
 
 /// What a conversation's settings are (a question's words and its chat aren't).
 /// `assistant`: the conversation is the assistant's (ADR-129), kept so it stays one wherever it goes on.
-pub const KEYS: [&str; 17] = [
+/// `act`: an Ask conversation that can do things in Fusion too (ADR-154).
+pub const KEYS: [&str; 18] = [
     "endpoint",
     "model",
     "recordings",
@@ -25,6 +26,7 @@ pub const KEYS: [&str; 17] = [
     "sandbox_on",
     "fixes",
     "assistant",
+    "act",
 ];
 
 /// Only the settings in a value (its keys that are settings, and given).

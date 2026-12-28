@@ -39,6 +39,10 @@ CREATE TABLE IF NOT EXISTS events (
   run_id TEXT NOT NULL, seq INTEGER NOT NULL, at REAL NOT NULL, data TEXT NOT NULL, PRIMARY KEY (run_id, seq));
 CREATE TABLE IF NOT EXISTS checkpoints (run_id TEXT PRIMARY KEY, state TEXT NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS chat_settings (chat_id INTEGER PRIMARY KEY, settings TEXT NOT NULL, updated REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS changes (
+  id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL, run_id TEXT NOT NULL, at REAL NOT NULL, tool TEXT NOT NULL,
+  label TEXT NOT NULL, detail TEXT NOT NULL, undo TEXT NOT NULL, undone REAL);
+CREATE INDEX IF NOT EXISTS changes_chat ON changes(chat_id);
 ";
 
 fn e(err: rusqlite::Error) -> String {
@@ -66,6 +70,21 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RunRow> {
     })
 }
 
+/// Something a conversation's AI changed in the archive (a line, a name, a merge), with the way back.
+#[derive(Debug, Clone, Default)]
+pub struct Change {
+    pub id: i64,
+    pub chat_id: i64,
+    pub run_id: String,
+    pub at: f64,
+    pub tool: String,
+    pub label: String,
+    pub detail: String,
+    /// The steps that put it back (`fixing::put_back`).
+    pub undo: Vec<Value>,
+    pub undone: Option<f64>,
+}
+
 const COLS: &str = "id, chat_id, question, options, status, created, updated, finished, result, error, attempt, message_id";
 
 impl Db {
@@ -74,7 +93,7 @@ impl Db {
             std::fs::create_dir_all(dir)
                 .map_err(|err| format!("can't make {}: {err}", dir.display()))?;
         }
-        let conn = Connection::open(path).map_err(e)?;
+        let conn = fusion_db::open(path).map_err(e)?;
         conn.busy_timeout(std::time::Duration::from_secs(10))
             .map_err(e)?;
         conn.execute_batch(SCHEMA).map_err(e)?;
@@ -194,6 +213,50 @@ impl Db {
                 |r| r.get::<_, i64>(0),
             )
             .map(|n| n as u64)
+            .map_err(e)
+    }
+
+    pub fn add_change(&self, c: &Change) -> Result<i64, String> {
+        let conn = self.c();
+        conn.execute(
+            "INSERT INTO changes(chat_id, run_id, at, tool, label, detail, undo) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![c.chat_id, c.run_id, c.at, c.tool, c.label, c.detail, Value::Array(c.undo.clone()).to_string()],
+        )
+        .map_err(e)?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    /// What a conversation changed, oldest first.
+    pub fn changes(&self, chat_id: i64) -> Result<Vec<Change>, String> {
+        let c = self.c();
+        let mut st = c
+            .prepare("SELECT id, chat_id, run_id, at, tool, label, detail, undo, undone FROM changes WHERE chat_id = ?1 ORDER BY id")
+            .map_err(e)?;
+        let rows = st
+            .query_map(params![chat_id], |r| {
+                Ok(Change {
+                    id: r.get(0)?,
+                    chat_id: r.get(1)?,
+                    run_id: r.get(2)?,
+                    at: r.get(3)?,
+                    tool: r.get(4)?,
+                    label: r.get(5)?,
+                    detail: r.get(6)?,
+                    undo: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(),
+                    undone: r.get(8)?,
+                })
+            })
+            .map_err(e)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(e)
+    }
+
+    pub fn change_undone(&self, id: i64, at: f64) -> Result<(), String> {
+        self.c()
+            .execute(
+                "UPDATE changes SET undone = ?2 WHERE id = ?1",
+                params![id, at],
+            )
+            .map(|_| ())
             .map_err(e)
     }
 

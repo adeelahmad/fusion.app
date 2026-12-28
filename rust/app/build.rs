@@ -15,6 +15,8 @@ fn main() {
         Ok("macos") => {
             println!("cargo:rustc-link-arg=-Wl,-rpath,@loader_path");
             println!("cargo:rustc-link-arg=-Wl,-rpath,@loader_path/..");
+            // Swift's own libraries (fusion-voice's Ear.swift): without it `fusion` doesn't start
+            println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
         }
         _ => {}
     }

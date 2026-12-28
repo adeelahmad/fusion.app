@@ -28,3 +28,7 @@ all = { level = "warn", priority = -1 }
 [lints.rust]
 unused_lifetimes = "warn"
 trivial_numeric_casts = "warn"
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

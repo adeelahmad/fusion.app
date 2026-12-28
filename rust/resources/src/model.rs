@@ -328,7 +328,7 @@ pub fn for_media(st: &Store, media_id: i64) -> Result<i64> {
         let adopted = db::exec(
             st,
             "UPDATE resources SET media_id = ?, kind = ?, updated = ? WHERE id = (SELECT r.id FROM resources r \
-             JOIN media m ON m.path = r.path WHERE m.id = ? AND r.media_id IS NULL AND r.origin = 'found' \
+             JOIN media m ON m.path = r.path WHERE m.id = ? AND r.media_id IS NULL AND r.origin IN ('found', 'imported') \
              AND r.parent_id IS NULL LIMIT 1)",
             &[
                 int(media_id),
@@ -390,7 +390,7 @@ pub fn for_media_many(st: &Store, media_ids: &[i64]) -> Result<Vec<(i64, i64)>> 
                 // (a file catalogued before it was transcribed is the same resource: linked, ADR-060)
                 db.execute(
                     "UPDATE resources SET media_id = ?, kind = ?, updated = ? WHERE id = (SELECT r.id FROM resources \
-                     r JOIN media m ON m.path = r.path WHERE m.id = ? AND r.media_id IS NULL AND r.origin = 'found' \
+                     r JOIN media m ON m.path = r.path WHERE m.id = ? AND r.media_id IS NULL AND r.origin IN ('found', 'imported') \
                      AND r.parent_id IS NULL LIMIT 1) AND NOT EXISTS (SELECT 1 FROM resources WHERE media_id = ?)",
                     &[int(mid), s(Kind::of_media(video).as_str()), Py::Float(now), int(mid), int(mid)],
                 )?;
@@ -786,6 +786,85 @@ pub fn recompute(st: &Store, resource_id: i64) -> Result<()> {
     in_txn(st, |db| recompute_in(db, resource_id))
 }
 
+/// What pictures' own facts call a column (EXIF and `.xmp` files, `fusion_images`), and how it's read.
+fn as_pictures_say(data: &Py, column: &str) -> Option<Py> {
+    let named = |k: &str| fusion_reads::py::get(data, k);
+    match column {
+        "dated" => {
+            let text = named("taken")?.str_value()?.replace('Z', "+00:00");
+            let at = pycompat::datetime::fromisoformat(&text)
+                .and_then(|m| m.timestamp())
+                .ok()?;
+            as_column(&Py::Float(at), Value::Real)
+        }
+        "lat" => as_column(named("latitude")?, Value::Real),
+        "lon" => as_column(named("longitude")?, Value::Real),
+        _ => None,
+    }
+}
+
+/// A picture's date or place: what a source gives under the column's own name, else as pictures say it. A note beside
+/// the picture comes before the picture's own: it's written to put right what the camera got wrong.
+fn picture_value(rows: &[(usize, f64, String, Py)], column: &str) -> Option<Py> {
+    let (inside, beside) = (
+        Source::rank_of(Source::Embedded.as_str()),
+        Source::rank_of(Source::Sidecar.as_str()),
+    );
+    rows.iter()
+        .filter_map(|(rank, _, _, data)| {
+            let own = fusion_reads::py::get(data, column).and_then(|v| as_column(v, Value::Real));
+            if let Some(v) = own {
+                return Some((2 * rank, v));
+            }
+            let v = as_pictures_say(data, column)?;
+            Some((
+                if *rank == beside {
+                    (2 * inside).saturating_sub(1)
+                } else {
+                    2 * rank
+                },
+                v,
+            ))
+        })
+        .min_by_key(|(rank, _)| *rank)
+        .map(|(_, v)| v)
+}
+
+/// Pictures taken in before their date and place were read from their facts (ADR-151) get them now: once, a few at a
+/// time. How many were put right.
+pub fn date_pictures(st: &Store) -> Result<usize> {
+    const DONE: &str = "resources_pictures_dated";
+    schema::ensure(st)?;
+    if db::one(st, "SELECT 1 FROM meta WHERE key = ?", &[s(DONE)])?.is_some() {
+        return Ok(0);
+    }
+    let (mut after, mut n) = (0, 0);
+    loop {
+        let ids: Vec<i64> = db::all(
+            st,
+            "SELECT DISTINCT f.resource_id AS id FROM resource_facts f JOIN resources r ON r.id = f.resource_id \
+             WHERE f.resource_id > ? AND (r.dated IS NULL OR r.lat IS NULL) \
+             AND (f.data LIKE '%\"taken\"%' OR f.data LIKE '%\"latitude\"%') ORDER BY f.resource_id LIMIT 200",
+            &[int(after)],
+        )?
+        .iter()
+        .filter_map(|r| db::i(db::at(r, "id")))
+        .collect();
+        let Some(last) = ids.last() else { break };
+        after = *last;
+        n += ids.len();
+        in_txn(st, |db| ids.iter().try_for_each(|id| recompute_in(db, *id)))?;
+    }
+    in_txn(st, |db| {
+        db.execute(
+            "INSERT OR REPLACE INTO meta(key, value) VALUES (?, 'done')",
+            &[s(DONE)],
+        )
+        .map(|_| ())
+    })?;
+    Ok(n)
+}
+
 /// The canonical columns from the facts.
 fn recompute_in(db: &mut Db, resource_id: i64) -> Result<()> {
     let mut rows: Vec<(usize, f64, String, Py)> = db
@@ -807,6 +886,11 @@ fn recompute_in(db: &mut Db, resource_id: i64) -> Result<()> {
     let mut sets = Vec::new();
     let mut params = Vec::new();
     for (column, want) in CANONICAL {
+        if ["dated", "lat", "lon"].contains(&column) {
+            sets.push(format!("{column} = ?"));
+            params.push(picture_value(&rows, column).unwrap_or(Py::None));
+            continue;
+        }
         let value = rows
             .iter()
             .find_map(|(_, _, _, data)| {
@@ -1046,10 +1130,10 @@ pub fn kind_of_file(name: &str, mime: Option<&str>) -> Kind {
     match ext.as_str() {
         "mbox" => return Kind::Mailbox,
         "eml" | "msg" => return Kind::Email,
-        "html" | "htm" | "mhtml" | "webarchive" => return Kind::Webpage,
+        "html" | "htm" | "mhtml" | "mht" | "webarchive" => return Kind::Webpage,
         "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" | "xz" => return Kind::Archive,
         "pdf" | "txt" | "md" | "rtf" | "doc" | "docx" | "odt" | "xls" | "xlsx" | "ods" | "ppt"
-        | "pptx" | "odp" | "csv" | "epub" => return Kind::Document,
+        | "pptx" | "odp" | "csv" | "epub" | "xps" | "oxps" | "vsdx" => return Kind::Document,
         _ => {}
     }
     match mime.and_then(|m| m.split('/').next()) {
@@ -1059,6 +1143,36 @@ pub fn kind_of_file(name: &str, mime: Option<&str>) -> Kind {
         Some("text") => Kind::Document,
         _ => Kind::Other,
     }
+}
+
+/// Whether a JSON file starts as Telegram Desktop's export does (its first bytes are enough): a chat, read as a
+/// document.
+pub fn is_telegram(head: &[u8]) -> bool {
+    let h = String::from_utf8_lossy(head);
+    let h = h.trim_start_matches('\u{feff}').trim_start();
+    h.starts_with('{')
+        && ((h.contains("\"messages\"") && h.contains("\"type\"") && h.contains("\"id\""))
+            || (h.contains("\"about\"") && h.contains("Telegram")))
+}
+
+/// A file's kind, looking inside where its name doesn't say ([`is_telegram`]).
+pub fn kind_of_path(path: &std::path::Path) -> Kind {
+    use std::io::Read;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let kind = kind_of_file(&name, fusion_reads::mime::guess_type(&name).as_deref());
+    if kind == Kind::Other && pycompat::lower(&name).ends_with(".json") {
+        let mut head = Vec::new();
+        if let Ok(f) = std::fs::File::open(path)
+            && f.take(1024).read_to_end(&mut head).is_ok()
+            && is_telegram(&head)
+        {
+            return Kind::Document;
+        }
+    }
+    kind
 }
 
 /// `POST /api/resources/find`: what the catalogue calls a file: its reference (a recording's `m<id>`, else the
@@ -1106,7 +1220,7 @@ pub fn find_path(st: &Store, path: &str, adding: bool) -> Result<Py> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let mime = fusion_reads::mime::guess_type(&name);
-    let mut r = NewResource::new(kind_of_file(&name, mime.as_deref()), Origin::Imported);
+    let mut r = NewResource::new(kind_of_path(p), Origin::Imported);
     r.path = Some(path.to_string());
     r.ext = name.rsplit_once('.').map(|(_, e)| pycompat::lower(e));
     r.name = Some(name);

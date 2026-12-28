@@ -94,7 +94,8 @@ fn derivative_file(ctx: &StepCtx<'_>, kind: &str, key: &str) -> Option<PathBuf> 
     let file = db::at(&row, "file").to_str();
     let home = fusion_reads::api::home(&app.api);
     DerivedStore::for_home(&home, &app.api.env)
-        .path_of(&file)
+        .readable(&file, &ctx.work_dir)
+        .map_err(|e| log::warn!("{kind} {key}: {}", e.message))
         .ok()
 }
 

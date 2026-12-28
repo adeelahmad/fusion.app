@@ -228,6 +228,18 @@ fn runnable(p: &Path) -> bool {
     }
 }
 
+/// A program to run with no console window of its own (Windows opens one for each otherwise).
+pub fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[cfg_attr(not(windows), expect(unused_mut, reason = "only Windows has a flag to set"))]
+    let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
+}
+
 /// A `fusion serve` this app started (and stops).
 #[derive(Debug)]
 pub struct Serve {
@@ -248,7 +260,7 @@ impl Serve {
         let mut out = fs::OpenOptions::new().create(true).append(true).open(&log)?;
         let _ = writeln!(out, "--- {} serve --port {port}", exe.display());
         let err = out.try_clone()?;
-        let child = Command::new(exe)
+        let child = quiet(exe)
             .args(["serve", "--port", &port.to_string()])
             .envs(env)
             // fusion serve stops when this process is gone, however it ends (pytts/ports.py).
@@ -259,6 +271,11 @@ impl Serve {
             .spawn()?;
         log::info!("started fusion serve (pid {}) on 127.0.0.1:{port}", child.id());
         Ok(Serve { child, log })
+    }
+
+    /// Why it stopped, in its own words: the last `fusion: ...` line since it was started.
+    pub fn said(&self) -> Option<String> {
+        last_said(&fs::read_to_string(&self.log).ok()?)
     }
 
     /// Its process id.
@@ -272,7 +289,8 @@ impl Serve {
     }
 
     /// Stop it as Ctrl-C would (SIGTERM: it stops the web app and the API it runs), and kill it
-    /// if it's still there after `grace`.
+    /// if it's still there after `grace`. Windows has no such signal: `fusion serve` is ended, and the services it runs
+    /// stop by themselves when they see it's gone (`leave_with_parent` in rust/config/src/ports.rs).
     pub fn stop(&mut self, grace: Duration) {
         if !self.running() {
             return;
@@ -293,8 +311,18 @@ impl Serve {
         let _ = grace;
         let _ = self.child.kill();
         let _ = self.child.wait();
-        log::warn!("fusion serve didn't stop when asked: killed");
+        if cfg!(windows) {
+            log::info!("fusion serve ended");
+        } else {
+            log::warn!("fusion serve didn't stop when asked: killed");
+        }
     }
+}
+
+/// The last `fusion: ...` line of a log since the last start (`--- ` begins each).
+fn last_said(log: &str) -> Option<String> {
+    let since = log.rfind("\n--- ").map_or(log, |i| &log[i + 1..]);
+    since.lines().rev().find_map(|l| l.strip_prefix("fusion: ")).map(|l| l.trim_end_matches('.').to_string())
 }
 
 impl Drop for Serve {
@@ -306,6 +334,13 @@ impl Drop for Serve {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn why_it_stopped_is_its_last_line_since_the_start() {
+        let log = "--- fusion serve\nfusion: an old reason\n--- fusion serve\nstarting\nfusion: no room: free 2 GB\n";
+        assert_eq!(last_said(log).as_deref(), Some("no room: free 2 GB"));
+        assert_eq!(last_said("fusion: old\n--- fusion serve\n"), None);
+    }
 
     #[test]
     fn base64url_matches_python() {
@@ -533,6 +568,23 @@ impl Api {
         Self::read(resp)
     }
 
+    /// A call as Siri and Shortcuts make it (`shortcuts.rs`): the status and the bytes, whatever they are, within
+    /// `patience`. Err: Fusion doesn't answer.
+    pub fn call(&self, method: &str, path: &str, body: Option<(&[u8], &str)>, patience: Duration) -> Result<(u16, Vec<u8>), String> {
+        let request = ureq::http::Request::builder()
+            .method(method)
+            .uri(format!("{}{path}", self.base))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("X-Fusion", "1")
+            .header("Content-Type", body.map_or("application/json", |(_, kind)| kind))
+            .body(body.map_or(&[][..], |(b, _)| b))
+            .map_err(|e| e.to_string())?;
+        let request = self.agent.configure_request(request).timeout_global(Some(patience)).build();
+        let mut resp = self.agent.run(request).map_err(|e| e.to_string())?;
+        let body = resp.body_mut().with_config().limit(65 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())?;
+        Ok((resp.status().as_u16(), body))
+    }
+
     /// GET `path` as it is: its type and bytes (up to 64 MB: a clip).
     pub fn get_bytes(&self, path: &str) -> Result<(String, Vec<u8>), String> {
         let mut resp = self
@@ -558,6 +610,27 @@ impl Api {
         }
         Err(v.get("error").and_then(|e| e.as_str()).map(str::to_string).unwrap_or_else(|| format!("HTTP {status}")))
     }
+}
+
+/// A web page to keep: where it ended up and its HTML. Https only, up to 20 MB.
+pub fn web_page(address: &str, patience: Duration) -> Result<(String, String), String> {
+    use ureq::ResponseExt;
+    let address = if address.contains("://") { address.to_string() } else { format!("https://{address}") };
+    if !address.starts_with("https://") {
+        return Err("Only addresses that begin with https:// can be added from here.".into());
+    }
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().https_only(true).http_status_as_error(false).timeout_global(Some(patience)).build().into();
+    let mut resp = agent.get(&address).call().map_err(|e| format!("The site didn't answer: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("The site answered with an error ({}).", resp.status().as_u16()));
+    }
+    if !resp.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|k| k.contains("html")) {
+        return Err("This address is a file, not a page. Save it, then add the file.".into());
+    }
+    let at = resp.get_uri().to_string();
+    let all = resp.body_mut().with_config().limit(20_000_000).read_to_vec().map_err(|_| "This page is too big.".to_string())?;
+    Ok((at, String::from_utf8_lossy(&all).into_owned()))
 }
 
 /// A value for a URL's query (`a b&c` -> `a%20b%26c`).
@@ -613,7 +686,7 @@ mod api_tests {
         let port = l.local_addr().unwrap().port();
         let server = std::thread::spawn(move || {
             let mut seen = Vec::new();
-            for answer in ["{\"limit\": 1}", "{\"error\": \"not watching\"}"] {
+            for answer in ["{\"limit\": 1}", "{\"error\": \"not watching\"}", "{\"error\": \"no\"}"] {
                 let (mut s, _) = l.accept().unwrap();
                 seen.push(request(&mut s));
                 let status = if answer.contains("error") { "400 Bad Request" } else { "200 OK" };
@@ -628,7 +701,11 @@ mod api_tests {
         let api = Api::new(&format!("http://127.0.0.1:{port}"), "tok");
         assert_eq!(api.get("/api/workers").unwrap()["limit"], 1);
         assert_eq!(api.post("/api/watch/add", &serde_json::json!({"files": ["/a b.wav"]})).unwrap_err(), "not watching");
+        let said = api.call("POST", "/phone/v1/add?up=1", Some((b"tea", "text/plain")), Duration::from_secs(5)).unwrap();
+        assert_eq!(said, (400, b"{\"error\": \"no\"}".to_vec()));
+        assert!(web_page("http://example.com", Duration::from_secs(1)).unwrap_err().contains("https://"));
         let seen = server.join().unwrap();
+        assert!(seen[2].starts_with("POST /phone/v1/add?up=1 ") && seen[2].contains("Bearer tok") && seen[2].ends_with("tea"));
         assert!(seen[0].starts_with("GET /api/workers ") && seen[0].contains("Bearer tok"));
         assert!(seen[1].starts_with("POST /api/watch/add ") && seen[1].to_ascii_lowercase().contains("x-pytts: 1"));
         assert!(seen[1].to_ascii_lowercase().contains("x-fusion: 1"));

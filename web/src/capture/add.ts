@@ -5,7 +5,7 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {post} from '../api';
 import {plural} from '../format';
 
-export interface Adding {id: number; name: string; size: number; sent: number; state: 'waiting' | 'sending' | 'done' | 'failed'; error?: string; file?: File}
+export interface Adding {id: number; name: string; size: number; sent: number; state: 'waiting' | 'sending' | 'done' | 'failed'; error?: string; file?: File; then?: (name: string) => void}
 
 let list: Adding[] = [];
 let going = false;
@@ -22,7 +22,7 @@ export const useAdding = () => useSyncExternalStore(f => {
   return () => watchers.delete(f);
 }, () => list);
 
-function send(a: Adding): Promise<{already: boolean}> {
+function send(a: Adding): Promise<{already: boolean; names: string[]}> {
   return new Promise((ok, no) => {
     let x = new XMLHttpRequest();
     let body = new FormData();
@@ -37,7 +37,7 @@ function send(a: Adding): Promise<{already: boolean}> {
         got = JSON.parse(x.responseText);
       } catch { /* (said below) */ }
       if (x.status < 300 && got?.added) {
-        ok({already: got.added.every((f: any) => f.already)});
+        ok({already: got.added.every((f: any) => f.already), names: got.added.map((f: any) => f.name)});
       } else {
         no(new Error(got?.error || got?.detail || `Fusion answered ${x.status}.`));
       }
@@ -59,6 +59,7 @@ async function run() {
     try {
       let r = await send(a);
       r.already ? already++ : added++;
+      r.names.forEach(n => a.then?.(n));
       change(a.id, {state: 'done', file: undefined});
     } catch (e: any) {
       failed++;
@@ -74,8 +75,9 @@ async function run() {
   }
 }
 
-export function addFiles(files: Iterable<File>) {
-  set([...list, ...[...files].map(file => ({id: next++, name: file.name, size: file.size, sent: 0, state: 'waiting' as const, file}))]);
+/** `then` is told the name each is kept under, once it's in. */
+export function addFiles(files: Iterable<File>, then?: (name: string) => void) {
+  set([...list, ...[...files].map(file => ({id: next++, name: file.name, size: file.size, sent: 0, state: 'waiting' as const, file, then}))]);
   return run();
 }
 
@@ -86,12 +88,46 @@ export function again(id: number) {
 
 export const forget = (id: number) => set(list.filter(a => a.id !== id));
 
+/** The files of a drop, those in its folders too; what a system keeps for itself (.DS_Store) isn't one. */
+export async function filesOf(d: DataTransfer): Promise<File[]> {
+  let out: File[] = [];
+  // (the entries are gone once the event is over: taken before anything is waited for)
+  let entries = [...d.items].map(i => i.webkitGetAsEntry?.()).filter(e => !!e);
+  if (!entries.length) {
+    return [...d.files];
+  }
+  let walk = async (e: FileSystemEntry): Promise<void> => {
+    if (e.name.startsWith('.')) {
+      return;
+    }
+    if (e.isFile) {
+      out.push(await new Promise<File>((ok, no) => (e as FileSystemFileEntry).file(ok, no)));
+      return;
+    }
+    let reader = (e as FileSystemDirectoryEntry).createReader();
+    // (a folder is read a hundred at a time)
+    for (;;) {
+      let some = await new Promise<FileSystemEntry[]>((ok, no) => reader.readEntries(ok, no));
+      if (!some.length) {
+        return;
+      }
+      for (let x of some) {
+        await walk(x);
+      }
+    }
+  };
+  for (let e of entries) {
+    await walk(e);
+  }
+  return out;
+}
+
 /** The system's own file picker. */
-export function pickFiles() {
+export function pickFiles(then: (files: File[]) => unknown = f => addFiles(f)) {
   let input = document.createElement('input');
   input.type = 'file';
   input.multiple = true;
-  input.onchange = () => input.files?.length && addFiles(input.files);
+  input.onchange = () => input.files?.length && then([...input.files]);
   input.click();
 }
 

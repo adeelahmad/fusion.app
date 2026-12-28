@@ -257,7 +257,7 @@ impl Clips {
         std::fs::create_dir_all(&dir).map_err(disk)?;
         private(&dir, 0o700)?;
         let path = dir.join(DB);
-        let db = Connection::open(&path).map_err(sql)?;
+        let db = fusion_db::open(&path).map_err(sql)?;
         db.busy_timeout(std::time::Duration::from_secs(10))
             .map_err(sql)?;
         private(&path, 0o600)?;

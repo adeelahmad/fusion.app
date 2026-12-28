@@ -556,6 +556,12 @@ pub struct Client {
     context: Option<Option<i64>>,
 }
 
+/// Whether a message carries a picture.
+fn has_picture(m: &Py) -> bool {
+    matches!(crate::py::get_or_none(m, "content"), Py::List(parts)
+        if parts.iter().any(|p| crate::py::get_or_none(p, "type").to_str().starts_with("image")))
+}
+
 /// Characters of a call's prompt (its messages and tools as JSON), to guess its tokens before it is sent.
 fn prompt_chars(messages: &[Py], tools: Option<&[Py]>) -> usize {
     let n = |v: &[Py]| {
@@ -1046,6 +1052,16 @@ impl Client {
                 "Anthropic has no embeddings API: set embed_provider to fastembed",
             ));
         }
+        // hidden numbers stay here (ADR-148)
+        let texts: Vec<String> = if self.is_here() {
+            texts.to_vec()
+        } else {
+            texts
+                .iter()
+                .map(|t| fusion_config::screen::clean(t.clone()))
+                .collect()
+        };
+        let texts = texts.as_slice();
         let body = dict([("model", s(model)), ("input", crate::py::strs(texts))]);
         let doc = GATE.run(
             || Self::read_json(self.request("embeddings", Some(&body))?),
@@ -1105,6 +1121,19 @@ impl Client {
             .clone()
             .or_else(fusion_spend::current)
             .unwrap_or_else(|| fusion_spend::Scope::default().with_source("app"));
+        // hidden numbers stay here, and a picture of a document that shows one isn't sent (ADR-148)
+        let cleaned: Vec<Py>;
+        let messages = if self.is_here() {
+            messages
+        } else {
+            if fusion_config::screen::stays(scope.resource) && messages.iter().any(has_picture) {
+                let e = LlmError::new(fusion_config::screen::PICTURE);
+                self.last_error = Some(e.clone());
+                return Err(e);
+            }
+            cleaned = messages.iter().map(fusion_config::screen::py).collect();
+            cleaned.as_slice()
+        };
         let tokens_in = fusion_spend::estimate_tokens(prompt_chars(messages, tools));
         let tokens_out = max_tokens.unwrap_or(self.max_tokens).max(0) as u64;
         let ticket = match fusion_spend::guard(&scope, &target, tokens_in, tokens_out) {
@@ -1184,6 +1213,11 @@ impl Client {
             }
         }
         out
+    }
+
+    /// Whether its model runs on this computer or the owner's network, so nothing leaves.
+    fn is_here(&self) -> bool {
+        self.provider == BUILTIN || fusion_spend::prices::is_local(&self.provider, &self.base_url)
     }
 
     /// What its calls are made to, as the AI spend ledger names it.

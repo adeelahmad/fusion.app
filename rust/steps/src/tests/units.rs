@@ -12,7 +12,8 @@ use crate::settings;
 #[test]
 fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
     let cat = crate::catalog().map_err(|p| fail(format!("{p:?}")))?;
-    let kinds: Vec<&str> = cat.kinds().collect();
+    let kinds = cat.kinds();
+    let kinds: Vec<&str> = kinds.iter().map(String::as_str).collect();
     assert_eq!(
         kinds,
         [
@@ -21,11 +22,14 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "asr.parakeet",
             "asr.sensevoice",
             "asr.whisper",
+            "audio.align",
+            "audio.channels",
             "audio.cut",
             "audio.decode",
             "audio.denoise",
             "audio.features",
             "audio.level",
+            "audio.loudness",
             "audio.measure",
             "audio.print",
             "audio.restore",
@@ -141,8 +145,15 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "llm.map",
             "llm.prompt",
             "llm.reduce",
+            "make.clip",
+            "make.image",
+            "make.speech",
+            "make.text",
+            "make.translate",
             "math.expr",
             "media.embed",
+            "media.parts",
+            "media.split",
             "meta.fs",
             "meta.get",
             "meta.place",
@@ -155,6 +166,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "out.archive_store",
             "out.notify",
             "people.catch_up",
+            "people.papers",
             "pipeline.transcribe",
             "search.content",
             "search.everything",
@@ -194,21 +206,27 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "text.summarise",
             "transcript.speakers",
             "video.actions",
+            "video.add_subtitles",
             "video.clip",
+            "video.cues",
             "video.cuts",
             "video.frames",
             "video.keyframes",
             "video.motion",
+            "video.redact",
             "video.scenes",
             "video.segments",
+            "video.subtitles",
             "video.summary",
+            "video.transcode",
+            "video.upscale",
             "voice.index",
             "voice.prints",
             "voice.search",
         ]
     );
     let flows = builtin::flows().map_err(|p| fail(format!("{p:?}")))?;
-    assert_eq!(flows.len(), 39);
+    assert_eq!(flows.len(), 54);
     // sounds (ADR-088): by itself on each new recording and video, decode then CLAP
     let snd = &flows[21];
     assert_eq!(snd.id.as_str(), builtin::SOUNDS);
@@ -234,6 +252,23 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             vec!["keyframes", "picture", "sound"],
             6,
         ),
+        // what a recording's page makes from it (ADR-166)
+        (39, builtin::VIDEO_SUBTITLES, vec!["subtitles"], 1),
+        (40, builtin::VIDEO_BLUR, vec!["blur"], 1),
+        (41, builtin::SPLIT_RECORDING, vec!["where"], 2),
+        (42, builtin::VIDEO_CONVERT, vec!["convert"], 1),
+        (43, builtin::VIDEO_QUIET_PARTS, vec!["came_with", "cues"], 2),
+        (44, builtin::VIDEO_LARGER, vec!["larger"], 1),
+        (45, builtin::VIDEO_SCRIPT, vec!["match"], 2),
+        (46, builtin::CALL_SIDES, vec!["sides"], 1),
+        (47, builtin::LOUDNESS, vec!["loud"], 1),
+        // the Make page's (ADR-167)
+        (48, "make-text", vec!["asked"], 2),
+        (49, "make-episode", vec!["asked"], 3),
+        (50, "make-speech", vec!["asked"], 2),
+        (51, "make-translation", vec!["asked"], 2),
+        (52, "make-picture", vec!["asked"], 2),
+        (53, "make-clip", vec!["asked"], 2),
     ] {
         let f = &flows[i];
         assert_eq!(f.id, id);
@@ -282,9 +317,9 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
     let pics = &flows[12];
     assert_eq!(
         (pics.id.as_str(), pics.version, pics.enabled),
-        (builtin::PICTURES, 2, true)
+        (builtin::PICTURES, 3, true)
     );
-    // v2: the text read off a picture is indexed by meaning once OCR is done
+    // v2: the text read off a picture is indexed by meaning once OCR is done; v3: and looked at as a document
     assert!(
         pics.nodes
             .iter()
@@ -295,6 +330,10 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             .iter()
             .any(|e| e.from.node == "ocr" && e.to.node == "meaning" && e.to.port == "after"),
         "meaning waits for OCR"
+    );
+    assert!(
+        pics.nodes.iter().any(|n| n.step == "people.papers"),
+        "a photo of a passport is offered as a document"
     );
     assert!(builtin::is_builtin(&pics.id) && builtin::RESERVED.contains(&builtin::PICTURES));
     assert!(builtin::runs_by(&pics.id).is_none());
@@ -410,6 +449,17 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
     let w = aplan.node("whisper");
     assert_eq!(w.map(|n| n.lane.as_str()), Some("remote:pool:gpu"));
     assert_eq!(w.and_then(|n| n.step.memory_mb(&n.params)), None);
+    for (at, pool) in [
+        ("spread", None),
+        ("spread:pool:gpu", Some("gpu".to_string())),
+    ] {
+        let params = json!({"run_on": at});
+        assert_eq!(
+            crate::away::whereabouts(&params),
+            crate::away::Where::Spread(pool)
+        );
+        assert_eq!(crate::away::lane(&params).as_deref(), Some("remote:spread"));
+    }
     let here = tplan.node("whisper");
     assert_eq!(here.map(|n| n.params["run_on"].clone()), Some(json!("")));
     assert!(here.is_some_and(|n| n.memo_params.get("run_on").is_none()));

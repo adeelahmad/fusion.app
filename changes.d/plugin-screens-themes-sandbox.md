@@ -1,0 +1,1 @@
+- Plugins can bring pages of their own, panels beside a file, and themes. They run in frames that see nothing of the app, and use only the parts of your data you allow in Settings › Plugins. A plugin's programs now run in the system's sandbox on Linux and macOS. Plugins you add, change or remove take effect without a restart.

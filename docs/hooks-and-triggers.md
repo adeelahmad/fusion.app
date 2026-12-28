@@ -66,15 +66,35 @@ curl -X POST http://127.0.0.1:8767/api/hooks -H "Authorization: Bearer $FUSION_T
 | Route | What |
 |---|---|
 | `GET /api/hooks` (`?flow=`) | The hooks, with their address and last call; no tokens. |
-| `POST /api/hooks` | `{flow, title?, action?: "start" \| "resume" \| "event", scope?}`: made, `201` with `{hook, token}`. |
+| `POST /api/hooks` | `{flow, title?, action?: "start" \| "resume" \| "event", scope?, per_minute?}`: made, `201` with `{hook, token}`. |
 | `GET /api/hooks/{id}` | One hook, its last 20 calls, and how many items wait for it (resume hooks). |
-| `PATCH /api/hooks/{id}` | `title`, `enabled`, `action`, `scope`. |
+| `PATCH /api/hooks/{id}` | `title`, `enabled`, `action`, `scope`, `per_minute`. |
 | `DELETE /api/hooks/{id}` | Gone; its token too. |
 | `GET /api/hooks/{id}/token` | Its token. |
 | `POST /api/hooks/{id}/token` | A new token. |
 | `POST /api/hooks/{id}/test` | A call as if from outside (signed in, no token needed). |
 
 These need Fusion's own sign-in, like every `/api` route.
+
+### From a terminal
+
+`fusion hooks` does the same through the running app:
+
+```sh
+fusion hooks                              # the webhooks, and the last call to each
+fusion hooks new photos --title "From the scanner" --per-minute 10
+fusion hooks show h1a2b3c4d5e6            # its last calls; on, off, delete, token, new-token work the same way
+fusion hooks limit h1a2b3c4d5e6 100       # calls a minute; 0 for no limit
+fusion hooks test h1a2b3c4d5e6 '{"ids": ["x12"]}'
+```
+
+Add `--json` for the API's own answer.
+
+### How often one can be called
+
+A new webhook takes 60 calls a minute. Change it in its **⋯** menu (**Limit how often it's called**); 0 means no limit.
+Webhooks made before this had no limit, and still have none until you set one. Only calls with the right token
+count, and your own test calls don't.
 
 ### Calling one
 
@@ -114,6 +134,7 @@ Answers:
 | `401` | Unknown hook or wrong token (the same answer for both). |
 | `403` | The hook is off. |
 | `409` | A resume hook was called, but nothing waits for it. |
+| `429` | More calls than the hook takes in a minute. `Retry-After` says how many seconds to wait. |
 | `503` | The workflow engine isn't running. |
 
 Every call (but those refused for the token) is kept with the hook: when, from where (this computer, the tunnel, a
@@ -125,6 +146,9 @@ Add **Wait for a webhook** (`hook.wait`, in the canvas palette's control group) 
 `hook` to the id of a resume hook of the same workflow. Each file's item waits there (shown as waiting to try again,
 looked at again hourly) until the hook is called, then goes on at once with the call's body on `payload`. Connect
 `payload` (or `value`) to the next step's `go` input to run it only after the call.
+
+Set **Time limit (minutes)** to stop waiting after that long. Then the item fails, or, with **When the time is up** set to
+*It goes on along "late"*, what it was given comes out on `late`, so the workflow can do something else instead.
 
 Example: a workflow transcribes a meeting, then waits for an outside service to finish its own job; the service calls
 the hook with `{"resource": "x41", "summary_url": "..."}` and the run carries on for that file only.
@@ -139,5 +163,3 @@ digits).
 ### Planned
 
 - Running a single step of a run from a webhook (today a webhook starts a whole run or resumes a `hook.wait` step).
-- A time limit on `hook.wait` after which the item fails.
-- `fusion hooks` on the command line.

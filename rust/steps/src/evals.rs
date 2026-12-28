@@ -457,6 +457,10 @@ impl Compare {
                 .output(Port::new("better", PortType::Json).doc(
                     "`tuned`, `base` or `tie`: for an if",
                 ))
+                .output(Port::new("f1", PortType::Json).doc(
+                    "the fine-tuned model's word overlap, 0 to 1: keep it as the node's score to compare workflows",
+                ))
+                .output(Port::new("gain", PortType::Json).doc("how much higher that is than the base model's"))
                 .remote("llm:main")
                 .params(json!({"type": "object", "required": [], "properties": own}))
                 .memo(false),
@@ -815,6 +819,18 @@ pub fn execute(
     Ok((report, tokens))
 }
 
+/// A report as the node's outputs.
+fn told(report: Value) -> StepOutputs {
+    let f1 = |who: &str| report[who]["f1"].as_f64().unwrap_or(0.0);
+    let (tuned, base) = (f1("tuned"), f1("base"));
+    let better = report["better"].clone();
+    StepOutputs::default()
+        .value("f1", json!(tuned))
+        .value("gain", json!(((tuned - base) * 1000.0).round() / 1000.0))
+        .value("report", report)
+        .value("better", better)
+}
+
 #[async_trait::async_trait]
 impl Step for Compare {
     fn spec(&self) -> &StepSpec {
@@ -832,10 +848,7 @@ impl Step for Compare {
         let p = plan(&home, ctx.params, &set, inputs.get("model"))?;
         let _one = COMPARING.lock().await;
         if let Some(r) = p.done() {
-            let better = r["better"].clone();
-            return Ok(StepOutputs::default()
-                .value("report", r)
-                .value("better", better));
+            return Ok(told(r));
         }
         let base = Model::for_node(app, &p.base)?;
         let api = app.api.clone();
@@ -852,10 +865,7 @@ impl Step for Compare {
             execute(&p, m, &make, &|| cancel.is_cancelled(), &|_| {}, &what)
         })
         .await?;
-        let better = report["better"].clone();
-        let mut out = StepOutputs::default()
-            .value("report", report)
-            .value("better", better);
+        let mut out = told(report);
         out.cost = (tokens > 0.0).then_some(tokens);
         Ok(out)
     }

@@ -11,7 +11,7 @@ import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {get} from '../api';
-import {SystemVoice, VoiceSettings, loadVoice, saveVoice, speakReply, stopSpeaking, useSpeaking, useVoiceState} from './voice';
+import {SystemVoice, VoiceSettings, VoiceState, loadVoice, saveVoice, speakReply, stopSpeaking, useSpeaking, useVoiceState} from './voice';
 
 export const VOICE_ID = 'voice';
 
@@ -20,6 +20,21 @@ const problemText = style({font: 'body-sm', color: 'negative'});
 
 const QUALITY: Record<string, string> = {premium: ' (premium)', enhanced: ' (enhanced)', default: ''};
 const SAMPLE = 'Hello. This is how Fusion answers you when you ask by voice.';
+
+/** Languages by name, each once: "English, French and German". */
+function languageNames(tags: string[]): string {
+  let names = new Intl.DisplayNames(['en'], {type: 'language'});
+  let all = [...new Set(tags.map(t => names.of(t.split('-')[0]) || t))].sort();
+  return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0] || '';
+}
+
+function hearingWith(v: VoiceState): string {
+  if (v.settings.hearing === 'fusion' || !v.apple_here?.length) {
+    return `Hearing you with ${v.hearing_model}.`;
+  }
+  let apple = `Hearing you with Apple’s recognition on this Mac (${languageNames(v.apple_here)})`;
+  return v.hearing_model ? `${apple}, and with ${v.hearing_model} for other languages.` : `${apple}. For other languages, set a model in Settings › Speech to text › Model.`;
+}
 
 /** The browser's own voices (they arrive a moment after the page loads). */
 function useBrowserVoices() {
@@ -81,12 +96,18 @@ export function VoiceSettingsCard() {
     <section id={VOICE_ID} className="fu-section" data-attn="medium" style={{scrollMarginTop: 80}}>
       <div className={style({display: 'flex', flexDirection: 'column', gap: 2})}>
         <h2 className="fu-h2">Voice</h2>
-        <span className="fu-muted">Talk to Ask and the assistant, and hear the answers. What you say is heard on this computer by the speech model transcription uses; nothing you say is kept. Saved apart from the settings above (voice.json).</span>
+        <span className="fu-muted">Talk to Ask and the assistant, and hear the answers. What you say is heard on the computer Fusion runs on and never sent to Apple or anyone else; nothing you say is kept. Saved apart from the settings above (voice.json).</span>
       </div>
       <div className={style({display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 560})}>
         <span className={v.hearing ? okText : problemText}>
-          {v.hearing ? `Hearing you with ${v.hearing_model}.` : v.hearing_problem}
+          {v.hearing ? hearingWith(v) : v.hearing_problem}
         </span>
+        {!!v.apple?.length && (
+          <RadioGroup label="Who hears you" value={s.hearing} onChange={h => change({hearing: h as VoiceSettings['hearing']})}>
+            <Radio value="auto">Whichever hears your language best: Apple’s recognition on this Mac for {languageNames(v.apple)}; Fusion’s own model for every other language, such as Urdu and Punjabi</Radio>
+            <Radio value="fusion">Always Fusion’s own model</Radio>
+          </RadioGroup>
+        )}
         <RadioGroup label="How you talk" value={s.mode} onChange={m => change({mode: m as VoiceSettings['mode']})}>
           <Radio value="push-to-talk">Push to talk: hold the microphone, or Space, while you speak</Radio>
           <Radio value="hands-free">Hands-free: Fusion listens, a pause sends, and talking over an answer stops it</Radio>
@@ -110,7 +131,7 @@ export function VoiceSettingsCard() {
         </Picker>
         <Slider label="Pace" minValue={0.5} maxValue={2} step={0.05} value={s.rate} onChangeEnd={r => change({rate: r as number})}
           formatOptions={{style: 'percent'}} styles={style({width: 'full'})} />
-        <TextField label="The language you speak" description="A language code such as en, ur or pa. Empty: the transcription’s language setting."
+        <TextField label="The language you speak" description="A language code such as en, ur or pa. Empty: the transcription’s language setting, else Fusion works it out as you speak."
           value={language ?? s.language} onChange={setLanguage} onBlur={() => language !== null && change({language}).then(() => setLanguage(null))} />
         <div>
           {speaking

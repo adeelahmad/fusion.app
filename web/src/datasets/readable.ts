@@ -12,6 +12,8 @@ export const TOOL_WORDS: Record<string, string> = {
   list_kinds: 'List kinds of things',
   get_day: 'Look at a day',
   catch_up: 'Catch up with someone',
+  list_documents: 'Look up documents',
+  list_family: 'Look up family',
   get_kind: 'Look up what a thing is',
   get_person: 'Look up a person',
   graph_ask: 'Ask the graph',

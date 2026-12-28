@@ -6,6 +6,12 @@
 //! with their writers held off, Sonic's index through the running engine's own backup; rclone does
 //! the sending. The web app takes one when something changed (snapshot_minutes) and keeps the
 //! newest snapshot_keep; chunks no kept snapshot names go.
+//!
+//! Locked (ADR-150): once this computer has a key (the backups' passphrase is set), a snapshot is locked with it before
+//! it leaves. Those are kept apart, in <place>/<machine>/locked/<key id>/: keys.json (the key, locked by the passphrase
+//! and the recovery key), chunks/ (named by HMAC-SHA256, compressed, sealed with AES-256-GCM) and snapshots/<time>.bin
+//! (the manifest, sealed the same way). An older Fusion doesn't see them and never clears them away. The readable ones
+//! from before stay until the person has them deleted ([`forget_readable`]).
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs::File;
@@ -20,8 +26,10 @@ use fusion_config::{Env, PyError, Result};
 use fusion_reads::py::{int, s, str_or_empty};
 use fusion_reads::storage as ST;
 use pycompat::{Dict, Py};
-use rusqlite::{Connection, OpenFlags, params};
+use rusqlite::{Connection, params};
 use sha2::Digest as _;
+
+use crate::backup::{self, Keys};
 
 pub type Log<'a> = &'a (dyn Fn(&str) + Sync);
 /// A log kept by a task.
@@ -31,6 +39,11 @@ pub type SonicBackup<'a> = &'a (dyn Fn(&Path) -> Result<()> + Sync);
 
 pub const CHUNK: usize = 1 << 20;
 pub const LAYOUT: i64 = 1;
+/// A locked snapshot's layout.
+pub const LOCKED_LAYOUT: i64 = 2;
+const LOCKED: &str = "locked";
+/// What the key is used for here ([`Keys::of`]).
+const PURPOSE: &str = "snapshot";
 /// In pytts's home: the chunks known to be in each place, the last snapshot.
 pub const STATE: &str = "offsite.db";
 /// Chunks no snapshot names: looked for this often (and after a prune).
@@ -74,7 +87,7 @@ impl Here {
         }
     }
 
-    fn storage(&self) -> ST::Ctx<'_> {
+    pub(crate) fn storage(&self) -> ST::Ctx<'_> {
         ST::Ctx {
             cfg: &self.cfg,
             env: &self.env,
@@ -115,6 +128,60 @@ fn at(place: &str, rel: &str) -> String {
         format!("{place}{rel}")
     } else {
         format!("{place}/{rel}")
+    }
+}
+
+/// Where a set of snapshots is, and the key they are locked with (None: readable ones).
+struct Set {
+    base: String,
+    keys: Option<Keys>,
+}
+
+impl Set {
+    fn readable(place: &str) -> Set {
+        Set {
+            base: place.to_string(),
+            keys: None,
+        }
+    }
+
+    fn locked(place: &str, keys: Keys) -> Set {
+        Set {
+            base: at(place, &format!("{LOCKED}/{}", keys.key_id)),
+            keys: Some(keys),
+        }
+    }
+
+    /// Those this computer makes now, in a machine's folder.
+    fn now(h: &Here, place: &str) -> Set {
+        match backup::local_keys_of(h, PURPOSE) {
+            Some(keys) => Set::locked(place, keys),
+            None => Set::readable(place),
+        }
+    }
+
+    fn name(&self, chunk: &[u8]) -> String {
+        self.keys
+            .as_ref()
+            .map_or_else(|| sha256(chunk), |k| k.name(chunk))
+    }
+
+    fn pack(&self, name: &str, chunk: &[u8]) -> Result<Vec<u8>> {
+        match &self.keys {
+            Some(k) => k.seal(chunk, name),
+            None => pack(chunk),
+        }
+    }
+
+    fn unpack(&self, name: &str, packed: &[u8]) -> Option<Vec<u8>> {
+        match &self.keys {
+            Some(k) => k.open(packed, name).ok(),
+            None => unpack(packed),
+        }
+    }
+
+    fn ending(&self) -> &'static str {
+        if self.keys.is_some() { ".bin" } else { ".json" }
     }
 }
 
@@ -197,7 +264,7 @@ pub fn sonic_folder(h: &Here) -> PathBuf {
 
 fn state(h: &Here) -> Result<Connection> {
     std::fs::create_dir_all(&h.home).map_err(|e| os_err(e, &h.home))?;
-    let con = Connection::open(h.home.join(STATE)).map_err(sql)?;
+    let con = fusion_db::open(h.home.join(STATE)).map_err(sql)?;
     con.busy_timeout(Duration::from_secs(30)).map_err(sql)?;
     con.execute_batch(
         "CREATE TABLE IF NOT EXISTS chunks (place TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY (place, hash)) \
@@ -262,6 +329,9 @@ pub fn parts(h: &Here) -> Vec<(String, PathBuf)> {
     }
     out
 }
+
+/// The passphrase and the recovery key, asked for when they're needed.
+pub type Secret<'a> = &'a dyn Fn() -> Result<(String, String)>;
 
 /// Every file under a folder (`rglob("*")`, files only), in Path order.
 fn files_under(root: &Path) -> Vec<PathBuf> {
@@ -330,26 +400,19 @@ pub fn signature(h: &Here) -> String {
         }
         sha.update(name.as_bytes());
     }
+    // (a key set since the last snapshot is a change: the next one is locked)
+    if let Some(keys) = backup::local_keys(h) {
+        sha.update(keys.key_id.as_bytes());
+    }
     fusion_nodes::peer::hex(&sha.finalize())
 }
 
 /// A consistent copy of a database in use (its pages where they are, so unchanged chunks stay so).
-fn sqlite_copy(src: &Path, dest: &Path) -> Result<()> {
+pub(crate) fn sqlite_copy(src: &Path, dest: &Path) -> Result<()> {
     if let Some(d) = dest.parent() {
         std::fs::create_dir_all(d).map_err(|e| os_err(e, d))?;
     }
-    let a = Connection::open_with_flags(
-        src,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(sql)?;
-    a.busy_timeout(Duration::from_secs(60)).map_err(sql)?;
-    let mut b = Connection::open(dest).map_err(sql)?;
-    let backup = rusqlite::backup::Backup::new(&a, &mut b).map_err(sql)?;
-    backup
-        .run_to_completion(4096, Duration::from_millis(250), None)
-        .map_err(sql)?;
-    Ok(())
+    fusion_db::copy(src, dest).map_err(sql)
 }
 
 /// A file as it is now, for the snapshot: a hard link (no space, and it stays though the original
@@ -404,7 +467,7 @@ pub fn freeze(
                     std::fs::copy(path.join("log.bin"), work.join("prints/log.bin"))
                         .map_err(|e| os_err(e, &path.join("log.bin")))?;
                 }
-                let con = Connection::open(work.join("prints/index.db")).map_err(sql)?;
+                let con = fusion_db::open(work.join("prints/index.db")).map_err(sql)?;
                 let listed: Vec<String> = {
                     let mut q = con.prepare("SELECT name FROM runs").map_err(sql)?;
                     let rows = q.query_map([], |r| r.get::<_, String>(0)).map_err(sql)?;
@@ -435,7 +498,16 @@ pub fn freeze(
             "rag" => {
                 for f in files_under(&path) {
                     let rel = f.strip_prefix(&path).unwrap_or(&f).to_path_buf();
-                    pin(&f, &work.join("rag").join(rel))?;
+                    let to = work.join("rag").join(rel);
+                    if crate::repository::is_database(&f) {
+                        // (search by meaning writes to it: a link to it wouldn't stay as it is now)
+                        if let Some(d) = to.parent() {
+                            std::fs::create_dir_all(d).map_err(|e| os_err(e, d))?;
+                        }
+                        sqlite_copy(&f, &to)?;
+                    } else if !is_sidecar(&f) {
+                        pin(&f, &to)?;
+                    }
                 }
             }
             _ => {}
@@ -582,8 +654,9 @@ pub fn take(
         std::fs::create_dir_all(dir).map_err(|e| os_err(e, dir))?;
     }
     let t0 = clock::time();
+    let set = Set::now(h, &place);
     let went = take_files(
-        h, &con, &place, &sig, &root, &work, &stage, t0, log, sonic, progress,
+        h, &con, &place, &set, &sig, &root, &work, &stage, t0, log, sonic, progress,
     );
     let _ = std::fs::remove_dir_all(&work);
     let _ = std::fs::remove_dir_all(&stage);
@@ -616,6 +689,7 @@ fn take_files(
     h: &Here,
     con: &Connection,
     place: &str,
+    set: &Set,
     sig: &str,
     root: &Path,
     work: &Path,
@@ -625,6 +699,9 @@ fn take_files(
     sonic: Option<SonicBackup>,
     progress: Option<&(dyn Fn(u64, u64) + Sync)>,
 ) -> Result<Dict> {
+    if set.keys.is_some() {
+        put_keys(h, set)?;
+    }
     let files = freeze(h, work, sonic, log)?;
     let made = clock::time();
     let size_of = |p: &Path| {
@@ -648,9 +725,9 @@ fn take_files(
             if n == 0 {
                 break;
             }
-            hashes.push(sha256(&buf[..n]));
+            hashes.push(set.name(&buf[..n]));
         }
-        let mut have: HashSet<String> = known(con, place, &hashes)?;
+        let mut have: HashSet<String> = known(con, &set.base, &hashes)?;
         have.extend(staged.iter().cloned());
         if hashes.iter().any(|x| !have.contains(x)) {
             // a second pass, for the new ones only
@@ -662,7 +739,7 @@ fn take_files(
                 fh.seek(SeekFrom::Start((i * CHUNK) as u64))
                     .map_err(|e| os_err(e, path))?;
                 let n = read_full(&mut fh, &mut buf).map_err(|e| os_err(e, path))?;
-                let packed = pack(&buf[..n])?;
+                let packed = set.pack(hash, &buf[..n])?;
                 let dest = stage.join(chunk_rel(hash));
                 if let Some(dd) = dest.parent() {
                     std::fs::create_dir_all(dd).map_err(|e| os_err(e, dd))?;
@@ -697,7 +774,7 @@ fn take_files(
             &[
                 "copy",
                 &stage_text,
-                &at(place, "chunks"),
+                &at(&set.base, "chunks"),
                 "--no-traverse",
                 "--transfers",
                 "8",
@@ -713,19 +790,27 @@ fn take_files(
         for hash in sorted {
             tx.execute(
                 "INSERT OR IGNORE INTO chunks(place, hash) VALUES (?, ?)",
-                params![place, hash],
+                params![set.base, hash],
             )
             .map_err(sql)?;
         }
         tx.commit().map_err(sql)?;
     }
     let name = format!(
-        "{}.json",
-        pycompat::datetime::utc_strftime("%Y%m%dT%H%M%SZ", made)
+        "{}{}",
+        pycompat::datetime::utc_strftime("%Y%m%dT%H%M%SZ", made),
+        set.ending()
     );
     let seconds = pycompat::round_float(clock::time() - t0, 1);
     let manifest = d(vec![
-        ("layout", int(LAYOUT)),
+        (
+            "layout",
+            int(if set.keys.is_some() {
+                LOCKED_LAYOUT
+            } else {
+                LAYOUT
+            }),
+        ),
         ("pytts", s(fusion_config::VERSION)),
         ("host", s(hostname())),
         ("machine", s(machine(h))),
@@ -740,18 +825,22 @@ fn take_files(
     let mf = root.join(&name);
     let text = pycompat::json_dumps(&Py::Dict(manifest), true)
         .map_err(|e| PyError::parse(&e, "TypeError"))?;
-    std::fs::write(&mf, text).map_err(|e| os_err(e, &mf))?;
+    let said = match &set.keys {
+        Some(k) => k.seal(text.as_bytes(), &format!("manifest {name}"))?,
+        None => text.into_bytes(),
+    };
+    std::fs::write(&mf, said).map_err(|e| os_err(e, &mf))?;
     h.rclone(
         &[
             "copyto",
             &mf.to_string_lossy(),
-            &at(place, &format!("snapshots/{name}")),
+            &at(&set.base, &format!("snapshots/{name}")),
         ],
         3600.0,
         true,
     )?;
     let _ = std::fs::remove_file(&mf);
-    let last = d(vec![
+    let mut last = d(vec![
         ("name", s(&name)),
         ("at", Py::Float(made)),
         ("bytes", int(total as i64)),
@@ -763,10 +852,13 @@ fn take_files(
             Py::Bool(files.iter().any(|(n, _)| n.starts_with("sonic/"))),
         ),
     ]);
+    if set.keys.is_some() {
+        last.insert(s("locked"), Py::Bool(true));
+    }
     put(con, place, "signature", &s(sig))?;
     put(con, place, "last", &Py::Dict(last.clone()))?;
     put(con, place, "error", &Py::None)?;
-    let pruned = match prune(h, con, place, log) {
+    let pruned = match prune(h, con, set, log) {
         Ok(n) => n,
         Err(e) => {
             // the snapshot is there: old ones go next time
@@ -783,6 +875,57 @@ fn take_files(
     }
     out.insert(s("pruned"), int(pruned as i64));
     Ok(out)
+}
+
+/// The key beside what it locks, for another computer: written when it's missing there or the passphrase changed.
+fn put_keys(h: &Here, set: &Set) -> Result<()> {
+    let Some(have) = backup::local(h) else {
+        return Err(offsite_error("the key that locks snapshots is gone"));
+    };
+    let doc = fusion_reads::py::get_or_none(&have, "doc");
+    let text = pycompat::json_dumps(doc, true).map_err(|e| PyError::parse(&e, "TypeError"))?;
+    let t = backup::Target::new(h, &set.base);
+    let there = || {
+        t.read("keys.json")
+            .map(|b| b.as_deref() == Some(text.as_bytes()))
+    };
+    if there()? {
+        return Ok(());
+    }
+    t.write("keys.json", text.as_bytes())?;
+    if !there()? {
+        return Err(offsite_error(format!(
+            "the key didn't arrive whole in {}, so no snapshot was sent",
+            set.base
+        )));
+    }
+    Ok(())
+}
+
+/// Why no snapshot is sent by itself: it would arrive readable at a place that has none yet. (Where readable ones go
+/// already, they go on until there is a key: no snapshot at all is worse.)
+pub fn held_back(h: &Here) -> Result<Option<String>> {
+    let place = mine(h);
+    if place.is_empty() || backup::local(h).is_some() {
+        return Ok(None);
+    }
+    if get(&state(h)?, &place, "last")?.is_some() || store_is_locked(h, &place)? {
+        return Ok(None);
+    }
+    Ok(Some(
+        "a snapshot holds everything Fusion knows, and nothing would lock it on its way there. Set up backups first \
+         (Settings › Backups): that makes the key"
+            .to_string(),
+    ))
+}
+
+/// Whether a remote locks what is put in it (a secure store, or a crypt remote of the person's own).
+pub fn store_is_locked(h: &Here, place: &str) -> Result<bool> {
+    let name = place.split(':').next().unwrap_or("");
+    Ok(ST::remotes(&h.storage())?.iter().any(|r| {
+        fusion_reads::py::get_or_none(r, "name").to_str() == name
+            && fusion_reads::py::get_or_none(r, "type").to_str() == "crypt"
+    }))
 }
 
 /// `fh.read(CHUNK)`: as much as there is, up to the buffer.
@@ -834,7 +977,7 @@ fn newest_first(rows: &mut [Dict]) {
     });
 }
 
-/// The snapshots of one machine's folder (default: this one's), newest first.
+/// The snapshots of one machine's folder (default: this one's), newest first; the locked ones say so, and where they are.
 pub fn listing(h: &Here, place: Option<&str>) -> Result<Vec<Dict>> {
     let place = match place {
         Some(p) if !p.is_empty() => p.to_string(),
@@ -843,16 +986,26 @@ pub fn listing(h: &Here, place: Option<&str>) -> Result<Vec<Dict>> {
     if place.is_empty() {
         return Ok(Vec::new());
     }
-    let mut out: Vec<Dict> = ls(h, &at(&place, "snapshots"), &["--files-only"])?
+    let mut out = in_set(h, &place, ".json")?;
+    for r in ls(h, &at(&place, LOCKED), &["--dirs-only"])? {
+        let folder = format!("{LOCKED}/{}", name_or_path(&r).to_str());
+        for mut one in in_set(h, &at(&place, &folder), ".bin")? {
+            one.insert(s("locked"), Py::Bool(true));
+            one.insert(s("folder"), s(&folder));
+            out.push(one);
+        }
+    }
+    newest_first(&mut out);
+    Ok(out)
+}
+
+/// The snapshots of one kind right under `base`, newest first.
+fn in_set(h: &Here, base: &str, ending: &str) -> Result<Vec<Dict>> {
+    let mut out: Vec<Dict> = ls(h, &at(base, "snapshots"), &["--files-only"])?
         .iter()
         .filter(|r| {
             let n = name_or_path(r);
-            (if n.truthy() {
-                n.to_str()
-            } else {
-                String::new()
-            })
-            .ends_with(".json")
+            n.truthy() && n.to_str().ends_with(ending)
         })
         .map(|r| {
             d(vec![
@@ -894,14 +1047,29 @@ pub fn manifest(h: &Here, name: &str, place: Option<&str>) -> Result<Dict> {
         Some(p) if !p.is_empty() => p.to_string(),
         _ => mine(h),
     };
-    let raw = ST::run(
-        &h.storage(),
-        &["cat", &at(&place, &format!("snapshots/{name}"))],
-        600.0,
-        true,
-        None,
-    )?
-    .stdout;
+    manifest_of(h, &Set::readable(&place), name)
+}
+
+fn manifest_of(h: &Here, set: &Set, name: &str) -> Result<Dict> {
+    let raw = match &set.keys {
+        None => {
+            ST::run(
+                &h.storage(),
+                &["cat", &at(&set.base, &format!("snapshots/{name}"))],
+                600.0,
+                true,
+                None,
+            )?
+            .stdout
+        }
+        Some(k) => {
+            let sealed = backup::Target::new(h, &set.base)
+                .read(&format!("snapshots/{name}"))?
+                .ok_or_else(|| offsite_error(format!("no snapshot {name} in {}", set.base)))?;
+            String::from_utf8(k.open(&sealed, &format!("manifest {name}"))?)
+                .map_err(|_| offsite_error(format!("snapshot {name} can't be read")))?
+        }
+    };
     let m = match pycompat::json_loads(&raw) {
         Ok(Py::Dict(m)) => m,
         Ok(_) => {
@@ -913,7 +1081,11 @@ pub fn manifest(h: &Here, name: &str, place: Option<&str>) -> Result<Dict> {
         Err(_) => return Err(offsite_error(format!("snapshot {name} can't be read"))),
     };
     let layout = m.get_str("layout").cloned().unwrap_or(Py::None);
-    if layout != int(LAYOUT) && layout != Py::Float(LAYOUT as f64) && layout != Py::Bool(true) {
+    if layout != int(LOCKED_LAYOUT)
+        && layout != int(LAYOUT)
+        && layout != Py::Float(LAYOUT as f64)
+        && layout != Py::Bool(true)
+    {
         return Err(offsite_error(format!(
             "snapshot {name} was made by a newer Fusion (layout {})",
             layout.to_str()
@@ -937,13 +1109,14 @@ fn chunks_of(m: &Dict) -> Vec<String> {
 }
 
 /// Keep the newest snapshot_keep snapshots; chunks none of them names go (after a prune, and weekly).
-pub fn prune(h: &Here, con: &Connection, place: &str, log: Log) -> Result<usize> {
+fn prune(h: &Here, con: &Connection, set: &Set, log: Log) -> Result<usize> {
+    let place = set.base.as_str();
     let keep = match fusion_reads::py::py_int(h.cfg.get("snapshot_keep")) {
         Ok(0) | Err(_) => 14,
         Ok(n) => n,
     }
     .max(1) as usize;
-    let snaps = listing(h, Some(place))?;
+    let snaps = in_set(h, place, set.ending())?;
     let gone: Vec<&Dict> = snaps.iter().skip(keep).collect();
     for one in &gone {
         let name = one.get_str("name").map(Py::to_str).unwrap_or_default();
@@ -961,7 +1134,7 @@ pub fn prune(h: &Here, con: &Connection, place: &str, log: Log) -> Result<usize>
     let mut named: HashSet<String> = HashSet::new();
     for one in snaps.iter().take(keep) {
         let name = one.get_str("name").map(Py::to_str).unwrap_or_default();
-        named.extend(chunks_of(&manifest(h, &name, Some(place))?));
+        named.extend(chunks_of(&manifest_of(h, set, &name)?));
     }
     // {name: path} of what's there, in listing order (a later entry of the same name wins)
     let mut there: Vec<(String, Py)> = Vec::new();
@@ -1045,7 +1218,7 @@ pub fn status(h: &Here) -> Result<Dict> {
     let n: i64 = con
         .query_row(
             "SELECT COUNT(*) FROM chunks WHERE place = ?",
-            params![place],
+            params![Set::now(h, &place).base],
             |r| r.get(0),
         )
         .map_err(sql)?;
@@ -1083,6 +1256,20 @@ pub fn due(h: &Here) -> Result<bool> {
         && get(&con, &place, "signature")? != Some(s(signature(h))))
 }
 
+/// Whether one may go; when not, why is noted in the status, once an hour.
+fn not_held(h: &Here) -> Result<bool> {
+    let Some(why) = held_back(h)? else {
+        return Ok(true);
+    };
+    let note = d(vec![
+        ("at", Py::Float(clock::time())),
+        ("error", s(why)),
+        ("held", Py::Bool(true)),
+    ]);
+    put(&state(h)?, &mine(h), "error", &Py::Dict(note))?;
+    Ok(false)
+}
+
 // ------------------------------------------------------------------------------------- restoring
 
 /// Other processes with the catalogue open (the web app, a run): what they are. The catalogue's own
@@ -1107,10 +1294,113 @@ fn away(target: &Path, stamp: &str) -> Result<PathBuf> {
     Ok(moved)
 }
 
+/// The key of a locked set: this computer's own when it's the same, else the one its keys.json gives for the passphrase
+/// or the recovery key.
+fn unlocked(h: &Here, place: &str, base: &str, secret: Secret, log: Log) -> Result<Set> {
+    if let Some(mine) = backup::local_keys_of(h, PURPOSE) {
+        let set = Set::locked(place, mine);
+        if set.base == base {
+            return Ok(set);
+        }
+    }
+    let doc = backup::Target::new(h, base)
+        .read("keys.json")?
+        .and_then(|raw| String::from_utf8(raw).ok())
+        .and_then(|t| pycompat::json_loads(&t).ok())
+        .ok_or_else(|| offsite_error(format!("{base}/keys.json is missing or can't be read")))?;
+    let (passphrase, recovery) = secret()?;
+    let theirs = backup::unlock(&doc, &passphrase, &recovery)?;
+    let keys = theirs
+        .for_use(PURPOSE)
+        .ok_or_else(|| offsite_error("its key can't be used"))?;
+    let set = Set::locked(place, keys);
+    if set.base != base {
+        return Err(offsite_error(format!(
+            "{base}/keys.json belongs to another folder"
+        )));
+    }
+    if theirs.keep_here(h)? {
+        log("this computer now uses the same passphrase and recovery key");
+    }
+    Ok(set)
+}
+
+/// The newest locked snapshot of this computer, checked: its manifest opens, every piece it names is there, and a few of
+/// them open and are what their names say.
+fn check(h: &Here, set: &Set) -> Result<()> {
+    let newest = in_set(h, &set.base, set.ending())?;
+    let Some(name) = newest
+        .first()
+        .and_then(|r| r.get_str("name"))
+        .map(Py::to_str)
+    else {
+        return Err(offsite_error("there is no locked snapshot yet"));
+    };
+    let needed = chunks_of(&manifest_of(h, set, &name)?);
+    let there: HashSet<String> = ls(h, &at(&set.base, "chunks"), &["-R", "--files-only"])?
+        .iter()
+        .map(|r| name_or_path(r).to_str())
+        .collect();
+    let missing = needed.iter().filter(|x| !there.contains(*x)).count();
+    if missing > 0 || needed.is_empty() {
+        return Err(offsite_error(format!(
+            "the newest locked snapshot isn't whole ({missing} of its pieces are missing): take one now first"
+        )));
+    }
+    let t = backup::Target::new(h, &set.base);
+    for hash in needed.iter().step_by(needed.len().div_ceil(5)) {
+        let good = t
+            .read(&format!("chunks/{}", chunk_rel(hash)))?
+            .and_then(|b| set.unpack(hash, &b))
+            .is_some_and(|b| set.name(&b) == *hash);
+        if !good {
+            return Err(offsite_error(
+                "a piece of the newest locked snapshot doesn't open: take one now first",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The readable snapshots this computer sent before it had a key, deleted: only when a locked one is there and opens.
+/// How many there were.
+pub fn forget_readable(h: &Here) -> Result<usize> {
+    let place = mine(h);
+    let Some(keys) = backup::local_keys_of(h, PURPOSE).filter(|_| !place.is_empty()) else {
+        return Err(offsite_error(
+            "set up backups first (Settings › Backups): then snapshots are locked",
+        ));
+    };
+    let _busy = Busy::hold(h)?;
+    check(h, &Set::locked(&place, keys))?;
+    let gone = in_set(h, &place, ".json")?.len();
+    // (the manifests first: stopped between the two, what's left is pieces nothing names)
+    for part in ["snapshots", "chunks"] {
+        let there = at(&place, part);
+        if !ls(h, &there, &[])?.is_empty() {
+            h.rclone(&["purge", &there], 86400.0, true)?;
+        }
+    }
+    state(h)?
+        .execute("DELETE FROM chunks WHERE place = ?", params![place])
+        .map_err(sql)?;
+    Ok(gone)
+}
+
 /// The catalogue and its indexes as they were in a snapshot (the newest of any machine, or of
 /// `source`, or the one named), put in place here. What's here already is moved aside: only with
 /// force.
-pub fn restore(h: &Here, name: &str, source: &str, force: bool, log: Log) -> Result<Dict> {
+///
+/// `secret` is asked for a passphrase and a recovery key (either may be empty) when the snapshot is locked with a key
+/// this computer doesn't have. A computer without a key of its own then keeps that one.
+pub fn restore(
+    h: &Here,
+    name: &str,
+    source: &str,
+    force: bool,
+    secret: Secret,
+    log: Log,
+) -> Result<Dict> {
     let place0 = place(h);
     let db = catalogue(h);
     if place0.is_empty() {
@@ -1158,12 +1448,28 @@ pub fn restore(h: &Here, name: &str, source: &str, force: bool, log: Log) -> Res
         )));
     }
     let name_of = |r: &Dict| r.get_str("name").map(Py::to_str).unwrap_or_default();
+    let is_locked = |r: &Dict| r.get_str("locked").is_some_and(Py::truthy);
     let pick = if name.is_empty() {
-        snaps.first().cloned()
+        // the newest; but where a computer locks its snapshots, a readable one isn't taken for its newest (anyone who can
+        // write there could have put it there)
+        snaps.first().map(|newest| {
+            let its = newest.get_str("machine");
+            snaps
+                .iter()
+                .find(|r| is_locked(r) && r.get_str("machine") == its)
+                .unwrap_or(newest)
+                .clone()
+        })
     } else {
+        let stem = name.trim_end_matches(".json").trim_end_matches(".bin");
         snaps
             .iter()
-            .find(|r| name_of(r) == name || name_of(r) == format!("{name}.json"))
+            .find(|r| name_of(r) == name)
+            .or_else(|| {
+                snaps
+                    .iter()
+                    .find(|r| name_of(r).split('.').next() == Some(stem))
+            })
             .cloned()
     };
     let Some(pick) = pick else {
@@ -1174,7 +1480,13 @@ pub fn restore(h: &Here, name: &str, source: &str, force: bool, log: Log) -> Res
     let machine = pick.get_str("machine").map(Py::to_str).unwrap_or_default();
     let place = at(&place0, &machine);
     let _busy = Busy::hold(h)?;
-    let m = manifest(h, &name_of(&pick), Some(&place))?;
+    let set = if is_locked(&pick) {
+        let folder = pick.get_str("folder").map(Py::to_str).unwrap_or_default();
+        unlocked(h, &place, &at(&place, &folder), secret, log)?
+    } else {
+        Set::readable(&place)
+    };
+    let m = manifest_of(h, &set, &name_of(&pick))?;
     let tmp = h.cache.join("offsite/restore");
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(tmp.join("chunks")).map_err(|e| os_err(e, &tmp.join("chunks")))?;
@@ -1195,7 +1507,7 @@ pub fn restore(h: &Here, name: &str, source: &str, force: bool, log: Log) -> Res
     h.rclone(
         &[
             "copy",
-            &at(&place, "chunks"),
+            &at(&set.base, "chunks"),
             &into,
             "--files-from",
             &lst.to_string_lossy(),
@@ -1233,13 +1545,13 @@ pub fn restore(h: &Here, name: &str, source: &str, force: bool, log: Log) -> Res
                 let short: String = hash.chars().take(12).collect();
                 let b = std::fs::read(tmp.join("chunks").join(chunk_rel(&hash)))
                     .ok()
-                    .and_then(|raw| unpack(&raw));
+                    .and_then(|raw| set.unpack(&hash, &raw));
                 let Some(b) = b else {
                     return Err(offsite_error(format!(
                         "chunk {short} of {fname} is missing or damaged in {place}"
                     )));
                 };
-                if sha256(&b) != hash {
+                if set.name(&b) != hash {
                     return Err(offsite_error(format!(
                         "chunk {short} of {fname} doesn't match its hash"
                     )));
@@ -1255,6 +1567,14 @@ pub fn restore(h: &Here, name: &str, source: &str, force: bool, log: Log) -> Res
                 out.len(),
                 want.to_str()
             )));
+        }
+    }
+    if let Some(keys) = &set.keys {
+        for f in ["catalog.db", "prints/index.db", "rag/vectors.db"] {
+            let p = files.join(f);
+            if p.is_file() {
+                crate::locked::settle(h, &p, keys)?;
+            }
         }
     }
     let stamp = clock::strftime("%Y%m%d-%H%M%S");
@@ -1442,9 +1762,11 @@ impl Snapshotter {
             let went: Result<()> = async {
                 if ready {
                     let here = self.here.clone();
-                    let is_due = tokio::task::spawn_blocking(move || due(&here))
-                        .await
-                        .map_err(|e| PyError::new("RuntimeError", e.to_string()))??;
+                    let is_due = tokio::task::spawn_blocking(move || -> Result<bool> {
+                        Ok(due(&here)? && not_held(&here)?)
+                    })
+                    .await
+                    .map_err(|e| PyError::new("RuntimeError", e.to_string()))??;
                     if is_due {
                         self.now(false, None, None).await?;
                     }
@@ -1465,6 +1787,56 @@ impl Snapshotter {
 mod tests {
     use super::*;
 
+    /// A catalogue written to all the time is copied all the same, whole and as it was at one moment.
+    #[test]
+    fn a_busy_catalogue_is_copied() -> Result<()> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let dir = std::env::temp_dir().join(format!("fusion-busy-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| os_err(e, &dir))?;
+        let db = dir.join("catalog.db");
+        let con = fusion_db::open(&db).map_err(sql)?;
+        con.execute_batch(
+            "PRAGMA journal_mode=WAL; CREATE TABLE big(x BLOB); CREATE TABLE w(n INTEGER);
+             WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n<20000)
+             INSERT INTO big SELECT randomblob(3900) FROM c;",
+        )
+        .map_err(sql)?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let writer = {
+            let stop = stop.clone();
+            std::thread::spawn(move || {
+                let mut n = 0;
+                while !stop.load(Ordering::Relaxed) {
+                    if con.execute("INSERT INTO w VALUES (1)", []).is_ok() {
+                        n += 1;
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                n
+            })
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (from, to) = (db.clone(), dir.join("copy.db"));
+        std::thread::spawn(move || tx.send(sqlite_copy(&from, &to)));
+        let got = rx.recv_timeout(Duration::from_secs(60));
+        stop.store(true, Ordering::Relaxed);
+        let written = writer.join().unwrap_or(0);
+        assert!(got.is_ok(), "the copy never finished");
+        got.unwrap_or(Ok(()))?;
+        assert!(written > 0);
+        let copy = fusion_db::open(dir.join("copy.db")).map_err(sql)?;
+        let whole: String = copy
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .map_err(sql)?;
+        let rows: i64 = copy
+            .query_row("SELECT count(*) FROM big", [], |r| r.get(0))
+            .map_err(sql)?;
+        assert_eq!((whole.as_str(), rows), ("ok", 20000));
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
     #[test]
     fn names_and_chunks() {
         assert_eq!(safe("my.host name!"), "my-host-name");
@@ -1472,5 +1844,172 @@ mod tests {
         assert_eq!(chunk_rel("abcdef"), "ab/abcdef");
         let b = vec![7u8; 3000];
         assert_eq!(unpack(&pack(&b).unwrap()).unwrap(), b);
+    }
+
+    /// A home with a small catalogue, sending to a folder (rclone copies to a path as to a remote).
+    fn home(root: &Path, name: &str, store: &str, rclone: &str) -> Result<Here> {
+        let home = root.join(name);
+        std::fs::create_dir_all(&home).map_err(|e| os_err(e, &home))?;
+        let mut env = Env::default();
+        env.set("HOME", &root.to_string_lossy());
+        env.set("PATH", &std::env::var("PATH").unwrap_or_default());
+        env.set("PYTTS_HOME", &home.to_string_lossy());
+        let conf = home.join("rclone.conf");
+        std::fs::write(&conf, "").map_err(|e| os_err(e, &conf))?;
+        let overrides = d(vec![
+            ("db", s(home.join("pytts.db").to_string_lossy())),
+            ("snapshot_store", s(store)),
+            ("rclone_path", s(rclone)),
+            ("rclone_config", s(conf.to_string_lossy())),
+        ]);
+        let paths = fusion_config::Paths::from_env(&env);
+        let (cfg, _) = fusion_config::settings::load(&Py::Dict(overrides), None, &paths, &env)?;
+        Ok(Here::new(cfg, env, home))
+    }
+
+    fn write(h: &Here, text: &str) -> Result<()> {
+        let con = Connection::open(h.home.join("pytts.db")).map_err(sql)?;
+        con.execute_batch("CREATE TABLE IF NOT EXISTS t(x)")
+            .map_err(sql)?;
+        con.execute("INSERT INTO t VALUES (?)", [text])
+            .map_err(sql)?;
+        Ok(())
+    }
+
+    fn holds(h: &Here, text: &str) -> bool {
+        Connection::open(h.home.join("pytts.db")).is_ok_and(|c| {
+            c.query_row("SELECT COUNT(*) FROM t WHERE x = ?", [text], |r| {
+                r.get::<_, i64>(0)
+            })
+            .is_ok_and(|n| n == 1)
+        })
+    }
+
+    /// Whether any file under a folder, unpacked if it is packed, holds the words.
+    fn readable_there(root: &Path, words: &str) -> bool {
+        files_under(root).iter().any(|f| {
+            let raw = std::fs::read(f).unwrap_or_default();
+            let has = |b: &[u8]| b.windows(words.len()).any(|w| w == words.as_bytes());
+            has(&raw) || unpack(&raw).is_some_and(|b| has(&b))
+        })
+    }
+
+    /// Readable, then locked, then the readable ones deleted, then another computer with the recovery key: with rclone
+    /// itself, when FUSION_TEST_RCLONE names one.
+    #[test]
+    fn locked_ones_open_with_the_key_alone() -> Result<()> {
+        let Ok(rclone) = std::env::var("FUSION_TEST_RCLONE") else {
+            return Ok(());
+        };
+        let root = std::env::temp_dir().join(format!("snapshots-locked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let there = root.join("store");
+        let store = there.to_string_lossy().to_string();
+        let quiet: Log = &|_| {};
+        let none: Secret = &|| Ok(Default::default());
+        let a = home(&root, "a", &store, &rclone)?;
+        write(&a, "blue heron on the roof")?;
+
+        // no key and nothing there yet: nothing goes by itself
+        assert!(held_back(&a)?.is_some());
+        assert!(!not_held(&a)?);
+        // an archive that already sends readable ones goes on
+        take(&a, quiet, None, None, true)?;
+        assert!(held_back(&a)?.is_none());
+        assert!(readable_there(&there, "blue heron on the roof"));
+        assert!(forget_readable(&a).is_err(), "no key, nothing deleted");
+
+        // with a key, the next is due though nothing else changed, and is locked
+        let before = signature(&a);
+        let made = backup::set_passphrase(&a, "correct horse battery", "", "")?;
+        let recovery = backup::text_of(&made, "recovery_key");
+        assert_eq!(recovery.len(), 39);
+        assert_ne!(before, signature(&a));
+        assert!(
+            forget_readable(&a).is_err(),
+            "no locked one yet, nothing deleted"
+        );
+        assert!(readable_there(&there, "blue heron on the roof"));
+        write(&a, "second thought")?;
+        let took = take(&a, quiet, None, None, false)?;
+        assert_eq!(took.get_str("locked"), Some(&Py::Bool(true)));
+        assert!(!readable_there(&there, "second thought"));
+        let listed = everywhere(&a)?;
+        assert_eq!(listed.len(), 2);
+        // the same again sends nothing new
+        let again = take(&a, quiet, None, None, true)?;
+        assert_eq!(again.get_str("sent"), Some(&int(0)));
+
+        // a missing piece: the readable ones stay
+        let set = Set::now(&a, &mine(&a));
+        let pieces = files_under(&PathBuf::from(at(&set.base, "chunks")));
+        let whole = std::fs::read(&pieces[0]).map_err(|e| os_err(e, &pieces[0]))?;
+        std::fs::remove_file(&pieces[0]).map_err(|e| os_err(e, &pieces[0]))?;
+        assert!(forget_readable(&a).is_err());
+        std::fs::write(&pieces[0], &whole).map_err(|e| os_err(e, &pieces[0]))?;
+        assert_eq!(forget_readable(&a)?, 1);
+        assert!(!readable_there(&there, "blue heron on the roof"));
+
+        // another computer: not without the key, then with the recovery key, which it keeps
+        let b = home(&root, "b", &store, &rclone)?;
+        assert!(restore(&b, "", "", false, none, quiet).is_err());
+        assert!(
+            restore(
+                &b,
+                "",
+                "",
+                false,
+                &|| Ok(("wrong words".into(), String::new())),
+                quiet
+            )
+            .is_err()
+        );
+        assert!(!b.home.join("pytts.db").exists() && backup::local(&b).is_none());
+        restore(
+            &b,
+            "",
+            "",
+            false,
+            &|| Ok((String::new(), recovery.clone())),
+            quiet,
+        )?;
+        assert!(holds(&b, "blue heron on the roof") && holds(&b, "second thought"));
+        assert!(backup::local(&b).is_some());
+
+        // and with the passphrase
+        let c = home(&root, "c", &store, &rclone)?;
+        restore(
+            &c,
+            "",
+            "",
+            false,
+            &|| Ok(("correct horse battery".into(), String::new())),
+            quiet,
+        )?;
+        assert!(holds(&c, "second thought"));
+
+        // a damaged piece is said, and nothing is put in place
+        for p in &pieces {
+            let mut raw = std::fs::read(p).map_err(|e| os_err(e, p))?;
+            if let Some(last) = raw.last_mut() {
+                *last ^= 1;
+            }
+            std::fs::write(p, raw).map_err(|e| os_err(e, p))?;
+        }
+        let e = home(&root, "e", &store, &rclone)?;
+        assert!(
+            restore(
+                &e,
+                "",
+                "",
+                false,
+                &|| Ok((String::new(), recovery.clone())),
+                quiet
+            )
+            .is_err()
+        );
+        assert!(!e.home.join("pytts.db").exists());
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
     }
 }

@@ -92,7 +92,7 @@ pub(crate) fn open(path: &Path) -> Result<Connection, String> {
         std::fs::create_dir_all(dir)
             .map_err(|err| format!("can't make {}: {err}", dir.display()))?;
     }
-    let conn = Connection::open(path).map_err(e)?;
+    let conn = fusion_db::open(path).map_err(e)?;
     conn.busy_timeout(Duration::from_secs(10)).map_err(e)?;
     conn.execute_batch(
         "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;

@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use fusion_dictionary::{Entry, Kind};
 use fusion_phone::client::{self, Client, Clip, Found, Problem};
 use fusion_phone::store::Secrets;
-use fusion_phone::{link, now_ms};
+use fusion_phone::{link, links, now_ms};
 use objc2::MainThreadOnly;
 use objc2::rc::Weak;
 use objc2_foundation::{NSDictionary, NSURL};
@@ -15,7 +15,7 @@ use objc2_ui_kit::{
 
 use crate::form::Form;
 use crate::list::{Item, List, Screen, Section, ask};
-use crate::platform::{Keychain, NO_FOLDER, Net, background, folder, ns, sync};
+use crate::platform::{Keychain, NO_FOLDER, Net, background, folder, kept, ns, sync};
 
 /// How many results a search asks for.
 const RESULTS: usize = 30;
@@ -53,7 +53,7 @@ pub fn look(words: &str) -> Result<(Vec<Found>, Vec<Clip>), Problem> {
     Ok((found, clips))
 }
 
-fn copy_text(text: &str) {
+pub fn copy_text(text: &str) {
     // SAFETY: the clipboard takes any string
     unsafe { UIPasteboard::generalPasteboard().setString(Some(&ns(text))) };
 }
@@ -405,6 +405,8 @@ enum Act {
     Settings,
     Sync,
     Unpair,
+    /// Stop answering the app at this place in the list.
+    Refuse(usize),
 }
 
 fn paired() -> Option<client::Account> {
@@ -460,6 +462,21 @@ impl SetUp {
                     vec![Act::None, Act::Sync, Act::Unpair],
                 ));
             }
+        }
+        let apps = folder().map(|f| links::allowed(&f)).unwrap_or_default();
+        if !apps.is_empty() {
+            let acts = (0..apps.len()).map(Act::Refuse).collect();
+            out.push((
+                Section {
+                    header: "Apps that get answers".into(),
+                    footer: "These apps may ask your Fusion through a link without you being asked each time. Tap one to stop it.".into(),
+                    items: apps
+                        .iter()
+                        .map(|a| item(&format!("{a}://"), "", "arrow.uturn.left.circle", true))
+                        .collect(),
+                },
+                acts,
+            ));
         }
         out.push((
             Section {
@@ -529,11 +546,15 @@ fn unpair(list: &List) {
                 _ => true,
             };
             Keychain.set_token(None)?;
+            if let Some(k) = kept() {
+                k.clear();
+            }
             folder.clear()?;
             Ok(told)
         },
         move |r, _| {
             crate::media::forget();
+            crate::player::stop();
             let Some(l) = to.load() else { return };
             l.reload();
             match r {
@@ -601,6 +622,30 @@ impl Screen for SetUp {
                         Err(p) => ask(&l, "This didn't sync", &p.to_string(), Vec::new()),
                     }
                 });
+            }
+            Act::Refuse(n) => {
+                let Some((folder, app)) =
+                    folder().and_then(|f| links::allowed(&f).get(n).cloned().map(|a| (f, a)))
+                else {
+                    return list.reload();
+                };
+                let to: Weak<List> = Weak::new(list);
+                ask(
+                    list,
+                    "Stop answering this app?",
+                    &format!("The next link from {app}:// that wants an answer asks you first."),
+                    vec![(
+                        "Stop",
+                        UIAlertActionStyle::Destructive,
+                        Box::new(move || {
+                            let Some(l) = to.load() else { return };
+                            if let Err(why) = links::allow(&folder, &app, false) {
+                                ask(&l, "This wasn't saved", &why, Vec::new());
+                            }
+                            l.reload();
+                        }),
+                    )],
+                );
             }
             Act::Unpair => {
                 let to: Weak<List> = Weak::new(list);

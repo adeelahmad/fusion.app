@@ -48,6 +48,9 @@ fn standin(describe: Value) -> Log {
             }
             ("POST", SM, "SageMaker.DescribeTrainingJob") => reply(200, describe.clone()),
             ("POST", SM, "SageMaker.StopTrainingJob") => reply(200, json!({})),
+            ("GET", u, _) if u == format!("{S3}fusion/speech-1/live/progress.jsonl") => {
+                json!({"status": 200, "headers": {}, "body": "{\"phase\":\"training\",\"step\":40}\n"})
+            }
             ("GET", u, _) if u.starts_with(S3) => {
                 json!({"status": 200, "headers": {}, "saved": 99})
             }
@@ -131,6 +134,7 @@ fn poll_waits_then_downloads_and_deletes_the_files() {
             .unwrap()
             .contains("Training")
     );
+    assert_eq!(r["checkpoint"]["progress"][0]["step"], 40, "{r}");
 
     let log = standin(
         json!({"TrainingJobStatus": "Completed", "BillableTimeInSeconds": 600,
@@ -147,7 +151,7 @@ fn poll_waits_then_downloads_and_deletes_the_files() {
             .unwrap()
             .ends_with("/output/model.tar.gz")
     );
-    assert_eq!(log.iter().filter(|q| q["method"] == "DELETE").count(), 2);
+    assert_eq!(log.iter().filter(|q| q["method"] == "DELETE").count(), 3);
 }
 
 #[test]

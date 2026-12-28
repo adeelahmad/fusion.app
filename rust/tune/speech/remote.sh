@@ -2,7 +2,8 @@
 # Fusion's speech trainer on a computer with a GPU, as a compute plugin runs it (ADR-041): in the unpacked job,
 # with job/ (the run's folder) and base/ (the owner's model as safetensors). Python 3.12 and an NVIDIA GPU; the
 # pinned packages (torch from PyPI, built for CUDA) into ./venv. The result, job/out/ with train.log and
-# exit_code, goes to $FUSION_RESULT as a tar, whether training worked or not.
+# exit_code, goes to $FUSION_RESULT as a tar, whether training worked or not. How far it is (the end of
+# out/progress.jsonl) goes to $FUSION_PROGRESS every 20 seconds, when that's set, for Fusion to show.
 set -u
 ROOT=$(pwd)
 RESULT=${FUSION_RESULT:-$ROOT/out.tar}
@@ -22,7 +23,18 @@ train() {
   cd job
   timeout "$LIMIT" "$PY" train.py --job . --base ../base --device cuda
 }
+TELL=
+if [ -n "${FUSION_PROGRESS:-}" ]; then
+  mkdir -p "$(dirname "$FUSION_PROGRESS")"
+  while :; do
+    [ -f "$ROOT/job/out/progress.jsonl" ] && tail -n 3 "$ROOT/job/out/progress.jsonl" > "$FUSION_PROGRESS.part" 2>/dev/null \
+      && mv "$FUSION_PROGRESS.part" "$FUSION_PROGRESS" 2>/dev/null
+    sleep 20
+  done &
+  TELL=$!
+fi
 (train) > job/out/train.log 2>&1
 echo $? > job/out/exit_code
+[ -n "$TELL" ] && kill "$TELL" 2>/dev/null
 mkdir -p "$(dirname "$RESULT")"
 tar -cf "$RESULT.part" -C job out && mv "$RESULT.part" "$RESULT"

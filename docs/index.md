@@ -11,7 +11,7 @@ small models that stay yours.
 
 !!! warning "Public alpha (0.5.0)"
     Fusion runs every day for its maintainer, but it is early. Mac (Apple Silicon) and Linux (x86-64) today;
-    Windows builds compile in CI but are not released. Check [the feature list](FEATURES.md) before you rely on a
+    Windows comes with the next release. Check [the feature list](FEATURES.md) before you rely on a
     feature, and keep backups of anything that matters.
 
 **What.** One program, `fusion`: the command line, the server and the web app in a single binary, with a desktop
@@ -82,8 +82,8 @@ tested automatically but not yet used for real (or limited, as noted), 💡 plan
 | Other machines of yours as nodes, and the mesh | ⚙️ | Built, not yet verified on real devices |
 | MCP server for ChatGPT, Claude and other assistants | ✅ | Read-only tools; OAuth 2.1 sign-in for remote apps is ⚙️ |
 | The whole learning loop running by itself | 💡 | Every stage exists; joining them without hand-offs is the next milestone |
-| Auto-scaling over your machines and the cloud | 💡 | |
-| Windows release | 💡 | Builds compile in CI |
+| Auto-scaling over your machines and the cloud | ⚙️ | For transcription steps in workflows; tested with pretend machines |
+| Windows release | ⚙️ | An installer with its own window, from the next release |
 
 Every model Fusion runs, with its size and licence, is on [the models page](models.md). How many steps each feature
 takes from nothing is on [the setup steps page](setup-steps.md).

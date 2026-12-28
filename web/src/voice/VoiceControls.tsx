@@ -1,7 +1,6 @@
-// The voice controls a chat's composer carries (ADR-131): a microphone (hold it, or Space, to talk; or
-// hands-free: Fusion listens and a pause sends), what you said heard by Fusion's whisper.cpp and sent as the
-// question, and the answer spoken back when the question was asked by voice. Talking over a reply, the stop
-// button or Esc stops it.
+// The voice controls a chat's composer carries (ADR-131, ADR-155): a microphone (hold it, or Space, to talk; or
+// hands-free: Fusion listens and a pause sends), what you say heard while you say it and sent as the question, and the
+// answer to a question asked by voice read from its first sentence on. Talking over it, the stop button or Esc stops it.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {ToggleButton} from '@react-spectrum/s2/ToggleButton';
@@ -10,7 +9,7 @@ import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Microphone from '@react-spectrum/s2/icons/Microphone';
 import VolumeOff from '@react-spectrum/s2/icons/VolumeOff';
-import {Mic, loadVoice, saveVoice, speakReply, stopSpeaking, transcribe, useSpeaking, useVoiceState, warmUp} from './voice';
+import {Mic, Reader, Saying, duck, loadVoice, onMicrophoneOff, onSpeechProblem, saveVoice, setLive, speakReply, stopSpeaking, useSpeaking, useVoiceState, warmUp} from './voice';
 
 type Phase = 'off' | 'ready' | 'talking' | 'hearing';
 
@@ -18,17 +17,32 @@ type Phase = 'off' | 'ready' | 'talking' | 'hearing';
 const PAUSE_MS = 900;
 const MAX_MS = 45_000;
 const START_MS = 130;
+/** Talking over an answer: it's turned down first, and what's still loud then is you, not the answer in the microphone. */
+const DUCK_SETTLE_MS = 180;
+const DUCK_MS = 750;
 
 function typing(t: EventTarget | null) {
   let el = t as HTMLElement | null;
   return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || !!el.closest('[contenteditable="true"],[role="textbox"]'));
 }
 
-export function VoiceControls({onTranscript, busy = false, reply, disabled = false}: {
+/** A question that waits for an answer while the AI works: read aloud, and answered by voice when that's safe. */
+export interface SpokenQuestion {
+  id: string;
+  text: string;
+}
+
+export function VoiceControls({onTranscript, busy = false, writing = '', question, onInterrupt, reply, disabled = false}: {
   /** What was said, as words: send it as the question. */
   onTranscript: (text: string) => void;
   /** An answer is being worked on: hands-free waits, and a new answer is spoken when it comes. */
   busy?: boolean;
+  /** The answer so far, while it's written: read as it comes. */
+  writing?: string;
+  /** Something the AI asks before it goes on: what's said next is its answer. */
+  question?: SpokenQuestion | null;
+  /** You talked over the answer: stop working on it (what you said is sent once `busy` is over). */
+  onInterrupt?: () => void;
   /** The latest answer: spoken when the question before it was asked by voice. */
   reply?: {id: string; text: string} | null;
   disabled?: boolean;
@@ -42,7 +56,15 @@ export function VoiceControls({onTranscript, busy = false, reply, disabled = fal
   let asked = useRef(false);           // the question now being answered came by voice
   let lastReply = useRef(reply?.id);
   let idleTimer = useRef<number>(0);
-  let vad = useRef({floor: 0.01, above: 0, below: 0, started: 0});
+  let vad = useRef({floor: 0.01, above: 0, below: 0, started: 0, ducked: 0, echo: 2.5});
+  let saying = useRef<Saying | null>(null);
+  let reader = useRef<Reader | null>(null);
+  let interrupted = useRef(false);     // the answer being written was talked over: the rest of it isn't read
+  let pending = useRef('');            // said over an answer, sent when it has stopped
+  let questionRef = useRef(question);
+  questionRef.current = question;
+  let interruptRef = useRef(onInterrupt);
+  interruptRef.current = onInterrupt;
   let handsFree = v?.settings.mode === 'hands-free';
   let busyRef = useRef(busy);
   busyRef.current = busy;
@@ -55,39 +77,69 @@ export function VoiceControls({onTranscript, busy = false, reply, disabled = fal
 
   useEffect(() => {
     loadVoice().catch(() => {});
+    onSpeechProblem(why => ToastQueue.info(why, {timeout: 6000}));
   }, []);
 
   let go = (p: Phase) => {
     phaseRef.current = p;
     setPhase(p);
+    setLive(p === 'off' ? null : {on: true, phase: p, ...(p === 'ready' ? {words: ''} : {})});
   };
 
   let close = useCallback(() => {
+    saying.current?.drop();
+    saying.current = null;
+    onMicrophoneOff(null);
     mic.current?.close();
     mic.current = null;
     go('off');
     setLevel(0);
   }, []);
 
-  useEffect(() => close, [close]);
+  useEffect(() => () => {
+    if (mic.current) {
+      close();
+    }
+  }, [close]);
+
+  // what was said goes to the AI: at once, or when the answer it was said over has stopped
+  let deliver = useCallback((text: string) => {
+    asked.current = true;
+    if (busyRef.current && !questionRef.current && interruptRef.current) {
+      pending.current = text;
+      interrupted.current = true;
+      interruptRef.current();
+      return;
+    }
+    interrupted.current = false;
+    sendRef.current(text);
+  }, []);
+
+  useEffect(() => {
+    if (!busy && pending.current) {
+      let text = pending.current;
+      pending.current = '';
+      reader.current = null;
+      // (after the effects below: what there was of the stopped answer isn't read)
+      window.setTimeout(() => {
+        asked.current = true;
+        interrupted.current = false;
+        sendRef.current(text);
+      }, 0);
+    }
+  }, [busy]);
 
   let finish = useCallback(async () => {
-    let m = mic.current;
-    if (!m || phaseRef.current !== 'talking') {
+    let said = saying.current;
+    if (!mic.current || !said || phaseRef.current !== 'talking') {
       return;
     }
-    let {blob, seconds} = m.end();
-    if (seconds < 0.35) {
-      go('ready');
-      return;
-    }
+    saying.current = null;
     go('hearing');
     try {
-      let heard = await transcribe(blob);
-      let text = heard.text.trim();
+      let text = await said.finish();
       if (text) {
-        asked.current = true;
-        sendRef.current(text);
+        deliver(text);
       } else if (!handsRef.current) {
         ToastQueue.info('Nothing was heard. Hold the microphone while you speak, a little closer.', {timeout: 4000});
       }
@@ -98,7 +150,7 @@ export function VoiceControls({onTranscript, busy = false, reply, disabled = fal
         go('ready');
       }
     }
-  }, []);
+  }, [deliver]);
 
   let begin = useCallback(() => {
     let m = mic.current;
@@ -107,7 +159,9 @@ export function VoiceControls({onTranscript, busy = false, reply, disabled = fal
     }
     stopSpeaking();          // talking over a reply stops it
     m.begin();
+    saying.current = new Saying(m, (words, by) => setLive({words, by}));
     vad.current.started = performance.now();
+    vad.current.ducked = 0;
     go('talking');
   }, []);
 
@@ -122,18 +176,44 @@ export function VoiceControls({onTranscript, busy = false, reply, disabled = fal
     }
     let st = vad.current;
     let frameMs = (2048 / (mic.current?.rate || 48000)) * 1000;
-    let threshold = Math.max(0.012, st.floor * 3) * (speakingRef.current ? 2.5 : 1);
+    let talking = speakingRef.current;
+    let threshold = Math.max(0.012, st.floor * 3) * (talking && !st.ducked ? st.echo : 1);
     let loud = rms > threshold;
     if (phaseRef.current === 'ready') {
-      if (!loud) {
+      if (mic.current) {
+        mic.current.keep = talking ? 800 : 300;
+      }
+      if (!loud && !talking) {
         st.floor = st.floor * 0.95 + rms * 0.05;
       }
       st.above = loud ? st.above + frameMs : 0;
-      let need = speakingRef.current ? START_MS * 2 : START_MS;
-      if (st.above >= need && !busyRef.current) {
-        st.above = 0;
-        st.below = 0;
-        begin();
+      if (talking && st.ducked) {
+        let since = performance.now() - st.ducked;
+        if (since < DUCK_SETTLE_MS) {
+          st.above = 0;
+        } else if (st.above >= START_MS * 1.5) {
+          st.above = 0;
+          st.below = 0;
+          begin();
+        } else if (since > DUCK_MS) {
+          // it was the answer itself, heard by the microphone: listen past it from here on
+          st.ducked = 0;
+          st.echo = Math.min(8, st.echo * 1.4);
+          duck(false);
+        }
+      } else if (st.above >= START_MS) {
+        if (talking) {
+          st.above = 0;
+          if (duck(true)) {
+            st.ducked = performance.now();
+          } else if (rms > threshold * 1.5) {
+            begin();       // (the browser's voices can't be turned down)
+          }
+        } else if (!busyRef.current || questionRef.current) {
+          st.above = 0;
+          st.below = 0;
+          begin();
+        }
       }
     } else if (phaseRef.current === 'talking') {
       st.below = loud ? 0 : st.below + frameMs;
@@ -167,11 +247,12 @@ export function VoiceControls({onTranscript, busy = false, reply, disabled = fal
       return false;
     }
     mic.current = m;
-    vad.current = {floor: 0.01, above: 0, below: 0, started: 0};
+    onMicrophoneOff(close);
+    vad.current = {floor: 0.01, above: 0, below: 0, started: 0, ducked: 0, echo: 2.5};
     go('ready');
     warmUp();
     return true;
-  }, [onFrame]);
+  }, [onFrame, close]);
 
   // push-to-talk leaves the microphone open a while after a turn, then lets it go
   useEffect(() => {
@@ -189,7 +270,14 @@ export function VoiceControls({onTranscript, busy = false, reply, disabled = fal
     }
   }, [handsFree, close]);
 
-  // a new answer to a question asked by voice is spoken (Settings › Voice › Speak answers)
+  // the answer to a question asked by voice is read while it's written (Settings › Voice › Speak answers)
+  let aloud = v?.settings.speak_replies !== false;
+  useEffect(() => {
+    if (busy && writing && asked.current && aloud && !interrupted.current) {
+      reader.current ??= new Reader();
+      reader.current.write(writing);
+    }
+  }, [busy, writing, aloud]);
   useEffect(() => {
     if (!reply || reply.id === lastReply.current) {
       return;
@@ -197,11 +285,35 @@ export function VoiceControls({onTranscript, busy = false, reply, disabled = fal
     lastReply.current = reply.id;
     if (asked.current && !busy) {
       asked.current = false;
-      if (v?.settings.speak_replies !== false) {
-        speakReply(reply.text);
+      if (interrupted.current || !aloud) {
+        reader.current = null;
+        return;
       }
+      (reader.current ?? new Reader()).end(reply.text);
+      reader.current = null;
     }
-  }, [reply, busy, v?.settings.speak_replies]);
+  }, [reply, busy, aloud]);
+  // it stopped without an answer: what was written of it is read to its end
+  useEffect(() => {
+    if (!busy && reader.current) {
+      let r = reader.current;
+      let t = window.setTimeout(() => {
+        if (reader.current === r) {
+          reader.current = null;
+          r.end('');
+        }
+      }, 1500);
+      return () => window.clearTimeout(t);
+    }
+  }, [busy]);
+  // a question the AI asks before going on, when the conversation is by voice
+  let questionId = question?.id;
+  useEffect(() => {
+    if (questionId && questionRef.current && asked.current && aloud) {
+      reader.current = null;
+      speakReply(questionRef.current.text);
+    }
+  }, [questionId, aloud]);
 
   // Esc stops a reply being spoken
   useEffect(() => {
@@ -282,10 +394,7 @@ export function VoiceControls({onTranscript, busy = false, reply, disabled = fal
   };
 
   let listening = phase !== 'off';
-  let status = phase === 'talking' ? (handsFree ? 'Listening… pause to send' : 'Listening… let go to send')
-    : phase === 'hearing' ? 'Hearing what you said…'
-    : speaking ? 'Speaking: talk, press Esc or Stop to interrupt'
-    : handsFree && listening ? (busy ? 'Waiting for the answer' : 'Listening for you')
+  let status = speaking ? 'Speaking: talk, press Esc or Stop to interrupt'
     : '';
   let hearingProblem = v && !v.hearing ? v.hearing_problem : '';
   let pct = Math.min(100, Math.round(Math.sqrt(level) * 220));

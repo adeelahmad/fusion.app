@@ -40,16 +40,19 @@ export function Welcome({onDismiss}: {onDismiss: () => void}) {
     onDismiss();
   };
   return (
-    <Section attn="high" title="Welcome to Fusion" description="A platform for building AI that learns from your life, on infrastructure you control. Nothing is in it yet: try it on invented meetings first, or point it at your own recordings.">
+    <Section attn="high" title="Welcome to Fusion" description="A platform for building AI that learns from your life, on infrastructure you control. Nothing is in it yet: try it on an invented family’s files first, or point it at your own recordings.">
       <ol className="fu-welcome">
-        <li><b>Explore the demo.</b> Six short invented meetings, already transcribed, with speakers named, open in a
+        <li><b>Try everything.</b> A guided session on an invented family’s calls, email, photos and papers, in a
+          namespace of its own. Your own data is never mixed in, and one press deletes it.</li>
+        <li><b>Or look around the demo.</b> Six short invented meetings, already transcribed, with speakers named, open in a
           namespace of their own called Demo. Your own data is never mixed in, and you can switch back or delete it
-          (Settings › Namespaces) at any time.</li>
+          at any time from its circle at the foot of the side bar (on a phone, from its name at the top).</li>
         <li><b>Add a folder.</b> Fusion watches it and transcribes what's in it on this computer. It's free, with no account and
           no key. The first time, it downloads the models your computer needs, which can take a while.</li>
       </ol>
       <div style={{display: 'flex', gap: 8, flexWrap: 'wrap'}}>
-        <Button variant="accent" autoFocus isPending={busy} onPress={demo}>Explore the demo</Button>
+        <Button variant="accent" autoFocus onPress={() => navigate('/try')}>Try everything</Button>
+        <Button variant="secondary" isPending={busy} onPress={demo}>Explore the demo</Button>
         <Button variant="secondary" onPress={() => navigate('/watch')}>Add a folder</Button>
         <Button variant="secondary" fillStyle="outline" onPress={dismiss}>Not now</Button>
       </div>

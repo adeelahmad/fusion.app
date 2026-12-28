@@ -1,0 +1,33 @@
+[package]
+name = "fusion-recorder"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Fusion's recorder: several cameras, microphones, screens and windows at once, each its own track, kept in time"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# screens, windows and the computer's sound (the version fusion-server records the screen with)
+screencapturekit = { version = "=12.0.2", features = ["macos_15_0"] }
+# cameras, microphones, and the system's own video encoder
+objc2 = "0.6"
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2-foundation = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-image = "0.3"
+objc2-core-media = "0.3"
+objc2-core-video = "0.3"
+objc2-av-foundation = { version = "0.3", features = ["objc2-core-media", "objc2-core-video", "objc2-core-foundation", "block2", "dispatch2"] }
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSettings"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

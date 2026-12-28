@@ -12,7 +12,7 @@ import {MenuTrigger, Menu, MenuItem} from '@react-spectrum/s2/Menu';
 import {Text} from '@react-spectrum/s2/Text';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {TooltipTrigger, Tooltip} from '@react-spectrum/s2/Tooltip';
-import {AIButton} from '@react-spectrum/ai';
+import {AIButton} from '../../components/SetUpAI';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Delete from '@react-spectrum/s2/icons/Delete';
 import Edit from '@react-spectrum/s2/icons/Edit';

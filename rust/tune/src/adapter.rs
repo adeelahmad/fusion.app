@@ -163,7 +163,7 @@ fn drop_adapted(st: &Store, home: &Path, base: &str) -> Result<()> {
     let pattern = format!("{}+%", base.replace('%', "\\%").replace('_', "\\_"));
     let p = rag::vectors_path(home);
     if p.is_file() {
-        let con = rusqlite::Connection::open(&p).map_err(|e| sql(&e))?;
+        let con = fusion_db::open(&p).map_err(|e| sql(&e))?;
         con.busy_timeout(std::time::Duration::from_secs(30))
             .map_err(|e| sql(&e))?;
         con.execute(
@@ -225,7 +225,7 @@ pub fn switch(st: &Store, home: &Path, base: &str, name: Option<&str>) -> Result
     let mut media: std::collections::HashSet<i64> = std::collections::HashSet::new();
     let p = rag::vectors_path(home);
     if p.is_file() {
-        let mut con = rusqlite::Connection::open(&p).map_err(|e| sql(&e))?;
+        let mut con = fusion_db::open(&p).map_err(|e| sql(&e))?;
         con.busy_timeout(std::time::Duration::from_secs(30))
             .map_err(|e| sql(&e))?;
         let tx = con.transaction().map_err(|e| sql(&e))?;

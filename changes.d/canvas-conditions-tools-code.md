@@ -1,0 +1,1 @@
+- On the workflow canvas, conditions are picked from lists instead of written as JSON: for a step, a connection, If / else, Switch and Repeat until. The AI agent's tools are ticked by group or one by one, and the Python node has a code editor with **Try it** (docs/workflows.md).

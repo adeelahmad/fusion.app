@@ -356,7 +356,7 @@ fn pack(api: &Arc<Api>, ids: &[i64], dest: &str, job: &Arc<Job>) -> Result<Packe
     let tools = inspect::tools(&cfg);
     // what's known of each, for the manifest: probed (and its remote asked) now
     for (i, it) in items.iter_mut().enumerate() {
-        if job.is_cancelled() {
+        if !job.go_on() {
             return Err(stopped());
         }
         inspect::deepen(it, &tools, Some(&c));

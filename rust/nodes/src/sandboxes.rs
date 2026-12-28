@@ -71,11 +71,11 @@ pub(crate) fn bad(m: impl Into<String>) -> PyError {
     PyError::new("ValueError", m)
 }
 
-fn b64(data: &[u8]) -> Py {
+pub(crate) fn b64(data: &[u8]) -> Py {
     s(base64::engine::general_purpose::STANDARD.encode(data))
 }
 
-fn unb64(m: &Dict, k: &str) -> Result<Vec<u8>> {
+pub(crate) fn unb64(m: &Dict, k: &str) -> Result<Vec<u8>> {
     base64::engine::general_purpose::STANDARD
         .decode(text(m, k))
         .map_err(|e| bad(format!("bad data: {e}")))
@@ -217,6 +217,16 @@ pub fn install(api: &Arc<NodesApi>, home: &Path) {
         home: home.to_path_buf(),
         rt: tokio::runtime::Handle::current(),
     })));
+    // the work this machine keeps for others, and what others keep for it (ADR-156), from before a restart
+    let weak = Arc::downgrade(api);
+    crate::kept::set_trusts(Arc::new(move |peer| {
+        // (when that can't be known now, nothing is deleted)
+        weak.upgrade()
+            .and_then(|a| a.peers_now().ok())
+            .is_none_or(|l| l.iter().any(|p| text(p, "id") == peer))
+    }));
+    crate::kept::Kept::start(home);
+    crate::handed::Ledger::start(api, home);
 }
 
 impl Remote {
@@ -348,6 +358,24 @@ impl sb::Remote for Remote {
                 .upgrade()
                 .ok_or_else(|| sb::native::TaskError::away("the nodes aren't running"))?;
             crate::steps::run_on(&api, &self.home, node, task).await
+        })
+    }
+
+    fn hand<'a>(
+        &'a self,
+        place: &'a Place,
+        key: &'a str,
+        item: i64,
+        task: &'a sb::native::Task,
+    ) -> sb::native::HandedFuture<'a> {
+        Box::pin(async move {
+            let api = self
+                .api
+                .upgrade()
+                .ok_or_else(|| sb::native::TaskError::away("the nodes aren't running"))?;
+            let ledger = crate::handed::Ledger::of(&api, &self.home)
+                .map_err(|e| sb::native::TaskError::away(format!("this machine's disk: {e}")))?;
+            ledger.hand(place, key, item, task).await
         })
     }
 

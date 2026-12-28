@@ -18,12 +18,24 @@
 //!   the clipboard history, the library and changes to it by the phone's own switches. Nothing else of Fusion is
 //!   reachable with a phone's token.
 //! - `POST /phone/v1/add?up=&from=&name=[&last=1]`: a recording, picture or file from the phone, in pieces (a tunnel takes
-//!   100 MB at most in one request), kept in `<home>/from-devices/<day>/` and taken in like any other file.
+//!   100 MB at most in one request), kept in `<home>/from-devices/<day>/` and taken in like any other file. A recording's
+//!   end also has `sha=&began=&about=` ([`crate::incoming`], ADR-157).
+//!   `with=` on the last piece is what goes with it (`{"note", "people", "tags", "collection"}`, ADR-152), put on it once
+//!   the library has it; `POST /phone/v1/with` (`{"kept", "with"}`) is the same for one that's there already.
+//! - `GET /phone/v1/known?key=&size=`: whether Fusion has a file that's on the phone, by its content key, and which.
+//!
+//! A change carries an id of its own (`_once`), so one told again after its answer got lost counts once; and each call
+//! may carry the number of the last takeover the phone heard of (`_turn`): a computer that another one replaced answers
+//! 421, and the phone goes to the next address (ADR-156).
+//! - `POST /phone/v1/sealed`: any of these, and its answer, locked so that nobody on the way reads it, the tunnel's
+//!   operator included (ADR-170, `fusion-envelope`). Fusion's public key is in the pairing link; a phone paired before
+//!   there was one learns it from `hello`. The key is `<home>/phones.key`, in the OS's secret store where it has one.
 //!
 //! Each namespace pairs its own phones: while another one is open, a phone is told so (409), not that it's unpaired.
 //!
 //! Only the tokens' SHA-256 is kept, in `<home>/phones.json`.
 
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
@@ -37,23 +49,39 @@ use fusion_config::Env;
 use fusion_mcp::Mcp;
 use fusion_mcp::server::HookHandler;
 use fusion_mcp::settings::{random_b64, write_atomic};
+use fusion_nodes::turn::{REPLACED, Turn, Turns};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::guard::{Guard, fail};
+use crate::incoming::{self, Came, End, Incoming, Piece};
 use crate::original::Original;
 
 /// Where the paired phones are kept, in Fusion's home.
 pub const FILE: &str = "phones.json";
 /// Where a phone's calls are.
 pub const PREFIX: &str = "/phone/v1/";
+/// The ids of the changes phones told last, by phone, in Fusion's home.
+const DONE: &str = "phone-changes.json";
+/// How many of them are remembered for each phone.
+const DONE_KEPT: usize = 500;
 /// How long a pairing code works, in seconds.
 pub const LIFE: i64 = 600;
 const TOKEN_PREFIX: &str = "fph_";
 const MAX_PHONES: usize = 50;
 /// The longest body a phone sends (a batch of dictionary entries).
 const MAX_BODY: usize = 1024 * 1024;
+/// The calls that carry what was said, as sound, and the longest of it (2 minutes and a bit, 16 kHz).
+const HEARD: &str = "heard";
+const LANGUAGE: &str = "language";
+const MAX_SOUND: usize = 4 * 1024 * 1024;
+
+/// The calls that answer with a file's words: a filed paper's hidden number shows in none of them (ADR-148). All of
+/// them only read: what a phone writes back is never masked.
+const WORDS: &[&str] = &["text", "search", "answer"];
+/// The longest answer read whole to hide something in it.
+const MAX_WORDS: usize = 32 * 1024 * 1024;
 
 /// What a phone must be allowed for a call.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -67,7 +95,7 @@ pub enum Needs {
 
 /// What a phone may ask beyond its own pairing: `(method, its path, the app's route that answers, what it needs)`. The
 /// route's `{x}` is the phone's `?x=`, the rest of the query goes along (ADR-138, ADR-139, ADR-142).
-pub const PASSED: [(&str, &str, &str, Needs); 26] = [
+pub const PASSED: &[(&str, &str, &str, Needs)] = &[
     ("GET", "changes", "/api/dictionary/changes", Needs::Pairing),
     ("POST", "push", "/api/dictionary/push", Needs::Pairing),
     ("GET", "archive", "/api/dictionary/archive", Needs::Pairing),
@@ -76,8 +104,15 @@ pub const PASSED: [(&str, &str, &str, Needs); 26] = [
     ("GET", "clip", "/api/clips/{id}/content", Needs::Clips),
     ("GET", "search", "/api/search/all", Needs::Library),
     ("GET", "complete", "/api/search/complete", Needs::Library),
+    ("GET", "tools", "/api/search/language", Needs::Library),
     ("GET", "answer", "/api/search/answer", Needs::Library),
     ("GET", "item", "/api/resources/{id}", Needs::Library),
+    // (a conversation: it only reads the library, whatever it's asked, and what's said to it is heard and not kept)
+    ("POST", "talk", "/api/talk", Needs::Library),
+    ("GET", "talk", "/api/talk/{id}", Needs::Library),
+    ("DELETE", "talk", "/api/talk/{id}", Needs::Library),
+    ("POST", HEARD, "/api/voice/transcribe", Needs::Library),
+    ("POST", LANGUAGE, "/api/voice/language", Needs::Library),
     ("GET", "text", "/api/resources/{id}/reader", Needs::Library),
     (
         "GET",
@@ -97,12 +132,39 @@ pub const PASSED: [(&str, &str, &str, Needs); 26] = [
     ("GET", "sound", "/media/{id}", Needs::Library),
     // (whether its video can be shown now)
     ("GET", "film", "/api/files/{id}/video", Needs::Library),
+    ("GET", "clean", "/api/files/{id}/clean", Needs::Library),
+    // (its chapters, whose voices its unnamed ones are like, and itself as a file of another kind)
+    (
+        "GET",
+        "chapters",
+        "/api/files/{id}/chapters",
+        Needs::Library,
+    ),
+    (
+        "GET",
+        "alike",
+        "/api/files/{id}/speakers/matches",
+        Needs::Library,
+    ),
+    ("GET", "export", "/api/files/{id}/export", Needs::Library),
+    // (what the AI wrote, what it can write, and how that's going)
+    ("GET", "doc", "/api/docs/{id}", Needs::Library),
+    ("GET", "written", "/api/docs/{id}/download", Needs::Library),
+    ("GET", "workflows", "/api/ai/workflows", Needs::Library),
+    ("GET", "job", "/api/jobs/{id}", Needs::Library),
     ("GET", "voices", "/api/voices", Needs::Library),
     ("GET", "faces", "/api/faces", Needs::Library),
     ("GET", "looks", "/api/faces/suggestions", Needs::Library),
     ("GET", "person", "/api/people/{name}", Needs::Library),
     ("GET", "waiting", "/api/approvals", Needs::Library),
     ("GET", "watching", "/api/watch", Needs::Library),
+    // (Siri's "catch me up", ADR-149)
+    ("GET", "catchup", "/api/catch-up", Needs::Library),
+    // (to-dos, and the projects and areas they're in: ADR-163)
+    ("GET", "todos", "/api/todos", Needs::Library),
+    ("POST", "todo", "/api/todos", Needs::Change),
+    ("PATCH", "todo", "/api/todos/{id}", Needs::Change),
+    ("DELETE", "todo", "/api/todos/{id}", Needs::Change),
     ("GET", "alerts", "/api/notifications", Needs::Library),
     (
         "POST",
@@ -112,18 +174,226 @@ pub const PASSED: [(&str, &str, &str, Needs); 26] = [
     ),
     ("POST", "name", "/api/faces/name", Needs::Change),
     ("POST", "notthem", "/api/faces/reject", Needs::Change),
+    ("POST", "write", "/api/ai/run", Needs::Change),
+    ("DELETE", "doc", "/api/docs/{id}", Needs::Change),
+    // (a recording's title, notes, speakers and lines)
+    ("PATCH", "about", "/api/files/{id}/meta", Needs::Change),
+    ("POST", "note", "/api/files/{id}/notes", Needs::Change),
+    ("PATCH", "noted", "/api/notes/{nid}", Needs::Change),
+    ("DELETE", "noted", "/api/notes/{nid}", Needs::Change),
+    ("POST", "speaker", "/api/speakers/name", Needs::Change),
+    ("POST", "unname", "/api/speakers/unname", Needs::Change),
+    (
+        "PATCH",
+        "line",
+        "/api/files/{id}/segments/{idx}",
+        Needs::Change,
+    ),
+    (
+        "DELETE",
+        "line",
+        "/api/files/{id}/segments/{idx}",
+        Needs::Change,
+    ),
+    ("POST", "lines", "/api/files/{id}/apply", Needs::Change),
+    ("POST", "undo", "/api/files/{id}/undo", Needs::Change),
+    // (what waits for its owner: guesses at whose a voice is, homes, kinds, email, doubles, answers to check)
+    (
+        "GET",
+        "sounds",
+        "/api/voices/{name}/suggestions",
+        Needs::Library,
+    ),
+    ("GET", "homes", "/api/homes", Needs::Library),
+    ("GET", "homeless", "/api/homes/needs", Needs::Library),
+    ("GET", "kinds", "/api/kinds", Needs::Library),
+    ("GET", "kindless", "/api/kinds/needs", Needs::Library),
+    ("GET", "mail", "/api/mail/inbox", Needs::Library),
+    ("GET", "doubles", "/api/graph/duplicates", Needs::Library),
+    ("GET", "sets", "/api/datasets", Needs::Library),
+    ("GET", "same", "/api/same", Needs::Library),
+    ("GET", "speakers", "/api/speakers", Needs::Library),
+    ("GET", "clipsof", "/api/voices/{name}/clips", Needs::Library),
+    (
+        "POST",
+        "voiceis",
+        "/api/voices/{name}/prints",
+        Needs::Change,
+    ),
+    (
+        "POST",
+        "notvoice",
+        "/api/voices/{name}/reject",
+        Needs::Change,
+    ),
+    (
+        "POST",
+        "voiceagain",
+        "/api/voices/{name}/unreject",
+        Needs::Change,
+    ),
+    ("POST", "faceagain", "/api/faces/unreject", Needs::Change),
+    ("POST", "rename", "/api/voices/{name}/rename", Needs::Change),
+    ("PUT", "home", "/api/homes/file", Needs::Change),
+    ("PUT", "kind", "/api/kinds/classify", Needs::Change),
+    (
+        "POST",
+        "mailkeep",
+        "/api/mail/inbox/{id}/import",
+        Needs::Change,
+    ),
+    (
+        "POST",
+        "mailleave",
+        "/api/mail/inbox/{id}/leave",
+        Needs::Change,
+    ),
+    (
+        "POST",
+        "double",
+        "/api/graph/duplicates/{a}/{b}",
+        Needs::Change,
+    ),
+    (
+        "POST",
+        "undouble",
+        "/api/graph/duplicates/undo",
+        Needs::Change,
+    ),
+    (
+        "POST",
+        "homeguesses",
+        "/api/homes/suggestions",
+        Needs::Change,
+    ),
+    ("POST", "kindguesses", "/api/kinds/guesses", Needs::Change),
+    ("POST", "seen", "/api/notifications/read", Needs::Change),
+    // (how things are put in order, and the people, places and topics files are about)
+    ("GET", "inhome", "/api/homes/{id}", Needs::Library),
+    ("GET", "homeof", "/api/homes/of", Needs::Library),
+    ("GET", "collections", "/api/collections", Needs::Library),
+    ("GET", "collection", "/api/collections/{id}", Needs::Library),
+    ("GET", "tags", "/api/tags", Needs::Library),
+    (
+        "GET",
+        "about",
+        "/api/resources/{id}/metadata",
+        Needs::Library,
+    ),
+    ("GET", "day", "/api/day", Needs::Library),
+    ("GET", "map", "/api/graph", Needs::Library),
+    ("GET", "thing", "/api/graph/node/{nid}", Needs::Library),
+    ("GET", "fields", "/api/field-values", Needs::Library),
+    ("PUT", "fields", "/api/field-values", Needs::Change),
+    ("GET", "kindof", "/api/kinds/of", Needs::Library),
+    ("GET", "words", "/api/words", Needs::Library),
+    ("GET", "merges", "/api/voices/{name}/merges", Needs::Library),
+    (
+        "GET",
+        "catchupwith",
+        "/api/catch-up/person/{name}",
+        Needs::Library,
+    ),
+    ("POST", "homes", "/api/homes", Needs::Change),
+    // (words the archive suggests for the dictionary)
+    ("GET", "ideas", "/api/dictionary/ideas", Needs::Library),
+    ("POST", "idea", "/api/dictionary", Needs::Change),
+    (
+        "POST",
+        "skipidea",
+        "/api/dictionary/ideas/skip",
+        Needs::Change,
+    ),
+    ("PATCH", "inhome", "/api/homes/{id}", Needs::Change),
+    ("DELETE", "inhome", "/api/homes/{id}", Needs::Change),
+    (
+        "POST",
+        "lookedover",
+        "/api/homes/{id}/reviewed",
+        Needs::Change,
+    ),
+    ("POST", "collections", "/api/collections", Needs::Change),
+    (
+        "PATCH",
+        "collection",
+        "/api/collections/{id}",
+        Needs::Change,
+    ),
+    (
+        "DELETE",
+        "collection",
+        "/api/collections/{id}",
+        Needs::Change,
+    ),
+    ("POST", "collect", "/api/resources/collect", Needs::Change),
+    ("POST", "tag", "/api/resources/{id}/tags", Needs::Change),
+    ("PATCH", "thing", "/api/graph/entities/{id}", Needs::Change),
+    ("POST", "firstkinds", "/api/kinds/seed", Needs::Change),
+    ("POST", "merge", "/api/people/merge", Needs::Change),
+    ("POST", "unmerge", "/api/merges/{id}/undo", Needs::Change),
+    ("POST", "caught", "/api/catch-up/items", Needs::Change),
+    ("PATCH", "caught", "/api/catch-up/items/{id}", Needs::Change),
+    (
+        "DELETE",
+        "caught",
+        "/api/catch-up/items/{id}",
+        Needs::Change,
+    ),
+    // (the people, tags and collections to pick from for something shared)
+    ("GET", "choices", "/api/sent/choices", Needs::Library),
+    // (documents about people, and family, ADR-148: never a hidden number, which only the computer shows)
+    ("GET", "papers", "/api/papers", Needs::Library),
+    ("GET", "paper", "/api/papers/{id}", Needs::Library),
+    ("PUT", "paper", "/api/papers/{id}", Needs::Change),
+    ("POST", "paperis", "/api/papers/{id}/state", Needs::Change),
+    ("POST", "papersare", "/api/papers/state", Needs::Change),
+    ("POST", "paperlook", "/api/papers/look", Needs::Change),
+    ("GET", "family", "/api/family", Needs::Library),
+    ("POST", "tie", "/api/family/ties", Needs::Change),
+    ("DELETE", "tie", "/api/family/ties/{id}", Needs::Change),
+    ("POST", "nottie", "/api/family/no", Needs::Change),
 ];
 /// The phone's own way to add a file.
 const ADD: &str = "add";
+/// Its way to ask whether Fusion has a file.
+const KNOWN: &str = "known";
+/// Its way to say what goes with a file that Fusion has already: a note, people, tags and a collection.
+const WITH: &str = "with";
+/// Its way to ask any of these with the whole call and its answer locked.
+const SEALED: &str = "sealed";
+/// Fusion's own pair of keys for that, one for every space.
+const KEY: &str = "phones.key";
 /// Where what phones add is kept, in Fusion's home: a folder for each day.
 pub const ADDED: &str = "from-devices";
 /// The longest piece of a file in one call.
 const MAX_PIECE: usize = 16 * 1024 * 1024;
 
+/// Where a phone's file is: `<day>/<name>` under what phones added, and nowhere else.
+fn added_at(home: &Path, kept: &str) -> Option<PathBuf> {
+    let (day, name) = kept.split_once('/')?;
+    let plain =
+        |p: &str| !p.is_empty() && !p.starts_with('.') && !p.contains(['/', '\\', ':', '\0']);
+    let at = home.join(ADDED).join(day).join(name);
+    (plain(day) && plain(name) && at.is_file()).then_some(at)
+}
+
+/// What was said with a file goes on it once the library has it, as with anything sent to Fusion (ADR-152).
+fn goes_with(home: &Path, with: fusion_send::With, path: &Path) -> Result<(), String> {
+    if with.is_empty() {
+        return Ok(());
+    }
+    let what = fusion_send::Sent {
+        with,
+        ..fusion_send::Sent::from("phone")
+    };
+    fusion_send::Outbox::of(home).kept(what, path).map(|_| ())
+}
+
 /// A call from a phone: its own token is the check, not the sign-in.
 pub fn is_phone_call(path: &str) -> bool {
     path.strip_prefix(PREFIX).is_some_and(|p| {
-        ["pair", "hello", "me", ADD].contains(&p) || PASSED.iter().any(|(_, at, ..)| *at == p)
+        ["pair", "hello", "me", ADD, KNOWN, WITH, SEALED].contains(&p)
+            || PASSED.iter().any(|(_, at, ..)| *at == p)
     })
 }
 
@@ -185,13 +455,87 @@ pub struct Phones {
     pairing: Mutex<Option<Pairing>>,
     /// Held over each read-change-write of the file.
     file: Mutex<()>,
+    /// The changes being made now, by phone and id.
+    going: Mutex<HashSet<(String, String)>>,
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+/// A change with an id of its own, while it's made.
+struct Once<'a> {
+    phones: &'a Phones,
+    of: (String, String),
+}
+
+impl Drop for Once<'_> {
+    fn drop(&mut self) {
+        lock(&self.phones.going).remove(&self.of);
+    }
+}
+
+type Done = BTreeMap<String, Vec<String>>;
+
+impl Phones {
+    fn done(&self) -> Done {
+        std::fs::read(self.home.join(DONE))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    /// Before a change is made. Err: it was made before (true), or it's being made right now (false).
+    fn once(&self, phone: &str, id: &str) -> Result<Once<'_>, bool> {
+        let of = (phone.to_string(), id.to_string());
+        if !lock(&self.going).insert(of.clone()) {
+            return Err(false);
+        }
+        let once = Once { phones: self, of };
+        let made = self
+            .done()
+            .get(phone)
+            .is_some_and(|l| l.iter().any(|d| d == id));
+        if made { Err(true) } else { Ok(once) }
+    }
+}
+
+impl Once<'_> {
+    /// It was made: remember its id.
+    fn made(&self) {
+        let (phone, id) = &self.of;
+        let _held = lock(&self.phones.file);
+        let mut all = self.phones.done();
+        let l = all.entry(phone.clone()).or_default();
+        l.push(id.clone());
+        let old = l.len().saturating_sub(DONE_KEPT);
+        l.drain(..old);
+        let saved = serde_json::to_string(&all)
+            .map_err(|e| e.to_string())
+            .and_then(|t| write_atomic(&self.phones.home.join(DONE), &t, true));
+        if let Err(e) = saved {
+            eprintln!("phones: {DONE}: {e}");
+        }
+    }
+}
+
+/// `3.00000000000000ee`: a takeover's number and id.
+fn turn_of(text: &str) -> Option<Turn> {
+    let (n, id) = text.split_once('.')?;
+    let hex = id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit());
+    Some(Turn {
+        n: n.parse().ok().filter(|n| hex && *n < 1 << 53)?,
+        id: id.into(),
+    })
+}
+
+fn asked(req: &Request, name: &str) -> Option<String> {
+    form_urlencoded::parse(req.uri().query()?.as_bytes())
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.into_owned())
+}
+
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn digest(text: &str) -> String {
+pub(crate) fn digest(text: &str) -> String {
     Sha256::digest(text.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -278,12 +622,59 @@ async fn small(r: Response) -> Response {
     Response::from_parts(head, Body::from(jpeg))
 }
 
+/// An answer with what the owner keeps hidden taken out of its words.
+async fn hiding(r: Response) -> Response {
+    let (mut head, body) = r.into_parts();
+    let json = head
+        .headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("application/json"));
+    if !json {
+        return Response::from_parts(head, body);
+    }
+    let read = match axum::body::to_bytes(body, MAX_WORDS).await {
+        Ok(all) => serde_json::from_slice::<Value>(&all).ok(),
+        Err(_) => None,
+    };
+    let Some(mut v) = read else {
+        return fail(StatusCode::BAD_GATEWAY, "This answer couldn't be read.");
+    };
+    // (reading what's hidden may ask the catalogue)
+    let hid = tokio::task::spawn_blocking(move || {
+        hide(&mut v);
+        v
+    });
+    let Ok(v) = hid.await else {
+        return fail(StatusCode::BAD_GATEWAY, "This answer couldn't be read.");
+    };
+    head.headers.remove(header::CONTENT_LENGTH);
+    head.headers.remove(header::ETAG);
+    Response::from_parts(head, Body::from(v.to_string()))
+}
+
+fn hide(v: &mut Value) {
+    match v {
+        Value::String(t) => {
+            if let Some(m) = fusion_papers::hidden::mask_kept(t) {
+                *t = m;
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(hide),
+        Value::Object(o) => o.values_mut().for_each(hide),
+        _ => {}
+    }
+}
+
 /// The app's address for a phone's call: the route's `{x}` filled from the query, the rest of the query after it. None:
 /// one is missing.
 fn address(route: &str, query: &str) -> Option<String> {
     let mut path = route.to_string();
     let mut rest = form_urlencoded::Serializer::new(String::new());
     for (k, v) in form_urlencoded::parse(query.as_bytes()) {
+        if matches!(&*k, "_once" | "_turn") {
+            continue;
+        }
         let hole = format!("{{{k}}}");
         if !path.contains(&hole) {
             rest.append_pair(&k, &v);
@@ -315,7 +706,7 @@ fn address(route: &str, query: &str) -> Option<String> {
 }
 
 /// A file's name as a phone gives it, safe as one here: no folders, nothing hidden, no control or reserved characters.
-fn file_name(given: &str) -> String {
+pub(crate) fn file_name(given: &str) -> String {
     let name: String = given
         .chars()
         .map(|c| {
@@ -339,7 +730,7 @@ fn file_name(given: &str) -> String {
 }
 
 /// `name` in `dir`, or `name 2`, `name 3`… when it's taken.
-fn free_place(dir: &Path, name: &str) -> PathBuf {
+pub(crate) fn free_place(dir: &Path, name: &str) -> PathBuf {
     let (stem, ext) = match name.rsplit_once('.') {
         Some((s, e)) => (s, format!(".{e}")),
         None => (name, String::new()),
@@ -353,10 +744,11 @@ fn free_place(dir: &Path, name: &str) -> PathBuf {
         .unwrap_or_else(|| dir.join(name))
 }
 
-/// The link a phone opens: `fusion-phone://pair?c=<code>&a=<address>…`.
-fn pair_link(code: &str, addresses: &[String]) -> String {
+/// The link a phone opens: `fusion-phone://pair?c=<code>&k=<Fusion's public key>&a=<address>…`.
+fn pair_link(code: &str, key: &str, addresses: &[String]) -> String {
     let mut q = form_urlencoded::Serializer::new(String::new());
     q.append_pair("c", code);
+    q.append_pair("k", key);
     for a in addresses {
         q.append_pair("a", a);
     }
@@ -369,6 +761,7 @@ impl Phones {
             home: home.to_path_buf(),
             pairing: Mutex::new(None),
             file: Mutex::new(()),
+            going: Mutex::default(),
         }
     }
 
@@ -500,62 +893,6 @@ impl Phones {
         })
     }
 
-    /// A piece of a file from a phone, at `from`. None: more is to come; else where the whole file is now.
-    fn keep(
-        &self,
-        phone: &Phone,
-        up: &str,
-        from: u64,
-        name: &str,
-        last: bool,
-        piece: &[u8],
-    ) -> Result<Option<PathBuf>, (StatusCode, String)> {
-        use std::io::{Seek, Write};
-        let lost = |p: &Path, e: std::io::Error| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("{}: {e}", p.display()),
-            )
-        };
-        if up.is_empty() || up.len() > 64 || !up.bytes().all(|b| b.is_ascii_alphanumeric()) {
-            return Err((StatusCode::BAD_REQUEST, "up: letters and digits".into()));
-        }
-        let parts = self.home.join(ADDED).join(".parts");
-        std::fs::create_dir_all(&parts).map_err(|e| lost(&parts, e))?;
-        let part = parts.join(digest(&format!("{} {up}", phone.id)));
-        let mut f = std::fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(false)
-            .open(&part)
-            .map_err(|e| lost(&part, e))?;
-        let have = f.metadata().map_err(|e| lost(&part, e))?.len();
-        if from > have {
-            return Err((
-                StatusCode::CONFLICT,
-                "A piece of this file is missing. Send it again.".into(),
-            ));
-        }
-        // (a piece sent twice, because its answer was lost, takes the same place)
-        f.set_len(from).map_err(|e| lost(&part, e))?;
-        f.seek(std::io::SeekFrom::Start(from))
-            .map_err(|e| lost(&part, e))?;
-        f.write_all(piece).map_err(|e| lost(&part, e))?;
-        if !last {
-            return Ok(None);
-        }
-        f.sync_all().map_err(|e| lost(&part, e))?;
-        drop(f);
-        let (day, _) = fusion_server::capture::file_name(std::time::SystemTime::now(), "x");
-        let dir = self.home.join(ADDED).join(day);
-        std::fs::create_dir_all(&dir).map_err(|e| lost(&dir, e))?;
-        // one at a time from here: two files with one name can't take the same place
-        let _held = lock(&self.file);
-        let to = free_place(&dir, &file_name(name));
-        std::fs::rename(&part, &to).map_err(|e| lost(&to, e))?;
-        Ok(Some(to))
-    }
-
     /// Rename it, or change what it may do. False: there's no such phone.
     pub fn edit(&self, id: &str, v: &Value) -> Result<bool, String> {
         let name = match &v["name"] {
@@ -593,7 +930,7 @@ impl Phones {
     }
 
     /// The page's view: no code or link once it's used or expired, and never a token's digest.
-    pub fn view(&self, addresses: &[Address], now: i64) -> Result<Value, String> {
+    pub fn view(&self, addresses: &[Address], key: &str, now: i64) -> Result<Value, String> {
         let phones = self.load()?;
         let urls: Vec<String> = addresses.iter().map(|a| a.url.clone()).collect();
         let pairing = match lock(&self.pairing).as_ref() {
@@ -602,7 +939,7 @@ impl Phones {
                 Some(id) => json!({"state": "paired", "phone": id}),
                 None if now >= p.expires => json!({"state": "expired"}),
                 None => {
-                    let url = pair_link(&p.code, &urls);
+                    let url = pair_link(&p.code, key, &urls);
                     let qr = fusion_mesh::enroll::qr_svg(&url).map_err(|e| e.message)?;
                     json!({"state": "waiting", "url": url, "qr": qr, "expires": p.expires,
                            "seconds_left": p.expires - now})
@@ -663,12 +1000,56 @@ fn addresses_in(mcp: &Value, mesh: &Value, api_port: u16) -> Vec<Address> {
 #[derive(Clone)]
 pub struct PhonesState {
     phones: Arc<Phones>,
+    incoming: Arc<Incoming>,
     mcp: Option<Arc<Mcp>>,
     guard: Guard,
     port: u16,
     env: Env,
     /// The app's own routes, asked in this process with its token (set once they're all there).
     app: Arc<OnceLock<HookHandler>>,
+    keys: Arc<OnceLock<Keys>>,
+    /// The locked calls of the last minutes.
+    seen: Arc<Mutex<fusion_envelope::Seen>>,
+}
+
+/// Fusion's own pair of keys as they're kept.
+#[derive(Clone, Serialize, Deserialize)]
+struct Keys {
+    private: String,
+    public: String,
+}
+
+const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+
+impl Keys {
+    /// The ones in this home, made the first time.
+    fn of(home: &Path) -> Result<Keys, String> {
+        use base64::Engine as _;
+        use fusion_config::vault;
+        let lost = |e: std::io::Error| format!("The key your phones use can't be read: {e}");
+        let kept = match vault::read(home, KEY).map_err(lost)? {
+            Some(k) => k,
+            None => {
+                let k = fusion_envelope::keys().ok_or("no key could be made")?;
+                let k = Keys {
+                    private: B64.encode(&*k.private),
+                    public: B64.encode(&k.public),
+                };
+                let text = serde_json::to_vec(&k).map_err(|e| e.to_string())?;
+                // (another one that was made meanwhile is the one)
+                match vault::create(home, KEY, &text).map_err(lost)? {
+                    Some(kept) => kept,
+                    None => {
+                        vault::write_disk(&home.join(KEY), &text, true).map_err(lost)?;
+                        text
+                    }
+                }
+            }
+        };
+        serde_json::from_slice(&kept).map_err(|_| {
+            format!("The key your phones use can't be read ({KEY} in Fusion's folder). Delete it, then pair your phones again.")
+        })
+    }
 }
 
 fn now() -> i64 {
@@ -703,15 +1084,77 @@ impl PhonesState {
         addresses_in(&mcp, &fusion_mesh::tunnel::status(), self.port)
     }
 
+    async fn keys(&self) -> Result<Keys, String> {
+        if let Some(k) = self.keys.get() {
+            return Ok(k.clone());
+        }
+        let root = crate::namespaces::root(&self.env);
+        let k = tokio::task::spawn_blocking(move || Keys::of(&root))
+            .await
+            .map_err(|e| e.to_string())??;
+        Ok(self.keys.get_or_init(|| k).clone())
+    }
+
     async fn page(&self) -> Response {
-        match self.phones.view(&self.addresses().await, now()) {
+        let key = match self.keys().await {
+            Ok(k) => k.public,
+            // (never a code without the key: that phone's calls could be read on the way)
+            Err(e) => return fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        };
+        match self.phones.view(&self.addresses().await, &key, now()) {
             Ok(v) => ok(&v),
             Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
         }
     }
 
+    /// A phone's call, locked or not.
+    async fn phone_call(&self, req: Request) -> Response {
+        if req.uri().path().strip_prefix(PREFIX) != Some(SEALED) {
+            return self.answer(req).await;
+        }
+        if req.method() != Method::POST {
+            return fail(StatusCode::METHOD_NOT_ALLOWED, "POST a locked call");
+        }
+        self.sealed(req).await
+    }
+
+    /// A locked call: opened, answered as any other, and its answer locked for that phone alone.
+    async fn sealed(&self, req: Request) -> Response {
+        use base64::Engine as _;
+        let (parts, body) = req.into_parts();
+        // (a piece of a file is the most, with what locking and the call itself add)
+        let Ok(b) = axum::body::to_bytes(body, MAX_PIECE + MAX_BODY).await else {
+            return fail(StatusCode::PAYLOAD_TOO_LARGE, "too big");
+        };
+        let private = match self.keys().await {
+            Ok(k) => zeroize::Zeroizing::new(B64.decode(k.private).unwrap_or_default()),
+            Err(e) => return fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        };
+        let Some(asked) = fusion_envelope::open(&private, &b) else {
+            return fail(
+                StatusCode::MISDIRECTED_REQUEST,
+                "This call isn't locked for this Fusion.",
+            );
+        };
+        let taken = lock(&self.seen).take(&asked, now());
+        let r = match taken {
+            Err(fusion_envelope::No::Again) => {
+                return fail(StatusCode::CONFLICT, "This call was answered already.");
+            }
+            Err(fusion_envelope::No::Clock) => fail(
+                StatusCode::BAD_REQUEST,
+                "This device's clock and your computer's are more than five minutes apart. Set both to set the time by themselves, then try again.",
+            ),
+            Ok(()) => match inner(&parts.headers, asked.ask, asked.body) {
+                Some(req) => self.answer(req).await,
+                None => fail(StatusCode::BAD_REQUEST, "This call can't be read."),
+            },
+        };
+        locked(asked.answer, r)
+    }
+
     /// A phone's call: pairing with the code, all else with its token.
-    async fn phone_call(&self, mut req: Request) -> Response {
+    async fn answer(&self, mut req: Request) -> Response {
         let method = req.method().clone();
         let at = req
             .uri()
@@ -725,7 +1168,8 @@ impl PhonesState {
         if method == Method::GET && PLAYED.contains(&at.as_str()) {
             player_token(req.headers_mut());
         }
-        let Some(phone) = self.phones.who(req.headers(), now()) else {
+        let who = self.phones.who(req.headers(), now());
+        let Some(phone) = who.or_else(|| self.here(req.method(), req.headers())) else {
             let root = crate::namespaces::root(&self.env);
             if let Some(space) = self.phones.elsewhere(req.headers(), &root) {
                 return fail(
@@ -740,6 +1184,17 @@ impl PhonesState {
                 "This phone isn't paired with Fusion any more. Pair it again in Settings › iPhone and iPad.",
             );
         };
+        let turns = Turns::of(&self.phones.home);
+        if let Some(t) = asked(&req, "_turn").and_then(|t| turn_of(&t))
+            && t > turns.mine()
+        {
+            // (this answer only: a phone can't prove a takeover, so what it says never stops the nodes' work)
+            return fail(StatusCode::MISDIRECTED_REQUEST, REPLACED);
+        }
+        // (what's changed on a computer that was replaced would be lost with it)
+        if method != Method::GET && turns.replaced() {
+            return fail(StatusCode::MISDIRECTED_REQUEST, REPLACED);
+        }
         match (method.as_str(), at.as_str()) {
             ("GET", "hello") => self.hello(&phone).await,
             ("DELETE", "me") => match self.phones.remove(&phone.id) {
@@ -747,14 +1202,36 @@ impl PhonesState {
                 Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
             },
             ("POST", ADD) => self.add(&phone, req).await,
+            ("GET", KNOWN) => self.known(&phone, req).await,
+            ("POST", WITH) => self.with(&phone, req).await,
             (m, p) => match PASSED.iter().find(|(pm, pp, ..)| *pm == m && *pp == p) {
                 Some((_, _, route, needs)) => match phone.may(*needs) {
-                    Ok(()) => self.pass(route, req).await,
+                    Ok(()) if WORDS.contains(&p) => {
+                        // (whole, not as it's written: a stream can't be looked through)
+                        req.headers_mut().remove(header::ACCEPT);
+                        hiding(self.pass(route, req).await).await
+                    }
+                    Ok(()) => self.pass_once(&phone, route, req).await,
                     Err(why) => fail(StatusCode::FORBIDDEN, why),
                 },
                 None => fail(StatusCode::NOT_FOUND, "not found"),
             },
         }
+    }
+
+    /// Fusion's own desktop app, for Siri and Shortcuts on the Mac (ADR-149): it has the owner's token and asks on
+    /// this machine, so it may do what the owner may. Never through the tunnel.
+    fn here(&self, method: &Method, headers: &HeaderMap) -> Option<Phone> {
+        if headers.contains_key("x-fusion-via") || self.guard.check(method, headers).is_err() {
+            return None;
+        }
+        Some(Phone {
+            name: "This computer".into(),
+            clips: true,
+            library: true,
+            change: true,
+            ..Phone::default()
+        })
     }
 
     async fn hello(&self, phone: &Phone) -> Response {
@@ -779,13 +1256,31 @@ impl PhonesState {
             "change": phone.change,
             "space": space,
             "web": web,
+            "turn": match Turns::of(&self.phones.home).mine() {
+                t if t.n > 0 => json!(format!("{}.{}", t.n, t.id)),
+                _ => Value::Null,
+            },
             "addresses": self.addresses().await,
+            // (for a phone paired before calls were locked: it locks the next ones)
+            "key": self.keys().await.map(|k| k.public).unwrap_or_default(),
         }))
     }
 
     /// The app's own routes, once the app is up.
     pub fn set_app(&self, app: HookHandler) {
-        let _ = self.app.set(app);
+        if self.app.set(app).is_err() {
+            return;
+        }
+        // recordings that came just before Fusion stopped
+        let me = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+            let i = me.incoming.clone();
+            let left = tokio::task::spawn_blocking(move || i.unfinished()).await;
+            for came in left.unwrap_or_default() {
+                me.take_recording(came).await;
+            }
+        });
     }
 
     async fn ask(&self, method: Method, at: &str, headers: HeaderMap, body: Body) -> Response {
@@ -802,6 +1297,30 @@ impl PhonesState {
         r.headers_mut()
             .insert("x-fusion", header::HeaderValue::from_static("1"));
         app(r).await
+    }
+
+    /// A change that was made already isn't made again.
+    async fn pass_once(&self, phone: &Phone, route: &str, req: Request) -> Response {
+        let id = asked(&req, "_once").filter(|i| (1..=80).contains(&i.len()));
+        let Some(id) = id.filter(|_| req.method() != Method::GET) else {
+            return self.pass(route, req).await;
+        };
+        let once = match self.phones.once(&phone.id, &id) {
+            Ok(o) => o,
+            Err(true) => return ok(&json!({"ok": true, "again": true})),
+            // (the phone asks again later)
+            Err(false) => {
+                return fail(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "This change is being made now.",
+                );
+            }
+        };
+        let r = self.pass(route, req).await;
+        if r.status().is_success() {
+            once.made();
+        }
+        r
     }
 
     /// A phone's call as the app's own route answers it. Of its headers only what says how to answer goes along.
@@ -825,7 +1344,11 @@ impl PhonesState {
         let body = if parts.method == Method::GET {
             Body::empty()
         } else {
-            match axum::body::to_bytes(body, MAX_BODY).await {
+            let most = match parts.uri.path().strip_prefix(PREFIX) {
+                Some(HEARD | LANGUAGE) => MAX_SOUND,
+                _ => MAX_BODY,
+            };
+            match axum::body::to_bytes(body, most).await {
                 Ok(b) => Body::from(b),
                 Err(_) => return fail(StatusCode::PAYLOAD_TOO_LARGE, "too big"),
             }
@@ -857,16 +1380,197 @@ impl PhonesState {
                 "This piece is too big. Update the app.",
             );
         };
-        let (phones, phone) = (self.phones.clone(), phone.clone());
+        let (incoming, phone) = (self.incoming.clone(), phone.id.clone());
         let (up, name, last) = (of("up"), of("name"), of("last") == "1");
+        // a recording says what it is with its end (ADR-157)
+        let end = Some(of("sha"))
+            .filter(|s| last && !s.is_empty())
+            .map(|sum| End {
+                sum,
+                began: of("began").parse().unwrap_or(0.0),
+                about: incoming::about(&of("about")),
+            });
+        let with = serde_json::from_str::<fusion_send::With>(&of("with")).unwrap_or_default();
         let kept = tokio::task::spawn_blocking(move || {
-            phones.keep(&phone, &up, from, &name, last, &piece)
+            let p = Piece {
+                phone: &phone,
+                up: &up,
+                from,
+                name: &name,
+                bytes: &piece,
+                last,
+            };
+            incoming.keep(&p, end.as_ref())
         })
         .await;
         match kept {
             Ok(Ok(None)) => ok(&json!({"ok": true})),
-            Ok(Ok(Some(path))) => self.take_in(&path).await,
+            Ok(Ok(Some(came))) if came.about.is_some() => {
+                // it's here, whole: the device needn't wait for the rest
+                let name = came
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned());
+                if !came.done {
+                    let me = self.clone();
+                    tokio::spawn(async move { me.take_recording(came).await });
+                }
+                ok(&json!({"ok": true, "name": name}))
+            }
+            Ok(Ok(Some(came))) => {
+                let home = self.phones.home.clone();
+                if let Err(e) = goes_with(&home, with, &came.path) {
+                    fusion_reads::logs::warning(&format!(
+                        "what was said with {} isn't kept: {e}",
+                        came.path.display()
+                    ));
+                }
+                self.take_in(&came.path).await
+            }
             Ok(Err((status, why))) => fail(status, &why),
+            Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+        }
+    }
+
+    /// A recording that came whole: an ordinary file, in the catalogue with what's known of it, and written down like
+    /// any other. What fails is tried again at the next start.
+    async fn take_recording(&self, came: Came) {
+        let settled = tokio::task::spawn_blocking(move || {
+            let mut came = came;
+            let place = crate::place::get();
+            let setting = fusion_reads::api::shared(
+                place.env.clone(),
+                place.config.clone(),
+                place.db.clone(),
+            )
+            .cfg()
+            .map(|c| fusion_reads::py::str_or_empty(c.get("ffmpeg_path")))
+            .unwrap_or_default();
+            let done = fusion_reads::tools::need_ffmpeg(&setting)
+                .map_err(|e| e.to_string())
+                .and_then(|ff| incoming::settle(&mut came, &ff));
+            if let Err(why) = done {
+                eprintln!("{}: kept as it was recorded: {why}", came.path.display());
+            }
+            came
+        })
+        .await;
+        let Ok(mut came) = settled else { return };
+        let path = came.path.to_string_lossy().into_owned();
+        let found = self
+            .say(
+                Method::POST,
+                "/api/resources/find",
+                &json!({"path": path, "add": true}),
+            )
+            .await;
+        let noted = match found.as_ref().map(|v| v["ref"].as_str()) {
+            Ok(Some(r)) => {
+                self.say(
+                    Method::PATCH,
+                    &format!("/api/resources/{r}/metadata"),
+                    &came.facts(),
+                )
+                .await
+            }
+            Ok(None) => Err("the catalogue doesn't know it".into()),
+            Err(e) => Err(e.clone()),
+        };
+        let queued = self
+            .say(Method::POST, "/api/watch/retry", &json!({"files": [path]}))
+            .await;
+        match noted.and(queued) {
+            Ok(_) => came.finished(),
+            Err(why) => eprintln!("{path}: {why}. Fusion tries again when it starts."),
+        }
+    }
+
+    /// Ask the app's own route: its answer, or what it says went wrong.
+    async fn say(&self, method: Method, at: &str, body: &Value) -> Result<Value, String> {
+        let mut h = HeaderMap::new();
+        h.insert(
+            header::CONTENT_TYPE,
+            header::HeaderValue::from_static("application/json"),
+        );
+        let r = self.ask(method, at, h, Body::from(body.to_string())).await;
+        let good = r.status().is_success();
+        let v = axum::body::to_bytes(r.into_body(), MAX_BODY)
+            .await
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .unwrap_or_default();
+        if good {
+            Ok(v)
+        } else {
+            Err(v["error"].as_str().unwrap_or("Fusion refused it").into())
+        }
+    }
+
+    /// Whether Fusion has a file that's on the phone, and which it is.
+    async fn with(&self, phone: &Phone, req: Request) -> Response {
+        if let Err(why) = phone.may(Needs::Change) {
+            return fail(StatusCode::FORBIDDEN, why);
+        }
+        #[derive(Deserialize)]
+        struct Said {
+            kept: String,
+            with: fusion_send::With,
+        }
+        let said = axum::body::to_bytes(req.into_body(), MAX_BODY)
+            .await
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Said>(&b).ok());
+        let Some(said) = said else {
+            return fail(
+                StatusCode::BAD_REQUEST,
+                "kept and with: the file, and what goes with it",
+            );
+        };
+        let Some(path) = added_at(&self.phones.home, &said.kept) else {
+            return fail(
+                StatusCode::NOT_FOUND,
+                "Fusion doesn't have that file any more.",
+            );
+        };
+        match goes_with(&self.phones.home, said.with, &path) {
+            Ok(()) => ok(&json!({"ok": true})),
+            Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e),
+        }
+    }
+
+    async fn known(&self, phone: &Phone, req: Request) -> Response {
+        if let Err(why) = phone.may(Needs::Library) {
+            return fail(StatusCode::FORBIDDEN, why);
+        }
+        let given: std::collections::HashMap<String, String> =
+            form_urlencoded::parse(req.uri().query().unwrap_or_default().as_bytes())
+                .into_owned()
+                .collect();
+        let (Some(key), Some(Ok(size))) = (
+            given.get("key").cloned(),
+            given.get("size").map(|s| s.parse::<i64>()),
+        ) else {
+            return fail(StatusCode::BAD_REQUEST, "key and size: the file's own");
+        };
+        let home = self.phones.home.join(ADDED);
+        let found = tokio::task::spawn_blocking(move || {
+            let place = crate::place::get();
+            let api = fusion_reads::api::shared(
+                place.env.clone(),
+                place.config.clone(),
+                place.db.clone(),
+            );
+            let has = crate::have::known(&*api.store()?, &key, size)?;
+            // (one that came from a phone just now, and isn't in the library yet: no reference, only its name)
+            Ok::<_, fusion_config::PyError>(has.or_else(|| {
+                crate::have::waiting(&home, &key, size).map(|name| (String::new(), name))
+            }))
+        })
+        .await;
+        match found {
+            Ok(Ok(Some((id, name)))) => ok(&json!({"ref": id, "name": name})),
+            Ok(Ok(None)) => ok(&json!({"ref": ""})),
+            Ok(Err(e)) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e.message),
             Err(e) => fail(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
         }
     }
@@ -916,6 +1620,9 @@ impl PhonesState {
             "ok": true,
             "name": path.file_name().map(|n| n.to_string_lossy()),
             "ref": v["ref"],
+            // (where it is under `from-devices`: what follows it says so)
+            "kept": path.strip_prefix(self.phones.home.join(ADDED)).ok()
+                .map(|p| p.to_string_lossy().replace('\\', "/")),
         }))
     }
 
@@ -963,7 +1670,7 @@ async fn start(State(s): State<PhonesState>, m: Method, h: HeaderMap, b: Bytes) 
     if s.addresses().await.is_empty() {
         return fail(
             StatusCode::CONFLICT,
-            "A phone can't reach this Fusion yet. Turn on a Cloudflare tunnel (Settings › MCP and remote access) or the mesh (Settings › Mesh), then try again.",
+            "A phone can't reach this Fusion yet. Turn on a Cloudflare tunnel (Settings › Sign-in and remote access) or the mesh (Settings › Mesh), then try again.",
         );
     }
     if let Err(e) = s
@@ -1026,12 +1733,94 @@ pub fn state(env: &Env, host: &str, port: u16, mcp: Option<Arc<Mcp>>) -> PhonesS
     );
     PhonesState {
         phones: Arc::new(Phones::new(&home)),
+        incoming: Arc::new(Incoming::new(&home)),
         mcp,
         guard: Guard::new(host, &home),
         port,
         env: env.clone(),
         app: Arc::default(),
+        keys: Arc::default(),
+        seen: Arc::default(),
     }
+}
+
+/// The call that was locked, as any other. Who's asking and what for is in what was locked, never beside it; how it
+/// came here (through the tunnel) stays as the outside says.
+fn inner(outer: &HeaderMap, ask: fusion_envelope::Ask, body: Vec<u8>) -> Option<Request> {
+    let mut headers = outer.clone();
+    for h in [
+        header::AUTHORIZATION,
+        header::COOKIE,
+        header::CONTENT_LENGTH,
+        header::TRANSFER_ENCODING,
+        header::CONTENT_TYPE,
+        header::RANGE,
+        header::IF_RANGE,
+        header::IF_NONE_MATCH,
+    ] {
+        headers.remove(h);
+    }
+    let mut put = |h: header::HeaderName, v: String| {
+        if !v.is_empty() {
+            headers.insert(h, header::HeaderValue::from_str(&v).ok()?);
+        }
+        Some(())
+    };
+    put(header::CONTENT_TYPE, ask.kind)?;
+    put(header::RANGE, ask.range)?;
+    if let Some(t) = ask.token {
+        put(header::AUTHORIZATION, format!("Bearer {t}"))?;
+    }
+    let mut r = Request::new(Body::from(body));
+    *r.method_mut() = ask.method.parse().ok()?;
+    *r.uri_mut() = format!("{PREFIX}{}", ask.path).parse().ok()?;
+    *r.headers_mut() = headers;
+    Some(r)
+}
+
+/// An answer, locked as it comes: a long file isn't held here whole. One that breaks off can't be opened at the end.
+fn locked(answer: fusion_envelope::Answering, r: Response) -> Response {
+    use futures_util::StreamExt as _;
+    let (parts, body) = r.into_parts();
+    let of = |h: header::HeaderName| {
+        let v = parts.headers.get(h).and_then(|v| v.to_str().ok());
+        v.unwrap_or_default().to_string()
+    };
+    let told = fusion_envelope::Told {
+        status: parts.status.as_u16(),
+        kind: of(header::CONTENT_TYPE),
+        range: of(header::CONTENT_RANGE),
+    };
+    let Some((start, sealer)) = answer.start(&told) else {
+        return fail(StatusCode::INTERNAL_SERVER_ERROR, "no key could be made");
+    };
+    let no = || std::io::Error::other("this answer can't be locked");
+    let rest = futures_util::stream::unfold(
+        Some((sealer, body.into_data_stream())),
+        move |on| async move {
+            let (mut sealer, mut from) = on?;
+            match from.next().await {
+                Some(Ok(b)) => match sealer.push(&b) {
+                    Some(out) => Some((Ok(Bytes::from(out)), Some((sealer, from)))),
+                    None => Some((Err(no()), None)),
+                },
+                Some(Err(e)) => Some((Err(std::io::Error::other(e)), None)),
+                None => Some((sealer.finish().map(Bytes::from).ok_or_else(no), None)),
+            }
+        },
+    );
+    let all = futures_util::stream::once(async move { Ok(Bytes::from(start)) }).chain(rest);
+    let mut out = Response::new(Body::from_stream(all));
+    let h = out.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_static("application/octet-stream"),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("no-store"),
+    );
+    out
 }
 
 /// A phone's call that came through the MCP server's tunnel, answered as `/phone/v1/…` is here.
@@ -1082,6 +1871,36 @@ mod tests {
     }
 
     #[test]
+    fn a_change_told_twice_is_made_once() {
+        let d = home("changes");
+        let p = Phones::new(&d);
+        let first = p.once("a", "1").ok().unwrap();
+        assert_eq!(p.once("a", "1").err(), Some(false), "it's being made");
+        assert!(p.once("b", "1").is_ok(), "another phone's own");
+        drop(first);
+        // it didn't work out: it may be tried again
+        p.once("a", "1").ok().unwrap().made();
+        // also after a restart
+        let p = Phones::new(&d);
+        assert_eq!(p.once("a", "1").err(), Some(true));
+        for n in 0..DONE_KEPT {
+            p.once("a", &format!("x{n}")).ok().unwrap().made();
+        }
+        assert_eq!(p.done()["a"].len(), DONE_KEPT);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_takeovers_number_is_read() {
+        assert_eq!(turn_of("3.00000000000000ee").unwrap().n, 3);
+        for bad in ["", "3", "x.00000000000000ee", "3.../../", "3.zz"] {
+            assert!(turn_of(bad).is_none(), "{bad}");
+        }
+        let at = address("/api/x/{id}", "id=4&_once=a&b=c&_turn=1.2");
+        assert_eq!(at.as_deref(), Some("/api/x/4?b=c"));
+    }
+
+    #[test]
     fn a_code_pairs_one_phone_once() {
         let d = home("once");
         let p = Phones::new(&d);
@@ -1100,7 +1919,7 @@ mod tests {
         assert!(p.who(&HeaderMap::new(), 200).is_none());
         let text = std::fs::read_to_string(d.join(FILE)).unwrap();
         assert!(!text.contains(&token), "only the digest is kept");
-        let v = p.view(&[], 200).unwrap();
+        let v = p.view(&[], "k-y", 200).unwrap();
         assert_eq!(v["pairing"]["state"], "paired");
         assert!(!v.to_string().contains(&digest(&token)));
         assert!(
@@ -1161,7 +1980,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_comes_in_pieces_under_a_safe_name() {
+    fn a_file_has_a_safe_name() {
         for (given, name) in [
             ("../../etc/passwd", "etc passwd"),
             ("..", "File"),
@@ -1171,25 +1990,6 @@ mod tests {
         ] {
             assert_eq!(file_name(given), name, "{given:?}");
         }
-        let d = home("pieces");
-        let p = Phones::new(&d);
-        p.start("", 1).unwrap();
-        let (phone, _) = p.pair(&code_of(&p), "x", "", 2).unwrap();
-        let keep = |from, last, piece: &[u8]| p.keep(&phone, "u1", from, "a.txt", last, piece);
-        assert!(keep(0, false, b"one ").unwrap().is_none());
-        assert!(keep(9, true, b"lost").is_err(), "a piece is missing");
-        // (sent again after a lost answer)
-        assert!(keep(0, false, b"one ").unwrap().is_none());
-        let at = keep(4, true, b"two").unwrap().unwrap();
-        assert_eq!(std::fs::read(&at).unwrap(), b"one two");
-        assert!(at.starts_with(d.join(ADDED)));
-        let again = p
-            .keep(&phone, "u2", 0, "a.txt", true, b"x")
-            .unwrap()
-            .unwrap();
-        assert_ne!(again, at, "another of the same name is kept beside it");
-        assert!(p.keep(&phone, "../u", 0, "a", true, b"").is_err());
-        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
@@ -1212,7 +2012,7 @@ mod tests {
         let code = code_of(&p);
         assert!(p.pair(&code, "x", "", 100 + LIFE).is_err());
         assert_eq!(
-            p.view(&[], 100 + LIFE).unwrap()["pairing"]["state"],
+            p.view(&[], "k-y", 100 + LIFE).unwrap()["pairing"]["state"],
             "expired"
         );
         p.start("Kitchen iPad", 100).unwrap();
@@ -1253,8 +2053,8 @@ mod tests {
         );
         assert!(addresses_in(&Value::Null, &json!({"state": "off"}), 1).is_empty());
         assert_eq!(
-            pair_link("co-de", &["https://f.example.com".into()]),
-            "fusion-phone://pair?c=co-de&a=https%3A%2F%2Ff.example.com"
+            pair_link("co-de", "k-y", &["https://f.example.com".into()]),
+            "fusion-phone://pair?c=co-de&k=k-y&a=https%3A%2F%2Ff.example.com"
         );
     }
 
@@ -1274,5 +2074,83 @@ mod tests {
         ] {
             assert!(!is_phone_call(p), "{p}");
         }
+    }
+
+    /// A locked call as a phone sends it, answered: what's in it, or the status outside of the lock.
+    async fn locked_call(
+        s: &PhonesState,
+        key: &[u8],
+        ask: &fusion_envelope::Ask,
+        body: &[u8],
+        times: usize,
+    ) -> Result<(u16, Value), u16> {
+        let (waiting, sent) = fusion_envelope::ask(key, ask, body).unwrap();
+        let mut last = None;
+        for _ in 0..times {
+            let mut r = Request::new(Body::from(sent.clone()));
+            *r.method_mut() = Method::POST;
+            *r.uri_mut() = "/phone/v1/sealed".parse().unwrap();
+            r.headers_mut()
+                .insert("x-fusion-via", header::HeaderValue::from_static("tunnel"));
+            last = Some(s.phone_call(r).await);
+        }
+        let r = last.unwrap();
+        let status = r.status().as_u16();
+        let b = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap();
+        let (told, said) = waiting.told(&b).ok_or(status)?;
+        assert!(told.kind.starts_with("application/json"));
+        Ok((told.status, serde_json::from_slice(&said).unwrap()))
+    }
+
+    #[tokio::test]
+    async fn a_locked_call_is_answered_once_and_locked() {
+        let d = home("locked");
+        let mut env = Env::default();
+        env.set("FUSION_HOME", &d.to_string_lossy());
+        env.set("PYTTS_HOME", &d.to_string_lossy());
+        let s = state(&env, "127.0.0.1", 0, None);
+        s.phones.start("", now()).unwrap();
+        let key = {
+            use base64::Engine as _;
+            B64.decode(s.keys().await.unwrap().public).unwrap()
+        };
+        let again = Keys::of(&d).unwrap();
+        assert_eq!(again.public, s.keys().await.unwrap().public, "one for good");
+
+        let mut ask = fusion_envelope::Ask {
+            at: now(),
+            method: "POST".into(),
+            path: "pair".into(),
+            kind: "application/json".into(),
+            ..fusion_envelope::Ask::default()
+        };
+        let code = json!({"code": code_of(&s.phones), "name": "N"}).to_string();
+        let (status, v) = locked_call(&s, &key, &ask, code.as_bytes(), 1)
+            .await
+            .unwrap();
+        assert_eq!(status, 200, "{v}");
+        ask = fusion_envelope::Ask {
+            at: now(),
+            method: "GET".into(),
+            path: "hello".into(),
+            token: v["token"].as_str().map(str::to_string),
+            ..fusion_envelope::Ask::default()
+        };
+        let (status, v) = locked_call(&s, &key, &ask, b"", 1).await.unwrap();
+        assert_eq!((status, v["name"].as_str()), (200, Some("N")));
+        assert_eq!(v["key"], again.public.as_str());
+        // the same call a second time, one for another key, and a clock that's far off
+        assert_eq!(locked_call(&s, &key, &ask, b"", 2).await, Err(409));
+        let other = fusion_envelope::keys().unwrap();
+        assert_eq!(locked_call(&s, &other.public, &ask, b"", 1).await, Err(421));
+        ask.at -= 3600;
+        let (status, v) = locked_call(&s, &key, &ask, b"", 1).await.unwrap();
+        assert!(status == 400 && v["error"].as_str().unwrap().contains("clock"));
+        // a phone that isn't paired is told so, inside of the lock; nothing locked twice over
+        (ask.at, ask.token) = (now(), Some("fph_nope".into()));
+        assert_eq!(locked_call(&s, &key, &ask, b"", 1).await.unwrap().0, 401);
+        ask.path = "sealed".into();
+        assert_eq!(locked_call(&s, &key, &ask, b"", 1).await.unwrap().0, 401);
+        std::fs::remove_dir_all(d).unwrap();
     }
 }

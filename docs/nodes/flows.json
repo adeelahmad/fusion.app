@@ -105,7 +105,7 @@
     "resource.added",
     "manual"
    ],
-   "nodes": 13
+   "nodes": 14
   },
   {
    "id": "video-faces",
@@ -319,6 +319,78 @@
    "title": "Catch up",
    "triggers": [
     "media.transcribed",
+    "manual"
+   ],
+   "nodes": 1
+  },
+  {
+   "id": "video-subtitles",
+   "title": "Video: add subtitles",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 1
+  },
+  {
+   "id": "video-blur",
+   "title": "Video: blur faces and private text",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 1
+  },
+  {
+   "id": "split-recording",
+   "title": "Split a long recording",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "video-convert",
+   "title": "Video: convert or make smaller",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 1
+  },
+  {
+   "id": "video-quiet-parts",
+   "title": "Video: quiet parts and its own subtitles",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "video-larger",
+   "title": "Video: make larger",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 1
+  },
+  {
+   "id": "video-script-subtitles",
+   "title": "Video: subtitles from your own text",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "call-sides",
+   "title": "Call: who said what, by its two sides",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 1
+  },
+  {
+   "id": "loudness",
+   "title": "Recording: how loud it is",
+   "triggers": [
     "manual"
    ],
    "nodes": 1

@@ -251,6 +251,7 @@ async fn step(p: &mut Probe, st: &Dict) -> Result<Py> {
                 &name,
                 &source,
                 get(st, "force").truthy(),
+                &|| Ok(Default::default()),
                 &note,
             )?)
         }

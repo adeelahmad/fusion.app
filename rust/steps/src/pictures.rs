@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use fusion_catalogue::Store;
 use fusion_catalogue::extend::{Column, Extension, Schema, Step as SchemaStep};
 use fusion_config::{PyError, Result};
+use fusion_crypt::door::Readable;
 use fusion_flow::step::{
     Class, Inputs, NewDerivative, NewText, Step, StepCtx, StepOutputs, StepSpec,
 };
@@ -416,7 +417,7 @@ fn cutout(api: &Arc<Api>, st: &Store, req: &Request) -> Result<Reply> {
             format!("x{rid}'s picture isn't on this computer"),
         )
     })?;
-    let ffmpeg = decode::needs_ffmpeg(&path)
+    let ffmpeg = decode::needs_ffmpeg(path.path())
         .then(|| fusion_reads::tools::need_ffmpeg(""))
         .transpose()?
         .map(std::path::PathBuf::from);
@@ -427,7 +428,7 @@ fn cutout(api: &Arc<Api>, st: &Store, req: &Request) -> Result<Reply> {
         };
         PyError::new(kind, e.message)
     };
-    let img = decode::first(&path, ffmpeg.as_deref()).map_err(said)?;
+    let img = decode::first(path.path(), ffmpeg.as_deref()).map_err(said)?;
     let found =
         fusion_images::mediapipe::cutouts::touched(&img, &strokes, "thing").map_err(said)?;
     let item = found.map_or(Value::Null, |m| m.item());
@@ -461,7 +462,7 @@ fn show_where(api: &Arc<Api>, st: &Store, q: &str, found: &mut Value, n: usize) 
         let Some(path) = rid.and_then(|rid| file_for(api, st, rid, &key)) else {
             continue;
         };
-        let ffmpeg = if decode::needs_ffmpeg(&path) {
+        let ffmpeg = if decode::needs_ffmpeg(path.path()) {
             match fusion_reads::tools::need_ffmpeg("") {
                 Ok(p) => Some(std::path::PathBuf::from(p)),
                 Err(_) => continue,
@@ -469,7 +470,7 @@ fn show_where(api: &Arc<Api>, st: &Store, q: &str, found: &mut Value, n: usize) 
         } else {
             None
         };
-        let Ok(img) = decode::first(&path, ffmpeg.as_deref()) else {
+        let Ok(img) = decode::first(path.path(), ffmpeg.as_deref()) else {
             continue;
         };
         match objects::find(&img, &words, objects::FIND_AT) {
@@ -497,8 +498,30 @@ pub fn find_words(q: &str) -> Vec<String> {
     out
 }
 
+/// A resource's own file, or its recording's, when it's on this computer; a readable copy of a locked one, for as long
+/// as it's held.
+pub fn file_of(api: &Arc<Api>, st: &Store, rid: i64) -> Option<Readable> {
+    file_for(api, st, rid, "")
+}
+
+/// Whether that file is on this computer.
+pub fn is_here(api: &Arc<Api>, st: &Store, rid: i64) -> bool {
+    path_for(api, st, rid, "").is_some()
+}
+
 /// The file a hit is: a video's keyframe (`key`), else the picture's own file (its path, or its stored copy).
-fn file_for(api: &Arc<Api>, st: &Store, rid: i64, key: &str) -> Option<std::path::PathBuf> {
+pub(crate) fn file_for(api: &Arc<Api>, st: &Store, rid: i64, key: &str) -> Option<Readable> {
+    let p = path_for(api, st, rid, key)?;
+    // (a person's own file is only opened here when it's one of the vault's)
+    if !fusion_crypt::door::is_ours(&p) {
+        return Some(Readable::plain(p));
+    }
+    Readable::new(&p, &fusion_reads::api::home(api).join("cache"))
+        .map_err(|e| log::warn!("{}: {e}", p.display()))
+        .ok()
+}
+
+fn path_for(api: &Arc<Api>, st: &Store, rid: i64, key: &str) -> Option<std::path::PathBuf> {
     let stored = |kind: &str, key: &str| -> Option<std::path::PathBuf> {
         let row = db::one(
             st,
@@ -536,7 +559,7 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
     vec![Arc::new(Embed::new()), Arc::new(SearchImages::new())]
 }
 
-fn model_error(e: fusion_images::Error) -> StepError {
+pub(crate) fn model_error(e: fusion_images::Error) -> StepError {
     match e.kind {
         ErrorKind::Needs => StepError::blocked("models", e.message),
         ErrorKind::Io => StepError::transient(e.message),

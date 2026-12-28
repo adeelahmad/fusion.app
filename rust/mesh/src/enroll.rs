@@ -93,6 +93,10 @@ pub fn nebula_config_reaching(
             y.push_str("  key: host.key # the private key this device made; it never left it\n")
         }
     }
+    if s.settings.ipv6 {
+        // nebula starts with v1 by itself, and a tunnel made with a v1 certificate carries no IPv6
+        y.push_str("  initiating_version: 2\n");
+    }
     let block = s.blocklist();
     if block.is_empty() {
         y.push_str("  blocklist: []\n");

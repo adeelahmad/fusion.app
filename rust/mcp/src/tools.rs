@@ -25,11 +25,48 @@ use serde_json::{Value, json};
 
 use crate::app_api::AppApi;
 
+/// What leaves a tool's answer before a connected app gets it: the numbers the owner keeps hidden (ADR-148). The app
+/// gives it as it starts.
+pub static SCREEN: std::sync::OnceLock<fn(&str) -> Option<String>> = std::sync::OnceLock::new();
+
+/// Every text of a JSON value through [`SCREEN`].
+fn clean(v: &mut Value, f: fn(&str) -> Option<String>) {
+    match v {
+        Value::String(s) => {
+            if let Some(t) = f(s) {
+                *s = t;
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|v| clean(v, f)),
+        Value::Object(o) => o.values_mut().for_each(|v| clean(v, f)),
+        _ => {}
+    }
+}
+
+/// A tool's answer without its hidden numbers, in its text and its structured content alike.
+fn screened(out: CallToolResponse) -> Result<CallToolResponse, ErrorData> {
+    let Some(f) = SCREEN.get() else {
+        return Ok(out);
+    };
+    let CallToolResponse::Complete(done) = out else {
+        // (no tool here asks for more input or makes a task)
+        return Err(ErrorData::internal_error("the tool didn't answer", None));
+    };
+    let whole = |e: serde_json::Error| ErrorData::internal_error(e.to_string(), None);
+    let mut v = serde_json::to_value(&done).map_err(whole)?;
+    clean(&mut v, *f);
+    serde_json::from_value::<CallToolResult>(v)
+        .map(CallToolResponse::from)
+        .map_err(whole)
+}
+
 /// The tools that ask the app's API, as tools/list gives them (Ask's come beside them).
-pub const API_TOOLS: [&str; 42] = [
+pub const API_TOOLS: [&str; 50] = [
     "list_collections",
     "get_day",
     "catch_up",
+    "list_documents",
+    "list_family",
     "list_homes",
     "get_home",
     "list_kinds",
@@ -69,6 +106,12 @@ pub const API_TOOLS: [&str; 42] = [
     "export_dataset_version",
     "partial_recordings",
     "transcribe_rest",
+    "read_conversation",
+    "tags",
+    "tag_files",
+    "person_suggestions",
+    "confirm_person_suggestions",
+    "reject_person_suggestions",
 ];
 
 const INSTRUCTIONS: &str = "Fusion is an archive of recorded conversations, transcribed, with speakers named, \
@@ -83,11 +126,12 @@ node:image.ocr label:car confidence:>0.8), search_faces finds a person's face, s
 they show, search_scenes finds the shots of videos by words or like a picture, search_everything finds recordings' words, files' text, pictures, moments of videos and sounds by meaning at once, decide answers a choice, a yes or no or a score about a text by a small local model, similar_pictures finds pictures and video moments like one (or its near-copies), nearby_pictures what was \
 taken near it in time or place, find_duplicates the library's duplicates, search_sounds finds moments by how they \
 sound (applause, rain, a dog barking), resource_info opens a file, read_document reads a document, an email or a \
-web page page by page with the names it says, list_files lists files by kind and language (BCP-47 tags such as en, \
+web page page by page with the names it says, read_conversation gives a whole email conversation, tags lists tags and the files that have them, list_files lists files by kind and language (BCP-47 tags such as en, \
 ur, ur-Latn; list_languages counts them), and learning_status says what Fusion \
 learnt from the owner's corrections (its learning loops, each new model judged before it is used). \
 catch_up says what the owner and a person said they'd do for each other, what to ask them about, and who the \
-owner hasn't talked to in a while. list_chats and export_chat give the owner's Ask conversations (export_chat as OpenAI chat messages or Markdown). \
+owner hasn't talked to in a while. list_documents gives the documents filed under people (a passport, a school \
+report, a lease) with their dates and what is expiring, hidden numbers left out, and list_family how people are related. list_chats and export_chat give the owner's Ask conversations (export_chat as OpenAI chat messages or Markdown). \
 list_datasets, get_dataset and read_examples read the owner's datasets; with the fusion.datasets scope, \
 create_dataset, add_examples, edit_example, new_dataset_version, freeze_dataset_version and export_dataset_version \
 make them: what an app adds or changes waits for the owner's review, and a version freezes only once nothing waits. \
@@ -133,6 +177,33 @@ pub struct TranscribeRestArgs {
     /// Every partly transcribed recording instead.
     #[serde(default)]
     pub all: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct PersonSuggestionsArgs {
+    /// The person's name, as list_people or search_everything give it.
+    pub person: String,
+    /// voices, faces or both (both when left out).
+    pub of: Option<String>,
+    /// How alike they must be, 0 to 1 (Fusion's own settings when left out).
+    pub min: Option<f64>,
+    /// At most this many of each (12 when left out, 50 at most).
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct PersonPicksArgs {
+    /// The person's name.
+    pub person: String,
+    /// Speakers in recordings: their `speaker` ids from person_suggestions.
+    #[serde(default)]
+    pub speakers: Vec<i64>,
+    /// Voices workflows found in other files: their `voice` ids from person_suggestions.
+    #[serde(default)]
+    pub voices: Vec<i64>,
+    /// Faces: their `face` ids from person_suggestions.
+    #[serde(default)]
+    pub faces: Vec<i64>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -285,6 +356,22 @@ pub fn home_view(v: &Value) -> Value {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CatchUpArgs {
     /// The person's name as Fusion has it (list_speakers); left out: everyone, those with something first.
+    pub person: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DocumentsArgs {
+    /// Whose: the person's name as Fusion has it; left out: everyone's.
+    pub person: Option<String>,
+    /// Words in the title, the type (passport, lease), the people or the fields.
+    pub q: Option<String>,
+    /// Only those expired or expiring soon.
+    pub expiring: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct FamilyArgs {
+    /// The person's name as Fusion has it; left out: everyone who is related to someone.
     pub person: Option<String>,
 }
 
@@ -518,6 +605,34 @@ pub struct ListFilesArgs {
     pub limit: Option<i64>,
     /// Where the next page starts (the previous answer's next).
     pub after: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct TagsArgs {
+    /// Files with this tag (several separated by commas: files with all of them). Leave out to list the tags.
+    pub tag: Option<String>,
+    /// Only tags with these letters in them.
+    pub q: Option<String>,
+    /// How many (default 200, at most 1000).
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct TagFilesArgs {
+    /// The files: x12, or m5 for a recording.
+    pub files: Vec<String>,
+    /// Tags to add.
+    #[serde(default)]
+    pub add: Vec<String>,
+    /// Tags to take off.
+    #[serde(default)]
+    pub remove: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ConversationArgs {
+    /// Any email of it: x12.
+    pub email: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -815,6 +930,37 @@ pub fn results_view(v: &Value) -> Value {
     json!({"results": hits, "more": v["more"], "threshold": v["threshold"]})
 }
 
+/// The voices suggested for a person, as a model needs them: which recording, when to listen, how alike.
+pub fn voice_suggestions_view(v: &Value) -> Vec<Value> {
+    list(&v["suggestions"])
+        .iter()
+        .map(|x| {
+            let mut o = json!({"name_now": x["person"], "alike": x["similarity"], "speaks_seconds": x["seconds"],
+                               "file": x["file"], "date": date(&x["dated"]), "listen": x["clip"]});
+            if x["id"].is_null() {
+                o["voice"] = x["print"].clone();
+                o["ref"] = x["ref"].clone();
+            } else {
+                o["speaker"] = x["id"].clone();
+                o["recording"] = x["media_id"].clone();
+                o["label"] = x["label"].clone();
+            }
+            o
+        })
+        .collect()
+}
+
+/// The faces suggested for a person: which file, how alike.
+pub fn face_suggestions_view(v: &Value) -> Vec<Value> {
+    list(&v["suggestions"])
+        .iter()
+        .map(|x| {
+            json!({"face": x["id"], "ref": x["resource"], "name_now": x["person"], "alike": x["similarity"],
+                   "picture": x["image"], "box": x["box"]})
+        })
+        .collect()
+}
+
 /// What the request may do, as the gate found it (none: only the tools that read).
 pub fn access(context: &RequestContext<RoleServer>) -> Option<crate::server::Access> {
     context
@@ -829,8 +975,14 @@ fn who(context: &RequestContext<RoleServer>) -> String {
     access(context).map_or_else(|| "an app".to_string(), |a| a.who)
 }
 
-/// The tools only the owner's own MCP token gets: they start work on the recordings (ADR-133).
-pub const OWNER_TOOLS: [&str; 1] = ["transcribe_rest"];
+/// The tools only the owner's own MCP token gets: they start work on the recordings (ADR-133), change the files' tags, or
+/// say who someone is (ADR-166).
+pub const OWNER_TOOLS: [&str; 4] = [
+    "transcribe_rest",
+    "tag_files",
+    "confirm_person_suggestions",
+    "reject_person_suggestions",
+];
 
 /// The request is the owner's own token.
 fn is_owner(context: &RequestContext<RoleServer>) -> bool {
@@ -1060,6 +1212,49 @@ impl Tools {
                 .get(&["api", "catch-up", "person", name], &[])
                 .await
         })
+    }
+
+    #[tool(
+        description = "The documents the owner filed under people: passports, licences, school reports, vaccination \
+                       records, leases, insurance... Each has whose it is (people), its section, its fields (issued, \
+                       expires), status (good, soon, expired), and old with replaced_by when a newer one took its \
+                       place. A field with hidden true has no value here: the owner keeps it to themselves, so say \
+                       so and don't ask for it. ref opens the file (resource_info).",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_documents(
+        &self,
+        Parameters(a): Parameters<DocumentsArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let mut q: Vec<(String, String)> = Vec::new();
+        for (k, v) in [("person", &a.person), ("q", &a.q)] {
+            if let Some(v) = v.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+                q.push((k.to_string(), v.to_string()));
+            }
+        }
+        if a.expiring == Some(true) {
+            q.push(("due".into(), "1".into()));
+        }
+        answer(self.api.get(&["api", "papers"], &q).await)
+    }
+
+    #[tool(
+        description = "How the people in the owner's life are related, as the owner said it: each tie reads src_name \
+                       is src_word (mother, son, doctor) to dst_name, and dst_name is dst_word to src_name; me is the \
+                       owner. maybe holds questions Fusion would ask the owner, not facts: never repeat them as true.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_family(
+        &self,
+        Parameters(a): Parameters<FamilyArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let name = a.person.as_deref().map(str::trim).unwrap_or("");
+        let q: Vec<(String, String)> = if name.is_empty() {
+            Vec::new()
+        } else {
+            vec![("person".to_string(), name.to_string())]
+        };
+        answer(self.api.get(&["api", "family"], &q).await)
     }
 
     #[tool(
@@ -1461,6 +1656,77 @@ impl Tools {
     }
 
     #[tool(
+        description = "Tags on files: with no tag, every tag in use and how many files have it (q: only those \
+                       with these letters); with tag (several separated by commas), the files that have all of them.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn tags(&self, Parameters(a): Parameters<TagsArgs>) -> Result<CallToolResult, ErrorData> {
+        let limit = (
+            "limit".to_string(),
+            a.limit.unwrap_or(200).clamp(1, 1000).to_string(),
+        );
+        let given = |v: Option<String>| v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        if let Some(tag) = given(a.tag) {
+            let q = [("tag".to_string(), tag), limit];
+            return answer(self.api.get(&["api", "tags", "resources"], &q).await);
+        }
+        let mut q = vec![limit];
+        q.extend(given(a.q).map(|v| ("q".to_string(), v)));
+        answer(self.api.get(&["api", "tags"], &q).await)
+    }
+
+    #[tool(
+        description = "Tag files, or take tags off them: files are refs (x12, or m5 for a recording) from any \
+                       search. Answers which of them changed. Only the owner's own MCP token may.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn tag_files(
+        &self,
+        Parameters(a): Parameters<TagFilesArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let body = json!({"files": a.files, "add": a.add, "remove": a.remove});
+        answer(self.api.post(&["api", "tags", "files"], &body).await)
+    }
+
+    #[tool(
+        description = "The whole email conversation an email (x12) belongs to, oldest first: who wrote each, when, \
+                       and what they said without the quoted parts.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn read_conversation(
+        &self,
+        Parameters(a): Parameters<ConversationArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let r = a.email.trim();
+        if !r.starts_with('x') {
+            return Ok(failed("which email? (email: x12)"));
+        }
+        let q = [
+            ("resource".to_string(), r.to_string()),
+            ("show".to_string(), "all".to_string()),
+        ];
+        let found = match self.api.get(&["api", "mail", "inbox"], &q).await {
+            Ok(v) => v,
+            Err(e) => return Ok(failed(e)),
+        };
+        let Some(id) = found["items"][0]["id"].as_i64() else {
+            return Ok(failed(format!(
+                "{r} isn't an email from the Inbox: read_document reads it on its own"
+            )));
+        };
+        answer(
+            self.api
+                .get(&["api", "mail", "inbox", &id.to_string(), "thread"], &[])
+                .await,
+        )
+    }
+
+    #[tool(
         description = "Find a person's face in the photos, videos and frames Fusion has looked at: the faces \
                        labelled with their name, most certain first, with the file, time and box.",
         annotations(read_only_hint = true, open_world_hint = false)
@@ -1759,6 +2025,56 @@ impl Tools {
     }
 
     #[tool(
+        description = "Who else may be this person: speakers in recordings (speaker, recording, and the seconds to \
+                       listen to), voices found in other files (voice) and faces in pictures and videos (face) that \
+                       are close to theirs and not theirs yet, most alike first, each with how alike (0 to 1) and \
+                       the name it has now. These are likenesses, not proof: the person decides. With Fusion's own \
+                       MCP token, confirm_person_suggestions and reject_person_suggestions say yes or no.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn person_suggestions(
+        &self,
+        Parameters(a): Parameters<PersonSuggestionsArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        answer(self.suggested(a).await)
+    }
+
+    #[tool(
+        description = "Say that suggestions are this person, once the owner has said so: the speakers, voices and \
+                       faces get their name, and Fusion learns from them. Give the ids from person_suggestions. \
+                       Only the owner's own MCP token may; every one can be taken back on the person's page.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn confirm_person_suggestions(
+        &self,
+        Parameters(a): Parameters<PersonPicksArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        answer(self.decided(a, true).await)
+    }
+
+    #[tool(
+        description = "Say that suggestions aren't this person, once the owner has said so: they are never suggested \
+                       for them again. Give the ids from person_suggestions. Only the owner's own MCP token may.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn reject_person_suggestions(
+        &self,
+        Parameters(a): Parameters<PersonPicksArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        answer(self.decided(a, false).await)
+    }
+
+    #[tool(
         description = "The owner's datasets (examples to train or judge models on, kept in versions): each one's \
                        slug, title, task, how many versions and its newest version's counts (kept, waiting for \
                        review, dropped; by split). Open one with get_dataset, read its examples with read_examples.",
@@ -2033,6 +2349,96 @@ impl Tools {
 }
 
 impl Tools {
+    async fn suggested(&self, a: PersonSuggestionsArgs) -> Result<Value, String> {
+        let person = a.person.trim();
+        if person.is_empty() {
+            return Err("who? (person)".into());
+        }
+        let (voices, faces) = match a.of.as_deref().map(str::trim).unwrap_or("both") {
+            "" | "both" => (true, true),
+            "voices" => (true, false),
+            "faces" => (false, true),
+            other => return Err(format!("of: voices, faces or both, not {other}")),
+        };
+        let mut query = vec![("limit".to_string(), capped(a.limit, 12, 50).to_string())];
+        if let Some(m) = a.min {
+            query.push(("min".into(), m.to_string()));
+        }
+        let mut out = json!({"person": person});
+        if voices {
+            let v = self
+                .api
+                .get(&["api", "voices", person, "suggestions"], &query)
+                .await?;
+            out["voices"] = Value::Array(voice_suggestions_view(&v));
+        }
+        if faces {
+            query.push(("person".into(), person.to_string()));
+            let v = self
+                .api
+                .get(&["api", "faces", "suggestions"], &query)
+                .await?;
+            out["faces"] = Value::Array(face_suggestions_view(&v));
+        }
+        Ok(out)
+    }
+
+    /// The picks given the person's name, or never suggested for them again.
+    async fn decided(&self, a: PersonPicksArgs, yes: bool) -> Result<Value, String> {
+        let person = a.person.trim();
+        if person.is_empty() {
+            return Err("who? (person)".into());
+        }
+        if a.speakers.is_empty() && a.voices.is_empty() && a.faces.is_empty() {
+            return Err(
+                "which ones? Give speakers, voices or faces: ids from person_suggestions".into(),
+            );
+        }
+        // (a name nobody has would make a new person: a slip here shouldn't)
+        self.api
+            .get(
+                &["api", "voices", person, "suggestions"],
+                &[("limit".into(), "1".into())],
+            )
+            .await?;
+        if yes {
+            if !a.speakers.is_empty() {
+                self.api
+                    .post(
+                        &["api", "speakers", "name"],
+                        &json!({"ids": a.speakers, "name": person}),
+                    )
+                    .await?;
+            }
+            if !a.voices.is_empty() {
+                self.api
+                    .post(
+                        &["api", "voices", person, "prints"],
+                        &json!({"prints": a.voices}),
+                    )
+                    .await?;
+            }
+        } else if !a.speakers.is_empty() || !a.voices.is_empty() {
+            self.api
+                .post(
+                    &["api", "voices", person, "reject"],
+                    &json!({"ids": a.speakers, "prints": a.voices}),
+                )
+                .await?;
+        }
+        if !a.faces.is_empty() {
+            let what = if yes { "name" } else { "reject" };
+            self.api
+                .post(
+                    &["api", "faces", what],
+                    &json!({"prints": a.faces, "name": person}),
+                )
+                .await?;
+        }
+        let n = a.speakers.len() + a.voices.len() + a.faces.len();
+        Ok(json!({"person": person, if yes { "confirmed" } else { "rejected" }: n}))
+    }
+
     async fn examples(&self, a: ReadExamplesArgs) -> Result<Value, String> {
         let which = a.dataset.trim();
         let d = self.api.get(&["api", "datasets", which], &[]).await?;
@@ -2207,15 +2613,16 @@ impl ServerHandler for Tools {
         }
         if OWNER_TOOLS.contains(&request.name.as_ref()) && !is_owner(&context) {
             return Ok(failed(
-                "only Fusion's own MCP token may start work on the recordings: use it, or Fusion's app",
+                "only Fusion's own MCP token may start work on the recordings, tag files or say who someone is: use it, or Fusion's app",
             )
             .into());
         }
         if self.tool_router.has_route(&request.name) {
-            return self
+            let out = self
                 .tool_router
                 .call(ToolCallContext::new(self, request, context))
-                .await;
+                .await?;
+            return screened(out);
         }
         let known = self
             .recording_tools()
@@ -2227,7 +2634,10 @@ impl ServerHandler for Tools {
         };
         let args = Value::Object(request.arguments.unwrap_or_default());
         Ok(match r.call(&request.name, &args).await {
-            Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
+            Ok(text) => {
+                let clean = SCREEN.get().and_then(|f| f(&text));
+                CallToolResult::success(vec![ContentBlock::text(clean.unwrap_or(text))])
+            }
             Err(e) => failed(e),
         }
         .into())
@@ -2248,6 +2658,40 @@ impl ServerHandler for Tools {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suggestions_say_what_to_give_back() {
+        let v = voice_suggestions_view(&json!({"suggestions": [
+            {"id": 4, "media_id": 9, "label": "SPEAKER_01", "file": "a.m4a", "dated": 0.0, "seconds": 12.5,
+             "person": null, "clip": {"t0": 1.0, "t1": 9.0}, "similarity": 0.81},
+            {"print": 7, "ref": "x12", "file": null, "label": "S1", "person": "Sam", "similarity": 0.7}]}));
+        assert_eq!(
+            (&v[0]["speaker"], &v[0]["recording"]),
+            (&json!(4), &json!(9))
+        );
+        assert_eq!(v[0]["listen"]["t1"], json!(9.0));
+        assert!(v[1]["speaker"].is_null());
+        assert_eq!((&v[1]["voice"], &v[1]["ref"]), (&json!(7), &json!("x12")));
+        let f = face_suggestions_view(
+            &json!({"suggestions": [{"id": 3, "resource": "x5", "similarity": 0.6, "person": null}]}),
+        );
+        assert_eq!((&f[0]["face"], &f[0]["ref"]), (&json!(3), &json!("x5")));
+    }
+
+    #[test]
+    fn hidden_numbers_leave_an_answers_text_and_its_data() {
+        SCREEN.get_or_init(|| |t| t.contains("QX71").then(|| t.replace("QX71", "[hidden]")));
+        let mut done = CallToolResult::success(vec![ContentBlock::text("No: QX71")]);
+        done.structured_content = Some(json!({"rows": [{"number": "QX71"}]}));
+        let Ok(CallToolResponse::Complete(out)) = screened(done.into()) else {
+            panic!("the answer went missing");
+        };
+        let text = serde_json::to_string(&out).unwrap();
+        assert!(
+            !text.contains("QX71") && text.matches("[hidden]").count() == 2,
+            "{text}"
+        );
+    }
 
     #[test]
     fn dates_read_plainly() {

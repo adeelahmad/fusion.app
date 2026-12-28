@@ -2,8 +2,11 @@
 //! machine's own certificate store (so it works behind company proxies that inspect TLS, as Python's
 //! urllib does with the system's certificates).
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::{MlError, Result};
@@ -46,6 +49,98 @@ pub fn fetch_part(
     log: &dyn Fn(&str),
 ) -> Result<PathBuf> {
     fetch_from(url, Some(start), dest, Some(pin), log)
+}
+
+/// How long after its start a download is waited for: a small one is here by then, and a step that comes later
+/// doesn't wait at all.
+const MOMENT: Duration = Duration::from_secs(3);
+/// How long a download that was given up is told as failed to those who ask, before it's tried anew.
+const GIVEN_UP: Duration = Duration::from_secs(120);
+
+thread_local! {
+    /// Set while a step runs that gives its place up for a download; what it waits for, once it does.
+    static STEP: RefCell<Option<Option<String>>> = const { RefCell::new(None) };
+}
+
+/// Run a step's work so that a model on its way doesn't hold the step's place: the download goes on by itself, `work`
+/// is left (its call for the model fails) and what it waits for comes back beside its answer. Run it again later: once
+/// the model is here, or its download was given up, `work` does what it would have done.
+pub fn not_waiting<T>(work: impl FnOnce() -> T) -> (T, Option<String>) {
+    struct Before(Option<Option<String>>);
+    impl Drop for Before {
+        fn drop(&mut self) {
+            STEP.set(self.0.take());
+        }
+    }
+    let _before = Before(STEP.replace(Some(None)));
+    let out = work();
+    (out, STEP.take().flatten())
+}
+
+/// A download that goes on by itself. None: still on its way; else how it ended, and when.
+struct Own {
+    began: Instant,
+    ended: Mutex<Option<(Result<PathBuf>, Instant)>>,
+    told: Condvar,
+}
+
+type Downloads = Mutex<HashMap<PathBuf, Arc<Own>>>;
+
+fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The download of `dest`, started unless it's on its way already or was given up a moment ago. Waited for a moment.
+fn by_itself(
+    dest: &Path,
+    get: impl FnOnce() -> Result<PathBuf> + Send + 'static,
+) -> Result<PathBuf> {
+    static ALL: OnceLock<Downloads> = OnceLock::new();
+    let mut all = held(ALL.get_or_init(Mutex::default));
+    all.retain(|_, d| match &*held(&d.ended) {
+        Some((r, at)) => r.is_err() && at.elapsed() < GIVEN_UP,
+        None => true,
+    });
+    let own = match all.get(dest) {
+        Some(d) => d.clone(),
+        None => {
+            let own = Arc::new(Own {
+                began: Instant::now(),
+                ended: Mutex::new(None),
+                told: Condvar::new(),
+            });
+            let to = own.clone();
+            std::thread::Builder::new()
+                .name("model-download".into())
+                .spawn(move || {
+                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(get))
+                        .unwrap_or_else(|_| Err(MlError("the download stopped".into())));
+                    *held(&to.ended) = Some((r, Instant::now()));
+                    to.told.notify_all();
+                })
+                .map_err(|e| MlError(format!("can't start a download: {e}")))?;
+            all.insert(dest.to_path_buf(), own.clone());
+            own
+        }
+    };
+    drop(all);
+    let (ended, _) = own
+        .told
+        .wait_timeout_while(
+            held(&own.ended),
+            MOMENT.saturating_sub(own.began.elapsed()),
+            |e| e.is_none(),
+        )
+        .unwrap_or_else(PoisonError::into_inner);
+    match &*ended {
+        Some((r, _)) => r.clone(),
+        None => {
+            let name = dest.file_name().unwrap_or_default().to_string_lossy();
+            let why = format!("waiting for a model to be downloaded ({name})");
+            STEP.set(Some(Some(why.clone())));
+            Err(MlError(why))
+        }
+    }
 }
 
 /// Tries in a row that brought nothing before a download is given up.
@@ -114,10 +209,44 @@ impl Taking {
     }
 }
 
+/// Whether this open file is still the one at `path`: another download may have moved or removed it.
+#[cfg(unix)]
+fn still_at(file: &std::fs::File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    match (file.metadata(), path.metadata()) {
+        (Ok(a), Ok(b)) => (a.dev(), a.ino()) == (b.dev(), b.ino()),
+        _ => false,
+    }
+}
+
+/// (Where files have no such number, one that's gone is all that can be seen.)
+#[cfg(not(unix))]
+fn still_at(_: &std::fs::File, path: &Path) -> bool {
+    path.exists()
+}
+
 /// The download itself. A connection that drops or a server that's busy is tried again, going on from where it
 /// stopped (a pinned file even after Fusion was closed), so a slow connection gets there. Two that want the same file
 /// at once, in one Fusion or two, wait for one download.
 fn fetch_from(
+    url: &str,
+    start: Option<u64>,
+    dest: &Path,
+    pin: Option<(u64, &str)>,
+    log: &dyn Fn(&str),
+) -> Result<PathBuf> {
+    if STEP.with_borrow(Option::is_some) {
+        let (url, to) = (url.to_string(), dest.to_path_buf());
+        let pin = pin.map(|(size, sha)| (size, sha.to_string()));
+        return by_itself(dest, move || {
+            let pin = pin.as_ref().map(|(size, sha)| (*size, sha.as_str()));
+            download(&url, start, &to, pin, &|line| eprintln!("fusion: {line}"))
+        });
+    }
+    download(url, start, dest, pin, log)
+}
+
+fn download(
     url: &str,
     start: Option<u64>,
     dest: &Path,
@@ -135,23 +264,30 @@ fn fetch_from(
     let tmp = dest.with_file_name(format!("{name}.partial"));
     let stamp = || dest.metadata().and_then(|m| m.modified()).ok();
     let before = stamp();
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&tmp)
-        .map_err(|e| failed(&e))?;
-    // (a disk that can't lock, some network ones, downloads as before)
-    let _ = file.lock();
-    if stamp().is_some_and(|now| Some(now) != before) {
-        // another one brought it while this one waited; what this one opened is empty or that very file
-        let _ = file.unlock();
-        if tmp.metadata().is_ok_and(|m| m.len() == 0) {
-            let _ = std::fs::remove_file(&tmp);
+    let file = loop {
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&tmp)
+            .map_err(|e| failed(&e))?;
+        // (a disk that can't lock, some network ones, downloads as before)
+        let _ = file.lock();
+        let ours = still_at(&file, &tmp);
+        if stamp().is_some_and(|now| Some(now) != before) {
+            // another one brought it while this one waited; the empty file this one opened goes, unless it's another's
+            if cfg!(unix) && ours && file.metadata().is_ok_and(|m| m.len() == 0) {
+                let _ = std::fs::remove_file(&tmp);
+            }
+            let _ = file.unlock();
+            return Ok(dest.to_path_buf());
         }
-        return Ok(dest.to_path_buf());
-    }
+        // moved or removed while this one waited: what's written to it would be found by nobody
+        if ours {
+            break file;
+        }
+    };
     let mut taking = Taking::open(file, pin).map_err(|e| failed(&e))?;
     let mut tries = 0;
     loop {
@@ -182,8 +318,13 @@ fn fetch_from(
             taking.empty().map_err(|e| failed(&e))?;
         }
     }
+    // put in place before the lock goes, so one that waits finds it there and not a `.partial` about to move
+    let moved = std::fs::rename(&tmp, dest);
     let _ = taking.file.unlock();
-    std::fs::rename(&tmp, dest).map_err(|e| failed(&e))?;
+    // (once more unlocked, for a system that won't move a locked file)
+    moved
+        .or_else(|_| std::fs::rename(&tmp, dest))
+        .map_err(|e| failed(&e))?;
     Ok(dest.to_path_buf())
 }
 
@@ -390,6 +531,45 @@ mod tests {
     }
 
     #[test]
+    fn a_step_leaves_while_its_model_comes() {
+        let dir = std::env::temp_dir().join(format!("fusion_fetch_step_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let busy = |s: u8| {
+            format!("HTTP/1.1 503 Busy\r\nRetry-After: {s}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").into_bytes()
+        };
+        let mut all = b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\n".to_vec();
+        all.extend_from_slice(b"okay");
+        let gone = b"HTTP/1.1 404 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec();
+        let (Some((url, run)), Some((no, _))) = (server(vec![busy(5), all]), server(vec![gone]))
+        else {
+            return;
+        };
+        let dest = dir.join("m.bin");
+        let sum = sha(b"okay");
+        let get = || fetch_checked(&url, &dest, Some((4, &sum)), &|_| {});
+        // two steps want it: neither waits for the whole of it, and it's asked for once
+        let began = Instant::now();
+        let (first, second) = std::thread::scope(|s| {
+            let a = s.spawn(|| not_waiting(get));
+            let b = s.spawn(|| not_waiting(get));
+            (a.join().unwrap(), b.join().unwrap())
+        });
+        assert!(began.elapsed() < Duration::from_millis(4500));
+        for (r, waits) in [first, second] {
+            assert!(r.is_err());
+            assert!(waits.unwrap().contains("m.bin"));
+        }
+        std::thread::sleep(Duration::from_secs(3));
+        assert_eq!(std::fs::read(&dest).ok().as_deref(), Some(&b"okay"[..]));
+        assert_eq!(run.join().unwrap().len(), 2);
+        // one that can't be had: its own words, as without a step
+        let (r, waits) = not_waiting(|| fetch_checked(&no, &dir.join("n.bin"), None, &|_| {}));
+        assert!(r.unwrap_err().0.contains("404"));
+        assert_eq!(waits, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_download_that_drops_goes_on_where_it_stopped() {
         let dir = std::env::temp_dir().join(format!("fusion_fetch_drop_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -418,6 +598,34 @@ mod tests {
         assert_eq!(asked.len(), 3);
         assert!(asked[2].contains("range: bytes=400-999"), "{asked:?}");
         assert!(said.borrow().iter().any(|m| m.contains("429")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn several_that_want_the_same_file_at_once_all_get_it() {
+        let dir = std::env::temp_dir().join(format!("fusion_fetch_same_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let whole = vec![7u8; 5000];
+        let sum = sha(&whole);
+        for round in 0..40 {
+            let mut answer =
+                b"HTTP/1.1 200 OK\r\nContent-Length: 5000\r\nConnection: close\r\n\r\n".to_vec();
+            answer.extend_from_slice(&whole);
+            let Some((url, _run)) = server(vec![answer; 6]) else {
+                return;
+            };
+            let dest = dir.join(format!("m{round}.bin"));
+            let all: Vec<_> = std::thread::scope(|s| {
+                let each: Vec<_> = (0..6)
+                    .map(|_| s.spawn(|| fetch_checked(&url, &dest, Some((5000, &sum)), &|_| {})))
+                    .collect();
+                each.into_iter().map(|t| t.join().ok()).collect()
+            });
+            for got in all {
+                assert!(matches!(got, Some(Ok(_))), "round {round}: {got:?}");
+            }
+            assert_eq!(std::fs::read(&dest).ok().as_deref(), Some(&whole[..]));
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

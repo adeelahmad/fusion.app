@@ -318,7 +318,7 @@ impl Repeat {
                 .output(Port::new("done", PortType::Signal))
                 .params(json!({"type": "object", "properties": {
                     "flow": flow_param(),
-                    "until": {"type": "object", "title": "Until",
+                    "until": {"type": "object", "title": "Until", "x-pick": "test",
                               "description": "stop once a round's result passes this test, such as {\"path\": \"/status\", \"cmp\": \"eq\", \"value\": \"ready\"} or {\"cmp\": \"ge\", \"value\": 5}; empty: until the body says stop"},
                     "max_rounds": {"type": "integer", "minimum": 1, "maximum": MOST, "default": 100,
                                    "title": "Most rounds", "description": "the safety cap: no loop runs without end"},

@@ -73,6 +73,12 @@ pub fn normalize_url(provider: &str, url: &str) -> String {
 }
 
 impl Endpoint {
+    /// Whether its model runs on this computer or the owner's network, so nothing leaves.
+    fn is_here(&self) -> bool {
+        self.provider == fusion_reads::llm::BUILTIN
+            || fusion_spend::prices::is_local(&self.provider, &self.base_url)
+    }
+
     pub fn new(
         id: &str,
         label: &str,
@@ -279,6 +285,17 @@ impl Reply {
 }
 
 /// One chat request.
+/// Whether a message carries a picture.
+fn has_picture(m: &Value) -> bool {
+    m.get("content")
+        .and_then(Value::as_array)
+        .is_some_and(|parts| {
+            parts
+                .iter()
+                .any(|p| p["type"].as_str().is_some_and(|t| t.starts_with("image")))
+        })
+}
+
 pub struct Call<'a> {
     pub messages: &'a [Value],
     pub tools: Option<&'a [Value]>,
@@ -342,6 +359,24 @@ impl Client {
         // runs it inside its flow item's scope (`fusion_spend::scoped`), else it's the chat's
         let target = fusion_spend::Target::new(&ep.id, &ep.provider, &ep.base_url, model);
         let scope = fusion_spend::current().unwrap_or_else(fusion_spend::Scope::chat);
+        // hidden numbers stay here, and a picture of a document that shows one isn't sent (ADR-148)
+        let mut cleaned: Vec<Value>;
+        let call = if ep.is_here() {
+            call
+        } else {
+            if fusion_config::screen::stays(scope.resource) && call.messages.iter().any(has_picture)
+            {
+                return Err(Failure::fatal(fusion_config::screen::PICTURE));
+            }
+            cleaned = call.messages.to_vec();
+            for m in &mut cleaned {
+                fusion_config::screen::json(m);
+            }
+            Call {
+                messages: &cleaned,
+                ..call
+            }
+        };
         let sent = serde_json::to_string(call.messages).map_or(0, |t| t.chars().count())
             + call
                 .tools
@@ -730,6 +765,7 @@ impl Client {
                 ep.label
             )));
         };
+        let query = &fusion_config::screen::clean(query.to_string());
         let policy = Policy {
             retries: 2,
             ..self.policy.clone()

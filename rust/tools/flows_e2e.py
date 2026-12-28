@@ -35,6 +35,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+CHROME = os.environ.get("CHROME") or ("/usr/bin/google-chrome" if sys.platform != "darwin" else
+                                       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
 
 def built(release):
@@ -210,7 +212,7 @@ def page_part(app, env):
     try:
         until("the web app answers", lambda: http("GET", base + "/")[0], lambda s: s == 200, 30)
         with sync_playwright() as p:
-            b = p.chromium.launch(executable_path="/usr/bin/google-chrome",
+            b = p.chromium.launch(executable_path=CHROME,
                                   args=["--no-sandbox", "--disable-gpu", "--no-proxy-server"])
             page = b.new_page(viewport={"width": 1500, "height": 1000})
             errors = []

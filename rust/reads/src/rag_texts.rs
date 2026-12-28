@@ -500,11 +500,28 @@ pub fn search_vec(
         return Ok(Vec::new());
     }
     let con = open(home)?;
+    let near = crate::coarse::rows(
+        &con,
+        home,
+        &crate::coarse::Which {
+            table: "text_chunks",
+            owner: "resource_id",
+            model,
+            kind: None,
+        },
+        qv,
+        |r| only.is_none_or(|o| o.contains(&r)),
+        k,
+        per_file,
+    )?;
     let mut stmt = con
-        .prepare("SELECT resource_id, page, t0, kinds, text, vector FROM text_chunks WHERE model = ? ORDER BY rowid")
+        .prepare(&format!(
+            "SELECT resource_id, page, t0, kinds, text, vector FROM text_chunks WHERE {} ORDER BY rowid",
+            crate::coarse::narrowed(near.is_some())
+        ))
         .map_err(|e| sql_error(&e))?;
     let mut rows = stmt
-        .query(rusqlite::params![model])
+        .query(rusqlite::params![model, near])
         .map_err(|e| sql_error(&e))?;
     let cap = k.saturating_mul(4);
     // (score, file, page, time, kinds, text)

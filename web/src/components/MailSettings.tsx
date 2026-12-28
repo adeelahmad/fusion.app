@@ -16,6 +16,7 @@ import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {StatusLight} from '@react-spectrum/s2/StatusLight';
 import {Switch} from '@react-spectrum/s2/Switch';
 import {TextField} from '@react-spectrum/s2/TextField';
+import {SignedIn, SignInForm, startSignIn} from './MailSignIn';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {del, post, put, useApi} from '../api';
@@ -36,11 +37,14 @@ interface MailAccount {
   title: string;
   label: string;
   host: string;
+  /** Where mail is sent through, for "Email it to me". Empty: worked out from the server above. */
+  smtp?: string;
   port: number;
   tls: 'implicit' | 'starttls' | 'none';
   user: string;
   auth: 'password' | 'oauth2';
   mailbox: string;
+  folders: string[];
   enabled: boolean;
   backfill: boolean;
   mark_seen: boolean;
@@ -91,6 +95,9 @@ const KNOWN: Record<string, string> = {
   'protonmail.com': '127.0.0.1'
 };
 
+/** The servers that take a sign-in with their provider. */
+const SIGNS_IN: Record<string, 'google' | 'microsoft'> = {'imap.gmail.com': 'google', 'outlook.office365.com': 'microsoft'};
+
 export function guessHost(address: string): string {
   let domain = address.split('@')[1]?.trim().toLowerCase() || '';
   return domain ? KNOWN[domain] || `imap.${domain}` : '';
@@ -113,7 +120,7 @@ function statusOf(a: MailAccount): {variant: 'positive' | 'notice' | 'negative' 
   let taken = s.taken ? `, ${s.taken} taken since Fusion started` : '';
   switch (s.state) {
     case 'watching':
-      return {variant: 'positive', text: `Watching ${a.mailbox}${s.idle ? '' : ` (looks every ${a.poll_minutes} min)`}${taken}`};
+      return {variant: 'positive', text: `Watching ${a.mailbox}${a.folders.length ? ` and ${a.folders.length} more` : ''}${s.idle ? '' : ` (looks every ${a.poll_minutes} min)`}${taken}`};
     case 'retrying':
       return {variant: 'negative', text: 'Can’t reach it; trying again'};
     case 'no password':
@@ -224,6 +231,9 @@ function Account({a, kinds, flows, reload}: {a: MailAccount; kinds: string[]; fl
         </div>
       </div>
       {a.status.error && <InlineAlert variant="negative"><Heading>It can’t read this inbox</Heading><Content>{a.status.error}</Content></InlineAlert>}
+      {a.status.error && a.auth === 'oauth2' && SIGNS_IN[a.host] && (
+        <div><Button variant="secondary" onPress={() => { startSignIn(SIGNS_IN[a.host], a.user).catch(e => ToastQueue.negative(e.message)); }}>Sign in again</Button></div>
+      )}
       {a.problems.length > 0 && <InlineAlert variant="notice"><Heading>Not set up yet</Heading><Content>{a.problems.join('. ')}</Content></InlineAlert>}
       {!a.has_secret && (
         <form onSubmit={e => { e.preventDefault(); save({secret}); setSecret(''); }} className={style({display: 'flex', gap: 8, alignItems: 'end'})}>
@@ -260,6 +270,9 @@ function Account({a, kinds, flows, reload}: {a: MailAccount; kinds: string[]; fl
               <TextField label="Only from these senders or domains (empty: everyone)" value={allow} onChange={setAllow} styles={style({width: 420})} />
               {allow !== a.allow_from.join(', ') && <Button type="submit" variant="secondary">Save</Button>}
             </form>
+            <MoreFolders a={a} save={save} />
+            <TextField label="Server to send through (empty: worked out)" description="Only for sending yourself what Fusion made" placeholder="smtp.example.com:465" defaultValue={a.smtp || ''} styles={style({width: 420})}
+              onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); if (v !== (a.smtp || '')) { save({smtp: v}); } }} />
             <div className={style({display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end'})}>
               <TextField label="Folder" defaultValue={a.mailbox} onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); if (v && v !== a.mailbox) { save({mailbox: v}); } }} />
               <TextField label="Move taken mail to (empty: leave it)" defaultValue={a.move_to || ''} onBlur={e => { let v = (e.target as HTMLInputElement).value.trim(); if (v !== (a.move_to || '')) { save({move_to: v || null}); } }} />
@@ -305,8 +318,41 @@ export function MailSettings() {
   return (
     <div className={style({display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 900})}>
       {v.accounts.map(a => <Account key={a.id} a={a} kinds={v.kinds} flows={flows.data?.flows || []} reload={res.reload} />)}
+      <SignedIn onDone={res.reload} />
       <AddAccount onAdded={res.reload} />
+      <SignInForm />
       <span className="fu-muted">{v.secret_store ? 'Passwords are kept in this computer’s own password store.' : 'Passwords are kept in mail-secrets.json in Fusion’s folder, readable by you only.'}</span>
+    </div>
+  );
+}
+
+interface Folder {name: string; shown: string; special: string | null}
+const SPECIAL: Record<string, string> = {sent: 'sent mail', drafts: 'drafts', trash: 'bin', junk: 'spam', all: 'all mail', archive: 'archive', flagged: 'starred'};
+
+// More folders of the account to take mail from, picked from the server's own list once it's asked for.
+function MoreFolders({a, save}: {a: MailAccount; save: (patch: Partial<MailAccount>) => void}) {
+  let [list, setList] = useState<Folder[] | null>(null);
+  let [busy, setBusy] = useState(false);
+  let load = async () => {
+    setBusy(true);
+    try {
+      setList((await post<{folders: Folder[]}>(`/api/mail/accounts/${a.id}/folders`)).folders);
+    } catch (e: any) {
+      ToastQueue.negative(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  let shown: Folder[] = (list || a.folders.map(name => ({name, shown: name, special: null}))).filter(f => f.name !== a.mailbox);
+  return (
+    <div className={style({display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'start'})}>
+      {shown.length > 0 ? (
+        <CheckboxGroup label="Also take mail from these folders" value={a.folders} onChange={v => save({folders: v})}
+          description="Add your sent mail to see both sides of a conversation. An email in two folders comes in once.">
+          {shown.map(f => <Checkbox key={f.name} value={f.name}>{f.shown + (f.special ? ` (${SPECIAL[f.special] || f.special})` : '')}</Checkbox>)}
+        </CheckboxGroup>
+      ) : <span className="fu-muted">{list ? 'The account has no other folders.' : `Only ${a.mailbox} is watched.`}</span>}
+      {!list && <ActionButton size="S" isPending={busy} isDisabled={!a.has_secret} onPress={load}>{a.folders.length ? 'Change the folders' : 'Watch more folders'}</ActionButton>}
     </div>
   );
 }

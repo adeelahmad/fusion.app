@@ -66,7 +66,7 @@ export function SpendBadge({flow}: {flow: string}) {
   let spent = row?.paid_usd || 0;
   let tone = limit != null && spent >= limit ? 'bad' : limit != null && spent >= limit * 0.8 ? 'warn' : undefined;
   let words = `AI ${usd(spent)}${limit != null ? ` of ${usd(limit)}` : ''} this month`;
-  let title = row ? `${row.calls} model calls (${row.free_calls || 0} free), ${tokens(row.tokens_in + row.tokens_out)} tokens. Budgets: Settings › AI spend.` : 'Budgets: Settings › AI spend.';
+  let title = row ? `${row.calls} model calls (${row.free_calls || 0} free), ${tokens(row.tokens_in + row.tokens_out)} tokens. Budgets: Settings › Costs.` : 'Budgets: Settings › Costs.';
   return (
     <a className="fu-status" data-tone={tone} title={title} href="/settings#spend" onClick={e => {
       e.preventDefault();
@@ -92,7 +92,7 @@ export function RunSpend({run}: {run: string}) {
         <span className="fu-secdesc">
           {`${usd(d.total.paid_usd)} on paid models${d.limits.run != null ? ` of this run’s ${usd(d.limits.run)}` : ''}, ${d.total.calls} calls, ${tokens(d.total.tokens_in + d.total.tokens_out)} tokens.`}
           {d.limits.item != null ? ` Each item may spend ${usd(d.limits.item)}.` : ''}
-          {d.total.estimated_calls ? ' Some prices are estimates: set them in Settings › AI spend.' : ''}
+          {d.total.estimated_calls ? ' Some prices are estimates: set them in Settings › Costs.' : ''}
         </span></div></div>
       <table className="fu-items fu-spend">
         <thead><tr><th>Step</th><th>Model</th><th>Calls</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th></tr></thead>

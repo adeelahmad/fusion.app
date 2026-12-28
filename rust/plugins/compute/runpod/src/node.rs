@@ -112,7 +112,7 @@ impl Ctx<'_> {
             }
         }
         if let Some(vol) = ck["volume"].as_str() {
-            for key in ["job.tar", "out.tar"] {
+            for key in ["job.tar", "out.tar", "progress.jsonl"] {
                 let _ = self.s3_call("DELETE", vol, key, "", json!({}));
             }
             let r = self.api_call("DELETE", &format!("/network-volumes/{vol}"), None);
@@ -342,7 +342,7 @@ fn pod_script(c: &Ctx<'_>, job: &Value) -> String {
     let dir = format!("{MOUNT}/{}", c.run);
     format!(
         "set -u; if [ ! -f {dir}/out.tar ]; then mkdir -p /w {dir}/ck && tar -xf {dir}/job.tar -C /w && cd /w && \
-         FUSION_RESULT={dir}/out.tar FUSION_CHECKPOINT_DIR={dir}/ck FUSION_MAX_SECONDS={max} {command}; fi; \
+         FUSION_RESULT={dir}/out.tar FUSION_PROGRESS={dir}/progress.jsonl FUSION_CHECKPOINT_DIR={dir}/ck FUSION_MAX_SECONDS={max} {command}; fi; \
          curl -s -X DELETE -H \"Authorization: Bearer $RUNPOD_API_KEY\" \"https://api.runpod.io/v2/pods/$RUNPOD_POD_ID\" \
          >/dev/null 2>&1; sleep infinity",
         max = max_seconds(job)
@@ -715,6 +715,10 @@ fn poll(job: &Value, c: &Ctx<'_>, mut ck: Value) -> Value {
             return respot(job, c, ck, &pod, &s);
         }
         return c.fail_clean(&ck, format!("the pod {pod} is {s} and wrote no result"));
+    }
+    if state == "RUNNING" {
+        let p = c.s3_call("GET", &volume, "progress.jsonl", "", json!({}));
+        job::keep_progress(&mut ck, p["body"].as_str().filter(|_| status(&p) == 200));
     }
     ck["message"] = json!(match state.as_str() {
         "RUNNING" => format!("training on RunPod ({:.0} min so far)", elapsed / 60.0),

@@ -22,7 +22,10 @@
 //!   nodes link at its own mesh address.
 //! - **IPv6 underlay**: one dual-stack UDP socket where the system has IPv6, so peers reach it over either.
 //!
-//! Not yet: IPv6 addresses inside the mesh, and this machine as a relay's end (members reach the hub directly).
+//! - **IPv6 inside the mesh** (ADR-168): each machine also has an IPv6 address that ends with its IPv4 one, in its v2
+//!   certificate; machines are still known here by the IPv4 one, and IPv6 packets are matched to it.
+//!
+//! Not yet: this machine as a relay's end (members reach the hub directly).
 
 mod dial;
 pub use dial::{dial, hint, on, reaches};
@@ -32,7 +35,7 @@ pub mod netstack;
 pub mod wire;
 
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -66,6 +69,8 @@ pub struct Config {
     pub cas: Vec<Certificate>,
     pub blocklist: Vec<String>,
     pub address: Ipv4Addr,
+    /// The mesh's IPv6 network, when it has one (as this machine's own certificate says).
+    pub network6: Option<Prefix>,
     pub network: Prefix,
     pub port: u16,
     pub cipher: Cipher,
@@ -88,6 +93,14 @@ fn resolve_all(at: &[String]) -> Vec<SocketAddr> {
         }
     }
     out
+}
+
+/// The mesh's IPv6 network, as a machine's own certificates name it.
+fn six_in(mine: &[Certificate]) -> Option<Prefix> {
+    mine.iter()
+        .flat_map(|c| &c.details.networks)
+        .find(|n| n.addr.is_ipv6() && n.bits == mesh::BITS6)
+        .map(Prefix::masked)
 }
 
 impl Config {
@@ -122,6 +135,7 @@ impl Config {
         };
         Ok(Some(Config {
             private_key,
+            network6: six_in(&mine),
             mine,
             cas: Certificate::from_pem_all(&ca.certs.pem())?,
             blocklist: s.blocklist(),
@@ -157,6 +171,7 @@ impl Config {
             .collect();
         Ok(Config {
             private_key,
+            network6: six_in(&mine),
             mine,
             cas: Certificate::from_pem_all(&m.ca)?,
             blocklist: m.blocklist.clone(),
@@ -167,6 +182,20 @@ impl Config {
             lighthouses,
             relay: false,
         })
+    }
+
+    /// This machine's IPv6 mesh address and how long its prefix is.
+    fn own_six(&self) -> Option<(Ipv6Addr, u8)> {
+        let n = self.network6?;
+        Some((mesh::v6_of(&n, self.address)?, n.bits))
+    }
+
+    /// The IPv4 mesh address `a` stands for: itself, or the one its IPv6 address goes with.
+    fn known_as(&self, a: IpAddr) -> Option<Ipv4Addr> {
+        match a {
+            IpAddr::V4(a) => Some(a),
+            IpAddr::V6(a) => mesh::v4_of(self.network6.as_ref()?, a),
+        }
     }
 
     fn mine(&self, v: Version) -> Option<&Certificate> {
@@ -230,6 +259,8 @@ struct Host {
     remote_index: u32,
     version: Version,
     fingerprint: String,
+    /// Its certificate holds an IPv6 address.
+    six: bool,
     not_after: i64,
     send: Sealer,
     receive: Sealer,
@@ -274,6 +305,16 @@ fn status_cell() -> &'static Mutex<Status> {
 pub fn is_mesh_address(home: Option<&Path>, host: &str) -> bool {
     if host.is_empty() {
         return false;
+    }
+    // an IPv6 address comes in brackets, written in one of several ways
+    if let Some(six) = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .and_then(|h| h.parse::<Ipv6Addr>().ok())
+    {
+        return home
+            .and_then(|h| mesh::load(h).ok())
+            .is_some_and(|s| s.settings.enabled && s.own_address6() == Some(six));
     }
     if status_cell()
         .lock()
@@ -384,7 +425,8 @@ impl Node {
     /// Binds `cfg.port` (0: any) on every IPv4 address.
     pub fn bind(cfg: Config, served: Vec<u16>) -> std::io::Result<Node> {
         let (socket, v6) = bind_udp(cfg.port)?;
-        let stack = netstack::Stack::new(cfg.address, cfg.network.bits, served);
+        let mut stack = netstack::Stack::new(cfg.address, cfg.network.bits, served);
+        stack.set_six(cfg.own_six());
         Ok(Node {
             socket,
             v6,
@@ -431,7 +473,16 @@ impl Node {
 
     /// New settings from `mesh.json` (same port): revoked or expired devices lose their tunnels at once.
     pub fn reconfigure(&mut self, cfg: Config) {
+        // (turned on or off: the address this machine answers at, and tunnels made with the certificate it had)
+        let six = cfg.network6 != self.cfg.network6;
         self.cfg = cfg;
+        if six {
+            self.stack.set_six(self.cfg.own_six());
+            for i in self.hosts.keys().copied().collect::<Vec<_>>() {
+                self.send_to_host(i, wire::CLOSE_TUNNEL, 0, &[]);
+                self.drop_host(i);
+            }
+        }
         let now = unix_now();
         let gone: Vec<u32> = self
             .hosts
@@ -663,6 +714,7 @@ impl Node {
                 remote_index: p.initiator_index,
                 version,
                 fingerprint: peer.fingerprint().unwrap_or_default(),
+                six: peer.details.networks.iter().any(|n| n.addr.is_ipv6()),
                 not_after: peer.details.not_after,
                 send: a.send,
                 receive: a.receive,
@@ -863,6 +915,7 @@ impl Node {
                 remote_index: reply.responder_index,
                 version,
                 fingerprint: peer.fingerprint().unwrap_or_default(),
+                six: peer.details.networks.iter().any(|n| n.addr.is_ipv6()),
                 not_after: peer.details.not_after,
                 send: f.send,
                 receive: f.receive,
@@ -1048,7 +1101,8 @@ impl Node {
         let Ok(m) = Control::decode(plain) else {
             return;
         };
-        let (Some(IpAddr::V4(rfrom)), Some(IpAddr::V4(rto))) = (m.relay_from, m.relay_to) else {
+        let known = |a: Option<IpAddr>| a.and_then(|a| self.cfg.known_as(a));
+        let (Some(rfrom), Some(rto)) = (known(m.relay_from), known(m.relay_to)) else {
             return;
         };
         match m.kind {
@@ -1157,24 +1211,34 @@ impl Node {
         self.send_to_host(ai, wire::CONTROL, 0, &resp.encode());
     }
 
-    /// An IPv4 packet from a device: its source must be the device's own address, its destination this machine.
+    /// A packet from a device: its source must be the device's own address, its destination this machine. An IPv6 one
+    /// comes only from a device whose certificate (v2) holds its IPv6 address.
     fn deliver(&mut self, vpn: Ipv4Addr, packet: Vec<u8>) {
-        if packet.len() < 20 || packet[0] >> 4 != 4 {
+        let Some((src, dst)) = ends(&packet) else {
+            return;
+        };
+        if src.is_ipv6() && !self.has_six(vpn) {
             return;
         }
-        let src = Ipv4Addr::new(packet[12], packet[13], packet[14], packet[15]);
-        let dst = Ipv4Addr::new(packet[16], packet[17], packet[18], packet[19]);
-        if src != vpn || dst != self.cfg.address {
+        if self.cfg.known_as(src) != Some(vpn) || self.cfg.known_as(dst) != Some(self.cfg.address) {
             return;
         }
         self.stack.input(packet);
     }
 
+    /// Whether the tunnel to `vpn` was made with a certificate that holds an IPv6 address.
+    fn has_six(&self, vpn: Ipv4Addr) -> bool {
+        self.by_vpn
+            .get(&vpn)
+            .and_then(|i| self.hosts.get(i))
+            .is_some_and(|h| h.six)
+    }
+
     fn send_out(&mut self, packet: &[u8]) {
-        if packet.len() < 20 {
+        // (what the stack says to a whole link, as IPv6 does, is for nobody here)
+        let Some(dst) = ends(packet).and_then(|(_, dst)| self.cfg.known_as(dst)) else {
             return;
-        }
-        let dst = Ipv4Addr::new(packet[16], packet[17], packet[18], packet[19]);
+        };
         if let Some(&index) = self.by_vpn.get(&dst) {
             self.send_to_host(index, wire::MESSAGE, 0, packet);
             return;
@@ -1198,7 +1262,7 @@ impl Node {
         match m.kind {
             wire::HOST_UPDATE_NOTIFICATION if hub => {
                 if let Some((a, _)) = m.vpn_addr_and_version()
-                    && a != IpAddr::V4(vpn)
+                    && self.cfg.known_as(a) != Some(vpn)
                 {
                     return;
                 }
@@ -1215,7 +1279,10 @@ impl Node {
                 self.send_to_host(index, wire::LIGHTHOUSE, 0, &ack.encode());
             }
             wire::HOST_QUERY if hub => {
-                let Some((IpAddr::V4(q), asked_in)) = m.vpn_addr_and_version() else {
+                let Some((asked, asked_in)) = m.vpn_addr_and_version() else {
+                    return;
+                };
+                let Some(q) = self.cfg.known_as(asked) else {
                     return;
                 };
                 if q == self.cfg.address {
@@ -1237,7 +1304,7 @@ impl Node {
                     relays_v1: asked_in == 1,
                     ..Meta::default()
                 };
-                reply.set_vpn_addr(IpAddr::V4(q), asked_in);
+                reply.set_vpn_addr(asked, asked_in);
                 self.send_to_host(index, wire::LIGHTHOUSE, 0, &reply.encode());
                 // and tell the queried device to punch towards the asker
                 if let Some(&target) = self.by_vpn.get(&q) {
@@ -1256,7 +1323,10 @@ impl Node {
             }
             // a member's lighthouse answered where a peer is: try it there
             wire::HOST_QUERY_REPLY if self.cfg.lighthouses.iter().any(|(a, _)| *a == vpn) => {
-                if let Some((IpAddr::V4(q), _)) = m.vpn_addr_and_version() {
+                if let Some(q) = m
+                    .vpn_addr_and_version()
+                    .and_then(|(a, _)| self.cfg.known_as(a))
+                {
                     let list: Vec<SocketAddr> = m
                         .addresses
                         .iter()
@@ -1306,6 +1376,17 @@ impl Node {
             }
         }
         out
+    }
+}
+
+/// A packet's source and destination; None when it isn't a whole IP header.
+fn ends(p: &[u8]) -> Option<(IpAddr, IpAddr)> {
+    let four = |at: usize| Some(<[u8; 4]>::try_from(p.get(at..at + 4)?).ok()?.into());
+    let six = |at: usize| Some(<[u8; 16]>::try_from(p.get(at..at + 16)?).ok()?.into());
+    match p.first()? >> 4 {
+        4 if p.len() >= 20 => Some((four(12)?, four(16)?)),
+        6 if p.len() >= 40 => Some((six(8)?, six(24)?)),
+        _ => None,
     }
 }
 

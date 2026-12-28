@@ -1,0 +1,1 @@
+- **Your GPG key or YubiKey opens your archive too.** Under **Settings › Backups**, paste your public key. If the computer is lost, `gpg --decrypt` gives you a recovery key for your backups and a locked archive. It's a choice: the recovery key works as before (docs/user/backups.md)

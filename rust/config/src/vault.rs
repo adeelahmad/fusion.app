@@ -4,7 +4,7 @@
 //! Fusion's secrets were files in its home, readable by the owner only: secrets.yml (the AI key, the MCP
 //! server's and the Telegram bot's tokens), ask-secrets.json, the Hugging Face and Label Studio tokens, the
 //! datasets' install key, the backups' key, the storage keys, the node's Noise key, the email accounts' passwords, the
-//! webhooks' tokens and the mesh's keys
+//! webhooks' tokens, the mesh's keys and the one phones lock their calls for
 //! ([`FILES`]). Once the home is moved to the OS store ([`enable`], which `serve` does as it starts), each of those
 //! files is kept whole as one item there (service `Fusion`, account `<home>/<file>`; split into numbered pieces when
 //! it's longer than Credential Manager takes) and taken off the disk. `<home>/secret-store.json` says which
@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 /// The service the items are kept under.
 pub const SERVICE: &str = "Fusion";
 /// The files (under the home) that hold secrets and move to the store.
-pub const FILES: [&str; 16] = [
+pub const FILES: [&str; 18] = [
     "secrets.yml",
     "ask-secrets.json",
     "tune/hub.json",
@@ -55,6 +55,10 @@ pub const FILES: [&str; 16] = [
     "mesh-host.key",
     // the passphrase your devices' synced files are sealed with (ADR-143)
     "sync-secret.json",
+    // what locks the work this machine keeps for the owner's other machines (fusion-nodes' sealed, ADR-156)
+    "node-task-key.json",
+    // the key your phones lock their calls for (ADR-170)
+    "phones.key",
 ];
 /// Which files are in the store (no secrets in it).
 pub const MARKER: &str = "secret-store.json";

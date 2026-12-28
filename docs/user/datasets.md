@@ -72,7 +72,8 @@ passage, the recording or file it's from (with the time, and **Play it there**),
 
 A model writes new examples, and you keep the good ones. Nothing goes in the dataset until you keep it.
 
-1. **What should it learn?** Pick one: Find things in my library, Do jobs in steps, Answer from my documents, Check
+1. **What should it learn?** Pick one: More like the ones I kept (new examples in the style of up to 12 of this
+   dataset's own kept training examples; its test ones are never shown), Find things in my library, Do jobs in steps, Answer from my documents, Check
    with me first, Say no when it should, Pass it to another helper, Handle tricky asks, or Something else (say what
    in your own words).
 2. **Anything it should know?** Optional: who the people are, the words they use, what to avoid.
@@ -86,6 +87,12 @@ that passed the check; **Throw all out** clears them. Under the button it says w
 whether it's told about your workflows, and **See and change the exact instructions** sent to the model. Once you
 change them, yours are used until you press **Go back to the made ones**.
 
+### From a table
+
+A spreadsheet, CSV or JSON file in your library becomes examples: find it, then press the columns that make up what
+someone asks and the ones that make the answer. You can write around them, like `What does {Item} cost?`. The first
+rows show how they'll read. Up to 50,000 rows are added at once, with the file named as where they came from.
+
 ### Write or bring
 
 - **Write one yourself**: what someone asks and a good answer. It's kept at once.
@@ -97,9 +104,12 @@ change them, yours are used until you press **Go back to the made ones**.
 ## Finish and use
 
 A dataset's newest version is being made until you **Finish** it. A finished version never changes: its digest names
-exactly its kept examples. Then you can export it as JSON Lines, train on it (Fine-tune tab), or open it in
+exactly its kept examples. Then you can export it as JSON Lines or Parquet, publish it, train on it (Fine-tune tab), or open it in
 OpenRefine (Advanced) or Label Studio. To change a finished dataset, start a new version: it begins with the same
 examples. **Download** (top right) gives the kept examples of the version shown at any time.
+
+While it's being made, **People written several ways** shows names in it that are other names of people you know, or a
+letter or two away. **Use this name** writes each as that person's own name in every example.
 
 ![Finish and use, with Open in OpenRefine and Open in Label Studio](../screenshots/brochure/refine.jpg)
 
@@ -116,6 +126,33 @@ with OpenRefine's facets, clustering and transforms. OpenRefine and Label Studio
 
 ![Open in Label Studio: the labelling screen made for this dataset](../screenshots/brochure/labelstudio.jpg)
 
+### Parquet and Hugging Face
+
+- **Parquet**: a file for each part (train, validation, test), with any pictures inside. pandas, DuckDB, Polars and
+  every training tool open it.
+- **Publish to Hugging Face** sends that version and a card that says what it is, its columns and how many rows had
+  something masked. You see the card first. It's **private** unless you say otherwise, and needs a write token from
+  your Hugging Face account (kept on this computer). If rows look unmasked, it says so before you publish.
+
+### Package it for someone else
+
+**Package to license** makes a zip of a finished version for a lab, a company or a friend to train or test a model on.
+Before it does, it says what stands in the way:
+
+- **Passwords and keys** in the examples always stop it. Take them out in a new version.
+- **Phone numbers, addresses and accounts** stop it until you cover them, or look at them and say they may stay.
+- **People.** Everyone Fusion knows who is named in the examples, or whose recording, face or name is on the file an
+  example was made from, also a voice nobody has named yet. Note who said yes and how they said it, or leave out the
+  examples of everyone who hasn't. For someone from public life, note that as the reason.
+- **What others wrote.** Examples from web pages and email need your word that you may pass them on.
+
+In the zip are the examples, tasks held out to test a model on, with their answers and a small grader (`grade.py`), a
+description with what was checked, your terms in plain words, and a list of every file with its SHA-256. It never holds
+the names of the people who said yes, or where on your computer an example came from. Fusion keeps who said yes, and which
+examples are theirs, beside the dataset, so you can have them deleted if someone changes their mind.
+
+Fusion doesn't send it or sell it. The terms are a start, not a lawyer's contract.
+
 **History** (Advanced) shows who kept, threw out, fixed or moved each example, and when.
 
 ## For agents and scripts
@@ -124,6 +161,11 @@ The same things through the API:
 
 | What | Call |
 |---|---|
+| The card, before publishing | `GET /api/datasets/{id}/versions/{v}/card` |
+| Publish to Hugging Face | `POST /api/datasets/{id}/versions/{v}/publish` `{repo?, private?}` |
+| Package it for others | `POST /api/datasets/{id}/versions/{v}/gym` `{consent, leave_out?, details_ok?, rights?, terms?, tasks?}` (`…/gym/look` first says what stands in the way) |
+| A file as a table | `GET /api/resources/{id}/table?rows=` |
+| Examples from a table | `POST /api/datasets/{id}/table` `{resource, sheet?, input, output, kind?, state?}`, columns as `{Name}` |
 | Examples, filtered | `GET /api/datasets/{id}/versions/{v}/rows?state=&split=&kind=&q=&made=` |
 | Numbers | `GET /api/datasets/{id}/versions/{v}/stats` |
 | Download as JSON Lines | `GET /api/datasets/{id}/versions/{v}/jsonl` (same filters) |
@@ -132,7 +174,7 @@ The same things through the API:
 | Move to a part | `POST /api/datasets/{id}/split` `{rows: [digest…], split: "train"\|"validation"\|"test"}` |
 | Keep or throw out | `POST /api/datasets/{id}/review` (unchanged) |
 | Kinds, models, tools | `GET /api/dataset-build` |
-| The instructions | `POST /api/dataset-build/prompt` `{mode, context, count, workflows}` |
-| Make examples (not saved) | `POST /api/dataset-build/make` `{mode, context, count, workflows, model, temperature, prompt?}`, then add the kept ones with `POST …/rows` and the `made` it returns |
+| The instructions | `POST /api/dataset-build/prompt` `{mode, context, count, workflows, dataset?}` |
+| Make examples (not saved) | `POST /api/dataset-build/make` `{mode, context, count, workflows, dataset?, model, temperature, prompt?}`, then add the kept ones with `POST …/rows` and the `made` it returns |
 
 A finished version refuses changes (403): start a new version first.

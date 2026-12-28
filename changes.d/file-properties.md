@@ -1,0 +1,1 @@
+- Change what Fusion found about a file, or add properties of your own, right on its page. Yours always win, and search uses them: `client:acme`, `budget>1000`, `due<2027-06-01`.

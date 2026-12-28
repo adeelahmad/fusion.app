@@ -287,7 +287,7 @@ function AddModel({onAdded}: {onAdded: (id: string) => void}) {
                 settings.models ??= {};
                 settings.models.endpoints = [...(settings.models.endpoints || []), {id, label: label || model, provider, base_url: base, model}];
                 await saveAskSettings({settings, secrets: {endpoint_keys: key ? {[id]: key} : {}}});
-                ToastQueue.positive(`${label || model} added (Settings › Ask › Models)`, {timeout: 4000});
+                ToastQueue.positive(`${label || model} added (Settings › Search and Ask › Models)`, {timeout: 4000});
                 close();
                 onAdded(id);
               } catch (x: any) {

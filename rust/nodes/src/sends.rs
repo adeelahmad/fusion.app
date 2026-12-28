@@ -156,12 +156,15 @@ pub fn pending(st: &Store, limit: usize) -> Result<Vec<Dict>> {
     let now = clock::time();
     let rows = db::all(
         st,
-        "SELECT * FROM node_sends WHERE status IN ('queued', 'sending', 'failed') \
-         ORDER BY status = 'failed', queued LIMIT ?",
-        &[int((limit * 3) as i64)],
+        // (so many for each node: a long queue for one that's away holds up no other)
+        "SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY peer ORDER BY status = 'failed', queued) AS nth \
+         FROM node_sends WHERE status IN ('queued', 'sending', 'failed')) \
+         WHERE nth <= ? ORDER BY status = 'failed', queued",
+        &[int(limit as i64)],
     )?;
     let mut out = Vec::new();
-    for r in rows {
+    for mut r in rows {
+        r.remove_str("nth");
         if at(&r, "status").to_str() == "failed" {
             let tries = py_int(at(&r, "tries")).unwrap_or(0).min(11);
             let wait = (60.0 * 2f64.powi(tries as i32)).min(86400.0);
@@ -172,7 +175,6 @@ pub fn pending(st: &Store, limit: usize) -> Result<Vec<Dict>> {
         }
         out.push(r);
     }
-    out.truncate(limit);
     Ok(out)
 }
 
@@ -837,6 +839,20 @@ impl Sender {
         .await;
     }
 
+    /// The node can't be reached: these go as soon as it can, and it counts as no try.
+    async fn wait(&self, peer: &str, error: &str) {
+        let (st, peer, error) = (self.st.clone(), peer.to_string(), head(error, 500));
+        let _ = blocking(move || {
+            db::exec(
+                &st,
+                "UPDATE node_sends SET status = 'queued', error = ? WHERE peer = ? AND status IN ('queued', 'sending')",
+                &[s(error), s(peer)],
+            )?;
+            db::commit(&st)
+        })
+        .await;
+    }
+
     pub async fn send_all(&self, rows: Vec<Dict>) -> Dict {
         let (mut sent, mut failed) = (0, 0);
         let mut by_peer: Vec<(String, Vec<Dict>)> = Vec::new();
@@ -874,10 +890,8 @@ impl Sender {
             let (nodes, session) = match session {
                 Ok(x) => x,
                 Err(e) => {
-                    for r in &items {
-                        self.fail(r, &format!("can't reach {name}: {}", e.message))
-                            .await;
-                    }
+                    self.wait(&peer_id, &format!("can't reach {name}: {}", e.message))
+                        .await;
                     failed += items.len() as i64;
                     continue;
                 }
@@ -889,11 +903,13 @@ impl Sender {
                 match self.send_one(&session, &mut r, &p, &nodes.name()).await {
                     Ok(()) => sent += 1,
                     Err(e) => {
-                        self.fail(&r, &described(&e)).await;
                         failed += 1;
                         if session.closed.is_set() {
+                            self.wait(&peer_id, &format!("lost touch with {name}: {}", e.message))
+                                .await;
                             break;
                         }
+                        self.fail(&r, &described(&e)).await;
                     }
                 }
             }
@@ -1152,5 +1168,29 @@ mod tests {
         assert_eq!(safe(" .x*y?. "), "x_y_");
         assert_eq!(safe("..."), "_");
         assert_eq!(safe("Hina دفتر.m4a"), "Hina دفتر.m4a");
+    }
+
+    #[test]
+    fn a_node_that_is_away_holds_up_no_other() {
+        let h = std::env::temp_dir().join(format!("fusion-sends-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&h);
+        std::fs::create_dir_all(&h).unwrap();
+        let db = h.join("a.db").to_string_lossy().into_owned();
+        let st = Store::new(&db).unwrap().open().unwrap();
+        let item = |n: i64, peer: &str| Item {
+            path: format!("/x/{peer}{n}.m4a"),
+            peer: peer.into(),
+            size: n,
+            uid: Py::None,
+            folder: Py::None,
+            mtime_ns: 1,
+        };
+        let mut items: Vec<Item> = (0..30).map(|n| item(n, "AWAY")).collect();
+        items.push(item(1, "HERE"));
+        assert_eq!(enqueue(&st, &items, false).unwrap(), 31);
+        let next = pending(&st, 5).unwrap();
+        let of = |p: &str| next.iter().filter(|r| at(r, "peer").to_str() == p).count();
+        assert_eq!((of("AWAY"), of("HERE")), (5, 1));
+        let _ = std::fs::remove_dir_all(&h);
     }
 }

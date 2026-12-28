@@ -30,6 +30,8 @@ export interface PageState {
   mode: 'page' | 'edgeless';
   title: string;
   state: string | null;
+  /** Notes added from outside the editor (sent along with a file): written in as paragraphs when it opens. */
+  added?: string[];
 }
 
 export interface Ref {ref: string; kind: string; name: string; type?: string; href: string | null}
@@ -261,6 +263,12 @@ export function mount(host: HTMLElement, page: PageState, defaultTitle: string,
     }, 800);
   };
   doc.spaceDoc.on('update', later);
+  let [into] = page.added?.length ? doc.getBlockByFlavour('affine:note') : [];
+  if (into) {
+    for (let line of page.added!.flatMap(a => a.split('\n')).filter(l => l.trim())) {
+      doc.addBlock('affine:paragraph', {text: new Text(line)}, into.id);
+    }
+  }
   return {
     editor,
     setMode(m) {

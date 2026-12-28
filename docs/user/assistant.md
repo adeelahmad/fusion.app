@@ -23,7 +23,7 @@ Pick a mode in the chat's header or in **Settings › Assistant**:
 |---|---|---|
 | **Ask for everything** | Looking things up | Every change |
 | **Autopilot** (default) | Looking things up and changes it can undo | Your files and folders, deleting, sending, publishing, anything paid |
-| **Allow everything** | Everything but paid steps | Anything that costs money |
+| **Allow everything** | Everything, deletes and paid steps too | Nothing (budgets still stop what goes over them) |
 
 When it asks, a card shows what it wants to do and what it would send:
 
@@ -36,6 +36,11 @@ A question left unanswered for 30 minutes counts as **Don't allow**.
 
 Some things are always yours, in every mode: permissions and approvals, budgets, letting code run, sign-in, tokens,
 keys and secrets, usage statistics and the assistant's own mode. It can't reach them at all.
+
+## In Ask
+
+The **Ask** page can do everything the assistant can: pick the same three modes beside the question box, then ask a
+question or say what you want done. See [Do things by asking](ask.md#do-things-by-asking).
 
 ## Plans
 
@@ -57,7 +62,8 @@ allows the step once.
 
 Every change shows in the chat as **Done: …**. Where Fusion has an opposite action (removing a tag it added,
 taking a recording out of a collection, deleting a collection or dataset it made, stopping a sandbox it started),
-the step has **Undo**. Steps are kept in `assistant-steps.jsonl` in Fusion's home.
+the step has **Undo**. Edits too: Fusion notes what was there before it renames a collection, changes a file's
+details, turns a workflow on or off, merges people or moves something to another home, and Undo puts that back. Steps are kept in `assistant-steps.jsonl` in Fusion's home.
 
 ## Personal details and secrets
 
@@ -77,9 +83,10 @@ are made; secrets are now masked there too.
 
 ## For developers
 
-Every action the assistant has is one line in `rust/actions/src/registry.rs`, and every route of Fusion's API is in
-`rust/actions/routes.json` (run `python3 -I rust/tools/actions_routes.py` after adding routes), so a new page is
-usable by the assistant the day it ships. See ADR-129.
+Every action the assistant and Ask have is one line in `rust/actions/src/registry.rs` or `more.rs`: what it does, and
+what people say when they want it. Every route of Fusion's API is in `rust/actions/routes.json` and every page in
+`pages.json` (run `python3 -I rust/tools/actions_routes.py` after adding either). `cargo test` in `rust/actions` fails
+for a route that has no action, unless `left-out.txt` gives the reason. See ADR-129 and ADR-154.
 
 ## In the chat's shell
 

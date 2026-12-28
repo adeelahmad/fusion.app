@@ -94,6 +94,10 @@ static REQUEST: Pattern = LazyLock::new(|| {
     ))
     .ok()
 });
+pattern!(
+    THERE,
+    r"(?i)^(?:drive|take|meet|visit|join) you\b (?:to|at|from|in|on|there|home)\b"
+);
 pattern!(FOR_YOU, r"(?i)\b(?:you|your|yours)\b");
 pattern!(
     PROMISED,
@@ -344,6 +348,7 @@ pub(crate) fn compiled() -> bool {
         &COMMIT,
         &REQUEST,
         &FOR_YOU,
+        &THERE,
         &PROMISED,
         &NOT_MEANT,
         &IDIOM,
@@ -451,6 +456,8 @@ fn committed(s: &str) -> Option<(String, String)> {
     // "let me" and "I can" offer more than they promise, and "let me check" is said while checking
     let mut n = if verb_of(STRONG, verb) { 2 } else { 0 };
     n += i32::from(has(&FOR_YOU, rest));
+    // a lift, or being there: "I'll drive you to the hospital"
+    n += i32::from(has(&THERE, rest));
     n += 2 * i32::from(has(&PROMISED, all.as_str()) || has(&PROMISED, s));
     n += i32::from(due(s, Day(0)).is_some());
     if opener == "let me" || opener == "i can" || opener.starts_with("we") {

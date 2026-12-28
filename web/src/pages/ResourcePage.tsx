@@ -3,13 +3,16 @@
 // /file/:id, so m<id> goes there.
 import {useEffect} from 'react';
 import {useApi} from '../api';
-import {date, dateTime, duration, plural, size} from '../format';
+import {dateTime, duration, plural, size} from '../format';
 import {navigate} from '../router';
 import {ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
+import {VaultButton} from '../components/Vault';
 import {NotesPage} from '../notes/NotesPage';
 import {AnalysisView} from '../resources/AnalysisView';
 import {StepsReview} from '../resources/StepsReview';
+import {Recorded} from '../resources/Recorded';
 import {TagsEditor} from '../resources/Tags';
+import {Properties} from '../resources/Properties';
 import {CutOut} from '../resources/CutOut';
 import {FacesOf} from '../resources/PeopleInPicture';
 import {FactsPanel} from './file/Facts';
@@ -17,6 +20,8 @@ import {LikeThis} from '../components/LikeThis';
 import {DocumentReader} from './DocumentPage';
 import {resourceHref} from '../resources/model';
 import {AssignPeople} from '../resources/AssignPeople';
+import {PluginPanels} from '../plugins/PluginFrame';
+import {PaperOf} from '../people/PaperCard';
 import {EmailOf} from '../resources/EmailOf';
 import '../resources/resources.css';
 
@@ -97,20 +102,17 @@ export default function ResourcePage({target}: {target: string}) {
     return <Page><Loading /></Page>;
   }
   let name = r.title || r.name || r.ref;
-  let place = r.lat != null && r.lon != null ? `${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}` : null;
+  let vault = r.path && !r.parent_id && r.ref.startsWith('x')
+    ? <VaultButton id={r.ref} name={name} onChanged={res.reload} /> : undefined;
   let curated: [string, React.ReactNode][] = [
     ['Kind', KIND[r.kind] || r.kind],
-    ['Dated', r.dated ? date(r.dated) : null],
-    ['Author', r.author],
     ['Language', r.language ? `${r.language_name || r.language} (${r.language})` : null],
     ['Translated into', r.translations?.length ? r.translations.join(', ') : null],
-    ['Description', r.description],
     ['Size', r.size != null ? size(r.size) : null],
     ['Length', r.duration ? duration(r.duration) : null],
     ['Dimensions', r.width && r.height ? `${r.width} × ${r.height}` : null],
     ['Pages', r.pages],
     ['Items', r.items],
-    ['Where', place],
     ['Type', r.mime],
     ['Came from', ORIGIN[r.origin] || r.origin],
     ['File', r.path],
@@ -120,18 +122,21 @@ export default function ResourcePage({target}: {target: string}) {
   ];
   let derived = Object.entries(r.derivatives || {});
   let aboutIt = (
-    <dl className="fu-meta-grid">
-      {curated.filter(([, v]) => v != null && v !== '').map(([k, v]) => (
-        <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
-      ))}
-    </dl>
+    <>
+      <Properties target={r.ref} facts={r.facts} onChanged={res.reload} />
+      <dl className="fu-meta-grid">
+        {curated.filter(([, v]) => v != null && v !== '').map(([k, v]) => (
+          <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
+        ))}
+      </dl>
+    </>
   );
   // documents, email and web pages read like a recording's transcript, with the same panels beside them
   if (READ_LIKE_TRANSCRIPTS.includes(r.kind)) {
     return (
       <Page width="full">
         <PageHeader title={name} description={`${KIND[r.kind] || r.kind} · ${r.ref}`}
-          before={r.parent_id ? <a href={`/resource/x${r.parent_id}`} onClick={link(`/resource/x${r.parent_id}`)}>‹ Part of x{r.parent_id}</a> : undefined} />
+          before={r.parent_id ? <a href={`/resource/x${r.parent_id}`} onClick={link(`/resource/x${r.parent_id}`)}>‹ Part of x{r.parent_id}</a> : undefined} actions={vault} />
         <DocumentReader target={r.ref} about={aboutIt} />
         {r.parts > 0 && (
           <Section title={`Parts (${r.parts})`}>
@@ -151,19 +156,21 @@ export default function ResourcePage({target}: {target: string}) {
   return (
     <Page width="wide">
       <PageHeader title={name} description={`${KIND[r.kind] || r.kind} · ${r.ref}`}
-        before={r.parent_id ? <a href={`/resource/x${r.parent_id}`} onClick={link(`/resource/x${r.parent_id}`)}>‹ Part of x{r.parent_id}</a> : undefined} />
+        before={r.parent_id ? <a href={`/resource/x${r.parent_id}`} onClick={link(`/resource/x${r.parent_id}`)}>‹ Part of x{r.parent_id}</a> : undefined} actions={vault} />
       {r.kind === 'email' ? <EmailOf target={r.ref} /> : r.path && <Viewer r={r} />}
       {r.kind !== 'email' && r.resource_id != null && (
         <Section title="People" description="Who it’s about. Each person’s page lists it under Resources.">
           <AssignPeople target={r.ref} />
         </Section>
       )}
-      <Section title="About it" description="What Fusion curated: the best source wins for each field.">
-        <dl className="fu-meta-grid">
-          {curated.filter(([, v]) => v != null && v !== '').map(([k, v]) => (
-            <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
-          ))}
-        </dl>
+      {['document', 'email', 'image'].includes(r.kind) && r.resource_id != null && (
+        <Section title="Document" description="A passport, a report, a lease: filed under whoever it belongs to, with its number and dates.">
+          <PaperOf target={r.ref} />
+        </Section>
+      )}
+      <Section title="About it" description="What Fusion found out about it. Change anything, or add properties of your own: yours always win, and search and workflows use them.">
+        {aboutIt}
+        <Recorded target={r.ref} />
         {(derived.length > 0 || r.texts > 0 || r.collections.length > 0) && (
           <p className="fu-muted" style={{marginTop: 12}}>
             {[derived.map(([k, n]) => `${k} ${n}`).join(', '), r.texts ? plural(r.texts, 'piece') + ' of text' : '',
@@ -231,6 +238,7 @@ export default function ResourcePage({target}: {target: string}) {
           ))}
         </Section>
       )}
+      <PluginPanels kind={r.kind} resource={r.ref} />
       <Section title="Your notes">
         <NotesPage target={r.ref} title={name} height={520} compact />
       </Section>

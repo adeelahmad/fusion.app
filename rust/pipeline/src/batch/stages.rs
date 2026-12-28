@@ -1018,7 +1018,7 @@ impl Batch {
                     move |pct| {
                         let _ = tx.send(pct);
                     },
-                    || false,
+                    None,
                 )
             });
             loop {

@@ -20,6 +20,7 @@ mod images;
 mod llm;
 mod lookalike;
 mod makedata;
+mod making;
 mod restore;
 mod roles;
 mod screen_data;

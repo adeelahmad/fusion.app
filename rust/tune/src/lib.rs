@@ -14,7 +14,7 @@
 //! - [`adapter`]: the adapter's files, and search by meaning switched to it.
 //! - [`labelstudio`]: answering in Label Studio (tasks pushed, answers pulled); [`host`]: Label Studio in a
 //!   microsandbox VM.
-//! - [`hub`]: an adapter published to the Hugging Face Hub (private by default).
+//! - [`hub`]: an adapter published to the Hugging Face Hub (private by default); [`hub_data`]: a dataset.
 //! - [`speech`]: the speech model (whisper) fine-tuned on the lines the owner corrected (ADR-038).
 //! - [`sets`]: similarity sets: passages the owner chose and the passages nearest to each, asked about one at a
 //!   time; the answers as the `similar-passages` dataset, every answer kept in order (ADR-117).
@@ -48,6 +48,7 @@ pub mod eval;
 pub mod fit;
 pub mod host;
 pub mod hub;
+pub mod hub_data;
 pub mod labelstudio;
 pub mod learn;
 pub mod pick;

@@ -51,7 +51,8 @@ export function soundHref(h: SoundHit) {
   return h.media_id != null ? `/file/${h.media_id}?t=${Math.floor(h.t0)}` : `/resource/${h.resource}`;
 }
 
-export function SoundSearch({q}: {q: string}) {
+/** `quiet`: nothing is said when nothing sounds like the words (or nothing was listened to yet). */
+export function SoundSearch({q, quiet}: {q: string; quiet?: boolean}) {
   let [hits, setHits] = useState<SoundHit[]>([]);
   let [note, setNote] = useState('');
   useEffect(() => {
@@ -75,7 +76,7 @@ export function SoundSearch({q}: {q: string}) {
       });
     return () => ctl.abort();
   }, [q]);
-  if (!q.trim() || (!hits.length && !note)) {
+  if (!q.trim() || (!hits.length && (quiet || !note))) {
     return null;
   }
   return (

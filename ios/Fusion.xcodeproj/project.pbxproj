@@ -15,47 +15,138 @@
 /* Begin PBXBuildFile section */
 		F945033713544CBBF7883B76 /* main.c in target */ = {isa = PBXBuildFile; fileRef = 406E031B8824EA26AE0BF4D7 /* main.c */; };
 		52FBA7A3D32D0935A158AFCA /* start.c in target */ = {isa = PBXBuildFile; fileRef = FA9EF7DE387F8EADBB1E93B7 /* start.c */; };
+		4C4F4F4B0000000000000002 /* look/Assets.xcassets in target */ = {isa = PBXBuildFile; fileRef = 4C4F4F4B0000000000000001 /* look/Assets.xcassets */; };
 		697414F65ACA00A2ADD8CD81 /* Assets.xcassets in target */ = {isa = PBXBuildFile; fileRef = 28AAD1477D5182D66D4B03B3 /* Assets.xcassets */; };
 		CDC527FB4BDF9492BC284496 /* FusionKeyboard.appex in Embed */ = {isa = PBXBuildFile; fileRef = 927B36FCB4F2127047EB4F2D /* FusionKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		5D13A9E06352C4ADA94DDC3F /* share/start.c in target */ = {isa = PBXBuildFile; fileRef = F248F210CD5B0F491DCDD892 /* share/start.c */; };
+		4BB4885644530368CCC804F8 /* look/start.c in target */ = {isa = PBXBuildFile; fileRef = 919964860709D74D1F359528 /* look/start.c */; };
+		86324AB16925CCF50DBC4F2D /* FusionShare.appex in Embed */ = {isa = PBXBuildFile; fileRef = 45FA46150136053528761AF6 /* FusionShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AD439F67B050F98642566305 /* FusionLook.appex in Embed */ = {isa = PBXBuildFile; fileRef = 4823B8F3E8A91DBF8D856516 /* FusionLook.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A358773BB49E616DBA3E750D /* shared/Intents.swift in target */ = {isa = PBXBuildFile; fileRef = 69C443A50219BF53F4B366A6 /* shared/Intents.swift in target */; };
+		03236EE75F265A561FCFDB94 /* shared/Words.swift in target */ = {isa = PBXBuildFile; fileRef = DF9A4228AFBEE6141EE83A6C /* shared/Words.swift in target */; };
+		3D5C1A0E7B9F42688E1D0A55 /* Ear.swift in target */ = {isa = PBXBuildFile; fileRef = C4E27F90A81B4D3396F05B12 /* Ear.swift */; };
+		18FAC80C33DFF0976837F7D9 /* app/Bridge.swift in target */ = {isa = PBXBuildFile; fileRef = B7FE2CA9BA190F8C8EB33973 /* app/Bridge.swift in target */; };
+		AAE8D7F6079EB87B12AE60FD /* shared/Intents.swift in Watch target */ = {isa = PBXBuildFile; fileRef = 69C443A50219BF53F4B366A6 /* shared/Intents.swift in Watch target */; };
+		D764F8E97EBC4D2A26EBBDCF /* shared/Words.swift in Watch target */ = {isa = PBXBuildFile; fileRef = DF9A4228AFBEE6141EE83A6C /* shared/Words.swift in Watch target */; };
+		C56A740E4D27C07EF026B017 /* watch/FusionWatch.swift in Watch target */ = {isa = PBXBuildFile; fileRef = 8409739E46D11C47D4F7C235 /* watch/FusionWatch.swift in Watch target */; };
+		47B0FE39203EDD81F5932A90 /* watch/Phone.swift in Watch target */ = {isa = PBXBuildFile; fileRef = CF7A6E7DF1BD938866E4EF3B /* watch/Phone.swift in Watch target */; };
+		2120136BFCCF0B3FA6613161 /* watch/Recorder.swift in Watch target */ = {isa = PBXBuildFile; fileRef = 5B5EDA0BD877AC0A756CCF08 /* watch/Recorder.swift in Watch target */; };
+		A82E0B8EDB9B31331A564206 /* watch/Assets.xcassets in Watch target */ = {isa = PBXBuildFile; fileRef = A34C42AF3934B8BC1667365D /* watch/Assets.xcassets in Watch target */; };
+		912EF3BCABD46631000D78F0 /* FusionWatch.app in Embed */ = {isa = PBXBuildFile; fileRef = 80C3561EE26F01E7D7B259B3 /* FusionWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B5E20F520DD1B360C9DFE07D /* shared/Recording.swift in Fusion */ = {isa = PBXBuildFile; fileRef = 507422DD573E27BB1E19DA18 /* shared/Recording.swift */; };
+		6A010B67776C238F30F4A76B /* app/Live.swift in Fusion */ = {isa = PBXBuildFile; fileRef = 72D84CD05DFFEAA331DD0FB5 /* app/Live.swift */; };
+		83A1B0D51CA74DFCB836A3C1 /* FusionScreen.appex in Embed */ = {isa = PBXBuildFile; fileRef = 2AC2E3266886D753EE06A997 /* FusionScreen.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D41A5A2BBFC204A31033575C /* screen/start.c in FusionScreen */ = {isa = PBXBuildFile; fileRef = 967396F5A63C7651CE90DB36 /* screen/start.c */; };
+		AD7A42AB1D590302A6D9FAB5 /* FusionWidgets.appex in Embed */ = {isa = PBXBuildFile; fileRef = D8B78D5447357CDBC5F0F477 /* FusionWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		7107EABF8C57A9486CFA7E94 /* widgets/Widgets.swift in FusionWidgets */ = {isa = PBXBuildFile; fileRef = 74009160743E6AFCC0AE5222 /* widgets/Widgets.swift */; };
+		ED930BCE92E6BAD942CF7D6B /* shared/Recording.swift in FusionWidgets */ = {isa = PBXBuildFile; fileRef = 507422DD573E27BB1E19DA18 /* shared/Recording.swift */; };
+		4EAA85CEBE690D3824359453 /* share/Page.js in FusionShare */ = {isa = PBXBuildFile; fileRef = E67C8EFDD12C440456760272 /* share/Page.js */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		73BFD178205F3BBB04DEE42B /* Fusion needs Rust proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = C07E25B0557BC2BA6E8CA47E; remoteInfo = Rust; };
 		835F95ABD6DDDAB0BD94576E /* Fusion needs FusionKeyboard proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = 54B5A24EBB5C662F5DE26286; remoteInfo = FusionKeyboard; };
 		5E65E8E26BD03E3AEF225972 /* FusionKeyboard needs Rust proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = C07E25B0557BC2BA6E8CA47E; remoteInfo = Rust; };
+		2C6148F907E785DFFDA1021A /* Fusion needs FusionShare proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = CBCB4ED2B8B93C0B6C92B906; remoteInfo = FusionShare; };
+		DB76FB998C659EDFF61BD48A /* Fusion needs FusionLook proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = 5EB7D624CDF7712426AE5D9E; remoteInfo = FusionLook; };
+		8E6016B2B804D99B2D028830 /* FusionShare needs Rust proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = C07E25B0557BC2BA6E8CA47E; remoteInfo = Rust; };
+		705CA9255519150F32358EB2 /* FusionLook needs Rust proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = C07E25B0557BC2BA6E8CA47E; remoteInfo = Rust; };
+		68B809EA6D413F6CB7DC6294 /* Fusion needs FusionWatch proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = 3389E621290FF8D004E67B44; remoteInfo = FusionWatch; };
+		5DEABF85BD330D08828691C7 /* FusionScreen needs Rust proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = C07E25B0557BC2BA6E8CA47E; remoteInfo = Rust; };
+		3CB2F627FEA4251A769E782C /* Fusion needs FusionScreen proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = 642C4448ED701BCBE104F3CC; remoteInfo = FusionScreen; };
+		A1B6F6F704179BB1C3490D4D /* Fusion needs FusionWidgets proxy */ = {isa = PBXContainerItemProxy; containerPortal = A2C37EF125A7E9061C28E18E /* Project object */; proxyType = 1; remoteGlobalIDString = FDAEA92BB5BD2A2E1F5CA0C7; remoteInfo = FusionWidgets; };
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		B48046FD43E17F32B15BD9C5 /* Embed the keyboard */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; dstPath = ""; dstSubfolderSpec = 13; files = (
+		B48046FD43E17F32B15BD9C5 /* Embed the extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; dstPath = ""; dstSubfolderSpec = 13; files = (
 				CDC527FB4BDF9492BC284496 /* FusionKeyboard.appex in Embed */,
-			); name = "Embed the keyboard"; };
+				86324AB16925CCF50DBC4F2D /* FusionShare.appex in Embed */,
+				AD7A42AB1D590302A6D9FAB5 /* FusionWidgets.appex in Embed */,
+				83A1B0D51CA74DFCB836A3C1 /* FusionScreen.appex in Embed */,
+				AD439F67B050F98642566305 /* FusionLook.appex in Embed */,
+			); name = "Embed the extensions"; };
+		C5B90BE4C1302160B8FA11A0 /* Embed the Watch app */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; dstPath = "$(CONTENTS_FOLDER_PATH)/Watch"; dstSubfolderSpec = 16; files = (912EF3BCABD46631000D78F0 /* FusionWatch.app in Embed */, ); name = "Embed the Watch app"; };
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		406E031B8824EA26AE0BF4D7 /* main.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "app/main.c"; sourceTree = "<group>"; };
+		4C4F4F4B0000000000000001 /* look/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "look/Assets.xcassets"; sourceTree = "<group>"; };
 		28AAD1477D5182D66D4B03B3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "app/Assets.xcassets"; sourceTree = "<group>"; };
 		637B4C301FE1F655AECA4240 /* app/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "app/Info.plist"; sourceTree = "<group>"; };
 		FA9EF7DE387F8EADBB1E93B7 /* start.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "keyboard/start.c"; sourceTree = "<group>"; };
 		619723222E558759C032D879 /* keyboard/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "keyboard/Info.plist"; sourceTree = "<group>"; };
+		F248F210CD5B0F491DCDD892 /* share/start.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "share/start.c"; sourceTree = "<group>"; };
+		919964860709D74D1F359528 /* look/start.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "look/start.c"; sourceTree = "<group>"; };
+		4F34AFF16BD6EE3FDE13B511 /* share/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "share/Info.plist"; sourceTree = "<group>"; };
+		8109A2FD2844091E2E32EC32 /* look/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "look/Info.plist"; sourceTree = "<group>"; };
 		72B1E145FF31C363E2C55051 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Config.xcconfig"; sourceTree = "<group>"; };
 		3FCB7809F6EB9AB9D5E1FA99 /* Shared.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Shared.entitlements"; sourceTree = "<group>"; };
 		43C98F97E490232FD0085001 /* build-rust.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "build-rust.sh"; sourceTree = "<group>"; };
 		F27FEDE2220BCD326AEE3E86 /* src */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "src"; sourceTree = "<group>"; };
 		ADCCA02D13DE3CF0641D4AFF /* Fusion.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fusion.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		927B36FCB4F2127047EB4F2D /* FusionKeyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FusionKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		45FA46150136053528761AF6 /* FusionShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FusionShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		4823B8F3E8A91DBF8D856516 /* FusionLook.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FusionLook.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		69C443A50219BF53F4B366A6 /* shared/Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "shared/Intents.swift"; sourceTree = "<group>"; };
+		DF9A4228AFBEE6141EE83A6C /* shared/Words.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "shared/Words.swift"; sourceTree = "<group>"; };
+		B7FE2CA9BA190F8C8EB33973 /* app/Bridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "app/Bridge.swift"; sourceTree = "<group>"; };
+		C4E27F90A81B4D3396F05B12 /* Ear.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Ear.swift; path = "../rust/voice/apple/Ear.swift"; sourceTree = "<group>"; };
+		5A6AEF6A619E54E7273BD354 /* app/Fusion.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "app/Fusion.h"; sourceTree = "<group>"; };
+		8409739E46D11C47D4F7C235 /* watch/FusionWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "watch/FusionWatch.swift"; sourceTree = "<group>"; };
+		CF7A6E7DF1BD938866E4EF3B /* watch/Phone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "watch/Phone.swift"; sourceTree = "<group>"; };
+		5B5EDA0BD877AC0A756CCF08 /* watch/Recorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "watch/Recorder.swift"; sourceTree = "<group>"; };
+		A34C42AF3934B8BC1667365D /* watch/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "watch/Assets.xcassets"; sourceTree = "<group>"; };
+		EE6E9F677D7A8C855284E126 /* watch/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "watch/Info.plist"; sourceTree = "<group>"; };
+		80C3561EE26F01E7D7B259B3 /* FusionWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FusionWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		507422DD573E27BB1E19DA18 /* shared/Recording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "shared/Recording.swift"; sourceTree = "<group>"; };
+		72D84CD05DFFEAA331DD0FB5 /* app/Live.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "app/Live.swift"; sourceTree = "<group>"; };
+		74009160743E6AFCC0AE5222 /* widgets/Widgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "widgets/Widgets.swift"; sourceTree = "<group>"; };
+		836AE8236171D2838D292F35 /* widgets/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "widgets/Info.plist"; sourceTree = "<group>"; };
+		967396F5A63C7651CE90DB36 /* screen/start.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = "screen/start.c"; sourceTree = "<group>"; };
+		A74054C322E357D15E08D654 /* screen/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "screen/Info.plist"; sourceTree = "<group>"; };
+		2AC2E3266886D753EE06A997 /* FusionScreen.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FusionScreen.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D8B78D5447357CDBC5F0F477 /* FusionWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FusionWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E67C8EFDD12C440456760272 /* share/Page.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "share/Page.js"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
 		FE0A091FDBFB3E9C31B7A1BD /* Products */ = {isa = PBXGroup; children = (
 				ADCCA02D13DE3CF0641D4AFF /* Fusion.app */,
 				927B36FCB4F2127047EB4F2D /* FusionKeyboard.appex */,
+				45FA46150136053528761AF6 /* FusionShare.appex */,
+				D8B78D5447357CDBC5F0F477 /* FusionWidgets.appex */,
+				2AC2E3266886D753EE06A997 /* FusionScreen.appex */,
+				4823B8F3E8A91DBF8D856516 /* FusionLook.appex */,
+				80C3561EE26F01E7D7B259B3 /* FusionWatch.app */,
 			); name = Products; sourceTree = "<group>"; };
 		62BCE9422FF2D14F69AB80A1 /* Main */ = {isa = PBXGroup; children = (
 				406E031B8824EA26AE0BF4D7 /* main.c */,
 				28AAD1477D5182D66D4B03B3 /* Assets.xcassets */,
+				4C4F4F4B0000000000000001 /* look/Assets.xcassets */,
 				637B4C301FE1F655AECA4240 /* app/Info.plist */,
+				69C443A50219BF53F4B366A6 /* shared/Intents.swift */,
+				DF9A4228AFBEE6141EE83A6C /* shared/Words.swift */,
+				B7FE2CA9BA190F8C8EB33973 /* app/Bridge.swift */,
+				C4E27F90A81B4D3396F05B12 /* Ear.swift */,
+				5A6AEF6A619E54E7273BD354 /* app/Fusion.h */,
+				8409739E46D11C47D4F7C235 /* watch/FusionWatch.swift */,
+				CF7A6E7DF1BD938866E4EF3B /* watch/Phone.swift */,
+				5B5EDA0BD877AC0A756CCF08 /* watch/Recorder.swift */,
+				A34C42AF3934B8BC1667365D /* watch/Assets.xcassets */,
+				EE6E9F677D7A8C855284E126 /* watch/Info.plist */,
 				FA9EF7DE387F8EADBB1E93B7 /* start.c */,
 				619723222E558759C032D879 /* keyboard/Info.plist */,
+				F248F210CD5B0F491DCDD892 /* share/start.c */,
+				919964860709D74D1F359528 /* look/start.c */,
+				4F34AFF16BD6EE3FDE13B511 /* share/Info.plist */,
+				E67C8EFDD12C440456760272 /* share/Page.js */,
+				507422DD573E27BB1E19DA18 /* shared/Recording.swift */,
+				72D84CD05DFFEAA331DD0FB5 /* app/Live.swift */,
+				74009160743E6AFCC0AE5222 /* widgets/Widgets.swift */,
+				836AE8236171D2838D292F35 /* widgets/Info.plist */,
+				967396F5A63C7651CE90DB36 /* screen/start.c */,
+				A74054C322E357D15E08D654 /* screen/Info.plist */,
+				8109A2FD2844091E2E32EC32 /* look/Info.plist */,
 				72B1E145FF31C363E2C55051 /* Config.xcconfig */,
 				3FCB7809F6EB9AB9D5E1FA99 /* Shared.entitlements */,
 				43C98F97E490232FD0085001 /* build-rust.sh */,
@@ -68,29 +159,69 @@
 		393361AF6530F8D99981D02B /* Fusion target */ = {isa = PBXNativeTarget; buildConfigurationList = 87AA0EBFE834E538939C153C /* Fusion configurations */; buildPhases = (
 				168017323B2122379789DCFF /* App sources */,
 				8B3CF8E87C9099180E5CF488 /* App resources */,
-				B48046FD43E17F32B15BD9C5 /* Embed the keyboard */,
+				B48046FD43E17F32B15BD9C5 /* Embed the extensions */,
+				C5B90BE4C1302160B8FA11A0 /* Embed the Watch app */,
 			); buildRules = (); dependencies = (
 				D0653E8D6D811AACCF337BE5 /* Fusion needs Rust */,
 				BECCB8E76506227B2FFD84B6 /* Fusion needs FusionKeyboard */,
+				D04473FEFA1F1B9F33E17C73 /* Fusion needs FusionWatch */,
+				7A8BF6266B59590FFB64F849 /* Fusion needs FusionShare */,
+				5E246367B5197C0A1BFD30DE /* Fusion needs FusionWidgets */,
+				01ADA688BC91414CDB60D755 /* Fusion needs FusionScreen */,
+				66F804F1DDFBB2B70834A927 /* Fusion needs FusionLook */,
 			); name = Fusion; productName = Fusion; productReference = ADCCA02D13DE3CF0641D4AFF /* Fusion.app */; productType = "com.apple.product-type.application"; };
 		54B5A24EBB5C662F5DE26286 /* FusionKeyboard target */ = {isa = PBXNativeTarget; buildConfigurationList = 482D45FADA45CFC2ACF932BD /* FusionKeyboard configurations */; buildPhases = (
 				52E76CBEA919AEA32EBC6E75 /* Keyboard sources */,
 			); buildRules = (); dependencies = (
 				9556C7194D77857C6EF518C7 /* FusionKeyboard needs Rust */,
 			); name = FusionKeyboard; productName = FusionKeyboard; productReference = 927B36FCB4F2127047EB4F2D /* FusionKeyboard.appex */; productType = "com.apple.product-type.app-extension"; };
+		CBCB4ED2B8B93C0B6C92B906 /* FusionShare target */ = {isa = PBXNativeTarget; buildConfigurationList = D4F1CECFE0007A584E16154E /* FusionShare configurations */; buildPhases = (
+				BFC82D1D921DB43A0A23E4AD /* Share sources */,
+				B32E4B8D4548BD9E63F82153 /* Share resources */,
+			); buildRules = (); dependencies = (
+				B7ED11744BB7BA91C9A0DC06 /* FusionShare needs Rust */,
+			); name = FusionShare; productName = FusionShare; productReference = 45FA46150136053528761AF6 /* FusionShare.appex */; productType = "com.apple.product-type.app-extension"; };
+		5EB7D624CDF7712426AE5D9E /* FusionLook target */ = {isa = PBXNativeTarget; buildConfigurationList = F630CFEFFDA2FABAFF7B433C /* FusionLook configurations */; buildPhases = (
+				2FF0B9CA6696496786473DCA /* Look sources */,
+				4C4F4F4B0000000000000003 /* Look resources */,
+			); buildRules = (); dependencies = (
+				638662F0E8AAFCE3B13E9593 /* FusionLook needs Rust */,
+			); name = FusionLook; productName = FusionLook; productReference = 4823B8F3E8A91DBF8D856516 /* FusionLook.appex */; productType = "com.apple.product-type.app-extension"; };
+		3389E621290FF8D004E67B44 /* FusionWatch target */ = {isa = PBXNativeTarget; buildConfigurationList = 0B2306BF43D4E789A5545F3D /* FusionWatch configurations */; buildPhases = (F0C37110D287E0FDBF5ACC1B /* Watch sources */, 0B8AA410A3987397BD516E22 /* Watch resources */, ); buildRules = (); dependencies = (); name = FusionWatch; productName = FusionWatch; productReference = 80C3561EE26F01E7D7B259B3 /* FusionWatch.app */; productType = "com.apple.product-type.application"; };
+		642C4448ED701BCBE104F3CC /* FusionScreen target */ = {isa = PBXNativeTarget; buildConfigurationList = A0D9B3047894422F87522B6D /* FusionScreen configurations */; buildPhases = (
+				E3556093AE83E4909E832715 /* FusionScreen sources */,
+			); buildRules = (); dependencies = (
+				AAF6090494E48E6763EECF78 /* FusionScreen needs Rust */,
+			); name = FusionScreen; productName = FusionScreen; productReference = 2AC2E3266886D753EE06A997 /* FusionScreen.appex */; productType = "com.apple.product-type.app-extension"; };
+		FDAEA92BB5BD2A2E1F5CA0C7 /* FusionWidgets target */ = {isa = PBXNativeTarget; buildConfigurationList = 3679B8DFD73DA06C577825DC /* FusionWidgets configurations */; buildPhases = (
+				E7E19982433E946DDC81640D /* FusionWidgets sources */,
+			); buildRules = (); dependencies = (
+			); name = FusionWidgets; productName = FusionWidgets; productReference = D8B78D5447357CDBC5F0F477 /* FusionWidgets.appex */; productType = "com.apple.product-type.app-extension"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
 		A2C37EF125A7E9061C28E18E /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2600; }; buildConfigurationList = EA4CB304C2116E38EA8A7F98 /* Project configurations */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = 62BCE9422FF2D14F69AB80A1 /* Main */; productRefGroup = FE0A091FDBFB3E9C31B7A1BD /* Products */; projectDirPath = ""; projectRoot = ""; targets = (
 				393361AF6530F8D99981D02B /* Fusion target */,
 				54B5A24EBB5C662F5DE26286 /* FusionKeyboard target */,
+				CBCB4ED2B8B93C0B6C92B906 /* FusionShare target */,
+				FDAEA92BB5BD2A2E1F5CA0C7 /* FusionWidgets target */,
+				642C4448ED701BCBE104F3CC /* FusionScreen target */,
+				5EB7D624CDF7712426AE5D9E /* FusionLook target */,
+				3389E621290FF8D004E67B44 /* FusionWatch target */,
 				C07E25B0557BC2BA6E8CA47E /* Rust target */,
 			); };
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		4C4F4F4B0000000000000003 /* Look resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
+				4C4F4F4B0000000000000002 /* look/Assets.xcassets in target */,
+			); };
 		8B3CF8E87C9099180E5CF488 /* App resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
 				697414F65ACA00A2ADD8CD81 /* Assets.xcassets in target */,
+			); };
+		0B8AA410A3987397BD516E22 /* Watch resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (A82E0B8EDB9B31331A564206 /* watch/Assets.xcassets in Watch target */, ); };
+		B32E4B8D4548BD9E63F82153 /* Share resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
+				4EAA85CEBE690D3824359453 /* share/Page.js in FusionShare */,
 			); };
 /* End PBXResourcesBuildPhase section */
 
@@ -101,9 +232,29 @@
 /* Begin PBXSourcesBuildPhase section */
 		168017323B2122379789DCFF /* App sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
 				F945033713544CBBF7883B76 /* main.c in target */,
+				A358773BB49E616DBA3E750D /* shared/Intents.swift in target */,
+				03236EE75F265A561FCFDB94 /* shared/Words.swift in target */,
+				18FAC80C33DFF0976837F7D9 /* app/Bridge.swift in target */,
+				B5E20F520DD1B360C9DFE07D /* shared/Recording.swift in Fusion */,
+				6A010B67776C238F30F4A76B /* app/Live.swift in Fusion */,
+				3D5C1A0E7B9F42688E1D0A55 /* Ear.swift in target */,
 			); };
 		52E76CBEA919AEA32EBC6E75 /* Keyboard sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
 				52FBA7A3D32D0935A158AFCA /* start.c in target */,
+			); };
+		BFC82D1D921DB43A0A23E4AD /* Share sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
+				5D13A9E06352C4ADA94DDC3F /* share/start.c in target */,
+			); };
+		2FF0B9CA6696496786473DCA /* Look sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
+				4BB4885644530368CCC804F8 /* look/start.c in target */,
+			); };
+		F0C37110D287E0FDBF5ACC1B /* Watch sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (AAE8D7F6079EB87B12AE60FD /* shared/Intents.swift in Watch target */, D764F8E97EBC4D2A26EBBDCF /* shared/Words.swift in Watch target */, C56A740E4D27C07EF026B017 /* watch/FusionWatch.swift in Watch target */, 47B0FE39203EDD81F5932A90 /* watch/Phone.swift in Watch target */, 2120136BFCCF0B3FA6613161 /* watch/Recorder.swift in Watch target */, ); };
+		E3556093AE83E4909E832715 /* FusionScreen sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
+				D41A5A2BBFC204A31033575C /* screen/start.c in FusionScreen */,
+			); };
+		E7E19982433E946DDC81640D /* FusionWidgets sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; files = (
+				7107EABF8C57A9486CFA7E94 /* widgets/Widgets.swift in FusionWidgets */,
+				ED930BCE92E6BAD942CF7D6B /* shared/Recording.swift in FusionWidgets */,
 			); };
 /* End PBXSourcesBuildPhase section */
 
@@ -111,6 +262,14 @@
 		D0653E8D6D811AACCF337BE5 /* Fusion needs Rust */ = {isa = PBXTargetDependency; target = C07E25B0557BC2BA6E8CA47E /* Rust target */; targetProxy = 73BFD178205F3BBB04DEE42B /* Fusion needs Rust proxy */; };
 		BECCB8E76506227B2FFD84B6 /* Fusion needs FusionKeyboard */ = {isa = PBXTargetDependency; target = 54B5A24EBB5C662F5DE26286 /* FusionKeyboard target */; targetProxy = 835F95ABD6DDDAB0BD94576E /* Fusion needs FusionKeyboard proxy */; };
 		9556C7194D77857C6EF518C7 /* FusionKeyboard needs Rust */ = {isa = PBXTargetDependency; target = C07E25B0557BC2BA6E8CA47E /* Rust target */; targetProxy = 5E65E8E26BD03E3AEF225972 /* FusionKeyboard needs Rust proxy */; };
+		7A8BF6266B59590FFB64F849 /* Fusion needs FusionShare */ = {isa = PBXTargetDependency; target = CBCB4ED2B8B93C0B6C92B906 /* FusionShare target */; targetProxy = 2C6148F907E785DFFDA1021A /* Fusion needs FusionShare proxy */; };
+		66F804F1DDFBB2B70834A927 /* Fusion needs FusionLook */ = {isa = PBXTargetDependency; target = 5EB7D624CDF7712426AE5D9E /* FusionLook target */; targetProxy = DB76FB998C659EDFF61BD48A /* Fusion needs FusionLook proxy */; };
+		B7ED11744BB7BA91C9A0DC06 /* FusionShare needs Rust */ = {isa = PBXTargetDependency; target = C07E25B0557BC2BA6E8CA47E /* Rust target */; targetProxy = 8E6016B2B804D99B2D028830 /* FusionShare needs Rust proxy */; };
+		638662F0E8AAFCE3B13E9593 /* FusionLook needs Rust */ = {isa = PBXTargetDependency; target = C07E25B0557BC2BA6E8CA47E /* Rust target */; targetProxy = 705CA9255519150F32358EB2 /* FusionLook needs Rust proxy */; };
+		D04473FEFA1F1B9F33E17C73 /* Fusion needs FusionWatch */ = {isa = PBXTargetDependency; target = 3389E621290FF8D004E67B44 /* FusionWatch target */; targetProxy = 68B809EA6D413F6CB7DC6294 /* Fusion needs FusionWatch proxy */; };
+		AAF6090494E48E6763EECF78 /* FusionScreen needs Rust */ = {isa = PBXTargetDependency; target = C07E25B0557BC2BA6E8CA47E /* Rust target */; targetProxy = 5DEABF85BD330D08828691C7 /* FusionScreen needs Rust proxy */; };
+		01ADA688BC91414CDB60D755 /* Fusion needs FusionScreen */ = {isa = PBXTargetDependency; target = 642C4448ED701BCBE104F3CC /* FusionScreen target */; targetProxy = 3CB2F627FEA4251A769E782C /* Fusion needs FusionScreen proxy */; };
+		5E246367B5197C0A1BFD30DE /* Fusion needs FusionWidgets */ = {isa = PBXTargetDependency; target = FDAEA92BB5BD2A2E1F5CA0C7 /* FusionWidgets target */; targetProxy = A1B6F6F704179BB1C3490D4D /* Fusion needs FusionWidgets proxy */; };
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -131,6 +290,8 @@
 		488ACF5453A4AC612DB753DE /* Fusion Debug */ = {isa = XCBuildConfiguration; buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_FILE = app/Info.plist;
+				SWIFT_OBJC_BRIDGING_HEADER = app/Fusion.h;
+				SWIFT_VERSION = 5.0;
 				OTHER_LDFLAGS = "$(inherited) $(FUSION_FRAMEWORKS)";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID)";
 				PRODUCT_NAME = Fusion;
@@ -139,6 +300,8 @@
 		5F9E65A03B083CA2A7CB0470 /* Fusion Release */ = {isa = XCBuildConfiguration; buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_FILE = app/Info.plist;
+				SWIFT_OBJC_BRIDGING_HEADER = app/Fusion.h;
+				SWIFT_VERSION = 5.0;
 				OTHER_LDFLAGS = "$(inherited) $(FUSION_FRAMEWORKS)";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID)";
 				PRODUCT_NAME = Fusion;
@@ -160,6 +323,86 @@
 				SKIP_INSTALL = YES;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
 			}; name = Release; };
+		269FCC475587EC3E7DDD474B /* FusionShare Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = share/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).share";
+				PRODUCT_NAME = FusionShare;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
+			}; name = Debug; };
+		0EAFEC3CB901B01AF966BACE /* FusionLook Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = look/Info.plist;
+				OTHER_LDFLAGS = "$(inherited) $(FUSION_FRAMEWORKS)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).look";
+				PRODUCT_NAME = FusionLook;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
+			}; name = Debug; };
+		FA152D9C80E93EC461172070 /* FusionShare Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = share/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).share";
+				PRODUCT_NAME = FusionShare;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
+			}; name = Release; };
+		E545E8B6A0C49B7917E738BA /* FusionLook Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = look/Info.plist;
+				OTHER_LDFLAGS = "$(inherited) $(FUSION_FRAMEWORKS)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).look";
+				PRODUCT_NAME = FusionLook;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
+			}; name = Release; };
+		6C3295B9FC59B62BD1B92E10 /* FusionWatch Debug */ = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; INFOPLIST_FILE = watch/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).watch"; PRODUCT_NAME = FusionWatch; SDKROOT = watchos; SUPPORTED_PLATFORMS = "watchos watchsimulator"; TARGETED_DEVICE_FAMILY = 4; ARCHS = "$(ARCHS_STANDARD)"; WATCHOS_DEPLOYMENT_TARGET = 10.0; CODE_SIGN_ENTITLEMENTS = ""; OTHER_LDFLAGS = ""; SWIFT_VERSION = 5.0; SKIP_INSTALL = YES; LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks"; }; name = Debug; };
+		3F6906E5F6F6E95C983611E1 /* FusionWatch Release */ = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; INFOPLIST_FILE = watch/Info.plist; PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).watch"; PRODUCT_NAME = FusionWatch; SDKROOT = watchos; SUPPORTED_PLATFORMS = "watchos watchsimulator"; TARGETED_DEVICE_FAMILY = 4; ARCHS = "$(ARCHS_STANDARD)"; WATCHOS_DEPLOYMENT_TARGET = 10.0; CODE_SIGN_ENTITLEMENTS = ""; OTHER_LDFLAGS = ""; SWIFT_VERSION = 5.0; SKIP_INSTALL = YES; LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks"; }; name = Release; };
+		0CD6775C3D989C5587A03DD5 /* FusionScreen Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = screen/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).screen";
+				PRODUCT_NAME = FusionScreen;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
+				OTHER_LDFLAGS = "$(inherited) $(FUSION_SCREEN_FRAMEWORKS)";
+			}; name = Debug; };
+		197E14B3F1B149CBB3C19C59 /* FusionScreen Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = screen/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).screen";
+				PRODUCT_NAME = FusionScreen;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
+				OTHER_LDFLAGS = "$(inherited) $(FUSION_SCREEN_FRAMEWORKS)";
+			}; name = Release; };
+		769AC23B4D31C7E08D2EEE83 /* FusionWidgets Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = widgets/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).widgets";
+				PRODUCT_NAME = FusionWidgets;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
+				OTHER_LDFLAGS = "";
+				SWIFT_VERSION = 5.0;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) FUSION_WIDGETS";
+				CODE_SIGN_ENTITLEMENTS = "";
+			}; name = Debug; };
+		29984677F580B42766A7AD03 /* FusionWidgets Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = widgets/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FUSION_ID).widgets";
+				PRODUCT_NAME = FusionWidgets;
+				SKIP_INSTALL = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../../Frameworks";
+				OTHER_LDFLAGS = "";
+				SWIFT_VERSION = 5.0;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) FUSION_WIDGETS";
+				CODE_SIGN_ENTITLEMENTS = "";
+			}; name = Release; };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -178,6 +421,23 @@
 		482D45FADA45CFC2ACF932BD /* FusionKeyboard configurations */ = {isa = XCConfigurationList; buildConfigurations = (
 				76CCEB1A658D498736BDD198 /* FusionKeyboard Debug */,
 				7C7038E4657AF5CA9A742D58 /* FusionKeyboard Release */,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		D4F1CECFE0007A584E16154E /* FusionShare configurations */ = {isa = XCConfigurationList; buildConfigurations = (
+				269FCC475587EC3E7DDD474B /* FusionShare Debug */,
+				FA152D9C80E93EC461172070 /* FusionShare Release */,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		F630CFEFFDA2FABAFF7B433C /* FusionLook configurations */ = {isa = XCConfigurationList; buildConfigurations = (
+				0EAFEC3CB901B01AF966BACE /* FusionLook Debug */,
+				E545E8B6A0C49B7917E738BA /* FusionLook Release */,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		0B2306BF43D4E789A5545F3D /* FusionWatch configurations */ = {isa = XCConfigurationList; buildConfigurations = (6C3295B9FC59B62BD1B92E10 /* FusionWatch Debug */, 3F6906E5F6F6E95C983611E1 /* FusionWatch Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A0D9B3047894422F87522B6D /* FusionScreen configurations */ = {isa = XCConfigurationList; buildConfigurations = (
+				0CD6775C3D989C5587A03DD5 /* FusionScreen Debug */,
+				197E14B3F1B149CBB3C19C59 /* FusionScreen Release */,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		3679B8DFD73DA06C577825DC /* FusionWidgets configurations */ = {isa = XCConfigurationList; buildConfigurations = (
+				769AC23B4D31C7E08D2EEE83 /* FusionWidgets Debug */,
+				29984677F580B42766A7AD03 /* FusionWidgets Release */,
 			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};

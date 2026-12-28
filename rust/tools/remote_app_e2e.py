@@ -25,6 +25,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+CHROME = os.environ.get("CHROME") or ("/usr/bin/google-chrome" if sys.platform != "darwin" else
+                                       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 RELEASE = ROOT / "rust/app/target/release"
 RUST, FAKE = RELEASE / "fusion", RELEASE / "examples/fake_cloudflared"
 WORK = ROOT / "rust/app/target/remote-app-e2e"
@@ -123,7 +125,7 @@ def tunnel_port():
 def run(play, token, edge):
     local = {"Authorization": f"Bearer {token}", "X-Fusion": "1", "Content-Type": "application/json"}
     api = lambda m, p, b=None: http(m, f"http://127.0.0.1:{API}{p}", local, b)
-    b = play.chromium.launch(executable_path="/usr/bin/google-chrome",
+    b = play.chromium.launch(executable_path=CHROME,
                              args=["--no-sandbox", "--no-proxy-server", "--host-resolver-rules=MAP *.trycloudflare.com:443 127.0.0.1:%d" % EDGE])
     # cloudflared's stand-in, not the real edge
     st, v, _ = api("PUT", "/api/mcp/settings", {"settings": {"enabled": False, "port": MCP, "tunnel": "off", "connector": "cloudflared"}})

@@ -2,19 +2,25 @@
 //! against a real Fusion, but for the screen.
 //!
 //! `try_phone <folder> <host:port> <do> [words]`. Every address is dialled at `host:port` (the mesh's own address
-//! isn't there without a phone on the mesh). Prints one JSON line; exit 1 with Fusion's or the phone's own words.
+//! isn't there without a phone on the mesh). With `LOSE=1` each change arrives and its answer gets lost. Prints one JSON line; exit 1 with Fusion's or the phone's own words.
 
 use std::fmt::Write as _;
 use std::io::{Read, Write as _};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use fusion_phone::client::{Answer, Call, Client, Http, pair};
+use fusion_phone::changes;
+use fusion_phone::client::{Account, Answer, Call, Client, Http, Problem, pair};
+use fusion_phone::kept::{Kept, notice};
+use fusion_phone::links::{self, Link};
+use fusion_phone::quick::{self, Quick, With};
 use fusion_phone::screens::{self, Here};
 use fusion_phone::store::{Folder, Secrets};
+use fusion_phone::talk::{Fusion, RATE, Stage, Talk};
 use fusion_phone::when::Clock;
-use fusion_phone::{link, now_ms, outbox, sync};
+use fusion_phone::{link, narrow, now_ms, outbox, review, sent, sync, tape};
 use serde_json::{Value, json};
 
 struct Dial(String);
@@ -51,6 +57,9 @@ impl Http for Dial {
             .and_then(|h| h.split(' ').nth(1))
             .and_then(|s| s.parse().ok())
             .ok_or("no status")?;
+        if call.method != "GET" && std::env::var_os("LOSE").is_some() {
+            return Err("the connection broke".into());
+        }
         Ok(Answer {
             status,
             body: all[cut + 4..].to_vec(),
@@ -74,6 +83,76 @@ impl Secrets for Token {
     }
 }
 
+/// A conversation's way to Fusion.
+struct Paired(Dial, Account, String);
+
+impl Fusion for Paired {
+    fn with(
+        &self,
+        work: &mut dyn FnMut(&Client<'_>) -> Result<(), Problem>,
+    ) -> Result<(), Problem> {
+        work(&Client::new(&self.0, &self.1, &self.2))
+    }
+}
+
+/// The device's voice and screen: what would be read aloud.
+#[derive(Default)]
+struct Told(Mutex<Vec<String>>);
+
+impl Stage for Told {
+    fn changed(&self) {}
+    fn say(&self, words: &str) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.push(words.into());
+    }
+    fn hush(&self) {}
+    fn speaking(&self) -> bool {
+        false
+    }
+}
+
+/// Say a WAV to Fusion as the microphone would, and wait for the answer.
+fn talk(with: Paired, wav: &str) -> Result<Value, String> {
+    let (x, rate) = fusion_voice::wav::decode(&std::fs::read(wav).map_err(|e| e.to_string())?)?;
+    let mut sound = fusion_voice::wav::resample(&x, rate, 16_000);
+    // (a pause ends it)
+    sound.extend(vec![0.0; RATE * 3 / 2]);
+    let told = Arc::new(Told::default());
+    let t = Talk::new(Arc::new(with), told.clone(), "en-AU");
+    t.microphone(true);
+    let mut live = Vec::new();
+    for piece in sound.chunks(RATE / 10) {
+        t.sound(piece);
+        std::thread::sleep(Duration::from_millis(100));
+        let now = t.shown().now;
+        if !now.is_empty() && live.last() != Some(&now) {
+            live.push(now);
+        }
+    }
+    for _ in 0..600 {
+        let s = t.shown();
+        if s.lines.len() >= 2 && s.doing.starts_with("Listening") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let lines: Vec<_> = t
+        .shown()
+        .lines
+        .iter()
+        .map(|l| json!([format!("{:?}", l.who), l.text]))
+        .collect();
+    let read = told.0.lock().unwrap_or_else(PoisonError::into_inner);
+    Ok(json!({"live": live, "lines": lines, "read": *read}))
+}
+
+fn client_of(folder: &Folder, secrets: &Token) -> Result<(Account, String), String> {
+    Ok((
+        folder.account().ok_or("not paired")?,
+        secrets.token().ok_or("no token")?,
+    ))
+}
+
 fn run(args: &[String]) -> Result<Value, String> {
     let [dir, at, what, rest @ ..] = args else {
         return Err("try_phone <folder> <host:port> <do> [words]".into());
@@ -82,10 +161,11 @@ fn run(args: &[String]) -> Result<Value, String> {
     let dir = Path::new(dir);
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let (folder, secrets, http) = (Folder::new(dir), Token(dir.join("token")), Dial(at.clone()));
+    let kept = Kept::new(&dir.join("kept"), "test");
     let client = || {
         let account = folder.account().ok_or("not paired")?;
         let token = secrets.token().ok_or("no token")?;
-        Ok::<_, String>(Client::new(&http, &account, &token))
+        Ok::<_, String>(Client::new(&http, &account, &token).keeping(&kept))
     };
     Ok(match what.as_str() {
         "pair" => {
@@ -94,6 +174,19 @@ fn run(args: &[String]) -> Result<Value, String> {
             folder.joined(&account)?;
             secrets.set_token(Some(&token))?;
             json!({"name": account.name, "addresses": account.addresses})
+        }
+        // a part of a file, as the player fetches it: `<from> <bytes> <call>`
+        "part" => {
+            let [from, size, call] = rest else {
+                return Err("part <from> <bytes> <call>".into());
+            };
+            let of = |n: &String| n.parse::<u64>().map_err(|e| e.to_string());
+            let (from, size) = (of(from)?, of(size)?);
+            let (a, t) = client_of(&folder, &secrets)?;
+            let c = Client::new(&http, &a, &t);
+            let p = c.part(call, from, size).map_err(|e| e.to_string())?;
+            let sum: u64 = p.bytes.iter().map(|b| u64::from(*b)).sum();
+            json!({"kind": p.kind, "of": p.of, "bytes": p.bytes.len(), "sum": sum, "locks": c.locks()})
         }
         "sync" => {
             let done = sync::sync(&folder, &secrets, &http).map_err(|e| e.to_string())?;
@@ -135,23 +228,128 @@ fn run(args: &[String]) -> Result<Value, String> {
                 waiting: &waiting,
             };
             json!(match client() {
-                Ok(c) => screens::load(&go, &c, &here).map_err(|e| e.to_string())?,
+                Ok(c) => {
+                    let mut page = screens::load(&go, &c, &here).map_err(|e| e.to_string())?;
+                    page.away = notice(
+                        kept.is_away(),
+                        c.old(),
+                        changes::waiting(&folder),
+                        &here.clock,
+                    );
+                    page
+                }
                 Err(_) => screens::at_once(&go, &here),
             })
         }
+        // what a sheet to pick from lists
+        "choices" => {
+            let among = serde_json::from_str(&words).map_err(|e| e.to_string())?;
+            json!({"choices": review::choices(&client()?, &among).map_err(|e| e.to_string())?})
+        }
+        // what can be done with these files at once
+        "several" => json!(narrow::several(rest)),
         "tell" => {
             let t = serde_json::from_str(&words).map_err(|e| e.to_string())?;
             screens::tell(&client()?, &t).map_err(|e| e.to_string())?;
             json!({})
         }
+        // a tap in the app: told now, or once the computer is back
+        "change" => {
+            let t = serde_json::from_str(&words).map_err(|e| e.to_string())?;
+            let told = changes::tell(&folder, &client()?, &t).map_err(|e| e.to_string())?;
+            json!({"waits": told == changes::Told::Waits, "waiting": changes::waiting(&folder)})
+        }
+        "changes" => {
+            let sent = changes::send(&folder, &client()?).map_err(|e| e.to_string())?;
+            json!({"sent": sent, "refused": changes::refused(&folder), "waiting": changes::waiting(&folder)})
+        }
+        // what Siri, a shortcut and the Watch ask: {"do": "ask", "words": "..."}
+        "quick" => {
+            let q: Quick = serde_json::from_str(&words).map_err(|e| e.to_string())?;
+            let account = folder.account();
+            let c = client();
+            let with = With {
+                folder: &folder,
+                fusion: c.as_ref().ok().zip(account.as_ref()),
+                id: format!("q{}", now_ms()),
+            };
+            json!(quick::run(&q, &with))
+        }
+        // a link another app opens, and where its answer would go once the owner says yes
+        "link" => match links::parse(&words)? {
+            Link::Pair(_) => json!({"pair": true}),
+            Link::Open(go) => json!({ "open": go }),
+            Link::Add { what, .. } => json!({"add": what.shown()}),
+            Link::Answer { what, back } => {
+                let account = folder.account();
+                let c = client();
+                let with = With {
+                    folder: &folder,
+                    fusion: c.as_ref().ok().zip(account.as_ref()),
+                    id: format!("q{}", now_ms()),
+                };
+                json!({"who": back.who(), "goes": back.told(&quick::run(&what, &with))})
+            }
+        },
         "keep" => {
             let from = Path::new(&words);
             let name = from.file_name().unwrap_or_default().to_string_lossy();
             outbox::copy(&folder, &format!("k{}", now_ms()), &name, from)?;
             json!(outbox::waiting(&folder).len())
         }
-        "send" => json!(outbox::send(&folder, &client()?, &|_, _| {}).map_err(|e| e.to_string())?),
+        // a recording as it's made: each part sent as soon as it's there. `left`: the app is closed before it's stopped
+        "tape" => {
+            let v: Value = serde_json::from_str(&words).map_err(|e| e.to_string())?;
+            let about: tape::About =
+                serde_json::from_value(v["about"].clone()).map_err(|e| e.to_string())?;
+            let t = tape::Tape::begin(&folder, &format!("t{}", now_ms()), &about)?;
+            for part in v["parts"].as_array().into_iter().flatten() {
+                let part = Path::new(part.as_str().unwrap_or_default());
+                std::fs::copy(part, t.next_part(about.how)).map_err(|e| e.to_string())?;
+                let _ = outbox::send_live(&t, &client()?);
+            }
+            if v["left"] != true {
+                t.end()?;
+            }
+            json!({"sent": t.sent()})
+        }
+        // the app opens again
+        "recover" => json!(tape::recover(&folder)),
+        // a note, people, tags and a collection (as JSON): with everything that waits, or written once it has left
+        "with" | "send-then-with" => {
+            let with: sent::With = serde_json::from_str(&words).map_err(|e| e.to_string())?;
+            let ids: Vec<String> = outbox::waiting(&folder).into_iter().map(|w| w.id).collect();
+            if what == "with" {
+                sent::put(&folder, &ids, &[], &with)?;
+            } else {
+                let c = client()?;
+                let gone = outbox::send(&folder, &c, &|_, _| {}).map_err(|e| e.to_string())?;
+                sent::put(&folder, &ids, &gone, &with)?;
+                outbox::send(&folder, &c, &|_, _| {}).map_err(|e| e.to_string())?;
+            }
+            json!(ids.len())
+        }
+        "to-pick" => {
+            sent::refresh(&folder, &client()?).map_err(|e| e.to_string())?;
+            let c = sent::choices(&folder);
+            json!({"people": c.people, "tags": c.tags, "collections": c.collections})
+        }
+        // whether Fusion has this file of the device's
+        "known" => {
+            let m = sent::mine(Path::new(&words))?;
+            json!(sent::known(&client()?, &m).map_err(|e| e.to_string())?)
+        }
+        "send" => json!(
+            outbox::send(&folder, &client()?, &|_, _| {})
+                .map_err(|e| e.to_string())?
+                .len()
+        ),
         // how big an answer is, and how it begins
+        "talk" => {
+            let account = folder.account().ok_or("not paired")?;
+            let token = secrets.token().ok_or("no token")?;
+            talk(Paired(Dial(at.clone()), account, token), &words)?
+        }
         "bytes" => {
             let b = client()?.bytes(&words).map_err(|e| e.to_string())?;
             json!({"size": b.len(), "starts": b.iter().take(4).collect::<Vec<_>>()})

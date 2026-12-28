@@ -280,6 +280,43 @@ fn tags_and_metadata_from_flows_and_the_api() -> Result<()> {
     );
     assert_eq!(status, 404);
 
+    // many files at once: only those it changed are named, so it can be undone
+    let r = format!("x{rid}");
+    let (status, v) = call(
+        &api,
+        "POST /api/tags/files",
+        &[],
+        &[],
+        json!({"files": [x, r, "x99999"], "add": "work, 2026"}),
+    );
+    assert_eq!(status, 200, "{v}");
+    assert_eq!(v["changed"], json!([x, r]), "{v}");
+    assert_eq!(v["gone"], json!(["x99999"]), "{v}");
+    let (_, v) = call(
+        &api,
+        "POST /api/tags/files",
+        &[],
+        &[],
+        json!({"files": [x, r], "remove": ["2026"]}),
+    );
+    assert_eq!(v["changed"], json!([x, r]), "{v}");
+    let (_, v) = call(
+        &api,
+        "POST /api/tags/files",
+        &[],
+        &[],
+        json!({"files": [x, r], "remove": ["2026"]}),
+    );
+    assert_eq!(v["changed"], json!([]), "{v}");
+    let (status, _) = call(
+        &api,
+        "POST /api/tags/files",
+        &[],
+        &[],
+        json!({"files": [x]}),
+    );
+    assert_eq!(status, 400);
+
     // search.tags as a node
     let env = env_for(&api, &d);
     let view = fusion_flow::ResourceView {
@@ -324,7 +361,7 @@ fn the_graph_words_and_voices_found() -> Result<()> {
     );
     let exact = crate::search::find_nodes(&st, "Lahor", "", Match::Exact, 0.85, 5)?;
     assert!(exact.is_empty(), "{exact:?}");
-    let exact = crate::search::find_nodes(&st, "LAHORE", "location", Match::Exact, 0.85, 5)?;
+    let exact = crate::search::find_nodes(&st, "LAHORE", "cities", Match::Exact, 0.85, 5)?;
     assert_eq!(exact.len(), 1, "{exact:?}");
     // words in the transcripts, also spelled otherwise
     let hits = crate::search::content(&st, "doodh", &["transcripts".into()], false, 50)?;

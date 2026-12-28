@@ -32,7 +32,7 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
 
 /// The masker a text node uses: the graph's names and the owner's rules (the `_text` key), else built-in rules
 /// only (no app, as in tests).
-fn masker(ctx: &StepCtx<'_>) -> Result<Masker, StepError> {
+pub(crate) fn masker(ctx: &StepCtx<'_>) -> Result<Masker, StepError> {
     match app_of(ctx.env) {
         Some(app) => crate::data::masker_for(app, "_text"),
         None => Ok(plain_masker()),

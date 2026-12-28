@@ -7,8 +7,9 @@ Fusion on your iPhone and iPad, in two parts:
 - **The keyboard**: in any app it suggests the names and spellings in your dictionary, turns a shortcut into a whole
   text, and searches your archive so you can insert what you find.
 
-!!! warning "New, and not tried on a device yet"
-    The app is built and its logic is tested, but nobody has used it on an iPhone or iPad yet.
+!!! warning "New, and not tried on a real device yet"
+    The app and its keyboard work in Apple's iPhone and iPad simulator, but nobody has used them on a real iPhone or
+    iPad yet.
 
 **What stays where.** Your dictionary and snippets are kept on the device, so they work without a connection. Your
 archive and clipboard history stay on your computer: the device asks for them, so the computer has to be awake with
@@ -31,11 +32,17 @@ pairing stay.
 
 The device reaches your computer over a Cloudflare tunnel or the mesh. Turn one on first:
 
-- **Your own Cloudflare tunnel** (Settings › MCP and remote access): works anywhere, and the address stays.
+- **Your own Cloudflare tunnel** (Settings › Sign-in and remote access): works anywhere, and the address stays.
 - **The mesh** (Settings › Mesh): private, through the Mobile Nebula app. The device must be on the mesh.
 - **A quick tunnel** works too, but its address changes each time it starts, and then you pair again.
 
 With both a tunnel and the mesh on, the device tries the tunnel first.
+
+Whichever it is, what the device and your computer say to each other is locked for the two of them, end to end: Cloudflare
+passes it on and can't read it. It sees that there was a call, when, and how big it was.
+
+A device paired before Fusion could do this locks its calls after its next contact, by itself. To be sure nobody stood in
+between at that moment, unpair it and pair it again: the code on your screen carries your computer's key.
 
 1. On the computer, open **Settings › iPhone and iPad** and press **Pair a device**.
 2. Point the device's camera at the code and tap the link. Fusion opens and pairs.
@@ -48,24 +55,108 @@ and tap **Paste the pairing link** in the app's **More › Set up**.
 | Tab | What it's for |
 |---|---|
 | **Home** | One box to search or ask anything. Under it: your latest searches, and how many things wait for you |
-| **Library** | Everything you keep, newest first, by day. Pick recordings, videos, pictures, documents or email |
-| **Capture** | Record, add photos and videos, add files, paste a link to a web page. Below: what Fusion works on now, and which folders it watches |
-| **People** | Everyone Fusion knows by voice or face, and faces still to be named |
-| **More** | What waits for you, alerts, your dictionary, setting up, and the rest of Fusion in the browser |
+| **Library** | Everything you keep, newest first, by day. Pick recordings, videos, pictures, documents or email, or go by homes, collections, tags, kinds, days, or topics and places |
+| **Capture** | Record sound, film, record the screen, take photos, scan paper, add photos, videos and files, paste a link to a web page. Below: what Fusion works on now, and which folders it watches |
+| **People** | Everyone Fusion knows by voice or face, voices and faces still to be named, and catching up with people |
+| **More** | What waits for you, alerts, your dictionary, setting up, and every other page of Fusion |
+
+**To talk with Fusion**, tap the microphone at the top of any screen (⇧⌘T on an iPad's own keyboard). Ask out loud: your
+words show while you speak, a pause sends them, and the answer is read from its first sentence. Speak over it to stop it
+and ask the next thing. **Microphone on** shows, with a red dot, for as long as it is; it turns off when you close the
+screen or leave the app. You can type as well: that answer isn't read out. A conversation here only looks things up. It
+can't change, send or delete anything.
+
+An iPhone or iPad with iOS 26 hears ten languages by itself (Cantonese, Chinese, English, French, German, Italian,
+Japanese, Korean, Portuguese and Spanish). Every other language, such as Urdu and Punjabi, and all of them on an older
+device, your own computer hears. Your voice never goes to Apple. The device's own voices read the answer; there's none
+for Urdu or Punjabi, and then it's only shown.
 
 On an iPad, the library and people show the list and the details side by side.
 
 **Results** come like on Fusion's own search page: an answer when you asked a question, with its sources numbered, then
 people, files and pictures. The [search operators](search.md) work here too.
 
-**A recording** opens with its text. Tap a line to play it from there. It plays on with the screen locked.
+**To sort or narrow a list**, in the library or the results, tap **Sort and filter**: by time, person, language, length,
+tag, collection or folder. What you picked stays above the list; tap it to change it.
 
-**To add something**, use **Capture**. It goes to your computer at once when it answers; if it doesn't, it's listed
-under **Waiting to be sent** and goes the next time you open the app. Keep the app open while a long video is sent:
-iOS stops an app soon after you leave it. On the computer the files are in `from-devices` in Fusion's folder, a folder for each day.
+**To do one thing with several files**, tap **Choose files**, tap each one, then **With 3 files** at the top: add them to
+a collection, tag them, or put them in a home.
 
-**The rest of Fusion** (the assistant, Teach, Automate, Settings) opens in the browser, once you have
-[opened Fusion to the internet](remote-access.md) behind a sign-in.
+**A recording** opens with its text. Tap a line to play it from there, and the text follows the sound. Change the
+speed or skip in the bar at the bottom; it plays on with the screen locked. In a recording you can also:
+
+- tap who's speaking to name or correct them;
+- hold a line to fix it, add one, delete it or copy it;
+- open its chapters, find words in it, and read what the AI wrote or ask for a summary, tasks or minutes;
+- share the text, or put the recording in a home, a collection or under a tag.
+
+**To review** lists what waits for you: voices and faces to name, homes, kinds, email, documents to file or
+running out, possible doubles, answers to check and approvals. The **More** tab shows how many. Hear a voice before you name it. After each answer, **Undo**
+takes it back.
+
+**Family documents**: scan a passport, a school report or a lease in **Capture**. Fusion says what it is, whose, and when
+it runs out, and **File it** puts it under that person. **More › People › Documents** has all of them, by section, and
+each person's page has theirs. Numbers such as a passport's stay hidden; open the file to read them.
+[More about documents and family](papers.md).
+
+**Family**: on a person's page, tap **Add … family or friends**, pick what they are, then who. **More › People ›
+Family** shows everyone, and asks about what seems to follow.
+
+**A person's page** has their voice and faces, homes, the words they use and what to catch up on. Rename them there, or
+merge two entries that are one person.
+
+**Your own fields** (Settings › Fields on the computer) show on recordings, people, collections and topics. Tap one to
+fill it in. Fields that link to other things are filled in on the computer.
+
+**To add something**, use **Capture**: record sound, film, record the screen, take a photo, scan paper into one PDF, or
+add photos, files or a link. [Record on iPhone, iPad and Apple Watch](recording-on-iphone.md) has all of recording: from
+the lock screen, without a connection, and what iOS doesn't allow.
+
+**From another app**, tap **Share** and pick **Fusion** (the first time, under **More**): files, photos, web pages or
+words. They're kept on the device, then sent. If you like, add a **note, people, tags** or a **collection** before you
+tap **Done**. Touch nothing and it closes by itself.
+
+**To look something up from another app**, select words, or pick a file, tap **Share** and pick **Search in Fusion** in
+the list below the apps. Your results open over the app you're in, and **Done** takes you back. For a file, it opens
+Fusion's own copy of it, whatever it's called, or says that Fusion doesn't have it.
+
+**In the Files app**, go to **On My iPhone › Fusion › Send to Fusion** and put files or whole folders there. The next time
+you open Fusion they're sent, and they leave the folder.
+
+What you add goes to your computer at once when it answers. If it doesn't, it's listed under **Waiting to be sent** and
+goes the next time you open the app, or in the background when iOS allows it, most often while the device charges. A long
+video goes on from where it stopped. On the computer the files are in `from-devices` in Fusion's folder, a folder for
+each day.
+
+**For typing**, under **More**: **Suggested words** are names and lines from your archive to add to the dictionary with a
+tap. **Clipboard** lists what you copied on your computer, once you allow it there; tap one to copy it here.
+
+**With an iPad's own keyboard**, hold **⌘** to see the shortcuts: ⌘F to search, ⌘1 to ⌘5 for the tabs, ⇧⌘N to record,
+⇧⌘R for what waits, ⇧⌘T to talk.
+
+**Every other page of Fusion** is under **More › All of Fusion**, listed as on the computer: the assistant, Teach,
+Automate, Settings and the rest. Those with a window beside them are your computer's own pages, shown inside the app.
+They open once you have [opened Fusion to the internet](remote-access.md) behind a sign-in; you sign in once.
+
+**Without opening the app**, ask Siri, build a shortcut, link to Fusion from another app, or use your Apple Watch:
+[Siri, Shortcuts and Apple Watch](siri-shortcuts-watch.md).
+
+### When your computer isn't connected
+
+The app keeps working, and a line on top says **Your computer isn't connected**:
+
+- **What you opened before is still there**, with the time it was saved. The app keeps up to 200 MB of pages and small
+  pictures on the device. Recordings to play and whole files aren't kept, so those need the computer.
+- **Changes wait on the device** and the line counts them: names, notes, tags, approvals and the rest. A page shows a
+  change once your computer has it.
+- **Recordings, photos and files** you add wait too.
+
+When the computer answers again, the app sends everything in the order you did it and loads the page anew. You don't
+press anything. Each change counts once, even if the connection broke halfway. If your computer won't take a change, for
+example because the file is gone by then, the app tells you which and why.
+
+If you moved to a new computer with a backup, the app follows the new one and passes over the old one, should that wake
+up later.
 
 ### What a device may do
 
@@ -74,7 +165,7 @@ Settings › iPhone and iPad on your computer has three switches for each device
 | Switch | Lets the device | At first |
 |---|---|---|
 | **Library** | Search and open your files, people and alerts | On when you pair |
-| **Add and change** | Add recordings and files, name faces, approve or reject | On when you pair |
+| **Add and change** | Add recordings and files, name voices and faces, fix text, put things in order, approve or reject | On when you pair |
 | **Clipboard history** | See what you copied on the computer | Off |
 
 A device you paired before this version has **Library** and **Add and change** off: turn them on there.
@@ -116,10 +207,14 @@ dictionary stays on the device, behind its passcode, until the app is deleted.
 | You see | Do |
 |---|---|
 | "A phone can't reach this Fusion yet" | Turn on a tunnel or the mesh, as above |
+| "Your computer isn't connected" stays | Wake the computer and check that Fusion runs and the tunnel or mesh is on. Pull the page down to try again |
 | The search says your Fusion can't be reached | Wake the computer and check that Fusion runs and the tunnel or mesh is on |
-| The app says this device isn't paired any more | It was unpaired on the computer. Pair it again; your dictionary is still there |
+| The app says this device isn't paired, and it was | It was unpaired on the computer. Pair it again; your dictionary is still there |
+| "Something answered, but not the Fusion this device is paired with" | Update Fusion on the computer: one from before calls were locked can't read them. If it stays, or you moved to a new computer, unpair the device and pair it again |
+| "This device's clock and your computer's are more than five minutes apart" | Set both to set the time by themselves |
 | "Your computer has another space open" | A device belongs to the [space](namespaces.md) it was paired in. Open that space on the computer |
 | "This device can't open your library", or it can look but not change | Turn on **Library** or **Add and change** for it in Settings › iPhone and iPad |
+| **Share** doesn't show Fusion | At the end of the row of apps, tap **More** and turn on **Fusion** |
 | A file stays under **Waiting to be sent** | Open the app while your computer is awake. **Remove** takes it back |
 | The app doesn't open | A free Apple account's 7 days are over: run `make iphone` again |
 

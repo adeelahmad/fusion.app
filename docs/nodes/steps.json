@@ -17,6 +17,14 @@
    "doc": "Finds what the people in a conversation said they would do for each other, and what is coming up in their lives (an exam, a trip, someone ill), with the words and the moment. Rules on this computer read it: no AI model, nothing to pay, nothing sent anywhere. The Catch up page shows it by person. Read again only when its lines change."
   },
   {
+   "kind": "people.papers",
+   "version": 1,
+   "title": "Suggest whose document it is",
+   "group": "",
+   "role": "extract",
+   "doc": "Says what a document is (a passport, a school report, a lease), reads its number and dates, and whose it is, by its words. It then waits on Review: nothing is filed under anyone until you accept it. Rules on this computer read it: no AI model, nothing to pay, nothing sent anywhere."
+  },
+  {
    "kind": "text.facts",
    "version": 1,
    "title": "Facts and questions",
@@ -62,7 +70,7 @@
    "title": "Python",
    "group": "code/python",
    "role": "extract",
-   "doc": "Python code run inside Fusion, in its sandbox: define run(job) and return what the node gives (or set `result`). job holds inputs, params and resource (its file at resource.path, read-only); files written to the work folder can be returned under files. Pure Python only (CPython 3.12, its standard library, and the pure-Python packages in the home's python/packages folder); no network, no keys, capped in time, memory and CPU. New code runs once the owner approves it."
+   "doc": "Python code run inside Fusion, in its sandbox: define run(job) and return what the node gives (or set `result`). job holds inputs, params and resource (its file at resource.path, read-only); files written to the work folder can be returned under files. Pure Python only (CPython 3.12, its standard library, and the packages added under Settings › Plugins › Python); it calls only the sites you name, has no keys, and is capped in time, memory and CPU. New code runs once the owner approves it."
   },
   {
    "kind": "control.by_kind",
@@ -118,7 +126,7 @@
    "title": "Ask a person to approve",
    "group": "control",
    "role": "control",
-   "doc": "Stops the run here until a person approves or rejects, then passes the value on `approved` or `rejected` (what hangs off the other port is skipped). The request shows as a notification that opens the Approvals page, and as a Telegram message with Approve and Reject buttons when the bot is linked. With a timeout, a request nobody answers in time is decided by `on_timeout`. Who answered, how and when is kept, and comes out on `answer`."
+   "doc": "Stops the run here until a person approves or rejects, then passes the value on `approved` or `rejected` (what hangs off the other port is skipped). The request shows as a notification that opens the Approvals page, and as a Telegram message with Approve and Reject buttons when the bot is linked. Several people can be needed (`people`), or only certain ones asked (`who`). With a timeout, a request nobody answers in time is decided by `on_timeout`. Who answered, how and when is kept, and comes out on `answer`."
   },
   {
    "kind": "flow.call",
@@ -198,7 +206,7 @@
    "title": "Wait for a webhook",
    "group": "control",
    "role": "control",
-   "doc": "Holds each item here until the webhook named in `hook` is called (POST /hooks/<id> with its token; make one with action \"resume\" on the workflow's page). Puts out what it was given on `value` and the call's JSON body on `payload`. A call can name a run, an item or a resource to let only those go on."
+   "doc": "Holds each item here until the webhook named in `hook` is called (POST /hooks/<id> with its token; make one with action \"resume\" on the workflow's page). Puts out what it was given on `value` and the call's JSON body on `payload`. A call can name a run, an item or a resource to let only those go on. With `timeout_minutes`, an item whose call hasn't come by then fails, or goes on along `late`."
   },
   {
    "kind": "math.expr",
@@ -601,6 +609,30 @@
    "doc": "Makes a searchable PDF/A (the archival kind) of a document on this computer, with the owner's anytopdf: a Word, PowerPoint, Excel, EPUB, Markdown, HTML or text file becomes tagged text pages; a PDF (a scan most of all) becomes its pages as pictures with their text laid invisibly on top, where OCR read each line, so any PDF viewer can search and copy it."
   },
   {
+   "kind": "video.add_subtitles",
+   "version": 1,
+   "title": "Subtitles on the video",
+   "group": "make/video",
+   "role": "make",
+   "doc": "Puts the transcript on a copy of the video as subtitles: drawn into the picture, so they show in every player and on every phone, or as a track the viewer switches on (quick, and the picture stays as it is). In the words said, their translation, or both; long lines are cut into pieces that can be read in time. The subtitle file (.srt) is kept too. Your original isn't changed."
+  },
+  {
+   "kind": "video.redact",
+   "version": 1,
+   "title": "Blur faces and private text",
+   "group": "make/video",
+   "role": "make",
+   "doc": "Makes a copy of a video to share: every face blurred as it moves, private text on the screen blurred (emails, phone, card and ID numbers, addresses, passwords and keys, and the names in your graph) and private words silenced in the sound. Faces are looked for several times a second and stay hidden in between; the copy carries no location, date or other metadata. It never says whose face it is. It can miss one (turned away, far off, very quick), so watch the copy through before you share it. Your original isn't changed."
+  },
+  {
+   "kind": "video.upscale",
+   "version": 1,
+   "title": "Enlarge the video",
+   "group": "make/video",
+   "role": "make",
+   "doc": "Makes a copy of a video 2 or 4 times larger, for an old or small one. Quick cleans, enlarges and sharpens a little, at about the speed the video plays, with no model. Detail redraws every picture with Real-ESRGAN (BSD-3-Clause, 70 MB, downloaded the first time): sharper, but it takes seconds a picture on an ordinary computer, so it does the first 10 seconds unless you give it another stretch. What it draws in is a guess: don't use it as evidence of what was there."
+  },
+  {
    "kind": "meta.get",
    "version": 1,
    "title": "Get metadata",
@@ -761,6 +793,22 @@
    "doc": "Whisper's lines (whisper.cpp in Fusion, the model and language of Settings › Transcription), on the recording's clock, kept as searchable text. Connect spans to hear only those (VAD speech)."
   },
   {
+   "kind": "audio.align",
+   "version": 1,
+   "title": "Line up a text",
+   "group": "take-in/audio",
+   "role": "extract",
+   "doc": "Takes a text you have already (a script, a speech, a corrected transcript, lyrics) and finds when each of its lines is said in the recording, by comparing its words with the transcript's. The text comes out word for word, with times: join it to Subtitles on the video for exact subtitles. Lines nobody says are left out and counted. No model."
+  },
+  {
+   "kind": "audio.channels",
+   "version": 1,
+   "title": "The two sides of a call",
+   "group": "take-in/audio",
+   "role": "extract",
+   "doc": "For a call recorded with each side by itself, on the left and right channels or on two sound tracks: gives each side's sound alone, when each side talks, and the recording's lines with the side that said them. Surer than telling voices apart, because the recording says who it was. When both talk at once, a line goes to the louder one. A recording with the same sound on both sides is refused. No model."
+  },
+  {
    "kind": "audio.cut",
    "version": 1,
    "title": "Keep spans",
@@ -799,6 +847,14 @@
    "group": "take-in/audio",
    "role": "derive",
    "doc": "Evens out the voices (speechnorm and a limiter): normal, strong, whisper, or auto from how close the speech is to the noise."
+  },
+  {
+   "kind": "audio.loudness",
+   "version": 1,
+   "title": "How loud it is",
+   "group": "take-in/audio",
+   "role": "meta",
+   "doc": "Measures loudness as broadcasters do (EBU R 128, in LUFS): the whole recording, how much it varies, its highest peak, and the stretches much louder than the rest, such as a cheer, a door slamming or people talking over each other. No model. It measures sound, never how anyone feels."
   },
   {
    "kind": "audio.measure",
@@ -855,6 +911,22 @@
    "group": "take-in/audio",
    "role": "derive",
    "doc": "Where speech is, by Silero's voice activity detector, with the settings' pause and padding."
+  },
+  {
+   "kind": "media.parts",
+   "version": 1,
+   "title": "Where to split",
+   "group": "take-in/audio",
+   "role": "extract",
+   "doc": "Finds where to split a long meeting or recording, from its transcript: at every long break in the talk (two meetings in one recording), then into parts of about the length you ask, cut at the longest pause near each even time so nobody is cut off. Each part is named by the words that set it apart. Nothing is cut yet: Split into files does that."
+  },
+  {
+   "kind": "media.split",
+   "version": 1,
+   "title": "Split into files",
+   "group": "take-in/audio",
+   "role": "derive",
+   "doc": "Cuts a recording into a file for each part that comes in (from Where to split, Scenes or Shot cuts). Copying takes seconds and loses nothing, and a video's part may start a moment early; exact makes each part again. Your original isn't changed."
   },
   {
    "kind": "sound.classify",
@@ -1609,6 +1681,14 @@
    "doc": "Cuts a stretch of the video (from start to end, or the first span that comes in) into a file of its own, kept with the video. Copying is instant but starts at the keyframe before; re-encoding is exact."
   },
   {
+   "kind": "video.cues",
+   "version": 1,
+   "title": "Black, frozen and silent parts",
+   "group": "take-in/video",
+   "role": "extract",
+   "doc": "Finds the stretches where nothing is there to see or hear: a black picture, a frozen picture (a stuck camera, a paused share) and silence, each with its times, on the video's timeline. No model."
+  },
+  {
    "kind": "video.cuts",
    "version": 1,
    "title": "Shot cuts",
@@ -1657,12 +1737,116 @@
    "doc": "Cuts the video into stretches of the same length (10 s by default) instead of at its shot cuts, for videos with long shots or none (a screen recording, a talk). They come out shaped like Shot cuts' shots, so every shot node takes them."
   },
   {
+   "kind": "video.subtitles",
+   "version": 1,
+   "title": "Subtitles it came with",
+   "group": "take-in/video",
+   "role": "extract",
+   "doc": "Reads the subtitles a video came with: the tracks inside the file, and .srt or .vtt files beside it with the same name that somebody else wrote (never the ones Fusion writes). Their words can then be searched, and Subtitles on the video can put them back on. Picture subtitles (from a DVD or Blu-ray) aren't read."
+  },
+  {
    "kind": "video.summary",
    "version": 1,
    "title": "Summary reel",
    "group": "take-in/video",
    "role": "make",
    "doc": "A short video of each scene's first seconds back to back (from Scenes or Shot cuts), kept with the video: skim an hour in a minute."
+  },
+  {
+   "kind": "video.transcode",
+   "version": 1,
+   "title": "Convert",
+   "group": "take-in/video",
+   "role": "derive",
+   "doc": "Makes a copy of the video that plays everywhere (H.264 and AAC in an MP4): at its own size or smaller, at the quality you pick, or made to fit under a size in megabytes (for an email). Or only its sound, as an M4A. Your original isn't changed."
+  },
+  {
+   "kind": "archive.split",
+   "version": 1,
+   "title": "Open an archive",
+   "group": "take-in/document",
+   "role": "derive",
+   "doc": "Takes the files out of a zip, tar or gz: each becomes an item of its own, read by the flows of its kind. The archive stays as it is."
+  },
+  {
+   "kind": "doc.embedded",
+   "version": 1,
+   "title": "Files inside a PDF",
+   "group": "take-in/document",
+   "role": "derive",
+   "doc": "Takes out the files kept inside a PDF, such as an invoice's data or a portfolio's documents: each becomes an item of its own."
+  },
+  {
+   "kind": "doc.records",
+   "version": 1,
+   "title": "Rows as records",
+   "group": "take-in/document",
+   "role": "derive",
+   "doc": "Reads a spreadsheet, CSV or JSON file as records: each row with its columns' names. Kept as a JSON Lines file, for datasets, models and exports."
+  },
+  {
+   "kind": "email.split",
+   "version": 1,
+   "title": "Take the emails out of a mailbox",
+   "group": "take-in/email",
+   "role": "derive",
+   "doc": "Reads a mailbox file (.mbox: Gmail's Takeout, a Thunderbird or Apple Mail export) and puts each email in the Inbox, as a watched account does: the ones worth keeping become emails of their own in your library, the rest are held back there to read. Spam and binned mail is left out, and so is anything already here, so the same file can be run again after it grew."
+  },
+  {
+   "kind": "email.thread",
+   "version": 1,
+   "title": "The whole conversation",
+   "group": "take-in/email",
+   "role": "extract",
+   "doc": "The conversation an email is in, oldest message first, held-back ones too: who wrote what and when, each without the older messages it quotes. As text it goes to an AI node (summarise it, draft an answer); as a list, one entry a message."
+  },
+  {
+   "kind": "make.image",
+   "version": 1,
+   "title": "Draw it",
+   "group": "make",
+   "role": "make",
+   "doc": "A picture from words, made by your own ComfyUI: start it, and Fusion finds it on this computer. Without a workflow of yours it uses ComfyUI's first model in a plain one. To use your own, export it from ComfyUI (Workflow › Export (API)), put {prompt} where the words go, and paste it. A ComfyUI on another computer also needs its address in Automate › Engine settings › Addresses workflows may call."
+  },
+  {
+   "kind": "make.speech",
+   "version": 1,
+   "title": "Read it aloud",
+   "group": "make",
+   "role": "make",
+   "doc": "Reads a text aloud into one recording, made on this computer. A script whose lines start with two names, as Write it makes for a conversation, is read by two voices. The voices are the ones of the Read aloud node; none of them is a real person you know. The voice studio gives it lines instead, each with its own voice, pace and pause."
+  },
+  {
+   "kind": "make.text",
+   "version": 1,
+   "title": "Write it",
+   "group": "make",
+   "role": "make",
+   "doc": "Writes a bulletin, a two-person script, a summary, a letter or an article from the text that comes in, from files you name, from the newest files, or from an idea alone. It keeps to what the files say. The text is kept as a file of its own, with the files it was made from."
+  },
+  {
+   "kind": "make.translate",
+   "version": 1,
+   "title": "Translate it",
+   "group": "make",
+   "role": "make",
+   "doc": "Puts a text into another language with the model in Settings › AI, part by part, keeping its lines. The translation is kept as a file of its own. Name the language as you'd say it: Urdu, Roman Urdu, French."
+  },
+  {
+   "kind": "out.email",
+   "version": 1,
+   "title": "Email it to me",
+   "group": "outputs",
+   "role": "output",
+   "doc": "Emails what comes in to your own address, from one of the accounts in Settings › Email accounts. It can't write to anyone else. The subject and the words around it are templates: {input}, {resource.title}, {resource.name}."
+  },
+  {
+   "kind": "make.clip",
+   "version": 1,
+   "title": "Make a video",
+   "group": "make",
+   "role": "make",
+   "doc": "Puts your pictures and moments of your videos one after another as a short video, with your words read aloud over it if you give any. With words only, it looks in your own pictures for the ones that fit each part of the text."
   }
  ]
 }

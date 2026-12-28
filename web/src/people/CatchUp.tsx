@@ -199,7 +199,7 @@ function PersonCard({name, onChange}: {name: string; onChange: () => void}) {
       </label>
       {p.reader && p.talks.some(t => t.recording) && <p className="fu-cureading">{p.reader.free
         ? 'Everything here was found without AI. Read closer with AI uses Fusion’s own model on this computer: free, and slower.'
-        : `Everything here was found without AI. Read closer with AI uses ${p.reader.model} from Settings › AI, which may cost money.`}</p>}
+        : `Everything here was found without AI. Read closer with AI uses ${p.reader.model} from Settings › Models, which may cost money.`}</p>}
     </div>
   );
 }
@@ -215,7 +215,7 @@ const GROUPS: {why: Someone['why']; title: string; line: (p: Someone) => ReactNo
 /** Which of the named voices is the owner's: nothing can be yours or theirs before that's known. */
 function WhichIsYou({data, onDone}: {data: Everyone; onDone: () => void}) {
   let pick = (name: string) => post('/api/settings', {graph_owner_names: [...data.me, name]}).then(() => {
-    ToastQueue.positive(`You’re ${name}. Change it in Settings › Knowledge graph.`, {timeout: 6000});
+    ToastQueue.positive(`You’re ${name}. Change it in Settings › Map and fields.`, {timeout: 6000});
     onDone();
   }, wrong);
   return (

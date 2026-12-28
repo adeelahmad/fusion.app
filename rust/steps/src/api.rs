@@ -10,7 +10,8 @@
 //! - `GET /api/flows/{id}` (`?version=N`: an earlier one), `PUT` (the whole flow: validated, the file before it kept in
 //!   the history, numbered one past it, taken by the runner), `PATCH` (`enabled`, `title`), `DELETE` (into the
 //!   history); `POST /api/flows/{id}/clone` (`{id?, title?}`: an editable copy, off); `POST /api/flows/{id}/runs`
-//!   (`{scope: {by: all | collection (id) | search (q) | ids (ids: x<id>, m<id>)}, dry_run, priority, backfill, limit}`).
+//!   (`{scope: {by: all | collection (id) | search (q) | ids (ids: x<id>, m<id>)}, dry_run, priority, backfill, limit,
+//!   params: {node: {setting: value}} for this run only}`).
 //! - `GET /api/flows/steps`, `/types`, `POST /api/flows/validate`, `GET|PUT /api/flows/settings` (PUT: the engine's
 //!   limits taken at once by a running engine).
 //! - `GET /api/flows/engine`: the workflow engine's status (on, its limits, what it's doing now, the runs not
@@ -558,6 +559,16 @@ fn start(api: &Arc<Api>, runner: &Runner, req: &Request) -> Result<Reply> {
             }
             Some(v) => Some(json!({"value": v})),
         },
+        // the choices made in a page's own dialog (Make on a recording's page): `{node id: {setting: value}}`
+        params: match b.get("params") {
+            None | Some(Value::Null) => Default::default(),
+            Some(Value::Object(m)) => m.clone().into_iter().collect(),
+            Some(_) => {
+                return Err(value_error(
+                    "params: an object of settings by node id, for this run only",
+                ));
+            }
+        },
     };
     match runner.start_run(id, scope, opts) {
         Ok(run) => {
@@ -682,6 +693,9 @@ fn run_answer(runner: &Runner, route: &str, req: &Request) -> Result<Reply> {
             };
             if let Err(e) = done {
                 return flow_error(e);
+            }
+            if route.ends_with("/pause") {
+                fusion_reads::rest::settle(); // (its models don't stay in memory for it)
             }
             let info = runner.run_info(&run).ok().map(|i| to_value(&i));
             Ok(ok(json!({"ok": true, "run": info})))

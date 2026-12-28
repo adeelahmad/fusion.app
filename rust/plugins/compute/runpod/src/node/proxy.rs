@@ -316,6 +316,7 @@ fn training(c: &Ctx<'_>, mut ck: Value, elapsed: f64) -> Value {
             )
         }
         _ => {
+            job::keep_progress(&mut ck, s["progress"].as_str());
             if let Some(cost) = net::body_json(&c.api_call(
                 "GET",
                 &format!("/pods/{}", ck["pod"].as_str().unwrap_or("")),

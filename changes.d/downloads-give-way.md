@@ -1,0 +1,1 @@
+- A step that waits for a model to be downloaded no longer holds a place in the queue: the download goes on by itself, the step comes back for it, and other files are worked on meanwhile. Without internet, new documents are read right away instead of waiting behind picture models.

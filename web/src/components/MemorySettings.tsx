@@ -138,7 +138,7 @@ export function MemoryCard() {
         <NumberField label="Memory limit (GB)" description={`0 for no limit. Half this computer would be ${gb(suggested)}.`}
           value={limitGb} onChange={setLimitGb} minValue={0} maxValue={4096} step={0.5}
           isInvalid={tooSmall} errorMessage={`At least ${gb(st.min_limit_mb)}, or 0 for no limit.`} styles={style({width: 224})} />
-        <NumberField label="Unload a model unused for (minutes)" description="While there is a limit. 0: never."
+        <NumberField label="Unload a model unused for (minutes)" description="With or without a limit. 0: never, except while paused."
           value={idle} onChange={setIdle} minValue={0} maxValue={1440} styles={style({width: 224})} />
         <Button type="submit" variant="accent" size="S" isPending={busy === 'save'} isDisabled={!dirty || tooSmall}>Save</Button>
       </form>

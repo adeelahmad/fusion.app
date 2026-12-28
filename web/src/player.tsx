@@ -678,14 +678,53 @@ export function MiniPlayer() {
         }}>{stem(p.track.name)}</a>
         <span className="fu-pstate">{`${clock(p.time)} of ${clock(p.duration)}${p.playing ? '' : ' · paused'}`}</span>
         {p.error && <span className="fu-perror">{p.error}</span>}
-        <input type="range" aria-label="Position" min={0} max={Math.max(1, p.duration)} step={1}
-          value={Math.min(p.time, p.duration || p.time)} onChange={e => p.seek(Number(e.target.value))} />
+        <MiniWave id={p.track.id} share={p.duration ? Math.min(1, p.time / p.duration) : 0}>
+          <input type="range" aria-label="Position" min={0} max={Math.max(1, p.duration)} step={1} aria-valuetext={`${clock(p.time)} of ${clock(p.duration)}`}
+            value={Math.min(p.time, p.duration || p.time)} onChange={e => p.seek(Number(e.target.value))} />
+        </MiniWave>
         <button type="button" className="fu-iconbtn" aria-label="Back 5 seconds" title="Back 5 seconds" onClick={() => p.skip(-5)}><Icon name="back" /></button>
         <button type="button" className="fu-iconbtn" aria-label="Forward 5 seconds" title="Forward 5 seconds" onClick={() => p.skip(5)}><Icon name="forward" /></button>
         <VoiceControls />
         <button type="button" className="fu-iconbtn" aria-label="Stop and close the player" title="Stop and close" onClick={p.stop}><Icon name="close" /></button>
       </div>
     </>
+  );
+}
+
+/** The bars the bar's waveform has. */
+const BARS = 160;
+
+/** The sound's shape behind the bar's slider: where it's loud, where nobody speaks, and what has been played. Without
+ * it (still being worked out, or a file with no sound) the slider is an ordinary one. */
+function MiniWave({id, share, children}: {id: number; share: number; children: ReactNode}) {
+  let [got, setGot] = useState<{id: number; peaks: number[]} | null>(null);
+  useEffect(() => {
+    let ctl = new AbortController();
+    get<{peaks: number[]} | null>(`/api/files/${id}/peaks?n=${BARS}`, ctl.signal)
+      .then(d => !ctl.signal.aborted && setGot(d?.peaks?.length ? {id, peaks: d.peaks} : null), () => {});
+    return () => ctl.abort();
+  }, [id]);
+  let path = useMemo(() => {
+    let peaks = got?.peaks || [];
+    let top = Math.max(1, ...peaks);
+    return peaks.map((v, i) => {
+      let h = Math.max(1.5, v / top * 30);
+      return `M${i * 3 + 1.5} ${(32 - h) / 2}v${h.toFixed(1)}`;
+    }).join('');
+  }, [got]);
+  let shown = got?.id === id;
+  let wide = (got?.peaks.length || 1) * 3;
+  return (
+    <span className="fu-pwave" data-shown={shown || undefined}>
+      {shown && (
+        <>
+          <svg viewBox={`0 0 ${wide} 32`} preserveAspectRatio="none" aria-hidden className="fu-pwave-rest"><path d={path} /></svg>
+          <svg viewBox={`0 0 ${wide} 32`} preserveAspectRatio="none" aria-hidden className="fu-pwave-played"
+            style={{clipPath: `inset(0 ${(1 - share) * 100}% 0 0)`}}><path d={path} /></svg>
+        </>
+      )}
+      {children}
+    </span>
   );
 }
 

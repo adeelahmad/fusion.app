@@ -1,5 +1,5 @@
-//! Exports of frozen versions (ADR-028; plan §4): a registry of formats ([`Exporter`]), JSON Lines first. Parquet
-//! (P8b) and the Hub (P9) are entries added to [`exporters`]: what's around a format (frozen only, one file per split,
+//! Exports of frozen versions (ADR-028; plan §4): a registry of formats ([`Exporter`]): JSON Lines, and Parquet
+//! ([`crate::parquet_file`]), the files Hugging Face, pandas and DuckDB open. What's around a format (frozen only, one file per split,
 //! written under another name and renamed into place, read back and checked against the version's digest, recorded in
 //! `dataset_exports`) is [`export`]'s and stays the same.
 //!
@@ -32,8 +32,14 @@ pub trait Exporter: Send + Sync {
     fn title(&self) -> &'static str;
     /// Its files' extension.
     fn extension(&self) -> &'static str;
-    /// One split's rows (each an export row object) written out.
-    fn write(&self, rows: &[Value], out: &mut dyn Write) -> std::result::Result<(), String>;
+    /// One split's rows (each an export row object) written out. `dir`: the export's folder, with the rows' pictures
+    /// already in its `images/`.
+    fn write(
+        &self,
+        rows: &[Value],
+        dir: &Path,
+        out: &mut (dyn Write + Send),
+    ) -> std::result::Result<(), String>;
     /// A file it wrote, read back into the same row objects.
     fn read(&self, path: &Path) -> std::result::Result<Vec<Value>, String>;
 }
@@ -54,7 +60,12 @@ impl Exporter for Jsonl {
         "jsonl"
     }
 
-    fn write(&self, rows: &[Value], out: &mut dyn Write) -> std::result::Result<(), String> {
+    fn write(
+        &self,
+        rows: &[Value],
+        _dir: &Path,
+        out: &mut (dyn Write + Send),
+    ) -> std::result::Result<(), String> {
         for r in rows {
             let line = serde_json::to_string(r).map_err(|e| e.to_string())?;
             out.write_all(line.as_bytes())
@@ -79,10 +90,11 @@ impl Exporter for Jsonl {
 }
 
 static JSONL: Jsonl = Jsonl;
+static PARQUET: crate::parquet_file::Parquet = crate::parquet_file::Parquet;
 
-/// The formats there are (Parquet joins here, P8b).
+/// The formats there are.
 pub fn exporters() -> Vec<&'static dyn Exporter> {
-    vec![&JSONL]
+    vec![&JSONL, &PARQUET]
 }
 
 pub fn exporter(format: &str) -> Option<&'static dyn Exporter> {
@@ -135,7 +147,7 @@ fn sha256_file(p: &Path) -> std::result::Result<(String, u64), String> {
 fn write_atomically(
     dir: &Path,
     name: &str,
-    fill: impl FnOnce(&mut dyn Write) -> std::result::Result<(), String>,
+    fill: impl FnOnce(&mut (dyn Write + Send)) -> std::result::Result<(), String>,
 ) -> std::result::Result<(), String> {
     let tmp = dir.join(format!(
         ".{name}.{}-{:08x}.tmp",
@@ -238,7 +250,8 @@ fn copy_images(
                     .path_of(&file)
                     .map_err(|_| format!("the picture {name} is gone (its video's keyframes were removed); make the version again"))?;
                 let tmp = dest.with_extension("partial");
-                std::fs::copy(&from, &tmp)
+                fusion_crypt::door::open(&from)
+                    .and_then(|mut c| std::io::copy(&mut c, &mut std::fs::File::create(&tmp)?))
                     .map_err(|e| format!("can't copy the picture {name}: {e}"))?;
                 let (got, bytes) = sha256_file(&tmp)?;
                 if got != sha {
@@ -380,6 +393,20 @@ pub fn export(st: &Store, home: &Path, d: &Dataset, v: &Version, format: &str) -
     let digest = v.digest.clone().unwrap_or_default();
     let dir = dir_for(home, &d.slug, v.version);
     let rows: Vec<Value> = kept_rows(st, v.id)?.iter().map(export_row).collect();
+    // a row made before its number was hidden (ADR-148): the version can't change, so it isn't written out
+    let shows = rows
+        .iter()
+        .filter(|r| fusion_config::screen::holds(&r.to_string()))
+        .count();
+    if shows > 0 {
+        return Err(PyError::new(
+            "PermissionError",
+            format!(
+                "{shows} example(s) hold a number you keep hidden on a document: edit them in a new version, or stop \
+                 hiding it on the document"
+            ),
+        ));
+    }
     let mut splits: Vec<String> = SPLITS.iter().map(|s| s.to_string()).collect();
     for r in &rows {
         let s = r["split"].as_str().unwrap_or("train").to_string();
@@ -389,6 +416,7 @@ pub fn export(st: &Store, home: &Path, d: &Dataset, v: &Version, format: &str) -
     }
     let written = (|| -> std::result::Result<Vec<FileInfo>, String> {
         std::fs::create_dir_all(&dir).map_err(|e| format!("can't make {}: {e}", dir.display()))?;
+        let images = copy_images(st, home, &dir, &rows)?;
         let mut files = Vec::new();
         for s in &splits {
             let mine: Vec<Value> = rows
@@ -400,7 +428,7 @@ pub fn export(st: &Store, home: &Path, d: &Dataset, v: &Version, format: &str) -
                 continue;
             }
             let name = format!("{s}.{}", ex.extension());
-            write_atomically(&dir, &name, |w| ex.write(&mine, w))?;
+            write_atomically(&dir, &name, |w| ex.write(&mine, &dir, w))?;
             let (sha256, bytes) = sha256_file(&dir.join(&name))?;
             files.push(FileInfo {
                 split: s.clone(),
@@ -410,7 +438,6 @@ pub fn export(st: &Store, home: &Path, d: &Dataset, v: &Version, format: &str) -
                 sha256,
             });
         }
-        let images = copy_images(st, home, &dir, &rows)?;
         let manifest = json!({
             "format": "fusion-dataset-export/1", "export": ex.format(), "dataset": d.slug, "title": d.title,
             "version": v.version, "digest": digest, "rows": rows.len(), "files": files, "images": images,

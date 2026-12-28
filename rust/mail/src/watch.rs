@@ -87,6 +87,7 @@ pub fn start(api: Arc<Api>) {
     let spawned = std::thread::Builder::new()
         .name("mail".into())
         .spawn(move || {
+            thread_old_mail(&api);
             loop {
                 reconcile(&api);
                 let (m, cv) = &*WAKE;
@@ -103,6 +104,38 @@ pub fn start(api: Arc<Api>) {
     if let Err(e) = spawned {
         fusion_reads::logs::warning(&format!("mail: the watched accounts can't start: {e}"));
     }
+}
+
+/// Mail kept before conversations were, put in its threads (its own thread of work; nothing waits for it).
+fn thread_old_mail(api: &Arc<Api>) {
+    let api = api.clone();
+    let _ = std::thread::Builder::new()
+        .name("mail threads".into())
+        .spawn(move || {
+            let mut n = 0;
+            loop {
+                let done = api
+                    .store()
+                    .and_then(|st| crate::threads::backfill(&st, 200));
+                match done {
+                    Ok(0) => break,
+                    Ok(some) => n += some,
+                    Err(e) => {
+                        fusion_reads::logs::warning(&format!(
+                            "mail: older email isn't in its conversations yet: {}",
+                            e.message
+                        ));
+                        return;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            if n > 0 {
+                fusion_reads::logs::info(&format!(
+                    "mail: {n} older emails put in their conversations"
+                ));
+            }
+        });
 }
 
 /// The manager looks at `mail.json` now (after the API changed it).
@@ -220,8 +253,13 @@ fn run(api: &Arc<Api>, a: &Account, secret: &str, stop: &AtomicBool, status: &Mu
                 ));
             }
             while !stop.load(Ordering::SeqCst) {
+                // paused: no mail is taken in until Resume
+                if !fusion_reads::rest::wait(&|| stop.load(Ordering::SeqCst)) {
+                    break;
+                }
                 pass(api, &home, a, &mut mailbox, status)?;
                 worked = true;
+                more_folders(api, &home, a, secret, stop, status);
                 retry.worked();
                 mailbox.wait(wait)?;
             }
@@ -264,6 +302,48 @@ fn run(api: &Arc<Api>, a: &Account, secret: &str, stop: &AtomicBool, status: &Mu
     }
 }
 
+/// A look at each of the account's other folders, on a connection of its own (a server told to watch one folder
+/// can't be asked about another). One that can't be opened is said and tried again next time; the rest still are.
+/// How many messages they gave.
+fn more_folders(
+    api: &Arc<Api>,
+    home: &Path,
+    a: &Account,
+    secret: &str,
+    stop: &AtomicBool,
+    status: &Mutex<Status>,
+) -> usize {
+    let mut taken = 0;
+    let mut wrong = Vec::new();
+    for folder in a.more_folders() {
+        if stop.load(Ordering::SeqCst) {
+            break;
+        }
+        let one = Account {
+            mailbox: folder.clone(),
+            ..a.clone()
+        };
+        let looked = one
+            .config(secret)
+            .map_err(anyhow::Error::msg)
+            .and_then(|cfg| imap::connect(&cfg))
+            .and_then(|mut m| {
+                pass_in(api, &one, a.folder_dir(home, &folder), home, &mut m, status)
+            });
+        match looked {
+            Ok(r) => taken += r.delivered.len(),
+            Err(e) => {
+                fusion_reads::logs::warning(&format!("mail: {}: {folder}: {e:#}", a.label()));
+                wrong.push(format!("the folder {folder}: {e:#}"));
+            }
+        }
+    }
+    if !a.folders.is_empty() {
+        lock(status).error = (!wrong.is_empty()).then(|| wrong.join("; "));
+    }
+    taken
+}
+
 /// One look at the account's mailbox: what's new taken in. Errors from the state folder are the same as the
 /// connection's here: both are tried again later.
 fn pass(
@@ -273,7 +353,20 @@ fn pass(
     mailbox: &mut dyn Mailbox,
     status: &Mutex<Status>,
 ) -> anyhow::Result<PassReport> {
-    let opts = a.options(home).map_err(anyhow::Error::msg)?;
+    pass_in(api, a, a.dir(home), home, mailbox, status)
+}
+
+/// [`pass`] with the state and messages in `dir`.
+fn pass_in(
+    api: &Arc<Api>,
+    a: &Account,
+    dir: std::path::PathBuf,
+    home: &Path,
+    mailbox: &mut dyn Mailbox,
+    status: &Mutex<Status>,
+) -> anyhow::Result<PassReport> {
+    let mut opts = a.options(home).map_err(anyhow::Error::msg)?;
+    opts.state_dir = dir;
     let watcher = Watcher::new(a.host.trim(), a.user.trim(), &a.mailbox, opts);
     let mut sink = Catalogue {
         api: api.clone(),
@@ -303,6 +396,13 @@ pub struct Catalogue {
 
 impl MessageSink for Catalogue {
     fn deliver(&mut self, m: &SpooledMessage) -> anyhow::Result<Delivery> {
+        if let Some(row) = here_already(&self.api, m) {
+            let _ = std::fs::remove_file(&m.path);
+            return Ok(Delivery {
+                output: None,
+                note: Some(format!("in the Inbox already (message {row})")),
+            });
+        }
         let (id, verdict) = take(&self.api, &self.account, m).map_err(|e| anyhow::anyhow!(e))?;
         let note = match id {
             Some(id) => {
@@ -319,6 +419,15 @@ impl MessageSink for Catalogue {
             note: Some(note),
         })
     }
+}
+
+/// The Inbox's row of this message, when it came before in another file.
+fn here_already(api: &Api, m: &SpooledMessage) -> Option<i64> {
+    let e = parse::parse(&std::fs::read(&m.path).ok()?).ok()?;
+    let st = api.store().ok()?;
+    inbox::elsewhere(&st, &m.path.to_string_lossy(), &e)
+        .ok()
+        .flatten()
 }
 
 /// The message's address on its server.
@@ -385,6 +494,16 @@ pub fn catalogue(api: &Api, a: &Account, m: &SpooledMessage) -> Result<i64, Stri
 
 /// A message's file catalogued as an email resource of the account (found again by its file): its id.
 pub fn catalogue_file(api: &Api, a: &Account, path: &Path, url: &str) -> Result<i64, String> {
+    catalogue_path(api, path, url, Some(a.watch_path()))
+}
+
+/// A message's file catalogued as an email resource (found again by its file): its id.
+pub fn catalogue_path(
+    api: &Api,
+    path: &Path,
+    url: &str,
+    watch_path: Option<String>,
+) -> Result<i64, String> {
     use fusion_resources::model::{self, Kind, NewResource, Origin};
     let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
     let digest = format!("{:x}", Sha256::digest(&bytes));
@@ -404,7 +523,7 @@ pub fn catalogue_file(api: &Api, a: &Account, path: &Path, url: &str) -> Result<
         .and_then(|d| i64::try_from(d.as_nanos()).ok());
     r.digest = Some(digest);
     r.url = Some(url.to_string());
-    r.watch_path = Some(a.watch_path());
+    r.watch_path = watch_path;
     let (id, _) = model::add(&st, &r).map_err(|e| format!("the catalogue: {}", e.message))?;
     Ok(id)
 }
@@ -436,7 +555,9 @@ pub fn import(api: &Api, inbox_id: i64) -> Result<i64, String> {
         Py::Str(u) => u.clone(),
         _ => String::new(),
     };
-    let id = catalogue_file(api, &a, &path, &url)?;
+    // (old mail from a mailbox file has no account to follow)
+    let watch = (!account_id.starts_with("mbox-x")).then(|| a.watch_path());
+    let id = catalogue_path(api, &path, &url, watch)?;
     inbox::imported(&st, inbox_id, id).map_err(|e| e.message)?;
     api.publish(&dict([
         ("type", s("resource.added")),
@@ -472,6 +593,15 @@ pub fn test(a: &Account, secret: &str) -> Result<Value, String> {
     }))
 }
 
+/// The account's folders, as the server names them: `[{name, shown, special}]` (`shown` in plain letters; `special`:
+/// sent, drafts, trash, junk, all, archive, flagged, when the server says).
+pub fn folders(a: &Account, secret: &str) -> Result<Value, String> {
+    let cfg = a.config(secret)?;
+    let mut mailbox = imap::connect(&cfg).map_err(|e| format!("{e:#}"))?;
+    let list = mailbox.folders().map_err(|e| format!("{e:#}"))?;
+    Ok(json!({ "folders": list }))
+}
+
 /// One look now, in this thread (the account's own thread waits its turn): what was taken.
 pub fn look_now(api: &Arc<Api>, a: &Account, secret: &str) -> Result<Value, String> {
     let home = fusion_reads::api::home(api);
@@ -483,8 +613,10 @@ pub fn look_now(api: &Arc<Api>, a: &Account, secret: &str) -> Result<Value, Stri
         .map(|w| w.status.clone())
         .unwrap_or_default();
     let r = pass(api, &home, a, &mut mailbox, &status).map_err(|e| format!("{e:#}"))?;
+    drop(mailbox);
+    let more = more_folders(api, &home, a, secret, &AtomicBool::new(false), &status);
     Ok(json!({
-        "taken": r.delivered.len(),
+        "taken": r.delivered.len() + more,
         "failed": r.failed.len(),
         "parked": r.parked.len(),
         "skipped": r.rejected.len(),

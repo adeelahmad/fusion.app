@@ -3,7 +3,12 @@
 import {useSyncExternalStore} from 'react';
 import {keep, kept} from './assistant';
 
-interface Dock {open: boolean; pending: number}
+interface Dock {
+  open: boolean;
+  pending: number;
+  /** Something to do, said elsewhere (the box that finds everything): it starts on it as it opens. */
+  asked?: {text: string; n: number};
+}
 let state: Dock = {open: kept().open, pending: 0};
 const listeners = new Set<() => void>();
 
@@ -15,6 +20,11 @@ function set(change: Partial<Dock>) {
 export function openAssistant(open: boolean) {
   keep({open});
   set({open});
+}
+/** Opens the assistant and gives it something to do; what it asks first is up to its permission mode. */
+export function askAssistant(text: string) {
+  keep({open: true});
+  set({open: true, asked: {text, n: (state.asked?.n || 0) + 1}});
 }
 export function assistantPending(pending: number) {
   if (pending !== state.pending) {

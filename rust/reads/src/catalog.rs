@@ -335,6 +335,8 @@ fn py_err(e: String) -> PyError {
 #[derive(Debug, Clone)]
 pub struct Query {
     pub q: String,
+    /// Every recording there is: the music, the hidden copies and the failed ones too (a list of all files).
+    pub whole: bool,
     pub fuzzy: bool,
     pub engine: String,
     /// word -> the lines and recordings found with it spelled otherwise (`near.rs`)
@@ -457,6 +459,7 @@ impl Query {
         let since = a.since.filter(|_| one_collection);
         Query {
             q: q_full,
+            whole: false,
             fuzzy: !a.exact,
             engine: String::new(),
             near: IndexMap::new(),
@@ -793,15 +796,16 @@ impl Query {
     pub fn where_(&mut self, skip: &str) -> Result<(String, Vec<Py>)> {
         let mut conds: Vec<String> = Vec::new();
         let mut args: Vec<Py> = Vec::new();
-        if !self
-            .filter("class")
-            .iter()
-            .any(|v| matches!(v.to_str().as_str(), "music" | "duplicate"))
+        if !self.whole
+            && !self
+                .filter("class")
+                .iter()
+                .any(|v| matches!(v.to_str().as_str(), "music" | "duplicate"))
         {
             conds.push(crate::audioclass::not_music("m.id"));
         }
         // failed ones and invalid source files only when asked for (Status: failed / invalid)
-        if skip != "kind" && self.filter("kind").is_empty() {
+        if !self.whole && skip != "kind" && self.filter("kind").is_empty() {
             conds.push(format!(
                 "({STATUS}) NOT IN ('failed', '{}')",
                 fusion_catalogue::invalid::KIND
@@ -1690,6 +1694,21 @@ pub fn write_sidecars(st: &Store, media_id: i64) -> Result<Vec<String>> {
     };
     let src_text = at(&m, "path").to_str();
     let src = Path::new(&src_text);
+    if fusion_crypt::door::is_ours(src) {
+        // (in the vault, where nothing readable is written: they're brought up to date when it's taken out)
+        db::exec(
+            st,
+            "UPDATE vault SET edited = 1 WHERE media_id = ?",
+            &[int(media_id)],
+        )?;
+        db::exec(
+            st,
+            "UPDATE results SET outputs_at = ? WHERE media_id = ?",
+            &[Py::Float(clock::time()), int(media_id)],
+        )?;
+        db::commit(st)?;
+        return Ok(Vec::new());
+    }
     let out = sidecars::outputs(src);
     let rows = db::all(
         st,

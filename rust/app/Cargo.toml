@@ -13,6 +13,8 @@ name = "fusion"
 path = "src/main.rs"
 
 [dependencies]
+# files Fusion keeps locked (ADR-150)
+fusion-crypt = { path = "../crypt" }
 pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
 fusion-ask = { path = "../ask" }
@@ -29,6 +31,9 @@ axum = "0.8"
 reqwest = { version = "0.12", default-features = false, features = ["stream"] }
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 fusion-reads = { path = "../reads" }
+fusion-db = { path = "../db" }
+# what earlier use left in ask.db, flows.db, clips.db and spend.db, read-only (ADR-165): the catalogue's own rusqlite
+rusqlite = { version = "=0.43.0", default-features = false }
 fusion-stores = { path = "../stores" }
 fusion-server = { path = "../server" }
 fusion-cli = { path = "../cli" }
@@ -46,9 +51,14 @@ fusion-voice = { path = "../voice" }
 # your words and snippets, and the clipboard history (ADR-138)
 fusion-dictionary = { path = "../dictionary" }
 fusion-clips = { path = "../clips" }
+# files, links and words sent from other apps (ADR-152)
+fusion-send = { path = "../send" }
+# a phone's calls and their answers, locked for the two of them (ADR-170)
+fusion-envelope = { path = "../envelope" }
 # the same on your other devices, through iCloud Drive (ADR-143)
 fusion-sync = { path = "../sync", features = ["kept"] }
 getrandom = "0.3"
+zeroize = "1"
 # where sandboxes run: here or on a node (ADR-100)
 fusion-sandbox = { path = "../sandbox" }
 # pools of rented machines (ADR-107)
@@ -66,6 +76,7 @@ fusion-flow = { path = "../flow" }
 fusion-memory = { path = "../memory" }
 # the demo pack (rust/demo/pack.tar.gz), unpacked into the Demo namespace
 flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # a model of yours as one file to take elsewhere (ADR-146)
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 tar = "0.4"
@@ -87,6 +98,11 @@ fusion-tune = { path = "../tune" }
 fusion-facts = { path = "../facts" }
 # Catch up: what people said they would do for each other (ADR-144)
 fusion-catchup = { path = "../catchup" }
+fusion-noticed = { path = "../noticed" }
+# documents filed under people, and how people are related (ADR-148)
+fusion-papers = { path = "../papers" }
+fusion-photos = { path = "../photos" }
+fusion-recorder = { path = "../recorder" }
 # refining datasets (ADR-054): OpenRefine in a microVM, Python fixes, the data.openrefine and data.python nodes
 fusion-refine = { path = "../refine" }
 # the Sandboxes page and `fusion sandbox ls|…`: the microVMs and images, read and managed through the SDK
@@ -98,6 +114,10 @@ fusion-mesh = { path = "../mesh" }
 # documents (P13): PDF, Office, OpenDocument, EPUB, Markdown, HTML and text read in the binary; OCR of scanned pages;
 # splitting; searchable PDF/A (anytopdf-pdf); the doc.* nodes and the flows document and document-pdf
 fusion-documents = { path = "../documents" }
+# RSS, Atom and JSON feeds (MIT); scraper and url are already in the binary
+feed-rs = "2"
+scraper = "0.29"
+url = "2"
 # page layout (ADR-126): docling.rs's layout model, TableFormer and reading order; the nodes doc.layout,
 # doc.reading_order, doc.tables, doc.fields and the flow document-layout
 fusion-layout = { path = "../layout" }
@@ -127,6 +147,11 @@ sandbox = ["fusion-ask/sandbox", "fusion-tune/sandbox", "fusion-refine/sandbox",
 fusion-pipeline = { path = "../pipeline", features = ["metal"] }
 
 [target.'cfg(unix)'.dependencies]
+libc = "0.2"
 nix = { version = "0.29", default-features = false, features = ["fs", "process", "signal"] }
 
 [workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

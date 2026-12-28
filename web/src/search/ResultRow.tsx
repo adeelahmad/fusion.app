@@ -13,7 +13,7 @@ import {go} from '../shell/Shell';
 import {Line} from '../shell/icons';
 import {Card, findHref, hrefAt, mediaId, metaOf, Snippet, TYPE} from './model';
 
-export type RowAction = 'details' | 'run' | 'collection' | 'export';
+export type RowAction = 'details' | 'run' | 'collection' | 'export' | 'tag';
 
 function Passage({c, s}: {c: Card; s: Snippet}) {
   let href = hrefAt(c, s);
@@ -108,6 +108,7 @@ export function ResultRow({c, current, onPick, onAction}: {c: Card; current?: bo
             <MenuItem id="details"><Text>Show everything about it</Text></MenuItem>
             <MenuItem id="open"><Text>Open</Text></MenuItem>
             <MenuItem id="like"><Text>Find more like it</Text></MenuItem>
+            <MenuItem id="tag"><Text>Tag it…</Text></MenuItem>
             <MenuItem id="run"><Text>Run a workflow on it…</Text></MenuItem>
             {mediaId(c) != null ? [<MenuItem key="collection" id="collection"><Text>Add to a collection…</Text></MenuItem>, <MenuItem key="export" id="export"><Text>Export…</Text></MenuItem>] : []}
             <MenuItem id="link"><Text>Copy a link to it</Text></MenuItem>

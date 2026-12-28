@@ -1,0 +1,38 @@
+{
+ "about": "The Hartleys: an invented family. Nobody and nothing here is real. rust/tools/make_family.py turns this into rust/demo/family.tar.gz. Days are counted from the Monday nearest to the day the session is made (rust/app/src/tryout.rs).",
+ "voices": {"Nina Hartley": "bf_emma", "Ruth": "bf_isabella", "Grace Park": "af_heart", "Colin Webb": "bm_george"},
+ "recordings": [
+  {"file": "Colin about the roof.mp3", "title": "Colin about the roof", "day": -12, "time": "16:10", "lines": [
+   ["Colin Webb", "Right, I've had a good look at the roof, and it's not as bad as you thought. There are about twenty slipped tiles on the north side, and the old gutters have to go."],
+   ["Nina Hartley", "Oh, that's a relief. I lay awake last night listening to the rain, and I was sure the whole thing was coming down. What would it cost me?"],
+   ["Colin Webb", "For the roof and the new gutters together, it's one thousand eight hundred and fifty pounds, all in. That's the tiles, the gutters and three days of work."],
+   ["Nina Hartley", "All in? So there are no extras for the scaffolding? The last man we had charged us for every single plank of it."],
+   ["Colin Webb", "No extras. The scaffolding is mine, so I don't charge for it. I can start on Monday, if the weather holds."],
+   ["Nina Hartley", "That's fine, then. Monday is good for us. I'll leave the side gate open for you, and the kettle is always on."]
+  ]},
+  {"file": "Phone call with Mum.mp3", "title": "Phone call with Mum", "day": -10, "time": "11:30", "lines": [
+   ["Ruth", "Hello, darling, it's only me. The hospital rang this morning. My eye operation is three weeks today, first thing in the morning."],
+   ["Nina Hartley", "Three weeks. All right, that's not long. I'll drive you to the hospital, Mum. You're not getting two buses with one eye."],
+   ["Ruth", "Would you? Oh, that's a weight off my mind. I was going to ask Margaret next door, but she drives like a rally champion."],
+   ["Nina Hartley", "Don't be silly, of course I will. And how is the garden? Did the foxes leave you anything at all this year?"],
+   ["Ruth", "They had the last of the leeks. Now, tell Theo I'm making my carrot cake for his party. The big one, with the icing."],
+   ["Nina Hartley", "He'll be over the moon. He asked me about that cake yesterday, and again this morning, before he had his shoes on."],
+   ["Ruth", "Bless him. I'll send you the recipe card as well, before I lose it. It was my mother's, and her handwriting is on the back."],
+   ["Nina Hartley", "I'd love to have that. Omar sends his love, and Theo is waving at the phone. Speak to you on Sunday, Mum."]
+  ]},
+  {"file": "School gate.mp3", "title": "School gate", "day": -6, "time": "15:25", "lines": [
+   ["Nina Hartley", "I'm so glad I caught you. Theo's party is a week on Saturday, at two o'clock, just at our house. We'd love it if Leo came."],
+   ["Grace Park", "Oh, he'd love to. He has been talking about it all week. One thing, though. Leo is allergic to walnuts. It's a serious one, he carries an injector."],
+   ["Nina Hartley", "Thank you for telling me, I had no idea. We'll be careful, and I'll keep an eye on the plates. And how are you?"],
+   ["Grace Park", "Nervous, if I'm honest. I've got my driving test on Thursday, and it's my third go. I'll send you his allergy plan tonight, so you have it all in writing."],
+   ["Nina Hartley", "That would be a great help. And you'll be fine this time, I'm sure of it. I'll keep my fingers crossed for you all day."],
+   ["Grace Park", "Thanks, I need it. If I pass, I'm driving everybody everywhere, whether they want me to or not."]
+  ]}
+ ],
+ "note": {"file": "Voice message.mp3", "day": -3, "time": "18:40", "lines": [
+   ["Grace Park", "Hi, it's Grace. I passed! I actually passed my driving test. I still can't believe it."],
+   ["Grace Park", "Listen, two things about the party. Leo can't eat sesame either. I forgot to tell you at school, I'm so sorry."],
+   ["Grace Park", "And could you lend me your spare car seat on Sunday? I'm taking Leo to the seaside, now that I can drive."],
+   ["Grace Park", "Right, that's all. See you at the party. Bye!"]
+ ]}
+}

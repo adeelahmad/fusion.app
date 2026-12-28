@@ -164,6 +164,15 @@ fn session(stream: Box<dyn Stream>, shared: &Shared, greet: bool) {
         } else if upper.starts_with("CAPABILITY") {
             let idle = if server.idle { " IDLE" } else { "" };
             reply.extend(format!("* CAPABILITY IMAP4rev1 UIDPLUS{idle}\r\n{tag} OK\r\n").bytes());
+        } else if upper.starts_with("LIST") {
+            reply.extend(
+                format!(
+                    "* LIST (\\HasNoChildren) \"/\" INBOX\r\n* LIST (\\Noselect \\HasChildren) \"/\" \"[Gmail]\"\r\n\
+                     * LIST (\\HasNoChildren \\Sent) \"/\" \"[Gmail]/Sent Mail\"\r\n\
+                     * LIST (\\HasNoChildren) \"/\" \"Re&AOc-us\"\r\n{tag} OK\r\n"
+                )
+                .bytes(),
+            );
         } else if upper.starts_with("SELECT") {
             let next = server.messages.keys().max().map_or(1, |m| m + 1);
             reply.extend(

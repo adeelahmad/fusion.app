@@ -47,13 +47,14 @@ flowchart LR
 | Webhook tokens (`fh_` plus 256 random bits) | `hook-secrets.json` | Fusion, per hook | ✅ |
 | Plugins' secret settings (RunPod's and AWS's keys) | `plugin-secrets.json` | You, in Settings › Plugins | ✅ |
 | Storage remotes' passwords | `storage-keys.json`; rclone's own config encrypted with `rclone-pass` (24 random bytes, Fusion's) when the home uses the store. `rclone-pass-before` is the one it replaced, when 0.1.0 to 0.5.0 made that one | You | ✅ |
-| Backup key | `backup-key.json`, locked by your passphrase (scrypt) and a recovery key | Fusion | ✅ |
+| Backup key, and from it the key of the [locked databases](../user/encryption.md) | `backup-key.json`, locked by your passphrase (scrypt) and a recovery key; the same locked copy in `databases-locked.json` once the databases are locked | Fusion | ✅ |
 | Datasets' install key (pseudonyms) | `datasets.key`, 32 random bytes | Fusion, the first time a dataset is masked | ✅ |
 | Node identity (Noise static key) | `node.key` | Fusion | ✅ |
 | Mesh CA key and this machine's mesh key | `mesh-ca.key`, `mesh-host.key` | Fusion, when the mesh is first used | ✅ |
 | API token | `web.token`, an owner-only file, **never in the store** | Fusion, 24 random bytes | ✅ |
 | MCP OAuth tokens | Only their SHA-256 hashes, in `mcp-oauth.json` (owner-only); the tokens themselves are held by the app you allowed | Fusion | ✅ |
-| iPhone and iPad tokens (`fph_` plus 256 random bits) | Only their SHA-256 hashes, in `phones.json` (owner-only); each device keeps its own in its keychain, and hands it to iOS's player as a cookie for that one address while something plays | Fusion, per device paired | ✅ |
+| The key phones lock their calls for (Curve25519) | `phones.key`; its public half is in the pairing code | Fusion, when a device is first paired | ✅ |
+| iPhone and iPad tokens (`fph_` plus 256 random bits) | Only their SHA-256 hashes, in `phones.json` (owner-only); each device keeps its own in its keychain (readable once the device was unlocked since it started, on that device only), and sends it only inside of locked calls (one that hasn't Fusion's key yet sends it in a header, and hands it to iOS's player as a cookie for that one address) | Fusion, per device paired | ✅ |
 
 Not secrets, but kept owner-only: `telegram.json` (the linked owner, a pairing code while there is one) and
 `secret-store.json` (which files are in the store).

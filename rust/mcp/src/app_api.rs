@@ -115,6 +115,16 @@ impl AppApi {
         self.send(req, Duration::from_secs(60)).await
     }
 
+    /// DELETE a route (a change, as `post`).
+    pub async fn delete(&self, segments: &[&str]) -> Result<Value, String> {
+        let req = self
+            .client
+            .delete(self.url(segments)?)
+            .header("X-Fusion", "1")
+            .header("X-Pytts", "1");
+        self.send(req, Duration::from_secs(60)).await
+    }
+
     async fn send(&self, req: reqwest::RequestBuilder, timeout: Duration) -> Result<Value, String> {
         let answer = req
             .bearer_auth(self.token())

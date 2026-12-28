@@ -231,6 +231,9 @@ pub struct RunnerConfig {
     pub commit_ms: u64,
     /// After a cancel, a step that doesn't stop is aborted after this long.
     pub cancel_grace_s: f64,
+    /// A paused run's step that hasn't come to a place it can stop at after this long is stopped there (it runs
+    /// again after Resume).
+    pub pause_patience_s: f64,
     /// Running items' leases are renewed this often, and last `lease_s`.
     pub heartbeat_s: f64,
     pub lease_s: f64,
@@ -369,6 +372,7 @@ impl RunnerConfig {
             commit_rows: 50,
             commit_ms: 200,
             cancel_grace_s: 10.0,
+            pause_patience_s: 10.0,
             heartbeat_s: 30.0,
             lease_s: 90.0,
             progress_every_s: 1.0,
@@ -416,6 +420,10 @@ pub struct RunOptions {
     /// laid over the params of each of the flow's input nodes, for this run only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub input: Option<Value>,
+    /// Settings for this run only, by node id: each one's fields are laid over that node's params (a page's own
+    /// dialog runs a built-in flow with the choices made there). The flow itself stays as it is.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, Value>,
 }
 
 /// The step that gives a flow what it was handed ([`RunOptions::input`]): a loop's element or round.
@@ -773,6 +781,27 @@ impl Runner {
             .map_err(|e| vec![Problem::new("", "runner", e.to_string())])
     }
 
+    /// The steps whose kind starts with `prefix` replaced by `steps` (a plugin added, changed or taken away), and
+    /// every flow that uses one planned again. Runs already going finish with the steps they started with; a flow
+    /// that no longer reads keeps its old plan. Answers what wasn't taken, and why: a step's kind or a flow's id.
+    pub fn replace_steps(
+        &self,
+        prefix: &str,
+        steps: Vec<Arc<dyn crate::step::Step>>,
+    ) -> Vec<(String, Vec<Problem>)> {
+        let mut problems = self.shared.catalog.replace(prefix, steps);
+        for flow in self.flows() {
+            if !flow.nodes.iter().any(|n| n.step.starts_with(prefix)) {
+                continue;
+            }
+            let id = flow.id.clone();
+            if let Err(p) = self.put_flow(flow) {
+                problems.push((id, p));
+            }
+        }
+        problems
+    }
+
     /// Takes a flow away; its live runs finish what they have.
     pub fn remove_flow(&self, id: &str) -> bool {
         self.ask(|reply| Cmd::RemoveFlow(id.to_string(), reply))
@@ -925,6 +954,25 @@ impl Runner {
         self.ask(|reply| Cmd::Pause(run.clone(), reply))?
     }
 
+    /// The steps at work now: the flow, the node, and on how many items.
+    pub fn at_work(&self) -> Vec<(String, String, usize)> {
+        self.read(|c| {
+            let mut stmt = c.prepare(
+                "SELECT r.flow, i.node, COUNT(*) FROM items i JOIN runs r ON r.id = i.run_id \
+                 WHERE i.state = 'running' GROUP BY r.flow, i.node ORDER BY r.flow, i.node",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    usize::try_from(r.get::<_, i64>(2)?).unwrap_or(0),
+                ))
+            })?;
+            Ok(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .unwrap_or_default()
+    }
+
     pub fn resume(&self, run: &RunId) -> Result<(), FlowError> {
         self.ask(|reply| Cmd::Resume(run.clone(), reply))?
     }
@@ -978,6 +1026,20 @@ impl Runner {
     /// it isn't waiting like that (ready, running, finished), or its run has finished.
     pub fn wake_item(&self, item: i64) -> Result<bool, FlowError> {
         self.ask(|reply| Cmd::Wake(item, reply))?
+    }
+
+    /// An item's state and its run's phase; None when there's no such item (its run was deleted).
+    pub fn item_state(&self, item: i64) -> Result<Option<(ItemState, RunPhase)>, FlowError> {
+        self.read(|c| {
+            let row: Option<(String, String)> = c
+                .query_row(
+                    "SELECT i.state, r.state FROM items i JOIN runs r ON r.id = i.run_id WHERE i.id = ?1",
+                    params![item],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            Ok(row.and_then(|(i, r)| Some((ItemState::parse(&i)?, RunPhase::parse(&r)?))))
+        })
     }
 
     /// Each node of a run, its items taken together (the run page's Steps table).

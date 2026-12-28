@@ -126,7 +126,7 @@ flowchart LR
 |---|---|---|
 | ✅ | Built | One binary, catalogue, flow engine, transcription with speakers, faces, search, graph, datasets, MCP, Telegram, backups, nodes, WebAssembly plugins. |
 | ⚙️ | Built but limited | Mesh and sandboxes on nodes (not tried on two physical machines); microVMs only in builds with `--features sandbox` (the Linux tarball has none); the desktop window starts `fusion` as a separate program; screen capture on Linux uses x11grab only; documents and email built, not yet used for real. |
-| 💡 | Planned | Web pages, RSS and media from URLs; machines started by load (auto-scaling); IPv6 inside the mesh; a second mesh hub. |
+| 💡 | Planned | Web pages, RSS and media from URLs; a second mesh hub. |
 
 ## Go deeper
 

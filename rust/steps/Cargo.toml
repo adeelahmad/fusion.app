@@ -8,6 +8,8 @@ publish = false
 description = "Fusion's built-in flow steps (plans P4, P7, P8): today's pipeline as the built-in flow `transcription` and the steps it shows, metadata steps, the LLM and HTTP executors, the dataset steps and the built-in dataset flow; the flow files with their history, flows.json, and the /api/flows routes"
 
 [dependencies]
+# files Fusion keeps locked (ADR-150)
+fusion-crypt = { path = "../crypt" }
 pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
 fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
@@ -42,6 +44,8 @@ fusion-states = { path = "../states" }
 fusion-facts = { path = "../facts" }
 # people.catch_up: what people said they would do for each other (ADR-144)
 fusion-catchup = { path = "../catchup" }
+# people.papers: whose document it is, and what it says (ADR-148)
+fusion-papers = { path = "../papers" }
 # math.expr: expressions over a node's inputs (11.3 is the last MIT release; 12 and later are AGPL)
 evalexpr = "=11.3.1"
 # today's date for math.expr and the budgets
@@ -73,3 +77,7 @@ tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", 
 all = { level = "warn", priority = -1 }
 
 [workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

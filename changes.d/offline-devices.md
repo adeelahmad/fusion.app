@@ -1,0 +1,1 @@
+- iPhone, iPad and Watch go on while your Mac is away: what you opened before is still there with the time it was saved, a line on top says that the Mac isn't connected, and changes wait on the device. They are sent in order when the Mac is back, each counted once even if the connection broke halfway (docs/user/iphone.md).

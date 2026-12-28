@@ -351,6 +351,10 @@ fn mentions(n: &Py, field: &str) -> bool {
 fn recordings_rule(st: &Store, fts: bool, rule: &Py) -> Result<Py> {
     let tables = files::tables(st)?;
     let people = files::people_sql(&tables);
+    let fields: Vec<String> = db::all(st, "SELECT name FROM fields", &[])?
+        .iter()
+        .map(|r| db::at(r, "name").to_str().to_lowercase())
+        .collect();
     let among = |sql: &str, arg: Py| -> Result<Py> {
         let ids: Vec<i64> = db::rows(
             st,
@@ -435,6 +439,14 @@ fn recordings_rule(st: &Store, fts: bool, rule: &Py) -> Result<Py> {
                 }
                 dict([(if any { "any" } else { "all" }, list(parts))])
             }
+            // a property only files have: no recording has it (its value isn't searched as words)
+            f if f
+                .to_lowercase()
+                .strip_prefix("field.")
+                .is_some_and(|k| !fields.iter().any(|n| n == k)) =>
+            {
+                dict([("any", list(vec![]))])
+            }
             _ => return Ok(None),
         }))
     })?;
@@ -473,10 +485,19 @@ fn read(st: &Store, a: &Ask) -> Result<Read> {
     let (mut rule, mut words) = rl::parse_search(&q);
     let mut warning = String::new();
     if !rl::custom_fields_in(&rule).is_empty() {
-        let known: Vec<String> = db::all(st, "SELECT name FROM fields", &[])?
+        let mut known: Vec<String> = db::all(st, "SELECT name FROM fields", &[])?
             .iter()
             .map(|r| db::at(r, "name").to_str())
             .collect();
+        // and the properties given to files
+        let given = fusion_resources::metadata::properties(st, "", 1000)?;
+        known.extend(
+            given["properties"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|p| p["key"].as_str().map(str::to_string)),
+        );
         let (known_only, mut missing) = rl::replace_unknown_fields(&rule, &known);
         if !missing.is_empty() {
             rule = known_only;
@@ -604,6 +625,7 @@ fn found_recordings(st: &Arc<Store>, a: &Ask, r: &Read) -> Result<(Vec<catalog::
     } else {
         rl::search_fts(&r.words)
     };
+    q.whole = a.every && r.words.is_empty();
     if a.sort.is_empty() {
         q.sort = if r.words.is_empty() {
             "newest"

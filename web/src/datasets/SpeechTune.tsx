@@ -191,7 +191,7 @@ export default function SpeechTune() {
               : !q ? 'asking its price…' : typeof q === 'string' ? `no price (${q})` : `${q.what}: ${priceText(q)}`;
             return <div key={p.where}>{p.name || p.id}: {text}<KeyFields place={p} keys={keys} /></div>;
           })}
-          <div>A run stops itself after its hours, and starts only if that fits your AI budget (Settings › AI spend). What it cost is counted there.</div>
+          <div>A run stops itself after its hours, and starts only if that fits your AI budget (Settings › Costs). What it cost is counted there.</div>
         </div>
       )}
       <PriceConfirm confirm={confirm} onClose={() => setConfirm(null)} />

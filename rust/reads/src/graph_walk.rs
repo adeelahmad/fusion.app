@@ -92,20 +92,15 @@ fn within(col: &str, scope: Scope) -> (String, Vec<Py>) {
     }
 }
 
-/// The words people use for the graph's types.
+/// The type a word means, as the graph writes it in lower case ("city": "location"); any other word, in the singular.
 fn type_of(t: &str) -> String {
+    if let Some(t) = crate::graph::type_named(t) {
+        return t.to_lowercase();
+    }
     let k = key(t);
-    match k.as_str() {
-        "" => String::new(),
-        "people" | "person" | "who" | "speaker" | "voice" => "person".into(),
-        "place" | "places" | "city" | "country" | "location" | "where" => "location".into(),
-        "org" | "company" | "organisation" | "organization" | "business" => "organization".into(),
-        "date" | "when" | "day" | "time" => "date".into(),
-        "thing" | "item" => "product".into(),
-        other if other.len() > 4 && other.ends_with('s') && !other.ends_with("ss") => {
-            other[..other.len() - 1].to_string()
-        }
-        other => other.to_string(),
+    match k.strip_suffix('s') {
+        Some(one) if k.len() > 4 && !one.ends_with('s') => one.to_string(),
+        _ => k,
     }
 }
 

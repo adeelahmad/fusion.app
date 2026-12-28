@@ -1,8 +1,10 @@
 # Voice chat
 
-Talk to **Ask** (and the assistant) and hear the answer. What you say is heard on this computer by the speech model
-transcription already uses; the answer is spoken by your Mac's own voices, by Fusion's own voices, or by the
-browser's. Nothing you say is kept.
+Talk to **Ask** (and the assistant) and hear the answer. Your words show while you speak, and the answer is read from
+its first sentence, while the rest is still being written. What you say is heard on this computer: on a Mac by Apple's
+speech recognition that runs on the Mac itself, everywhere else and for every other language by the speech model
+transcription already uses. The answer is spoken by your Mac's own voices, by Fusion's own voices, or by the browser's.
+Nothing you say is kept or sent to Apple.
 
 ## Talk
 
@@ -12,21 +14,28 @@ browser's. Nothing you say is kept.
   said. While an answer is being worked on it waits, then listens again, so a whole conversation can go by voice.
 - The first time, the browser (or the Fusion window) asks to use the microphone. On a Mac, if you said no, allow
   Fusion in System Settings › Privacy & Security › Microphone.
+- While the microphone is on, a line above the question box says **Microphone on** with the words heard so far and a
+  **Turn off** button. With push to talk, the microphone turns itself off half a minute after you stop talking.
 - The words you said go in as the question, exactly as if you'd typed them.
+- When the assistant asks you something before it goes on, answer yes or no by voice for things it looks up or changes
+  and can undo. Deleting, sending, paying and running things on your computer always need a press.
 
 ## Hear the answer
 
 An answer to a question asked by voice is read aloud (turn this off with **Speak answers to questions asked by
-voice**). Citations, links and code are left out; the words are read a few sentences at a time, so it starts
-quickly.
+voice**). Citations, links and code are left out; the words are read sentence by sentence while they're written, so it
+starts quickly.
 
-To interrupt: start talking (hands-free), press **Talk**, press **Esc**, or press **Stop**.
+To interrupt: start talking (hands-free), press **Talk**, press **Esc**, or press **Stop**. When you start talking, the
+answer goes quiet first, so Fusion hears you and not itself. What you say over an answer that's still being written stops
+it, and is asked next.
 
 ## Settings › Voice
 
 | Setting | What it does |
 |---|---|
 | How you talk | Push to talk or hands-free. |
+| Who hears you | **Whichever hears your language best** (the default): Apple's recognition on this Mac for the languages it has, Fusion's own model for the rest. **Always Fusion's own model** never uses Apple's. Windows and Linux always use Fusion's. |
 | Speak answers | Read answers aloud when the question was asked by voice. |
 | Voices from | **Fusion's own voices** (any system; 59 of them, made where Fusion runs: English, Chinese, Hindi, Japanese, French, German, Spanish, Italian, Portuguese and Dutch; 125 to 160 MB for a language, downloaded once), this computer's system voices through Fusion (macOS), or the browser's voices (any system, and when Fusion runs on another machine). |
 | Voice | The voice answers are read in. Enhanced and premium voices sound best: add them in System Settings › Accessibility › Spoken Content › System voice › Manage Voices. |
@@ -34,6 +43,20 @@ To interrupt: start talking (hands-free), press **Talk**, press **Esc**, or pres
 | The language you speak | A language code such as `en`, `ur` or `pa`. Empty uses the transcription's language setting. |
 
 **Try the voice** reads a sentence with what you picked.
+
+## Languages
+
+Apple's recognition on the Mac needs macOS 26 or later and knows ten languages: Cantonese, Chinese, English, French,
+German, Italian, Japanese, Korean, Portuguese and Spanish. macOS downloads a language's model from Apple the first time it's needed; Fusion's
+own model hears you until it's there. Fusion only uses the part of Apple's speech recognition that has no way to send
+sound to Apple.
+
+Urdu, Punjabi and Hindi aren't in it, so Fusion's own model hears those. With no language set, Apple's starts in your
+system's language, and Fusion's model checks after two seconds that you're speaking it and takes over if you aren't.
+The larger speech models hear Urdu and Punjabi far better than the small ones (Settings › Speech to text).
+
+An answer is read in a voice that can read its writing. If this computer has no voice for it, Fusion says so instead of
+reading nonsense: macOS has a voice for Hindi, and none for Urdu or Punjabi.
 
 ## What it needs
 
@@ -43,10 +66,15 @@ To interrupt: start talking (hands-free), press **Talk**, press **Esc**, or pres
 
 ## How it works
 
-The page records 16 kHz audio and sends it to `POST /api/voice/transcribe`, which runs Fusion's built-in
-whisper.cpp on it (the model loads when you first open the microphone, `POST /api/voice/warm`). Answers go to
+The page records 16 kHz audio and sends it four times a second to `POST /api/voice/hear`, which gives back the words so
+far (`id` names what's being said, `next` marks a later piece, `last` ends it, `drop` forgets it). On a Mac they come from Apple's `SpeechAnalyzer`;
+otherwise Fusion's built-in whisper.cpp hears what there is so far, over and over, and the whole of it at the end (the
+model loads when you first open the microphone, `POST /api/voice/warm`). If Fusion restarts while you speak, the page
+sends the whole recording to `POST /api/voice/transcribe` instead. Answers go to
 `POST /api/voice/speak`, which speaks them with macOS's own speech synthesizer (the engine and voices `say` uses) and
 sends back the audio: Fusion tries it in-process first and otherwise has `/usr/bin/say` write the file. With Fusion's
 own voices picked, Kokoro or Pocket TTS makes the audio inside Fusion instead (`{"engine": "kokoro"}`; the voices:
 `GET /api/voice/voices?from=kokoro`), which works on Linux and Windows too. Settings are kept in `voice.json` in
-Fusion's home (`GET /api/voice`, `PUT /api/voice/settings`, `GET /api/voice/voices`). ADR-131.
+Fusion's home (`GET /api/voice`, `PUT /api/voice/settings`, `GET /api/voice/voices`). ADR-131, ADR-155.
+
+On an iPhone or iPad, see [Talk with Fusion in the app](iphone.md).

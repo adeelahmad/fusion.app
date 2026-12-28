@@ -1,0 +1,6 @@
+/* A theme changes Fusion's own colours: web/src/ui/fusion.css lists them. It can load nothing. */
+:root {
+  --fu-bg: light-dark(#FBF6EE, #1A1713);
+  --fu-surface: light-dark(#FFFDF9, #231F1A);
+  --fu-line: light-dark(#E8DFD0, #3B342B);
+}

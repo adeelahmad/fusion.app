@@ -4,7 +4,7 @@
 //! this machine's mesh address and pings it.
 
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -210,6 +210,219 @@ fn a_device_handshakes_in_either_version_and_is_answered() {
     on.store(false, Ordering::Relaxed);
 }
 
+/// The Internet checksum of an ICMPv6 message between `a` and `b` (RFC 4443).
+fn sum6(a: &[u8; 16], b: &[u8; 16], body: &[u8]) -> u16 {
+    let mut all = [a.as_slice(), b.as_slice()].concat();
+    all.extend_from_slice(&(body.len() as u32).to_be_bytes());
+    all.extend_from_slice(&58u32.to_be_bytes());
+    all.extend_from_slice(body);
+    let mut n: u32 = all
+        .chunks(2)
+        .map(|c| u32::from(c[0]) << 8 | u32::from(*c.get(1).unwrap_or(&0)))
+        .sum();
+    while n > 0xffff {
+        n = (n & 0xffff) + (n >> 16);
+    }
+    !(n as u16)
+}
+
+/// An ICMPv6 echo request.
+fn ping6(from: Ipv6Addr, to: Ipv6Addr) -> Vec<u8> {
+    let (a, b) = (from.octets(), to.octets());
+    let mut body = vec![128, 0, 0, 0, 0, 7, 0, 1];
+    body.extend_from_slice(b"hello six");
+    let sum = sum6(&a, &b, &body);
+    body[2..4].copy_from_slice(&sum.to_be_bytes());
+    let mut p = vec![0x60, 0, 0, 0];
+    p.extend_from_slice(&(body.len() as u16).to_be_bytes());
+    p.extend_from_slice(&[58, 64]);
+    p.extend_from_slice(&a);
+    p.extend_from_slice(&b);
+    p.extend_from_slice(&body);
+    p
+}
+
+#[test]
+fn ipv6_inside_the_mesh() {
+    let h = home();
+    let (before, _) = mesh_with_laptop(h.path(), 4244);
+    // off until it's turned on: Nebula won't start with an IPv6 address on a machine that has none
+    assert!(before["device"]["address6"].is_null());
+    assert!(!before["config"].as_str().unwrap().contains("initiating"));
+    call(h.path(), "PUT /api/mesh", None, json!({"ipv6": true}));
+    let j = call(
+        h.path(),
+        "POST /api/mesh/devices",
+        None,
+        json!({"name": "Second", "kind": "laptop"}),
+    );
+    assert!(
+        j["config"]
+            .as_str()
+            .unwrap()
+            .contains("  initiating_version: 2\n")
+    );
+    let (private, _) = mesh::host_key_from_pem(j["private_key_pem"].as_str().unwrap()).unwrap();
+    let s = mesh::load(h.path()).unwrap();
+    let (hub, laptop) = (
+        s.address6("10.73.0.1").unwrap(),
+        s.address6("10.73.0.3").unwrap(),
+    );
+    assert_eq!(j["device"]["address6"], json!(laptop));
+    assert_eq!(
+        (hub.octets()[0], &hub.octets()[12..]),
+        (0xfd, &[10, 73, 0, 1][..])
+    );
+    // the web app is opened there too, however the address is written
+    use fusion_mesh::tunnel::is_mesh_address;
+    assert!(is_mesh_address(Some(h.path()), &format!("[{hub}]")));
+    assert!(!is_mesh_address(Some(h.path()), &format!("[{laptop}]")));
+    let mut cfg = Config::load(h.path()).unwrap().unwrap();
+    cfg.port = 0;
+    let node = Node::bind(cfg, vec![]).unwrap();
+    let to = SocketAddr::from((Ipv4Addr::LOCALHOST, node.local_addr().unwrap().port()));
+    let on = run(node);
+    let certs = Certificate::from_pem_all(j["cert_pem"].as_str().unwrap()).unwrap();
+    let of = |v| certs.iter().find(|c| c.version == v).unwrap();
+    // the v2 certificate holds both addresses, the IPv4 one first; the v1 one can't
+    let named: Vec<String> = of(Version::V2)
+        .details
+        .networks
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(named, ["10.73.0.3/16".to_string(), format!("{laptop}/96")]);
+    assert_eq!(of(Version::V1).details.networks.len(), 1);
+    let mut d = handshake(to, of(Version::V2), &private).unwrap();
+    // someone else's address isn't taken: the first answer is to the right one
+    let other = s.address6("10.73.0.9").unwrap();
+    d.send(to, wire::MESSAGE, 0, &ping6(other, hub));
+    d.send(to, wire::MESSAGE, 0, &ping6(laptop, hub));
+    let (hd, p) = d.receive();
+    assert_eq!(hd.kind, wire::MESSAGE);
+    assert_eq!((p[0] >> 4, p[6], p[40]), (6, 58, 129), "an echo reply");
+    assert_eq!(
+        (&p[8..24], &p[24..40]),
+        (&hub.octets()[..], &laptop.octets()[..])
+    );
+    assert!(p.ends_with(b"hello six"));
+    // the lighthouse answers for an IPv6 address, as it was asked
+    let mut q = Meta {
+        kind: wire::HOST_UPDATE_NOTIFICATION,
+        addresses: vec!["192.0.2.7:4242".parse().unwrap()],
+        ..Meta::default()
+    };
+    q.set_vpn_addr(laptop.into(), 2);
+    d.send(to, wire::LIGHTHOUSE, 0, &q.encode());
+    assert_eq!(
+        Meta::decode(&d.receive().1).unwrap().kind,
+        wire::HOST_UPDATE_NOTIFICATION_ACK
+    );
+    q.kind = wire::HOST_QUERY;
+    d.send(to, wire::LIGHTHOUSE, 0, &q.encode());
+    let a = Meta::decode(&d.receive().1).unwrap();
+    assert_eq!(
+        (a.kind, a.vpn_addr),
+        (wire::HOST_QUERY_REPLY, Some(laptop.into()))
+    );
+    // a tunnel made with the v1 certificate has no IPv6: only the test after it is answered
+    let mut old = handshake(to, of(Version::V1), &private).unwrap();
+    old.send(to, wire::MESSAGE, 0, &ping6(laptop, hub));
+    old.send(to, wire::TEST, wire::TEST_REQUEST, b"after");
+    assert_eq!(old.receive().0.kind, wire::TEST);
+    on.store(false, Ordering::Relaxed);
+}
+
+/// The real Nebula, with a network of its own (rust/tools/mesh_six), opens a server at this machine's IPv6 address.
+#[test]
+fn real_nebula_has_ipv6_inside_the_mesh() {
+    let Some(bin) = std::env::var("FUSION_NEBULA_BIN")
+        .ok()
+        .map(|b| Path::new(&b).join("nebula-six"))
+        .filter(|b| b.exists())
+    else {
+        eprintln!("no nebula-six in FUSION_NEBULA_BIN: IPv6 against the real nebula is skipped");
+        return;
+    };
+    let h = home();
+    let port = {
+        let s = UdpSocket::bind("127.0.0.1:0").unwrap();
+        s.local_addr().unwrap().port()
+    };
+    mesh_with_laptop(h.path(), port);
+    call(h.path(), "PUT /api/mesh", None, json!({"ipv6": true}));
+    let j = call(
+        h.path(),
+        "POST /api/mesh/devices",
+        None,
+        json!({"name": "Six", "kind": "laptop"}),
+    );
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let served = server.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut s in server.incoming().flatten() {
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = s.read(&mut buf) {
+                if n == 0 || s.write_all(&buf[..n].to_ascii_uppercase()).is_err() {
+                    break;
+                }
+            }
+        }
+    });
+    let node = Node::bind(Config::load(h.path()).unwrap().unwrap(), vec![served]).unwrap();
+    let on = run(node);
+    let f = h.path().join("six.yml");
+    let config = j["config"].as_str().unwrap();
+    std::fs::write(&f, config.replace("dev: fusion-mesh", "user: true")).unwrap();
+    let six = mesh::load(h.path()).unwrap().own_address6().unwrap();
+    let mut c = std::process::Command::new(bin)
+        .arg(&f)
+        .arg(format!("[{six}]:{served}"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    c.stdin
+        .take()
+        .unwrap()
+        .write_all("hello six ".repeat(2000).as_bytes())
+        .unwrap();
+    let out = c.wait_with_output().unwrap();
+    on.store(false, Ordering::Relaxed);
+    assert!(
+        out.stdout == "HELLO SIX ".repeat(2000).as_bytes(),
+        "{} bytes came back from {six}; nebula said:\n{}",
+        out.stdout.len(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// A mesh made before IPv6 (its CA allows only the IPv4 network) goes on as it was.
+#[test]
+fn an_older_mesh_stays_ipv4() {
+    let h = home();
+    mesh_with_laptop(h.path(), 4245);
+    let file = h.path().join(mesh::FILE);
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    v.as_object_mut().unwrap().remove("network6");
+    std::fs::write(&file, v.to_string()).unwrap();
+    let j = call(
+        h.path(),
+        "POST /api/mesh/devices",
+        None,
+        json!({"name": "Later", "kind": "laptop"}),
+    );
+    for c in Certificate::from_pem_all(j["cert_pem"].as_str().unwrap()).unwrap() {
+        assert_eq!(c.details.networks.len(), 1);
+    }
+    // and says why it can't have it
+    let e = mesh::set_ipv6(h.path(), true, api::now()).unwrap_err();
+    assert!(e.message.contains("Reset the mesh"), "{e}");
+    let s = mesh::load(h.path()).unwrap();
+    assert_eq!((s.network6.clone(), s.own_address6()), (None, None));
+}
+
 #[test]
 fn a_revoked_device_is_refused() {
     let h = home();
@@ -292,24 +505,25 @@ fn real_nebula_reaches_fusion_through_the_tunnel() {
         .stderr(log)
         .spawn()
         .unwrap();
-    let mut answer = String::new();
-    for _ in 0..50 {
-        std::thread::sleep(Duration::from_millis(200));
-        let Ok(mut c) = std::net::TcpStream::connect_timeout(
-            &SocketAddr::from(([10, 73, 0, 1], served)),
-            Duration::from_secs(2),
-        ) else {
-            continue;
-        };
-        c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        let big = "hello fusion ".repeat(2000);
-        c.write_all(big.as_bytes()).unwrap();
-        let mut got = vec![0u8; big.len()];
-        if c.read_exact(&mut got).is_ok() {
-            answer = String::from_utf8_lossy(&got).into_owned();
+    let said = |at: SocketAddr| {
+        for _ in 0..50 {
+            std::thread::sleep(Duration::from_millis(200));
+            let Ok(mut c) = std::net::TcpStream::connect_timeout(&at, Duration::from_secs(2))
+            else {
+                continue;
+            };
+            c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let big = "hello fusion ".repeat(2000);
+            c.write_all(big.as_bytes()).unwrap();
+            let mut got = vec![0u8; big.len()];
+            return c
+                .read_exact(&mut got)
+                .map(|()| String::from_utf8_lossy(&got).into_owned())
+                .unwrap_or_default();
         }
-        break;
-    }
+        String::new()
+    };
+    let answer = said(SocketAddr::from(([10, 73, 0, 1], served)));
     let ping = std::process::Command::new("ping")
         .args(["-c", "1", "-W", "3", "10.73.0.1"])
         .output()

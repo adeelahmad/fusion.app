@@ -6,6 +6,9 @@ web pages alike.
 Type in the box on **Home**, or in the one on top of every page. Press the microphone to say it instead. Suggestions
 come from your own files, people and collections as you type.
 
+To jump to a page, a person or a setting, or to do something, press **Cmd+K** instead: see
+[one box for everything](getting-around.md#one-box-for-everything-cmdk).
+
 ## Operators
 
 | Type this | To find |
@@ -43,10 +46,15 @@ mentioned, facts, chapters, faces, tags, collections, datasets and the file's de
 everything about it**. Its title opens the file.
 
 Over the list you can act on everything found: **Save as a collection** (its recordings, kept up to date), **Make a
-dataset**, **Run a workflow** and **Export**. Make a dataset and Run a workflow take the first 500 files.
+dataset**, **Run a workflow**, **Tag them** and **Export**. Make a dataset, Run a workflow and tagging take the first 500 files.
+In **Tag files**, type tags with commas between them, or press the ones you use, then **Add** or **Take off**. The same
+is on **Library › Everything**, for one file or all of those shown.
 
 A picture or a sound with no words in it is found by meaning once Fusion has
 [read it](../search-by-meaning.md#everything-at-once-pictures-videos-and-sounds-too).
+
+Search by meaning stays quick as the archive grows: past 40,000 passages Fusion first looks at a rough copy of them in
+memory, then compares the closest ones exactly.
 
 ## AI answers
 

@@ -34,11 +34,12 @@ use serde_json::{Map, Value, json};
 
 use crate::edit::{self, Filter};
 use crate::export;
+use crate::people;
 use crate::schema;
 use crate::sql::{f, get_i, i, in_txn, now, objs, t};
 use crate::store::{self, Dataset, Decision, Freeze, Version, lookup_error, value_error};
 
-pub const ROUTES: [&str; 26] = [
+pub const ROUTES: [&str; 28] = [
     "GET /api/datasets",
     "POST /api/datasets",
     "GET /api/datasets/{id}",
@@ -53,6 +54,8 @@ pub const ROUTES: [&str; 26] = [
     "POST /api/datasets/{id}/rows",
     "PATCH /api/datasets/{id}/rows/{row}",
     "POST /api/datasets/{id}/split",
+    "GET /api/datasets/{id}/names",
+    "POST /api/datasets/{id}/names",
     "POST /api/datasets/{id}/versions/{v}/freeze",
     "POST /api/datasets/{id}/versions/{v}/export",
     "GET /api/datasets/{id}/versions/{v}/exports",
@@ -690,6 +693,31 @@ fn datasets(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             let moved = edit::move_split(&*api.store()?, &v, &rows, split)?;
             publish(api, &d, "split", json!({"version": v.version}));
             Ok(ok(json!({"moved": moved})))
+        }
+        "GET /api/datasets/{id}/names" => {
+            let d = dataset(api, req)?;
+            let found = match draft_of(api, &d)? {
+                Some(v) => people::look(&*api.store()?, &v)?,
+                None => Vec::new(),
+            };
+            Ok(ok(json!({"names": found})))
+        }
+        "POST /api/datasets/{id}/names" => {
+            let d = dataset(api, req)?;
+            let Some(v) = draft_of(api, &d)? else {
+                return Err(PyError::new(
+                    "PermissionError",
+                    "every version is frozen: start a new version to change names",
+                ));
+            };
+            let b = body(req)?;
+            let (written, name) = (
+                text(&b, "written")?.unwrap_or_default(),
+                text(&b, "name")?.unwrap_or_default(),
+            );
+            let (changed, same) = people::set(&*api.store()?, &v, written, name)?;
+            publish(api, &d, "edited", json!({"version": v.version}));
+            Ok(ok(json!({"changed": changed, "same": same})))
         }
         "POST /api/datasets/{id}/versions/{v}/freeze" => {
             let d = dataset(api, req)?;

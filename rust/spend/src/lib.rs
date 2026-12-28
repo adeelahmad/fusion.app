@@ -319,7 +319,7 @@ impl Spend {
         std::fs::create_dir_all(home).map_err(|e| format!("can't make {}: {e}", home.display()))?;
         let path = home.join("spend.db");
         let c =
-            Connection::open(&path).map_err(|e| format!("can't open {}: {e}", path.display()))?;
+            fusion_db::open(&path).map_err(|e| format!("can't open {}: {e}", path.display()))?;
         c.busy_timeout(std::time::Duration::from_secs(5))
             .map_err(|e| e.to_string())?;
         migrate(&c).map_err(|e| format!("can't set up {}: {e}", path.display()))?;

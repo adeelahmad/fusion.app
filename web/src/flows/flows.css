@@ -68,6 +68,27 @@
 .fu-json:focus { outline: 2px solid var(--fu-accent); outline-offset: 1px; }
 .fu-json[readonly] { background: var(--fu-well); }
 
+/* a condition picked from lists, and the agent's tool groups */
+.fu-cond, .fu-toolgroup { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--fu-line); border-radius: 10px; background: var(--fu-surface); }
+.fu-toolgroup { gap: 4px; }
+
+/* the code box: the colours behind, the typing in front, both in the same place */
+.fu-codebox { display: flex; flex-direction: column; gap: 6px; }
+.fu-code { position: relative; height: 260px; overflow: hidden; border: 1.5px solid var(--fu-ink-3); border-radius: 10px; background: var(--fu-surface); }
+.fu-code[data-big] { height: 560px; }
+.fu-code:focus-within { outline: 2px solid var(--fu-accent); outline-offset: 1px; }
+.fu-codeback { position: absolute; inset: 0; pointer-events: none; }
+.fu-code pre, .fu-code textarea { margin: 0; font: 13px/20px ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 4; letter-spacing: 0; white-space: pre; }
+.fu-codenums { position: absolute; left: 0; top: 10px; width: 34px; text-align: right; color: var(--fu-ink-2); }
+.fu-codetext { position: absolute; left: 46px; top: 10px; color: var(--fu-ink); }
+.fu-codetext [data-kind="word"] { color: var(--fu-link); font-weight: 700; }
+.fu-codetext [data-kind="str"] { color: var(--fu-good, var(--fu-ink)); }
+.fu-codetext [data-kind="note"] { color: var(--fu-ink-2); font-style: italic; }
+.fu-codetext [data-kind="num"] { color: var(--fu-warn); }
+.fu-code textarea { position: absolute; inset: 0 0 0 0; width: 100%; height: 100%; box-sizing: border-box; padding: 10px 12px 10px 46px; border: 0; outline: 0; resize: none; overflow: auto;
+  background: transparent; color: transparent; caret-color: var(--fu-ink); }
+.fu-code textarea::selection { background: color-mix(in srgb, var(--fu-accent) 30%, transparent); }
+
 /* problems */
 .fu-problems { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .fu-problems li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--fu-bad-bg); font-size: .9375rem; line-height: 1.4; }

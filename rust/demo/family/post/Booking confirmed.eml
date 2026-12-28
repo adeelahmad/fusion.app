@@ -1,0 +1,23 @@
+From: Skylark Air <bookings@skylark-air.example>
+To: Nina Hartley <nina@hartley.example>
+Date: {{-9|mail}} 09:12:00 +0000
+Message-ID: <booking-qx7kd2@skylark-air.example>
+Subject: Your booking is confirmed: London to Lisbon
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Dear Nina Hartley,
+
+Thank you for booking with Skylark Air. Your booking reference is QX7KD2.
+
+Outbound: {{11|long}}, 09:40, London to Lisbon
+Return: {{18|long}}, 18:15, Lisbon to London
+
+Passengers: Nina Hartley, Omar Hartley and Theo Hartley
+
+Before you travel: passports must be valid for at least three months after the day you leave Portugal. We can't let anyone board without a valid passport, children included.
+
+Online check-in opens 48 hours before you fly.
+
+Have a good trip,
+Skylark Air

@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use fusion_reads::text::Seg;
@@ -173,22 +174,50 @@ fn context(model: &Path, x: &Extra) -> Result<Arc<WhisperContext>, String> {
     Ok(ctx)
 }
 
-/// The built-in engine over 16 kHz mono samples; `progress` gets whisper.cpp's percentages, `stop` is asked
-/// between steps (true: give up). Segments as whisper-cli's -oj gives them: seconds from its offsets.
+/// Set (true) to have a transcription give up, within a second or so.
+pub type Stop = Arc<AtomicBool>;
+
+/// The built-in engine over 16 kHz mono samples; `progress` gets whisper.cpp's percentages, and `stop` set has it
+/// give up. Segments as whisper-cli's -oj gives them: seconds from its offsets.
 ///
 /// The model `light` is several: which one hears what is `light`'s to say, and those not here yet are downloaded.
 pub fn transcribe(
     o: &Opts,
     samples: &[f32],
     progress: impl FnMut(i32) + 'static,
-    stop: impl FnMut() -> bool + 'static,
+    stop: Option<Stop>,
 ) -> Result<Vec<Seg>, String> {
-    if crate::light::is(&o.model) {
-        return crate::light::transcribe(o, samples, progress, stop, &|part| {
-            crate::light::get(part, &|m| fusion_reads::logs::info(m))
-        });
+    match transcribe_until(o, samples, progress, stop)? {
+        (segs, None) => Ok(segs),
+        (_, Some(_)) => Err("stopped".into()),
     }
-    one_model(o, samples, progress, stop)
+}
+
+/// [`transcribe`], keeping what was heard when it's stopped: the segments, and the second it got to (None: the end).
+/// Going on from that second gives what it would have given.
+pub fn transcribe_until(
+    o: &Opts,
+    samples: &[f32],
+    progress: impl FnMut(i32) + 'static,
+    stop: Option<Stop>,
+) -> Result<(Vec<Seg>, Option<f64>), String> {
+    if !crate::light::is(&o.model) {
+        return one_model(o, samples, progress, stop);
+    }
+    let asked = || stop.as_ref().is_some_and(|s| s.load(Ordering::SeqCst));
+    match crate::light::transcribe(o, samples, progress, asked, &|part| {
+        crate::light::get(part, &|m| fusion_reads::logs::info(m))
+    }) {
+        Err(_) if asked() => Ok((Vec::new(), Some(0.0))),
+        heard => Ok((heard?, None)),
+    }
+}
+
+/// whisper.cpp's question whether to give up; `stop` is [`one_model`]'s own flag, or null.
+unsafe extern "C" fn asked_to_stop(stop: *mut std::ffi::c_void) -> bool {
+    // SAFETY: the pointer is null or to the AtomicBool of an Arc that `one_model` holds until whisper.cpp's state
+    // is gone; it's only read, from any of whisper.cpp's threads, which an atomic allows.
+    unsafe { stop.cast::<AtomicBool>().as_ref() }.is_some_and(|s| s.load(Ordering::SeqCst))
 }
 
 /// The languages some sound may be in, with how likely each is (16 kHz mono; its first 30 seconds count).
@@ -216,13 +245,13 @@ pub fn languages(
         .collect())
 }
 
-/// One Whisper model over some sound.
+/// One Whisper model over some sound: what it heard, and the second it got to when `stop` was set meanwhile.
 pub(crate) fn one_model(
     o: &Opts,
     samples: &[f32],
     mut progress: impl FnMut(i32) + 'static,
-    stop: impl FnMut() -> bool + 'static,
-) -> Result<Vec<Seg>, String> {
+    stop: Option<Stop>,
+) -> Result<(Vec<Seg>, Option<f64>), String> {
     let x = parse_extra(&o.extra)?;
     let ctx = context(&o.model, &x)?;
     let mut state = ctx
@@ -286,16 +315,28 @@ pub(crate) fn one_model(
         p.set_initial_prompt(&prompt);
     }
     p.set_progress_callback_safe(move |pct: i32| progress(pct));
-    p.set_abort_callback_safe(stop);
-    state
-        .full(p, samples)
-        .map_err(|e| format!("whisper.cpp: {e}"))?;
+    // (not set_abort_callback_safe: whisper-rs lets go of what its closure captured before it's asked)
+    if let Some(stop) = &stop {
+        // SAFETY: `asked_to_stop` reads an AtomicBool, and `stop` (declared before `state`, so dropped after it)
+        // keeps it alive for as long as the state may ask.
+        unsafe {
+            p.set_abort_callback(Some(asked_to_stop));
+            p.set_abort_callback_user_data(Arc::as_ptr(stop).cast_mut().cast());
+        }
+    }
+    let ended = state.full(p, samples);
+    let stopped = ended.is_err() && stop.as_ref().is_some_and(|s| s.load(Ordering::SeqCst));
+    if !stopped {
+        ended.map_err(|e| format!("whisper.cpp: {e}"))?;
+    }
+    let mut got_to = 0.0_f64;
     let mut out = Vec::new();
     for seg in state.as_iter() {
         let text = seg
             .to_str_lossy()
             .map_err(|e| format!("whisper.cpp: {e}"))?;
         let text = text.trim().to_string();
+        got_to = got_to.max((seg.end_timestamp() * 10) as f64 / 1000.0);
         if !text.is_empty() {
             // centiseconds, as whisper-cli's JSON writes them (x 10 ms) and the original reads them (/ 1000)
             let t0 = (seg.start_timestamp() * 10) as f64 / 1000.0;
@@ -303,7 +344,7 @@ pub(crate) fn one_model(
             out.push((Some(t0), Some(t1), text));
         }
     }
-    Ok(out)
+    Ok((out, stopped.then_some(got_to)))
 }
 
 /// The program engine's command line, as the original builds it: whisper-cli -m model -l lang -t threads

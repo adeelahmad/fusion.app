@@ -67,7 +67,7 @@ function FileNow({t}: {t: any}) {
       ['Can be opened', t.readable == null ? null : t.readable ? 'Yes' : `No: ${t.fs_error || 'no reason given'}`],
       ['Sound', a ? (a.ok ? [a.codec, clock(a.duration, true), a.sample_rate && `${a.sample_rate} Hz`, a.channels && plural(a.channels, 'channel'),
         a.video && 'with video'].filter(Boolean).join(', ') + ` (${a.tool})` : `None read: ${a.error || 'no audio in it'} (${a.tool})`)
-        : t.exists && !t.tools?.ffprobe && !t.tools?.ffmpeg ? "Not probed: ffmpeg isn't installed (System > Tools)" : null],
+        : t.exists && !t.tools?.ffprobe && !t.tools?.ffmpeg ? "Not probed: ffmpeg isn't installed (Settings › Queue and logs › Tools)" : null],
       ['First 30 s decoded', t.decode ? (t.decode.ok ? 'Yes, without errors' : `No: ${t.decode.error || 'ffmpeg failed'}`) : null],
       ['Transcript', TRANSCRIPT[t.transcript] || t.transcript],
       ['Stopped at', t.stage ? `${t.stage}${t.stages?.length > 1 ? ` (${t.stages.join(', ')})` : ''}` : null],

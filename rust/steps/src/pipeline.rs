@@ -252,6 +252,12 @@ impl Step for Transcribe {
         let Some(path) = path_of(&ctx) else {
             return Err(StepError::permanent("this recording has no file").with_kind("gone"));
         };
+        if fusion_crypt::door::is_ours(&path) {
+            return Err(StepError::permanent(
+                "this recording is in the vault. Take it out to transcribe it",
+            )
+            .with_kind("vault"));
+        }
         let host = &ctx.env.host;
         let state = host.file_state(&path);
         if state != FileState::Ok {

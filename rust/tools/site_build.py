@@ -109,7 +109,7 @@ shots=[("player","Recording player","Waveform with who spoke when, chapters, a s
 ("leaderboard","Arena leaderboard","Your blind picks rank the models (Elo, wins, losses) and become fine-tuning rows. Picks here are invented demo data."),
 ("samevoice","Same or not?","Two voices, faces or pictures, judged blind with one key: your answers become training data."),
 ("learning","Learning","Your corrections train a new model, scored on held-out answers against the one in use."),
-("remote","Remote access","A Cloudflare quick tunnel or your own domain, for the AI-app connection only."),
+("remote","Remote access","A Cloudflare quick tunnel or your own domain, for AI apps and, behind a sign-in, for Fusion itself."),
 ("mesh","Mesh","A private network for your phones, laptops and other Fusion machines, Nebula compatible."),
 ("phone","Add a phone","One QR: the phone gets Mobile Nebula and a one-time link to its Fusion site, then joins your mesh."),
 ("aws","AWS steps","S3, Lambda, SQS, SNS, Step Functions, DynamoDB, Batch, ECS and SageMaker as steps on the canvas, run against your own AWS account."),
@@ -167,8 +167,8 @@ TOUR=[("capture","1 · Capture","Everything comes in by itself.",
   ["Blind judging with one key","Scored on answers it never saw","Your OK to switch, one click to roll back"],
   [("samevoice",50,45,1.6),("learning",45,78,1.8),("makedata",28,47,1.5)],[]),
  ("reach","11 · Scale and reach","One application, multiple machines.",
-  "Spread the work over machines you own: for example, a NAS takes recordings in, your Mac runs the models, a GPU server transcribes and trains. They talk over the Nebula network Fusion runs itself. A Cloudflare tunnel lets AI assistants reach the MCP server, and only it.",
-  ["Distributed computing over your own machines (works today)","A private Nebula mesh Fusion runs itself (works today)","Auto-scaling by workload and budget (coming soon)"],
+  "Spread the work over machines you own: for example, a NAS takes recordings in, your Mac runs the models, a GPU server transcribes and trains. They talk over the Nebula network Fusion runs itself. A Cloudflare tunnel lets AI assistants reach the MCP server, and lets you open the whole app behind a sign-in.",
+  ["Distributed computing over your own machines (works today)","A private Nebula mesh Fusion runs itself (works today)","A queue shared over your machines, with more started as it grows (built)"],
   [("nodes",35,45,1.6),("mesh",50,40,1.6),("phone",50,55,1.6),("pools",45,50,1.5),("remote",50,40,1.6)],[])]
 # the parts of a screen that come together at the start of the tour, as [x, y, w, h] in % of the picture
 TILES={"workflows":[[0,0,100,7.1],[4,10,66,15],[3,26,57,12.5],[4.4,41,91.2,13.4],[4.4,55.6,91.2,12.1],[4.4,69,91.2,15.2],[4.4,85.4,91.2,12]]}
@@ -198,7 +198,7 @@ fly=f'''<section class="band fly" id="flywheel" aria-labelledby="fly-h"><p class
 # distributed infrastructure: what works today and what is coming, all over the mesh Fusion runs itself
 CAPS=[("🖧","Distributed computing","Working","ok","Spread the work over machines you own. Each Fusion machine shares the recordings to process: the fastest free one (a GPU server before a laptop) takes each recording first, a busy one is skipped, and each is done once. Sandboxed tools and training can be placed on a chosen machine."),
 ("🕸️","Private mesh networking","Working","ok","Fusion runs its own Nebula network. It issues the certificates, adds machines and phones by QR, relays between them when there is no direct route, and keeps it editable in Settings › Mesh. No VPN to configure, no commercial mesh provider."),
-("📈","Intelligent auto-scaling","Coming soon","soon","Add compute as the queue grows and within your budget: your own machines first, then cloud ones. Not built yet.")]
+("📈","Intelligent auto-scaling","Built","ok","Transcription queues are shared over your own machines first. A rented one starts when they are all busy, within your budget. Tested with pretend machines.")]
 infra=f'''<section class="band infra" id="infrastructure" aria-labelledby="infra-h"><p class="kicker">Personal, distributed AI infrastructure</p><h2 id="infra-h">One application. Multiple machines. One private, self-managed AI infrastructure.</h2>
 <p class="sub">Process recordings on your NAS, run models on your Mac and train on a GPU server, all from one app. Every machine talks over the private Nebula network Fusion sets up and manages itself, so there is no networking to do by hand.</p>
 <div class="caps">{''.join(f'<div class="cap"><span class="ic">{a}</span><b>{e(t)}</b><span class="st st-{c}">{e(st)}</span><p>{e(d)}</p></div>' for a,t,st,c,d in CAPS)}</div></section>'''

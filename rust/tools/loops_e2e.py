@@ -24,7 +24,8 @@ import flows_e2e as fe  # noqa: E402  (its App, setup, http and checks)
 fe.WORK = Path(os.environ.get("LOOPS_E2E_WORK") or fe.ROOT / "rust/app/target/loops-e2e")
 SHOTS = Path(os.environ.get("LOOPS_E2E_SHOTS") or fe.WORK / "shots")
 CHROME = os.environ.get("CHROME") or next(
-    (str(p) for p in Path("/opt/pw-browsers").glob("chromium-*/chrome-linux*/chrome")), "/usr/bin/google-chrome")
+    (str(p) for p in Path("/opt/pw-browsers").glob("chromium-*/chrome-linux*/chrome")), "/usr/bin/google-chrome" if sys.platform != "darwin" else
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 check = fe.check
 LOOP_STEPS = ["For each (loop)", "Repeat (while / until loop)", "Loop input", "Loop result"]
 

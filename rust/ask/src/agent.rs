@@ -69,6 +69,77 @@ pub fn group(name: &str) -> Option<Vec<String>> {
     Some(names)
 }
 
+/// What a group is called where a person picks one, and what it lets the agent do.
+fn group_words(name: &str) -> (&'static str, &'static str) {
+    match name {
+        "recordings" => ("Recordings", "Search and read what was said"),
+        "meaning" => (
+            "Search by meaning",
+            "Find passages and files close to an idea",
+        ),
+        "graph" => ("People and things", "Look up the graph and follow it"),
+        "fixes" => (
+            "Corrections",
+            "Change transcripts and the graph (every change can be undone)",
+        ),
+        "conversations" => ("Earlier chats", "Search and read past conversations"),
+        "web" => (
+            "Web",
+            "Search the web and read pages (what it searches for leaves this computer)",
+        ),
+        "files" => ("Files", "Search and read the file's folder"),
+        "shell" => ("Shell", "Run commands in a sandbox, the file read-only"),
+        _ => ("Tools", ""),
+    }
+}
+
+/// What one tool does, in a few words, where a person picks it.
+fn tool_words(name: &str) -> &'static str {
+    match name {
+        "search_words" => "Search recordings by their words",
+        "read_recording" => "Read a transcript",
+        "recording_info" => "See a recording's details",
+        "list_recordings" => "List recordings by date, length or language",
+        "list_speakers" => "List who speaks",
+        "search_meaning" => "Search by meaning",
+        "graph_find" => "Find a person, place or thing",
+        "graph_walk" => "Follow how things are connected",
+        "fix_line" => "Correct a line",
+        "fix_words" => "Correct a word everywhere in a recording",
+        "graph_fix" => "Rename a thing or change its type",
+        "graph_merge" => "Join two that are the same",
+        "graph_link" => "Add or remove a connection",
+        "graph_forget" => "Take a thing out of the graph",
+        "undo_fix" => "Undo a correction",
+        "search_conversations" => "Search past chats",
+        "read_conversation" => "Read a past chat",
+        "web_search" => "Search the web",
+        "read_web_page" => "Read a web page",
+        "search_files" => "Search the text of files",
+        "read_file" => "Read a file",
+        "list_folder" => "List a folder",
+        "run_command" => "Run a read-only command on the files",
+        "bash" => "Run a shell command in the sandbox",
+        _ => "",
+    }
+}
+
+/// The groups with their tools, for a list to pick from.
+pub fn catalogue() -> Vec<Value> {
+    GROUPS
+        .iter()
+        .map(|g| {
+            let (title, doc) = group_words(g);
+            let tools: Vec<Value> = group(g)
+                .unwrap_or_default()
+                .iter()
+                .map(|t| json!({"name": t, "doc": tool_words(t)}))
+                .collect();
+            json!({"group": g, "title": title, "doc": doc, "tools": tools})
+        })
+        .collect()
+}
+
 /// The tool names a pick stands for (`all`, or nothing: every group), with the group each came from.
 pub fn expand(pick: &[String]) -> Vec<String> {
     let all = pick.is_empty() || pick.iter().any(|p| p.trim() == "all");
@@ -436,6 +507,16 @@ pub fn folder_of(file: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_tool_says_what_it_does() {
+        for g in catalogue() {
+            assert!(!g["title"].as_str().unwrap_or("").is_empty(), "{g}");
+            for t in g["tools"].as_array().into_iter().flatten() {
+                assert!(!t["doc"].as_str().unwrap_or("").is_empty(), "{t}");
+            }
+        }
+    }
 
     #[test]
     fn picks_expand_to_tools() {

@@ -763,7 +763,12 @@ impl SignIn {
         let Some(app) = self.app.read().unwrap_or_else(|e| e.into_inner()).clone() else {
             return refuse(StatusCode::SERVICE_UNAVAILABLE, "Fusion is starting");
         };
-        let mut r = app(inward(req, &host)).await;
+        let who = lock(&self.sessions)
+            .iter()
+            .find(|s| s.id == session)
+            .map(|s| s.who.clone())
+            .unwrap_or_default();
+        let mut r = app(inward(req, &host, &who)).await;
         let h = r.headers_mut();
         h.remove(header::SET_COOKIE);
         h.remove(header::ACCESS_CONTROL_ALLOW_ORIGIN);
@@ -1233,9 +1238,12 @@ fn allowed(list: &[String], p: &Person) -> Option<String> {
         .cloned()
 }
 
+/// Who signed in, on the request the app gets (what a caller sends under this name is dropped).
+pub const WHO: &str = "x-fusion-who";
+
 /// The request as the app gets it: without the sign-in's cookie, the caller's own credentials, or anything that
 /// says where it came from but what's true.
-fn inward(mut req: Request, host: &str) -> Request {
+fn inward(mut req: Request, host: &str, who: &str) -> Request {
     let h = req.headers_mut();
     let theirs: Vec<HeaderName> = h
         .keys()
@@ -1248,6 +1256,7 @@ fn inward(mut req: Request, host: &str) -> Request {
                 "x-real-ip",
                 "true-client-ip",
                 "x-fusion-via",
+                WHO,
             ]
             .contains(&k)
                 || k.starts_with("x-forwarded-")
@@ -1263,6 +1272,10 @@ fn inward(mut req: Request, host: &str) -> Request {
     }
     h.insert("x-forwarded-proto", HeaderValue::from_static("https"));
     h.insert("x-fusion-via", HeaderValue::from_static("tunnel"));
+    // (a name with letters a header can't carry: the app says "someone signed in from elsewhere")
+    if let Ok(v) = HeaderValue::from_str(who) {
+        h.insert(WHO, v);
+    }
     req
 }
 

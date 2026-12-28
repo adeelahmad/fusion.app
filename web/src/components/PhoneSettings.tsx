@@ -175,7 +175,7 @@ export function PhoneSettings() {
       ) : (
         <InlineAlert variant="notice">
           <Heading>A phone can’t reach this Fusion yet</Heading>
-          <Content>Turn on a Cloudflare tunnel in Settings › MCP and remote access, or the mesh above, then come back.</Content>
+          <Content>Turn on a Cloudflare tunnel in Settings › Sign-in and remote access, or the mesh above, then come back.</Content>
         </InlineAlert>
       )}
       {kinds.length === 1 && kinds[0] === 'quick' && (

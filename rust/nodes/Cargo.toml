@@ -10,6 +10,7 @@ description = "Fusion's nodes: the user's other machines running Fusion, kept in
 [dependencies]
 pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }
+fusion-crypt = { path = "../crypt" }
 fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
 fusion-reads = { path = "../reads" }
 # sandboxes on nodes (ADR-100): the plan, the microVM here, the folders' transfer
@@ -47,3 +48,7 @@ sandbox = ["fusion-sandbox/sandbox"]
 all = { level = "warn", priority = -1 }
 
 [workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

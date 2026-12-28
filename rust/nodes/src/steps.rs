@@ -13,6 +13,9 @@
 //!   [`ABANDONED`] is stopped.
 //! - `step.done {run, fps}`: stops the task if it still runs, forgets it, and deletes the files that aren't kept.
 //!
+//! A machine whose Fusion says it `keeps` tasks is handed them instead ([`crate::handed`], [`crate::kept`]): it goes
+//! on without this one.
+//!
 //! A rented machine can be asked these but may not ask them ([`crate::rented::allows`]).
 
 use std::collections::{BTreeMap, HashMap};
@@ -33,6 +36,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::sync::{Semaphore, watch};
 
+use crate::kept::Kept;
 use crate::nodes_api::NodesApi;
 use crate::peer::{self, Session};
 use crate::sandboxes::{
@@ -50,24 +54,33 @@ const REDIALS: u32 = 3;
 // ------------------------------------------------------------------------------------------------ the wire
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-struct WireFile {
-    name: String,
+pub(crate) struct WireFile {
+    pub name: String,
     /// The folder's fingerprint, and the file's name in it.
-    fp: String,
-    file: String,
-    keep: bool,
+    pub fp: String,
+    pub file: String,
+    pub keep: bool,
+    /// Of a task that's kept (ADR-156): a file that comes in pieces, and is checked once it's whole.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub size: u64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sha256: String,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-struct WireOrder {
-    kind: String,
-    version: u32,
-    params: Value,
-    files: Vec<WireFile>,
-    timeout_s: u64,
+pub(crate) struct WireOrder {
+    pub kind: String,
+    pub version: u32,
+    pub params: Value,
+    pub files: Vec<WireFile>,
+    pub timeout_s: u64,
 }
 
-fn fault(e: &TaskError) -> Dict {
+pub(crate) fn fault(e: &TaskError) -> Dict {
     d(vec![(
         "fault",
         s(serde_json::to_string(e).unwrap_or_default()),
@@ -148,21 +161,19 @@ pub fn machine(p: &Dict, kind: &str, mesh: (Ipv4Addr, u8)) -> StepMachine {
 
 // ------------------------------------------------------------------------------------------------ this machine's side
 
-/// Runs a task on a node, reached at an allowed address only.
-pub async fn run_on(
-    api: &Arc<NodesApi>,
+/// A node by its id or name, when it can be reached at an allowed address.
+pub(crate) fn look_up(
+    api: &NodesApi,
     home: &Path,
     node: &str,
-    task: &Task,
-) -> std::result::Result<Value, TaskError> {
+) -> std::result::Result<There, TaskError> {
     let peers = api.peers_now().map_err(|e| TaskError::away(e.message))?;
     let p = peers
         .iter()
         .find(|p| text(p, "id") == node || peer_name(p) == node)
         .ok_or_else(|| TaskError::cant(format!("there's no node {node} (see Nodes)")))?;
-    let id = text(p, "id");
     let there = There {
-        id: id.clone(),
+        id: text(p, "id"),
         name: peer_name(p),
         rented: crate::rented::row_is_rented(p),
     };
@@ -179,6 +190,18 @@ pub async fn run_on(
             }
         )));
     }
+    Ok(there)
+}
+
+/// Runs a task on a node, reached at an allowed address only.
+pub async fn run_on(
+    api: &Arc<NodesApi>,
+    home: &Path,
+    node: &str,
+    task: &Task,
+) -> std::result::Result<Value, TaskError> {
+    let there = look_up(api, home, node)?;
+    let id = there.id.clone();
     let (api, home2) = (api.clone(), home.to_path_buf());
     let dial = move || {
         let (api, home, id) = (api.clone(), home2.clone(), id.clone());
@@ -188,10 +211,10 @@ pub async fn run_on(
 }
 
 /// The machine a task goes to.
-struct There {
-    id: String,
-    name: String,
-    rented: bool,
+pub(crate) struct There {
+    pub id: String,
+    pub name: String,
+    pub rented: bool,
 }
 
 /// One machine at a time is sent files by one task at a time, so two tasks don't send the same model at once.
@@ -233,7 +256,7 @@ impl Drop for Over {
 }
 
 /// An answer's fault, if it has one.
-fn faulted(m: Dict, name: &str) -> std::result::Result<Dict, TaskError> {
+pub(crate) fn faulted(m: Dict, name: &str) -> std::result::Result<Dict, TaskError> {
     let t = text(&m, "fault");
     if t.is_empty() {
         return Ok(m);
@@ -243,27 +266,17 @@ fn faulted(m: Dict, name: &str) -> std::result::Result<Dict, TaskError> {
     Err(e)
 }
 
-async fn drive<F, Fut>(
-    dial: F,
-    home: &Path,
+pub(crate) fn stopped(name: &str, e: &fusion_config::PyError) -> TaskError {
+    TaskError::away(format!("{name} stopped answering: {}", e.message))
+}
+
+/// Asks the machine what it can do, and whether that's this task. True: it keeps tasks (ADR-156).
+pub(crate) async fn greet(
+    session: &Session,
     there: &There,
     task: &Task,
-) -> std::result::Result<Value, TaskError>
-where
-    F: Fn() -> Fut,
-    Fut: Future<Output = std::result::Result<Arc<Session>, String>>,
-{
+) -> std::result::Result<bool, TaskError> {
     let name = there.name.as_str();
-    let session = dial().await.map_err(TaskError::away)?;
-    let run = new_id();
-    let mut over = Over {
-        session: session.clone(),
-        run: run.clone(),
-        fps: Vec::new(),
-    };
-    let away = |e: fusion_config::PyError| {
-        TaskError::away(format!("{name} stopped answering: {}", e.message))
-    };
     let hello = match session.request(d(vec![("t", s("step.hello"))]), 30.0).await {
         Ok(h) => faulted(h, name)?,
         // it answered, with an error: an older Fusion that doesn't know the request
@@ -273,7 +286,7 @@ where
                 e.message
             )));
         }
-        Err(e) => return Err(away(e)),
+        Err(e) => return Err(stopped(name, &e)),
     };
     let tag = native::tag(&task.kind, task.version);
     if !tags(&hello).contains(&tag) {
@@ -295,26 +308,93 @@ where
              idle: set the pool's build address to a Linux build with CUDA (docs: Rented machines, GPU pools)"
         )));
     }
+    Ok(hello.get_str("keeps").is_some_and(Py::truthy))
+}
+
+/// The files a machine keeps for every task that needs them (a model), sent unless they're there.
+pub(crate) async fn send_shared(
+    session: &Session,
+    home: &Path,
+    there: &There,
+    run: &str,
+    files: &[(WireFile, Outgoing)],
+) -> std::result::Result<(), TaskError> {
+    let name = there.name.as_str();
+    let one = sending(&there.id);
+    let _one = one.lock().await;
+    let fps = files.iter().map(|(w, _)| s(&w.fp)).collect();
+    let held = session
+        .request(d(vec![("t", s("step.have")), ("fps", Py::List(fps))]), 60.0)
+        .await
+        .map_err(|e| stopped(name, &e))?;
+    let held: Vec<String> = match faulted(held, name)?.get_str("have") {
+        Some(Py::List(l)) => l.iter().map(Py::to_str).collect(),
+        _ => Vec::new(),
+    };
+    for (w, o) in files.iter().filter(|(w, _)| !held.contains(&w.fp)) {
+        send_folder(session, home, run, o, "step.put")
+            .await
+            .map_err(|e| {
+                TaskError::away(format!("the {} couldn't be sent to {name}: {e}", w.name))
+            })?;
+    }
+    Ok(())
+}
+
+/// A task's file as it's told to the other machine, and the folder of one file it's sent as.
+pub(crate) fn wire_file(
+    f: &native::TaskFile,
+) -> std::result::Result<(WireFile, Outgoing), TaskError> {
+    let real = std::fs::canonicalize(&f.path)
+        .map_err(|e| TaskError::failed(format!("{}: {e}", f.path.display())))?;
+    let (Some(dir), Some(file)) = (real.parent(), real.file_name().and_then(|n| n.to_str())) else {
+        return Err(TaskError::failed(format!(
+            "{} can't be sent to another machine (its name)",
+            f.path.display()
+        )));
+    };
+    let o = outgoing(dir, &[file.to_string()], &[]);
+    if o.manifest.is_empty() {
+        return Err(TaskError::failed(format!(
+            "{} isn't a file",
+            f.path.display()
+        )));
+    }
+    let w = WireFile {
+        name: f.name.clone(),
+        fp: o.fp.clone(),
+        file: file.to_string(),
+        keep: f.keep,
+        ..WireFile::default()
+    };
+    Ok((w, o))
+}
+
+async fn drive<F, Fut>(
+    dial: F,
+    home: &Path,
+    there: &There,
+    task: &Task,
+) -> std::result::Result<Value, TaskError>
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = std::result::Result<Arc<Session>, String>>,
+{
+    let name = there.name.as_str();
+    let session = dial().await.map_err(TaskError::away)?;
+    let run = new_id();
+    let mut over = Over {
+        session: session.clone(),
+        run: run.clone(),
+        fps: Vec::new(),
+    };
+    let away = |e: fusion_config::PyError| stopped(name, &e);
+    greet(&session, there, task).await?;
 
     // the files, one folder each; a model already there isn't sent again
     let mut files: Vec<(WireFile, Outgoing)> = Vec::new();
     for f in &task.files {
-        let real = std::fs::canonicalize(&f.path)
-            .map_err(|e| TaskError::failed(format!("{}: {e}", f.path.display())))?;
-        let (Some(dir), Some(file)) = (real.parent(), real.file_name().and_then(|n| n.to_str()))
-        else {
-            return Err(TaskError::failed(format!(
-                "{} can't be sent to another machine (its name)",
-                f.path.display()
-            )));
-        };
-        let mut o = outgoing(dir, &[file.to_string()], &[]);
-        if o.manifest.is_empty() {
-            return Err(TaskError::failed(format!(
-                "{} isn't a file",
-                f.path.display()
-            )));
-        }
+        let (mut w, mut o) = wire_file(f)?;
         if !f.keep {
             // this task's own copy: deleted with it, so never shared with another task
             let mut h = Sha256::new();
@@ -322,38 +402,12 @@ where
             h.update(run.as_bytes());
             h.update(f.name.as_bytes());
             o.fp = peer::hex(&h.finalize()[..16]);
+            w.fp = o.fp.clone();
             over.fps.push(o.fp.clone());
         }
-        files.push((
-            WireFile {
-                name: f.name.clone(),
-                fp: o.fp.clone(),
-                file: file.to_string(),
-                keep: f.keep,
-            },
-            o,
-        ));
+        files.push((w, o));
     }
-    {
-        let one = sending(&there.id);
-        let _one = one.lock().await;
-        let fps = files.iter().map(|(w, _)| s(&w.fp)).collect();
-        let held = session
-            .request(d(vec![("t", s("step.have")), ("fps", Py::List(fps))]), 60.0)
-            .await
-            .map_err(away)?;
-        let held: Vec<String> = match faulted(held, name)?.get_str("have") {
-            Some(Py::List(l)) => l.iter().map(Py::to_str).collect(),
-            _ => Vec::new(),
-        };
-        for (w, o) in files.iter().filter(|(w, _)| !held.contains(&w.fp)) {
-            send_folder(&session, home, &run, o, "step.put")
-                .await
-                .map_err(|e| {
-                    TaskError::away(format!("the {} couldn't be sent to {name}: {e}", w.name))
-                })?;
-        }
-    }
+    send_shared(&session, home, there, &run, &files).await?;
 
     let order = WireOrder {
         kind: task.kind.clone(),
@@ -411,7 +465,7 @@ where
 
 // ------------------------------------------------------------------------------------------------ the node's side
 
-type Answer = std::result::Result<String, TaskError>;
+pub(crate) type Answer = std::result::Result<String, TaskError>;
 
 struct TaskRun {
     peer: String,
@@ -427,7 +481,7 @@ fn runs() -> &'static Mutex<HashMap<String, TaskRun>> {
 }
 
 /// One task at a time: a GPU does one whisper run faster than two at once, and has the memory for one.
-fn gate() -> Arc<Semaphore> {
+pub(crate) fn gate() -> Arc<Semaphore> {
     static G: OnceLock<Arc<Semaphore>> = OnceLock::new();
     G.get_or_init(|| Arc::new(Semaphore::new(1))).clone()
 }
@@ -458,7 +512,28 @@ pub async fn on_node(home: &Path, peer_id: &str, t: &str, msg: Dict) -> Result<D
             ("device", device),
             ("gpu", s(crate::nodes::gpu_name())),
             ("why", s(why)),
+            ("keeps", int(1)),
         ]));
+    }
+    // the tasks kept for that machine (ADR-156): their answers are given, and they're ended, whatever the settings
+    // say now; a new one needs a worker that does this step
+    if matches!(t, "step.begin" | "step.piece" | "step.ready" | "step.tasks")
+        || (matches!(t, "step.wait" | "step.done") && kept_here(home, peer_id, &msg))
+    {
+        if t == "step.begin" {
+            let order: WireOrder = serde_json::from_str(&text(&msg, "order")).unwrap_or_default();
+            if let Err(e) = offered(worker.as_deref(), &order) {
+                return Ok(fault(&e));
+            }
+        }
+        let kept = Kept::of(home).map_err(|e| bad(format!("its disk: {e}")))?;
+        if t == "step.done" {
+            kept.done(peer_id, &text(&msg, "run"));
+            return Ok(Dict::new());
+        }
+        if let Some(out) = kept.answer(peer_id, t, &msg).await {
+            return out;
+        }
     }
     // ending a task is always allowed, also right after the setting was turned off
     if t == "step.done" {
@@ -521,6 +596,33 @@ pub async fn on_node(home: &Path, peer_id: &str, t: &str, msg: Dict) -> Result<D
     }
 }
 
+/// Whether this machine does that step for others, in that version.
+fn offered(
+    worker: Option<&dyn native::Worker>,
+    wire: &WireOrder,
+) -> std::result::Result<(), TaskError> {
+    let Some(w) = worker else {
+        return Err(TaskError::cant(
+            "this node doesn't run steps for other nodes",
+        ));
+    };
+    if w.offers()
+        .iter()
+        .any(|(k, v)| *k == wire.kind && *v == wire.version)
+    {
+        return Ok(());
+    }
+    Err(TaskError::cant(format!(
+        "it can't run {}",
+        native::tag(&wire.kind, wire.version)
+    )))
+}
+
+/// Whether the request is about a task kept for that machine. (Nothing is read, or made, where none ever was.)
+fn kept_here(home: &Path, peer: &str, msg: &Dict) -> bool {
+    Kept::any(home) && Kept::of(home).is_ok_and(|k| k.has(peer, &text(msg, "run")))
+}
+
 fn start(
     home: &Path,
     peer_id: &str,
@@ -533,21 +635,11 @@ fn start(
     }
     let wire: WireOrder = serde_json::from_str(&text(msg, "order"))
         .map_err(|e| TaskError::cant(format!("a bad order: {e}")))?;
-    if !worker
-        .offers()
-        .iter()
-        .any(|(k, v)| *k == wire.kind && *v == wire.version)
-    {
-        return Err(TaskError::cant(format!(
-            "it can't run {}",
-            native::tag(&wire.kind, wire.version)
-        )));
-    }
+    offered(Some(worker.as_ref()), &wire)?;
     let mut files = BTreeMap::new();
     let mut private = Vec::new();
     for f in &wire.files {
-        let plain =
-            !f.file.is_empty() && f.file != ".." && f.file != "." && !f.file.contains(['/', '\\']);
+        let plain = crate::kept::plain(&f.file);
         let dir = cache_dir(home, &f.fp);
         if !hex_id(&f.fp, 32) || !plain || !dir.join(".fusion-ok").is_file() {
             return Err(TaskError::away(format!("the {} didn't arrive", f.name)));
@@ -646,6 +738,10 @@ async fn work(
     }
 }
 
+/// The tests that put in a worker of their own take turns.
+#[cfg(test)]
+pub(crate) static WORKER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -740,6 +836,7 @@ mod tests {
     // one test: the process has one worker
     #[tokio::test(flavor = "multi_thread")]
     async fn a_step_runs_on_the_other_machine_over_the_link() {
+        let _one = WORKER.lock().await;
         let base = std::env::temp_dir().join(format!("fusion-steps-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let (hub, node) = (base.join("hub"), base.join("node"));

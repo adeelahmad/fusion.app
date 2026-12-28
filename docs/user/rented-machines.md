@@ -98,6 +98,18 @@ AWS's GPU types aren't used here. Lambda Cloud has no spot machines.
 
 Then set a Transcribe (whisper) node's **Run on** to the pool. The machine waits for your approval like any other.
 
+### Share the queue over your machines
+
+A Transcribe (whisper) node's **Run on** has two more choices:
+
+- **This computer and my other machines** (`spread`): each file goes to whichever machine is free, this one first, then
+  your nodes, the ones with a GPU first. Nothing is rented.
+- **My machines, then** a pool (`spread:pool:<id>`): the same, and when more than two files wait for every machine in
+  use, the pool starts one more, up to its most machines and within your grant and budget. It stops when it's idle.
+
+A machine that can't be reached is left out for five minutes and its file goes to another one. While Fusion transcribes
+your library on this computer, these files go to the others, unless GPU steps may run beside Whisper.
+
 GPU pools were tested with pretend machines only. No real Lambda machine has run one yet.
 
 ## Your grant
@@ -141,6 +153,9 @@ without spot.
   pool's whole hour limit fits your AI budgets (Settings › AI spend). If it doesn't fit, the waiting run fails and
   says which budget is in the way.
 - **When a machine stops,** what it cost is written to Settings › AI spend, under the source `machines`.
+- **If your computer is away,** a rented machine goes on with the steps it was given and keeps their results, locked,
+  until your computer is back ([Nodes](nodes.md)). It still stops at its hour limit, and what it hadn't handed over by
+  then is done again, so choose **Stop after** with that in mind.
 - **If Fusion restarts,** it keeps the machines it already knows about. It stops any other machine that carries
   one of your pools' tags.
 - **To stop everything now,** press **Stop all now**. This stops every machine in the pool, even busy ones.

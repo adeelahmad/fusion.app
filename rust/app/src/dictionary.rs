@@ -120,6 +120,25 @@ pub fn take_in(home: &Path, sent: &[u8]) -> Result<(), String> {
         .map_err(|p| p.to_string())
 }
 
+/// The entries `q` finds by its shortcut, words or note, best first; for no words, the newest.
+pub fn found(home: &Path, q: &str, most: usize) -> Vec<Entry> {
+    if !file(home).is_file() {
+        return Vec::new();
+    }
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let Ok(store) = Store::open(&file(home)) else {
+        return Vec::new();
+    };
+    if q.is_empty() {
+        let mut all: Vec<Entry> = store.entries().cloned().collect();
+        all.sort_by_key(|e| std::cmp::Reverse((e.updated, e.rev)));
+        all.truncate(most);
+        return all;
+    }
+    let index = store.index();
+    index.suggest(q, most).into_iter().cloned().collect()
+}
+
 /// The routes over the file alone.
 fn kept(home: &Path, route: &str, req: &Request, q: &str) -> Result<Reply, Problem> {
     let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);

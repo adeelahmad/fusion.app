@@ -10,6 +10,7 @@ import {Btn} from '../ui/fusion';
 import {SPLIT_WORDS} from './model';
 import {Answer} from './Example';
 import Builder from './Builder';
+import FromTable from './FromTable';
 import {check, readable} from './readable';
 
 const enc = encodeURIComponent;
@@ -64,6 +65,7 @@ export default function MakeMore({slug, advanced, onChanged}: {slug: string; adv
     <div className="fu-dslist">
       <Builder slug={slug} advanced={advanced} onChanged={onChanged} />
       <ByHand slug={slug} advanced={advanced} onChanged={onChanged} />
+      <FromTable slug={slug} onChanged={onChanged} />
       {advanced && <FromFile slug={slug} onChanged={onChanged} />}
       <section className="fu-section" data-attn="low" aria-label="Other ways">
         <b>Other ways to make examples</b>

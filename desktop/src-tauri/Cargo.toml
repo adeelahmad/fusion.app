@@ -27,7 +27,7 @@ default = ["web-wrapper", "single-instance", "tray-menu", ]
 
 # One remote site as a desktop app (src/wrapper/, desktop only): no IPC for the site, key
 # capture, certificate pinning, Preferences. The per-OS crates are the ones wry already uses.
-web-wrapper = ["desktop-core/web-wrapper", "dep:objc2", "dep:block2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:objc2-core-graphics", "dep:webview2-com", "dep:windows", "dep:webkit2gtk", "dep:gtk"]
+web-wrapper = ["desktop-core/web-wrapper", "dep:objc2", "dep:block2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:objc2-core-graphics", "dep:fusion-send", "dep:webview2-com", "dep:windows", "dep:webkit2gtk", "dep:gtk"]
 # A second launch focuses the running window and exits (std only: a file lock and a loopback knock).
 single-instance = []
 # First-run wizard: choose the store and fetch the model before the main screen.
@@ -48,6 +48,8 @@ tauri-runtime-wry = { version = "=3.0.0-alpha.6" }
 log = "0.4"
 # Official Tauri plugins chosen when the app was generated (each is wired in lib.rs and capabilities/).
 tauri-plugin-deep-link = "3.0.0-alpha.3"
+# What Siri, Shortcuts and x-callback links ask, as on the iPhone (src/shortcuts.rs, ADR-149).
+fusion-phone = { path = "../../rust/phone", default-features = false }
 # Desktop only (one table: TOML allows each header once). On iOS and Android the backend
 # runs in this process and updates come from the app stores.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
@@ -62,6 +64,8 @@ block2 = { version = "0.6", optional = true }
 objc2-app-kit = { version = "0.3", optional = true }
 objc2-foundation = { version = "0.3", optional = true }
 objc2-core-graphics = { version = "0.3", optional = true }
+# Send to Fusion in the Services menu (src/services.rs, ADR-152).
+fusion-send = { path = "../../rust/send", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 webview2-com = { version = "0.39", optional = true }

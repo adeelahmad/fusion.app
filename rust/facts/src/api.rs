@@ -288,7 +288,8 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 let note = |m: &str| {
                     job.add(fusion_resources::model::py_of_json(
                         &json!({"type": "note", "text": m}),
-                    ))
+                    ));
+                    job.go_on(); // (between two files: a pause holds it here)
                 };
                 build(&st, &note).map(|v| fusion_resources::model::py_of_json(&v))
             });

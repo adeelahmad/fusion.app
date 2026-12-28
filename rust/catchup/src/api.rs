@@ -147,7 +147,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 let mut n = 0;
                 let mut ask = fusion_reads::graph_review::client_ask_for(&mut client, "catch up");
                 for (k, id) in list.iter().enumerate() {
-                    if job.is_cancelled() {
+                    if !job.go_on() {
                         break;
                     }
                     job.add(py_of_json(

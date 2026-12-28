@@ -244,7 +244,19 @@ pub fn plan(
     let (file, st, encoding) = match chosen {
         Some((p, st, enc)) => (p, st, Some(enc)),
         None => match std::fs::metadata(path) {
-            Ok(m) => (path.to_path_buf(), Stat::of(&m), None),
+            Ok(m) => {
+                let mut st = Stat::of(&m);
+                // one of Fusion's own, locked (ADR-150): what's sent is its contents
+                if fusion_crypt::door::has_key()
+                    && st.regular
+                    && let Ok(c) = fusion_crypt::door::open(path)
+                    && c.is_locked()
+                    && let Ok(n) = c.len()
+                {
+                    st.size = n;
+                }
+                (path.to_path_buf(), st, None)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
                 return empty(403, headers);
             }

@@ -61,8 +61,9 @@ pub fn get(st: &Store, target: &str) -> Result<Py> {
         Py::Bytes(b) if !b.is_empty() => s(base64::engine::general_purpose::STANDARD.encode(b)),
         _ => Py::None,
     };
-    let words = pycompat::split_words(&crate::py::str_or_empty(at(&row, "text"))).len();
-    Ok(dict([
+    let text = crate::py::str_or_empty(at(&row, "text"));
+    let words = pycompat::split_words(&text).len();
+    let mut out = dict([
         ("target", s(target)),
         ("doc_id", at(&row, "doc_id").clone()),
         ("mode", or("mode", "page")),
@@ -71,7 +72,39 @@ pub fn get(st: &Store, target: &str) -> Result<Py> {
         ("updated", at(&row, "updated").clone()),
         ("words", int(words as i64)),
         ("linked_from", Py::List(linked_from(st, target)?)),
-    ]))
+    ]);
+    let added: Vec<&str> = text.split(ADDED).skip(1).collect();
+    if !added.is_empty()
+        && let Py::Dict(d) = &mut out
+    {
+        set(d, "added", crate::py::strs(&added));
+    }
+    Ok(out)
+}
+
+/// Between a page's words and each note added to it from outside its editor (sent with a file, ADR-152): the page
+/// is the editor's own format, so the note waits in the words, where search finds it, until the editor next opens
+/// the page, writes it in and saves the words without the mark.
+const ADDED: char = '\u{1e}';
+
+/// Adds a note to a page without its editor.
+pub fn add_note(st: &Store, target: &str, note: &str) -> Result<()> {
+    let note = pycompat::strip(note).replace(ADDED, " ");
+    if note.is_empty() {
+        return Err(db::value_error("an empty note"));
+    }
+    get(st, target)?; // made if it wasn't
+    db::exec(
+        st,
+        "UPDATE pages SET text = COALESCE(text, '') || ? || ?, updated = ? WHERE target = ?",
+        &[
+            s(ADDED.to_string()),
+            s(note),
+            Py::Float(clock::time()),
+            s(target),
+        ],
+    )?;
+    db::commit(st)
 }
 
 /// What a page holds now (any of: state, words, title, view, links).

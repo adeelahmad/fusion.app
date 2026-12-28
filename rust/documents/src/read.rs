@@ -22,6 +22,16 @@ pub enum Format {
     Html,
     Text,
     Csv,
+    /// Word 97-2003.
+    Doc,
+    /// PowerPoint 97-2003.
+    Ppt,
+    Rtf,
+    Xps,
+    /// A Visio drawing.
+    Visio,
+    /// A chat exported from an app (`chats`).
+    Chat,
 }
 
 impl Format {
@@ -39,14 +49,20 @@ impl Format {
             Format::Html => "html",
             Format::Text => "text",
             Format::Csv => "csv",
+            Format::Doc => "doc",
+            Format::Ppt => "ppt",
+            Format::Rtf => "rtf",
+            Format::Xps => "xps",
+            Format::Visio => "visio",
+            Format::Chat => "chat",
         }
     }
 
     /// What a part of this format is called.
     pub fn part_kind(self) -> PartKind {
         match self {
-            Format::Pdf => PartKind::Page,
-            Format::Pptx | Format::Odp => PartKind::Slide,
+            Format::Pdf | Format::Xps | Format::Visio => PartKind::Page,
+            Format::Pptx | Format::Odp | Format::Ppt => PartKind::Slide,
             Format::Xlsx | Format::Ods => PartKind::Sheet,
             Format::Epub => PartKind::Chapter,
             _ => PartKind::Section,
@@ -75,24 +91,15 @@ pub fn format_of(path: &Path) -> Result<Format, ReadError> {
         "ods" | "ots" => Format::Ods,
         "epub" => Format::Epub,
         "md" | "markdown" | "mdown" | "mkd" => Format::Markdown,
-        "html" | "htm" | "xhtml" => Format::Html,
+        "html" | "htm" | "xhtml" | "mhtml" | "mht" | "webarchive" => Format::Html,
         "csv" | "tsv" => Format::Csv,
         "txt" | "text" | "log" | "" => Format::Text,
-        "doc" | "dot" => {
-            return Err(ReadError::unsupported(
-                "Word 97-2003 (.doc) files aren't read yet: save it as .docx",
-            ));
-        }
-        "ppt" | "pps" => {
-            return Err(ReadError::unsupported(
-                "PowerPoint 97-2003 (.ppt) files aren't read yet: save it as .pptx",
-            ));
-        }
-        "rtf" => {
-            return Err(ReadError::unsupported(
-                "RTF files aren't read yet: save it as .docx or .txt",
-            ));
-        }
+        "doc" | "dot" => Format::Doc,
+        "ppt" | "pps" => Format::Ppt,
+        "rtf" => Format::Rtf,
+        "xps" | "oxps" => Format::Xps,
+        "vsdx" | "vsdm" => Format::Visio,
+        "json" if crate::chats::is_telegram(&head) => Format::Chat,
         other => {
             if looks_like_text(&head) {
                 Format::Text
@@ -370,10 +377,39 @@ pub fn read_with(path: &Path, limits: &Limits) -> Result<Doc, ReadError> {
             crate::markup::markdown(&text)
         }
         Format::Html => {
-            let text = crate::plain::decode(&bytes(path)?).0;
-            crate::markup::html(&text)
+            let ext = path
+                .extension()
+                .map(|e| e.to_string_lossy().to_ascii_lowercase())
+                .unwrap_or_default();
+            crate::markup::html(&crate::webpages::html_of(&bytes(path)?, &ext)?)
         }
-        Format::Text | Format::Csv => crate::plain::read(&bytes(path)?, format),
+        Format::Text => {
+            let raw = bytes(path)?;
+            match crate::chats::whatsapp(&crate::plain::decode(&raw).0) {
+                Some(chat) => crate::chats::doc(&[chat.named(path)]),
+                None => crate::plain::read(&raw, format),
+            }
+        }
+        Format::Csv => crate::plain::read(&bytes(path)?, format),
+        Format::Doc => crate::older::word(&bytes(path)?)?,
+        Format::Ppt => crate::older::slides(&bytes(path)?)?,
+        Format::Xps => crate::pages::xps(path, limits)?,
+        Format::Visio => crate::pages::visio(path, limits)?,
+        Format::Rtf => {
+            let raw = bytes(path)?;
+            if !raw.trim_ascii_start().starts_with(b"{\\rtf") {
+                return Err(ReadError::broken(
+                    "this isn't an RTF file, whatever its name says",
+                ));
+            }
+            crate::older::rtf(&raw)
+        }
+        Format::Chat => {
+            let text = crate::plain::decode(&bytes(path)?).0;
+            crate::chats::doc(&crate::chats::telegram(&text).ok_or_else(|| {
+                ReadError::broken("this Telegram export has no messages Fusion can read")
+            })?)
+        }
     };
     cap(&mut doc, limits.text_chars);
     if doc.meta.title.is_none() {

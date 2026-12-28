@@ -116,7 +116,7 @@ export function Columns({data, height = 200, valueLabel, slot = 0, format = tick
     <Frame title={valueLabel} table={
       <table className={style({borderCollapse: 'collapse'})}>
         <thead><tr><th className={th}></th><th className={th}>{valueLabel}</th></tr></thead>
-        <tbody>{data.map(d => <tr key={d.label}><td className={td}>{d.label}</td><td className={td}>{format(d.value)}{d.detail ? ` (${d.detail})` : ''}</td></tr>)}</tbody>
+        <tbody>{data.map((d, i) => <tr key={i}><td className={td}>{d.label}</td><td className={td}>{format(d.value)}{d.detail ? ` (${d.detail})` : ''}</td></tr>)}</tbody>
       </table>}>
       <div ref={ref} className={style({position: 'relative', width: 'full'})}>
         <svg width={width} height={height} role="img" aria-label={`${valueLabel}: ${data.length} values`} style={{fontFamily: FONT, overflow: 'visible'}}>
@@ -129,7 +129,7 @@ export function Columns({data, height = 200, valueLabel, slot = 0, format = tick
           {data.map((d, i) => {
             let x = left + i * band + (band - bw) / 2;
             return (
-              <g key={d.label}
+              <g key={i}
                 onPointerEnter={() => setHover(i)}
                 onPointerLeave={() => setHover(null)}
                 onFocus={() => setHover(i)}
@@ -178,7 +178,7 @@ export function Lines({x, series, height = 220, valueLabel, max: top}: {x: strin
     <Frame title={valueLabel} table={
       <table className={style({borderCollapse: 'collapse'})}>
         <thead><tr><th className={th}></th>{series.map(s => <th key={s.name} className={th}>{s.name}</th>)}</tr></thead>
-        <tbody>{x.map((d, i) => <tr key={d}><td className={td}>{d}</td>{series.map(s => <td key={s.name} className={td}>{tickLabel(s.values[i] || 0)}</td>)}</tr>)}</tbody>
+        <tbody>{x.map((d, i) => <tr key={i}><td className={td}>{d}</td>{series.map(s => <td key={s.name} className={td}>{tickLabel(s.values[i] || 0)}</td>)}</tr>)}</tbody>
       </table>}>
       {series.length > 1 && (
         <div className={style({display: 'flex', flexWrap: 'wrap', gap: 16, font: 'ui-sm'})} aria-hidden>
@@ -209,7 +209,7 @@ export function Lines({x, series, height = 220, valueLabel, max: top}: {x: strin
               <text x={left - 8} y={py(t) + 4} textAnchor="end" fontSize={11} fill={pal.ink.secondary}>{tickLabel(t)}</text>
             </g>
           ))}
-          {x.map((d, i) => i % every === 0 && <text key={d} x={px(i)} y={height - 6} textAnchor="middle" fontSize={11} fill={pal.ink.secondary}>{d.slice(5)}</text>)}
+          {x.map((d, i) => i % every === 0 && <text key={i} x={px(i)} y={height - 6} textAnchor="middle" fontSize={11} fill={pal.ink.secondary}>{d.slice(5)}</text>)}
           {series.map((s, si) => (
             <polyline key={s.name} fill="none" stroke={pal.slot(si)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round"
               points={s.values.map((v, i) => `${px(i)},${py(v)}`).join(' ')} />
@@ -268,7 +268,7 @@ export function Diverging({data, height = 200, valueLabel, min = -1, max = 1}: {
     <Frame title={valueLabel} table={
       <table className={style({borderCollapse: 'collapse'})}>
         <thead><tr><th className={th}></th><th className={th}>{valueLabel}</th><th className={th}></th></tr></thead>
-        <tbody>{data.map(d => <tr key={d.label}><td className={td}>{d.label}</td><td className={td}>{fmt(d.value)}</td><td className={td}>{d.detail}</td></tr>)}</tbody>
+        <tbody>{data.map((d, i) => <tr key={i}><td className={td}>{d.label}</td><td className={td}>{fmt(d.value)}</td><td className={td}>{d.detail}</td></tr>)}</tbody>
       </table>}>
       <div ref={ref} className={style({position: 'relative', width: 'full'})}>
         <svg width={width} height={height} role="img" aria-label={valueLabel} style={{fontFamily: FONT, overflow: 'visible'}}>
@@ -281,7 +281,7 @@ export function Diverging({data, height = 200, valueLabel, min = -1, max = 1}: {
           {data.map((d, i) => {
             let x = left + i * band + (band - bw) / 2;
             return (
-              <g key={d.label} tabIndex={0} role="img" aria-label={`${d.label}: ${fmt(d.value)}`}
+              <g key={i} tabIndex={0} role="img" aria-label={`${d.label}: ${fmt(d.value)}`}
                 onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}>
                 <rect x={left + i * band} y={8} width={band} height={plotH} fill="transparent" />
                 {Math.abs(d.value) > 0.0005 && <path d={columnPath(x, y(0), y(d.value), bw)} fill={d.value > 0 ? colors.pos : colors.neg} opacity={hover === null || hover === i ? 1 : 0.55} />}

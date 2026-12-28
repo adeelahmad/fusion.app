@@ -1,0 +1,1 @@
+- Settings › Storage finds copies in your storage of things you've since deleted, and deletes them when you say so. Transcribed recordings that other nodes sent can now move to your storage too when room is needed, and still play.

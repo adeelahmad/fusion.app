@@ -4,6 +4,7 @@ import {useState} from 'react';
 import {useApi} from '../api';
 import {plural} from '../format';
 import {Welcome, welcomeDismissed} from '../components/Welcome';
+import {NoticedOnHome} from '../noticed/Noticed';
 import {useReview} from '../review/model';
 import {findHref, Suggestion} from '../search/model';
 import {SearchBox} from '../search/SearchBox';
@@ -26,7 +27,7 @@ export default function HomePage() {
   let empty = !!kinds.data && !kinds.data.kinds.some(k => k.count);
   let last = (recent.data?.suggestions || []).filter(s => s.kind === 'recent').slice(0, 3);
   let chips: [string, string][] = last.length ? last.map(s => [s.text, findHref(s.q)]) : IDEAS;
-  let links: [string, string][] = [['Ask', '/ask'], ['Scenes', '/scenes'], ['Advanced search', '/find/advanced'], ['Dashboard', '/dashboard']];
+  let links: [string, string][] = [['Ask', '/ask'], ['Scenes', '/scenes'], ['Advanced search', '/find/advanced'], ['Dashboard', '/dashboard'], ['All features', '/more']];
   return (
     <div className="fu-home">
       <h1 className="fu-homelogo"><FusionMark size={phone ? 64 : 96} /><span>Fusion</span></h1>
@@ -42,6 +43,7 @@ export default function HomePage() {
       {waiting > 0 && (
         <a className="fu-homewaiting" href="/review" onClick={e => go(e, '/review')}>{`${plural(waiting, 'thing')} to review`}</a>
       )}
+      {!empty && <NoticedOnHome />}
       {empty && !hideWelcome && <div className="fu-homewelcome"><Welcome onDismiss={() => setHideWelcome(true)} /></div>}
     </div>
   );

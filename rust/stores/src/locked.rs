@@ -1,0 +1,882 @@
+//! Locking the archive's databases (ADR-150): the key a process opens them with, the change-over of an existing archive,
+//! and going back.
+//!
+//! `<home>/databases-locked.json` says that a home's databases are locked. It holds the key as `keys.json` does beside a
+//! backup, locked by the passphrase and by the recovery key: with the system's secret store lost, either still opens the
+//! archive ([`open_with`]). Nothing in it is secret.
+//!
+//! The change-over ([`do_what_was_asked`]) runs as Fusion starts, before anything opens a database. Each one is copied,
+//! locked, compared row by row and swapped in with one rename (`fusion_db::change`); the readable one stays beside it as
+//! `<file>.readable` until the person deletes them ([`forget_readable`]). A plain and a locked database work side by
+//! side, so a stop halfway leaves an archive that opens, and the next start goes on.
+//!
+//! The files Fusion makes (`<home>/derived`) go through `fusion_crypt::door` with a key of their own. New ones are locked
+//! as soon as the databases are; the ones from before when the person deletes the readable copies, and all are made
+//! readable again after the databases are ([`settle_files`]), while Fusion runs.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+use fusion_catalogue::clock;
+use fusion_config::{Env, Paths, PyError, Result};
+use fusion_crypt::door;
+use fusion_reads::api::Api;
+use pycompat::Py;
+use serde_json::{Value, json};
+
+use crate::backup::{self, Keys, text_of};
+use crate::offsite::{self, Here};
+
+/// Says that the databases of this home are locked.
+pub const MARKER: &str = "databases-locked.json";
+/// What the person asked for, done as Fusion starts next.
+const ASKED: &str = "databases-asked.json";
+/// Ends the name of the readable one kept beside a locked database.
+const READABLE: &str = ".readable";
+/// What the databases' key is made for (`Keys::of`). Never change it.
+const PURPOSE: &str = "databases";
+/// What the key of the files Fusion makes is made for. Never change it.
+const FILES: &str = "files";
+/// How long the readable ones are kept before Fusion suggests deleting them.
+pub const DAYS: u32 = 14;
+/// A check of a backup older than this doesn't count.
+const CHECKED_WITHIN: f64 = 30.0 * 86400.0;
+/// Left free beside the copies.
+const SPARE: u64 = 200 << 20;
+
+fn err(m: impl Into<String>) -> PyError {
+    PyError::new("LockError", m)
+}
+
+fn os(e: &std::io::Error, p: &Path) -> PyError {
+    err(format!("{}: {e}", p.display()))
+}
+
+fn sql(p: &Path) -> impl Fn(rusqlite::Error) -> PyError + '_ {
+    move |e| err(format!("{}: {e}", p.display()))
+}
+
+fn read(h: &Here, name: &str) -> Option<Value> {
+    let text = std::fs::read_to_string(h.home.join(name)).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn write(h: &Here, name: &str, v: &Value) -> Result<()> {
+    let p = h.home.join(name);
+    let tmp = p.with_extension("json.tmp");
+    let put = || {
+        std::fs::write(&tmp, format!("{v:#}\n"))?;
+        std::fs::File::options()
+            .write(true)
+            .open(&tmp)?
+            .sync_all()?;
+        std::fs::rename(&tmp, &p)
+    };
+    put().map_err(|e| os(&e, &p))
+}
+
+fn gone(p: &Path) -> Result<()> {
+    match std::fs::remove_file(p) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(os(&e, p)),
+        _ => Ok(()),
+    }
+}
+
+/// `keys.json`'s contents as serde has them, and back.
+fn plain(doc: &Py) -> Value {
+    pycompat::json_dumps(doc, true)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn doc_of(marker: &Value) -> Option<Py> {
+    pycompat::json_loads(&marker["keys"].to_string()).ok()
+}
+
+/// The databases there are: the home's own, the clipboard's, the passages', the catalogue wherever it is, and its
+/// fingerprints'.
+fn databases(h: &Here) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = std::fs::read_dir(&h.home)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "db"))
+        .collect();
+    all.push(h.home.join("clips").join("clips.db"));
+    all.push(fusion_reads::rag::vectors_path(&h.home));
+    let catalogue = offsite::catalogue(h).unwrap_or_else(|| h.home.join("pytts.db"));
+    all.push(offsite::prints_folder(&catalogue).join("index.db"));
+    all.push(catalogue);
+    let mut out: Vec<PathBuf> = all
+        .into_iter()
+        .filter_map(|p| std::fs::canonicalize(p).ok())
+        .filter(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() > 0))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// What each database is.
+fn kinds(h: &Here) -> Result<Vec<(PathBuf, fusion_db::Kind)>> {
+    databases(h)
+        .into_iter()
+        .map(|p| {
+            let k = fusion_db::kind(&p).map_err(sql(&p))?;
+            Ok((p, k))
+        })
+        .collect()
+}
+
+/// Every readable copy of the databases that Fusion made: the ones kept from locking them, and those saved before
+/// updates and restores.
+fn readable(h: &Here) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut look = |dir: &Path, deep: bool| {
+        let mut dirs = vec![dir.to_path_buf()];
+        while let Some(d) = dirs.pop() {
+            for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+                let p = e.path();
+                let n = e.file_name().to_string_lossy().into_owned();
+                match e.file_type() {
+                    Ok(t) if t.is_dir() && deep => dirs.push(p),
+                    Ok(t) if t.is_file() => {
+                        let ours = n.ends_with(READABLE)
+                            || n.contains(".before-restore-")
+                            || (deep && n.ends_with(".db"));
+                        if ours && matches!(fusion_db::kind(&p), Ok(fusion_db::Kind::Plain)) {
+                            out.push(p);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    };
+    look(&h.home.join(crate::before_update::DIR), true);
+    let mut dirs: Vec<PathBuf> = databases(h)
+        .iter()
+        .filter_map(|p| p.parent().map(Path::to_path_buf))
+        .collect();
+    dirs.push(h.home.clone());
+    dirs.sort();
+    dirs.dedup();
+    for d in dirs {
+        look(&d, false);
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn here(env: &Env, config: Option<String>, db: Option<String>) -> Option<Here> {
+    let api = Api::new(env.clone(), config, db);
+    let home = PathBuf::from(Paths::from_env(env).home.to_string());
+    Some(Here::new((*api.cfg().ok()?).clone(), env.clone(), home))
+}
+
+fn key_of(keys: &Keys) -> [u8; 32] {
+    keys.secret()
+}
+
+/// The key of the files Fusion makes; `lock`: new ones are locked.
+fn use_files_key(h: &Here, lock: bool) {
+    if let Some(k) = backup::local_keys_of(h, FILES) {
+        door::use_key(k.secret(), lock);
+    }
+}
+
+/// The first thing a program does: takes the databases' key, when this home's are locked. Without it, every locked
+/// database says why it can't be opened, and nothing touches them.
+pub fn take_key(env: &Env, config: Option<String>, db: Option<String>) {
+    // (settings that can't be read are reported by the command itself)
+    let Some(h) = here(env, config, db) else {
+        return;
+    };
+    let marker = read(&h, MARKER);
+    let mine = || backup::local_keys_of(&h, PURPOSE);
+    match &marker {
+        Some(m) => match mine() {
+            Some(k) if m["keys"]["key_id"] == k.key_id.as_str() => {
+                fusion_db::use_key(key_of(&k), m["off"] != true);
+                use_files_key(&h, m["off"] != true);
+            }
+            _ => fusion_db::no_key(
+                "this archive is locked and its key isn't on this computer any more. Open it with your passphrase or \
+                 your recovery key: fusion encryption open",
+            ),
+        },
+        // (a catalogue put back from a backup of a locked one)
+        None => {
+            let locked = offsite::catalogue(&h)
+                .filter(|p| p.is_file())
+                .is_some_and(|p| matches!(fusion_db::kind(p), Ok(fusion_db::Kind::Locked)));
+            if locked && let Some(k) = mine() {
+                fusion_db::use_key(key_of(&k), true);
+                use_files_key(&h, true);
+                let _ = mark(&h, false); // (tried again at the next start)
+            } else if read(&h, ASKED).is_some_and(|a| a["files"].is_string())
+                || crate::vault::root(&h.home).is_dir()
+            {
+                // (the databases are readable again; some file may still be locked, here, in the vault or in the
+                // default store)
+                use_files_key(&h, false);
+            }
+        }
+    }
+}
+
+/// The archive's key back on this computer, from the passphrase or the recovery key.
+pub fn open_with(h: &Here, passphrase: &str, recovery: &str) -> Result<()> {
+    let marker = read(h, MARKER).ok_or_else(|| err("this computer's databases aren't locked"))?;
+    let doc = doc_of(&marker).ok_or_else(|| err(format!("{MARKER} can't be read")))?;
+    let master = backup::unlock_master(&doc, passphrase, recovery)?;
+    if let Some(k) = backup::local_keys_of(h, PURPOSE) {
+        if k.key_id == text_of(&doc, "key_id") {
+            return Ok(());
+        }
+        return Err(err(
+            "this computer has another archive's key, so this one's can't be put in its place",
+        ));
+    }
+    backup::adopt(h, &master, &doc)?;
+    Ok(())
+}
+
+/// The recovery key, typed back: proof that the person has it. Remembered for this key.
+pub fn recovery_typed(h: &Here, recovery: &str) -> Result<()> {
+    let have = backup::local(h).ok_or_else(|| err("set up backups first (Settings › Backups)"))?;
+    let doc = fusion_reads::py::get_or_none(&have, "doc").clone();
+    backup::unlock_master(&doc, "", recovery)
+        .map_err(|_| err("that isn't this archive's recovery key"))?;
+    let mut asked = read(h, ASKED).unwrap_or_else(|| json!({}));
+    asked["recovery"] = json!({"key_id": text_of(&doc, "key_id"), "at": clock::time()});
+    write(h, ASKED, &asked)?;
+    backup::recovery_kept(h)
+}
+
+/// A new recovery key took the old one's place: it's to be typed back before anything more is locked.
+pub(crate) fn recovery_changed(h: &Here) -> Result<()> {
+    let Some(mut asked) = read(h, ASKED) else {
+        return Ok(());
+    };
+    asked["recovery"] = Value::Null;
+    write(h, ASKED, &asked)
+}
+
+/// When a backup was last checked and found whole.
+fn backup_checked(h: &Here) -> Option<f64> {
+    let st = plain(&backup::status(h).ok()?);
+    st["destinations"]
+        .as_array()?
+        .iter()
+        .filter(|d| d["verify"]["ok"] == true)
+        .filter_map(|d| d["verify"]["at"].as_f64())
+        .max_by(f64::total_cmp)
+}
+
+/// What's still to do before the databases can be locked: `passphrase`, `recovery`, `backup`.
+pub(crate) fn missing(h: &Here) -> Vec<&'static str> {
+    let Some(keys) = backup::local_keys(h) else {
+        return vec!["passphrase", "recovery", "backup"];
+    };
+    let mut out = Vec::new();
+    let asked = read(h, ASKED).unwrap_or(Value::Null);
+    if asked["recovery"]["key_id"] != keys.key_id.as_str() {
+        out.push("recovery");
+    }
+    if backup_checked(h).is_none_or(|t| clock::time() - t > CHECKED_WITHIN) {
+        out.push("backup");
+    }
+    out
+}
+
+/// Asks for the databases to be locked, or readable again, as Fusion starts next. Locking waits for [`missing`].
+pub fn ask(h: &Here, lock: bool) -> Result<()> {
+    if lock && let Some(first) = missing(h).first() {
+        return Err(err(match *first {
+            "passphrase" => "set up backups first (Settings › Backups)",
+            "recovery" => "type your recovery key first, so it's sure you have it",
+            _ => "make a backup and check it first (Settings › Backups)",
+        }));
+    }
+    let mut asked = read(h, ASKED).unwrap_or_else(|| json!({}));
+    asked["want"] = json!(if lock { "lock" } else { "open" });
+    write(h, ASKED, &asked)
+}
+
+/// Not after all.
+pub fn never_mind(h: &Here) -> Result<()> {
+    let mut asked = read(h, ASKED).unwrap_or_else(|| json!({}));
+    asked["want"] = Value::Null;
+    write(h, ASKED, &asked)
+}
+
+/// How things are, for Settings and the command line.
+pub fn status(h: &Here) -> Result<Value> {
+    let marker = read(h, MARKER);
+    let asked = read(h, ASKED).unwrap_or(Value::Null);
+    let (mut locked, mut open) = (0, Vec::new());
+    for (p, k) in kinds(h)? {
+        match k {
+            fusion_db::Kind::Locked => locked += 1,
+            fusion_db::Kind::Plain => open.push(p.to_string_lossy().into_owned()),
+            fusion_db::Kind::New => {}
+        }
+    }
+    let left = readable(h);
+    let size: u64 = left
+        .iter()
+        .filter_map(|p| std::fs::metadata(p).ok())
+        .map(|m| m.len())
+        .sum();
+    let since = marker.as_ref().and_then(|m| m["since"].as_f64());
+    Ok(json!({
+        "databases": {
+            "on": marker.as_ref().is_some_and(|m| m["off"] != true),
+            "since": since,
+            "locked": locked,
+            "readable": open,
+            "waiting": asked["want"],
+            "error": asked["error"],
+            "missing": missing(h),
+        },
+        "files": {
+            "state": asked["files"],
+            "looked": LOOKED.load(Ordering::Relaxed),
+            "of": OF.load(Ordering::Relaxed),
+            "error": asked["files_error"],
+        },
+        "readable_copies": {
+            "count": left.len(),
+            "bytes": size,
+            "suggested": locked > 0 && open.is_empty() && !left.is_empty()
+                && since.is_some_and(|t| clock::time() - t > f64::from(DAYS) * 86400.0),
+        },
+    }))
+}
+
+/// Does what was asked for ([`ask`]). Called as the API starts, when nothing has a database open; what happened, for the
+/// log. What fails is remembered and shown, and Fusion goes on with the databases as they are.
+pub fn do_what_was_asked(
+    env: &Env,
+    config: Option<String>,
+    db: Option<String>,
+    log: &dyn Fn(&str),
+) {
+    let Some(h) = here(env, config, db) else {
+        return;
+    };
+    let Some(mut asked) = read(&h, ASKED) else {
+        return;
+    };
+    let lock = match asked["want"].as_str() {
+        Some("lock") => true,
+        Some("open") => false,
+        _ => return,
+    };
+    let done = change_over(&h, lock, &fusion_reads::storage::disk_free, log);
+    asked["error"] = Value::Null;
+    match done {
+        Ok(()) => {
+            asked["want"] = Value::Null;
+            asked["files"] = json!(if lock { "new" } else { "open" });
+        }
+        Err(e) => {
+            log(&e.message);
+            asked["error"] = json!(e.message);
+        }
+    }
+    if let Err(e) = write(&h, ASKED, &asked) {
+        log(&e.message);
+    }
+}
+
+/// The messages the GPG keys of this archive open, and whose each is: from its key, or, when that's gone, from what the
+/// locked databases have beside them.
+pub fn gpg_keys(h: &Here) -> Vec<(String, String)> {
+    let mut all = crate::gpg::keys(h);
+    if all.is_empty()
+        && let Some(m) = read(h, MARKER)
+    {
+        let doc = pycompat::json_loads(&m["keys"].to_string());
+        all = doc.map_or_else(|_| Vec::new(), |d| crate::gpg::keys_in(&d));
+    }
+    all.iter()
+        .map(|k| (text_of(k, "who"), text_of(k, "message")))
+        .collect()
+}
+
+/// Writes [`MARKER`]; `off`: they're being made readable again.
+fn mark(h: &Here, off: bool) -> Result<()> {
+    let have = backup::local(h).ok_or_else(|| err("the archive's key isn't on this computer"))?;
+    let since = read(h, MARKER)
+        .map(|m| m["since"].clone())
+        .filter(Value::is_number)
+        .unwrap_or_else(|| json!(clock::time()));
+    let doc = plain(fusion_reads::py::get_or_none(&have, "doc"));
+    write(
+        h,
+        MARKER,
+        &json!({"format": 1, "since": since, "off": off, "keys": doc}),
+    )
+}
+
+fn change_over(
+    h: &Here,
+    lock: bool,
+    free: &dyn Fn(&Path) -> Option<u64>,
+    log: &dyn Fn(&str),
+) -> Result<()> {
+    let keys = backup::local_keys_of(h, PURPOSE)
+        .ok_or_else(|| err("the archive's key isn't on this computer"))?;
+    let key = key_of(&keys);
+    let want = if lock {
+        fusion_db::Kind::Locked
+    } else {
+        fusion_db::Kind::Plain
+    };
+    let todo: Vec<PathBuf> = kinds(h)?
+        .into_iter()
+        .filter(|(_, k)| *k != want && *k != fusion_db::Kind::New)
+        .map(|(p, _)| p)
+        .collect();
+    for p in &todo {
+        let users = offsite::in_use(p);
+        if !users.is_empty() {
+            return Err(err(format!(
+                "{} is open in something else ({}). Quit it and open Fusion again",
+                p.display(),
+                users.join(", ")
+            )));
+        }
+        // (twice the size: the new one, and what SQLite writes while it locks it)
+        let need = 2 * std::fs::metadata(p).map_or(0, |m| m.len()) + SPARE;
+        if free(p).is_some_and(|there| there < need) {
+            return Err(err(format!(
+                "changing {} needs {} MB free on its disk. Free some space and open Fusion again",
+                p.display(),
+                need >> 20
+            )));
+        }
+    }
+    // before the first one is locked, and until the last one is readable: from here every program needs the key
+    mark(h, !lock)?;
+    fusion_db::use_key(key, lock);
+    use_files_key(h, lock);
+    for (n, p) in todo.iter().enumerate() {
+        log(&format!(
+            "{} {} ({} of {})…",
+            if lock { "locking" } else { "opening" },
+            p.display(),
+            n + 1,
+            todo.len()
+        ));
+        let keep = lock.then(|| fusion_db::beside(p, READABLE));
+        fusion_db::change(p, &key, lock, keep.as_deref()).map_err(sql(p))?;
+    }
+    if !lock {
+        gone(&h.home.join(MARKER))?;
+        fusion_db::forget_key();
+    }
+    log(if lock {
+        "the databases are locked. The readable ones are kept beside them until you delete them in Settings"
+    } else {
+        "the databases are readable again"
+    });
+    Ok(())
+}
+
+/// Deletes the readable copies, once every database is locked and opens; how many went.
+pub fn forget_readable(h: &Here) -> Result<usize> {
+    let mut any = false;
+    for (p, k) in kinds(h)? {
+        match k {
+            fusion_db::Kind::Plain => {
+                return Err(err(format!(
+                    "{} isn't locked yet, so nothing was deleted",
+                    p.display()
+                )));
+            }
+            fusion_db::Kind::Locked => {
+                fusion_db::open(&p)
+                    .and_then(|c| c.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(())))
+                    .map_err(sql(&p))?;
+                any = true;
+            }
+            fusion_db::Kind::New => {}
+        }
+    }
+    if !any {
+        return Err(err("the databases aren't locked, so nothing was deleted"));
+    }
+    let all = readable(h);
+    for p in &all {
+        for end in ["", "-wal", "-shm", "-journal"] {
+            gone(&fusion_db::beside(p, end))?;
+        }
+    }
+    let mut asked = read(h, ASKED).unwrap_or_else(|| json!({}));
+    asked["files"] = json!("lock");
+    write(h, ASKED, &asked)?;
+    Ok(all.len())
+}
+
+/// How far [`settle_files`] is: files looked at, and how many there are (0: it isn't running).
+static LOOKED: AtomicUsize = AtomicUsize::new(0);
+static OF: AtomicUsize = AtomicUsize::new(0);
+
+/// The files Fusion made, all locked or all readable again, as was asked ([`forget_readable`], or the databases made
+/// readable). One after the other, each read back before it takes the old one's place, so it can stop anywhere and go
+/// on later. How many were changed.
+pub fn settle_files(h: &Here) -> Result<usize> {
+    let lock = match read(h, ASKED).unwrap_or(Value::Null)["files"].as_str() {
+        Some("lock") => true,
+        Some("open") => false,
+        _ => return Ok(0),
+    };
+    if !door::has_key() || lock != door::locking() {
+        return Err(err("the key for Fusion's files isn't on this computer"));
+    }
+    let all = fusion_resources::DerivedStore::for_home(&h.home, &h.env).files();
+    LOOKED.store(0, Ordering::Relaxed);
+    OF.store(all.len(), Ordering::Relaxed);
+    let (mut changed, mut failed) = (0, None);
+    for p in &all {
+        let size = std::fs::metadata(p).map_or(0, |m| m.len());
+        if fusion_reads::storage::disk_free(p).is_some_and(|there| there < size + SPARE) {
+            failed = Some("the disk is almost full. Free some space".to_string());
+            break;
+        }
+        match door::change(p, lock) {
+            Ok(true) => changed += 1,
+            Ok(false) => {}
+            // (cleared away meanwhile)
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => failed = Some(format!("{}: {e}", p.display())),
+        }
+        LOOKED.fetch_add(1, Ordering::Relaxed);
+    }
+    OF.store(0, Ordering::Relaxed);
+    // (read again: something else may have been asked for meanwhile)
+    let mut asked = read(h, ASKED).unwrap_or_else(|| json!({}));
+    asked["files_error"] = json!(failed);
+    if failed.is_none() && asked["files"] == if lock { "lock" } else { "open" } {
+        asked["files"] = json!(if lock { "locked" } else { "opened" });
+    }
+    write(h, ASKED, &asked)?;
+    failed.map_or(Ok(changed), |e| Err(err(e)))
+}
+
+/// [`settle_files`] while Fusion runs, one at a time; what fails is shown in Settings and tried again at the next start.
+pub fn settle_files_in_background(h: Here, log: impl Fn(&str) + Send + 'static) {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        match settle_files(&h) {
+            Ok(0) => {}
+            Ok(n) => log(&format!("{n} of the files Fusion made were changed")),
+            Err(e) => log(&e.message),
+        }
+        BUSY.store(false, Ordering::SeqCst);
+    });
+}
+
+/// The API has started and its databases are settled: readable copies that a stopped Fusion left are cleared away, and
+/// the files Fusion made follow the databases.
+pub fn started(
+    env: &Env,
+    config: Option<String>,
+    db: Option<String>,
+    log: impl Fn(&str) + Send + 'static,
+) {
+    let Some(h) = here(env, config, db) else {
+        return;
+    };
+    for e in std::fs::read_dir(h.home.join("cache"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let n = e.file_name().to_string_lossy().into_owned();
+        if n.starts_with(".copy.") && n.ends_with(".tmp") {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+    // (a move into the vault that was stopped after the locked copy was in place)
+    let went = offsite::catalogue(&h)
+        .filter(|p| p.is_file())
+        .map(|p| fusion_catalogue::Store::new(&p.to_string_lossy()).and_then(|s| s.open()))
+        .transpose()
+        .and_then(|st| st.map_or(Ok(0), |st| crate::vault::finish(&h, &st)));
+    if let Err(e) = went {
+        log(&format!("the vault: {}", e.message));
+    }
+    settle_files_in_background(h, log);
+}
+
+/// The passphrase changed: the copy of the key beside the databases changes with it.
+pub fn passphrase_changed(h: &Here) -> Result<()> {
+    let (Some(mut m), Some(have)) = (read(h, MARKER), backup::local(h)) else {
+        return Ok(());
+    };
+    m["keys"] = plain(fusion_reads::py::get_or_none(&have, "doc"));
+    write(h, MARKER, &m)
+}
+
+/// A database that came out of a backup or a snapshot, opened with `from`: locked with this computer's key when that's
+/// another one. A computer with no key yet takes the backup's.
+pub fn settle(h: &Here, p: &Path, from: &Keys) -> Result<()> {
+    if !matches!(fusion_db::kind(p).map_err(sql(p))?, fusion_db::Kind::Locked) {
+        return Ok(());
+    }
+    let Some(theirs) = from.for_use(PURPOSE) else {
+        return Err(err(format!(
+            "{} is locked with a key that isn't here",
+            p.display()
+        )));
+    };
+    if let Some(mine) = backup::local_keys_of(h, PURPOSE) {
+        if mine.key_id != theirs.key_id {
+            fusion_db::rekey(p, &key_of(&theirs), &key_of(&mine)).map_err(sql(p))?;
+        }
+        return Ok(());
+    }
+    from.keep_here(h).map(|_| ())
+}
+
+/// [`settle`] for a file of the vault that came out of a backup.
+pub fn settle_file(h: &Here, p: &Path, from: &Keys) -> Result<()> {
+    let Some(theirs) = from.for_use(FILES) else {
+        return Ok(()); // (a backup from before there was a vault)
+    };
+    match backup::local_keys_of(h, FILES) {
+        Some(mine) if mine.key_id != theirs.key_id => {
+            door::change_key(p, theirs.secret(), mine.secret()).map_err(|e| os(&e, p))?;
+            Ok(())
+        }
+        Some(_) => Ok(()),
+        None => from.keep_here(h).map(|_| ()),
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use fusion_db::Kind;
+
+    use super::*;
+
+    const WORDS: &str = "PASSPORT-ZX0000001";
+    const PLENTY: &dyn Fn(&Path) -> Option<u64> = &|_| Some(1 << 40);
+    fn fill(p: &Path) -> Result<()> {
+        if let Some(d) = p.parent() {
+            std::fs::create_dir_all(d).map_err(|e| os(&e, d))?;
+        }
+        let c = fusion_db::open(p).map_err(sql(p))?;
+        c.execute_batch(&format!(
+            "PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS t(x TEXT); INSERT INTO t VALUES ('{WORDS}')"
+        ))
+        .map_err(sql(p))
+    }
+
+    fn rows(p: &Path) -> Result<i64> {
+        fusion_db::open(p)
+            .and_then(|c| c.query_row("SELECT count(*) FROM t", [], |r| r.get(0)))
+            .map_err(sql(p))
+    }
+
+    /// The files under `dir` that hold the words.
+    fn telling(dir: &Path) -> Vec<String> {
+        let (mut out, mut dirs) = (Vec::new(), vec![dir.to_path_buf()]);
+        while let Some(d) = dirs.pop() {
+            for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    dirs.push(p);
+                } else if std::fs::read(&p)
+                    .is_ok_and(|b| b.windows(WORDS.len()).any(|w| w == WORDS.as_bytes()))
+                {
+                    out.push(e.file_name().to_string_lossy().into_owned());
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    pub(crate) fn a_home(root: &Path, name: &str) -> Here {
+        let home = root.join(name);
+        let env = env_of(&home);
+        let api = Api::new(env.clone(), None, None);
+        let cfg = api
+            .cfg()
+            .map(|c| (*c).clone())
+            .unwrap_or_else(|e| panic!("{}", e.message));
+        Here::new(cfg, env, home)
+    }
+
+    fn env_of(home: &Path) -> Env {
+        let mut env = Env::only(&["PATH"]);
+        for (k, v) in [("HOME", home), ("PYTTS_HOME", home)] {
+            env.set(k, &v.to_string_lossy());
+        }
+        env
+    }
+
+    /// Runs the test `name` in a process of its own: the key is the whole process's, and the other tests here open
+    /// databases too. False in that process, where the test goes on.
+    pub(crate) fn alone(name: &str) -> Result<bool> {
+        const ALONE: &str = "FUSION_TEST_LOCKED_ALONE";
+        if std::env::var_os(ALONE).is_some() {
+            return Ok(false);
+        }
+        let me = std::env::current_exe().map_err(|e| err(e.to_string()))?;
+        let ran = std::process::Command::new(me)
+            .args(["--exact", name])
+            .env(ALONE, "1")
+            .output()
+            .map_err(|e| err(e.to_string()))?;
+        let said = String::from_utf8_lossy(&ran.stdout).into_owned();
+        assert!(ran.status.success() && said.contains("1 passed"), "{said}");
+        Ok(true)
+    }
+
+    #[test]
+    fn an_archive_is_locked_and_opened_again() -> Result<()> {
+        if alone("locked::tests::an_archive_is_locked_and_opened_again")? {
+            return Ok(());
+        }
+        fusion_db::forget_key();
+        let root = std::env::temp_dir().join(format!("fusion-locked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let h = a_home(&root, "home");
+        let all: Vec<PathBuf> = [
+            "pytts.db",
+            "ask.db",
+            "clips/clips.db",
+            "lancedb/vectors.db",
+            "pytts.prints/index.db",
+            "before-updates/2026/ask.db",
+        ]
+        .iter()
+        .map(|n| h.home.join(n))
+        .collect();
+        for p in &all {
+            fill(p)?;
+        }
+        let derived = fusion_resources::DerivedStore::for_home(&h.home, &h.env);
+        let memo = fusion_resources::memo::parse(&"ab".repeat(32))?;
+        let page = derived.put(&memo, "page.txt", WORDS.as_bytes())?;
+        // nothing before the passphrase, the recovery key typed back and a checked backup
+        assert_eq!(missing(&h), ["passphrase", "recovery", "backup"]);
+        assert!(ask(&h, true).is_err());
+        let made = plain(&backup::set_passphrase(
+            &h,
+            "correct horse battery",
+            "",
+            "",
+        )?);
+        let recovery = made["recovery_key"].as_str().unwrap_or_default();
+        assert_eq!(missing(&h), ["recovery", "backup"]);
+        assert!(recovery_typed(&h, "AAAA-AAAA").is_err());
+        recovery_typed(&h, recovery)?;
+        assert_eq!(missing(&h), ["backup"]);
+        assert!(ask(&h, true).is_err());
+        // too little room, or one in use: nothing changes
+        let quiet = |_: &str| {};
+        assert!(change_over(&h, true, &|_| Some(1000), &quiet).is_err());
+        assert_eq!(fusion_db::kind(&all[0]).map_err(sql(&all[0]))?, Kind::Plain);
+        assert!(!h.home.join(MARKER).exists());
+        // locked
+        change_over(&h, true, PLENTY, &quiet)?;
+        for p in &all[..5] {
+            assert_eq!(fusion_db::kind(p).map_err(sql(p))?, Kind::Locked);
+            assert_eq!(rows(p)?, 1);
+        }
+        let st = status(&h)?;
+        // (one more: where the backups keep what they did)
+        assert_eq!(st["databases"]["locked"], 6);
+        assert_eq!(st["databases"]["readable"], json!([]));
+        assert_eq!(st["readable_copies"]["count"], 7);
+        // files made from now on are locked, a step's too; what a row says of them is what's in them
+        let work = root.join("work");
+        std::fs::create_dir_all(&work).map_err(|e| os(&e, &work))?;
+        let made = work.join("sound.txt");
+        std::fs::write(&made, WORDS).map_err(|e| os(&e, &made))?;
+        let sound = derived.adopt(&memo, "sound.txt", &made)?;
+        assert_eq!((sound.size, &sound.digest), (page.size, &page.digest));
+        assert!(!made.exists());
+        assert_eq!(derived.adopt_again(&memo, "sound.txt", &made)?, sound);
+        assert!(door::is_ours(&sound.path) && !door::is_ours(&page.path));
+        let shown = derived.readable(&sound.file, &work)?;
+        assert_eq!(std::fs::read(&shown).ok(), Some(WORDS.into()));
+        assert_eq!(settle_files(&h)?, 0, "the ones from before wait");
+        // the next program: the key by itself; and once the store lost it, by the passphrase or the recovery key
+        let env = env_of(&h.home);
+        fusion_db::forget_key();
+        take_key(&env, None, None);
+        assert_eq!(rows(&all[1])?, 1);
+        std::fs::remove_file(backup::key_file(&h)).map_err(|e| os(&e, &h.home))?;
+        take_key(&env, None, None);
+        let said = rows(&all[1]).err().map(|e| e.message).unwrap_or_default();
+        assert!(said.contains("recovery key"), "{said}");
+        assert!(open_with(&h, "wrong one", "").is_err());
+        open_with(&h, "", recovery)?;
+        take_key(&env, None, None);
+        assert_eq!(rows(&all[1])?, 1);
+        // a new passphrase opens it too
+        backup::set_passphrase(&h, "another passphrase", "correct horse battery", "")?;
+        std::fs::remove_file(backup::key_file(&h)).map_err(|e| os(&e, &h.home))?;
+        assert!(open_with(&h, "correct horse battery", "").is_err());
+        open_with(&h, "another passphrase", "")?;
+        // the readable ones go when they're told to, and nothing readable is left
+        assert_eq!(forget_readable(&h)?, 7);
+        assert_eq!(settle_files(&h)?, 1);
+        assert_eq!(settle_files(&h)?, 0);
+        assert_eq!(status(&h)?["files"]["state"], "locked");
+        assert_eq!(telling(&h.home), Vec::<String>::new());
+        // one from this archive on a computer with another key, and on one with none
+        for (name, passphrase) in [("second", "a third passphrase"), ("third", "")] {
+            let other = a_home(&root, name);
+            std::fs::create_dir_all(&other.home).map_err(|e| os(&e, &other.home))?;
+            if !passphrase.is_empty() {
+                backup::set_passphrase(&other, passphrase, "", "")?;
+            }
+            let there = other.home.join("pytts.db");
+            std::fs::copy(&all[0], &there).map_err(|e| os(&e, &there))?;
+            let keys = backup::local_keys(&h).ok_or_else(|| err("no key"))?;
+            settle(&other, &there, &keys)?;
+            fusion_db::forget_key();
+            let env = env_of(&other.home);
+            take_key(&env, None, None);
+            assert_eq!(rows(&there)?, 1, "{name}");
+            assert!(other.home.join(MARKER).exists());
+        }
+        // and back
+        take_key(&env, None, None);
+        ask(&h, false)?;
+        do_what_was_asked(&env, None, None, &quiet);
+        assert!(!h.home.join(MARKER).exists());
+        // (the files Fusion made open until each is readable again, in the next program too)
+        fusion_db::forget_key();
+        door::forget_key();
+        take_key(&env, None, None);
+        assert_eq!(door::read(&page.path).ok(), Some(WORDS.into()));
+        assert_eq!(settle_files(&h)?, 2);
+        for p in [&page.path, &sound.path] {
+            assert_eq!(std::fs::read(p).ok(), Some(WORDS.into()));
+        }
+        for p in &all[..5] {
+            assert_eq!(fusion_db::kind(p).map_err(sql(p))?, Kind::Plain);
+            assert_eq!(rows(p)?, 1);
+        }
+        fusion_db::forget_key();
+        door::forget_key();
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
+    }
+}

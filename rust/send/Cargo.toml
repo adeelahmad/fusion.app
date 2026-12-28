@@ -1,0 +1,21 @@
+[package]
+name = "fusion-send"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+license = "MIT"
+description = "Anything sent to Fusion from another app (ADR-152): a folder on disk it's put in whole, whether or not Fusion is open, with the note, people, tags and collection that go with it"
+
+[lib]
+name = "fusion_send"
+
+# (the Mac's extensions use this too: nothing but the standard library and JSON)
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

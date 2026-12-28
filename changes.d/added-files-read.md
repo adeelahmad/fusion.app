@@ -1,0 +1,1 @@
+- Files you drop on Fusion or add by hand are read again. They were kept, but nothing looked at them.

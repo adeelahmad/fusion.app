@@ -1,0 +1,21 @@
+From: Colin Webb <colin@webbroofing.example>
+To: Nina Hartley <nina@hartley.example>
+Date: {{-5|mail}} 17:48:00 +0000
+Message-ID: <invoice-214@webbroofing.example>
+Subject: Invoice 214: roof and gutters
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Hello Nina,
+
+The roof and the gutters are done, and the scaffolding is down. Thank you for all the tea.
+
+Invoice 214
+Roof tiles, north side, and new gutters: £1,850.00
+Scaffolding: £500.00
+Total due: £2,350.00
+
+Please pay by {{9|long}}.
+
+Colin
+Webb Roofing

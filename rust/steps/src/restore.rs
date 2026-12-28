@@ -41,7 +41,7 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
 }
 
 /// A picture model's error as a step's: a model that can't run here waits for it (blocked on `models`).
-fn model_error(e: fusion_images::Error) -> StepError {
+pub(crate) fn model_error(e: fusion_images::Error) -> StepError {
     match e.kind {
         ErrorKind::Needs => StepError::blocked("models", e.message),
         _ => step_error(e),

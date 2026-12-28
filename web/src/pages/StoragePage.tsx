@@ -9,6 +9,7 @@ import {Content} from '@react-spectrum/s2/Content';
 import {Dialog, DialogContainer} from '@react-spectrum/s2/Dialog';
 import {Heading} from '@react-spectrum/s2/Heading';
 import {InlineAlert} from '@react-spectrum/s2/InlineAlert';
+import {Link} from '@react-spectrum/s2/Link';
 import {Meter} from '@react-spectrum/s2/Meter';
 import {NumberField} from '@react-spectrum/s2/NumberField';
 import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
@@ -189,17 +190,31 @@ function DefaultStore({o, onChanged}: {o: Overview; onChanged: () => void}) {
     st.reload();
     onChanged();
   });
+  // a store that locks what goes in it: a secure store, or a crypt remote of the person's own
+  let locked = (place: string) => o.remotes.some(r => r.name === place.split(':')[0] && (r.store || r.type === 'crypt'));
+  let [lock, setLock] = useState(!current); // (a store in use moves only when asked)
+  let [saving, setSaving] = useState(false);
   let save = async (off = false) => {
+    setSaving(true);
     try {
-      await post('/api/settings', {archive_store: off ? '' : `${remote}:${folder.replace(/^\/+/, '')}`, archive_layout: layout, archive_outputs: outputs});
+      let place = off ? '' : `${remote}:${folder.replace(/^\/+/, '')}`;
+      if (place && lock && !locked(place) && st.data?.key) {
+        place = (await post<any>('/api/storage/stores/lock', {place})).store;
+        setRemote(place.slice(0, -1));
+        setFolder('');
+      }
+      await post('/api/settings', {archive_store: place, archive_layout: layout, archive_outputs: outputs});
       ToastQueue.positive(off ? 'No default store' : 'Saved: copying starts in a moment', {timeout: 3000});
       onChanged();
       st.reload();
     } catch (e: any) {
       ToastQueue.negative(e.message);
+    } finally {
+      setSaving(false);
     }
   };
   let s = st.data;
+  let left = ((s?.elsewhere || []) as {store: string; copies: number}[]).filter(e => !locked(e.store));
   return (
     <Section title="Default store" description="Every transcribed recording is copied there with its transcripts, and every picture, video, sound and document of its own. Originals are never moved or changed. Each copy carries Fusion's metadata (ids, where it came from, tags, people, homes, the original's checksum) inside it, or beside it as a .xmp file. The app, and other nodes, play a recording from there when its original can't be reached.">
       <div className={style({display: 'flex', gap: 12, alignItems: 'end', flexWrap: 'wrap'})}>
@@ -211,9 +226,20 @@ function DefaultStore({o, onChanged}: {o: Overview; onChanged: () => void}) {
         <TextField label="Where each recording goes" value={layout} onChange={setLayout} styles={style({width: 260})}
           description="{year} {month} {day} {name} {stem} {ext} {folder}" />
         <Switch isSelected={outputs} onChange={setOutputs}>Copy transcripts too</Switch>
+        {!!remote && !locked(remote) && <Switch isSelected={lock && !!s?.key} isDisabled={!s?.key} onChange={setLock}>Lock what goes there</Switch>}
       </div>
+      {!!remote && !locked(remote) && s && (
+        <span className={style({font: 'body-sm', color: 'gray-700'})}>
+          {s.key ? 'Locked, only Fusion shows what is there: names and contents. Your recovery key opens it on a new computer.'
+            : <>To lock what goes there, <Link href="/system/backups">set up backups</Link> first: that makes the key.</>}
+        </span>
+      )}
+      {current && !locked(current) && <StatusLight variant="notice" size="S">{`Anyone who can open ${current} can read your copies. Turn on Lock what goes there and press Save: every copy is sent again, locked.`}</StatusLight>}
+      {left.map(e => (
+        <StatusLight key={e.store} variant="notice" size="S">{`${e.copies} readable ${e.copies === 1 ? 'copy is' : 'copies are'} still in ${e.store}, from when it was the default store. Fusion deletes nothing there.`}</StatusLight>
+      ))}
       <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center'})}>
-        <Button variant="accent" isDisabled={!remote} onPress={() => save()}>Save</Button>
+        <Button variant="accent" isDisabled={!remote} isPending={saving} onPress={() => save()}>Save</Button>
         {current && <Button variant="secondary" onPress={() => save(true)}>Stop copying</Button>}
         {current && <Button variant="secondary" isDisabled={copy.running} onPress={async () => {
           try {
@@ -283,6 +309,14 @@ function Snapshots({o, onChanged}: {o: Overview; onChanged: () => void}) {
             ) : (
               <StatusLight variant="notice" size="S">{s.taking ? 'Taking the first snapshot' : 'No snapshot yet'}</StatusLight>
             )}
+            {s.locked ? (
+              <span>Snapshots are locked before they leave this computer. The recovery key opens them.</span>
+            ) : (
+              <>
+                <StatusLight variant="notice" size="S">Anyone who can open this store can read your snapshots</StatusLight>
+                <span>To lock them, <Link href="/system/backups">set up backups</Link>: that makes the key.</span>
+              </>
+            )}
             <span className={style({color: 'neutral-subdued', overflowWrap: 'anywhere'})}>{s.folder}</span>
           </div>
           <div className={style({display: 'flex', gap: 12, alignItems: 'end', flexWrap: 'wrap'})}>
@@ -302,7 +336,7 @@ function Snapshots({o, onChanged}: {o: Overview; onChanged: () => void}) {
           {!!s.list?.length && (
             <div className={style({display: 'flex', flexDirection: 'column', gap: 2, font: 'body-sm'})}>
               {s.list.slice(0, 6).map((r: any) => (
-                <span key={r.name} className={style({color: 'neutral-subdued'})}>{dateTime(snapTime(r.name))}</span>
+                <span key={r.name} className={style({color: 'neutral-subdued'})}>{`${dateTime(snapTime(r.name))}${r.locked ? ', locked' : ''}`}</span>
               ))}
               {s.list.length > 6 && <span className={style({color: 'neutral-subdued'})}>{`and ${s.list.length - 6} older`}</span>}
             </div>
@@ -374,7 +408,7 @@ function LocalStorage() {
           }}>Make room now</Button>
         </form>
         <Switch isSelected={l.offload} onChange={v => save({offload: v})} isDisabled={!l.store && !l.offload}>
-          {l.store ? `Move older files (derived, made, dataset exports, fine-tuned models) to ${l.store} when room is needed` : 'Move older files to the default store when room is needed (set a default store above first)'}
+          {l.store ? `Move older files (derived, made, dataset exports, fine-tuned models, transcribed recordings from other nodes) to ${l.store} when room is needed` : 'Move older files to the default store when room is needed (set a default store above first)'}
         </Switch>
         <div className={style({display: 'flex', flexDirection: 'column', gap: 4, font: 'body-sm'})}>
           {l.parts.filter(p => p.bytes > 0).map(p => (
@@ -382,14 +416,75 @@ function LocalStorage() {
           ))}
         </div>
         <LocalItems onChanged={res.reload} />
+        {l.store && <Leftovers store={l.store} />}
       </div>
     </Section>
   );
 }
 
+interface LeftoverCopies {store: string | null; files: number; bytes: number; parts: {name: string; files: number; bytes: number}[]; items: {part: string; path: string; bytes: number}[]; unknown: number; unknown_bytes: number}
+
+let copies = (n: number) => `${n} ${n === 1 ? 'copy' : 'copies'}`;
+
+// Copies in the default store of files that were deleted here since: looked for when asked, deleted only when asked.
+function Leftovers({store}: {store: string}) {
+  let [found, setFound] = useState<LeftoverCopies | null>(null);
+  let [busy, setBusy] = useState(false);
+  let [asking, setAsking] = useState(false);
+  let run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await work();
+    } catch (e: any) {
+      ToastQueue.negative(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={style({display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'start'})}>
+      <Text styles={style({font: 'title-sm'})}>Leftover copies</Text>
+      <span className={style({font: 'body-sm'})}>{`When you delete something Fusion had moved to ${store}, its copy stays there. Fusion can find those copies and delete them.`}</span>
+      {found && (
+        <div role="status" className={style({display: 'flex', flexDirection: 'column', gap: 4, font: 'body-sm'})}>
+          <span>{found.files ? `${copies(found.files)} of deleted files, ${size(found.bytes)}: ${found.parts.map(p => `${PART_NAMES[p.name] ?? p.name} ${p.files}`).join(', ')}` : 'No leftover copies.'}</span>
+          {found.unknown > 0 && <span className={style({color: 'neutral-subdued'})}>{`${copies(found.unknown)} (${size(found.unknown_bytes)}) can't be matched to this computer. Another computer may use them, so Fusion leaves them alone.`}</span>}
+        </div>
+      )}
+      <ButtonGroup>
+        <Button variant="secondary" size="S" isPending={busy && !asking} onPress={() => run(async () => setFound(await get<LeftoverCopies>('/api/storage/local/leftovers')))}>Find leftover copies</Button>
+        {!!found?.files && <Button variant="negative" size="S" isDisabled={busy} onPress={() => setAsking(true)}>{`Delete ${copies(found.files)}`}</Button>}
+      </ButtonGroup>
+      <DialogContainer onDismiss={() => setAsking(false)}>
+        {asking && found && (
+          <Dialog size="M">
+            <Heading slot="title">{`Delete ${copies(found.files)} from ${store}?`}</Heading>
+            <Content>
+              <p className={style({font: 'body', marginTop: 0})}>{`This frees ${size(found.bytes)} there. Nothing in Fusion uses these files any more. They can't be brought back.`}</p>
+              <ul className={style({font: 'body-sm', maxHeight: 240, overflow: 'auto', overflowWrap: 'anywhere', paddingStart: 16, marginY: 0})}>
+                {found.items.map(i => <li key={`${i.part}/${i.path}`}>{`${i.part}/${i.path}, ${size(i.bytes)}`}</li>)}
+              </ul>
+              {found.files > found.items.length && <p className={style({font: 'body-sm'})}>{`and ${found.files - found.items.length} more`}</p>}
+            </Content>
+            <ButtonGroup>
+              <Button variant="secondary" onPress={() => setAsking(false)}>Cancel</Button>
+              <Button variant="negative" isPending={busy} onPress={() => run(async () => {
+                let r = await del<LeftoverCopies>('/api/storage/local/leftovers');
+                ToastQueue.positive(`Deleted ${copies(r.files)}, ${size(r.bytes)} freed`, {timeout: 4000});
+                setFound({...r, files: 0, bytes: 0, parts: [], items: []});
+                setAsking(false);
+              })}>Delete</Button>
+            </ButtonGroup>
+          </Dialog>
+        )}
+      </DialogContainer>
+    </div>
+  );
+}
+
 interface LocalItem {id: string; part: string; label: string | null; bytes: number; away: number; used: number; pinned: boolean; in_use: boolean}
 
-const PART_NAMES: Record<string, string> = {derived: 'Derived', made: 'Made', datasets: 'Dataset', tune: 'Fine-tuning'};
+const PART_NAMES: Record<string, string> = {derived: 'Derived', made: 'Made', datasets: 'Dataset', tune: 'Fine-tuning', inbox: 'Node inbox'};
 
 // The biggest things that can be pinned: a pinned one stays on this computer (and comes back now if it was moved).
 function LocalItems({onChanged}: {onChanged: () => void}) {

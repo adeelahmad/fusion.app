@@ -18,6 +18,7 @@ fastrand = "2"
 log = "0.4"
 # the catalogue's own rusqlite, bundled as in the app (ADR-015): one libsqlite3 in the program
 rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
+fusion-db = { path = "../db" }
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip as fusion-reads has it (the app unifies it in): a number read from a flow's params is the same f64
 # here as in the app, so its memo key is too
@@ -33,3 +34,7 @@ tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", 
 all = { level = "warn", priority = -1 }
 
 [workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

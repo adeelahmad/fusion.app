@@ -22,6 +22,7 @@ use sha1::Digest as _;
 use crate::peer::{self, BoxFuture, Event, Handler, Identity, Server, Session, described};
 use crate::replicate::{self as r, PathMap, blocking, head};
 use crate::sends::Inbox;
+use crate::turn::Turns;
 use crate::{crossbuild, releases};
 
 pub const DEFAULT_PORT: i64 = 8790;
@@ -276,7 +277,12 @@ pub fn update_peer(st: &Store, pid: &str, changes: &Dict) -> Result<()> {
 
 pub fn remove_peer(st: &Store, pid: &str) -> Result<()> {
     db::exec(st, "DELETE FROM peers WHERE id = ?", &[s(pid)])?;
-    db::exec(st, "DELETE FROM node_checkpoints WHERE peer = ?", &[s(pid)])?;
+    // (its feeds from before it was replaced too, see `turn`)
+    db::exec(
+        st,
+        "DELETE FROM node_checkpoints WHERE peer = ? OR peer LIKE ?",
+        &[s(pid), s(format!("{pid}#%"))],
+    )?;
     db::commit(st)
 }
 
@@ -835,7 +841,9 @@ impl NodeService {
 
     fn run_session(self: &Arc<Self>, ch: Arc<peer::Channel>, peer_id: &str) -> Arc<Session> {
         let holder: Holder = Arc::default();
-        let session = Session::new(ch, self.handler(holder.clone(), peer_id.to_string())).start();
+        let turns = (Turns::of(&self.ctx.home()), peer_id.to_string());
+        let handler = self.handler(holder.clone(), peer_id.to_string());
+        let session = Session::with(ch, handler, Some(turns)).start();
         let _ = holder.set(Arc::downgrade(&session));
         session
     }
@@ -884,6 +892,33 @@ impl NodeService {
         out
     }
 
+    /// The same, where None says that the node can't be reached now, or went away before it answered.
+    pub async fn ask_if_up(
+        self: &Arc<Self>,
+        peer_id: &str,
+        msg: Dict,
+        timeout: f64,
+    ) -> Result<Option<Dict>> {
+        let st = self.store.clone();
+        let all = blocking(move || peers(&st)).await?;
+        let Some(p) = all.into_iter().find(|x| get(x, "id").to_str() == peer_id) else {
+            return Err(db::key_error("no such node"));
+        };
+        let Ok(session) = self.session_to(&p).await else {
+            return Ok(None);
+        };
+        let out = session.request(msg, timeout).await;
+        let lost = session.closed.is_set();
+        session.close().await;
+        match out {
+            Err(e) if lost || e.kind == "TimeoutError" => {
+                fusion_reads::logs::info(&format!("node: {}: {}", head(peer_id, 7), e.message));
+                Ok(None)
+            }
+            out => out.map(Some),
+        }
+    }
+
     async fn pull_from(
         &self,
         session: &Session,
@@ -905,7 +940,16 @@ impl NodeService {
             Ok(PathMap::new(&pairs))
         })
         .await?;
-        let counts = r::pull(&self.store, session, peer_id, &self.ident.id, &paths, notes).await?;
+        let feed = Turns::of(&self.ctx.home()).feed(peer_id);
+        let counts = r::pull(
+            &self.store,
+            session,
+            (peer_id, &feed),
+            &self.ident.id,
+            &paths,
+            notes,
+        )
+        .await?;
         if counts
             .iter()
             .any(|(k, _)| ["take", "take-conflict", "keep-conflict"].contains(&k.as_str()))

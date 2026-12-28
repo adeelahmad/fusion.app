@@ -7,7 +7,7 @@
 //! the commit, as it does a plugin's (`"metadata"` in its reply), and publishes `tag.added` for each tag new to it.
 //!
 //! The routes: `GET|PATCH /api/resources/{id}/metadata`, `POST /api/resources/{id}/tags`, `GET /api/tags`,
-//! `GET /api/tags/resources`.
+//! `GET /api/tags/resources`, `POST /api/tags/files` (many files at once).
 
 use std::sync::Arc;
 
@@ -454,12 +454,17 @@ impl Step for SearchTags {
 
 // ------------------------------------------------------------------------------------------------ the routes
 
-pub const ROUTES: [&str; 5] = [
+/// Files one call tags at once.
+const MOST_FILES: usize = 5000;
+
+pub const ROUTES: [&str; 7] = [
     "GET /api/resources/{id}/metadata",
     "PATCH /api/resources/{id}/metadata",
     "POST /api/resources/{id}/tags",
     "GET /api/tags",
     "GET /api/tags/resources",
+    "GET /api/properties",
+    "POST /api/tags/files",
 ];
 
 /// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
@@ -512,9 +517,58 @@ pub fn change_by_user(api: &Api, st: &Store, rid: i64, change: &MetaChange) -> R
     Ok(out)
 }
 
+/// Many files tagged (or untagged) at once: which of them changed, so it can be undone, and which are gone.
+fn tag_files(api: &Api, st: &Store, b: &Value) -> Result<Value> {
+    let change = MetaChange {
+        tag: tags_from(b.get("add")),
+        untag: tags_from(b.get("remove")),
+        ..MetaChange::default()
+    };
+    if change.is_empty() {
+        return Err(value_error(
+            "say which tags: {\"files\": [\"x12\", \"m5\"], \"add\": [...]} or {\"remove\": [...]}",
+        ));
+    }
+    let files: Vec<&str> = b["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if files.is_empty() {
+        return Err(value_error(
+            "files: which files? (x12, or a recording's m5)",
+        ));
+    }
+    if files.len() > MOST_FILES {
+        return Err(value_error(format!("files: at most {MOST_FILES} at once")));
+    }
+    let (mut changed, mut gone) = (Vec::new(), Vec::new());
+    for f in files {
+        let rid = match resource_of(st, f) {
+            Ok(r) => r,
+            Err(e) if e.kind == "KeyError" => {
+                gone.push(f);
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        let before = md::of(st, rid)?["tags"].clone();
+        if change_by_user(api, st, rid, &change)?["tags"] != before {
+            changed.push(f);
+        }
+    }
+    Ok(json!({"changed": changed, "gone": gone}))
+}
+
 fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
     let st = api.store()?;
     let v = match route {
+        "GET /api/properties" => md::properties(
+            &st,
+            req.q("q").unwrap_or_default(),
+            req.int_query("limit", 200)?,
+        )?,
         "GET /api/tags" => md::all_tags(
             &st,
             req.q("q").unwrap_or_default(),
@@ -560,6 +614,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             }
             change_by_user(api, &st, rid, &change)?
         }
+        "POST /api/tags/files" => tag_files(api, &st, &body(req)?)?,
         _ => return Err(PyError::new("LookupError", route.to_string())),
     };
     Ok(Reply::ok(py_of_json(&v)))

@@ -6,6 +6,7 @@ import {Disclosure, DisclosurePanel, DisclosureTitle} from '@react-spectrum/s2/D
 import {InlineAlert} from '@react-spectrum/s2/InlineAlert';
 import {Heading} from '@react-spectrum/s2/Heading';
 import {Content} from '@react-spectrum/s2/Content';
+import {Link} from '@react-spectrum/s2/Link';
 import {Switch} from '@react-spectrum/s2/Switch';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
@@ -100,6 +101,7 @@ export function PrivacyCard() {
         </InlineAlert>
       )}
       {!st.available && <span className={muted}>This build of Fusion has no analytics key, so it can’t send anything.</span>}
+      <span className={muted}>What you use is also counted for your own eyes, on this computer only: <Link href="/settings/use">What you use</Link>.</span>
       {st.on && <span className={muted}>On. {st.last_sent ? `Last sent ${dateTime(st.last_sent)}.` : 'Nothing sent yet.'}</span>}
       <Disclosure>
         <DisclosureTitle>Exactly what the next send would be</DisclosureTitle>

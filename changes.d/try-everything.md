@@ -1,0 +1,1 @@
+- Try everything: one press opens a guided session on an invented family's calls, email, photos and papers, in a namespace of its own. Fusion reads what arrives in front of you, with its own free models, and you mark each step as working or not. `fusion try` does the same (docs/user/try-everything.md).

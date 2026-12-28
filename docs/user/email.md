@@ -25,6 +25,9 @@ to **All mail**.
 
 - **Relevant** shows the mail in your library. **All** shows the held-back mail too, dimmed and marked "Held back".
   **Held back** shows only those.
+- Emails that answer each other are one line, a **conversation**, with how many messages it has. Pick it to read the
+  whole of it, oldest first: what each person wrote, without the older messages they quoted, held-back ones too. It
+  works across accounts, folders and old mailbox files, and an email's page in your library shows it as well.
 - Pick a message to read it beside the list: who it's from and to, its text and its attachments.
 - **Take it in** brings a held-back message into your library (its attachments follow, of the kinds the account takes).
 - **Assign to a person**: pick someone or type a new name. The email is then about them, and their page lists it
@@ -32,6 +35,23 @@ to **All mail**.
   You can assign one email to several people.
 
 A file's own page (a document, a picture) has the same **People** box.
+
+## Bring in old mail
+
+Fusion reads a mailbox file (`.mbox`) with years of mail in it:
+
+- **Gmail**: at takeout.google.com pick only **Mail**; the download has `All mail Including Spam and Trash.mbox`.
+- **Apple Mail**: pick a mailbox, then **Mailbox › Export Mailbox**.
+- **Thunderbird**: the files in its profile's `Mail` folder; give a copy the ending `.mbox`.
+
+Drop the file on **Capture**, or put it in a watched folder that takes email. Each message goes through the Inbox
+like new mail: what's worth keeping becomes part of your library, the rest is held back there. Mail in the bin or in
+spam is left out, and an email Fusion already has isn't taken twice, so a newer export of the same mailbox adds only
+what's new. To take every message, open the workflow **Old mail (.mbox files)**, make a copy, set **Which become part
+of the library** to `all` and run it on the file.
+
+An Outlook message saved as a file (`.msg`) comes in like any other email, its attachments too. (An email attached to
+it as an Outlook item is left out.)
 
 ## Search for email
 
@@ -59,7 +79,12 @@ Fusion's files.
 | Microsoft 365, Outlook.com | `outlook.office365.com`, TLS | an OAuth2 token (passwords are switched off there) |
 | A server of your own | its name, TLS or STARTTLS | its password; see below for its certificate |
 
-Under **Flows, senders and more**: take the mail already there too (else only new mail), mark taken mail as read,
+An account that allows no app password can [sign in with Google or Microsoft](email-sign-in.md) instead.
+
+Under **Flows, senders and more**: **Watch more folders** lists the account's folders (labels, on Gmail) so you can
+tick others to take mail from. Tick your sent mail to see both sides of a conversation. The first folder is watched as
+mail arrives; the others are looked at then too, and every few minutes. An email in two folders comes in once. Also
+there: take the mail already there too (else only new mail), mark taken mail as read,
 move it to a folder (made on the server when it isn't there yet), only mail from some senders, extra IMAP search
 words, the biggest message to take, and which flows run on its mail.
 
@@ -91,6 +116,10 @@ account's `filter` is `relevant` (the default) or `all`.
 
 `GET /api/mail/inbox?show=relevant|all|held&q=&account=&resource=` lists the Inbox (`relevant` and `held` counts,
 each item's `reasons`, `ref` when it's in your library, `people`); `GET /api/mail/inbox/{id}` reads one;
+`threads=1` gives one line a conversation (its newest message, `in_thread` how many it has), and
+`GET /api/mail/inbox/{id}/thread` the whole conversation. An account's `folders` are the ones watched beside
+`mailbox`; `POST /api/mail/accounts/{id}/folders` lists what the server has.
+The steps are `email.split` (a mailbox file's messages) and `email.thread` (a conversation as text, for an AI step);
 `POST /api/mail/inbox/{id}/import` takes it in (`{"people": ["Ahad"]}` also assigns it).
 `GET|PUT /api/resources/{ref}/people` (`{"people": [names]}`) says who any file is about, and
 `GET /api/people/{name}/resources` lists a person's files (`how`: `about`, or `in the email` through a linked

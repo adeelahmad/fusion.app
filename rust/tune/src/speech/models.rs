@@ -384,7 +384,12 @@ pub fn publish(
     if with_model {
         files.push(("ggml-model.bin".to_string(), read(dir.join("model.bin"))?));
     }
-    hub.create(repo, private)?;
-    let commit = hub.commit(repo, &files, &format!("Fusion speech model {name}"))?;
-    Ok((hub.url(repo), commit))
+    hub.create(crate::hub::Repo::Model, repo, private)?;
+    let commit = hub.commit(
+        crate::hub::Repo::Model,
+        repo,
+        &files,
+        &format!("Fusion speech model {name}"),
+    )?;
+    Ok((hub.url(crate::hub::Repo::Model, repo), commit))
 }

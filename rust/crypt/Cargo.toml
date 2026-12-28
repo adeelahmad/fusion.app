@@ -1,0 +1,19 @@
+[package]
+name = "fusion-crypt"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Locked files in rclone's crypt format (ADR-150): written, read and searched through without a readable copy"
+
+[dependencies]
+crypto_secretbox = { version = "0.1", default-features = false, features = ["alloc", "salsa20"] }
+getrandom = "0.3"
+scrypt = { version = "0.11", default-features = false }
+zeroize = "1"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

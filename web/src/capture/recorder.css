@@ -1,0 +1,26 @@
+/* Cameras and screens (RecorderPage.tsx), and a recording's tracks on its page (pages/file/Tracks.tsx). */
+.fu-recrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; } .fu-recrow .fu-btn { min-height: 44px; border-radius: 999px; } .fu-recgap { flex: 1; }
+.fu-recpanel { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); gap: 28px; align-items: start; }
+.fu-recpick { display: flex; flex-direction: column; gap: 22px; } .fu-recpick h2 { margin: 0 0 6px; font: 700 1.0625rem/1.3 var(--fu-font); }
+.fu-recpick ul, .fu-rectiles { list-style: none; margin: 0; padding: 0; } .fu-recpick p { margin: 0; }
+.fu-recpick .fu-check { min-height: 44px; width: 100%; text-align: left; overflow-wrap: anywhere; } .fu-recpick .fu-link { min-height: 44px; }
+.fu-recask { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 8px; line-height: 1.45; }
+.fu-recshow, .fu-recnow, .fu-recstart { display: flex; flex-direction: column; gap: 16px; min-width: 0; } .fu-recstart { align-items: flex-start; } .fu-recstart p { margin: 0; } .fu-recnow p { margin: 0; }
+.fu-rectiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 14px; align-items: start; }
+.fu-recsay p { margin: 0; line-height: 1.45; }
+.fu-rectile { box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--fu-line); border-radius: 18px; background: var(--fu-surface); min-width: 0; } .fu-rectile[data-main] { border-color: var(--fu-ink-2); }
+.fu-rectile p { margin: 0; }
+.fu-recpic { aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #131313; color: #F1F1F1; display: grid; place-items: center; } .fu-recpic img { width: 100%; height: 100%; object-fit: contain; display: block; min-height: 0; }
+.fu-recname { display: flex; align-items: center; gap: 8px; min-height: 36px; } .fu-recname b { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; } .fu-recname svg { flex: none; }
+.fu-reclevel { height: 10px; border-radius: 5px; background: var(--fu-fill); overflow: hidden; } .fu-reclevel i { display: block; height: 100%; border-radius: 5px; background: var(--fu-positive); transition: width .25s linear; }
+.fu-recbad { color: var(--fu-negative); line-height: 1.45; }
+.fu-recnone { display: grid; place-items: center; gap: 8px; padding: 48px 20px; border: 1px dashed var(--fu-ink-3); border-radius: 20px; text-align: center; color: var(--fu-ink-2); } .fu-recnone p { margin: 0; max-width: 34ch; }
+@media (max-width: 900px) { .fu-recpanel { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .fu-reclevel i { transition: none; } }
+
+.fu-tracks { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fu-trackgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px; align-items: start; } .fu-trackgrid[data-one] { grid-template-columns: minmax(0, 1fr); }
+.fu-trackgrid > [hidden] { display: none; }
+.fu-trackpic { margin: 0; min-width: 0; } .fu-trackpic video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #131313; border-radius: 10px; object-fit: contain; } .fu-trackpic figcaption { padding-top: 6px; color: var(--fu-ink-2); overflow-wrap: anywhere; }
+.fu-trackrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .fu-trackrow .fu-pills { flex-wrap: wrap; max-width: 100%; }
+.fu-trackwho { margin: 0; padding: 0 0 0 1.1em; line-height: 1.6; }

@@ -20,6 +20,7 @@
 
 pub mod native;
 pub mod route;
+pub mod spread;
 pub mod sync;
 
 #[cfg(feature = "sandbox")]
@@ -303,6 +304,17 @@ pub trait Remote: Send + Sync {
             ))
         })
     }
+    /// Hands a step's work over ([`native::hand`]).
+    fn hand<'a>(
+        &'a self,
+        place: &'a Place,
+        key: &'a str,
+        item: i64,
+        task: &'a native::Task,
+    ) -> native::HandedFuture<'a> {
+        let _ = (place, key, item, task);
+        Box::pin(async { Ok(native::Handed::Old) })
+    }
 }
 
 /// A machine of a pool, held for one run: the node it is. Dropping it gives the room back (and starts the pool's
@@ -324,6 +336,12 @@ pub trait Pools: Send + Sync {
     fn acquire_step<'a>(&'a self, pool: &'a str, what: &'a str, kind: &'a str) -> LeaseFuture<'a> {
         let _ = kind;
         self.acquire(pool, what)
+    }
+    /// A machine that still has work handed to it before this Fusion restarted, held again: so it isn't stopped for
+    /// having nothing to do. None: no pool has it.
+    fn hold(&self, node: &str) -> Option<Lease> {
+        let _ = node;
+        None
     }
     /// The pools, for pickers (`pool:<id>`).
     fn machines(&self) -> Vec<Machine>;

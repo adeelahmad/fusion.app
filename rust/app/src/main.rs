@@ -8,37 +8,58 @@ mod assistant;
 mod chats;
 mod cli;
 mod clips;
+mod copies;
 mod dbpedia_node;
 mod demo;
 mod dictionary;
+mod encryption;
 mod facts_models;
+mod feature_use;
+mod feeds;
 mod flowcli;
 mod flows;
 mod guard;
+mod gym;
+mod have;
+mod hookscli;
+mod incoming;
 mod learning;
 mod local_ai;
+mod made;
 mod market;
 mod mcp;
 mod memory;
+mod menus;
 mod mine;
 mod monitor;
 mod namespaces;
+mod offline;
 mod original;
 mod phones;
+mod photos;
 mod place;
 mod plugin;
+mod plugin_calls;
 mod prefer_fill;
 mod python;
+mod recorder;
 mod remote;
 mod sandbox;
 mod sandboxes;
 mod search;
+mod sending;
+mod sent;
+mod share;
 mod socket;
 mod sources;
+mod spotlight;
 mod synced;
+mod tables;
+mod talk;
 mod telegram;
 mod train_remote;
 mod triage;
+mod tryout;
 mod ui;
 #[allow(
     unused_imports,
@@ -61,6 +82,8 @@ use cli::Mode;
 /// open as long as a browser tab does, so without a limit a stopped Fusion can live on for hours, holding
 /// flows.db and the Telegram bot from the Fusion started after it.
 const SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
+/// What work on other threads gets to end by itself once the app is done.
+const BLOCKING_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// `served` to its end, or, once `stopping` is told, at most `grace` more ([`SHUTDOWN_GRACE`]): past that
 /// the connections still open are left to close with the process.
@@ -184,7 +207,7 @@ fn layout_models_dir() {
     let env = fusion_config::env::Env::process();
     let paths = fusion_config::settings::Paths::from_env(&env);
     let dir = fusion_layout::models::dir_in(std::path::Path::new(&paths.home.to_string()));
-    // SAFETY: this runs as main's first statement, before any thread is started, so nothing else reads or
+    // SAFETY: this runs as the program's first statement, before any thread is started, so nothing else reads or
     // writes the environment while it changes.
     unsafe {
         std::env::set_var(fusion_layout::models::DIR_VAR, dir);
@@ -192,6 +215,32 @@ fn layout_models_dir() {
 }
 
 fn main() -> ExitCode {
+    leave(run())
+}
+
+/// The end of the process, with `code`. Not by returning from `main`: the exit handlers that run then free
+/// whisper.cpp's Metal device while the speech model is still loaded, and ggml aborts there (code 134 and a crash
+/// report on a Mac, after a transcription that worked). Everything of Fusion's own has ended by now.
+#[cfg(unix)]
+fn leave(code: ExitCode) -> ExitCode {
+    use std::io::Write;
+    // (an ExitCode doesn't say its number)
+    let Some(number) = (0..=u8::MAX).find(|n| ExitCode::from(*n) == code) else {
+        return code;
+    };
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    // SAFETY: _exit ends the process at once; `run` has returned, so its runtime, databases and files are closed,
+    // and what was printed is flushed above.
+    unsafe { libc::_exit(i32::from(number)) }
+}
+
+#[cfg(not(unix))]
+fn leave(code: ExitCode) -> ExitCode {
+    code
+}
+
+fn run() -> ExitCode {
     layout_models_dir();
     // local embeddings (rag.py's fastembed) in this process, for the models fusion-ml runs
     fusion_reads::rag::set_local_embed(fusion_ml::textembed::fastembed);
@@ -212,13 +261,24 @@ fn main() -> ExitCode {
     // what a Merge people moved, to be moved back on Unmerge (ADR-093)
     fusion_catalogue::people::register();
     fusion_reads::homes::register();
+    fusion_reads::todos::register();
     // fine-tuning the embedding model (ADR-034): its extension, and the adapter search by meaning uses
     fusion_tune::register();
     // facts and questions in every resource's text (ADR-118): the extension, and the models that find them
     fusion_facts::register();
     fusion_facts::make::set_models(facts_models::load);
+    // the models kept without a place in the memory budget, let go when idle or paused all the same
+    fusion_memory::also("the question writer", fusion_facts::make::let_go);
+    fusion_memory::also("the text reader", fusion_steps::vision::let_go);
+    fusion_memory::also("the speech and voice models", fusion_steps::audio::let_go);
     // Catch up: what people said they would do for each other (ADR-144)
     fusion_catchup::register();
+    fusion_noticed::register();
+    // documents filed under people (ADR-148), and the numbers on them kept from whatever leaves this computer
+    fusion_papers::register();
+    fusion_config::screen::set(fusion_papers::hidden::SCREEN);
+    let _ = fusion_mcp::tools::SCREEN.set(fusion_papers::hidden::mask);
+    let _ = fusion_telegram::bot::SCREEN.set(fusion_papers::hidden::mask);
     // fine-tuning the speech model (ADR-038): its models are measured with this binary's own whisper.cpp
     fusion_tune::speech::set_transcriber(speech_transcribe);
     fusion_tune::speech::remote::set_plugins(plugin::compute_call, plugin::compute_list);
@@ -237,6 +297,9 @@ fn main() -> ExitCode {
     }
     // Fusion's own steps done here for another of the owner's machines (ADR-134)
     fusion_sandbox::native::set_worker(Some(std::sync::Arc::new(fusion_steps::away::Steps)));
+    // and what this one's flows want of the work other machines keep for it (ADR-156)
+    fusion_sandbox::native::set_items(Some(std::sync::Arc::new(fusion_steps::away::FlowItems)));
+    offline::start();
     new_home();
     // Fusion's memory limit (ADR-053): what the owner set, or what the app gave this run
     memory::start();
@@ -259,6 +322,40 @@ fn main() -> ExitCode {
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
     let debug = words.len() != args.len();
+    // the key of a locked archive's databases, before anything opens them (ADR-150)
+    fusion_stores::locked::take_key(
+        &Env::process(),
+        copies::option(&words, "config"),
+        copies::option(&words, "db"),
+    );
+    // fusion encryption ...: what's locked, and getting back in
+    if words.first().is_some_and(|w| w == "encryption") {
+        return encryption::command(&words[1..]);
+    }
+    // before anything opens the databases: a copy of them when another Fusion used them last (ADR-147)
+    if let Some(stop) = copies::before(&words) {
+        return stop;
+    }
+    // fusion copies [list|go-back|skip]: those copies
+    if words.first().is_some_and(|w| w == "copies") {
+        return copies::command(&words[1..]);
+    }
+    // fusion send|known|menus: files, links and words sent to Fusion from other apps (ADR-152)
+    match words.first().map(String::as_str) {
+        Some("send") => return sending::send(&after(&args)),
+        Some("known") => return sending::known(&after(&args)),
+        Some("menus") => return menus::command(&words[1..]),
+        _ => {}
+    }
+    // fusion photos …: a photo library out of iCloud Photos (ADR-151), and the helper that asks the Photos app
+    if let Some(w) = words.first() {
+        if w == "photos" {
+            return photos::command(&words[1..]);
+        }
+        if w == photos::HELPER {
+            return std::process::ExitCode::from(u8::from(fusion_photos::library::serve() != 0));
+        }
+    }
     // fusion plugin ...: the plugin commands (ADR-027, ADR-038)
     if words.first().is_some_and(|w| w == "plugin") {
         return plugin::run(&words[1..]);
@@ -270,6 +367,10 @@ fn main() -> ExitCode {
     // fusion flow run <flow> <file>...: a flow on files, through the running app (P16)
     if words.first().is_some_and(|w| w == "flow") {
         return flowcli::main(&words[1..]);
+    }
+    // fusion hooks ...: webhooks, through the running app (ADR-062)
+    if words.first().is_some_and(|w| w == "hooks") {
+        return hookscli::main(&words[1..]);
     }
     // fusion secrets [status|os|file]: where the secrets are kept (ADR-042)
     if words.first().is_some_and(|w| w == "secrets") {
@@ -318,6 +419,10 @@ fn main() -> ExitCode {
     // fusion demo load [--use]: invented meetings in a Demo namespace, to try Fusion with
     if words.first().is_some_and(|w| w == "demo") {
         return demo::command(&words[1..]);
+    }
+    // fusion try [--stop]: the guided session on an invented family's files, in a namespace of its own
+    if words.first().is_some_and(|w| w == "try") {
+        return tryout::command(&words[1..]);
     }
     // fusion functions ls|add|show|invoke|stop|rm: Lambda handlers in sandboxes (ADR-106, ADR-114)
     if words.first().is_some_and(|w| w == "functions") {
@@ -386,7 +491,13 @@ fn main() -> ExitCode {
         .enable_all()
         .build()
     {
-        Ok(rt) => rt.block_on(app(args)),
+        Ok(rt) => {
+            let code = rt.block_on(app(args));
+            // what had to end has ended: a download that waits to try again doesn't hold up the exit (or, after a
+            // change of namespace, the next start)
+            rt.shutdown_timeout(BLOCKING_GRACE);
+            code
+        }
         Err(e) => {
             eprintln!("fusion: {e}");
             ExitCode::FAILURE
@@ -683,6 +794,25 @@ async fn serve(
         original::Launch::Python { rest } => Some(rest.iter().any(|a| a == "--watch")),
         original::Launch::Recording => None,
     };
+    // a copy of the databases put back when it was asked for, and one made before this program changes them, when
+    // another Fusion used them last (ADR-147)
+    if alone && matches!(launch, original::Launch::Python { .. }) {
+        use fusion_stores::before_update as copies;
+        let place = place::get();
+        let given = || (&place.env, place.config.clone(), place.db.clone());
+        let (env, config, db) = given();
+        let back = copies::go_back_if_asked(env, config, db);
+        let (env, config, db) = given();
+        for said in [back, copies::before_anything(env, config, db)] {
+            match said {
+                Ok(m) => m.iter().for_each(|m| eprintln!("fusion: {m}")),
+                Err(e) => {
+                    eprintln!("fusion: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+    }
     if alone || original::owns("backup") {
         // a restored catalogue and settings go in place before anything opens the catalogue
         let place = place::get();
@@ -693,6 +823,7 @@ async fn serve(
         ) {
             eprintln!("fusion: {said}");
         }
+        offline::restored();
     }
     // secrets into the system's own store (Keychain, Credential Manager, Secret Service) for the usual
     // home, or back to files with FUSION_SECRET_STORE=file (fusion_config::vault, ADR-042); after a
@@ -712,12 +843,33 @@ async fn serve(
                 .map(|e| format!("couldn't lock rclone.conf again: {e}"));
             // the settings into the plist or the registry, the same way (prefs.rs, ADR-043)
             let settings = fusion_config::prefs::startup_env(&env, &paths);
-            [secrets, storage, settings]
+            // (a new home: this program made it, so its next start copies nothing)
+            let first = fusion_stores::before_update::Copies::of(&env, None, None)
+                .and_then(|c| c.first_run(&fusion_stores::before_update::this_program()))
+                .err()
+                .map(|e| format!("copies before updates: {}", e.message));
+            [secrets, storage, settings, first]
         })
         .await;
         for said in said.into_iter().flatten().flatten() {
             eprintln!("fusion: {said}");
         }
+    }
+    // the databases locked, or made readable again, when that was asked for (ADR-150): nothing has one open yet
+    if alone && matches!(launch, original::Launch::Python { .. }) {
+        let _ = tokio::task::spawn_blocking(|| {
+            use fusion_stores::locked;
+            let place = place::get();
+            // (again: a copy or a backup put back may be a locked one)
+            locked::take_key(&place.env, place.config.clone(), place.db.clone());
+            locked::do_what_was_asked(&place.env, place.config.clone(), place.db.clone(), &|m| {
+                eprintln!("fusion: {m}")
+            });
+            locked::started(&place.env, place.config.clone(), place.db.clone(), |m| {
+                eprintln!("fusion: {m}")
+            });
+        })
+        .await;
     }
     // the API's file socket (api_socket), as the original's server opens it (the original opens its
     // own when there is one; the recording's fixture has none)
@@ -805,6 +957,8 @@ async fn serve(
     ));
     // the assistant's tools call the app's own routes through it (ADR-126)
     assistant::set_app(app.clone());
+    plugin_calls::set_app(app.clone(), port);
+    plugin::keep_watch(mcp::home(&units_env));
     // and so does whoever signed in through the tunnel (ADR-140)
     if let Some(m) = &mcp {
         m.set_app(remote::handler(
@@ -828,6 +982,8 @@ async fn serve(
             status = stopping.ended() => Ended::Original(status),
             () = fusion_server::restart_asked() => Ended::Original(ports::RESTART),
         };
+        // (a recording that's going is on the disk first, whatever else takes its time)
+        let _ = tokio::task::spawn_blocking(recorder::end).await;
         done.cancel(); // (the file socket stops taking requests too)
         units::fusion_reads::stop_streams(); // (open pages' event streams end, so the shutdown can finish)
         // The original's event streams stay open until it stops: stop it first, so the open
@@ -853,6 +1009,8 @@ async fn serve(
         t.stop().await; // what it read is confirmed to Telegram, so it isn't read again
     }
     flows::stop().await; // (Fusion's flow runner: running items finish, or go back to ready for the next start)
+    fusion_stores::repository::quit(); // (a backup under way goes on at the next start)
+    ::fusion_reads::storage::stop_serving(); // (what players read from a remote)
     if let Err(e) = served {
         eprintln!("fusion: serving: {e}");
         return ExitCode::FAILURE;
@@ -962,8 +1120,13 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(dbpedia_node::route);
     // the demo (`/api/demo`): the first-run screen's "Explore the demo"
     fusion_reads::api::add_handler(demo::route);
+    // Try everything (`/api/try…`, ADR-153): a guided session on an invented family's files
+    tryout::tidy(&api.env);
+    fusion_reads::api::add_handler(tryout::route);
     // anonymous usage statistics (`/api/usage-stats`, ADR-107): the first-run question and Settings › Privacy
     fusion_reads::api::add_handler(usage::route);
+    // what you use, counted and shown on this computer only (`/api/feature-use…`, ADR-165)
+    fusion_reads::api::add_handler(feature_use::route);
     // live processor, memory and graphics charts, this machine's and each node's, with limits (`/api/monitor…`)
     fusion_reads::api::add_handler(monitor::route);
     // voice chat: what's said heard by whisper.cpp, replies spoken by the system's voices (`/api/voice…`)
@@ -971,6 +1134,15 @@ fn start_services(alone: bool) {
     monitor::start(&api);
     // your words and snippets for the keyboards, and the clipboard history (`/api/dictionary…`, `/api/clips…`)
     fusion_reads::api::add_handler(dictionary::route);
+    // everything in one box, as you type (`/api/spotlight`, Cmd+K and Quick Search)
+    fusion_reads::api::add_handler(spotlight::route);
+    // what's sent from other apps, and what Fusion knows about a file (`/api/sent…`, `/api/known`, ADR-152)
+    fusion_reads::api::add_handler(sent::route);
+    // the copies saved before updates, and going back to one (`/api/before-updates…`, ADR-147)
+    fusion_reads::api::add_handler(copies::route);
+    // examples from a spreadsheet, CSV or JSON file
+    fusion_reads::api::add_handler(tables::route);
+    fusion_reads::api::add_handler(encryption::route);
     fusion_reads::api::add_handler(clips::route);
     clips::start(fusion_reads::api::home(&api));
     // your devices' dictionary, clipboard and search index through iCloud Drive (`/api/sync…`, ADR-143)
@@ -978,6 +1150,10 @@ fn start_services(alone: bool) {
     // your own AI models, taught from your files on this computer (`/api/mine…`, ADR-146)
     mine::start(fusion_reads::api::home(&api));
     fusion_reads::api::add_handler(mine::route);
+    // a photo library out of iCloud Photos (`/api/photos…`, ADR-151)
+    fusion_reads::api::add_handler(photos::route);
+    // cameras, microphones, screens and windows recorded at once (`/api/recorder…`, ADR-158)
+    fusion_reads::api::add_handler(recorder::route);
     // the serverless track's functions (`/api/functions…`, ADR-106, ADR-114)
     fusion_reads::api::add_handler(functions::route);
     dbpedia_node::install(fusion_reads::api::home(&api));
@@ -1005,6 +1181,11 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_facts::api::route);
     // Catch up (`/api/catch-up…`, ADR-144)
     fusion_reads::api::add_handler(fusion_catchup::api::route);
+    // Worth knowing: what files say together (`/api/noticed…`, ADR-153)
+    fusion_reads::api::add_handler(fusion_noticed::api::route);
+    // documents and family (`/api/papers…`, `/api/family…`, ADR-148)
+    fusion_papers::api::guard(&api);
+    fusion_reads::api::add_handler(fusion_papers::api::route);
     // and the "same or not" adapters the owner picked (ADR-082): faces, voices and pictures compared through them
     fusion_tune::same::view::load(&fusion_reads::api::home(&api));
     // refining datasets (`/api/refine…`, ADR-056): OpenRefine (a VM of Fusion's own, or the owner's) and Python fixes
@@ -1024,13 +1205,21 @@ fn start_services(alone: bool) {
     if alone {
         // the daily usage statistics, only when the user said yes (ADR-107); quiet when offline
         usage::start(place.env.clone());
+        feature_use::start(place.env.clone());
         flows::start(&api);
         // the learning loops the owner turned on (ADR-103): a turn when enough new corrections are in
         fusion_tune::learn::keep_learning(api.clone());
         // the watched email accounts (P14): each new message catalogued, for the `email` flow
         fusion_mail::watch::start(api.clone());
+        // what other apps sent, taken in as it comes, and the right-click menus that send it (ADR-152)
+        sent::start(api.clone());
+        menus::start(&place.env);
         // the sync folder, once it's turned on (ADR-143)
         synced::start(&api);
+        // an import of photos that Fusion was stopped in, and its albums (ADR-151)
+        photos::start(&api);
+        // recordings a crash left, and what's to be written on new ones (ADR-158)
+        recorder::start(&api);
     }
     if !alone && original::rust_owns().is_empty() {
         return;
@@ -1043,6 +1232,13 @@ fn start_services(alone: bool) {
         fusion_reads::api::add_handler(fusion_stores::backup_api::handle);
         fusion_stores::backup_api::start(api);
     }
+}
+
+/// A command's own words as the system gave them (a file's name may be anything), without `--debug`.
+fn after(args: &[std::ffi::OsString]) -> Vec<std::ffi::OsString> {
+    let mut rest = args.iter().filter(|a| *a != "--debug");
+    rest.next();
+    rest.cloned().collect()
 }
 
 /// The TCP ports devices reach at this machine's mesh address: the web app's, the API's and the nodes link's, from
@@ -1096,11 +1292,16 @@ fn app_routes(
         .merge(assistant::router(env, host))
         .merge(namespaces::router(env, host))
         .merge(telegram::routes(env, host, telegram))
+        // a plugin's calls of the API: its screens', and its programs' with its token (ADR-162)
+        .merge(plugin_calls::router(host, mcp::home(env)))
         .merge(phones::router(phones))
+        .merge(recorder::router()) // cameras, microphones and screens at once (ADR-158)
         .merge(triage::router()) // failed files (rust/server triage): Rust's own routes
         .merge(units::router())
         // counts which parts of the app are used, only when usage statistics are on (ADR-107)
         .layer(axum::middleware::from_fn(usage::layer))
+        // and which features you use, on this computer only (ADR-165)
+        .layer(axum::middleware::from_fn(feature_use::layer))
 }
 
 fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
@@ -1112,6 +1313,7 @@ fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
         .to_string();
     match fusion_ask::Ask::new(env.clone()) {
         Ok(ask) => {
+            sent::read_links_with(ask.clone());
             // every app action as the assistant's tools, under its permission mode (ADR-126)
             ask.set_assist(assistant::shared(std::path::Path::new(&home)));
             let state = ask::AskState {
@@ -1121,6 +1323,11 @@ fn ask_routes(env: &Env, host: &str) -> axum::Router<original::Original> {
             // a search's AI answer and web results (ADR-141) use Ask's models and its SearXNG address
             ask::router(state.clone())
                 .merge(added::router(state.clone()))
+                .merge(feeds::router(state.clone()))
+                .merge(made::router(state.clone()))
+                .merge(share::router(state.clone()))
+                .merge(gym::router(state.clone()))
+                .merge(talk::router(state.clone()))
                 .merge(search::router(state))
         }
         Err(e) => {
@@ -1336,7 +1543,7 @@ fn speech_transcribe(
         with_context: false,
         extra: shlex::split(&cfg.get("whisper_args").to_str()).unwrap_or_default(),
     };
-    let segs = fusion_pipeline::whisper::transcribe(&o, samples, |_| {}, || false)?;
+    let segs = fusion_pipeline::whisper::transcribe(&o, samples, |_| {}, None)?;
     Ok(segs
         .iter()
         .map(|s| s.2.trim())

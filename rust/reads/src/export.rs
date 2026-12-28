@@ -500,6 +500,8 @@ pub fn render_pdf(rec: &Rec, font_path: Option<&str>) -> Result<Vec<u8>> {
 
 /// `to_wav(src, dest)`: the recording as 16-bit WAV at its own sample rate (video dropped).
 pub fn to_wav(ffmpeg: &str, src: &str, dest: &Path) -> Result<PathBuf> {
+    let served = crate::vault::served(src)?;
+    let src = served.source();
     let r = std::process::Command::new(ffmpeg)
         .args(["-nostdin", "-hide_banner", "-y", "-v", "error", "-i", src])
         .args(["-vn", "-c:a", "pcm_s16le"])

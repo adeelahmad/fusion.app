@@ -30,7 +30,7 @@ use crate::split::{self, By};
 use crate::topdf::{self, Content, PageImage};
 
 /// The document nodes.
-pub fn steps() -> Vec<Arc<dyn Step>> {
+pub fn steps(recordings: Option<crate::archives::TakeRecording>) -> Vec<Arc<dyn Step>> {
     vec![
         Arc::new(Meta::new()),
         Arc::new(Text::new()),
@@ -38,6 +38,9 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
         Arc::new(ReadPages::new()),
         Arc::new(Split::new()),
         Arc::new(ToPdf::new()),
+        crate::archives::step(recordings),
+        Arc::new(crate::records::Records::new()),
+        Arc::new(crate::records::Embedded::new()),
     ]
 }
 
@@ -50,7 +53,7 @@ fn documents() -> Predicate {
 
 const GROUP: &str = "take-in/document";
 
-fn step_error(e: ReadError) -> StepError {
+pub(crate) fn step_error(e: ReadError) -> StepError {
     if e.permanent {
         StepError::permanent(e.message).with_kind(e.kind)
     } else {
@@ -472,6 +475,9 @@ impl ReadPages {
                         "min_chars": {"type": "integer", "minimum": 1, "maximum": 20, "default": 2,
                                       "title": "Shortest line",
                                       "description": "Lines with fewer letters or digits than this are dropped (stray marks)."},
+                        "engine": {"type": "string", "enum": ["ocrs", "apple"], "default": "ocrs", "title": "Reader",
+                                   "description": "ocrs (printed text), or Apple's (on a Mac: nothing to download, \
+                                                   handwriting too; another computer reads with ocrs)."},
                         "scripts": {"type": "string", "default": "auto", "title": "Scripts",
                                     "description": "Besides Latin letters, the scripts lines are also read in: auto \
                                                     (Arabic script, such as Urdu, and the script of the document's \
@@ -608,17 +614,24 @@ impl Step for ReadPages {
         let scripts_at = fusion_steps::vision::scripts_dir(ctx.env)
             .ok_or_else(|| StepError::crash("the step has no app"))?;
         let wanted = fusion_steps::vision::wanted_scripts(&ctx);
+        let apple = fusion_vision::apple::here()
+            && ctx.params.get("engine").and_then(Value::as_str) == Some("apple");
         let cancel = ctx.cancel.clone();
         let (tx, mut rx) = tokio::sync::watch::channel(0usize);
         let total = which.len();
         let work = tokio::task::spawn_blocking(move || -> Result<Vec<PageRead>, StepError> {
-            let ocr = Ocr::shared(&dir, fusion_steps::vision::download_allowed())
-                .map_err(|e| StepError::blocked("ocr models", e.0))?;
-            let recs = fusion_vision::scripts::shared(
-                &scripts_at,
-                &wanted,
-                fusion_steps::vision::download_allowed(),
-            );
+            // (Apple's reads by itself: no models)
+            let ocrs = if apple {
+                None
+            } else {
+                let on = fusion_steps::vision::download_allowed();
+                let ocr =
+                    Ocr::shared(&dir, on).map_err(|e| StepError::blocked("ocr models", e.0))?;
+                Some((
+                    ocr,
+                    fusion_vision::scripts::shared(&scripts_at, &wanted, on),
+                ))
+            };
             let pages = Pages::open(&path).map_err(step_error)?;
             let mut out = Vec::new();
             for (i, n) in which.into_iter().enumerate() {
@@ -628,11 +641,14 @@ impl Step for ReadPages {
                 let lines = match pages.draw(n, dpi, 6000) {
                     Ok(img) => {
                         let (w, h) = img.dimensions();
-                        ocr.read_rgb_in(img.as_raw(), (w, h), &recs)
-                            .unwrap_or_else(|e| {
-                                log::warn!("doc.ocr: page {n}: {e}");
-                                Vec::new()
-                            })
+                        match &ocrs {
+                            Some((ocr, recs)) => ocr.read_rgb_in(img.as_raw(), (w, h), recs),
+                            None => fusion_vision::apple::read_rgb(img.as_raw(), (w, h)),
+                        }
+                        .unwrap_or_else(|e| {
+                            log::warn!("doc.ocr: page {n}: {e}");
+                            Vec::new()
+                        })
                     }
                     Err(e) => {
                         log::warn!("doc.ocr: page {n}: {e}");

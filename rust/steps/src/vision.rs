@@ -69,10 +69,12 @@ impl ReadText {
                         "min_chars": {"type": "integer", "minimum": 1, "maximum": 20, "default": 2,
                                       "title": "Shortest line",
                                       "description": "Lines with fewer letters or digits than this are dropped (stray marks)."},
-                        "engine": {"type": "string", "enum": ["ocrs", "florence-2"], "default": "ocrs",
+                        "engine": {"type": "string", "enum": ["ocrs", "florence-2", "apple"], "default": "ocrs",
                                    "title": "Reader",
-                                   "description": "ocrs (small and quick, printed text), or Florence-2 (275 MB, slower; \
-                                                   also reads handwriting and text in photos)"},
+                                   "description": "ocrs (small and quick, printed text), Florence-2 (275 MB, slower; \
+                                                   also reads handwriting and text in photos), or Apple's (on a Mac: \
+                                                   nothing to download, quick, handwriting too; another computer reads \
+                                                   with ocrs)"},
                         "scripts": {"type": "string", "default": "auto", "title": "Scripts",
                                     "description": "Besides Latin letters, the scripts lines are also read in (ocrs only): \
                                                     auto (Arabic script, such as Urdu, and the script of the file's \
@@ -96,6 +98,11 @@ pub fn download_allowed() -> bool {
         .all(|v| !off.contains(&v.trim().to_ascii_lowercase().as_str()))
 }
 
+/// The text readers let go when nobody has used them for this long; true when there were any.
+pub fn let_go(unused: std::time::Duration) -> bool {
+    fusion_vision::ocr::let_go(unused)
+}
+
 /// The words in one picture, a line each, outside any flow (a copied picture in the clipboard history). The
 /// text-reading models in `home` are downloaded at the first use, unless downloads are off.
 pub fn words_in(home: &std::path::Path, picture: &std::path::Path) -> Result<String, String> {
@@ -108,7 +115,7 @@ pub fn words_in(home: &std::path::Path, picture: &std::path::Path) -> Result<Str
         .join("\n"))
 }
 
-fn models_dir(env: &StepEnv) -> Option<PathBuf> {
+pub(crate) fn models_dir(env: &StepEnv) -> Option<PathBuf> {
     app_of(env).map(|a| models::dir_in(&fusion_reads::api::home(&a.api)))
 }
 
@@ -172,7 +179,7 @@ pub(crate) fn keyframes(ctx: &StepCtx<'_>, frames: &[Value]) -> Result<Vec<Pictu
         )
         .map_err(|e| StepError::transient(format!("the catalogue: {}", e.message)))?;
         let Some(row) = row else { continue };
-        let Ok(file) = store.path_of(&db::at(&row, "file").to_str()) else {
+        let Ok(file) = store.readable(&db::at(&row, "file").to_str(), &ctx.work_dir) else {
             continue;
         };
         out.push(Picture {
@@ -300,7 +307,9 @@ impl Step for ReadText {
             (ctx.progress)(1.0);
             return Ok(StepOutputs::default().value("text", Value::String(String::new())));
         }
-        let florence = ctx.params.get("engine").and_then(Value::as_str) == Some("florence-2");
+        let engine = ctx.params.get("engine").and_then(Value::as_str);
+        let florence = engine == Some("florence-2");
+        let apple = engine == Some("apple") && fusion_vision::apple::here();
         let dir = models_dir(ctx.env).ok_or_else(|| StepError::crash("the step has no app"))?;
         let scripts_at =
             scripts_dir(ctx.env).ok_or_else(|| StepError::crash("the step has no app"))?;
@@ -314,6 +323,12 @@ impl Step for ReadText {
             };
             if florence {
                 return read_all(&florence_lines, &pictures, min_chars, &cancel, &done);
+            }
+            if apple {
+                let read = |p: &std::path::Path| {
+                    fusion_vision::apple::read_file(p).map_err(|e| e.to_string())
+                };
+                return read_all(&read, &pictures, min_chars, &cancel, &done);
             }
             let ocr = Ocr::shared(&dir, download_allowed()).map_err(|e| blocked(&e.0))?;
             let recs = scripts::shared(&scripts_at, &wanted, download_allowed());

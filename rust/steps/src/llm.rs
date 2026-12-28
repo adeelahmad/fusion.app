@@ -658,8 +658,17 @@ impl Found {
 
 /// Reads a resource's text (empty when it has none).
 pub fn resource_text(app: &App, r: &ResourceView) -> Result<Found, StepError> {
+    text_of_ids(app, r.media_id, Some(r.id))
+}
+
+/// [`resource_text`] of a recording's and a resource's numbers.
+pub fn text_of_ids(
+    app: &App,
+    media: Option<i64>,
+    resource: Option<i64>,
+) -> Result<Found, StepError> {
     let st = app.api.store().map_err(|e| py_failure(&e))?;
-    if let Some(mid) = r.media_id {
+    if let Some(mid) = media {
         let lines = fusion_reads::catalog::transcript_lines(&st, mid, None, None, true)
             .map_err(|e| py_failure(&e))?;
         if !lines.is_empty() {
@@ -672,7 +681,7 @@ pub fn resource_text(app: &App, r: &ResourceView) -> Result<Found, StepError> {
     let rows = match db::all(
         &st,
         "SELECT text FROM resource_text WHERE resource_id = ? ORDER BY COALESCE(page, 0), COALESCE(t0, 0), id",
-        &[Py::Int(r.id.into())],
+        &[Py::Int(resource.unwrap_or(0).into())],
     ) {
         Ok(rows) => rows,
         Err(e) if e.message.contains("no such table") => Vec::new(),

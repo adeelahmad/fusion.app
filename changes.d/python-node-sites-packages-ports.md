@@ -1,0 +1,1 @@
+- The Python node can call websites, use packages and have its own inputs and outputs: name the sites it may call (Fusion makes the calls, HTTPS only), add pure-Python packages from PyPI in Settings › Plugins › Python, and add inputs and outputs by name and type (docs/workflows.md).

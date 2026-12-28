@@ -509,8 +509,9 @@ people and things the question names and their connections, an overview from the
 follow-up questions. `fusion graph status | build [--all] | refine IDS | link | groups | pairs | ask QUESTION |
 show NAME | export`. What came over from KnowledgeEngine, feature by feature: `docs/graph-parity.md`.
 
-**Find anything**: Cmd-K (Ctrl-K) anywhere finds recordings, people, names in the graph, collections, claims,
-pages of notes and the app's own pages as you type. **SQL** (System, when `sql_console` is on): read-only queries over the catalogue - one
+**Find anything**: Cmd-K (Ctrl-K) anywhere finds pages, settings, people, topics, files and what's in them, claims,
+pages of notes, your dictionary, what you copied and things to do, as you type
+([getting-around.md](getting-around.md#one-box-for-everything-cmdk)). **SQL** (System, when `sql_console` is on): read-only queries over the catalogue - one
 SELECT at a time, at most 1000 rows and five seconds; the file is opened read-only and anything but reading is
 refused.
 
@@ -799,23 +800,28 @@ ones already in the folder (those sent before and unchanged aren't sent again).
 
 ## Pausing a node, or every node
 
-**Pause** at the bottom of the side panel pauses this node's work - watched runs (transcription), sending
-recordings to other nodes, and copies to the default store - another node's, or every node's at once:
+**Pause** at the bottom of the side panel pauses everything this node does in the background, another node's work,
+or every node's at once: transcription, workflows, indexing for search, photos and video, reading names, learning
+from corrections, teaching your own model, mail, syncing, scheduled backups, sending recordings and copies to the
+default store.
 
-- **Pause after current work**: what's in progress finishes (the files a run is on, the recording being sent,
-  the copy going); nothing new starts. The rest of a run's files wait at the front of the queue.
-- **Pause now**: it all stops where it is. A run's processes are stopped with their memory kept, and **Resume**
-  carries them on from the same place (never stopped in the middle of writing to the catalogue: that would
-  hold up every other writer); a send carries on from what the other node has of it; a copy is made again.
-- **Resume** starts it all again; a pause to finish can still be made a pause now.
+- **Pause now**: it all stops within seconds and its memory goes back to your computer. What was done is kept: a
+  long recording carries on from the last piece it saved, a workflow's step runs again (or carries on, where it
+  keeps its place), a send carries on from what the other node has of it, a copy is made again.
+- **Pause after current work**: the pieces and steps in progress finish first; nothing new starts.
+- **Resume** starts it all again where it was; a pause to finish can still be made a pause now.
+
+While it's paused, Fusion lets go of every model it had loaded, graphics memory included. Search, your chats and
+Ask still work: a model one of them needs is loaded for it, and let go again half a minute later. A backup, an
+install or an update you start yourself goes ahead too.
 
 **Workers**: **Limit to one at a time** (in the same menu, or the desktop app's menu bar icon) has Fusion work
 on one file at a time - on the GPU, the CPU and translating - until **Back to as configured**: a run going
 narrows as it goes (what's under way finishes) and widens again, and the runs after start that way (it's kept in
 `workers.json` beside the catalogue).
 
-While this node is paused a strip across the top of every page says so (and what's still finishing), with
-**Resume**. A pause outlasts a restart: fusion starts paused (it's kept in `paused.json` beside the catalogue).
+While this node is paused a strip across the top of every page says so: what's still stopping or finishing, then
+that the memory was freed and how much Fusion still uses, with **Resume**. A pause outlasts a restart: fusion starts paused (it's kept in `paused.json` beside the catalogue).
 Syncing with other nodes goes on while paused, so a paused node can be resumed from another. On **Nodes** each
 node has its own **Pause**; a node on an older Fusion can't be paused from here until it's updated.
 
@@ -845,7 +851,8 @@ log, and for runs the queue and charts.
 
 - The watcher: **Pause** (no looks, no new runs), **Drain** (the run going finishes, then it pauses),
   **Resume**, **Look now**, **Restart**, **Stop**.
-- A run: **Pause** stops its processes where they are (their memory kept) until **Resume**; **Drain** lets the
+- A run: **Pause** stops it within seconds and frees its memory; it carries on from what it saved after
+  **Resume**. **Drain** lets the
   files being transcribed finish and puts the rest back at the front of the queue, then pauses; **Restart** does
   the same and starts again at once, with any new settings (Whisper jobs at once...); **Stop now** ends it at
   once (long files keep the pieces saved so far).
@@ -909,9 +916,9 @@ icon's tooltip saying when it's paused or limited), **Add File…** (the system'
 the queue), **Search…** and **Quit**. Minimizing or closing the window keeps Fusion in the menu bar (the Dock icon
 goes until it's shown again; Preferences: "Minimizing or closing the window keeps Fusion in the menu bar").
 
-**Quick Search** (Option+Space anywhere, or Search… in the menu bar): a small window like Spotlight that finds your
-[snippets](dictionary.md), [what you copied](clipboard.md), lines of the archive and recordings as you type. Return
-inserts a text into the app you were in, or opens a recording at the line found. Its footer, and Preferences ("Quick
+**Quick Search** (Option+Space anywhere, or Search… in the menu bar): a small window like Spotlight that finds all
+that Cmd-K does: your [snippets](dictionary.md), [what you copied](clipboard.md), lines of the archive, files, people,
+pages and things to do. Return inserts a text into the app you were in, or opens what isn't a text in Fusion. Its footer, and Preferences ("Quick
 Search shortcut"), change the shortcut. **Set Up Keyboard…** in the menu bar adds
 [Fusion's keyboard](dictionary.md#fusions-keyboard-for-the-mac).
 
@@ -1016,6 +1023,9 @@ release's checksums), and keeps its own config (`rclone_config`, default `~/.con
   (`{year}/{month}/{name}`); never moved, the original stays. Copies happen every few minutes and after each
   watched run (`fusion store status|copy`); the app and other nodes play a recording from there when its
   original can't be reached.
+- **Leftover copies** (Storage > Local storage): when you delete something Fusion had moved to the default store to
+  make room, its copy stays there. **Find leftover copies** lists them and **Delete** removes them once you confirm.
+  Copies this computer has no record of making are counted and left alone, since another computer may use them.
 - **Explore** (Storage): the default store first, or any remote - folders and files; download a file, upload
   files into a folder (choose them, or drop them on the list), copy files and folders to another place in any
   remote (copied, not moved), make a folder.
@@ -1031,6 +1041,12 @@ release's checksums), and keeps its own config (`rclone_config`, default `~/.con
   disk died) `fusion store restore [NAME] [--from MACHINE] [--force]` puts the newest (or the one named) in
   place - what was there is moved aside - and Sonic takes its index in when it next starts. The recordings
   themselves are in the default store already and play from there, through the caches, until they're here.
+- **Locked snapshots**: once [backups](backups.md) are set up (Settings > Backups, or `fusion backup add`), every new
+  snapshot is locked on this computer before it is sent, and the service that keeps it sees only scrambled pieces.
+  `fusion store restore` on another computer asks for the passphrase, or for the recovery key with `--recovery-key`.
+  Without that, a place that has no snapshots yet gets none unless the remote itself encrypts (a secure
+  store). Snapshots sent before that stay readable where they are until you run `fusion store forget-readable`:
+  it checks that the newest locked snapshot is whole and opens, then deletes the readable ones for good.
 - **Your rclone config**: when rclone's own config (`~/.config/rclone/rclone.conf`) has remotes, Storage offers
   to use it, so remotes, their caches and their settings set up with rclone work here as they are.
 - **Caches**: the mirror keeps recently used recordings within `remote_cache_gb` (20) and drops those

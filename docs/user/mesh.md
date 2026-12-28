@@ -140,10 +140,15 @@ hub don't relay for others.
 
 ## IPv6
 
-Fusion's UDP port takes IPv6 as well as IPv4, so devices reach it at either. Addresses *inside* the mesh stay IPv4
-(10.73.0.0/16).
+Fusion's UDP port takes IPv6 as well as IPv4, so devices reach it at either.
+
+Addresses *inside* the mesh are IPv4 (10.73.0.0/16). Turn on **IPv6 addresses inside the mesh too** in Settings › Mesh
+to give each machine an IPv6 address as well. It ends with the IPv4 one: `10.73.0.2` is also `fd…::a49:2`, and Fusion
+opens at `http://[fd…::a49:1]:8765`. This machine has its address at once, other Fusion machines when their certificate
+renews by itself, and a phone or laptop when you renew it and it scans the new one. Leave it off if a device has IPv6
+turned off, because Nebula doesn't start there with an IPv6 address. A mesh made before Fusion had this stays IPv4 until
+you reset it.
 
 ## What's planned
 
-- IPv6 addresses inside the mesh.
 - Fusion machines on the mesh leasing work from one queue.

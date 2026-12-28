@@ -23,6 +23,7 @@ import {Waiting} from '../review/ReviewPage';
 import {navigate} from '../router';
 import {countsChanged} from '../shell/counts';
 import {Line, LineIcon} from '../shell/icons';
+import {useIntent} from '../spotlight/intent';
 import {go} from '../shell/Shell';
 import './automate.css';
 
@@ -162,6 +163,8 @@ function FlowCard({f, specs, runner, onRun, onDelete}: {f: FlowSummary; specs: M
         <Fold store={store} first={first} id="costs" title="Costs" note={def?.budget?.max_cost ? `At most ${def.budget.max_cost} ${def.budget.currency || ''} a run` : 'No budget set'}>{() => <p>{`Spent in the runs above: ${runs.reduce((n, r) => n + (r.spent || 0), 0).toFixed(2)}. `}{link('/settings/costs', 'All costs and budgets')}</p>}</Fold>
         <Fold store={store} first={first} id="versions" title="Versions" note={f.version != null ? `Version ${f.version}` : ''}>{() => (history.length
           ? <ul className="fu-plainlist">{history.slice(-6).reverse().map(h => <li key={h.version}>{link(`${edit}?version=${h.version}`, `Version ${h.version}`)}{`, ${ago(h.at)}`}</li>)}</ul> : <p>No earlier version.</p>)}</Fold>
+        <Fold store={store} first={first} id="about" title="Its id and size" note={f.id}>{() => (
+          <Facts rows={[['Id', <code key="id">{f.id}</code>], ['Steps', f.nodes], ['Connections', f.edges], ['File', f.path]]} />)}</Fold>
         <Fold store={store} first={first} id="hook" title="Webhook">{() => <p>An address another program calls to start this workflow. {link(pageOf(f.id), 'Make one')}</p>}</Fold>
       </div>
     </>
@@ -195,6 +198,15 @@ export default function WorkflowsPlace() {
   let turn = useTurn(reload);
   let flows = list.data?.flows || [];
   let runner = list.data?.runner ?? true;
+  // (asked for in the box that finds everything)
+  useIntent(['new-workflow', 'run'], i => {
+    let it = flows.find(f => f.id === i.flow);
+    if (i.do === 'run') {
+      it && setDialog({what: 'run', f: it});
+    } else {
+      setMaking(true);
+    }
+  }, !!list.data);
   let has = (f: FlowSummary) => `${flowName(f)} ${f.id}`.toLowerCase().includes(q.trim().toLowerCase());
   // yours first, then the built-in ones; the ones that don't run by themselves last
   let rows = [...flows.filter(f => !f.builtin), ...flows.filter(f => f.builtin)].filter(has);

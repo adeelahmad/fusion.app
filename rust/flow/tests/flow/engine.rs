@@ -237,6 +237,37 @@ async fn nodes_switched_off_for_one_run() {
     rig.runner.stop(Duration::from_secs(1)).await;
 }
 
+/// Settings for one run: laid over the named node's params, kept in the run's own definition, gone the next time; a
+/// node the flow doesn't have is refused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn settings_for_one_run() {
+    let a = Fake::new(Fake::spec("a", Class::Cpu), Behave::Echo);
+    let rig = Rig::start("settings-one-run", std::slice::from_ref(&a), |_| {});
+    rig.put(json!({
+        "format": 1, "id": "one", "triggers": ["manual"],
+        "nodes": [{"id": "a", "step": "a", "params": {"x": 1, "y": 2}}], "edges": []
+    }));
+    rig.res.add(view(1, "image", Some("i1")));
+    let with = |id: &str, v: Value| fusion_flow::RunOptions {
+        params: [(id.to_string(), v)].into(),
+        ..Default::default()
+    };
+    let run = rig
+        .runner
+        .start_run("one", ids(1..=1), with("a", json!({"x": 5})))
+        .unwrap();
+    until(10.0, "the run to end", || rig.info(&run).state == "done").await;
+    let def = rig.runner.run_definition(&run).unwrap();
+    assert_eq!(def["nodes"][0]["params"], json!({"x": 5, "y": 2}));
+    let run2 = rig.run("one", ids(1..=1));
+    let def = rig.runner.run_definition(&run2).unwrap();
+    assert_eq!(def["nodes"][0]["params"], json!({"x": 1, "y": 2}));
+    for bad in [with("zz", json!({"x": 1})), with("a", json!(3))] {
+        assert!(rig.runner.start_run("one", ids(1..=1), bad).is_err());
+    }
+    rig.runner.stop(Duration::from_secs(1)).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn backoff_on_a_fake_clock() {
     let clock = ManualClock::new(1000.0);
@@ -608,7 +639,7 @@ fn outputs_the_catalogue_took_are_not_made_again() {
     assert_eq!(split.calls(), 1);
     assert_eq!(next.calls(), 1);
     let outputs = |node: &str| -> Value {
-        let db = rusqlite::Connection::open(dir.join("flows.db")).unwrap();
+        let db = fusion_db::open(dir.join("flows.db")).unwrap();
         let t: String = db
             .query_row(
                 "SELECT outputs FROM items WHERE run_id = ?1 AND node = ?2",
@@ -649,7 +680,7 @@ fn outputs_the_catalogue_took_are_not_made_again() {
 
 /// (node, state) of a run's items, read from flows.db itself (no runner holds it).
 fn items_of_runner_db(dir: &std::path::Path, run: &RunId) -> Vec<(String, String)> {
-    let db = rusqlite::Connection::open(dir.join("flows.db")).unwrap();
+    let db = fusion_db::open(dir.join("flows.db")).unwrap();
     let mut stmt = db
         .prepare("SELECT node, state FROM items WHERE run_id = ?1 ORDER BY id")
         .unwrap();
@@ -987,6 +1018,39 @@ async fn pause_finish_and_now() {
     );
     assert_eq!(count.calls(), 2);
     assert_eq!(rig.first(&run).attempt, 1);
+    rig.runner.stop(Duration::from_secs(1)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_paused_run_doesnt_wait_for_a_long_step() {
+    let slow = Fake::new(
+        Fake::spec("slow", Class::Cpu),
+        Behave::SlowFirst { n: 2, ms: 30_000 },
+    );
+    let rig = Rig::start("patience", std::slice::from_ref(&slow), |c| {
+        c.lanes.cpu = Some(2);
+        c.pause_patience_s = 0.5;
+    });
+    rig.put(one_node("w", "slow", json!({})));
+    for i in 1..=3 {
+        rig.res.add(view(i, "image", Some(&format!("l{i}"))));
+    }
+    let run = rig.run("w", ids(1..=3));
+    until(5.0, "two running", || rig.count(&run, "a", "running") == 2).await;
+    assert!(!rig.runner.at_work().is_empty());
+    let t = Instant::now();
+    rig.runner.pause(&run).unwrap();
+    until(3.0, "them to stop", || rig.count(&run, "a", "ready") == 3).await;
+    assert!(
+        t.elapsed() >= Duration::from_millis(400),
+        "{:?}",
+        t.elapsed()
+    );
+    assert_eq!(slow.cancels.load(Ordering::SeqCst), 2);
+    until(2.0, "nothing at work", || rig.runner.at_work().is_empty()).await;
+    assert!(rig.items(&run).iter().all(|i| i.attempt == 0));
+    rig.runner.resume(&run).unwrap();
+    until(5.0, "the run to end", || rig.info(&run).state == "done").await;
     rig.runner.stop(Duration::from_secs(1)).await;
 }
 

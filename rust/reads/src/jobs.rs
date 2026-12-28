@@ -55,6 +55,8 @@ pub struct Job {
     st: Mutex<State>,
     changed: Condvar,
     cancelled: AtomicBool,
+    /// Standing still between two items while Fusion is paused.
+    still: AtomicBool,
     pub caller: Arc<Caller>,
     /// A failed background one can be run again (Try again).
     pub factory: Option<Work>,
@@ -101,6 +103,20 @@ impl Job {
         self.cancelled.load(Ordering::Relaxed)
     }
 
+    /// Whether to go on with the next item: asked between two of them, with no transaction open. While Fusion is
+    /// paused it stands still here; false when the job was stopped.
+    pub fn go_on(&self) -> bool {
+        if crate::rest::state().is_none() {
+            return !self.is_cancelled();
+        }
+        self.still.store(true, Ordering::Relaxed);
+        self.lock().version += 1;
+        self.changed.notify_all();
+        let go = crate::rest::wait(&|| self.is_cancelled());
+        self.still.store(false, Ordering::Relaxed);
+        go
+    }
+
     /// `job.view(events)`.
     pub fn view(&self, events: bool) -> Py {
         let g = self.lock();
@@ -125,6 +141,9 @@ impl Job {
         let (progress, now) = progress_of(&g.events);
         crate::db::set(&mut d, "progress", progress);
         crate::db::set(&mut d, "now", s(now));
+        if self.still.load(Ordering::Relaxed) {
+            crate::db::set(&mut d, "paused", Py::Bool(true)); // (it carries on after Resume)
+        }
         if events {
             crate::db::set(&mut d, "events", Py::List(g.events.clone()));
         }
@@ -262,6 +281,26 @@ pub fn all() -> Vec<Arc<Job>> {
     v
 }
 
+/// Answers to the person, which a pause doesn't hold.
+const ANSWERS: [&str; 2] = ["chat", "ask"];
+/// What the person asks for that a pause doesn't hold either: it's quick, or it's their safety net.
+const REGARDLESS: [&str; 5] = ["chat", "ask", "install", "backup", "restore"];
+
+/// The jobs at work now (not the ones standing still, nor an answer being written).
+pub fn going() -> Vec<String> {
+    jobs()
+        .values()
+        .filter(|j| {
+            !ANSWERS.contains(&j.kind.as_str())
+                && !j.still.load(Ordering::Relaxed)
+                && j.status() == "running"
+                && !j.waiting_retry()
+                && !crate::llmgate::held(&j.caller)
+        })
+        .map(|j| j.title.clone())
+        .collect()
+}
+
 fn token_hex(n: usize) -> String {
     let mut b = vec![0u8; n];
     if getrandom::fill(&mut b).is_err() {
@@ -369,6 +408,7 @@ pub fn new_job(api: &Arc<Api>, kind: &str, title: &str, work: Work) -> Arc<Job> 
         }),
         changed: Condvar::new(),
         cancelled: AtomicBool::new(false),
+        still: AtomicBool::new(false),
         caller,
         factory: RETRY_KINDS.contains(&kind).then(|| work.clone()),
     });
@@ -400,7 +440,8 @@ fn run(api: &Arc<Api>, job: &Arc<Job>, work: &Work) {
     crate::llmgate::set_caller(Some(job.caller.clone())); // (its AI calls: their turn and waits are this job's)
     let mut tries = 0usize;
     loop {
-        if job.is_cancelled() {
+        // begun while Fusion is paused: it waits for Resume
+        if job.is_cancelled() || (!REGARDLESS.contains(&job.kind.as_str()) && !job.go_on()) {
             break;
         }
         match work(job) {
@@ -608,6 +649,7 @@ mod tests {
             }),
             changed: Condvar::new(),
             cancelled: AtomicBool::new(false),
+            still: AtomicBool::new(false),
             caller: Arc::new(Caller::default()),
             factory: None,
         };

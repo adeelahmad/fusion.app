@@ -56,10 +56,19 @@ fn refresh_voice(db: &mut Db, voice_id: &Py) -> Result<()> {
         std::slice::from_ref(voice_id),
     )?;
     if rows.is_empty() {
+        if crate::people::held(db, voice_id)? {
+            // someone with documents or family (ADR-148) is still someone without a recording
+            db.execute(
+                "UPDATE voices SET centroid = NULL, model = NULL WHERE id = ?",
+                std::slice::from_ref(voice_id),
+            )?;
+            return Ok(());
+        }
         db.execute(
             "DELETE FROM voices WHERE id = ?",
             std::slice::from_ref(voice_id),
         )?;
+        crate::people::forget_gone(db)?;
         return Ok(());
     }
     let w: Vec<f64> = rows
@@ -335,6 +344,7 @@ impl Store {
                     db.execute("UPDATE voices SET auto = 0 WHERE id = ?", &[at(&dst, "id").clone()])?;
                 }
                 db.execute("DELETE FROM voices WHERE id = ?", &[at(&src, "id").clone()])?;
+                crate::people::forget_gone(db)?;
                 refresh_voice(db, at(&dst, "id"))?;
                 policies_follow(db, at(&src, "id"), at(&dst, "id"))?;
                 db.commit()?;
@@ -535,6 +545,7 @@ impl Store {
                 &[at(&v, "id").clone()],
             )?;
             db.execute("DELETE FROM voices WHERE id = ?", &[at(&v, "id").clone()])?;
+            crate::people::forget_gone(db)?;
             db.commit()?;
             Ok(n)
         })
@@ -852,6 +863,7 @@ impl Store {
                     &[],
                 )?;
                 db.execute("DELETE FROM voices WHERE auto = 1", &[])?;
+                crate::people::forget_gone(db)?;
                 db.execute("UPDATE speakers SET grouped = 0 WHERE voice_id IS NULL", &[])?;
             }
             let top = db.one(

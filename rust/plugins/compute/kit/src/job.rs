@@ -21,6 +21,21 @@ pub fn pending(checkpoint: Value, after_s: u64) -> Value {
     json!({"pending": true, "checkpoint": checkpoint, "retry_after_s": after_s})
 }
 
+/// How far the trainer is, from the end of its `progress.jsonl` (a reply's body), kept in the checkpoint for Fusion
+/// to show. Nothing readable there leaves what was known.
+pub fn keep_progress(checkpoint: &mut Value, body: Option<&str>) {
+    let lines: Vec<Value> = body
+        .unwrap_or("")
+        .lines()
+        .filter(|l| l.len() < 4096)
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(Value::is_object)
+        .collect();
+    if !lines.is_empty() {
+        checkpoint["progress"] = json!(lines[lines.len().saturating_sub(3)..]);
+    }
+}
+
 /// Finished: the result's file in the work folder.
 pub fn done(result: &str, facts: Value) -> Value {
     json!({"outputs": {"result": result}, "facts": facts})

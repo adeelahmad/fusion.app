@@ -2,6 +2,7 @@
 // connections with (the table GET /api/flows/types serves, as PortType::accepts reads it), the words the pages use
 // for steps, states, triggers and scopes, and turning a flow's JSON into the canvas's steps and connections and back.
 // No React Flow here: the list page uses this without loading the canvas.
+import {nowNames} from '../names';
 import {get} from '../api';
 import {timeOfDay} from '../format';
 
@@ -62,6 +63,13 @@ export interface StepSpec {
   missing?: boolean;
 }
 
+export interface ToolGroup {
+  group: string;
+  title: string;
+  doc: string;
+  tools: {name: string; doc: string}[];
+}
+
 export interface JsonSchema {
   /** a list's usual values, offered as checkboxes (others typed in stay valid: the agent's tool groups) */
   'x-choices'?: string[];
@@ -70,7 +78,11 @@ export interface JsonSchema {
   /** With the format `step-place`: the step whose machines are listed. */
   'x-step'?: string;
   /** picked from a list the app knows ('flow': one of the workflows, for flow.call and the loops' body) */
-  'x-pick'?: 'flow';
+  'x-pick'?: 'flow' | 'condition' | 'test' | 'ports';
+  /** the types a port may have (`x-pick: 'ports'`) */
+  'x-types'?: string[];
+  /** the agent's tools by group, for its tool list */
+  'x-tools'?: ToolGroup[];
   type?: string | string[];
   title?: string;
   description?: string;
@@ -293,6 +305,8 @@ export interface Hook {
   action: 'start' | 'resume' | 'event';
   scope?: Scope | null;
   enabled: boolean;
+  /** the most calls taken in a minute; none: no limit */
+  per_minute?: number | null;
   created: number;
   recent: HookCall[];
   path: string;
@@ -387,12 +401,34 @@ export const GO = 'go';
 
 /** A node's step as the canvas shows it: with the `go` input, and with its outputs as lists when it is run for each
  * element of an input (its `each`), as the engine reads them. */
-export function withControls(spec: StepSpec, def?: FlowNodeDef): StepSpec {
+export function withControls(from: StepSpec, def?: FlowNodeDef): StepSpec {
+  let spec = withOwnPorts(from, def);
   let each = def && typeof def.each === 'string' && def.each ? def.each : null;
   let inputs = spec.inputs.some(p => p.name === GO) ? spec.inputs
     : [...spec.inputs, {name: GO, type: 'Signal', optional: true, doc: 'connect a branch here: the step runs only when a value comes'}];
   let outputs = each ? spec.outputs.map(p => ({...p, type: listOf(p.type) ? p.type : `List<${p.type}>`})) : spec.outputs;
   return {...spec, inputs, outputs, each};
+}
+
+/** The ports a node names itself, when its step lets it (the Python node's `inputs` and `outputs`), in place of the
+ * step's; the item's own port stays. The engine reads them the same way (`Step::fitted`). */
+export function withOwnPorts(spec: StepSpec, def?: FlowNodeDef): StepSpec {
+  let props = (spec.params as JsonSchema | undefined)?.properties;
+  let mine = (key: 'inputs' | 'outputs') => {
+    let v = props?.[key]?.['x-pick'] === 'ports' ? (def?.params as Record<string, unknown> | undefined)?.[key] : null;
+    let ports = Array.isArray(v) ? v.filter(p => p && typeof p === 'object' && typeof p.name === 'string' && p.name) : [];
+    return ports.length ? ports.map(p => ({name: p.name, type: p.type || 'Any', optional: !!p.optional, doc: ''})) : null;
+  };
+  let inputs = mine('inputs');
+  let outputs = mine('outputs');
+  if (!inputs && !outputs) {
+    return spec;
+  }
+  return {
+    ...spec,
+    inputs: inputs ? [...inputs, ...spec.inputs.filter(p => p.name === 'resource')] : spec.inputs,
+    outputs: outputs ?? spec.outputs
+  };
 }
 
 /** `List<T>` → `T` (null: not a list). */
@@ -727,7 +763,7 @@ export function groupWords(group: string): [string, string] {
 
 /** API text, in the app's words (it says "pipeline" where the app says "transcription"). */
 export function plainWords(s: string | null | undefined): string {
-  return String(s || '')
+  return nowNames(String(s || ''))
     .replace(/\(today's pipeline\)/gi, '')
     .replace(/today's pipeline/gi, "today's transcription")
     .replace(/\bthe pipeline\b/gi, 'transcription')
@@ -935,7 +971,7 @@ export function downServer(it: Pick<ItemInfo, 'failure' | 'state'>): string | nu
 /** A server that isn't answering, in plain words, and where it's set. */
 export function serverWords(server: string): {name: string; where: string} {
   if (server === 'llm:main') {
-    return {name: 'the AI model server', where: 'Settings › AI'};
+    return {name: 'the AI model server', where: 'Settings › Models'};
   }
   if (server.startsWith('llm:')) {
     let rest = server.slice('llm:'.length);
@@ -944,7 +980,7 @@ export function serverWords(server: string): {name: string; where: string} {
       return {name: `the ${rest.slice(0, at)} server at ${rest.slice(at + 1)}`, where: 'the step’s settings'};
     }
     return MODEL_PROVIDERS.includes(rest) ? {name: `the ${rest} server`, where: 'the step’s settings'}
-      : {name: `the model endpoint “${rest}”`, where: 'Settings › Ask › Models'};
+      : {name: `the model endpoint “${rest}”`, where: 'Settings › Search and Ask › Models'};
   }
   return {name: `the service ${server}`, where: ''};
 }

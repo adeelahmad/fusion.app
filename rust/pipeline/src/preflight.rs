@@ -141,6 +141,17 @@ pub fn check(cfg: &mut Settings, log: &dyn Fn(&str)) -> Result<(Features, String
     if let Err(e) = fusion_reads::budget::check_here(cfg, 0) {
         return Err(e.message);
     }
+    // a recording named for this run that was moved to the default store comes back first (never a whole folder's)
+    if let Py::List(inputs) = cfg.get("inputs") {
+        for p in inputs.iter().map(Py::to_str) {
+            let p = Path::new(&p);
+            if !p.exists()
+                && let Err(e) = fusion_reads::budget::ensure_here(cfg, p)
+            {
+                return Err(e.message);
+            }
+        }
+    }
     let setting = text(cfg.get("ffmpeg_path"));
     // Found, or downloaded now (once, pinned by checksum) when the computer has none.
     if let Err(e) = A::need_ffmpeg(&setting) {

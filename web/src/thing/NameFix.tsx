@@ -115,12 +115,12 @@ export function CleanUpNames({onDone}: {onDone: () => void}) {
           <b>Clean up names</b>
           <p className="th-muted">
             Everyday words that speech-to-text wrote with a capital (Hoon, Kaha, Ghar) are hidden for free. Then the AI model in
-            Settings › AI checks the rest in batches, once per name: is it a name, what type, is it someone you know. Same
+            Settings › Models checks the rest in batches, once per name: is it a name, what type, is it someone you know. Same
             names are merged into one.
           </p>
           {r?.small_model && r.ai && (
             <p>
-              Fusion’s own model is too small to tell names from words, so it isn’t asked. Choose a larger model in Settings › AI to
+              Fusion’s own model is too small to tell names from words, so it isn’t asked. Choose a larger model in Settings › Models to
               check the rest.
             </p>
           )}
@@ -128,7 +128,7 @@ export function CleanUpNames({onDone}: {onDone: () => void}) {
             <p>{`${r.pending} waiting · ${r.dropped} hidden · ${r.kept} checked · ${r.merged} merged`}</p>
           )}
           <Switch isSelected={r?.auto ?? true} onChange={v => setOpt('auto', v)}>Clean up on its own as recordings come in</Switch>
-          <Switch isSelected={r?.ai ?? true} onChange={v => setOpt('ai', v)}>Use AI (only when Settings › AI has a model)</Switch>
+          <Switch isSelected={r?.ai ?? true} onChange={v => setOpt('ai', v)}>Use AI (only when Settings › Models has a model)</Switch>
           <Button variant="accent" onPress={run} isPending={!!busy}>{busy || 'Clean up now'}</Button>
           {!!r?.recent.length && (
             <ul className="th-reviewlist" aria-label="What it decided">

@@ -1,0 +1,1 @@
+- **A vault for your most private files.** With the databases locked, open a recording, photo or document and press **Move to the vault**. Fusion locks it, checks the locked copy and deletes the readable file from your folder. It still opens and plays in Fusion, and nowhere else. **Settings › Backups › Vault** lists what's in there and takes files out again

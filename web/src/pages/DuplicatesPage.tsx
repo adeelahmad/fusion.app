@@ -149,7 +149,7 @@ export default function DuplicatesPage() {
           )}
           <div className={style({display: 'flex', gap: 12, alignItems: 'center'})}>
             <Button variant="accent" isPending={scan.running} isDisabled={scope === 'collections' && !chosen.length} onPress={start}>Look for duplicates</Button>
-            <span className={style({font: 'body-sm', color: 'neutral-subdued'})}>The defaults are in Settings › Archive.</span>
+            <span className={style({font: 'body-sm', color: 'neutral-subdued'})}>The defaults are in Settings › Files Fusion reads › Archive.</span>
           </div>
           <JobProgress job={scan} title="Looking for duplicates" onCancel={scan.cancel}
             done={result ? `${result.recordings.toLocaleString()} recordings, ${result.compared.toLocaleString()} pairs compared: ${result.copies} copies, ${result.maybe.length} to look at` : undefined} />

@@ -810,8 +810,17 @@ async fn the_nodes_over_a_pdf_with_a_scanned_page() {
 fn the_flows_read() {
     let flows = crate::flows::flows();
     let ids: Vec<&str> = flows.iter().map(|f| f.id.as_str()).collect();
-    assert_eq!(ids, ["document", "document-pdf", "dataset-pdf-qa"]);
-    let kinds: Vec<String> = crate::steps::steps()
+    assert_eq!(
+        ids,
+        [
+            "document",
+            "web-page",
+            "archive",
+            "document-pdf",
+            "dataset-pdf-qa"
+        ]
+    );
+    let kinds: Vec<String> = crate::steps::steps(None)
         .iter()
         .map(|s| s.spec().kind.clone())
         .collect();
@@ -823,7 +832,10 @@ fn the_flows_read() {
             "doc.render",
             "doc.ocr",
             "doc.split",
-            "doc.to_pdf"
+            "doc.to_pdf",
+            "archive.split",
+            "doc.records",
+            "doc.embedded"
         ]
     );
 }
@@ -847,4 +859,35 @@ fn ocr_reads_a_drawn_page() {
     let lines = ocr.read_rgb(img.as_raw(), (w, h)).unwrap();
     let text: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
     assert!(text.join(" ").contains("Hello Fusion"), "{text:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_recording_in_an_archive_goes_where_recordings_do() {
+    let d = dir("voice");
+    let p = d.0.join("Chat with Tomas.zip");
+    zip_file(
+        &p,
+        &[
+            ("chat.txt", "09:16 - Tomas: hello"),
+            ("a/PTT-1.opus", "OggS"),
+        ],
+    );
+    let got = Arc::new(Mutex::new(Vec::new()));
+    let into = got.clone();
+    let step = crate::archives::step(Some(Arc::new(move |_: &Path, name: &str, of: &str| {
+        into.lock()
+            .unwrap()
+            .push((name.to_string(), of.to_string()));
+        Ok(())
+    })));
+    let out = run(step.as_ref(), &d.0, &p, json!({}), json!({}))
+        .await
+        .unwrap();
+    assert_eq!(
+        *got.lock().unwrap(),
+        [("PTT-1.opus".to_string(), "Chat with Tomas.zip".to_string())]
+    );
+    let names: Vec<_> = out.children.iter().filter_map(|c| c.name.clone()).collect();
+    assert_eq!(names, ["chat.txt"]);
+    assert_eq!(out.values["files"].as_array().unwrap().len(), 2);
 }

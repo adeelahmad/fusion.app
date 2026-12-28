@@ -28,6 +28,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Mutex, Notify, oneshot};
 use tokio::task::JoinHandle;
 
+use crate::turn::Turns;
+
 pub const PROTOCOL: &str = "Noise_XX_25519_ChaChaPoly_BLAKE2s";
 pub const PROLOGUE: &[u8] = b"pytts-node/1";
 /// A transport message's payload (16: the AEAD tag).
@@ -592,6 +594,8 @@ pub struct Session {
     /// base64}` pieces and `{"s": id, "end": true}`, alongside the requests. Older nodes ignore them.
     streams: Streams,
     stream_ids: AtomicI64,
+    /// Who is in charge, where the other side is a node ([`crate::turn`]), and that node's id.
+    turns: Option<(Arc<Turns>, String)>,
 }
 
 fn int_of(v: &Py) -> Option<i64> {
@@ -633,6 +637,16 @@ fn stream_piece(streams: &Streams, msg: &Dict, id: i64) {
 
 impl Session {
     pub fn new(ch: Arc<Channel>, handler: Handler) -> Arc<Session> {
+        Session::with(ch, handler, None)
+    }
+
+    /// A session with a node: each message says who is in charge, and one from a computer that another one replaced
+    /// is refused.
+    pub fn with(
+        ch: Arc<Channel>,
+        handler: Handler,
+        turns: Option<(Arc<Turns>, String)>,
+    ) -> Arc<Session> {
         Arc::new(Session {
             ch,
             handler,
@@ -643,6 +657,7 @@ impl Session {
             last_asked: StdMutex::new(String::new()),
             streams: Arc::default(),
             stream_ids: AtomicI64::new(1),
+            turns,
         })
     }
 
@@ -655,19 +670,26 @@ impl Session {
             self.closed.clone(),
             self.streams.clone(),
         );
+        let turns = self.turns.clone();
         let task = tokio::spawn(async move {
             while let Ok(Py::Dict(msg)) = ch.recv().await {
                 if let Some(id) = msg.get_str("s").and_then(int_of) {
                     stream_piece(&streams, &msg, id);
                 } else if let Some(re) = msg.get_str("re") {
                     let tx = int_of(re).and_then(|id| lock(&pending).remove(&id));
+                    let heard = turns.as_ref().map_or(Ok(()), |(t, n)| t.hear(n, &msg));
                     if let Some(tx) = tx {
-                        let _ = tx.send(Some(msg));
+                        let _ = tx.send(Some(heard.err().unwrap_or(msg)));
                     }
                 } else if let Some(rid) = msg.get_str("rid").cloned() {
-                    let (ch, handler) = (ch.clone(), handler.clone());
+                    let heard = turns.as_ref().map_or(Ok(()), |(t, n)| t.hear(n, &msg));
+                    let (ch, handler, turns) = (ch.clone(), handler.clone(), turns.clone());
                     tokio::spawn(async move {
-                        let mut out = match handler(msg).await {
+                        let out = match heard {
+                            Ok(()) => handler(msg).await,
+                            Err(no) => Ok(no),
+                        };
+                        let mut out = match out {
                             Ok(d) => d,
                             Err(e) => {
                                 let mut d = Dict::new();
@@ -675,6 +697,9 @@ impl Session {
                                 d
                             }
                         };
+                        if let Some((t, _)) = &turns {
+                            t.mark(&mut out);
+                        }
                         out.insert(Py::Str("re".into()), rid);
                         let _ = ch.send(&Py::Dict(out)).await;
                     });
@@ -695,6 +720,9 @@ impl Session {
         *lock(&self.last_asked) = format!("asked {t}, waited {timeout:.0} s");
         let mut msg = msg;
         msg.insert(Py::Str("rid".into()), Py::Int(rid.into()));
+        if let Some((t, _)) = &self.turns {
+            t.mark(&mut msg);
+        }
         if let Err(e) = self.ch.send(&Py::Dict(msg)).await {
             lock(&self.pending).remove(&rid);
             return Err(e);

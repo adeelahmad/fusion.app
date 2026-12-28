@@ -800,3 +800,63 @@ fn frames_carry_who_was_speaking() -> Result<()> {
     assert_eq!(status, 400);
     Ok(())
 }
+
+#[test]
+fn a_copy_made_from_a_file_can_be_deleted_and_nothing_else() -> Result<()> {
+    let h = super::fixture("api-copies")?;
+    let st = h.store()?;
+    let rid = model::for_media(&st, 2)?;
+    let store = DerivedStore::for_home(&h.home(), &h.api.env);
+    let memo = super::store::key(9)?;
+    let mut ids = Vec::new();
+    for (kind, name) in [
+        ("subtitled", "subtitled.mp4"),
+        ("subtitles", "subtitles.srt"),
+        ("keyframe", "f.jpg"),
+    ] {
+        let put = store.put(&memo, name, b"bytes")?;
+        let mut d = NewDerivative::new(rid, kind, "", "test@1");
+        d.file = Some(put.file.clone());
+        d.memo = Some(memo.as_str().to_string());
+        ids.push((model::add_derivative(&st, &d)?, put.path));
+    }
+    let made = ok(
+        &h.api,
+        "GET /api/resources/{id}/derivatives",
+        &[("id", "m2")],
+        &[("kind", "subtitled, subtitles,part")],
+    )?;
+    assert_eq!(get(&made, "total"), &int(2));
+    let delete = |r: &str, id: i64| {
+        answer(
+            &h.api,
+            "DELETE /api/resources/{id}/derivatives/{did}",
+            &[("id", r), ("did", &id.to_string())],
+            &[],
+            "",
+        )
+    };
+    assert_eq!(delete("m2", ids[2].0).0, 400, "a keyframe isn't a copy");
+    assert_eq!(delete("m1", ids[0].0).0, 404, "another file's");
+    assert!(ids.iter().all(|(_, p)| p.is_file()));
+    let (status, said) = delete("m2", ids[0].0);
+    assert_eq!((status, get(&said, "bytes")), (200, &int(10)), "{said:?}");
+    // its subtitle file went with it; the keyframe beside them stays
+    assert!(!ids[0].1.exists() && !ids[1].1.exists() && ids[2].1.is_file());
+    assert_eq!(delete("m2", ids[0].0).0, 404);
+    // it's committed: another connection sees it and can write (an open transaction held up every run)
+    let other = h.store()?;
+    let left = fusion_reads::db::one(
+        &other,
+        "SELECT COUNT(*) AS n FROM derivatives WHERE id = ?",
+        &[int(ids[0].0)],
+    )?;
+    assert_eq!(
+        left.map(|r| fusion_reads::db::at(&r, "n").clone()),
+        Some(int(0))
+    );
+    let mut again = NewDerivative::new(rid, "part", "", "test@1");
+    again.data = Some(Py::Dict(pycompat::Dict::new()));
+    model::add_derivative(&other, &again)?;
+    Ok(())
+}

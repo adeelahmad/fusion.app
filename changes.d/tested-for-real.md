@@ -1,0 +1,17 @@
+- Tested for real on a new install with Fusion's own models, and fixed what didn't work:
+  - The speech model (`large-v3`, 3.1 GB, or `turbo`, 1.6 GB) downloads by itself with the first transcription, checked by its size and SHA-256; before, Fusion looked for it in a folder only a source checkout has and stopped.
+  - Ask with Fusion's own model searches your recordings and files before it answers; before, it said it had no access to them. It no longer sends that model more than it can read, so long summaries work.
+  - New recordings are found by meaning by themselves when the embedding model costs nothing (within ten minutes); before, only files were.
+  - The memory limit in Settings covers the picture, sound and chat models: they unload to make room and after a while unused. Before, workflows could stand still for 15 minutes at a time under a limit.
+  - Workflows start by themselves when Fusion is opened again before the last one has finished closing.
+  - "Take the mail already there" works when it's switched on after the account was added, and an account pointed at another mailbox starts afresh.
+  - Repair hears its cleaned clips with the whisper.cpp in Fusion instead of a separate `whisper-cli`.
+  - A watched folder says what it holds and doesn't take in ("Not taken in: 16 pictures, 4 documents") with a button to take them in too, and counts them once they are.
+  - Sound tags no longer call a voice "glass breaking" or "call to prayer".
+  - A recording whose voices are only "Unknown 1", "Unknown 2" no longer says its speaker names changed.
+  - The Linux download runs on any x86-64 computer from about 2013 on (AVX2); before, it could stop with "Illegal instruction", depending on the machine that built it.
+  - The assistant works with Fusion's own model: it's shown the dozen actions closest to what you asked, not all of them; before, every message failed with "the conversation is too long".
+  - Ask's answers from Fusion's own model end with the closest passages when the model names no source.
+  - Making data with a small model no longer fails when its answer is right but shaped a little differently from what was asked (a label given as an object, a list without the object around it).
+  - A picture's language comes from the words in it, no longer from its English caption.
+  - Names are no longer cleaned up by Fusion's own small model: on a new install it hid real people and places as "not a name". What it hid comes back by itself, and Clean up names says a larger model is needed.

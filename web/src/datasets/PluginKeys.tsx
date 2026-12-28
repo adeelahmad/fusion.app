@@ -82,7 +82,7 @@ export function PriceConfirm({confirm, onClose}: {confirm: Confirm; onClose: () 
       {confirm && (
         <AlertDialog variant="confirmation" title={confirm.title} primaryActionLabel="Start" cancelLabel="Cancel"
           onPrimaryAction={confirm.go}>
-          {confirm.price} It stops itself at that limit, and starts only if it fits your AI budget (Settings › AI spend).
+          {confirm.price} It stops itself at that limit, and starts only if it fits your AI budget (Settings › Costs).
         </AlertDialog>
       )}
     </DialogContainer>

@@ -147,7 +147,7 @@ function FineTune({e, c, reload}: {e: Evals; c: Chat; reload: () => void}) {
         <div className="fu-secdesc">
           No fine-tuning plugin found. Released builds have it built in; a build from source gets it with{' '}
           <code>make plugins</code> and a restart. Then set its key and server in{' '}
-          <Button variant="secondary" size="S" onPress={() => navigate('/settings/plugins')}><Text>Settings › Plugins</Text></Button>
+          <Button variant="secondary" size="S" onPress={() => navigate('/settings/plugins')}><Text>Automate › Plugins</Text></Button>
         </div>
       ) : e.frozen.length === 0 ? (
         <div className="fu-secdesc">No frozen dataset version yet: freeze one on the Datasets tab first.</div>
@@ -174,7 +174,7 @@ function FineTune({e, c, reload}: {e: Evals; c: Chat; reload: () => void}) {
             <Button variant="secondary" onPress={() => navigate('/settings/plugins')}><Text>Plugin settings</Text></Button>
           </ButtonGroup>
           <div className="fu-secdesc" style={{marginBlockStart: 4}}>
-            It starts only if the price fits your AI budget (Settings › AI spend), where what it cost is counted.
+            It starts only if the price fits your AI budget (Settings › Costs), where what it cost is counted.
           </div>
           <PriceConfirm confirm={confirm} onClose={() => setConfirm(null)} />
         </>
@@ -266,7 +266,7 @@ function EvalsSection({e, reload}: {e: Evals; reload: () => void}) {
               description="For example, openai" styles={style({width: 200})} />
             <TextField label="Fine-tuned model's server" value={server} onChange={setServer} placeholder="same as the base's"
               description="For example, your Azure OpenAI v1 address" styles={style({width: 260})} />
-            <TextField label="Base model" value={base} onChange={setBase} placeholder="Settings › AI's" styles={style({width: 220})} />
+            <TextField label="Base model" value={base} onChange={setBase} placeholder="Settings › Models'" styles={style({width: 220})} />
             <NumberField label="Rows" value={rows} onChange={v => setRows(Number.isFinite(v) ? v : 50)} minValue={1} maxValue={5000} styles={style({width: 100})} />
             <Switch isSelected={judge} onChange={setJudge}>Judge with a model</Switch>
           </div>
@@ -280,8 +280,8 @@ function EvalsSection({e, reload}: {e: Evals; reload: () => void}) {
             </Button>
           </ButtonGroup>
           <div className="fu-secdesc" style={{marginBlockStart: 4}}>
-            The base model is asked through Settings › AI; the fine-tuned one too, unless you name its provider and
-            server (its key is the provider's, as in Settings › AI). Calls count against your AI budgets.
+            The base model is asked through Settings › Models; the fine-tuned one too, unless you name its provider and
+            server (its key is the provider's, as in Settings › Models). Calls count against your AI budgets.
           </div>
         </>
       )}

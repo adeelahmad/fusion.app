@@ -1,0 +1,1 @@
+- On a Mac, the nodes that read text off pictures and scans can use Apple's own text recognition (**Reader** › Apple's). The built-in reader stays the default and does the job on every other computer.

@@ -1,0 +1,197 @@
+"""Making things, end to end (ADR-167), with the real app (rust/app/target/release/fusion) on a copy of the fixture's
+home, a stand-in for Settings › AI, one for ComfyUI (127.0.0.1:8188) and one for the outgoing mail server:
+
+- `make-text` from two of the person's files: the model is shown their words, what it writes is a file of Fusion's own
+  with the two as its sources; `make-translation` of a pasted text; `make-picture` through ComfyUI's calls;
+- the Make page's list; the feed is off until asked for, answers only at its key, not at the old one after a new one,
+  and not at all once off; a text is never in it;
+- removing one takes its file; nothing that Fusion didn't make can go that way; emailing without an account says so.
+
+Speech isn't tried here: its voices download on first use.
+
+Run after `cargo build --release` in rust/app:
+    TMPDIR=$HOME/scratch/tmp python3 -I rust/tools/make_e2e.py
+FUSION_BIN is another binary. Its work is MAKE_E2E_WORK, else PARITY_FIXTURES/make-e2e; KEEP=1 keeps it."""
+import http.server as hs
+import json
+import os
+import re
+import shutil
+import sqlite3
+import struct
+import subprocess
+import sys
+import threading
+import zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import documents_in_e2e as d  # noqa: E402  (its App, make_home, check and until)
+
+d.WORK = Path(os.environ.get("MAKE_E2E_WORK") or d.FIXTURES / "make-e2e")
+check, until = d.check, d.until
+
+
+def png():
+    def part(k, b):
+        return struct.pack(">I", len(b)) + k + b + struct.pack(">I", zlib.crc32(k + b))
+    return (b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0))
+            + part(b"IDAT", zlib.compress((b"\0" + b"\x20\x90\x40" * 8) * 8)) + part(b"IEND", b""))
+
+
+class Stand(hs.BaseHTTPRequestHandler):
+    seen, jobs = [], []
+
+    def log_message(self, *a):
+        pass
+
+    def reply(self, body, kind="application/json"):
+        b = body if isinstance(body, bytes) else body.encode()
+        self.send_response(200)
+        for k, v in (("Content-Type", kind), ("Content-Length", str(len(b))), ("Connection", "close")):
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        if self.path.startswith("/history/"):
+            return self.reply(json.dumps({"j1": {"status": {"completed": True, "status_str": "success"}, "outputs": {
+                "9": {"images": [{"filename": "a.png", "subfolder": "", "type": "output"}]}}}}))
+        if self.path.startswith("/view"):
+            return self.reply(png(), "image/png")
+        self.reply(json.dumps({"CheckpointLoaderSimple": {"input": {"required": {"ckpt_name": [["one.safetensors"], {}]}}},
+                               "models": [], "data": []}))
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace")
+        if self.path == "/prompt":
+            Stand.jobs.append(raw)
+            return self.reply(json.dumps({"prompt_id": "j1"}))
+        if self.path.endswith("/api/show"):
+            return self.reply(json.dumps({"parameters": "num_ctx 8192"}))
+        Stand.seen.append(raw)
+        said = "Bonjour tout le monde." if "French" in raw else "# The budget\n\nThe budget was agreed. (written by the stand-in)"
+        body = json.loads(raw)
+        if not body.get("stream"):
+            return self.reply(json.dumps({"model": "fake-1", "choices": [{"index": 0, "finish_reason": "stop",
+                                          "message": {"role": "assistant", "content": said}}],
+                                          "usage": {"prompt_tokens": 9, "completion_tokens": 9, "total_tokens": 18}}))
+        self.reply("data: " + json.dumps({"choices": [{"index": 0, "delta": {"content": said}}]}) + "\n\ndata: "
+                   + json.dumps({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}) + "\n\ndata: [DONE]\n\n",
+                   "text/event-stream")
+
+
+def serve(port=0):
+    s = hs.ThreadingHTTPServer(("127.0.0.1", port), Stand)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    return s.server_address[1]
+
+
+FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
+
+
+def ref_in(v):
+    """The first file's reference in an answer."""
+    m = re.search(r'"(?:ref|resource|id)": ?"([mx][0-9]+)"', json.dumps(v))
+    return m and m.group(1)
+
+
+def make(app, flow, ask):
+    st, r = app.api("POST", f"/api/flows/{flow}/runs", {"scope": {"by": "none"}, "input": ask})
+    if not check(st == 200 and r.get("run"), f"{flow} started ({st} {str(r)[:200]})"):
+        return
+    end = until(flow, lambda: app.api("GET", f"/api/flows/runs/{r['run']}")[1]["run"],
+                lambda v: v["state"] in ("done", "failed", "canceled"), 60)
+    why = ""
+    if end["state"] != "done" or end.get("error"):
+        why = str(app.api("GET", f"/api/flows/runs/{r['run']}/items?state=failed")[1])[:600]
+    check(end["state"] == "done" and not end.get("error"), f"{flow} finished ({end['state']} {why})")
+
+
+def main():
+    shutil.rmtree(d.WORK, ignore_errors=True)
+    d.WORK.mkdir(parents=True)
+    home, env = d.make_home()
+    llm = serve()
+    serve(8188)
+    with open(home / "config.yml", "a") as f:
+        f.write(f"\nai_provider: ollama\nai_base_url: http://127.0.0.1:{llm}/v1\nai_model: fake-1\nai_timeout: 10\nai_call_timeout: 60\n")
+    app = d.App(env, home)
+    app.start()
+
+    def made():
+        return app.api("GET", "/api/made")[1]["made"]
+
+    def feed(path):
+        return app.send("GET", path)
+    try:
+        st, v = app.api("GET", "/api/made")
+        check(st == 200 and v["made"] == [] and v["styles"] and v["voices"], f"nothing made yet; styles and voices ({st})")
+        st, h = app.api("GET", "/api/search/all?q=budget")
+        found = h["results"][:2]
+        refs = [x["ref"] for x in found]
+        check(len(refs) == 2, f"two of the person's recordings to write from ({refs})")
+        con = sqlite3.connect(f"file:{home / 'pytts.db'}?mode=ro", uri=True)
+        said = [con.execute("SELECT text FROM segments WHERE media_id = ? AND length(text) > 20 LIMIT 1", (int(r[1:]),)).fetchone()[0].strip()
+                for r in refs]
+        con.close()
+        make(app, "make-text", {"style": "summary", "about": "the budget", "files": refs})
+        check(any(all(json.dumps(w)[1:-1] in s or w in s for w in said) for s in Stand.seen), "the model was shown what was said in both")
+        t = next(iter(made()), {})
+        check(t.get("kind") == "document" and [x["ref"] for x in (t.get("how") or {}).get("sources", [])] == refs, f"a text with its sources ({str(t)[:300]})")
+        make(app, "make-translation", {"to": "French", "text": "Hello, everyone."})
+        check(len(made()) == 2, "the translation is in the list")
+        make(app, "make-picture", {"prompt": "a green field", "avoid": "people"})
+        check(len(Stand.jobs) == 1 and "a green field" in Stand.jobs[0], "ComfyUI was asked for it")
+        check(sorted(x["kind"] for x in made()) == ["document", "document", "image"], f"the picture is in the list ({[x['kind'] for x in made()]})")
+
+        # a video of a picture and a moment of a video, and one with a mistake in it
+        green, clip = d.WORK / "green.png", d.WORK / "clip.mp4"
+        green.write_bytes(png())
+        subprocess.run([FFMPEG, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=25:d=6", "-f", "lavfi", "-i",
+                        "sine=440:d=6", "-shortest", "-pix_fmt", "yuv420p", str(clip)], check=True)
+        got = []
+        for f in (green, clip):
+            st, v = app.api("POST", "/api/resources/find", {"path": str(f), "add": True})
+            got.append(ref_in(v))
+        check(all(got), f"a picture and a video of the person's ({got})")
+        make(app, "make-clip", {"items": [{"ref": got[0], "seconds": 2}, {"ref": got[1], "start": 1, "end": 4}], "title": "By the sea", "shape": "tall"})
+        v = next((x for x in made() if x["kind"] == "video"), {})
+        check(v.get("title") == "By the sea" and [x["ref"] for x in (v.get("how") or {}).get("sources", [])] == got, f"the video, with what it's made of ({str(v)[:300]})")
+        st, body = feed(v.get("file", "/"))
+        out = d.WORK / "out.mp4"
+        out.write_bytes(body)
+        said = subprocess.run([FFMPEG, "-hide_banner", "-i", str(out)], capture_output=True, text=True).stderr
+        check("720x1280" in said and "Audio:" in said and "Duration: 00:00:05" in said, f"tall, with sound, five seconds ({[x for x in said.splitlines() if 'Duration' in x or 'Video:' in x]})")
+        st, r = app.api("POST", "/api/flows/make-clip/runs", {"scope": {"by": "none"}, "input": {"items": [{"ref": got[1], "start": 5, "end": 2}]}})
+        until("the mistaken one ends", lambda: app.api("GET", f"/api/flows/runs/{r['run']}/items?state=failed")[1], lambda v: "after the start" in str(v), 30)
+        check(len([x for x in made() if x["kind"] == "video"]) == 1, "a mistake is said, and makes nothing")
+
+        check(app.api("GET", "/api/made/podcast")[1]["on"] is False, "the podcast is off until asked for")
+        a = app.api("POST", "/api/made/podcast", {"on": True, "title": "Our week"})[1]["path"]
+        st, b = feed(a)
+        check(st == 200 and b"<title>Our week</title>" in b and b"<item>" not in b, f"the feed, with no text in it ({st})")
+        check(feed("/public/podcast/" + "0" * 64 + "/feed.xml")[0] == 404, "another key finds nothing")
+        b2 = app.api("POST", "/api/made/podcast", {"renew": True})[1]["path"]
+        check(b2 != a and feed(a)[0] == 404 and feed(b2)[0] == 200, "a new address ends the old one")
+        app.api("POST", "/api/made/podcast", {"on": False})
+        check(feed(b2)[0] == 404, "off is off")
+
+        st, v = app.api("POST", f"/api/made/{t['id']}/email", {})
+        check(st == 400 and "email" in str(v).lower(), f"no account to send from: it says so ({str(v)[:200]})")
+        con = sqlite3.connect(f"file:{home / 'pytts.db'}?mode=ro", uri=True)
+        path = Path(con.execute("SELECT path FROM resources WHERE id = ?", (t["id"],)).fetchone()[0])
+        other = con.execute("SELECT id FROM resources WHERE origin != 'made' OR origin IS NULL LIMIT 1").fetchone()
+        con.close()
+        check(path.is_file() and app.api("DELETE", f"/api/made/{t['id']}")[0] == 200 and not path.exists(), "removed, with its file")
+        check(other is None or app.api("DELETE", f"/api/made/{other[0]}")[0] == 400, "what Fusion didn't make can't go that way")
+    finally:
+        app.stop()
+    if not os.environ.get("KEEP"):
+        shutil.rmtree(d.WORK, ignore_errors=True)
+    print(f"{len(d.PASSED)} ok, {len(d.FAILS)} failed")
+    sys.exit(1 if d.FAILS else 0)
+
+
+if __name__ == "__main__":
+    main()

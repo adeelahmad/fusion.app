@@ -51,6 +51,11 @@ You don't file recordings one by one. A recording belongs to the home of the top
 lists **Recordings about it** (the most mentions first) and the **People heard in them**. A recording you file by
 hand stays where you put it.
 
+## To-dos
+
+A home's page has its own **To-dos**: what there is to do for that project or area. All of them together are in
+**Library › To-dos**. See [To-dos](todos.md).
+
 ## Review
 
 A project asks for a look every 7 days (change it on its page: **Look again every (days)**). **Review** lists the

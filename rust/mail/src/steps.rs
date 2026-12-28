@@ -4,6 +4,7 @@
 //! - `email.parse` (derive): the headers as the message's own facts (subject as title, sender as author, date),
 //!   and its attachments as child resources, of the kinds its account takes, which then go on to their own flows.
 //! - `email.text` (extract): the subject and the body, indexed for search.
+//! - `out.email` (output): what a workflow made, emailed to the person's own address ([`crate::send`]).
 //! - `email.people` (meta): its senders and recipients, linked to people (see [`crate::people`]).
 
 use std::path::PathBuf;
@@ -28,6 +29,9 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
         Arc::new(Parse::new()),
         Arc::new(Text::new()),
         Arc::new(People::new()),
+        Arc::new(Thread::new()),
+        Arc::new(Split::new()),
+        Arc::new(ToYourself::new()),
     ]
 }
 
@@ -401,5 +405,351 @@ impl Step for People {
             });
         }
         Ok(out.value("entities", json!(found)).value("facts", facts))
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ email.thread
+
+/// `email.thread`.
+pub struct Thread {
+    spec: StepSpec,
+}
+
+impl Thread {
+    pub fn new() -> Thread {
+        Thread {
+            spec: StepSpec::new("email.thread", 1, Class::Io)
+                .title("The whole conversation")
+                .doc(
+                    "The conversation an email is in, oldest message first, held-back ones too: who wrote what and \
+                     when, each without the older messages it quotes. As text it goes to an AI node (summarise it, \
+                     draft an answer); as a list, one entry a message.",
+                )
+                .group("take-in/email")
+                .role(Role::Extract)
+                .output(Port::new("text", PortType::Text).doc("the messages in order, each under its sender and date"))
+                .output(Port::new("messages", PortType::Json).doc("[{from, to, dated, subject, body, ref}]"))
+                .output(Port::new("count", PortType::Json).doc("how many messages"))
+                .memo(false)
+                .accepts(emails()),
+        }
+    }
+}
+
+impl Default for Thread {
+    fn default() -> Thread {
+        Thread::new()
+    }
+}
+
+/// A conversation as text.
+pub fn thread_text(t: &Value) -> String {
+    let mut out = String::new();
+    for m in t["messages"].as_array().into_iter().flatten() {
+        let who = m["from"]["name"]
+            .as_str()
+            .or_else(|| m["from"]["address"].as_str())
+            .unwrap_or("Unknown sender");
+        let when = m["dated"]
+            .as_f64()
+            .and_then(|d| mail_parser::DateTime::from_timestamp(d as i64).into())
+            .map(|d: mail_parser::DateTime| {
+                format!(
+                    "{:04}-{:02}-{:02} {:02}:{:02}",
+                    d.year, d.month, d.day, d.hour, d.minute
+                )
+            })
+            .unwrap_or_default();
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        let subject = m["subject"].as_str().unwrap_or("(no subject)");
+        out.push_str(&format!("{who}, {when}: {subject}\n"));
+        out.push_str(m["body"].as_str().unwrap_or("(its file can't be read)"));
+    }
+    out
+}
+
+#[async_trait::async_trait]
+impl Step for Thread {
+    fn spec(&self) -> &StepSpec {
+        &self.spec
+    }
+
+    async fn run(&self, ctx: StepCtx<'_>, _inputs: Inputs) -> Result<StepOutputs, StepError> {
+        let app = app_of(ctx.env)
+            .ok_or_else(|| StepError::permanent("email.thread runs only in the app"))?;
+        let st = app
+            .api
+            .store()
+            .map_err(|err| StepError::transient(format!("the catalogue: {}", err.message)))?;
+        let id = ctx.resource.id;
+        let task = tokio::task::spawn_blocking(move || {
+            crate::inbox::backfill(&st, 5000)?;
+            match crate::inbox::row_of(&st, id)? {
+                Some(row) => crate::inbox::thread(&st, row).map(Some),
+                None => Ok(None),
+            }
+        });
+        let found = match task.await {
+            Ok(Ok(Some(v))) => v,
+            Ok(Ok(None)) => {
+                return Err(StepError::permanent(
+                    "this email isn't in the Inbox (one attached to another email has no conversation of its own)",
+                )
+                .with_kind("no thread"));
+            }
+            Ok(Err(err)) => {
+                return Err(StepError::transient(format!(
+                    "the catalogue: {}",
+                    err.message
+                )));
+            }
+            Err(err) => return Err(StepError::crash(format!("the step's work stopped: {err}"))),
+        };
+        let messages: Vec<Value> = found["messages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|m| {
+                json!({"from": m["from"], "to": m["to"], "dated": m["dated"], "subject": m["subject"],
+                       "body": m["body"], "ref": m["ref"]})
+            })
+            .collect();
+        Ok(StepOutputs::default()
+            .value("text", json!(thread_text(&found)))
+            .value("count", json!(messages.len()))
+            .value("messages", json!(messages)))
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ email.split
+
+/// `email.split`.
+pub struct Split {
+    spec: StepSpec,
+}
+
+impl Split {
+    pub fn new() -> Split {
+        Split {
+            spec: StepSpec::new("email.split", 1, Class::Io)
+                .title("Take the emails out of a mailbox")
+                .doc(
+                    "Reads a mailbox file (.mbox: Gmail's Takeout, a Thunderbird or Apple Mail export) and puts each \
+                     email in the Inbox, as a watched account does: the ones worth keeping become emails of their own \
+                     in your library, the rest are held back there to read. Spam and binned mail is left out, and so \
+                     is anything already here, so the same file can be run again after it grew.",
+                )
+                .group("take-in/email")
+                .role(Role::Derive)
+                .params(json!({"type": "object", "properties": {
+                    "take": {"type": "string", "enum": ["relevant", "all"], "default": "relevant",
+                             "title": "Which become part of the library",
+                             "description": "relevant: only email with something in it worth keeping, by the Inbox's \
+                                             rules; all: every one"}
+                }}))
+                .output(Port::new("facts", PortType::Facts).doc("mailbox: how many messages, taken, held back, here already"))
+                .memo(false)
+                .accepts(Predicate::Kind {
+                    any: vec!["mailbox".into()],
+                }),
+        }
+    }
+}
+
+impl Default for Split {
+    fn default() -> Split {
+        Split::new()
+    }
+}
+
+#[async_trait::async_trait]
+impl Step for Split {
+    fn spec(&self) -> &StepSpec {
+        &self.spec
+    }
+
+    async fn run(&self, ctx: StepCtx<'_>, _inputs: Inputs) -> Result<StepOutputs, StepError> {
+        let path: PathBuf = file_of(&ctx).ok_or_else(|| {
+            StepError::permanent("this mailbox has no file to read").with_kind("no file")
+        })?;
+        let api = app_of(ctx.env)
+            .ok_or_else(|| StepError::permanent("email.split runs only in the app"))?
+            .api
+            .clone();
+        let all = ctx.params.get("take").and_then(Value::as_str) == Some("all");
+        let size = std::fs::metadata(&path).map_or(0, |m| m.len()).max(1);
+        let after = ctx
+            .checkpoint
+            .load()
+            .and_then(|v| v["done"].as_u64())
+            .unwrap_or(0);
+        let id = ctx.resource.id;
+        let cancel = ctx.cancel.clone();
+        let (tell, mut told) = tokio::sync::watch::channel((after, 0u64));
+        let mut task = tokio::task::spawn_blocking(move || {
+            crate::mbox::take(
+                &path,
+                &crate::mbox::Take {
+                    api: &api,
+                    resource_id: id,
+                    all,
+                    after,
+                    going: &|n, at| {
+                        let _ = tell.send((n, at));
+                        !cancel.is_cancelled()
+                    },
+                },
+            )
+        });
+        let done = loop {
+            tokio::select! {
+                r = &mut task => break r,
+                Ok(()) = told.changed() => {
+                    let (n, at) = *told.borrow_and_update();
+                    (ctx.progress)((at as f64 / size as f64).min(1.0));
+                    if n % 200 == 0 {
+                        ctx.checkpoint.save(&json!({"done": n}))?;
+                    }
+                }
+            }
+        };
+        let report = match done {
+            Ok(Ok(r)) => r,
+            Ok(Err(_)) if ctx.cancel.is_cancelled() => return Err(StepError::cancelled()),
+            Ok(Err(e)) if e.starts_with("this isn't a mailbox") => {
+                return Err(StepError::permanent(e).with_kind("not a mailbox"));
+            }
+            Ok(Err(e)) => return Err(StepError::transient(e)),
+            Err(e) => return Err(StepError::crash(format!("the step's work stopped: {e}"))),
+        };
+        let facts = json!({"mailbox": report.json()});
+        Ok(StepOutputs {
+            facts: vec![NewFacts {
+                source: FactSource::Derived,
+                data: facts.clone(),
+                confidence: None,
+            }],
+            ..StepOutputs::default()
+        }
+        .value("facts", facts))
+    }
+}
+
+// -------------------------------------------------------------------------------------------------- out.email
+
+/// `out.email`.
+pub struct ToYourself {
+    spec: StepSpec,
+}
+
+impl ToYourself {
+    pub fn new() -> ToYourself {
+        ToYourself {
+            spec: StepSpec::new("out.email", 1, Class::Remote)
+                .title("Email it to me")
+                .doc(
+                    "Emails what comes in to your own address, from one of the accounts in Settings › Email accounts. \
+                     It can't write to anyone else. The subject and the words around it are templates: {input}, \
+                     {resource.title}, {resource.name}.",
+                )
+                .group("outputs")
+                .role(Role::Output)
+                .input(
+                    Port::new("input", PortType::Any)
+                        .optional()
+                        .doc("what the email says ({input} in the message)"),
+                )
+                .output(Port::new("sent", PortType::Json).doc("{to, subject}"))
+                .remote("email")
+                .memo(false)
+                .params(json!({"type": "object", "properties": {
+                    "account": {"type": "string", "default": "", "title": "Account",
+                                "description": "Its id in Settings › Email accounts. Empty: the first one that's on."},
+                    "subject": {"type": "string", "default": "{resource.title}", "title": "Subject"},
+                    "message": {"type": "string", "default": "{input}", "title": "Message"},
+                    "attach": {"type": "boolean", "default": false, "title": "Attach the file",
+                               "description": "The file the workflow runs on, up to 18 MB."}
+                }})),
+        }
+    }
+}
+
+impl Default for ToYourself {
+    fn default() -> ToYourself {
+        ToYourself::new()
+    }
+}
+
+#[async_trait::async_trait]
+impl Step for ToYourself {
+    fn spec(&self) -> &StepSpec {
+        &self.spec
+    }
+
+    async fn run(&self, ctx: StepCtx<'_>, inputs: Inputs) -> Result<StepOutputs, StepError> {
+        let app = app_of(ctx.env).ok_or_else(|| StepError::permanent("no app"))?;
+        let home = fusion_reads::api::home(&app.api);
+        let input = match inputs.get("input") {
+            Some(Value::Object(o)) if o.get("text").is_some_and(Value::is_string) => {
+                o["text"].clone()
+            }
+            Some(v) => v.clone(),
+            None => Value::Null,
+        };
+        let values =
+            json!({"input": input, "resource": fusion_steps::http::resource_values(ctx.resource)});
+        let words = |k: &str| {
+            fusion_steps::http::fill(ctx.params[k].as_str().unwrap_or(""), &values, false)
+                .map_err(|e| StepError::permanent(e).with_kind("template"))
+        };
+        let (subject, text) = (words("subject")?, words("message")?);
+        let files = if ctx.params["attach"].as_bool() == Some(true) {
+            let path = file_of(&ctx).ok_or_else(|| {
+                StepError::permanent("there's no file to attach").with_kind("no file")
+            })?;
+            let size = std::fs::metadata(&path)
+                .map_err(|e| StepError::transient(format!("{}: {e}", path.display())))?
+                .len();
+            if size > crate::send::MOST_BYTES as u64 {
+                return Err(StepError::permanent(format!(
+                    "{} is too big to email ({} MB): turn off Attach the file.",
+                    path.display(),
+                    size >> 20
+                )));
+            }
+            vec![crate::send::Enclosed {
+                name: path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                mime: "application/octet-stream".into(),
+                bytes: std::fs::read(&path)
+                    .map_err(|e| StepError::transient(format!("{}: {e}", path.display())))?,
+            }]
+        } else {
+            Vec::new()
+        };
+        let account = ctx.params["account"].as_str().map(str::to_string);
+        let letter = crate::send::Letter {
+            subject: if subject.trim().is_empty() {
+                "From Fusion".into()
+            } else {
+                subject
+            },
+            text,
+            files,
+            id: Some(ctx.idempotency_key()),
+        };
+        let said = letter.subject.clone();
+        let done = tokio::task::spawn_blocking(move || {
+            let a = crate::send::account(&home, account.as_deref())?;
+            crate::send::to_yourself(&home, &a, &letter)
+        })
+        .await
+        .map_err(|e| StepError::crash(format!("the step's work stopped: {e}")))?;
+        let to = done.map_err(|e| StepError::transient(e).with_kind("email"))?;
+        Ok(StepOutputs::default().value("sent", json!({"to": to, "subject": said})))
     }
 }

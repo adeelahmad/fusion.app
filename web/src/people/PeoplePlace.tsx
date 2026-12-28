@@ -1,6 +1,7 @@
 // /people - People: who waits for a name, then everyone Fusion knows, by voice, face or name in the text, each with a
 // card of what it knows about them. The full table, with merging several at once, is /people?view=table.
 import {ReactNode, useEffect, useMemo, useState} from 'react';
+import {AlertDialog} from '@react-spectrum/s2/AlertDialog';
 import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {ComboBox, ComboBoxItem} from '@react-spectrum/s2/ComboBox';
@@ -8,7 +9,7 @@ import {Content, Dialog, DialogContainer, Heading} from '@react-spectrum/s2/Dial
 import {SearchField} from '@react-spectrum/s2/SearchField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
-import {post, qs, useApi} from '../api';
+import {del, post, qs, useApi} from '../api';
 import {ErrorNote, Loading} from '../components/Page';
 import {FieldsPanel} from '../fields/fields';
 import {clock, date, duration, plural} from '../format';
@@ -23,7 +24,9 @@ import type {Dossier} from '../thing/ThingPage';
 import {readProfile} from '../thing/Profile';
 import {countsChanged} from '../shell/counts';
 import {FaceEditor} from './FaceEditor';
-import {HowKnown, usePeopleGraph} from './PeopleGraph';
+import {FamilyPart} from './Family';
+import {PapersLine} from './Papers';
+import {HowKnown, PersonRank, rankText, usePeopleGraph} from './PeopleGraph';
 import {VoiceSuggestions} from './Suggestions';
 
 interface Voice {id: number; name: string; auto: number; speakers: number; files: number; minutes: number}
@@ -36,7 +39,7 @@ const hrefOf = (name: string) => `/people/${encodeURIComponent(name)}`;
 
 /** Everyone, however Fusion knows them, as one list: a voice, a face and a name in the text that are one person are one. */
 export function useEveryone() {
-  let voices = useApi<{voices: Voice[]}>('/api/voices');
+  let voices = useApi<{voices: Voice[]; unnamed?: {speakers: number; minutes: number}}>('/api/voices');
   let faces = useApi<{people: any[]}>('/api/faces');
   let names = useApi<{nodes: any[]}>('/api/graph?types=Person&limit=500');
   useEffect(() => {
@@ -49,6 +52,7 @@ export function useEveryone() {
     window.addEventListener('fusion:voices', again);
     return () => window.removeEventListener('fusion:voices', again);
   }, [voices.reload, faces.reload, names.reload]);
+  let brief = voices.data?.unnamed;
   let people = useMemo(() => {
     let all = new Map<string, Someone>();
     for (let v of voices.data?.voices || []) {
@@ -67,7 +71,7 @@ export function useEveryone() {
     }
     return [...all.values()];
   }, [voices.data, faces.data, names.data]);
-  return {people, loading: voices.loading && !voices.data, error: voices.error, reload: () => {
+  return {people, brief, loading: voices.loading && !voices.data, error: voices.error, reload: () => {
     voices.reload();
     faces.reload();
     names.reload();
@@ -87,12 +91,17 @@ function Links({items}: {items: {href: string; label: ReactNode; key?: string}[]
   return <ul className="fu-plainlist">{items.map((i, n) => <li key={i.key || n}><a href={i.href} onClick={e => go(e, i.href)}>{i.label}</a></li>)}</ul>;
 }
 
-function PersonCard({p, onRename, onMerge}: {p: Someone; onRename: () => void; onMerge: () => void}) {
+interface VoiceRule {collection: number; name: string; action: string; scope: string; voice_names: string[]}
+const ruleWords = (r: VoiceRule) => `${r.action === 'skip' ? (r.scope === 'file' ? 'Their recordings aren’t transcribed' : 'Their parts are left out') : (r.scope === 'file' ? 'Their recordings are transcribed' : 'Their parts are transcribed')}, by `;
+
+function PersonCard({p, onRename, onMerge, onForget}: {p: Someone; onRename: () => void; onMerge: () => void; onForget: () => void}) {
   let v = p.voice;
   let node = v ? `v${v.id}` : p.text ? `e${p.text.id}` : null;
   let me = useApi<any>(v ? `/api/people/${encodeURIComponent(p.name)}` : null);
   let d = useApi<Dossier>(node ? `/api/graph/node/${node}/dossier?per=5&qper=3` : null);
   let files = useApi<{total: number; items: any[]}>(v ? `/api/people/${encodeURIComponent(p.name)}/resources${qs({limit: 8})}` : null);  // (files are put with a voice: a name only in text has none)
+  let rules = useApi<{rules: VoiceRule[]}>(v ? '/api/voice-rules' : null);
+  let mine = (rules.data?.rules || []).filter(r => r.voice_names.includes(p.name));
   let graph = usePeopleGraph();
   let g = graph.byName.get(p.name);
   let profile = readProfile(d.data?.entity || undefined);
@@ -110,8 +119,10 @@ function PersonCard({p, onRename, onMerge}: {p: Someone; onRename: () => void; o
         <Act icon="assistant" href={`/ask${qs({q: `What do you know about ${p.name}?`})}`}>Ask about them</Act>
         {v && <Act icon="people" onPress={onRename}>{v.auto ? 'Name them' : 'Rename'}</Act>}
         {v && <Act icon="people" onPress={onMerge}>Merge</Act>}
+        {v && <Act icon="close" onPress={onForget}>Forget the voice</Act>}
       </CardHead>
       <div className="fu-personabout"><Disc name={p.name} image={p.faces?.image} /><p>{about}{about ? '.' : ''}</p></div>
+      {v && !v.auto && <div className="fu-personhome"><PapersLine name={p.name} /><FamilyPart name={p.name} /></div>}
       <div className="fu-folds">
         <Fold store={store} first={first} id="who" title="Who they are" note={g?.cluster?.name}>{() => (
           <>
@@ -129,7 +140,9 @@ function PersonCard({p, onRename, onMerge}: {p: Someone; onRename: () => void; o
           <><Facts rows={[['Talks', me.data ? `${Math.round(me.data.stats.talk_share)}% of the time where they are` : ''], ['Lines', me.data?.stats.lines?.toLocaleString()], ['First heard', me.data?.stats.first ? date(me.data.stats.first) : ''], ['Last heard', me.data?.stats.last ? date(me.data.stats.last) : '']]} />
             <VoiceSuggestions name={p.name} onChange={me.reload} /></>)}</Fold>}
         <Fold store={store} first={first} id="faces" title="Faces" note={p.faces ? plural(p.faces.n, 'picture') : 'None yet'}>{() => (p.faces ? <FaceEditor person={p.name} onChanged={() => {}} /> : <p className="fu-muted">No face has their name. Faces are found once you turn on finding people in <a href="/faces" onClick={e => go(e, '/faces')}>Faces</a>.</p>)}</Fold>
-        {!!g?.links && <Fold store={store} first={first} id="links" title="Connections" note={plural(g.links, 'person', 'people')}>{() => <HowKnown name={p.name} />}</Fold>}
+        {!!g && <Fold store={store} first={first} id="links" title="Connections" note={g.links ? `Rank ${rankText(g)}` : 'Not linked'}>{() => <><PersonRank name={p.name} /><HowKnown name={p.name} /></>}</Fold>}
+        {mine.length > 0 && <Fold store={store} first={first} id="rules" title="Voice rules" note={mine.length}>{() => (
+          <ul className="fu-plainlist">{mine.map(r => <li key={r.collection}>{ruleWords(r)}<a href={`/collections/${r.collection}`} onClick={e => go(e, `/collections/${r.collection}`)}>{r.name}</a></li>)}</ul>)}</Fold>}
         {!!d.data?.quotes.items.length && <Fold store={store} first={first} id="words" title="What is said about them" note={d.data.counts.quotes}>{() => <ul className="fu-placesteps">{d.data!.quotes.items.map(q => <li key={q.id}>{`“${q.quote}” `}<a href={`/file/${q.media_id}?t=${Math.floor(q.t || 0)}`} onClick={e => go(e, `/file/${q.media_id}?t=${Math.floor(q.t || 0)}`)}>{q.title}</a></li>)}</ul>}</Fold>}
         {!!files.data?.total && <Fold store={store} first={first} id="files" title="Files about them" note={files.data.total}>{() => <Links items={files.data!.items.map((r: any) => ({key: r.ref, href: `/resource/${r.ref}`, label: r.title || r.name || r.ref}))} />}</Fold>}
         {node && <Fold store={store} first={first} id="fields" title="Your fields">{() => <FieldsPanel target={node!} />}</Fold>}
@@ -175,6 +188,8 @@ const SHOW: Record<Show, {title: string; lead?: string; is: (p: Someone) => bool
 const SORTS: Record<string, [string, (a: Someone, b: Someone) => number]> = {
   heard: ['Most heard first', (a, b) => (b.voice?.minutes || 0) - (a.voice?.minutes || 0) || (b.text?.mentions || 0) - (a.text?.mentions || 0)],
   name: ['By name', (a, b) => a.name.localeCompare(b.name)],
+  rank: ['Most linked first', () => 0],
+  group: ['By group', () => 0],
   files: ['In most files first', (a, b) => (b.voice?.files || b.text?.files || 0) - (a.voice?.files || a.text?.files || 0)]
 };
 
@@ -183,12 +198,24 @@ export default function PeoplePlace() {
   let show = (params.get('show') || 'all') as Show;
   let about = SHOW[show] || SHOW.all;
   let sort = SORTS[params.get('sort') || 'heard'] ? params.get('sort') || 'heard' : 'heard';
-  let {people, loading, error, reload} = useEveryone();
+  let {people, brief, loading, error, reload} = useEveryone();
   let [q, setQ] = useState('');
   let [most, setMost] = useState(60);
-  let rows = people.filter(about.is).filter(p => p.name.toLowerCase().includes(q.trim().toLowerCase())).sort(SORTS[sort][1]);
+  let graph = usePeopleGraph();
+  let group = params.get('group') || '';
+  let groupOf = (p: Someone) => graph.byName.get(p.name)?.cluster;
+  let place = (p: Someone) => {
+    let g = graph.byName.get(p.name);
+    return g?.links ? g.place : Infinity;
+  };
+  let sorted: Record<string, (a: Someone, b: Someone) => number> = {
+    rank: (a, b) => (place(a) === place(b) ? a.name.localeCompare(b.name) : place(a) - place(b)),
+    group: (a, b) => (groupOf(a)?.name || '\uffff').localeCompare(groupOf(b)?.name || '\uffff') || a.name.localeCompare(b.name)
+  };
+  let rows = people.filter(about.is).filter(p => p.name.toLowerCase().includes(q.trim().toLowerCase()))
+    .filter(p => !group || String(groupOf(p)?.id) === group).sort(sorted[sort] || SORTS[sort][1]);
   let picked = usePicked(rows, p => p.key);
-  let [dialog, setDialog] = useState<{what: 'rename' | 'merge'; p: Someone} | null>(null);
+  let [dialog, setDialog] = useState<{what: 'rename' | 'merge' | 'forget'; p: Someone} | null>(null);
   useEffect(() => {
     picked.clear();
     setMost(60);
@@ -196,19 +223,21 @@ export default function PeoplePlace() {
   let p = picked.current;
   return (
     <PlacePage title={about.title} lead={about.lead} about={p?.name} onClose={picked.clear}
-      details={p ? <PersonCard key={p.key} p={p} onRename={() => setDialog({what: 'rename', p})} onMerge={() => setDialog({what: 'merge', p})} /> : null}
-      actions={show === 'unnamed'
-        ? <Act onPress={() => post('/api/voices/regroup').then(r => {
+      details={p ? <PersonCard key={p.key} p={p} onRename={() => setDialog({what: 'rename', p})} onMerge={() => setDialog({what: 'merge', p})} onForget={() => setDialog({what: 'forget', p})} /> : null}
+      actions={<>
+        <Act onPress={() => post('/api/voices/regroup').then(r => {
           ToastQueue.positive(`Grouped again: ${r.linked ?? 0} matched, ${r.new ?? 0} new`, {timeout: 5000});
           reload();
         }, e => ToastQueue.negative(e.message))}>Group voices again</Act>
-        : <Act href="/people?view=table">Show as a table</Act>}>
+        <Act href="/people?view=table">Show as a table</Act></>}>
       {show === 'all' && <Waiting part="names" title="Who are these?" onAnswered={reload} />}
       <ErrorNote error={error} onRetry={reload} />
       <div className="fu-peoplebar">
         <SearchField aria-label="Find a person" placeholder="Find a person" value={q} onChange={setQ} styles={style({width: 'full'})} />
         <span className="fu-libsort"><label>Order<select value={sort} onChange={e => setParams({sort: e.target.value === 'heard' ? null : e.target.value}, {replace: true})}>
-          {Object.entries(SORTS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></label></span>
+          {Object.entries(SORTS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></label>
+          {!!graph.data?.clusters.length && <label>Group<select value={group} onChange={e => setParams({group: e.target.value || null}, {replace: true})}>
+            <option value="">Everyone</option>{graph.data.clusters.map(c => <option key={c.id} value={c.id}>{`${c.name} (${c.size})`}</option>)}</select></label>}</span>
       </div>
       {loading && <Loading label="Reading your people" />}
       {!loading && (
@@ -217,9 +246,20 @@ export default function PeoplePlace() {
         </List>
       )}
       {rows.length > most && <div><Act onPress={() => setMost(most + 100)}>{`Show more (${rows.length - most} left)`}</Act></div>}
+      {(show === 'all' || show === 'unnamed') && !!brief?.speakers && <p className="fu-muted">{`${plural(brief.speakers, 'more voice')} spoke too briefly to group.`}</p>}
       <DialogContainer onDismiss={() => setDialog(null)}>
         {dialog?.what === 'rename' ? <RenameDialog name={dialog.p.name} onDone={reload} />
-          : dialog?.what === 'merge' ? <PickMerge p={dialog.p} people={people} onDone={reload} /> : null}
+          : dialog?.what === 'merge' ? <PickMerge p={dialog.p} people={people} onDone={reload} />
+            : dialog?.what === 'forget' ? (
+              <AlertDialog variant="destructive" title={`Forget ${dialog.p.name}’s voice?`} primaryActionLabel="Forget it" cancelLabel="Keep it"
+                onPrimaryAction={() => del(`/api/voices/${encodeURIComponent(dialog!.p.name)}`).then(() => {
+                  ToastQueue.neutral(`Forgot ${dialog!.p.name}’s voice. Their recordings stay.`, {timeout: 4000});
+                  picked.clear();
+                  reload();
+                }, e => ToastQueue.negative(e.message))}>
+                Their lines lose the name and Fusion no longer knows this voice when it hears it. The recordings and transcripts stay.
+              </AlertDialog>
+            ) : null}
       </DialogContainer>
     </PlacePage>
   );

@@ -1,0 +1,1 @@
+- The mesh can give each machine an IPv6 address too: Settings › Mesh. Off until you turn it on, and for a mesh made from this version.

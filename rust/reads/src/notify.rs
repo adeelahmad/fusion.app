@@ -29,7 +29,7 @@ pub const FILE: &str = "notifications.db";
 pub const SETTINGS: &str = "notify.json";
 pub const LEVELS: [&str; 4] = ["off", "app", "popup", "both"];
 /// kind: what it is (for Settings), what more it says, and its level unless you set one.
-pub const KINDS: [(&str, &str, &str, &str); 13] = [
+pub const KINDS: [(&str, &str, &str, &str); 14] = [
     (
         "transcribed",
         "A recording is transcribed",
@@ -92,6 +92,12 @@ pub const KINDS: [(&str, &str, &str, &str); 13] = [
         "Duplicates are found",
         "Recordings that are the same, or transcripts alike.",
         "app",
+    ),
+    (
+        "sent",
+        "Something you sent is in Fusion",
+        "From a right-click, a Share menu or the command line.",
+        "both",
     ),
 ];
 /// The kinds a watched folder can set its own way, and a collection.
@@ -505,7 +511,7 @@ pub fn level_of(
 /// isn't worth failing the work for.
 pub fn post(home: &Path, kind: &str, data: &str) {
     let put = || -> rusqlite::Result<()> {
-        let con = Connection::open(home.join(FILE))?;
+        let con = fusion_db::open(home.join(FILE))?;
         con.busy_timeout(Duration::from_secs(5))?;
         con.execute_batch(SCHEMA)?;
         con.execute(
@@ -651,7 +657,7 @@ fn qmarks(n: usize) -> String {
 impl Notifier {
     pub fn open(home: &Path, publish: Publish) -> rusqlite::Result<Notifier> {
         let _ = std::fs::create_dir_all(home);
-        let con = Connection::open(home.join(FILE))?;
+        let con = fusion_db::open(home.join(FILE))?;
         con.busy_timeout(Duration::from_secs(10))?;
         let _ = con.query_row("PRAGMA journal_mode=WAL", [], |r| r.get::<_, String>(0));
         con.execute_batch(SCHEMA)?;
@@ -1729,7 +1735,7 @@ impl Notifier {
         }
         let since = self.cursor("ask_t", when);
         let rows: Vec<(Py, String, String, f64, String)> = (|| -> rusqlite::Result<_> {
-            let con = Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            let con = fusion_db::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
             con.busy_timeout(Duration::from_secs(2))?;
             let mut st = con.prepare(
                 "SELECT id, question, status, finished, error FROM runs WHERE finished > ?1 ORDER BY finished \

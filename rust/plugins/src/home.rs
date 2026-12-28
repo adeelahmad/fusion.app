@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use fusion_flow::Problem;
 use fusion_flow::Readiness;
@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
+use crate::confine::{self, Confined};
 use crate::folder::{Plugin, argv, check};
 use crate::program::{Allowed, ProgramExec};
 use crate::wasm::WasmExec;
@@ -46,6 +47,15 @@ pub struct Config {
     pub sources: Vec<String>,
     #[serde(default)]
     pub settings: BTreeMap<String, Map<String, Value>>,
+    /// Plugins whose programs run in the system's sandbox ([`crate::confine`]); one allowed from ADR-162 on does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub confined: Vec<String>,
+    /// The calls of Fusion's API each plugin may make, as the owner allowed them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub allow_api: BTreeMap<String, Vec<String>>,
+    /// The plugin whose theme the app wears.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
     /// Anything else in the file is kept as it is (a later version's keys).
     #[serde(flatten)]
     pub rest: Map<String, Value>,
@@ -189,14 +199,65 @@ impl Home {
         Ok(gone)
     }
 
-    /// A plugin's programs allowed, or not.
+    /// A plugin's programs allowed, or not. Newly allowed ones run in the system's sandbox, where there is one.
     pub fn allow(&self, id: &str, allow: bool) -> Result<(), String> {
         let mut c = self.config()?;
+        let had = c.allow_programs.iter().any(|a| a == id);
         c.allow_programs.retain(|a| a != id);
         if allow {
             c.allow_programs.push(id.to_string());
         }
+        if had != allow {
+            c.confined.retain(|a| a != id);
+            if allow && confine::available().is_some() {
+                c.confined.push(id.to_string());
+            }
+        }
         self.save(&c)
+    }
+
+    /// A plugin's programs kept in the system's sandbox, or let out of it.
+    pub fn confine(&self, id: &str, on: bool) -> Result<(), String> {
+        let mut c = self.config()?;
+        c.confined.retain(|a| a != id);
+        if on {
+            if confine::available().is_none() {
+                return Err("this system has no sandbox for programs that Fusion can use".into());
+            }
+            c.confined.push(id.to_string());
+        }
+        self.save(&c)
+    }
+
+    /// The calls of Fusion's API a plugin may make (none: none).
+    pub fn allow_api(&self, id: &str, calls: &[String]) -> Result<(), String> {
+        let mut c = self.config()?;
+        if calls.is_empty() {
+            c.allow_api.remove(id);
+        } else {
+            c.allow_api.insert(id.to_string(), calls.to_vec());
+        }
+        self.save(&c)
+    }
+
+    /// The plugin whose theme the app wears; None: Fusion's own look.
+    pub fn set_theme(&self, id: Option<&str>) -> Result<(), String> {
+        let mut c = self.config()?;
+        c.theme = id.map(str::to_string);
+        self.save(&c)
+    }
+
+    /// Everything allowed to a plugin taken back (it was removed); its settings stay.
+    pub fn forget(&self, id: &str) -> Result<(), String> {
+        let mut c = self.config()?;
+        c.allow_programs.retain(|a| a != id);
+        c.confined.retain(|a| a != id);
+        c.allow_api.remove(id);
+        if c.theme.as_deref() == Some(id) {
+            c.theme = None;
+        }
+        self.save(&c)?;
+        crate::access::new_token(self, id, false).map(|_| ())
     }
 
     /// A plugin's hooks turned on, or off.
@@ -278,7 +339,7 @@ impl Home {
 }
 
 #[cfg(unix)]
-fn write_private(file: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_private(file: &Path, text: &str) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let mut f = std::fs::OpenOptions::new()
@@ -293,7 +354,7 @@ fn write_private(file: &Path, text: &str) -> Result<(), String> {
 }
 
 #[cfg(not(unix))]
-fn write_private(file: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_private(file: &Path, text: &str) -> Result<(), String> {
     std::fs::write(file, text).map_err(|e| format!("{}: {e}", file.display()))
 }
 
@@ -428,8 +489,16 @@ pub fn network_of(p: &Plugin, settings: &Value) -> Vec<String> {
 }
 
 /// A node's executor: its module, or its program (run when `allowed` holds the plugin). `settings` are the
-/// plugin's as its jobs get them (for `setting:<key>` hosts).
-pub fn node_exec(p: &Plugin, n: &NodeManifest, allowed: Allowed, settings: &Value) -> NodeExec {
+/// plugin's as its jobs get them (for `setting:<key>` hosts); a program runs in the system's sandbox when `confined`
+/// holds the plugin.
+pub fn node_exec(
+    p: &Plugin,
+    n: &NodeManifest,
+    allowed: Allowed,
+    confined: Confined,
+    settings: &Value,
+) -> NodeExec {
+    let kept = confine::Kept::new(p, confined);
     let ports: Vec<String> = n.outputs.iter().map(|o| o.name.clone()).collect();
     if let Some(h) = &n.http {
         return NodeExec::Http(crate::wrap::HttpExec::new(
@@ -446,19 +515,23 @@ pub fn node_exec(p: &Plugin, n: &NodeManifest, allowed: Allowed, settings: &Valu
             p.dir.clone(),
             n.timeout_s,
             allowed,
+            kept,
             ports,
         ));
     }
     if let Some(m) = &n.mcp {
-        return NodeExec::Mcp(crate::wrap::McpExec::new(
-            &p.id,
-            m.clone(),
-            p.dir.clone(),
-            n.timeout_s,
-            allowed,
-            network_of(p, settings),
-            ports,
-        ));
+        return NodeExec::Mcp(
+            crate::wrap::McpExec::new(
+                &p.id,
+                m.clone(),
+                p.dir.clone(),
+                n.timeout_s,
+                allowed,
+                kept,
+                ports,
+            )
+            .network(network_of(p, settings)),
+        );
     }
     match &n.wasm {
         Some(w) => NodeExec::Wasm(
@@ -472,7 +545,8 @@ pub fn node_exec(p: &Plugin, n: &NodeManifest, allowed: Allowed, settings: &Valu
                 n.timeout_s,
                 allowed,
             )
-            .memory_mb(n.memory_mb),
+            .memory_mb(n.memory_mb)
+            .kept(kept),
         ),
     }
 }
@@ -512,7 +586,7 @@ pub async fn try_node(
         role: Some(n.role),
         idempotency_key: (n.role == fusion_flow::Role::Output).then(|| "try".to_string()),
     };
-    let exec = node_exec(p, n, allowed, &job.settings);
+    let exec = node_exec(p, n, allowed, Confined::default(), &job.settings);
     exec.call(&job, &CancellationToken::new(), progress).await
 }
 
@@ -524,6 +598,7 @@ pub struct Plugins {
     /// Folders that hold no usable plugin, and why.
     pub refused: Vec<(PathBuf, String)>,
     pub allowed: Allowed,
+    pub confined: Confined,
 }
 
 impl Plugins {
@@ -553,6 +628,7 @@ impl Plugins {
             loaded,
             refused,
             allowed: Arc::new(RwLock::new(allowed)),
+            confined: Arc::new(RwLock::new(config.confined.iter().cloned().collect())),
         }
     }
 
@@ -589,7 +665,7 @@ impl Plugins {
     pub fn step(&self, p: &Plugin, node: &str) -> Option<Arc<dyn Step>> {
         let n = p.nodes.iter().find(|n| n.id == node)?;
         let (settings, secrets) = self.settings_of(p);
-        let exec = node_exec(p, n, self.allowed.clone(), &settings);
+        let exec = node_exec(p, n, self.allowed.clone(), self.confined.clone(), &settings);
         let mut step = ExecStep::new(
             n.spec(&p.id),
             Redacted::new(exec, secrets),
@@ -655,7 +731,13 @@ impl Plugins {
             idempotency_key: None,
         };
         let exec = Redacted::new(
-            node_exec(p, n, self.allowed.clone(), &job.settings),
+            node_exec(
+                p,
+                n,
+                self.allowed.clone(),
+                self.confined.clone(),
+                &job.settings,
+            ),
             secrets,
         );
         match exec.call(&job, &CancellationToken::new(), &|_| {}).await {
@@ -684,14 +766,47 @@ impl Plugins {
             return Err(format!("there's no plugin `{id}`"));
         }
         self.home.allow(id, allow)?;
-        if let Ok(mut a) = self.allowed.write() {
-            if allow {
-                a.insert(id.to_string());
-            } else {
-                a.remove(id);
-            }
+        self.take_programs()
+    }
+
+    /// A plugin's programs kept in the system's sandbox or not, now and from the next start.
+    pub fn confine(&self, id: &str, on: bool) -> Result<(), String> {
+        if self.get(id).is_none() {
+            return Err(format!("there's no plugin `{id}`"));
+        }
+        self.home.confine(id, on)?;
+        self.take_programs()
+    }
+
+    /// Which programs may run, and which run in the sandbox, as plugins.json says now.
+    fn take_programs(&self) -> Result<(), String> {
+        let c = self.home.config()?;
+        for (set, now) in [
+            (&self.allowed, c.allow_programs),
+            (&self.confined, c.confined),
+        ] {
+            *set.write().unwrap_or_else(PoisonError::into_inner) = now.into_iter().collect();
         }
         Ok(())
+    }
+
+    /// The calls of Fusion's API each plugin may make: what it asks for, and the owner allowed.
+    pub fn api_calls(&self) -> BTreeMap<String, Vec<String>> {
+        let ok = self.home.config().map(|c| c.allow_api).unwrap_or_default();
+        self.loaded
+            .iter()
+            .filter_map(|p| {
+                let mine = ok.get(&p.id)?;
+                let now: Vec<String> = p
+                    .permissions
+                    .api
+                    .iter()
+                    .filter(|a| mine.contains(a))
+                    .cloned()
+                    .collect();
+                (!now.is_empty()).then(|| (p.id.clone(), now))
+            })
+            .collect()
     }
 
     /// Every plugin's hooks as flows, on when the owner turned them on.
@@ -714,6 +829,8 @@ impl Plugins {
     /// As `GET /api/plugins` answers: each plugin (and whether its programs are allowed), and the folders
     /// refused.
     pub fn describe(&self) -> Value {
+        let api = self.api_calls();
+        let tokens = crate::access::with_token(&self.home.root);
         let plugins: Vec<Value> = self
             .loaded
             .iter()
@@ -723,6 +840,15 @@ impl Plugins {
                 if let Some(o) = v.as_object_mut() {
                     o.insert("programs_allowed".into(), json!(self.is_allowed(&p.id)));
                     o.insert("hooks_on".into(), json!(self.hooks_on(&p.id)));
+                    o.insert(
+                        "confined".into(),
+                        json!(confine::is_on(&self.confined, &p.id)),
+                    );
+                    o.insert(
+                        "api_allowed".into(),
+                        json!(api.get(&p.id).cloned().unwrap_or_default()),
+                    );
+                    o.insert("has_token".into(), json!(tokens.contains(&p.id)));
                     o.insert("secrets_set".into(), json!(set));
                 }
                 v
@@ -733,7 +859,8 @@ impl Plugins {
             .iter()
             .map(|(d, why)| json!({"dir": d.to_string_lossy(), "why": why}))
             .collect();
-        json!({"plugins": plugins, "refused": refused,
+        json!({"plugins": plugins, "refused": refused, "sandbox": confine::available(),
+               "theme": self.home.config().ok().and_then(|c| c.theme),
                "dir": self.home.plugins_dir().to_string_lossy()})
     }
 }

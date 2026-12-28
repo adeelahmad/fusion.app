@@ -1867,8 +1867,11 @@ impl Step for ExportVideoDataset {
                 &[Py::Int(ctx.resource.id.into()), Py::Str(shot_key(n))],
             )
             .map_err(|e| StepError::transient(e.to_string()))?;
-            let Some(file) = row.and_then(|r| store.path_of(&db::at(&r, "file").to_str()).ok())
-            else {
+            let Some(file) = row.and_then(|r| {
+                store
+                    .readable(&db::at(&r, "file").to_str(), &ctx.work_dir)
+                    .ok()
+            }) else {
                 continue;
             };
             let mut caption = s

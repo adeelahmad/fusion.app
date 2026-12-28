@@ -1,4 +1,5 @@
 // A few settings, edited in place (a worker's, in System): label, help, the control for its type, Save.
+import {nowNames} from '../names';
 import {useEffect, useMemo, useState} from 'react';
 import {Button} from '@react-spectrum/s2/Button';
 import {NumberField} from '@react-spectrum/s2/NumberField';
@@ -48,7 +49,7 @@ export function SettingFields({keys, note, onSaved}: {keys: string[]; note?: str
       {schema.map(st => {
         let v = values[st.key];
         let set = (x: any) => setValues(o => ({...o, [st.key]: x}));
-        let help = [st.help, st.restart ? 'applies once Fusion restarts' : ''].filter(Boolean).join(' · ');
+        let help = [st.help && nowNames(st.help), st.restart ? 'applies once Fusion restarts' : ''].filter(Boolean).join(' · ');
         let full = style({width: 'full'});
         if (st.type === 'bool') {
           return (

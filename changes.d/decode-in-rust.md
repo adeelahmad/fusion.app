@@ -1,0 +1,1 @@
+- Waveforms, voice samples and the Decode node work before ffmpeg is on the computer: Fusion reads WAV, AIFF, FLAC, ALAC, MP3, AAC and Vorbis by itself. With ffmpeg there, nothing changes.

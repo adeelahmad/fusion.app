@@ -136,6 +136,8 @@ pub fn find_nodes(
     if k.is_empty() {
         return Ok(Vec::new());
     }
+    // ("city", "companies": an everyday word for a type of the graph is that type)
+    let typ = fusion_reads::graph::type_named(typ).unwrap_or(typ);
     let t = key(typ);
     let typed = |e: &Dict| {
         t.is_empty()
@@ -277,7 +279,7 @@ impl Graph {
                 .params(json!({"type": "object", "properties": {
                     "q": {"type": "string", "default": "", "title": "Name"},
                     "match": {"type": "string", "enum": ["fuzzy", "contains", "exact"], "default": "fuzzy", "title": "Match"},
-                    "type": {"type": "string", "default": "", "title": "Type", "description": "person, location, organization, ... (empty: any)"},
+                    "type": {"type": "string", "default": "", "title": "Type", "description": "person, location, organization, ... or a word for one: people, city, company (empty: any)"},
                     "min_similarity": {"type": "number", "minimum": 0.5, "maximum": 1, "default": 0.85, "title": "Fuzzy: at least"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 20, "title": "At most"}
                 }}))

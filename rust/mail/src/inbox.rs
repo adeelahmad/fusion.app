@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::parse::{self, Email};
 use crate::people;
 use crate::relevance::{self, Known, Verdict};
+use crate::threads;
 
 /// What the Inbox shows: the relevant mail, everything, only what was held back, or what of that waits for the user
 /// (from a person, not a mailing, and not left out yet).
@@ -107,13 +108,50 @@ pub fn record(st: &Store, r: &Row<'_>) -> Result<i64> {
             Py::Float(now()),
         ],
     )?;
-    db::commit(st)?;
-    db::i(&db::scalar(
+    let id = db::i(&db::scalar(
         st,
         "SELECT id FROM mail_inbox WHERE path = ?",
         &[text(r.path)],
     )?)
-    .ok_or_else(|| PyError::new("RuntimeError", "the message wasn't kept"))
+    .ok_or_else(|| PyError::new("RuntimeError", "the message wasn't kept"))?;
+    threads::place(st, id, e)?;
+    db::commit(st)?;
+    Ok(id)
+}
+
+/// The message kept already, by its file or its Message-ID: its row and its resource, when it has one.
+pub fn known(
+    st: &Store,
+    path: &str,
+    message_id: Option<&str>,
+) -> Result<Option<(i64, Option<i64>)>> {
+    Ok(db::one(
+        st,
+        "SELECT id, resource_id FROM mail_inbox WHERE path = ?1 OR (?2 IS NOT NULL AND message_id = ?2) \
+         ORDER BY resource_id IS NULL, id LIMIT 1",
+        &[text(path), opt(message_id)],
+    )?
+    .and_then(|r| Some((db::i(db::at(&r, "id"))?, db::i(db::at(&r, "resource_id"))))))
+}
+
+/// Whether this message is here already in another file (from another folder of the account, a Gmail label, or an old
+/// mailbox file): the ids its headers carry are the same, and so are its sender and its subject.
+pub fn elsewhere(st: &Store, path: &str, e: &Email) -> Result<Option<i64>> {
+    let Some(mid) = e.message_id.as_deref() else {
+        return Ok(None);
+    };
+    people::ensure(st)?;
+    Ok(db::one(
+        st,
+        "SELECT id FROM mail_inbox WHERE message_id = ? AND path <> ? AND from_address IS ? AND subject IS ? LIMIT 1",
+        &[
+            text(mid),
+            text(path),
+            opt(e.from.first().map(|w| w.address.as_str())),
+            opt(e.subject.as_deref()),
+        ],
+    )?
+    .and_then(|r| db::i(db::at(&r, "id"))))
 }
 
 /// The message's resource, now that it has one.
@@ -214,24 +252,41 @@ fn row_json(st: &Store, r: &pycompat::Dict) -> Result<Value> {
         "ref": rid.map(|i| format!("x{i}")),
         "people": people,
         "size": db::i(db::at(r, "size")),
+        "thread": db::i(db::at(r, "thread")),
+        // how many messages its conversation has, itself among them
+        "in_thread": match db::i(db::at(r, "thread")) {
+            Some(t) => db::i(&db::scalar(
+                st,
+                "SELECT COUNT(*) FROM mail_inbox WHERE thread = ?",
+                &[int(t)],
+            )?)
+            .unwrap_or(1),
+            None => 1,
+        },
     }))
 }
 
+/// What of the Inbox is asked for ([`list`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Asked<'a> {
+    pub show: Show,
+    pub q: Option<&'a str>,
+    pub account: Option<&'a str>,
+    pub resource: Option<i64>,
+    pub threads: bool,
+    pub offset: i64,
+    pub limit: i64,
+}
+
 /// A page of the Inbox, newest first: `{total, relevant, held, items}`. `q` looks in the subject and the sender;
-/// `resource` finds the message that is that email resource.
-pub fn list(
-    st: &Store,
-    show: Show,
-    q: Option<&str>,
-    account: Option<&str>,
-    resource: Option<i64>,
-    offset: i64,
-    limit: i64,
-) -> Result<Value> {
+/// `resource` finds the message that is that email resource. `threads`: one line a conversation, its newest message
+/// (of those shown), and `total` counts conversations.
+pub fn list(st: &Store, a: &Asked<'_>) -> Result<Value> {
     people::ensure(st)?;
-    let like = format!("%{}%", q.unwrap_or_default().trim());
-    let account = account.map(str::trim).filter(|a| !a.is_empty());
-    let shown = match show {
+    let (resource, offset, limit) = (a.resource, a.offset, a.limit);
+    let like = format!("%{}%", a.q.unwrap_or_default().trim());
+    let account = a.account.map(str::trim).filter(|a| !a.is_empty());
+    let shown = match a.show {
         Show::Relevant => "(relevant = 1 OR resource_id IS NOT NULL)",
         Show::All => "1",
         Show::Held => "(relevant = 0 AND resource_id IS NULL)",
@@ -255,17 +310,33 @@ pub fn list(
         )?)
         .unwrap_or(0))
     };
-    let total = count(shown)?;
+    let total = if a.threads {
+        db::i(&db::scalar(
+            st,
+            &format!(
+                "SELECT COUNT(DISTINCT COALESCE(thread, -id)) FROM mail_inbox WHERE {filter} AND {shown}"
+            ),
+            &args,
+        )?)
+        .unwrap_or(0)
+    } else {
+        count(shown)?
+    };
     let relevant = count("(relevant = 1 OR resource_id IS NOT NULL)")?;
     let held = count("(relevant = 0 AND resource_id IS NULL)")?;
     let mut page_args = args.to_vec();
     page_args[2] = int(limit.clamp(1, 500));
     page_args[3] = int(offset.max(0));
+    let newest = if a.threads {
+        "ROW_NUMBER() OVER (PARTITION BY COALESCE(thread, -id) ORDER BY COALESCE(dated, at) DESC, id DESC)"
+    } else {
+        "1"
+    };
     let rows = db::all(
         st,
         &format!(
-            "SELECT * FROM mail_inbox WHERE {filter} AND {shown} \
-             ORDER BY COALESCE(dated, at) DESC, id DESC LIMIT ?3 OFFSET ?4"
+            "SELECT * FROM (SELECT *, {newest} AS place FROM mail_inbox WHERE {filter} AND {shown}) \
+             WHERE place = 1 ORDER BY COALESCE(dated, at) DESC, id DESC LIMIT ?3 OFFSET ?4"
         ),
         &page_args,
     )?;
@@ -295,6 +366,17 @@ pub fn row(st: &Store, id: i64) -> Result<pycompat::Dict> {
         .ok_or_else(|| PyError::new("KeyError", format!("no message {id} in the Inbox")))
 }
 
+/// The Inbox's row of an email resource.
+pub fn row_of(st: &Store, resource_id: i64) -> Result<Option<i64>> {
+    people::ensure(st)?;
+    Ok(db::one(
+        st,
+        "SELECT id FROM mail_inbox WHERE resource_id = ? ORDER BY id LIMIT 1",
+        &[int(resource_id)],
+    )?
+    .and_then(|r| db::i(db::at(&r, "id"))))
+}
+
 /// The longest body shown, in characters.
 const BODY_SHOWN: usize = 200_000;
 
@@ -319,4 +401,85 @@ pub fn get(st: &Store, id: i64) -> Result<Value> {
         o.insert("message".into(), message);
     }
     Ok(out)
+}
+
+/// The most messages of one conversation read at a time.
+const MOST_IN_THREAD: i64 = 500;
+
+/// The whole conversation a message is in, oldest first: `{thread, total, people, messages: [{…row, to, body}]}`.
+/// Each body is without the older messages it quotes (they're here themselves); `quoted` says something was left out.
+pub fn thread(st: &Store, id: i64) -> Result<Value> {
+    let r = row(st, id)?;
+    let t = match db::i(db::at(&r, "thread")) {
+        Some(t) => t,
+        None => {
+            let email = std::fs::read(db::at(&r, "path").to_str())
+                .ok()
+                .and_then(|b| parse::parse(&b).ok());
+            let t = threads::place(st, id, email.as_ref())?;
+            db::commit(st)?;
+            t
+        }
+    };
+    let total = db::i(&db::scalar(
+        st,
+        "SELECT COUNT(*) FROM mail_inbox WHERE thread = ?",
+        &[int(t)],
+    )?)
+    .unwrap_or(0);
+    let rows = db::all(
+        st,
+        "SELECT * FROM mail_inbox WHERE thread = ? ORDER BY COALESCE(dated, at), id LIMIT ?",
+        &[int(t), int(MOST_IN_THREAD)],
+    )?;
+    let asked = match db::at(&r, "message_id") {
+        Py::Str(m) => m.to_string(),
+        _ => String::new(),
+    };
+    let mut who: Vec<String> = Vec::new();
+    let mut messages: Vec<Value> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for r in &rows {
+        // the same message taken twice (from two folders) is shown once
+        let mid = db::at(r, "message_id").to_str();
+        if matches!(db::at(r, "message_id"), Py::Str(_)) {
+            if seen.contains(&mid) {
+                continue;
+            }
+            seen.push(mid.clone());
+        }
+        let mut m = row_json(st, r)?;
+        let this = db::i(db::at(r, "id")) == Some(id)
+            || (!asked.is_empty() && db::at(r, "message_id").to_str() == asked);
+        let email = std::fs::read(db::at(r, "path").to_str())
+            .ok()
+            .and_then(|b| parse::parse(&b).ok());
+        if let Some(o) = m.as_object_mut() {
+            o.insert("this".into(), json!(this));
+            match &email {
+                Some(e) => {
+                    for w in e.from.iter().chain(&e.to).chain(&e.cc) {
+                        let name = w.name.clone().unwrap_or_else(|| w.address.clone());
+                        if !who.contains(&name) {
+                            who.push(name);
+                        }
+                    }
+                    let own = threads::without_quotes(&e.body);
+                    let to: Vec<String> = e.to.iter().map(parse::Who::display).collect();
+                    o.insert("to".into(), json!(to));
+                    o.insert("quoted".into(), json!(own.len() < e.body.trim().len()));
+                    let body: String = own.chars().take(BODY_SHOWN).collect();
+                    o.insert("body".into(), json!(body));
+                }
+                None => {
+                    o.insert(
+                        "error".into(),
+                        json!("The message's file can't be read any more."),
+                    );
+                }
+            }
+        }
+        messages.push(m);
+    }
+    Ok(json!({"thread": t, "total": total, "people": who, "messages": messages}))
 }

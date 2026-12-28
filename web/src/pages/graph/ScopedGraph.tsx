@@ -26,7 +26,7 @@ const GraphMap = lazy(() => import('../../graph/GraphMap').then(m => ({default: 
 type Scope = 'all' | 'file' | 'collection' | 'voice' | 'group';
 type RuleKey = 'owner' | 'listed' | 'type_words' | 'calendar' | 'short';
 const RULES: [RuleKey, string, string][] = [
-  ['owner', 'Your own names', 'The names in Settings › Graph › Your names: you’re in every recording, so you’d link to everything'],
+  ['owner', 'Your own names', 'The names in Settings › Map and fields › Your names: you’re in every recording, so you’d link to everything'],
   ['listed', 'Names you ticked', 'Names said in so many recordings that they link to everything: you pick them in “Names said everywhere…”'],
   ['type_words', 'Type words used as names', '“person”, “place”, “company” and the like, picked up as if they were names'],
   ['calendar', 'Days and months', 'Monday, March, Jumma… taken for names'],
@@ -495,7 +495,7 @@ function FrequentItems({onDone}: {onDone: () => void}) {
           {changed ? (on.size ? `Hide ${plural(on.size, 'ticked item')}` : 'Hide none of them') : 'Tick what to hide'}
         </Btn>
       )}
-      <span className="fu-muted" style={{fontSize: 14}}>Your own names are set in Settings › Graph.</span>
+      <span className="fu-muted" style={{fontSize: 14}}>Your own names are set in Settings › Map and fields.</span>
     </>
   );
 }

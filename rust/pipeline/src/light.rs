@@ -160,8 +160,9 @@ pub fn transcribe(
                         let at = a + (b - a) * f64::from(pct.clamp(0, 100)) / 100.0;
                         (told.borrow_mut())((100.0 * at / total) as i32);
                     },
-                    || false,
-                )?;
+                    None,
+                )?
+                .0;
                 out.extend(later(segs, a));
             }
         }

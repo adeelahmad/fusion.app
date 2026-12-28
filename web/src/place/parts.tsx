@@ -28,6 +28,29 @@ export function usePicked<T>(rows: T[], key: (t: T) => string) {
   };
 }
 
+/** The card beside a list; over the page on a phone or a narrow window. */
+export function Beside({about, onClose, children}: {about?: string; onClose?: () => void; children?: ReactNode}) {
+  let wide = useMedia(WIDE);
+  if (wide) {
+    return children ? <aside className="fu-details" aria-label={about ? `About ${about}` : undefined}>{children}</aside> : null;
+  }
+  return (
+    <DialogContainer onDismiss={() => onClose?.()}>
+      {children ? (
+        <FullscreenDialog>
+          {({close}) => (
+            <>
+              <Heading slot="title">{about || 'Details'}</Heading>
+              <ButtonGroup><Button variant="secondary" onPress={close}>Close</Button></ButtonGroup>
+              <Content><div className="fu-details fu-detailsover">{children}</div></Content>
+            </>
+          )}
+        </FullscreenDialog>
+      ) : null}
+    </DialogContainer>
+  );
+}
+
 /** A place's page: its heading, what it's for, its list, and the card about what's picked. */
 export function PlacePage({title, lead, actions, children, details, about, onClose}: {
   title: ReactNode; lead?: ReactNode; actions?: ReactNode; children: ReactNode;
@@ -44,22 +67,7 @@ export function PlacePage({title, lead, actions, children, details, about, onClo
         </header>
         {children}
       </div>
-      {wide && details && <aside className="fu-details" aria-label={about ? `About ${about}` : undefined}>{details}</aside>}
-      {!wide && (
-        <DialogContainer onDismiss={() => onClose?.()}>
-          {details ? (
-            <FullscreenDialog>
-              {({close}) => (
-                <>
-                  <Heading slot="title">{about || 'Details'}</Heading>
-                  <ButtonGroup><Button variant="secondary" onPress={close}>Close</Button></ButtonGroup>
-                  <Content><div className="fu-details fu-detailsover">{details}</div></Content>
-                </>
-              )}
-            </FullscreenDialog>
-          ) : null}
-        </DialogContainer>
-      )}
+      <Beside about={about} onClose={onClose}>{details}</Beside>
     </div>
   );
 }

@@ -138,6 +138,7 @@
    "query": [],
    "body": [
     "approve",
+    "by",
     "note"
    ]
   },
@@ -154,6 +155,12 @@
    "body": []
   },
   {
+   "method": "POST",
+   "path": "/api/ask/chats/{chat}/changes/{id}/undo",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "GET",
    "path": "/api/ask/chats/{chat}/settings",
    "query": [],
@@ -166,6 +173,12 @@
    "body": [
     "settings"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/ask/chats/{id}/changes",
+   "query": [],
+   "body": []
   },
   {
    "method": "POST",
@@ -351,6 +364,12 @@
   },
   {
    "method": "POST",
+   "path": "/api/backups/gpg",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
    "path": "/api/backups/install",
    "query": [],
    "body": []
@@ -365,7 +384,11 @@
    "method": "POST",
    "path": "/api/backups/places",
    "query": [],
-   "body": []
+   "body": [
+    "contents",
+    "name",
+    "target"
+   ]
   },
   {
    "method": "DELETE",
@@ -395,6 +418,14 @@
   },
   {
    "method": "POST",
+   "path": "/api/backups/recovery",
+   "query": [],
+   "body": [
+    "kept"
+   ]
+  },
+  {
+   "method": "POST",
    "path": "/api/backups/restore",
    "query": [],
    "body": [
@@ -405,6 +436,24 @@
     "to",
     "what"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/backups/suggested",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/before-updates",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/before-updates/{id}/restore",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",
@@ -488,6 +537,12 @@
     "labels",
     "target"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/bench/{slug}/runs/{key}",
+   "query": [],
+   "body": []
   },
   {
    "method": "POST",
@@ -608,6 +663,12 @@
   },
   {
    "method": "GET",
+   "path": "/api/changes",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/chats",
    "query": [],
    "body": []
@@ -629,6 +690,12 @@
     "strategy",
     "use_saved"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/chunks/{id}",
+   "query": [],
+   "body": []
   },
   {
    "method": "DELETE",
@@ -770,6 +837,12 @@
   },
   {
    "method": "GET",
+   "path": "/api/collections/{id}/iiif",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/collections/{id}/rag",
    "query": [],
    "body": []
@@ -865,6 +938,18 @@
   },
   {
    "method": "GET",
+   "path": "/api/datasets/{id}/names",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/datasets/{id}/names",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/datasets/{id}/review",
    "query": [],
    "body": []
@@ -884,6 +969,18 @@
   {
    "method": "GET",
    "path": "/api/datasets/{id}/versions/{v}/exports/{format}/{file}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/datasets/{id}/versions/{v}/gym",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/datasets/{id}/versions/{v}/gym/look",
    "query": [],
    "body": []
   },
@@ -942,6 +1039,17 @@
   },
   {
    "method": "POST",
+   "path": "/api/datasets/{slug}/table",
+   "query": [],
+   "body": [
+    "input",
+    "output",
+    "resource",
+    "sheet"
+   ]
+  },
+  {
+   "method": "POST",
    "path": "/api/datasets/{slug}/versions",
    "query": [],
    "body": []
@@ -949,6 +1057,12 @@
   {
    "method": "GET",
    "path": "/api/datasets/{slug}/versions/{version}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/datasets/{slug}/versions/{version}/card",
    "query": [],
    "body": []
   },
@@ -967,6 +1081,27 @@
    "body": [
     "drop_waiting"
    ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/datasets/{slug}/versions/{version}/publish",
+   "query": [],
+   "body": [
+    "private",
+    "repo"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/day",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/decide",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",
@@ -1131,6 +1266,12 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/docs/{id}/download",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/downloads/reveal",
    "query": [],
@@ -1145,6 +1286,52 @@
    "body": [
     "name",
     "url"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/encryption",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/encryption/databases",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/encryption/forget-readable",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/encryption/recovery",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/encryption/vault",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/encryption/vault/in",
+   "query": [],
+   "body": [
+    "id"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/encryption/vault/out",
+   "query": [],
+   "body": [
+    "id"
    ]
   },
   {
@@ -1191,6 +1378,12 @@
    "body": []
   },
   {
+   "method": "POST",
+   "path": "/api/events",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "GET",
    "path": "/api/events/heard",
    "query": [
@@ -1207,6 +1400,12 @@
     "formats",
     "title"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/exports/{name}",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",
@@ -1296,6 +1495,12 @@
    "body": [
     "recognize"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/faces/suggestions",
+   "query": [],
+   "body": []
   },
   {
    "method": "POST",
@@ -1441,6 +1646,137 @@
   },
   {
    "method": "GET",
+   "path": "/api/family",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/family/no",
+   "query": [],
+   "body": [
+    "other",
+    "person",
+    "relation"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/family/ties",
+   "query": [],
+   "body": [
+    "other",
+    "person",
+    "word"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/family/ties/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/feature-use",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/feature-use",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/feature-use",
+   "query": [],
+   "body": [
+    "on"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/feature-use/export",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/feature-use/opened",
+   "query": [],
+   "body": [
+    "at"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/feature-use/works",
+   "query": [],
+   "body": [
+    "ids",
+    "works"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/feeds",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/feeds",
+   "query": [],
+   "body": [
+    "first",
+    "url"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/feeds/check",
+   "query": [],
+   "body": [
+    "id"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/feeds/import",
+   "query": [],
+   "body": [
+    "first",
+    "opml"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/feeds/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/feeds/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/field-defs/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/field-defs/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/field-values",
    "query": [
     "target"
@@ -1475,6 +1811,18 @@
     "subtype",
     "type"
    ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/fields/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/fields/{id}",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",
@@ -1647,6 +1995,18 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/files/{file_id}/tracks",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/files/{file_id}/tracks/{index}",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/files/{file_id}/versions",
    "query": [],
@@ -1668,10 +2028,28 @@
   },
   {
    "method": "GET",
+   "path": "/api/files/{file_id}/voices-by-microphone",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/files/{file_id}/voices-by-microphone",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/files/{id}",
    "query": [
     "v"
    ],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/files/{id}/activity",
+   "query": [],
    "body": []
   },
   {
@@ -1704,6 +2082,12 @@
   },
   {
    "method": "GET",
+   "path": "/api/files/{id}/cover",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/files/{id}/description",
    "query": [
     "v"
@@ -1720,10 +2104,34 @@
   },
   {
    "method": "GET",
+   "path": "/api/files/{id}/export",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/files/{id}/fs",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/files/{id}/fs",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/files/{id}/garbled",
    "query": [
     "v"
    ],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/files/{id}/highlights",
+   "query": [],
    "body": []
   },
   {
@@ -1745,6 +2153,12 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/files/{id}/meta",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "PATCH",
    "path": "/api/files/{id}/meta",
    "query": [],
@@ -1754,6 +2168,12 @@
     "notes",
     "title"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/files/{id}/notes",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",
@@ -1767,6 +2187,12 @@
   {
    "method": "GET",
    "path": "/api/files/{id}/poster.jpg",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/files/{id}/retranscribe",
    "query": [],
    "body": []
   },
@@ -1793,6 +2219,12 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/files/{id}/tracks/{track}",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/files/{id}/transcribe-rest",
    "query": [],
@@ -1813,9 +2245,7 @@
   {
    "method": "GET",
    "path": "/api/find",
-   "query": [
-    "q"
-   ],
+   "query": [],
    "body": []
   },
   {
@@ -1837,6 +2267,12 @@
   },
   {
    "method": "GET",
+   "path": "/api/flows/compare",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/flows/engine",
    "query": [],
    "body": []
@@ -1850,7 +2286,9 @@
   {
    "method": "GET",
    "path": "/api/flows/runs",
-   "query": [],
+   "query": [
+    "limit"
+   ],
    "body": []
   },
   {
@@ -1874,7 +2312,9 @@
   {
    "method": "GET",
    "path": "/api/flows/runs/{run}/items",
-   "query": [],
+   "query": [
+    "limit"
+   ],
    "body": []
   },
   {
@@ -1924,8 +2364,26 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/flows/runs/{run}/trace",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/flows/runs/{run}/{what}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/flows/scores",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/flows/scores",
    "query": [],
    "body": []
   },
@@ -2002,6 +2460,7 @@
     "backfill",
     "dry_run",
     "limit",
+    "params",
     "scope"
    ]
   },
@@ -2338,6 +2797,12 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/graph/groups/{id}",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/graph/groups/{id}/summary",
    "query": [],
@@ -2422,7 +2887,31 @@
   },
   {
    "method": "GET",
+   "path": "/api/graph/node/{nid}/dossier",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/graph/node/{nid}/reader",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/graph/pairs",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/graph/pairs/find",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/graph/pairs/{a}/{b}",
    "query": [],
    "body": []
   },
@@ -2449,6 +2938,12 @@
   {
    "method": "GET",
    "path": "/api/graph/recs",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/graph/refine",
    "query": [],
    "body": []
   },
@@ -2590,6 +3085,18 @@
    ]
   },
   {
+   "method": "GET",
+   "path": "/api/homes/needs",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/homes/of",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/homes/restore",
    "query": [],
@@ -2649,6 +3156,7 @@
    "body": [
     "action",
     "flow",
+    "per_minute",
     "title"
    ]
   },
@@ -2669,7 +3177,8 @@
    "path": "/api/hooks/{id}",
    "query": [],
    "body": [
-    "enabled"
+    "enabled",
+    "per_minute"
    ]
   },
   {
@@ -2784,6 +3293,12 @@
    ]
   },
   {
+   "method": "GET",
+   "path": "/api/kinds/links",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/kinds/links",
    "query": [],
@@ -2796,6 +3311,18 @@
   {
    "method": "DELETE",
    "path": "/api/kinds/links/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/kinds/needs",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/kinds/of",
    "query": [],
    "body": []
   },
@@ -2833,6 +3360,12 @@
   {
    "method": "POST",
    "path": "/api/kinds/seed",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/known",
    "query": [],
    "body": []
   },
@@ -2925,6 +3458,12 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/library/duplicates",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/library/duplicates/distinct",
    "query": [],
@@ -2932,6 +3471,12 @@
     "items",
     "undo"
    ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/library/duplicates/look",
+   "query": [],
+   "body": []
   },
   {
    "method": "POST",
@@ -2954,6 +3499,12 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/logs/bundle",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/logs/client",
    "query": [],
@@ -2966,6 +3517,60 @@
    "body": [
     "level"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/logs/runs/{name}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/logs/runs/{name}/download",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/logs/{name}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/logs/{name}/download",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/made",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/made/podcast",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/made/podcast",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/made/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/made/{id}/email",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",
@@ -2992,6 +3597,12 @@
   {
    "method": "PUT",
    "path": "/api/mail/accounts/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mail/accounts/{id}/folders",
    "query": [],
    "body": []
   },
@@ -3035,6 +3646,12 @@
   },
   {
    "method": "GET",
+   "path": "/api/mail/inbox/{id}/thread",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/mail/people",
    "query": [],
    "body": []
@@ -3044,6 +3661,25 @@
    "path": "/api/mail/people",
    "query": [],
    "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/mail/signin",
+   "query": [],
+   "body": [
+    "port",
+    "provider",
+    "user"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/mail/signin/done",
+   "query": [],
+   "body": [
+    "code",
+    "state"
+   ]
   },
   {
    "method": "GET",
@@ -3456,6 +4092,24 @@
    "body": []
   },
   {
+   "method": "POST",
+   "path": "/api/nodes/sync",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/nodes/take-over",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/nodes/trust",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "DELETE",
    "path": "/api/nodes/{id}",
    "query": [],
@@ -3471,6 +4125,12 @@
     "paths",
     "transcribe"
    ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/nodes/{id}/sync",
+   "query": [],
+   "body": []
   },
   {
    "method": "POST",
@@ -3499,6 +4159,44 @@
    "path": "/api/nothing-here",
    "query": [],
    "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/noticed",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/noticed/keep",
+   "query": [],
+   "body": [
+    "key"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/noticed/read",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/noticed/said",
+   "query": [],
+   "body": [
+    "key",
+    "state"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/noticed/wrong",
+   "query": [],
+   "body": [
+    "id",
+    "wrong"
+   ]
   },
   {
    "method": "GET",
@@ -3629,6 +4327,24 @@
    "body": []
   },
   {
+   "method": "DELETE",
+   "path": "/api/page-blobs/{key}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/page-blobs/{key}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/page-blobs/{key}",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "GET",
    "path": "/api/pages/m1",
    "query": [],
@@ -3649,6 +4365,80 @@
   {
    "method": "GET",
    "path": "/api/pages/{target}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/pages/{target}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/papers",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/papers/look",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/papers/sections",
+   "query": [],
+   "body": [
+    "from",
+    "to"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/papers/state",
+   "query": [],
+   "body": [
+    "ids",
+    "state"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/papers/{id}/show",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/papers/{ref}",
+   "query": [],
+   "body": [
+    "fields",
+    "hidden",
+    "kind",
+    "label",
+    "note",
+    "old",
+    "people",
+    "section",
+    "title",
+    "type"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/papers/{ref}/state",
+   "query": [],
+   "body": [
+    "seen",
+    "state"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/papers/{target}",
    "query": [],
    "body": []
   },
@@ -3687,6 +4477,12 @@
   {
    "method": "GET",
    "path": "/api/people/{name}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/people/{name}/feed",
    "query": [],
    "body": []
   },
@@ -3739,6 +4535,46 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/photos",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/photos/check",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/photos/look",
+   "query": [],
+   "body": [
+    "paths",
+    "to"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/photos/start",
+   "query": [],
+   "body": [
+    "app",
+    "deleted",
+    "hidden",
+    "library",
+    "paths",
+    "to"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/photos/stop",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/pictures/cutout",
    "query": [],
@@ -3746,6 +4582,24 @@
     "resource",
     "strokes"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/pictures/nearby",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/pictures/search",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/pictures/similar",
+   "query": [],
+   "body": []
   },
   {
    "method": "POST",
@@ -3806,6 +4660,32 @@
    ]
   },
   {
+   "method": "POST",
+   "path": "/api/plugins/reload",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/plugins/screens",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/plugins/theme",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/plugins/theme",
+   "query": [],
+   "body": [
+    "plugin"
+   ]
+  },
+  {
    "method": "DELETE",
    "path": "/api/plugins/{id}",
    "query": [],
@@ -3816,6 +4696,8 @@
    "path": "/api/plugins/{id}/allow",
    "query": [],
    "body": [
+    "api",
+    "confined",
     "programs"
    ]
   },
@@ -3830,6 +4712,20 @@
   {
    "method": "PUT",
    "path": "/api/plugins/{id}/settings",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/plugins/{id}/token",
+   "query": [],
+   "body": [
+    "on"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/plugins/{id}/ui/{screen}",
    "query": [],
    "body": []
   },
@@ -3937,6 +4833,14 @@
   },
   {
    "method": "GET",
+   "path": "/api/properties",
+   "query": [
+    "limit"
+   ],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/python",
    "query": [],
    "body": []
@@ -3958,9 +4862,27 @@
   },
   {
    "method": "POST",
-   "path": "/api/python/run",
+   "path": "/api/python/packages",
+   "query": [],
+   "body": [
+    "name"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/python/packages/{name}",
    "query": [],
    "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/python/run",
+   "query": [],
+   "body": [
+    "code",
+    "input",
+    "params"
+   ]
   },
   {
    "method": "PUT",
@@ -3969,6 +4891,101 @@
    "body": [
     "download"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/recorder",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/recorder/again",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/recorder/ask",
+   "query": [],
+   "body": [
+    "kind"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/recorder/check",
+   "query": [],
+   "body": [
+    "quality",
+    "sources"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/recorder/choices",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/recorder/drop",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/recorder/look",
+   "query": [],
+   "body": [
+    "sources"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/recorder/pause",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/recorder/picture",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/recorder/resume",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/recorder/sets",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/recorder/sets",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/recorder/start",
+   "query": [],
+   "body": [
+    "agreed",
+    "set",
+    "title"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/recorder/stop",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",
@@ -4201,6 +5218,12 @@
    "body": []
   },
   {
+   "method": "DELETE",
+   "path": "/api/resources/{id}/derivatives/{did}",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "GET",
    "path": "/api/resources/{id}/derivatives/{did}/file",
    "query": [],
@@ -4219,12 +5242,6 @@
    "body": []
   },
   {
-   "method": "PATCH",
-   "path": "/api/resources/{id}/metadata",
-   "query": [],
-   "body": []
-  },
-  {
    "method": "GET",
    "path": "/api/resources/{id}/parts",
    "query": [],
@@ -4234,6 +5251,14 @@
    "method": "GET",
    "path": "/api/resources/{id}/people",
    "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/resources/{ref}/table",
+   "query": [
+    "rows"
+   ],
    "body": []
   },
   {
@@ -4269,6 +5294,12 @@
   },
   {
    "method": "GET",
+   "path": "/api/resources/{target}/metadata",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
    "path": "/api/resources/{target}/metadata",
    "query": [],
    "body": []
@@ -4499,6 +5530,12 @@
    "body": []
   },
   {
+   "method": "POST",
+   "path": "/api/scenes/search",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "GET",
    "path": "/api/search",
    "query": [
@@ -4536,6 +5573,18 @@
   },
   {
    "method": "GET",
+   "path": "/api/search/everything",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/search/everything",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/search/language",
    "query": [],
    "body": []
@@ -4559,6 +5608,60 @@
   {
    "method": "POST",
    "path": "/api/selection",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/sent",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/sent",
+   "query": [],
+   "body": [
+    "text",
+    "title",
+    "url"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/sent/choices",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/sent/menus",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/sent/menus",
+   "query": [],
+   "body": [
+    "on"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/sent/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/sent/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/sent/{id}",
    "query": [],
    "body": []
   },
@@ -4626,7 +5729,64 @@
   },
   {
    "method": "GET",
+   "path": "/api/share",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/share/label",
+   "query": [],
+   "body": [
+    "files",
+    "level"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/share/look",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/share/packages",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/share/packages/{name}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/share/packages/{name}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/sonic",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/sonic/{action}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/sounds/search",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/sounds/similar",
    "query": [],
    "body": []
   },
@@ -4652,6 +5812,12 @@
    "body": [
     "ids"
    ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/speakers/{id}/similar",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",
@@ -4683,6 +5849,12 @@
   },
   {
    "method": "POST",
+   "path": "/api/spend/cost",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
    "path": "/api/spend/estimate",
    "query": [],
    "body": []
@@ -4699,6 +5871,12 @@
   {
    "method": "POST",
    "path": "/api/spend/grants/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/spend/meters",
    "query": [],
    "body": []
   },
@@ -4721,6 +5899,15 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/spotlight",
+   "query": [
+    "q",
+    "today"
+   ],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/sql",
    "query": [],
@@ -4731,6 +5918,36 @@
   {
    "method": "GET",
    "path": "/api/sql/tables",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/states",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/states/task-failure",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/states/task-heartbeat",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/states/task-success",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/states/tasks",
    "query": [],
    "body": []
   },
@@ -4826,6 +6043,18 @@
    "body": []
   },
   {
+   "method": "DELETE",
+   "path": "/api/storage/local/leftovers",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/storage/local/leftovers",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "PUT",
    "path": "/api/storage/local/pin",
    "query": [],
@@ -4893,6 +6122,12 @@
   },
   {
    "method": "POST",
+   "path": "/api/storage/remotes/{name}/share",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
    "path": "/api/storage/remotes/{name}/test",
    "query": [
     "room"
@@ -4931,8 +6166,22 @@
    ]
   },
   {
+   "method": "POST",
+   "path": "/api/storage/stores/lock",
+   "query": [],
+   "body": [
+    "place"
+   ]
+  },
+  {
    "method": "GET",
    "path": "/api/storage/stores/{name}/keys",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/storage/upload",
    "query": [],
    "body": []
   },
@@ -5025,8 +6274,34 @@
    "body": []
   },
   {
+   "method": "POST",
+   "path": "/api/tags/files",
+   "query": [],
+   "body": [
+    "files"
+   ]
+  },
+  {
    "method": "GET",
    "path": "/api/tags/resources",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/talk",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/talk/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/talk/{id}",
    "query": [],
    "body": []
   },
@@ -5067,6 +6342,36 @@
   {
    "method": "POST",
    "path": "/api/telegram/unlink",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/todos",
+   "query": [
+    "done",
+    "home"
+   ],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/todos",
+   "query": [],
+   "body": [
+    "home_id",
+    "text"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/todos/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/todos/{id}",
    "query": [],
    "body": []
   },
@@ -5136,6 +6441,12 @@
    "body": []
   },
   {
+   "method": "GET",
+   "path": "/api/triage",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/triage/archive",
    "query": [],
@@ -5179,6 +6490,52 @@
    "path": "/api/triage/files/{id}",
    "query": [],
    "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/try",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/try",
+   "query": [],
+   "body": [
+    "again"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/try/files",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/try/leave",
+   "query": [],
+   "body": [
+    "delete"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/try/live",
+   "query": [],
+   "body": [
+    "what"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/try/mark",
+   "query": [],
+   "body": [
+    "mark",
+    "note",
+    "step"
+   ]
   },
   {
    "method": "GET",
@@ -5324,6 +6681,12 @@
    ]
   },
   {
+   "method": "GET",
+   "path": "/api/tune/pairs/{id}/history",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/tune/pairs/{id}/label",
    "query": [],
@@ -5332,8 +6695,20 @@
    ]
   },
   {
+   "method": "GET",
+   "path": "/api/tune/sets",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "POST",
    "path": "/api/tune/sets",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/tune/sets/{id}",
    "query": [],
    "body": []
   },
@@ -5464,6 +6839,18 @@
    "body": []
   },
   {
+   "method": "POST",
+   "path": "/api/voice/hear",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/voice/language",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "PUT",
    "path": "/api/voice/settings",
    "query": [],
@@ -5551,6 +6938,12 @@
    ]
   },
   {
+   "method": "GET",
+   "path": "/api/voices/{name}/suggestions",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "DELETE",
    "path": "/api/voices/{n}",
    "query": [],
@@ -5570,6 +6963,12 @@
     "options",
     "path"
    ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/watch/add",
+   "query": [],
+   "body": []
   },
   {
    "method": "GET",

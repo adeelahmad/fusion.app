@@ -21,15 +21,18 @@ const tabs = (base: string, names: Record<string, string>) => from(base, d => Ob
 
 const LOAD: Record<string, () => Promise<Counts>[]> = {
   library: () => [
-    tabs('/api/search/all?every=1&per=1&quiet=1', {all: '/resources?tab=all', recordings: '/search', videos: '/resources?tab=all&kind=video', pictures: '/resources?tab=all&kind=image', email: '/resources?tab=all&kind=email'}),
+    tabs('/api/search/all?every=1&per=1&quiet=1', {all: '/resources?tab=all', videos: '/resources?tab=all&kind=video', pictures: '/resources?tab=all&kind=image', email: '/resources?tab=all&kind=email'}),
+    from('/api/search?per=1', d => ({'/search': d.total})),  // (the table's own: it leaves music and doubles out)
     from('/api/search/all?every=1&per=1&quiet=1&type=document', d => ({'/resources?tab=all&kind=document': d.total})),
     from('/api/search/all?every=1&per=1&quiet=1&type=page', d => ({'/resources?tab=all&kind=webpage': d.total})),
     from('/api/homes', d => ({'/homes': d.homes.filter((h: any) => !h.archived).length})),
+    from('/api/todos', d => ({'/todos': d.open})),
     from('/api/collections', d => ({'/collections': (Array.isArray(d) ? d : d.collections || []).length})),
     from('/api/kinds', d => ({'/kinds': (d.classes || []).filter((c: any) => c.things > 0).length}))
   ],
   people: () => [
-    from<{voices: {auto: number}[]}>('/api/voices', d => ({'/people': d.voices.filter(v => !v.auto).length, '/people?show=unnamed': d.voices.filter(v => v.auto).length}))
+    from<{voices: {auto: number}[]}>('/api/voices', d => ({'/people': d.voices.filter(v => !v.auto).length, '/people?show=unnamed': d.voices.filter(v => v.auto).length})),
+    from('/api/papers?state=waiting', d => ({'/papers': d.filed}))
   ],
   capture: () => [
     from('/api/watch', d => ({'/watch': d.folders.length})),

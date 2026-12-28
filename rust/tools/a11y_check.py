@@ -224,6 +224,39 @@ def dialog_checks(page, base):
     return out
 
 
+def everything_box(page, base):
+    """The box that finds everything: its rows are named and reached by the arrows, Esc closes it and gives focus back."""
+    out = []
+    page.goto(base + "/more", wait_until="networkidle", timeout=45000)
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        page.keyboard.press("Control+k")
+        box = page.get_by_role("combobox", name="Find anything")
+        box.fill("settings")
+        page.get_by_role("option").first.wait_for(timeout=10000)
+        page.wait_for_timeout(1500)
+        for v in axe_run(page):
+            out.append(f"[{scheme}] {v['id']} ({v['impact']}): {v['help']}: " + "; ".join(n["target"] for n in v["nodes"]))
+        page.keyboard.press("ArrowDown")
+        told = page.evaluate("() => { const o = document.getElementById(document.activeElement.getAttribute('aria-activedescendant')); return !!o && o.getAttribute('aria-selected') === 'true' && o.getAttribute('role') === 'option'; }")
+        if not told:
+            out.append(f"[{scheme}] the arrows don't tell a screen reader which row is picked")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
+        if page.locator("dialog[open]").count():
+            out.append(f"[{scheme}] Esc doesn't close it")
+    page.emulate_media(color_scheme="light")
+    opener = page.get_by_role("button", name="Find anything").first
+    opener.focus()
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+    if not page.evaluate("() => (document.activeElement.getAttribute('aria-label') || document.activeElement.textContent).startsWith('Find anything')"):
+        out.append("after Esc, focus isn't back on the button that opened it")
+    return out
+
+
 def app():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import flows_e2e as fe  # its App, setup and http
@@ -257,6 +290,7 @@ def app():
                 except Exception as e:  # noqa: BLE001
                     results[path] = [f"didn't load: {e}"]
             results["(dialogs)"] = dialog_checks(page, base)
+            results["(Cmd+K)"] = everything_box(page, base)
             b.close()
     finally:
         web.send_signal(signal.SIGINT)

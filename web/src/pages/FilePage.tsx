@@ -49,6 +49,7 @@ import {useInfo} from '../App';
 import {AskPanel} from '../components/AskPanel';
 import {WordCloud} from '../components/WordCloud';
 import {useBatch} from '../components/Batch';
+import {VaultButton} from '../components/Vault';
 import {ErrorNote, Loading} from '../components/Page';
 import {JobProgress} from '../components/bits';
 import {Transcript} from './file/Transcript';
@@ -66,16 +67,20 @@ import {Timeline} from './file/Timeline';
 import {PlayerWave} from './file/Wave';
 import {ChapterList, Chapters, currentChapter} from './file/Chapters';
 import {Reading, Matches, SpeakerAction, activeIndex, findLines} from './file/Reading';
+import {usePluginPanels} from '../plugins/PluginFrame';
 import {AnalysisView} from '../resources/AnalysisView';
+import {Recorded} from '../resources/Recorded';
 import {StepsReview} from '../resources/StepsReview';
 import {SummaryPanel, SpeakersPanel, EntitiesPanel, SimilarPanel, NotesPanel, FilesPanel, IIIFPanel, parseSummary} from './file/Side';
 import {Describe} from './file/Describe';
 import {ShareDialog} from './file/Share';
 import {Garbled, GarbledNotice, RepairDialog} from './file/Repair';
+import {CopiesPanel, CopyDialog, CopyKind, CopyMenu, CopyProgress, useCopies} from './file/Copies';
 import {download} from '../download';
 import {PanelDeck, PanelTab} from '../components/PanelDeck';
 import {ClassControl, CoverArt, TagsPanel} from './file/Library';
 import {Screen} from './file/Screen';
+import {Tracks} from './file/Tracks';
 import {DatasetsPanel, FacesPanel} from './file/UsedBy';
 import {FactsPanel} from './file/Facts';
 
@@ -85,7 +90,7 @@ const EXPORTS: [string, string][] = [['txt', 'Text'], ['dialog', 'Text with spea
   ['md', 'Markdown'], ['pdf', 'PDF'], ['json', 'JSON (everything)'], ['iiif', 'IIIF manifest'], ['notes', 'AI notes'], ['wav', 'Audio as WAV'], ['audio', 'The original file']];
 // every panel about a recording: each panel beside the transcript can show any of them
 const PANELS: PanelTab[] = [['summary', 'Summary'], ['speakers', 'Speakers'], ['entities', 'Entities'], ['notes', 'Notes'], ['similar', 'Similar'],
-  ['chat', 'Chat'], ['graph', 'Graph'], ['tags', 'Tags'], ['page', 'Page'], ['fields', 'Fields'], ['history', 'History'], ['files', 'Files'],
+  ['chat', 'Chat'], ['graph', 'Graph'], ['tags', 'Tags'], ['page', 'Page'], ['fields', 'Fields'], ['history', 'History'], ['files', 'Files'], ['copies', 'Copies'],
   ['faces', 'Faces'], ['facts', 'Facts'], ['questions', 'Questions'], ['datasets', 'Datasets'], ['metadata', 'Metadata'], ['iiif', 'IIIF'], ['details', 'Details'], ['ai', 'All AI notes'], ['mood', 'Mood and sounds'], ['words', 'Words'],
   ['activity', 'Activity'], ['analysis', 'What the nodes found'], ['steps', 'Steps on screen']].map(([key, label]) => ({key, label}));
 const FIRST_PANELS = ['summary', 'speakers', 'entities', 'notes', 'similar', 'tags'];
@@ -152,6 +157,11 @@ export default function FilePage({id}: {id: number}) {
   let [titleEdit, setTitleEdit] = useState<string | null>(null);
   let batch = useBatch(() => res.reload());
   let work = useJob(() => changed());
+  let copies = useCopies(id, () => {
+    setTick(t => t + 1);
+    openTab('copies');
+  });
+  let [copyKind, setCopyKind] = useState<CopyKind | null>(null);
   let side = useRef<HTMLDivElement>(null);
   let findBox = useRef<HTMLDivElement>(null);
   let doc = res.data;
@@ -169,6 +179,7 @@ export default function FilePage({id}: {id: number}) {
     logActivity('view', id);
   }, [id]);
   // (a video plays its picture too, on the screen above the transcript)
+  let plugged = usePluginPanels(doc?.media.has_video ? 'video' : 'audio', `m${id}`);
   let track = useMemo(() => doc ? {id, name: doc.media.name, duration: doc.media.duration, video: !!doc.media.has_video} : null, [doc, id]);
   useEffect(() => {
     let t = params.get('t');
@@ -328,6 +339,8 @@ export default function FilePage({id}: {id: number}) {
         return <History fileId={id} onChanged={changed} />;
       case 'files':
         return <FilesPanel doc={doc} />;
+      case 'copies':
+        return <CopiesPanel fileId={id} name={m.title || m.name} original={m.has_video ? `/media/${id}?video=1` : undefined} tick={tick} copies={copies} onMake={setCopyKind} />;
       case 'faces':
         return <FacesPanel fileId={id} tick={tick} onSeek={seek} />;
       case 'datasets':
@@ -432,6 +445,7 @@ export default function FilePage({id}: {id: number}) {
               {access === 'public' ? <GlobeGrid /> : <Lock />}{access === 'public' ? 'Public' : access === 'restricted' ? 'Restricted' : 'Private'}
             </button>
           </div>
+          <Recorded target={`m${id}`} />
         </div>
         </div>
         <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center'})}>
@@ -453,6 +467,7 @@ export default function FilePage({id}: {id: number}) {
               </MenuSection>
             </Menu>
           </MenuTrigger>
+          <CopyMenu video={!!m.has_video} stereo={!!m.channels && !['1', 'mono'].includes(String(m.channels))} busy={!!copies.now} onPick={setCopyKind} />
           <MenuTrigger>
             <ActionButton><Refresh /><Text>Reprocess</Text></ActionButton>
             <Menu onAction={k => {
@@ -479,6 +494,7 @@ export default function FilePage({id}: {id: number}) {
               <MenuItem id="repair" isDisabled={!garbled.data?.lines.length}><Text>{`Repair garbled lines${garbled.data?.lines.length ? ` (${garbled.data.lines.length})` : ''}…`}</Text></MenuItem>
             </Menu>
           </MenuTrigger>
+          {m.exists && <VaultButton id={`m${id}`} name={m.title || m.name} onChanged={changed} />}
           <MenuTrigger>
             <ActionButton aria-label="More"><More /></ActionButton>
             <Menu onAction={k => {
@@ -500,6 +516,7 @@ export default function FilePage({id}: {id: number}) {
       </header>
 
       <JobProgress job={work} title="Working on it" onCancel={work.cancel} />
+      {!shownPanels.includes('copies') && <CopyProgress copies={copies} />}
       {!!doc.collections.length && (
         <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap', font: 'ui-sm', alignItems: 'center'})}>
           <span className={style({color: 'neutral-subdued'})}>In</span>
@@ -541,10 +558,10 @@ export default function FilePage({id}: {id: number}) {
             <ChapterList fileId={id} chapters={chapters.data ?? null} time={time} onSeek={seek} onChanged={changed} aiReady={aiReady} compact
               onMakeWithAI={() => work.start(() => runOnFile(id)('chapters'))} />
           )}
-          {!!m.has_video && (
+          <Tracks fileId={id} speakers={doc.speakers.length > 1} main={!!m.has_video && (
             <Screen fileId={id} captionQuery={`?v=${tick}-${doc.edits}${translation ? '&translation=1' : ''}`}
               onPlay={() => (here ? player.toggle() : player.play(track!, time))} />
-          )}
+          )} />
           <section aria-label="Player" className="fu-section" data-attn="medium">
             <div className={style({display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap'})}>
               <button type="button" className={bigPlay} style={{'--iconPrimary': 'white'} as any} aria-label={here && player.playing ? 'Pause' : 'Play'} disabled={!m.playable && !m.has_video}
@@ -614,7 +631,7 @@ export default function FilePage({id}: {id: number}) {
         </div>
 
         <div ref={side} className={style({alignSelf: 'start', minWidth: 0})}>
-          <PanelDeck tabs={PANELS} render={panel} columns={lay.columns} slots={lay.slots} defaults={FIRST_PANELS} want={want}
+          <PanelDeck key={plugged.tabs.length} tabs={[...PANELS, ...plugged.tabs]} render={k => panel(k) ?? plugged.panel(k)} columns={lay.columns} slots={lay.slots} defaults={FIRST_PANELS} want={want}
             storageKey="fusion.file.panels" label="About this recording" onShown={setShownPanels} />
         </div>
       </div>
@@ -635,6 +652,9 @@ export default function FilePage({id}: {id: number}) {
         {hlFor != null && doc.highlights?.some(h => h.id === hlFor.id) && (
           <HighlightDialog fileId={id} h={doc.highlights.find(h => h.id === hlFor.id)!} startComment={hlFor.comment} onChanged={changed} onSeek={seek} />
         )}
+      </DialogContainer>
+      <DialogContainer onDismiss={() => setCopyKind(null)}>
+        {copyKind && <CopyDialog kind={copyKind} translated={doc.segments.some(l => l.translation)} onCreate={(p, k) => copies.start(k, p)} />}
       </DialogContainer>
       <DialogContainer onDismiss={() => setRepairing(false)}>
         {repairing && garbled.data && <RepairDialog fileId={id} g={garbled.data} onDone={changed} />}

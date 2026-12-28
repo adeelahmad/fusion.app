@@ -11,6 +11,7 @@ import {Content} from '@react-spectrum/s2/Content';
 import {Dialog, DialogContainer} from '@react-spectrum/s2/Dialog';
 import {Heading} from '@react-spectrum/s2/Heading';
 import {MenuItem} from '@react-spectrum/s2/Menu';
+import {NumberField} from '@react-spectrum/s2/NumberField';
 import {Picker, PickerItem} from '@react-spectrum/s2/Picker';
 import {Radio, RadioGroup} from '@react-spectrum/s2/RadioGroup';
 import {TextField} from '@react-spectrum/s2/TextField';
@@ -73,7 +74,7 @@ export function HooksPanel({flows, flow}: {flows: FlowSummary[]; flow?: string})
         <div><h2 className="fu-h2">Webhooks</h2>
           <span className="fu-secdesc">
             {'Another program calls a hook’s address with its token: the workflow starts, or a run waiting at a “Wait for a webhook” step goes on. '}
-            {tunnel ? `Reachable from the internet through your Cloudflare tunnel (${tunnel}).` : 'On this computer only until the Cloudflare tunnel is connected (Settings › MCP and remote access).'}
+            {tunnel ? `Reachable from the internet through your Cloudflare tunnel (${tunnel}).` : 'On this computer only until the Cloudflare tunnel is connected (Settings › Sign-in and remote access).'}
           </span></div>
         <div className="fu-secactions">
           <Button variant="secondary" onPress={() => setMaking(true)} isDisabled={!flows.length}><Add /><span>New webhook</span></Button>
@@ -104,8 +105,13 @@ export function HooksPanel({flows, flow}: {flows: FlowSummary[]; flow?: string})
 function HookRow({h, tunnel, flowLabel, onChanged, onToken}: {h: Hook; tunnel: string | null; flowLabel: string | null; onChanged: () => void;
   onToken: (t: string) => void}) {
   let [open, setOpen] = useState(false);
+  let [limiting, setLimiting] = useState(false);
   let local = `${window.location.origin}${h.path}`;
   let act = async (k: string) => {
+    if (k === 'limit') {
+      setLimiting(true);
+      return;
+    }
     try {
       if (k === 'on' || k === 'off') {
         await patch(`/api/hooks/${h.id}`, {enabled: k === 'on'});
@@ -144,6 +150,7 @@ function HookRow({h, tunnel, flowLabel, onChanged, onToken}: {h: Hook; tunnel: s
         </div>
         <div className="fu-flowmeta">
           <span>{`Made ${ago(h.created)}`}</span>
+          <span>{h.per_minute ? `At most ${plural(h.per_minute, 'call')} a minute` : 'No limit on calls'}</span>
           {h.action === 'resume' && <span>{`Its id for a “Wait for a webhook” step: ${h.id}`}</span>}
           {h.last ? <span>{`Last call ${ago(h.last.at)}: ${h.last.status} ${h.last.message}`}</span> : <span>Never called</span>}
           {h.recent.length > 0 && <button type="button" className="fu-link" onClick={() => setOpen(!open)}>{open ? 'Hide the calls' : `The last ${plural(h.recent.length, 'call')}`}</button>}
@@ -172,10 +179,48 @@ function HookRow({h, tunnel, flowLabel, onChanged, onToken}: {h: Hook; tunnel: s
         <MenuItem id="test">Call it now (a test)</MenuItem>
         <MenuItem id="token">Show the token and curl line</MenuItem>
         <MenuItem id="rotate">New token</MenuItem>
+        <MenuItem id="limit">Limit how often it’s called</MenuItem>
         <MenuItem id={h.enabled ? 'off' : 'on'}>{h.enabled ? 'Turn off' : 'Turn on'}</MenuItem>
         <MenuItem id="delete">Delete</MenuItem>
       </ActionMenu>
+      <DialogContainer onDismiss={() => setLimiting(false)}>{limiting && <LimitDialog h={h} onSaved={onChanged} />}</DialogContainer>
     </div>
+  );
+}
+
+function LimitField({value, onChange}: {value: number; onChange: (n: number) => void}) {
+  return <NumberField label="Most calls a minute" value={value} onChange={v => onChange(Number.isNaN(v) ? 0 : v)} minValue={0} maxValue={100000} step={1}
+    description="More than that are refused (429) and told when to try again. 0: no limit." />;
+}
+
+function LimitDialog({h, onSaved}: {h: Hook; onSaved: () => void}) {
+  let [n, setN] = useState(h.per_minute ?? 0);
+  let [busy, setBusy] = useState(false);
+  return (
+    <Dialog size="S">
+      {({close}) => (
+        <form onSubmit={async e => {
+          e.preventDefault();
+          setBusy(true);
+          try {
+            await patch(`/api/hooks/${h.id}`, {per_minute: n});
+            close();
+            onSaved();
+          } catch (err: any) {
+            ToastQueue.negative(err?.message || String(err), {timeout: 6000});
+          } finally {
+            setBusy(false);
+          }
+        }}>
+          <Heading slot="title">{`Limit ${h.title || h.id}`}</Heading>
+          <Content><LimitField value={n} onChange={setN} /></Content>
+          <ButtonGroup>
+            <Button variant="secondary" onPress={close}>Cancel</Button>
+            <Button variant="accent" type="submit" isPending={busy}>Save</Button>
+          </ButtonGroup>
+        </form>
+      )}
+    </Dialog>
   );
 }
 
@@ -183,6 +228,7 @@ function NewHookDialog({flows, flow, onMade}: {flows: FlowSummary[]; flow?: stri
   let [which, setWhich] = useState(flow || flows.find(f => !f.builtin)?.id || flows[0]?.id || '');
   let [title, setTitle] = useState('');
   let [action, setAction] = useState<'start' | 'resume' | 'event'>('start');
+  let [most, setMost] = useState(60);
   let [busy, setBusy] = useState(false);
   return (
     <Dialog size="M">
@@ -191,7 +237,7 @@ function NewHookDialog({flows, flow, onMade}: {flows: FlowSummary[]; flow?: stri
           e.preventDefault();
           setBusy(true);
           try {
-            let r = await post<{hook: Hook; token: string}>('/api/hooks', {flow: which, title: title.trim(), action});
+            let r = await post<{hook: Hook; token: string}>('/api/hooks', {flow: which, title: title.trim(), action, per_minute: most});
             close();
             onMade(r.hook, r.token);
           } catch (err: any) {
@@ -214,6 +260,7 @@ function NewHookDialog({flows, flow, onMade}: {flows: FlowSummary[]; flow?: stri
                 <Radio value="resume">Lets runs waiting at its “Wait for a webhook” step go on</Radio>
                 <Radio value="event">Sends an event (its name, files and data from the call) that workflows start on, wait for or stop on</Radio>
               </RadioGroup>
+              <LimitField value={most} onChange={setMost} />
             </div>
           </Content>
           <ButtonGroup>

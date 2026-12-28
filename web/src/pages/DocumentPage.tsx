@@ -15,6 +15,7 @@ import {date, plural} from '../format';
 import {navigate, useLocation} from '../router';
 import {ErrorNote, Loading} from '../components/Page';
 import {AskPanel} from '../components/AskPanel';
+import {usePluginPanels} from '../plugins/PluginFrame';
 import {PanelDeck, PanelTab} from '../components/PanelDeck';
 import {GraphView, TYPE_LABEL} from '../components/GraphView';
 import type {GraphData} from '../components/GraphView';
@@ -120,6 +121,7 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
     return () => window.removeEventListener('resize', on);
   }, []);
   let d = r.data;
+  let plugged = usePluginPanels(d?.kind || 'document', target);
   let names = useMemo(() => new Map((d?.names || []).map(n => [n.key, n])), [d]);
   let needle = find.trim().toLowerCase();
   let found = useMemo(() => (needle.length >= 2 ? (d?.blocks || []).filter(b => b.text.toLowerCase().includes(needle)).map(b => b.id) : []), [d, needle]);
@@ -293,7 +295,7 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
         )}
       </section>
       <div className="fu-doc-side">
-        <PanelDeck tabs={PANELS} render={panel} columns={1} slots={wide ? 2 : 2} defaults={FIRST_PANELS} want={want}
+        <PanelDeck key={plugged.tabs.length} tabs={[...PANELS, ...plugged.tabs]} render={k => panel(k) ?? plugged.panel(k)} columns={1} slots={wide ? 2 : 2} defaults={FIRST_PANELS} want={want}
           storageKey="fusion.document.panels" label="About this document" />
       </div>
       <button type="button" className="fu-doc-ask" onClick={() => setWant({key: 'chat', n: Date.now()})}><Chat /> Ask</button>

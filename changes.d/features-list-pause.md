@@ -1,0 +1,1 @@
+- The features list says that pausing now stops the work and frees its memory, and the website lists the locked databases.

@@ -33,6 +33,8 @@ import {RenameDialog} from './PeoplePage';
 import {ListenTo, VoiceSuggestions, type Clip} from '../people/Suggestions';
 import {FaceEditor} from '../people/FaceEditor';
 import {CatchUpPart} from '../people/CatchUp';
+import {FamilyPart} from '../people/Family';
+import {DropHere, PapersLine, PersonPapers} from '../people/Papers';
 import {HowKnown, PersonRank} from '../people/PeopleGraph';
 import '../resources/resources.css';
 
@@ -61,7 +63,7 @@ interface Sentiment {
 
 export default function PersonPage({name}: {name: string}) {
   let res = useApi<Profile>(`/api/people/${encodeURIComponent(name)}`);
-  let [tab, setTab] = useState('feed');
+  let [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get('tab') || 'feed');
   let [renaming, setRenaming] = useState(false);
   if (res.error) {
     return <Page><ErrorNote error={res.error} onRetry={res.reload} /></Page>;
@@ -75,7 +77,7 @@ export default function PersonPage({name}: {name: string}) {
     document.getElementById('person-more')?.scrollIntoView({behavior: 'smooth', block: 'start'});
   };
   return (
-    <>
+    <DropHere person={name} label={`Drop files or a folder: they’re ${name}’s.`} onDropped={() => goTab('papers')}>
       <ThingPage nid={`v${p.voice.id}`} title={name}
         crumbs={<><a href="/people" onClick={e => {
           e.preventDefault();
@@ -85,6 +87,8 @@ export default function PersonPage({name}: {name: string}) {
         about={(
           <>
             <CatchUpPart name={name} />
+            <FamilyPart name={name} />
+            <PapersLine name={name} onOpen={() => goTab('papers')} />
             <FaceStrip name={name} onMore={() => goTab('faces')} />
             <div className={style({display: 'flex', gap: 8, flexWrap: 'wrap', font: 'ui-sm'})}>
               <span>{`${p.stats.lines.toLocaleString()} lines · ${Math.round(p.stats.talk_share)}% of the talking where they are`}</span>
@@ -95,6 +99,7 @@ export default function PersonPage({name}: {name: string}) {
               <ActionButton size="S" onPress={() => goTab('voices')}><Text>Their voice</Text></ActionButton>
               <ActionButton size="S" onPress={() => goTab('faces')}><Text>Faces</Text></ActionButton>
               <ActionButton size="S" onPress={() => goTab('people')}><Text>With whom</Text></ActionButton>
+              <ActionButton size="S" onPress={() => goTab('papers')}><Text>Documents</Text></ActionButton>
               <ActionButton size="S" onPress={() => goTab('resources')}><Text>Resources</Text></ActionButton>
             </div>
           </>
@@ -104,6 +109,7 @@ export default function PersonPage({name}: {name: string}) {
       <Tabs aria-label={`About ${name}`} selectedKey={tab} onSelectionChange={k => setTab(String(k))}>
         <TabList>
           <Tab id="feed">Where they speak</Tab>
+          <Tab id="papers">Documents</Tab>
           <Tab id="resources">Resources</Tab>
           <Tab id="ai">AI profile</Tab>
           <Tab id="words">Topics and words</Tab>
@@ -115,6 +121,7 @@ export default function PersonPage({name}: {name: string}) {
           <Tab id="fields">Fields</Tab>
         </TabList>
         <TabPanel id="feed"><div className={style({paddingTop: 16})}><PersonFeed name={name} /></div></TabPanel>
+        <TabPanel id="papers"><div className={style({paddingTop: 16})}><PersonPapers name={name} /></div></TabPanel>
         <TabPanel id="resources"><div className={style({paddingTop: 16})}><PersonResources name={name} /></div></TabPanel>
         <TabPanel id="words">
           <div className={style({paddingTop: 16})}>
@@ -155,7 +162,7 @@ export default function PersonPage({name}: {name: string}) {
       <DialogContainer onDismiss={() => setRenaming(false)}>
         {renaming && <RenameDialog name={name} onDone={to => navigate(`/people/${encodeURIComponent(to)}`, {replace: true})} />}
       </DialogContainer>
-    </>
+    </DropHere>
   );
 }
 

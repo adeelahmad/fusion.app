@@ -3,20 +3,27 @@
 //! `<home>/derived`, or flows.json's `derived_dir`. Each file is written under a temporary name in its folder and
 //! renamed into place, so a reader sees the whole file or none. The catalogue's `derivatives` rows hold their
 //! metadata (`file` is the path below the root). Rebuildable, so not backed up.
+//!
+//! In a locked archive the files are locked as they come in (`fusion_crypt::door`, ADR-150); a row's size and digest
+//! are its contents' either way. So nothing opens the path a row gives by itself: it reads through the door, or takes
+//! [`readable`](DerivedStore::readable) where a program needs a file.
 
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use fusion_catalogue::Store;
 use fusion_config::{Env, PyError, Result};
+use fusion_crypt::door;
 use pycompat::Py;
 
-use crate::memo::{self, MemoKey, file_sha256, sha256_hex};
+use crate::memo::{self, MemoKey, sha256_hex, sha256_of};
 
 /// Where derived files are kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DerivedStore {
     pub root: PathBuf,
+    /// Its files are locked in a locked archive.
+    locked: bool,
 }
 
 /// A file put in the store: what its derivative row holds.
@@ -72,7 +79,22 @@ fn is_hex(s: &str, n: usize) -> bool {
 
 impl DerivedStore {
     pub fn new(root: impl Into<PathBuf>) -> DerivedStore {
-        DerivedStore { root: root.into() }
+        DerivedStore {
+            root: root.into(),
+            locked: true,
+        }
+    }
+
+    /// A store whose files stay readable in a locked archive too: what the person made, which they open themselves.
+    pub fn readable_files(self) -> DerivedStore {
+        DerivedStore {
+            locked: false,
+            ..self
+        }
+    }
+
+    fn locking(&self) -> bool {
+        self.locked && door::locking()
     }
 
     /// The store for a home: flows.json's `derived_dir` when it names one (`~` expanded, relative to the home),
@@ -128,13 +150,23 @@ impl DerivedStore {
         Ok(dir)
     }
 
+    fn write(&self, to: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        if self.locking() {
+            door::write(to, bytes).map(drop)
+        } else {
+            std::fs::write(to, bytes)
+        }
+    }
+
     /// These bytes as the memo's file `name`: written to a temporary name, then renamed into place.
     pub fn put(&self, m: &MemoKey, name: &str, bytes: &[u8]) -> Result<Stored> {
         let file = Self::relative(m, name)?;
         let dir = self.folder(m)?;
         let tmp = Self::temporary(&dir, name);
         let path = dir.join(name);
-        let written = std::fs::write(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, &path));
+        let written = self
+            .write(&tmp, bytes)
+            .and_then(|()| std::fs::rename(&tmp, &path));
         if let Err(e) = written {
             let _ = std::fs::remove_file(&tmp);
             return Err(os_error(&e, &path));
@@ -153,19 +185,31 @@ impl DerivedStore {
         let file = Self::relative(m, name)?;
         let dir = self.folder(m)?;
         let path = dir.join(name);
-        if std::fs::rename(from, &path).is_err() {
+        if self.locking() || std::fs::rename(from, &path).is_err() {
             let tmp = Self::temporary(&dir, name);
-            let copied = std::fs::copy(from, &tmp).and_then(|_| std::fs::rename(&tmp, &path));
+            let copied = if self.locking() {
+                // (a step may hand on a file it had from the store: its contents, not a locked file locked again)
+                door::open(from).and_then(|f| door::write(&tmp, f))
+            } else {
+                std::fs::copy(from, &tmp)
+            };
+            let copied = copied.and_then(|_| std::fs::rename(&tmp, &path));
             if let Err(e) = copied {
                 let _ = std::fs::remove_file(&tmp);
                 return Err(os_error(&e, from));
             }
             let _ = std::fs::remove_file(from);
         }
-        let size = std::fs::metadata(&path)
-            .map_err(|e| os_error(&e, &path))?
-            .len();
-        let digest = file_sha256(&path).map_err(|e| os_error(&e, &path))?;
+        Self::stored(file, path)
+    }
+
+    /// What a row says of a file that's in the store.
+    fn stored(file: String, path: PathBuf) -> Result<Stored> {
+        let look = || -> std::io::Result<(u64, String)> {
+            let f = door::open(&path)?;
+            Ok((f.len()?, sha256_of(f)?))
+        };
+        let (size, digest) = look().map_err(|e| os_error(&e, &path))?;
         Ok(Stored {
             file,
             path,
@@ -181,16 +225,7 @@ impl DerivedStore {
             let file = Self::relative(m, name)?;
             let path = self.dir_for(m)?.join(name);
             if path.is_file() {
-                let size = std::fs::metadata(&path)
-                    .map_err(|e| os_error(&e, &path))?
-                    .len();
-                let digest = file_sha256(&path).map_err(|e| os_error(&e, &path))?;
-                return Ok(Stored {
-                    file,
-                    path,
-                    size,
-                    digest,
-                });
+                return Self::stored(file, path);
             }
         }
         self.adopt(m, name, from)
@@ -213,6 +248,37 @@ impl DerivedStore {
         } else {
             Err(value_error(format!("not a derived file: {file:?}")))
         }
+    }
+
+    /// [`path_of`](Self::path_of), for a program or a library that takes only paths: a locked file's readable copy is
+    /// made below `room` (a step's work folder), which goes when the work is done.
+    pub fn readable(&self, file: &str, room: &Path) -> Result<PathBuf> {
+        let p = self.path_of(file)?;
+        door::readable(&p, room).map_err(|e| os_error(&e, &p))
+    }
+
+    /// Every file in the store, without the ones being written.
+    pub fn files(&self) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        let folders = |d: &Path, n: usize| -> Vec<PathBuf> {
+            std::fs::read_dir(d)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|e| is_hex(&e.file_name().to_string_lossy(), n))
+                .map(|e| e.path())
+                .collect()
+        };
+        for memo in folders(&self.root, 2).iter().flat_map(|f| folders(f, 64)) {
+            for e in std::fs::read_dir(memo).into_iter().flatten().flatten() {
+                if e.file_type().is_ok_and(|t| t.is_file())
+                    && plain_name(&e.file_name().to_string_lossy()).is_ok()
+                {
+                    out.push(e.path());
+                }
+            }
+        }
+        out
     }
 
     /// Memo folders no derivative names, older than `grace` (a step writes its files before it commits its rows),

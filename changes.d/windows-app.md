@@ -1,0 +1,1 @@
+- Fusion for Windows has an installer and a window of its own, with the menu by the clock and Quick Search. The one line for PowerShell uses it.

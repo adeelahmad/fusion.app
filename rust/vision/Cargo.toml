@@ -17,6 +17,12 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 sha2 = "0.10"
 ureq = { version = "3", features = ["platform-verifier"] }
 
+# Apple's own text recognition, on a Mac (ADR-166)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSError", "NSString"] }
+objc2-vision = { version = "0.3.2", default-features = false, features = ["std", "VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "VNTypes", "objc2-core-foundation"] }
+
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 

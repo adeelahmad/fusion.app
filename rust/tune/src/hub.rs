@@ -61,6 +61,22 @@ pub fn save(home: &Path, s: &Setup) -> Result<()> {
         .map_err(|e| fusion_config::path::os_error(&e, &p.to_string_lossy()))
 }
 
+/// The kinds of repository Fusion makes there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Repo {
+    Model,
+    Dataset,
+}
+
+impl Repo {
+    fn word(self) -> &'static str {
+        match self {
+            Repo::Model => "model",
+            Repo::Dataset => "dataset",
+        }
+    }
+}
+
 pub struct Hub {
     endpoint: String,
     token: String,
@@ -168,9 +184,9 @@ impl Hub {
     }
 
     /// The repository made (one already there is fine).
-    pub fn create(&self, repo: &str, private: bool) -> Result<()> {
+    pub fn create(&self, kind: Repo, repo: &str, private: bool) -> Result<()> {
         let (org, name) = repo.split_once('/').unwrap_or(("", repo));
-        let mut body = json!({"type": "model", "name": name, "private": private});
+        let mut body = json!({"type": kind.word(), "name": name, "private": private});
         if !org.is_empty() {
             body["organization"] = json!(org);
         }
@@ -185,10 +201,17 @@ impl Hub {
     }
 
     /// Files committed in one commit: `(path in the repo, bytes)`.
-    pub fn commit(&self, repo: &str, files: &[(String, Vec<u8>)], summary: &str) -> Result<String> {
+    pub fn commit(
+        &self,
+        kind: Repo,
+        repo: &str,
+        files: &[(String, Vec<u8>)],
+        summary: &str,
+    ) -> Result<String> {
+        let api = format!("{}/api/{}s/{repo}", self.endpoint, kind.word());
         // which go through LFS
         let pre = self.post(
-            &format!("{}/api/models/{repo}/preupload/main", self.endpoint),
+            &format!("{api}/preupload/main"),
             "application/json",
             json!({"files": files.iter().map(|(p, b)| json!({
                 "path": p, "size": b.len(), "sample": b64(&b[..b.len().min(512)]),
@@ -221,7 +244,7 @@ impl Hub {
         }
         if !objects.is_empty() {
             let batch = self.post(
-                &format!("{}/{repo}.git/info/lfs/objects/batch", self.endpoint),
+                &format!("{}.git/info/lfs/objects/batch", self.url(kind, repo)),
                 "application/vnd.git-lfs+json",
                 json!({"operation": "upload", "transfers": ["basic"], "hash_algo": "sha256",
                        "objects": objects.iter().map(|(o, b)| json!({"oid": o, "size": b.len()})).collect::<Vec<_>>()})
@@ -277,7 +300,7 @@ impl Hub {
         }
         let ndjson: String = lines.iter().map(|l| format!("{l}\n")).collect();
         let done = self.post(
-            &format!("{}/api/models/{repo}/commit/main", self.endpoint),
+            &format!("{api}/commit/main"),
             "application/x-ndjson",
             ndjson.as_bytes(),
             "committing",
@@ -290,8 +313,11 @@ impl Hub {
             .to_string())
     }
 
-    pub fn url(&self, repo: &str) -> String {
-        format!("{}/{repo}", self.endpoint)
+    pub fn url(&self, kind: Repo, repo: &str) -> String {
+        match kind {
+            Repo::Model => format!("{}/{repo}", self.endpoint),
+            Repo::Dataset => format!("{}/datasets/{repo}", self.endpoint),
+        }
     }
 }
 
@@ -392,8 +418,9 @@ pub fn publish(home: &Path, name: &str, repo: &str, private: bool) -> Result<(St
     let weights = read("adapter.safetensors")?;
     let desc = read("adapter.json")?;
     let about: Value = serde_json::from_slice(&desc).unwrap_or(Value::Null);
-    hub.create(repo, private)?;
+    hub.create(Repo::Model, repo, private)?;
     let commit = hub.commit(
+        Repo::Model,
         repo,
         &[
             ("adapter.safetensors".into(), weights),
@@ -402,5 +429,5 @@ pub fn publish(home: &Path, name: &str, repo: &str, private: bool) -> Result<(St
         ],
         &format!("Fusion adapter {name}"),
     )?;
-    Ok((hub.url(repo), commit))
+    Ok((hub.url(Repo::Model, repo), commit))
 }

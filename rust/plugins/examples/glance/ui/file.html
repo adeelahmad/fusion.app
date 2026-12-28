@@ -1,0 +1,15 @@
+<link rel="stylesheet" href="glance.css">
+<p id="what">Reading…</p>
+<script>
+  (async () => {
+    const what = document.getElementById('what');
+    try {
+      const {resource} = await fusion.about();
+      const r = await fusion.api('GET', `/api/resources/${resource}`);
+      const pieces = r.texts === 1 ? '1 piece of text' : `${r.texts} pieces of text`;
+      what.textContent = `${r.title || r.name}: ${r.kind}, ${pieces}.`;
+    } catch (e) {
+      what.textContent = e.message;
+    }
+  })();
+</script>

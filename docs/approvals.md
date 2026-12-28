@@ -27,6 +27,8 @@ passing it the value, connect the branch to that node's `go` input. A **Merge** 
 | Message | empty | More to read. `{file}`, `{flow}` and `{value}` are filled in. |
 | Timeout (minutes) | 0 (wait for you) | Decide by itself after this long. |
 | On timeout | reject | What a timeout decides: `reject` or `approve`. |
+| People who must approve | 1 | How many have to say yes before the run goes on. As many saying no reject it. |
+| Who can answer | anyone | Only these people, by name. Each answers once. |
 | Telegram | on | Also ask in Telegram, with buttons, when the bot is linked. |
 
 While it waits, the run's item shows as waiting ("waiting for a person to approve request N"). It holds no worker and
@@ -48,10 +50,25 @@ show it.
   send" is set to, as long as the bot is on.
 - **From an agent or a script**, through the API (below).
 
+- **From the pop-up itself.** When Fusion isn't in front, the notification has **Approve** and **Reject** on it, so
+  you can answer without opening Fusion: in Chrome and Edge (allow notifications in Settings › Notifications), in the
+  desktop app on Linux, and on a Mac as a small alert that goes away after a minute. Safari, Firefox and Windows' own
+  app show the notification without buttons: click it to open the request.
+
+## Several people
+
+Set **People who must approve** above 1 when one yes isn't enough. The request stays open, showing who has answered,
+until that many approve or that many reject. Add names under **Who can answer** to ask only them; then it's rejected
+as soon as too few are left to reach the number.
+
+Someone who signed in from elsewhere ([remote access](user/remote-access.md)) answers under the name they signed in with.
+On this computer, Fusion asks who's answering and takes their word for it: anyone who can use this computer can type
+any name. A timeout decides whoever is asked.
+
 ## The record
 
 Every request is kept with its answer in `approvals.json` in Fusion's home folder: approved or rejected, who answered
-(you, your Telegram name, or "timeout"), how (app, telegram, api, timeout), when, and your note. The Approvals page
+(you, your Telegram name, or "timeout"; every person's own answer when several were asked), how (app, notification, telegram, api, timeout), when, and your note. The Approvals page
 shows the history under *Approved*, *Rejected* and *All*.
 
 ## API
@@ -75,5 +92,4 @@ curl -X POST http://127.0.0.1:8765/api/approvals/12/answer \
 
 - Webhooks that start or resume runs are in [hooks-and-triggers.md](hooks-and-triggers.md); `hook.wait` and the
   approval node wait the same way.
-- Several approvers, or "two of three must approve".
-- Approving from the desktop app's own notification without opening Fusion.
+- Buttons on Windows' own notifications.

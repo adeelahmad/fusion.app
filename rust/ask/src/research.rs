@@ -57,6 +57,8 @@ pub struct Options {
     /// The assistant's conversation (the chat docked on every page, ADR-129): every app action is a tool, under
     /// the permission mode.
     pub assistant: bool,
+    /// An Ask conversation that can do things in Fusion too, under the permission mode (ADR-154).
+    pub act: bool,
 }
 
 impl Options {
@@ -115,6 +117,9 @@ pub struct State {
     pub truncated: bool,
     /// How many times the conversation was summarised to make room.
     pub compactions: u32,
+    /// With Fusion's own small model, the question was found to be about the archive, with nothing to do in the
+    /// app (ADR-154).
+    pub question: bool,
 }
 
 /// How a run keeps within the model's context and its token budget, beyond its steps and minutes. The chat runs
@@ -232,46 +237,8 @@ fn main_words(question: &str) -> Vec<String> {
     out
 }
 
-/// The `most` tools whose name and description share the most words with the question (their beginnings, so
-/// "tags" finds "tag"; a word in the name counts three times), then the searches, in their own order.
-fn closest_tools(specs: Vec<Value>, question: &str, most: usize) -> Vec<Value> {
-    let start = |w: &str| w.chars().take(5).collect::<String>();
-    let split = |t: &str| -> Vec<String> {
-        t.to_lowercase()
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|w| w.len() > 2)
-            .map(|w| start(w.trim_end_matches('s')))
-            .collect()
-    };
-    let asked = split(question);
-    let mut scored: Vec<(usize, usize)> = specs
-        .iter()
-        .enumerate()
-        .map(|(i, t)| {
-            let f = &t["function"];
-            let name = split(f["name"].as_str().unwrap_or_default());
-            let about = split(f["description"].as_str().unwrap_or_default());
-            let points = asked
-                .iter()
-                .map(|w| usize::from(name.contains(w)) * 3 + usize::from(about.contains(w)))
-                .sum::<usize>();
-            let search = f["name"]
-                .as_str()
-                .is_some_and(|n| matches!(n, "search_meaning" | "search_words"));
-            (points * 10 + usize::from(search) * 11, i)
-        })
-        .collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    let mut keep: Vec<usize> = scored.into_iter().take(most).map(|(_, i)| i).collect();
-    keep.sort_unstable();
-    specs
-        .into_iter()
-        .enumerate()
-        .filter(|(i, _)| keep.contains(i))
-        .map(|(_, t)| t)
-        .collect()
-}
-
+/// How many actions a larger model is given at once (it finds the others itself).
+const OFFERED: usize = 40;
 /// The places the search by meaning put first (at most three), as citations: `[#3 @ 00:00:42], [x12 p.3]`.
 fn closest_places(notes: &[String]) -> Option<String> {
     let found = notes
@@ -342,13 +309,15 @@ const ASKING: [&str; 22] = [
 pub const MAX_CONTINUATIONS: u32 = 8;
 const REPORT: &str = "Write a report in Markdown that answers the question below for the person who asked it, from the research notes (tool results) and draft answer. Structure: a title (# ...), **Summary** (3-6 sentences), **Findings** (bullets, each with its citations: [#12 @ 00:03:21] for recordings, [W3] for web pages, [F2] for files), **Details by source** (what each recording, page or file says, briefly, with short quotes), **Gaps and open questions**, and **Sources**. Use only what the notes support. Write in {lang}.\n\nQuestion: {question}\n\nDraft answer:\n{answer}\n\nResearch notes:\n{notes}";
 
-fn system_prompt(run: &Run<'_>, specs: &[Value]) -> String {
+/// How a question about the archive is taken up.
+pub const OPENING: &str = "You answer questions for the person who keeps this archive, using the tools. Search before answering, and read the parts that matter to confirm. When a search finds little, search again with other words.";
+
+fn system_prompt(run: &Run<'_>, specs: &[Value], asked_first: bool) -> String {
     let o = run.options;
     let mut p = match &run.instructions {
-        Some(own) => format!("{}\n", own.trim_end()),
-        None => String::from(
-            "You answer questions for the person who keeps this archive, using the tools. Search before answering, and read the parts that matter to confirm. When a search finds little, search again with other words.\n",
-        ),
+        // (Fusion's own small model, asked a question: it isn't told of the actions it isn't given)
+        Some(own) if !asked_first => format!("{}\n", own.trim_end()),
+        _ => format!("{OPENING}\n"),
     };
     if run.sources.recordings.is_some() {
         p.push_str("\nThe recordings: transcripts of recorded conversations, mostly Roman Urdu (Urdu in Latin letters) and English, transcribed automatically: expect misheard words and names, and spelling that varies. Search with the words people would have said (Roman Urdu or English, a few words, spelling variants: 'theek OR thik'); leave out filters unless the question asks for a speaker, language or folder. Lines look like '[hh:mm:ss] Speaker: text'.\n");
@@ -756,13 +725,160 @@ impl Run<'_> {
 
     /// Whether a quick question goes to Fusion's own small model with the recordings to answer from (not the
     /// assistant, whose tools are its own).
-    fn own_model(&self) -> bool {
+    fn own_model(&self, st: &State) -> bool {
         self.endpoint.provider == fusion_reads::llm::BUILTIN
             && self.options.depth != "deep"
             && !self.options.collect()
             && self.sources.recordings.is_some()
-            && self.sources.assist.is_none()
-            && self.instructions.is_none()
+            && (st.question || (self.sources.assist.is_none() && self.instructions.is_none()))
+    }
+
+    /// One short question to Fusion's own small model.
+    async fn small(
+        &self,
+        st: &mut State,
+        messages: &[Value],
+        most: u64,
+        label: &str,
+    ) -> Result<String, Failure> {
+        let call = Call {
+            messages,
+            tools: None,
+            max_tokens: Some(most),
+            on_text: None,
+            label,
+        };
+        let r = self
+            .client
+            .chat(&self.endpoint, &self.model, call, &self.cancel, self.emit)
+            .await?;
+        st.tokens += r.input_tokens + r.output_tokens;
+        Ok(r.content)
+    }
+
+    /// An answer that offers the first few of these, each once.
+    fn offer(&self, of: Vec<crate::assist::Choice>) -> String {
+        let mut some: Vec<crate::assist::Choice> = Vec::new();
+        for c in of {
+            if some.len() < 4 && !some.contains(&c) {
+                some.push(c);
+            }
+        }
+        let labels: Vec<&str> = some.iter().map(|c| c.about.as_str()).collect();
+        (self.emit)(json!({"type": "choose", "of": labels}));
+        crate::doing::offer(&some)
+    }
+
+    /// With Fusion's own small model, does what was asked for in the app: finds the action, has the model write its
+    /// arguments, runs it and has the model say what came of it. None: it's a question about the archive, which goes
+    /// on as any other. What it answers is never that something was done unless it was.
+    async fn act(
+        &mut self,
+        st: &mut State,
+        assist: &dyn crate::assist::Assist,
+    ) -> Option<Result<String, Failure>> {
+        use crate::assist::Meant;
+        let mut asked = self.options.question.clone();
+        let taken = crate::doing::taken(&self.history, &asked)
+            .and_then(|(about, first)| assist.offered(&about).map(|c| (c, first)));
+        let mut others = Vec::new();
+        let choice = if let Some((c, first)) = taken {
+            asked = first;
+            c
+        } else {
+            match assist.meant(&asked).await {
+                Meant::Question => return None,
+                Meant::Do(list) => {
+                    let first = list.first().cloned()?;
+                    others = list;
+                    first
+                }
+                Meant::Between(list) => {
+                    let reply = match self
+                        .small(st, &crate::doing::pick(&list, &asked, false), 4, "choose")
+                        .await
+                    {
+                        Ok(r) => r,
+                        Err(e) => return Some(Err(e)),
+                    };
+                    // the nearest and the model's pick agree, or the person picks
+                    let n = crate::doing::picked(&reply, &list).cloned();
+                    match n {
+                        Some(c) if c == list[0] => c,
+                        // (a look at the wrong thing does no harm, and is soon seen)
+                        n if list[0].reads && n.as_ref().is_none_or(|c| c.reads) => {
+                            n.unwrap_or_else(|| list[0].clone())
+                        }
+                        n => {
+                            let mut some: Vec<_> = n.into_iter().collect();
+                            some.extend(list);
+                            return Some(Ok(self.offer(some)));
+                        }
+                    }
+                }
+                Meant::Perhaps(list) => {
+                    if list.is_empty() {
+                        return None;
+                    }
+                    match self
+                        .small(st, &crate::doing::pick(&list, &asked, true), 4, "choose")
+                        .await
+                    {
+                        Ok(r) => crate::doing::picked(&r, &list).cloned()?,
+                        Err(e) => return Some(Err(e)),
+                    }
+                }
+            }
+        };
+        if self.cancel.is_cancelled() {
+            return Some(Ok(String::new()));
+        }
+        let args = match choice.args {
+            Some(a) => a,
+            None => {
+                let spec = assist.spec(&choice.name).unwrap_or_default();
+                let ask = crate::doing::fill(&spec, &assist.today(), &asked);
+                let reply = match self.small(st, &ask, 200, "arguments").await {
+                    Ok(r) => r,
+                    Err(e) => return Some(Err(e)),
+                };
+                match crate::doing::arguments(&spec, &reply, &asked) {
+                    Ok(a) => a,
+                    Err(_) if others.len() > 1 => return Some(Ok(self.offer(others))),
+                    Err(missing) => {
+                        return Some(Ok(crate::doing::ask_for(&choice.about, &missing)));
+                    }
+                }
+            }
+        };
+        let name = &choice.name;
+        st.calls += 1;
+        (self.emit)(
+            json!({"type": "tool", "name": name, "args": args, "n": st.calls, "of": self.options.steps}),
+        );
+        let cx = ToolCtx {
+            sources: self.sources,
+            model: Some((self.client, &self.endpoint, &self.model)),
+            cancel: &self.cancel,
+            note: self.emit,
+            pages_left: 0,
+            wide: false,
+        };
+        let (text, _) = tools::run(&cx, &mut st.cited, name, &args).await;
+        st.notes.push(format!("### {name} {args}\n{text}"));
+        (self.emit)(json!({"type": "result", "name": name, "text": short(&text, 4000)}));
+        if self.cancel.is_cancelled() {
+            return Some(Ok(String::new()));
+        }
+        // what stopped it is said as it is: a small model may take it for done
+        if let Some(why) = text
+            .strip_prefix("Error: ")
+            .or_else(|| text.strip_prefix("error: "))
+        {
+            return Some(Ok(format!("Not done: {why}")));
+        }
+        let tell = crate::doing::tell(&asked, &choice.about, &text, &self.output_language);
+        Some(self.small(st, &tell, 220, "answer").await)
     }
 
     /// A model you taught opens what it learned from at the right page first: it remembers how things are said, and
@@ -855,7 +971,62 @@ impl Run<'_> {
         if collecting {
             specs.extend(collection_specs());
         }
-        let own = self.own_model();
+        let assist = self.sources.assist.clone();
+        if let Some(a) = &assist {
+            let named = |t: &Value| {
+                t["function"]["name"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            if self.endpoint.provider == fusion_reads::llm::BUILTIN && !o.planned() {
+                if !st.question {
+                    if let Some(done) = self.act(st, a.as_ref()).await {
+                        if self.cancel.is_cancelled() {
+                            return End::Stopped;
+                        }
+                        return match done {
+                            Ok(answer) => {
+                                st.endpoint = self.endpoint.id.clone();
+                                st.model = self.model.clone();
+                                st.answer = answer;
+                                st.phase = "done".into();
+                                (self.save)(st);
+                                End::Done
+                            }
+                            Err(e) if e.cancelled => End::Stopped,
+                            Err(e) => failed(e),
+                        };
+                    }
+                    st.question = true;
+                }
+                specs.retain(|t| !a.owns(&named(t)));
+            } else {
+                // hundreds of actions are more than any model reads well (or cheaply): those nearest to what was
+                // asked, now and just before, and the tools that find and do the others
+                let mut asked = o.question.clone();
+                for m in self
+                    .history
+                    .iter()
+                    .rev()
+                    .filter(|m| m["role"] == "user")
+                    .take(2)
+                {
+                    asked.push('\n');
+                    asked.push_str(&short(&crate::llm::text_of(&m["content"]), 300));
+                }
+                let small = self.endpoint.provider == fusion_reads::llm::BUILTIN;
+                let near = a.specs_for(&asked, if small { 8 } else { OFFERED }).await;
+                let have: Vec<String> = specs
+                    .iter()
+                    .filter(|t| !a.owns(&named(t)))
+                    .map(named)
+                    .collect();
+                specs.retain(|t| !a.owns(&named(t)));
+                specs.extend(near.into_iter().filter(|t| !have.contains(&named(t))));
+            }
+        }
+        let own = self.own_model(st);
         if own {
             specs.retain(|t| {
                 t["function"]["name"]
@@ -863,14 +1034,12 @@ impl Run<'_> {
                     .is_some_and(|n| OWN_MODEL_TOOLS.contains(&n))
             });
         }
-        if self.endpoint.provider == fusion_reads::llm::BUILTIN && self.sources.assist.is_some() {
-            // the assistant's hundred-odd actions alone are more than it can read
-            specs = closest_tools(specs, &o.question, 12);
-        }
         if st.phase.is_empty() {
             st.endpoint = self.endpoint.id.clone();
             st.model = self.model.clone();
-            st.messages = vec![json!({"role": "system", "content": system_prompt(self, &specs)})];
+            st.messages = vec![
+                json!({"role": "system", "content": system_prompt(self, &specs, st.question)}),
+            ];
             st.messages.extend(self.history.iter().cloned());
             st.messages
                 .push(json!({"role": "user", "content": if self.continuing {
@@ -1305,7 +1474,7 @@ impl Run<'_> {
         }
         st.answer = answer.to_string();
         // the small model seldom cites: where to look, from the search made for it
-        if self.own_model()
+        if self.own_model(st)
             && !answer.contains("[#")
             && !answer.contains("[x")
             && let Some(places) = closest_places(&st.notes)
@@ -1530,22 +1699,6 @@ mod tests {
         assert_eq!(ids_in(&json!({"file_id": 4})), vec![4]);
         assert!(ids_in(&json!({})).is_empty());
         assert_eq!(collection_specs().len(), 4);
-    }
-
-    #[test]
-    fn the_tools_a_question_is_about() {
-        let tool = |n: &str, d: &str| json!({"type": "function", "function": {"name": n, "description": d}});
-        let all = vec![
-            tool("search_words", "Search the recordings by their words"),
-            tool("delete_dataset", "Delete a dataset"),
-            tool("create_tag", "Make a tag"),
-            tool("pause_flow", "Pause a workflow"),
-        ];
-        let names: Vec<String> = closest_tools(all, "Create a tag called garden", 2)
-            .iter()
-            .filter_map(|t| t["function"]["name"].as_str().map(str::to_string))
-            .collect();
-        assert_eq!(names, ["search_words", "create_tag"]);
     }
 
     #[test]

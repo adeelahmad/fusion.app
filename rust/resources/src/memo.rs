@@ -27,8 +27,12 @@ pub fn hex(bytes: &[u8]) -> String {
 
 /// The SHA-256 of a file's bytes, in hex (read in 1 MiB pieces).
 pub fn file_sha256(path: &Path) -> std::io::Result<String> {
+    sha256_of(std::fs::File::open(path)?)
+}
+
+/// The SHA-256 of everything this gives, in hex.
+pub fn sha256_of(mut f: impl Read) -> std::io::Result<String> {
     use sha2::Digest as _;
-    let mut f = std::fs::File::open(path)?;
     let mut h = sha2::Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
     loop {

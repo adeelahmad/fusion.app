@@ -11,7 +11,10 @@
 //! - [`people`] links addresses to people (the extension `fusion_mail`).
 //! - [`relevance`] decides, by rules, whether a message is worth taking in; [`inbox`] keeps every message with that
 //!   verdict, so held-back mail is still there to read and import (ADR-122).
-//! - [`steps`] holds the nodes `email.parse`, `email.text` and `email.people`; [`flows`] the flow `email`.
+//! - [`threads`] puts messages that answer each other in one conversation; [`mbox`] takes old mail in from a file;
+//!   [`msg`] reads Outlook's `.msg`.
+//! - [`steps`] holds the nodes `email.parse`, `email.text`, `email.people`, `email.thread` and `email.split`;
+//!   [`flows`] the flows `email` and `mailbox`.
 //! - [`api`] holds `/api/mail…`.
 
 #![forbid(unsafe_code)]
@@ -30,11 +33,16 @@ pub mod api;
 pub mod flows;
 pub mod imap;
 pub mod inbox;
+pub mod mbox;
+pub mod msg;
 pub mod parse;
 pub mod people;
 pub mod relevance;
+pub mod send;
 pub mod settings;
+pub mod signin;
 pub mod steps;
+pub mod threads;
 pub mod watch;
 
 #[cfg(test)]

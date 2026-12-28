@@ -1,0 +1,1 @@
+- The website's feature list has everything merged on 28 December: one box for everything, to-dos, work that goes on while your Mac is away, the vault and keeping a page from Safari.

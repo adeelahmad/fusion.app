@@ -1,0 +1,1 @@
+- The features list says what is true today: backups and pausing are no longer marked as tested, finished work has left the open list, and features that were missing from the website's list (answers with sources, text in many scripts, one list of what waits for you) are there.

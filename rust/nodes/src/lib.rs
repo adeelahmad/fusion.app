@@ -6,6 +6,8 @@
 #![forbid(unsafe_code)]
 
 pub mod crossbuild;
+pub mod handed;
+pub mod kept;
 pub mod meshlink;
 pub mod nodes;
 pub mod nodes_api;
@@ -14,6 +16,8 @@ pub mod releases;
 pub mod rented;
 pub mod replicate;
 pub mod sandboxes;
+pub mod sealed;
 pub mod sends;
 pub mod service;
 pub mod steps;
+pub mod turn;

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleDisplayName</key><string>Fusion</string>
+	<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>WKApplication</key><true/>
+	<!-- it asks the iPhone app: on its own it has nothing to show -->
+	<key>WKCompanionAppBundleIdentifier</key><string>$(FUSION_ID)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Fusion records what you say when you press Record, and sends it to your iPhone, then to your own computer.</string>
+	<!-- a recording goes on with the wrist down -->
+	<key>WKBackgroundModes</key>
+	<array><string>audio</string></array>
+</dict>
+</plist>

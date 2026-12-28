@@ -151,6 +151,121 @@ pub fn forget(st: &Store, eid: i64, ban: bool) -> Result<()> {
     db::commit(st)
 }
 
+/// What [`forget`] would take with it (the entity, its other names, relations and evidence), as JSON text that
+/// [`bring_back`] puts back.
+pub fn forgotten(st: &Store, eid: i64) -> Result<String> {
+    let Some(e) = db::one(st, "SELECT * FROM kg_entities WHERE id = ?", &[int(eid)])? else {
+        return Err(db::lookup_error("no such entity"));
+    };
+    let rows = |sql: &str, n: usize| -> Result<Py> {
+        Ok(Py::List(
+            db::all(st, sql, &vec![int(eid); n])?
+                .into_iter()
+                .map(Py::Dict)
+                .collect(),
+        ))
+    };
+    let data = dict([
+        ("entity", Py::Dict(e)),
+        (
+            "aliases",
+            rows("SELECT * FROM kg_aliases WHERE entity_id = ?", 1)?,
+        ),
+        (
+            "relations",
+            rows("SELECT * FROM kg_relations WHERE src = ? OR dst = ?", 2)?,
+        ),
+        (
+            "evidence",
+            rows(
+                "SELECT * FROM kg_evidence WHERE entity_id = ? OR relation_id IN \
+                 (SELECT id FROM kg_relations WHERE src = ? OR dst = ?)",
+                3,
+            )?,
+        ),
+    ]);
+    Ok(pycompat::to_json(&data).to_string())
+}
+
+/// Puts back an entity taken out with [`forget`], from what [`forgotten`] kept: its names, its relations with
+/// things still in the graph, and what was said about it in recordings still there. Its name isn't banned any more.
+pub fn bring_back(st: &Store, data: &str) -> Result<i64> {
+    let data = db::loads_or(&s(data.to_string()), Py::Dict(Dict::new()))?;
+    let Py::Dict(e) = must(&data, "entity")?.clone() else {
+        return Err(db::value_error("nothing kept to put back"));
+    };
+    let eid = i(at(&e, "id")).ok_or_else(|| db::value_error("nothing kept to put back"))?;
+    if db::one(st, "SELECT 1 FROM kg_entities WHERE id = ?", &[int(eid)])?.is_some() {
+        return Err(db::value_error("it's in the graph already"));
+    }
+    let there = |table: &str, id: &Py| -> Result<bool> {
+        Ok(db::one(
+            st,
+            &format!("SELECT 1 FROM {table} WHERE id = ?"),
+            std::slice::from_ref(id),
+        )?
+        .is_some())
+    };
+    let put = |table: &str, row: &Dict| -> Result<()> {
+        // (names from what was kept: only plain column names go into the SQL)
+        let (cols, vals): (Vec<String>, Vec<Py>) = row
+            .iter()
+            .map(|(k, v)| (k.to_str(), v.clone()))
+            .filter(|(k, _)| k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+            .unzip();
+        db::exec(
+            st,
+            &format!(
+                "INSERT OR IGNORE INTO {table}({}) VALUES ({})",
+                cols.join(", "),
+                vec!["?"; cols.len()].join(", ")
+            ),
+            &vals,
+        )?;
+        Ok(())
+    };
+    let list = |k: &str| -> Vec<Dict> {
+        match must(&data, k) {
+            Ok(Py::List(v)) => v
+                .iter()
+                .filter_map(|r| match r {
+                    Py::Dict(d) => Some(d.clone()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+    let mut e = e;
+    if !matches!(at(&e, "voice_id"), Py::None) && !there("voices", at(&e, "voice_id"))? {
+        e.insert(s("voice_id"), Py::None);
+    }
+    put("kg_entities", &e)?;
+    for a in list("aliases") {
+        put("kg_aliases", &a)?;
+    }
+    for r in list("relations") {
+        if there("kg_entities", at(&r, "src"))? && there("kg_entities", at(&r, "dst"))? {
+            put("kg_relations", &r)?;
+        }
+    }
+    for x in list("evidence") {
+        let rel = at(&x, "relation_id");
+        if there("media", at(&x, "media_id"))?
+            && (matches!(rel, Py::None) || there("kg_relations", rel)?)
+        {
+            put("kg_evidence", &x)?;
+        }
+    }
+    db::exec(
+        st,
+        "DELETE FROM kg_bans WHERE key = ?",
+        &[at(&e, "key").clone()],
+    )?;
+    db::commit(st)?;
+    Ok(eid)
+}
+
 pub fn bans(st: &Store) -> Result<Py> {
     let rows = db::all(
         st,

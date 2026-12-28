@@ -1,12 +1,10 @@
-//! The API for encrypted backups (pytts/web/backup_api.py), and each place's backup and check when they're due
-//! (backup.py's `Backups`): the passphrase (and the recovery key, shown once), the places backups go, backing up
+//! The API for encrypted backups, and each place's backup and check when they're due: the places Fusion can suggest
+//! and the ones backups go to, the recovery key (made with the first place, shown once) and the passphrase, backing up
 //! and checking now, the backups at a place - this computer's or another's - and putting one back.
 //!
-//! Answered here once the front door runs backups (`PYTTS_RUST_OWNS` has "backup"); installing what the
-//! original's encryption needs and putting a restored catalogue in place (a restart) stay the original's:
-//! the restored catalogue goes in place as the front door starts (`apply_pending`).
+//! A restored catalogue goes in place as the front door starts (`apply_pending`).
 
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -18,9 +16,13 @@ use pycompat::{Dict, Py};
 
 use crate::backup::{self as BK, text_of};
 use crate::offsite::{self, Here};
+use crate::repository::{self, For, Stop};
 
-pub const ROUTES: [&str; 9] = [
+pub const ROUTES: [&str; 12] = [
     "GET /api/backups",
+    "GET /api/backups/suggested",
+    "POST /api/backups/recovery",
+    "POST /api/backups/gpg",
     "POST /api/backups/passphrase",
     "POST /api/backups/places",
     "PATCH /api/backups/places/{id}",
@@ -31,14 +33,30 @@ pub const ROUTES: [&str; 9] = [
     "POST /api/backups/restore",
 ];
 
-/// The place being backed up now (its id).
-static RUNNING: Mutex<Option<String>> = Mutex::new(None);
+/// The place being backed up now (its id), and how far it is: read, of how much.
+static RUNNING: Mutex<Option<(String, u64, u64)>> = Mutex::new(None);
 
-fn running() -> Option<String> {
-    RUNNING.lock().unwrap_or_else(|e| e.into_inner()).clone()
+fn now_running() -> std::sync::MutexGuard<'static, Option<(String, u64, u64)>> {
+    RUNNING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn here(api: &Api) -> Result<Here> {
+/// A backup asked for by hand waits for the check Fusion does by itself: that stops, and comes round again.
+static WANTED: AtomicBool = AtomicBool::new(false);
+
+fn wait_for_turn(h: &Here, job: &Arc<Job>) {
+    WANTED.store(true, Ordering::SeqCst);
+    let end = std::time::Instant::now() + Duration::from_secs(120);
+    while !BK::free(h) && !job.is_cancelled() && std::time::Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    WANTED.store(false, Ordering::SeqCst);
+}
+
+fn running() -> Option<String> {
+    now_running().as_ref().map(|r| r.0.clone())
+}
+
+pub fn here(api: &Api) -> Result<Here> {
     Ok(Here::new(
         (*api.cfg()?).clone(),
         api.env.clone(),
@@ -66,6 +84,9 @@ fn refused(e: PyError) -> Result<Reply> {
 pub fn handle(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply>> {
     Some(match route {
         "GET /api/backups" => view(api).map(Reply::ok),
+        "GET /api/backups/suggested" => suggested(api),
+        "POST /api/backups/recovery" => recovery(api, req),
+        "POST /api/backups/gpg" => gpg(api, req),
         "POST /api/backups/passphrase" => passphrase(api, req),
         "POST /api/backups/places" => add(api, req),
         "PATCH /api/backups/places/{id}" => change(api, req),
@@ -80,8 +101,50 @@ pub fn handle(api: &Arc<Api>, route: &str, req: &Request) -> Option<Result<Reply
 
 fn view(api: &Api) -> Result<Py> {
     let mut st = BK::status(&here(api)?)?;
-    set(&mut st, "running", running().map_or(Py::None, s));
+    let run = now_running().clone();
+    if let Some((id, done, total)) = run {
+        set(&mut st, "running", s(id));
+        set(&mut st, "read", Py::Int(done.into()));
+        set(&mut st, "of", Py::Int(total.into()));
+    } else {
+        set(&mut st, "running", Py::None);
+    }
     Ok(st)
+}
+
+/// Places this computer has now that backups could go: drives plugged in, and the cloud drives set up in Storage.
+fn suggested(api: &Api) -> Result<Reply> {
+    crate::places::suggested(&here(api)?).map(Reply::ok)
+}
+
+/// `{kept: true}`: the recovery key shown is kept somewhere. Otherwise a new one, shown once, in place of the old.
+fn recovery(api: &Api, req: &Request) -> Result<Reply> {
+    let d = Py::Dict(req.json()?);
+    let h = here(api)?;
+    let done = if at(&d, "kept").truthy() {
+        BK::recovery_kept(&h).map(|()| Py::None)
+    } else {
+        BK::renew_recovery(&h).map(s)
+    };
+    match done {
+        Ok(key) => Ok(Reply::ok(dict([
+            ("recovery_key", key),
+            ("status", view(api)?),
+        ]))),
+        Err(e) => refused(e),
+    }
+}
+
+/// `{key}`: an OpenPGP public key that opens the backups and the archive too. `{remove}`: a fingerprint that doesn't any
+/// more.
+fn gpg(api: &Api, req: &Request) -> Result<Reply> {
+    let d = Py::Dict(req.json()?);
+    let h = here(api)?;
+    let done = match text_of(&d, "remove") {
+        gone if !gone.is_empty() => crate::gpg::remove(&h, &gone),
+        _ => crate::gpg::add(&h, &text_of(&d, "key")),
+    };
+    done.map_or_else(refused, |()| view(api).map(Reply::ok))
 }
 
 /// `{passphrase}` the first time (the answer has the recovery key: shown once); later `{passphrase, old}` or
@@ -107,39 +170,22 @@ fn target_of(d: &Py) -> String {
     pycompat::strip(&text_of(d, "target")).to_string()
 }
 
-/// A place backups go, checked first: the keys go there (refused when it holds another key's).
+/// A place backups go, checked first: the keys go there (refused when it holds another key's). With the first one the
+/// key is made, and the answer has its recovery key: shown once.
 fn add(api: &Api, req: &Request) -> Result<Reply> {
     let d = Py::Dict(req.json()?);
     let h = here(api)?;
-    let checked = (|| {
-        let dest = BK::clean_destination(&d, false)?;
-        let Some(have) = BK::local(&h) else {
-            return Err(BK::err("set a passphrase first"));
-        };
-        let target = text_of(&dest, "target");
-        if BK::destinations(&h)
-            .iter()
-            .any(|x| text_of(x, "target").trim_end_matches('/') == target.trim_end_matches('/'))
-        {
-            return Err(BK::err(format!("backups go to {target} already")));
-        }
-        let t = BK::Target::new(&h, &target);
-        BK::ensure_place(
-            &t,
-            at(&have, "doc"),
-            &text_of(&have, "key_id"),
-            &offsite::machine(&h),
-        )?;
-        Ok(dest)
-    })();
-    let dest = match checked {
-        Ok(dest) => dest,
-        Err(e) => return refused(e),
-    };
-    let mut all = BK::destinations(&h);
-    all.push(dest.clone());
-    BK::save_destinations(&h, all)?;
-    Ok(json(201, dict([("place", dest), ("status", view(api)?)])))
+    match crate::places::add(&h, &d) {
+        Ok((dest, key)) => Ok(json(
+            201,
+            dict([
+                ("place", dest),
+                ("recovery_key", key.map_or(Py::None, s)),
+                ("status", view(api)?),
+            ]),
+        )),
+        Err(e) => refused(e),
+    }
 }
 
 /// `{**old, **new}`, with the schedule's and keep's own keys merged too.
@@ -265,18 +311,32 @@ fn short(e: &PyError) -> String {
     e.message.chars().take(300).collect()
 }
 
-/// A backup to this place now (asked for, or due): told in the notifications.
+/// A backup to this place now: asked for (`by_hand`), or due.
 fn back_up(
     api: &Arc<Api>,
     h: &Here,
     dest: &Py,
     log: BK::Log,
     done: Option<BK::Progress>,
+    stop: Option<Stop>,
+    by_hand: bool,
 ) -> Result<Py> {
     let name = text_of(dest, "name");
-    *RUNNING.lock().unwrap_or_else(|e| e.into_inner()) = Some(text_of(dest, "id"));
-    let r = BK::take(h, dest, log, done);
-    *RUNNING.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *now_running() = Some((text_of(dest, "id"), 0, 0));
+    let shown = |read: u64, of: u64| {
+        if let Some(r) = now_running().as_mut() {
+            (r.1, r.2) = (read, of);
+        }
+        if let Some(p) = done {
+            p(read, of);
+        }
+    };
+    let whose = For {
+        stop,
+        work: (!by_hand).then(|| Arc::new(fusion_reads::rest::start("a backup"))),
+    };
+    let r = repository::take(h, dest, log, Some(&shown), &whose);
+    *now_running() = None;
     match &r {
         Ok(v) => {
             let n = |k: &str| fusion_reads::py::number(at(v, k)).unwrap_or(0.0);
@@ -290,19 +350,41 @@ fn back_up(
             let body = format!("{files} files, {:.1} MB sent{removed}", n("sent") / 1e6);
             tell(api, "backup_done", &format!("Backed up to {name}"), &body);
         }
-        Err(e) => tell(
-            api,
-            "backup_failed",
-            &format!("The backup to {name} failed"),
-            &short(e),
-        ),
+        Err(e) if e.kind == "Cancelled" => {}
+        // one that failed on its own is tried again by itself: told when that isn't helping, and once a day
+        Err(e) => {
+            if by_hand || BK::tell_now(h, dest) {
+                tell(
+                    api,
+                    "backup_failed",
+                    &format!("The backup to {name} isn't getting through"),
+                    &short(e),
+                );
+            }
+        }
     }
     r
 }
 
-/// The newest backup at a place checked (`full`: every piece; else 50 of them): a problem is told.
-fn check_place(api: &Arc<Api>, h: &Here, dest: &Py, full: bool) -> Result<Py> {
-    BK::verify(h, dest, if full { None } else { Some(50) }).inspect_err(|e| {
+/// The next part of a place's backups checked, and some files put back to try them (`full`: all of it): a problem is
+/// told.
+fn check_place(
+    api: &Arc<Api>,
+    h: &Here,
+    dest: &Py,
+    full: bool,
+    by_itself: bool,
+    log: BK::Log,
+    stop: Option<Stop>,
+) -> Result<Py> {
+    let whose = For {
+        stop,
+        work: by_itself.then(|| Arc::new(fusion_reads::rest::start("checking the backups"))),
+    };
+    repository::verify(h, dest, full, log, &whose).inspect_err(|e| {
+        if matches!(e.kind, "Cancelled" | "Away") {
+            return;
+        }
         let title = format!(
             "The check of {}'s backups found a problem",
             text_of(dest, "name")
@@ -328,13 +410,22 @@ fn now(api: &Arc<Api>, req: &Request) -> Result<Reply> {
     let title = format!("Backing up to {}", text_of(&dest, "name"));
     let work: jobs::Work = Arc::new(move |job: &Arc<Job>| {
         let h = here(&a)?;
-        back_up(&a, &h, &dest, &note(job), Some(&progress(job, "read")))
+        wait_for_turn(&h, job);
+        back_up(
+            &a,
+            &h,
+            &dest,
+            &note(job),
+            Some(&progress(job, "read")),
+            Some(&|| job.is_cancelled()),
+            true,
+        )
     });
     let job = jobs::new_job(api, "backup", &title, work);
     Ok(json(202, dict([("job", s(job.id.as_str()))])))
 }
 
-/// `{full: true}`: every piece fetched and opened (else 50 of them, and that each is there).
+/// `{full: true}`: everything there read (else the next part of it).
 fn check(api: &Arc<Api>, req: &Request) -> Result<Reply> {
     let h = here(api)?;
     let dest = match dest_of(&h, req) {
@@ -348,8 +439,10 @@ fn check(api: &Arc<Api>, req: &Request) -> Result<Reply> {
     };
     let a = api.clone();
     let title = format!("Checking the backups at {}", text_of(&dest, "name"));
-    let work: jobs::Work =
-        Arc::new(move |_job: &Arc<Job>| check_place(&a, &here(&a)?, &dest, full));
+    let work: jobs::Work = Arc::new(move |job: &Arc<Job>| {
+        let stop = || job.is_cancelled();
+        check_place(&a, &here(&a)?, &dest, full, false, &note(job), Some(&stop))
+    });
     let job = jobs::new_job(api, "backup", &title, work);
     Ok(json(202, dict([("job", s(job.id.as_str()))])))
 }
@@ -379,23 +472,13 @@ fn browse(api: &Api, req: &Request) -> Result<Reply> {
             &text_of(&d, "passphrase"),
             &text_of(&d, "recovery_key"),
         )?;
-        let mut out = Vec::new();
-        for (i, name) in BK::snapshots(&h, &target, &folder)?.into_iter().enumerate() {
-            let mut row = dict([("name", s(name.as_str()))]);
-            if i < 20 {
-                let m = BK::manifest(&h, &target, &name, &keys, &folder)?;
-                for k in ["made", "host", "bytes", "counts", "contents", "pytts"] {
-                    set(&mut row, k, at(&m, k).clone());
-                }
-            }
-            out.push(row);
-        }
+        let out = BK::listed(&h, &target, &folder, &keys)?;
         Ok(dict([("backups", list(out))]))
     })();
     listed.map(Reply::ok).or_else(refused)
 }
 
-/// `{target, machine?, name?, what: [catalogue, settings, transcripts, recordings], to?, overwrite?,
+/// `{target, machine?, name?, what: [catalogue, settings, transcripts, recordings, email], to?, overwrite?,
 /// passphrase?, recovery_key?}`: a job. Recordings and transcript files go back now; the catalogue and
 /// settings when the API restarts (POST /api/backups/apply).
 fn restore(api: &Arc<Api>, req: &Request) -> Result<Reply> {
@@ -405,14 +488,14 @@ fn restore(api: &Arc<Api>, req: &Request) -> Result<Reply> {
         Py::List(v) => v
             .iter()
             .filter_map(|w| match w {
-                Py::Str(t) if BK::CONTENTS.contains(&t.as_str()) => Some(t.clone()),
+                Py::Str(t) if BK::has_kind(t) => Some(t.clone()),
                 _ => None,
             })
             .collect(),
         Py::Dict(m) => m
             .iter()
             .filter_map(|(k, _)| match k {
-                Py::Str(t) if BK::CONTENTS.contains(&t.as_str()) => Some(t.clone()),
+                Py::Str(t) if BK::has_kind(t) => Some(t.clone()),
                 _ => None,
             })
             .collect(),
@@ -447,6 +530,8 @@ fn restore(api: &Arc<Api>, req: &Request) -> Result<Reply> {
             to: &to,
             overwrite: at(&d, "overwrite").truthy(),
         };
+        // (a new computer, or this one after its disk died, goes on with the key the backups have)
+        keys.adopt(&h)?;
         BK::restore(
             &h,
             &target,
@@ -454,6 +539,7 @@ fn restore(api: &Arc<Api>, req: &Request) -> Result<Reply> {
             &r,
             &note(job),
             Some(&progress(job, "put back")),
+            Some(&|| job.is_cancelled()),
         )
     });
     let job = jobs::new_job(api, "restore", "Putting a backup back", work);
@@ -490,12 +576,20 @@ fn look(api: &Arc<Api>) -> Result<()> {
     for d in BK::destinations(&h) {
         let name = text_of(&d, "name");
         if BK::due(&h, &d, None) {
-            if let Err(e) = back_up(api, &h, &d, &say, None) {
-                // noted in the status, told, tried again in an hour
+            if let Err(e) = back_up(api, &h, &d, &say, None, None, false) {
+                // noted in the status, and tried again by itself
                 say(&format!("backup to {name}: {}: {}", e.kind, e.message));
             }
         } else if BK::verify_due(&h, &d, None)
-            && let Err(e) = check_place(api, &h, &d, false)
+            && let Err(e) = check_place(
+                api,
+                &h,
+                &d,
+                false,
+                true,
+                &say,
+                Some(&|| WANTED.load(Ordering::SeqCst)),
+            )
         {
             say(&format!("checking {name}: {}: {}", e.kind, e.message));
         }

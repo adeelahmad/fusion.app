@@ -14,12 +14,12 @@
 	<key>LSRequiresIPhoneOS</key><true/>
 	<!-- the folder and the keychain group the app and the keyboard share (platform.rs reads it) -->
 	<key>FusionAppGroup</key><string>$(FUSION_GROUP)</string>
-	<!-- the pairing QR's link -->
+	<!-- the pairing QR's link, and links other apps and shortcuts open (rust/phone/src/links.rs) -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-			<key>CFBundleURLSchemes</key><array><string>fusion-phone</string></array>
+			<key>CFBundleURLSchemes</key><array><string>fusion-phone</string><string>fusion</string></array>
 		</dict>
 	</array>
 	<!-- plain HTTP only inside the owner's own mesh (rust/mesh), which is encrypted itself; everything else is HTTPS -->
@@ -34,10 +34,17 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Fusion searches your archive on your own computer over your private mesh.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Fusion records what you say when you press Record, and sends it to your own computer only.</string>
+	<string>Fusion hears you when you talk with it, press Record or film a video. What you say stays on this device and your own computer.</string>
+	<!-- a recording shows on the lock screen for as long as it goes on (app/Live.swift) -->
+	<key>NSSupportsLiveActivities</key><true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Fusion takes photos, films and scans paper when you ask it to, and sends them to your own computer only.</string>
 	<!-- a recording goes on, and a recording plays on, with the screen locked -->
 	<key>UIBackgroundModes</key>
-	<array><string>audio</string></array>
+	<array><string>audio</string><string>processing</string></array>
+	<!-- what waits to be sent goes in the background too (ios/src/later.rs) -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array><string>$(PRODUCT_BUNDLE_IDENTIFIER).send</string></array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key><false/>
@@ -53,6 +60,9 @@
 		</dict>
 	</dict>
 	<key>UILaunchScreen</key><dict/>
+	<!-- Fusion's own folder in the Files app: what's put in "Send to Fusion" there is sent -->
+	<key>UIFileSharingEnabled</key><true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

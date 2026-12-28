@@ -1,22 +1,29 @@
-//! Voice chat's routes (`/api/voice…`, ADR-131): what you say heard by the built-in whisper.cpp (the
-//! transcription's own model and settings), replies spoken by the system's synthesizer (fusion-voice:
-//! AVSpeechSynthesizer on macOS), and the voice settings (`voice.json` in Fusion's home).
+//! Voice chat's routes (`/api/voice…`, ADR-131 and ADR-155): what you say heard while you say it, by Apple's on-device
+//! recognition where it knows the language (macOS 26 and later) or the transcription's own model (`fusion_voice::turn`
+//! decides), replies spoken by the system's synthesizer or Fusion's own voices, and the voice settings (`voice.json` in
+//! Fusion's home).
 //!
-//! The web app records and plays; this only turns audio into words and words into audio. Nothing is kept: the
-//! recording and the spoken reply live only for the request.
+//! The web app records and plays; this only turns audio into words and words into audio. Nothing is kept: what's said
+//! lives in memory until it's heard, and a spoken reply only for its request.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use fusion_reads::api::{Api, Reply, Request};
-use fusion_voice::VoiceSettings;
+use fusion_voice::apple::{self, Languages};
+use fusion_voice::turn::{self, Hearer, Turn};
+use fusion_voice::{VoiceSettings, pick};
 use pycompat::{Dict, Py};
 
-pub const ROUTES: [&str; 6] = [
+pub const ROUTES: [&str; 8] = [
     "GET /api/voice",
     "PUT /api/voice/settings",
     "POST /api/voice/transcribe",
+    "POST /api/voice/hear",
+    "POST /api/voice/language",
     "POST /api/voice/speak",
     "POST /api/voice/warm",
     "GET /api/voice/voices",
@@ -124,8 +131,15 @@ fn opts(
     })
 }
 
-/// What was said, as words (16 kHz mono samples in).
-fn hear(o: &fusion_pipeline::whisper::Opts, samples: &[f32]) -> Result<String, String> {
+/// Set to stop a hearing that's no longer wanted: the clip has grown, and the whole of it is heard next.
+static HURRY: LazyLock<Arc<AtomicBool>> = LazyLock::new(Arc::default);
+
+/// What was said, as words (16 kHz mono samples in). `partial`: [`HURRY`] stops it.
+fn hear(
+    o: &fusion_pipeline::whisper::Opts,
+    samples: &[f32],
+    partial: bool,
+) -> Result<String, String> {
     if fusion_pipeline::light::is(&o.model) {
         // `light` is several models: one that isn't here yet downloads in the background too
         let get = |part| {
@@ -137,12 +151,243 @@ fn hear(o: &fusion_pipeline::whisper::Opts, samples: &[f32]) -> Result<String, S
                 }))
             }
         };
-        let segs = fusion_pipeline::light::transcribe(o, samples, |_| {}, || false, &get)?;
+        let segs = if partial {
+            fusion_pipeline::light::transcribe(
+                o,
+                samples,
+                |_| {},
+                || HURRY.load(Ordering::Relaxed),
+                &get,
+            )?
+        } else {
+            fusion_pipeline::light::transcribe(o, samples, |_| {}, || false, &get)?
+        };
         return Ok(words_of(&segs));
     }
-    // no capturing abort callback: whisper-rs keeps a pointer to it past its life (see fusion-whisper notes)
-    let segs = fusion_pipeline::whisper::transcribe(o, samples, |_| {}, || false)?;
+    let stop = partial.then(|| HURRY.clone());
+    let segs = fusion_pipeline::whisper::transcribe(o, samples, |_| {}, stop)?;
     Ok(words_of(&segs))
+}
+
+/// The transcription's model, for what's said ([`fusion_voice::turn`]).
+struct Own {
+    cfg: Arc<fusion_config::Settings>,
+    voice: VoiceSettings,
+}
+
+impl Hearer for Own {
+    fn hear(&self, samples: &[f32], language: &str, partial: bool) -> Result<String, String> {
+        if partial {
+            HURRY.store(false, Ordering::Relaxed);
+        }
+        hear(&opts(&self.cfg, &self.voice, language)?, samples, partial)
+    }
+
+    fn tell(&self, samples: &[f32]) -> Result<Vec<(String, f32)>, String> {
+        // (a model that isn't here isn't fetched only to check on Apple's)
+        let set = text(&self.cfg, "model");
+        let (file, true) = fusion_pipeline::preflight::speech_model_file(&set)? else {
+            return Err(no_model(&set));
+        };
+        let odds = fusion_pipeline::whisper::languages(&file, samples, threads(&self.cfg))?;
+        Ok(odds.into_iter().map(|(l, p)| (l.to_string(), p)).collect())
+    }
+
+    fn hurry(&self) {
+        HURRY.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The languages Apple hears on this computer. Asking takes a moment, so what's known is kept; a model fetched since is
+/// added by [`fetch_apple`].
+fn apples() -> MutexGuard<'static, Languages> {
+    static KNOWN: OnceLock<Mutex<Languages>> = OnceLock::new();
+    KNOWN
+        .get_or_init(|| Mutex::new(apple::languages()))
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Apple's model for a language, fetched by macOS in the background, once at a time. Until it's here Fusion's hears.
+fn fetch_apple(language: String) {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    std::thread::spawn(move || {
+        fusion_reads::logs::info(&format!(
+            "voice: macOS is fetching Apple's speech model for {language}"
+        ));
+        match apple::fetch(&language) {
+            Ok(()) => *apples() = apple::languages(),
+            Err(e) => {
+                fusion_reads::logs::info(&format!(
+                    "voice: Apple's speech model for {language} didn't arrive ({e}), so Fusion's own hears it"
+                ));
+                // not again until Fusion next starts
+                apples().can.retain(|l| *l != language);
+            }
+        }
+        BUSY.store(false, Ordering::Release);
+    });
+}
+
+/// What's being said now, by the page's own name for it.
+struct Said {
+    turn: Arc<Turn>,
+    seen: Instant,
+}
+
+fn turns() -> MutexGuard<'static, HashMap<String, Said>> {
+    static TURNS: OnceLock<Mutex<HashMap<String, Said>>> = OnceLock::new();
+    TURNS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The longest one thing said may be, and how long one that nobody finishes is kept.
+const LONGEST: f64 = 8.0 * 60.0;
+const FORGOTTEN: Duration = Duration::from_secs(60);
+/// How many may be said at once (each page and phone has one).
+const AT_ONCE: usize = 16;
+
+/// `POST /api/voice/language`, a WAV of the first seconds of something said: which languages it could be, likeliest
+/// first (`{"odds": [["ur", 0.93], …]}`). A phone that hears by itself asks whether it's its own language (ADR-155).
+fn language_route(api: &Arc<Api>, home: &Path, req: &Request) -> fusion_config::Result<Reply> {
+    let samples = match fusion_voice::wav::decode(&req.body) {
+        Ok((x, rate)) => fusion_voice::wav::resample(&x, rate, 16000),
+        Err(e) => return Ok(fusion_reads::api::fail(&e, 400)),
+    };
+    let own = Own {
+        cfg: api.cfg()?,
+        voice: fusion_voice::settings::load(home),
+    };
+    let mut odds = match own.tell(&samples) {
+        Ok(o) => o,
+        Err(e) => return Ok(fusion_reads::api::fail(&e, 409)),
+    };
+    odds.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let row = |(l, p): (String, f32)| Py::List(vec![s(&l), Py::Float(f64::from(p))]);
+    let mut d = Dict::new();
+    d.insert(
+        s("odds"),
+        Py::List(odds.into_iter().take(8).map(row).collect()),
+    );
+    Ok(Reply::ok(Py::Dict(d)))
+}
+
+/// `POST /api/voice/hear?id=…[&last=1][&language=…][&system=en-AU][&drop=1]`, a WAV of the sound since the last call: the
+/// words so far, and with `last` all of them.
+fn hear_route(api: &Arc<Api>, home: &Path, req: &Request) -> fusion_config::Result<Reply> {
+    let fail = |m: &str, code: u16| Ok(fusion_reads::api::fail(m, code));
+    let id = req.q("id").unwrap_or("").to_string();
+    if id.is_empty() || id.len() > 64 {
+        return fail("Say which turn this sound belongs to (?id=…).", 400);
+    }
+    if req.q("drop").is_some() {
+        turns().remove(&id);
+        return Ok(Reply::ok(Py::Dict(Dict::new())));
+    }
+    let samples = if req.body.is_empty() {
+        Vec::new()
+    } else {
+        match fusion_voice::wav::decode(&req.body) {
+            Ok((x, rate)) => fusion_voice::wav::resample(&x, rate, 16000),
+            Err(e) => return fail(&e, 400),
+        }
+    };
+    let last = req.q("last").is_some();
+    let known = {
+        let mut all = turns();
+        all.retain(|k, s| *k == id || s.seen.elapsed() < FORGOTTEN);
+        all.get_mut(&id).map(|s| {
+            s.seen = Instant::now();
+            s.turn.clone()
+        })
+    };
+    let turn = match known {
+        Some(t) => t,
+        None if req.q("next").is_some() => {
+            // Fusion restarted, or it was silent for a minute: the page has all the sound and sends it whole
+            return fail("Fusion lost the start of what you said.", 410);
+        }
+        None => {
+            let cfg = api.cfg()?;
+            let voice = fusion_voice::settings::load(home);
+            let set = [
+                req.q("language").unwrap_or(""),
+                voice.language.as_str(),
+                &text(&cfg, "language"),
+            ]
+            .into_iter()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .unwrap_or("")
+            .to_string();
+            let plan = turn::plan(
+                &voice.hearing,
+                &set,
+                req.q("system").unwrap_or(""),
+                &apples(),
+            );
+            if let Some(l) = &plan.fetch {
+                fetch_apple(l.clone());
+            }
+            // Fusion's own model has to be here when Apple's doesn't hear this
+            if plan.apple.is_none()
+                && let Err(e) = model(&cfg)
+            {
+                return fail(&e, 409);
+            }
+            let t = Turn::new(plan, Arc::new(Own { cfg, voice }));
+            let mut all = turns();
+            if all.len() >= AT_ONCE {
+                return fail(
+                    "Too many microphones are talking to Fusion at once. Try again in a minute.",
+                    429,
+                );
+            }
+            all.insert(
+                id.clone(),
+                Said {
+                    turn: t.clone(),
+                    seen: Instant::now(),
+                },
+            );
+            t
+        }
+    };
+    let started = Instant::now();
+    let too_long = turn.seconds() > LONGEST;
+    let now = if too_long {
+        turn::Now::default()
+    } else {
+        turn.add(&samples)
+    };
+    let now = if last || too_long {
+        let r = turn.finish();
+        turns().remove(&id);
+        match r {
+            Ok(n) => n,
+            Err(e) => return fail(&format!("What you said couldn't be heard: {e}"), 500),
+        }
+    } else {
+        now
+    };
+    let mut d = Dict::new();
+    d.insert(s("text"), s(&now.text));
+    d.insert(s("by"), s(now.by));
+    d.insert(s("last"), Py::Bool(last || too_long));
+    d.insert(
+        s("seconds"),
+        Py::Float((turn.seconds() * 100.0).round() / 100.0),
+    );
+    d.insert(
+        s("ms"),
+        Py::Int((started.elapsed().as_millis() as i64).into()),
+    );
+    Ok(Reply::ok(Py::Dict(d)))
 }
 
 fn words_of(segs: &[fusion_reads::text::Seg]) -> String {
@@ -174,7 +419,7 @@ pub fn hear_clip(
         with_context: false,
         extra: shlex::split(&text(cfg, "whisper_args")).unwrap_or_default(),
     };
-    fusion_pipeline::whisper::transcribe(&o, &samples, |_| {}, || false).map_err(failed)
+    fusion_pipeline::whisper::transcribe(&o, &samples, |_| {}, None).map_err(failed)
 }
 
 fn threads(cfg: &fusion_config::Settings) -> i32 {
@@ -241,6 +486,12 @@ fn view(home: &Path, cfg: Option<&fusion_config::Settings>) -> Py {
         let set = text(c, "model");
         fusion_pipeline::preflight::speech_model_file(&set).map_err(|_| no_model(&set))
     });
+    let heard_by_apple = settings.hearing != "fusion";
+    let known = if heard_by_apple {
+        apples().clone()
+    } else {
+        Languages::default()
+    };
     let (ready, why, name) = match found {
         Some(Ok((p, _))) => (
             true,
@@ -256,8 +507,12 @@ fn view(home: &Path, cfg: Option<&fusion_config::Settings>) -> Py {
             String::new(),
         ),
     };
-    d.insert(s("hearing"), Py::Bool(ready));
-    d.insert(s("hearing_problem"), s(&why));
+    // (Apple's hears without Fusion's own model)
+    let apple_only = !ready && !known.has.is_empty();
+    d.insert(s("hearing"), Py::Bool(ready || apple_only));
+    d.insert(s("hearing_problem"), s(if apple_only { "" } else { &why }));
+    d.insert(s("apple"), json(&known.can));
+    d.insert(s("apple_here"), json(&known.has));
     d.insert(s("hearing_model"), s(&name));
     Py::Dict(d)
 }
@@ -302,6 +557,8 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
             let cfg = api.cfg().ok();
             Some(Ok(Reply::ok(view(&home, cfg.as_deref()))))
         }
+        "POST /api/voice/hear" => Some(hear_route(api, &home, req)),
+        "POST /api/voice/language" => Some(language_route(api, &home, req)),
         "POST /api/voice/warm" => {
             // load the speech model now (a second of silence), so the first thing said isn't kept waiting
             let cfg = match api.cfg() {
@@ -310,11 +567,22 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
             };
             let voice = fusion_voice::settings::load(&home);
             let started = Instant::now();
+            // Apple hears, and Fusion's own model was never fetched: opening the microphone doesn't start gigabytes
+            let own = fusion_pipeline::preflight::speech_model_file(&text(&cfg, "model"));
+            if voice.hearing != "fusion"
+                && !matches!(own, Ok((_, true)))
+                && !apples().has.is_empty()
+            {
+                let mut d = Dict::new();
+                d.insert(s("ready"), Py::Bool(true));
+                d.insert(s("ms"), Py::Int(0.into()));
+                return Some(Ok(Reply::ok(Py::Dict(d))));
+            }
             let r = opts(&cfg, &voice, "").and_then(|o| {
                 if fusion_pipeline::light::is(&o.model) {
                     fusion_pipeline::light::warm(&o).map(|()| String::new())
                 } else {
-                    hear(&o, &[0.0f32; 16000])
+                    hear(&o, &[0.0f32; 16000], false)
                 }
             });
             Some(Ok(match r {
@@ -352,7 +620,7 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
             let words = if seconds < 0.3 || loud < 0.01 {
                 String::new()
             } else {
-                match hear(&o, &samples) {
+                match hear(&o, &samples, false) {
                     Ok(t) => t,
                     Err(e) => return fail(&format!("What you said couldn't be heard: {e}"), 500),
                 }
@@ -399,6 +667,27 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
                 .get("engine")
                 .and_then(|v| v.as_str())
                 .unwrap_or(&saved.engine);
+            let here = if engine == "kokoro" {
+                own_voices()
+            } else {
+                fusion_voice::voices()
+            };
+            // a voice reads its own alphabet only: Urdu or Hindi goes to one that can (none here: say so)
+            let (engine, voice) = match pick::voice(&words, &voice, &here) {
+                Ok(v) => (engine, v),
+                Err(l) => match pick::voice(&words, "", &own_voices()) {
+                    Ok(v) => ("kokoro", v),
+                    Err(_) => {
+                        return fail(
+                            &format!(
+                                "There's no voice for {} on this computer, so this isn't read aloud.",
+                                pick::name(l)
+                            ),
+                            422,
+                        );
+                    }
+                },
+            };
             if engine == "kokoro" {
                 return Some(Ok(match own(&words, &voice, rate) {
                     Ok(wav) => spoken(wav),
@@ -446,6 +735,6 @@ mod tests {
     #[test]
     fn the_routes_are_all_answered_here() {
         assert!(ROUTES.iter().all(|r| r.contains("/api/voice")));
-        assert_eq!(ROUTES.len(), 6);
+        assert_eq!(ROUTES.len(), 8);
     }
 }

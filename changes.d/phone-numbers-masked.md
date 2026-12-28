@@ -1,0 +1,1 @@
+- **Phone numbers without a country code are masked:** Pakistani and UK numbers such as 0300 1234567 and 020 7946 0958 are found and masked in datasets and by Find personal details, as numbers with +92 or +44 already were.

@@ -1,6 +1,6 @@
-// Pausing this node's work, another node's, or every node's: watched runs (transcription), sending
-// recordings to other nodes, copies to the default store. Pause after current work: what's in progress
-// finishes and nothing new starts. Pause now: it all stops where it is, and Resume carries on from there.
+// Pausing this node's work, another node's, or every node's: everything it does in the background (transcription,
+// workflows, indexing, copies). Pause: it all stops within seconds, what it did is kept and the memory goes back to
+// the computer. Pause after current work: the files it's on finish first. Resume carries on from there.
 import {useEffect, useReducer} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Button} from '@react-spectrum/s2/Button';
@@ -23,10 +23,13 @@ export interface PauseStatus {
   by?: string;
   going?: string[];
   queued?: number;
+  /** What Fusion takes of the computer's memory now, and the models still loaded (while paused). */
+  memory_mb?: number;
+  models?: string[];
 }
-export interface PauseNode {id: string; name: string; status: string; version?: string; can_pause: boolean; paused: PauseStatus}
+export interface PauseNode {id: string; name: string; status: string; version?: string; can_pause: boolean; paused: PauseStatus; /** What it's told once it can be reached. */ waiting?: 'pause' | 'resume' | null}
 export interface PauseOverview {here: {name: string; paused: PauseStatus}; nodes: PauseNode[]}
-interface Result {node: string; name: string; paused?: PauseStatus; error?: string}
+interface Result {node: string; name: string; paused?: PauseStatus; error?: string; waiting?: boolean}
 
 // One copy for the whole app (the side panel, the banner, the Nodes page), kept fresh: on pause events, as
 // runs end (a pause to finish settles then), every few seconds while something is finishing, else slowly.
@@ -56,7 +59,8 @@ function schedule() {
   if (!subscribers.size) {
     return;
   }
-  let settling = data && [data.here.paused, ...data.nodes.map(n => n.paused)].some(p => p.paused && p.state === 'pausing');
+  // (its memory going back is worth seeing too)
+  let settling = data && [data.here.paused, ...data.nodes.map(n => n.paused)].some(p => p.paused && (p.state === 'pausing' || p.models?.length));
   timer = setTimeout(load, settling ? 3000 : 20000);
 }
 
@@ -101,10 +105,14 @@ export async function act(what: 'finish' | 'now' | 'resume', where: string) {
       ? await post<{results: Result[]}>('/api/pause/resume', {where})
       : await post<{results: Result[]}>('/api/pause', {mode: what, where});
     let errors = r.results.filter(x => x.error).map(x => x.error!);
-    let done = names(r.results);
+    let done = names(r.results.filter(x => !x.waiting));
+    let later = names(r.results.filter(x => x.waiting));
     if (done) {
-      let verb = what === 'resume' ? 'Resumed' : what === 'now' ? 'Paused now' : 'Pausing after current work';
+      let verb = what === 'resume' ? 'Resumed' : what === 'now' ? 'Pausing' : 'Pausing after current work';
       ToastQueue.positive(`${verb}: ${done}`, {timeout: 4000});
+    }
+    if (later) {
+      ToastQueue.info(`Can't reach ${later} now. It will ${what === 'resume' ? 'resume' : 'pause'} as soon as it answers.`);
     }
     if (errors.length) {
       ToastQueue.negative(errors.join('; '));
@@ -116,29 +124,41 @@ export async function act(what: 'finish' | 'now' | 'resume', where: string) {
   }
 }
 
-/** A pause, in a few words: "Paused since 11:52, from pve" / "Finishing a transcription run, then paused". */
+const gb = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`);
+
+/** What the pause has left in memory: "letting go of memory (3.1 GB)" / "memory freed, Fusion uses 280 MB". */
+function memory(p: PauseStatus): string {
+  if (p.memory_mb == null) {
+    return '';
+  }
+  return p.models?.length ? `letting go of memory (${gb(p.memory_mb)} now)` : `memory freed, Fusion uses ${gb(p.memory_mb)}`;
+}
+
+/** A pause, in a few words: "Paused 5 min ago, memory freed, Fusion uses 280 MB" / "Stopping a transcription run". */
 export function describe(p: PauseStatus | undefined): string {
   if (!p?.paused) {
     return 'Working';
   }
   let by = p.by ? `, ${p.by}` : '';
   if (p.state === 'pausing') {
-    return `Finishing ${(p.going || []).join(', ') || 'what was in progress'}, then paused${by}`;
+    let going = (p.going || []).join(', ') || 'what was in progress';
+    let holds = p.memory_mb == null ? '' : ` (Fusion uses ${gb(p.memory_mb)})`;
+    return `${p.mode === 'now' ? 'Stopping' : 'Finishing'} ${going}, then paused${holds}${by}`;
   }
-  let held = (p.going || []).length ? ` (${p.going!.join(', ')})` : '';
-  return `${p.mode === 'now' ? 'Stopped' : 'Paused'} ${p.since ? ago(p.since) : ''}${by}${held}`.replace(/\s+/g, ' ').trim();
+  let mem = memory(p);
+  return `Paused ${p.since ? ago(p.since) : ''}${by}${mem ? `, ${mem}` : ''}`.replace(/\s+/g, ' ').trim();
 }
 
 function items(key: string, p: PauseStatus, can: boolean) {
   if (!p.paused) {
     return [
-      <MenuItem key={`finish:${key}`} id={`finish:${key}`} textValue="Pause after current work">
-        <Text>Pause after current work</Text>
-        <Text slot="description">What's in progress finishes; nothing new starts</Text>
-      </MenuItem>,
       <MenuItem key={`now:${key}`} id={`now:${key}`} textValue="Pause now">
         <Text>Pause now</Text>
-        <Text slot="description">Everything stops where it is; Resume carries on</Text>
+        <Text slot="description">Stops within seconds and frees its memory; Resume carries on</Text>
+      </MenuItem>,
+      <MenuItem key={`finish:${key}`} id={`finish:${key}`} textValue="Pause after current work">
+        <Text>Pause after current work</Text>
+        <Text slot="description">What it's on finishes first, then its memory is freed</Text>
       </MenuItem>
     ];
   }
@@ -152,7 +172,7 @@ function items(key: string, p: PauseStatus, can: boolean) {
     out.push(
       <MenuItem key={`now:${key}`} id={`now:${key}`} textValue="Pause now instead">
         <Text>Pause now instead</Text>
-        <Text slot="description">What's still finishing stops where it is</Text>
+        <Text slot="description">What's still finishing stops within seconds</Text>
       </MenuItem>
     );
   }
@@ -164,6 +184,9 @@ function nodeLine(n: PauseNode) {
     return n.version ? `Runs Fusion ${n.version}: update it to pause it from here (Nodes > Update)` : 'Not synced yet';
   }
   let line = describe(n.paused);
+  if (n.waiting) {
+    return `Can't be reached. It will ${n.waiting} as soon as it answers`;
+  }
   return n.status === 'offline' ? `Offline - last known: ${line.toLowerCase()}` : line;
 }
 
@@ -234,11 +257,11 @@ export function PauseControl({collapsed = false}: {collapsed?: boolean}) {
               <Heading>Everywhere</Heading>
               <Text slot="description">{`This node and ${d.nodes.length === 1 ? d.nodes[0].name : `the ${d.nodes.length} others`}`}</Text>
             </Header>
-            <MenuItem id="finish:everywhere" textValue="Pause everywhere after current work">
-              <Text>Pause everywhere after current work</Text>
-            </MenuItem>
             <MenuItem id="now:everywhere" textValue="Pause everywhere now">
               <Text>Pause everywhere now</Text>
+            </MenuItem>
+            <MenuItem id="finish:everywhere" textValue="Pause everywhere after current work">
+              <Text>Pause everywhere after current work</Text>
             </MenuItem>
             {anyPaused ? (
               <MenuItem id="resume:everywhere" textValue="Resume everywhere">
@@ -267,8 +290,10 @@ export function PausedBanner() {
       <span className={style({flexGrow: 1, minWidth: 200})}>
         <strong>{p.state === 'pausing' ? 'Pausing this node: ' : 'This node is paused: '}</strong>
         {p.state === 'pausing'
-          ? `${(p.going || []).join(', ')} finishing; nothing new is transcribed, sent or copied.`
-          : `nothing is transcribed, sent or copied until you resume (${describe(p).toLowerCase()}).`}
+          ? `${p.mode === 'now' ? 'stopping' : 'finishing'} ${(p.going || []).join(', ')}. Nothing new starts.`
+          : 'nothing runs in the background until you resume.'}
+        {p.state === 'pausing' && p.memory_mb != null ? ` Fusion uses ${gb(p.memory_mb)}.` : ''}
+        {p.state === 'paused' && memory(p) ? ` ${memory(p)[0].toUpperCase()}${memory(p).slice(1)}.` : ''}
         {p.queued ? ` ${p.queued} file${p.queued === 1 ? '' : 's'} waiting.` : ''}
       </span>
       {p.mode === 'finish' && p.state === 'pausing' && <Button variant="secondary" size="S" onPress={() => act('now', 'here')}>Pause now</Button>}
@@ -302,5 +327,5 @@ export function NodePause({id}: {id: string}) {
 
 export function nodePauseLine(id: string, data: PauseOverview | null): string {
   let n = data?.nodes.find(x => x.id === id);
-  return n && (n.paused.paused || !n.can_pause) ? nodeLine(n) : '';
+  return n && (n.paused.paused || !n.can_pause || n.waiting) ? nodeLine(n) : '';
 }

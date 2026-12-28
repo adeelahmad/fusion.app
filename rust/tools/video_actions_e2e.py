@@ -119,7 +119,8 @@ def main():
         check(state == "done", f"the run is done ({state})")
         pics = [sum(1 for m in a.get("messages", []) if isinstance(m.get("content"), list)
                     for p in m["content"] if p.get("type") == "image_url") for a in ASKED]
-        check(len(ASKED) >= 1 and all(n == 2 for n in pics), f"the model was shown both pictures of each pair ({pics})")
+        pics = [n for n in pics if n]  # other steps ask the same server about words only
+        check(len(pics) >= 1 and all(n == 2 for n in pics), f"the model was shown both pictures of each pair ({pics})")
         said = json.dumps(ASKED)
         check("Invoice draft" in said and "4721" in said, "and the text read on them")
         con = sqlite3.connect(f"file:{home / 'pytts.db'}?mode=ro", uri=True)

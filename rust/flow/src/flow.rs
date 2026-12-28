@@ -642,7 +642,8 @@ impl Flow {
                     format!("node `{}` is there twice", n.id),
                 ));
             }
-            let step = cat.get(&n.step).cloned();
+            // a step whose ports its params name (the Python node) comes with them
+            let step = cat.get(&n.step).map(|s| s.fitted(&n.params).unwrap_or(s));
             match &step {
                 None => out.push(Problem::new(
                     &at,

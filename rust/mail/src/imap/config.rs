@@ -52,6 +52,8 @@ pub enum Credential {
     /// Like `OAuth2Token`, re-read on every connection so an external refresher can
     /// replace short-lived tokens without restarting the watcher.
     OAuth2TokenFile(PathBuf),
+    /// Signed in with Google or Microsoft ([`crate::signin`]): a token that works now, on every connection.
+    SignIn { home: PathBuf, id: String },
 }
 
 impl Credential {
@@ -60,6 +62,9 @@ impl Credential {
         let secret = match self {
             Credential::Password(s) | Credential::OAuth2Token(s) => s.clone(),
             Credential::OAuth2TokenFile(path) => read_password(path)?.trim().to_string(),
+            Credential::SignIn { home, id } => {
+                crate::signin::token(home, id).map_err(anyhow::Error::msg)?
+            }
         };
         if secret.is_empty() {
             bail!("IMAP {} is empty", self.kind());
@@ -70,7 +75,9 @@ impl Credential {
     pub fn kind(&self) -> &'static str {
         match self {
             Credential::Password(_) => "password",
-            Credential::OAuth2Token(_) | Credential::OAuth2TokenFile(_) => "OAuth2 token",
+            Credential::OAuth2Token(_)
+            | Credential::OAuth2TokenFile(_)
+            | Credential::SignIn { .. } => "OAuth2 token",
         }
     }
 }
@@ -80,6 +87,7 @@ impl std::fmt::Debug for Credential {
         match self {
             Credential::Password(_) => f.write_str("Password(<redacted>)"),
             Credential::OAuth2Token(_) => f.write_str("OAuth2Token(<redacted>)"),
+            Credential::SignIn { id, .. } => write!(f, "SignIn({id})"),
             Credential::OAuth2TokenFile(path) => write!(f, "OAuth2TokenFile({})", path.display()),
         }
     }

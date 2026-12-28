@@ -1,8 +1,8 @@
 # Every workflow step
 
-All 208 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
+All 231 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
 
-## The 39 built-in workflows
+## The 48 built-in workflows
 
 Ready-made workflows (Workflows page): copy one to change it.
 
@@ -20,7 +20,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Video frames: upscale | `video-frames-upscale` | 2 | manual |
 | Transcription, step by step | `transcription-steps` | 14 | manual |
 | Entities, judged, doubtful ones to an agent | `entities-check` | 5 | manual |
-| Pictures: search, objects, captions and text | `pictures` | 13 | resource.added, manual |
+| Pictures: search, objects, captions and text | `pictures` | 14 | resource.added, manual |
 | Faces in videos | `video-faces` | 3 | media.added, resource.added, manual |
 | Faces in pictures | `picture-faces` | 2 | resource.added, manual |
 | Evaluate: fine-tuned vs base model | `dataset-eval` | 2 | manual |
@@ -47,6 +47,15 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Which sounds, second by second | `sound-classes` | 2 | manual |
 | Search everything by meaning | `meaning` | 6 | manual |
 | Catch up | `catch-up` | 1 | media.transcribed, manual |
+| Video: add subtitles | `video-subtitles` | 1 | manual |
+| Video: blur faces and private text | `video-blur` | 1 | manual |
+| Split a long recording | `split-recording` | 2 | manual |
+| Video: convert or make smaller | `video-convert` | 1 | manual |
+| Video: quiet parts and its own subtitles | `video-quiet-parts` | 2 | manual |
+| Video: make larger | `video-larger` | 1 | manual |
+| Video: subtitles from your own text | `video-script-subtitles` | 2 | manual |
+| Call: who said what, by its two sides | `call-sides` | 1 | manual |
+| Recording: how loud it is | `loudness` | 1 | manual |
 
 
 ## general
@@ -55,6 +64,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 |---|---|
 | **Find the language** `lang.detect` | Finds the language of this file's text on this computer (nothing is sent anywhere, nothing downloads) and keeps it as the file's language, a tag such as en, ur or ur-Latn (Urdu in Latin letters). The file's own metadata, when it names a language, still wins. Put it after the nodes that find the text (connect any of their outputs to After), or connect a text to Text. |
 | **Catch up** `people.catch_up` | Finds what the people in a conversation said they would do for each other, and what is coming up in their lives (an exam, a trip, someone ill), with the words and the moment. Rules on this computer read it: no AI model, nothing to pay, nothing sent anywhere. The Catch up page shows it by person. Read again only when its lines change. |
+| **Suggest whose document it is** `people.papers` | Says what a document is (a passport, a school report, a lease), reads its number and dates, and whose it is, by its words. It then waits on Review: nothing is filed under anyone until you accept it. Rules on this computer read it: no AI model, nothing to pay, nothing sent anywhere. |
 | **Facts and questions** `text.facts` | Finds the facts this file's text states and the questions it answers, with two small local models (no AI provider, no LLM): a question writer, and a reader that checks each question is answered by the text. Only English text is read (a recording's English translation counts). They show in the file's Facts and Questions tabs, where you can change, add or take them out. Read again only when the text changes, unless Read again is on. |
 | **Find names (people, places)** `text.names` | Reads the names this document, email or web page says (your people, places, organisations and what the graph already knows, and capitalised names) into the graph, as a recording's are: its page marks them in the text, and the person and topic pages list it. Put it after the nodes that find the text (connect any of their outputs to After). |
 
@@ -70,7 +80,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 
 | Step | What it does |
 |---|---|
-| **Python** `code.python` | Python code run inside Fusion, in its sandbox: define run(job) and return what the node gives (or set `result`). job holds inputs, params and resource (its file at resource.path, read-only); files written to the work folder can be returned under files. Pure Python only (CPython 3.12, its standard library, and the pure-Python packages in the home's python/packages folder); no network, no keys, capped in time, memory and CPU. New code runs once the owner approves it. |
+| **Python** `code.python` | Python code run inside Fusion, in its sandbox: define run(job) and return what the node gives (or set `result`). job holds inputs, params and resource (its file at resource.path, read-only); files written to the work folder can be returned under files. Pure Python only (CPython 3.12, its standard library, and the packages added under Settings › Plugins › Python); it calls only the sites you name, has no keys, and is capped in time, memory and CPU. New code runs once the owner approves it. |
 
 ## control
 
@@ -82,7 +92,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Pick a part** `control.pick` | Passes on the part of a value at `path` (a JSON pointer, as /speakers or /items/0/text); with `each` on the next node, a list picked here is gone through one element at a time. |
 | **Switch** `control.switch` | Tests up to four cases in order and passes the value on the first one that holds (`case1` to `case4`), else on `other`. Each case is a test as an if's is. |
 | **Run a program** `exec.cli` | Runs a command-line program in a sandbox (a small Linux VM with no network) and passes on what it printed. The command is a template: {a} to {d} are this node's inputs (a part of one as {a/field}), {file} is the resource's file (read-only) and {out} a folder for what it writes; each value is quoted for the shell. `succeeded` or `failed` carries on by how it ended, so the flow can branch. |
-| **Ask a person to approve** `flow.approve` | Stops the run here until a person approves or rejects, then passes the value on `approved` or `rejected` (what hangs off the other port is skipped). The request shows as a notification that opens the Approvals page, and as a Telegram message with Approve and Reject buttons when the bot is linked. With a timeout, a request nobody answers in time is decided by `on_timeout`. Who answered, how and when is kept, and comes out on `answer`. |
+| **Ask a person to approve** `flow.approve` | Stops the run here until a person approves or rejects, then passes the value on `approved` or `rejected` (what hangs off the other port is skipped). The request shows as a notification that opens the Approvals page, and as a Telegram message with Approve and Reject buttons when the bot is linked. Several people can be needed (`people`), or only certain ones asked (`who`). With a timeout, a request nobody answers in time is decided by `on_timeout`. Who answered, how and when is kept, and comes out on `answer`. |
 | **Run another flow** `flow.call` | Runs another flow on this resource as a sub-flow and waits for it: a step-by-step pipeline made once and used in many flows. Puts out what each of its nodes put out. A flow can't call itself, directly or through others. |
 | **For each (loop)** `flow.for_each` | Loops over a list: runs the body flow once per element, one after the other, each handed its element and place (Loop input), and puts out what each gave back (Loop result) as a list. A round that says stop ends the loop there. To run one step per element instead, set that step's For each. |
 | **Loop input** `flow.input` | Starts a loop's body: what the loop handed it, the element (For each) or the last round's result (Repeat) on `value`, and its place on `index` (0 first). Run by itself, the body gets the test value set here. A run with no resource (ADR-113) gets what it was handed on `value`. |
@@ -92,7 +102,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **State machine** `flow.states` | Runs an Amazon States Language state machine (AWS Step Functions' format, JSONPath or JSONata) as it is written: Pass, Task, Choice, Wait, Succeed, Fail, Parallel and Map (inline or Distributed), with Retry, Catch, variables and the intrinsic functions. Tasks run Fusion steps (fusion:step:<kind>), flows (fusion:flow:<id>) and functions. Its place is kept after every state, so a stopped run takes up where it was. Paste the definition, or name an .asl.json file in flows/states. |
 | **Wait for an event** `flow.wait_event` | Waits for an event (tag.added, media.transcribed, or any name sent to POST /api/events or by a webhook) about this resource (`match`: resource), or any event of the name (`match`: any), whose data passes the `if` test, for up to `timeout` (7d by default). Puts out the event, or null with `timed_out` true when the time is up. Only events after the wait starts count. |
 | **Run a function** `function.invoke` | Runs one of your functions (Automate › Functions): an AWS Lambda handler, unchanged, in a sandbox made from AWS's own image for its runtime. The input is the event; `result` is what the handler returned. The first run starts the sandbox; it stays warm for the next ones. A handler's error stops the flow with Lambda's error type, or goes out on `failed` when "Stop the flow when it fails" is off. |
-| **Wait for a webhook** `hook.wait` | Holds each item here until the webhook named in `hook` is called (POST /hooks/<id> with its token; make one with action "resume" on the workflow's page). Puts out what it was given on `value` and the call's JSON body on `payload`. A call can name a run, an item or a resource to let only those go on. |
+| **Wait for a webhook** `hook.wait` | Holds each item here until the webhook named in `hook` is called (POST /hooks/<id> with its token; make one with action "resume" on the workflow's page). Puts out what it was given on `value` and the call's JSON body on `payload`. A call can name a run, an item or a resource to let only those go on. With `timeout_minutes`, an item whose call hasn't come by then fails, or goes on along `late`. |
 | **Maths** `math.expr` | Works out an expression over its inputs: + - * / % ^, comparisons (< <= == != >= >), && &#124;&#124; !, min(), max(), floor(), round(), if(cond, a, b), text in quotes. The inputs are `a` to `d`; a number, true/false or text is the variable itself, and an object (Estimate AI cost's `estimate`, AI budget's `state`) gives each of its fields by name too (`usd`, `remaining_month`, `days_left`). Today's date is there as `year`, `month_num`, `day_of_month`, `weekday` (1 Monday) and `hour`. A budget not set is infinite. When the result is true or false the value goes on `then` or `else`. |
 
 ## datasets
@@ -249,6 +259,14 @@ Ready-made workflows (Workflows page): copy one to change it.
 |---|---|
 | **Make a PDF** `doc.to_pdf` | Makes a searchable PDF/A (the archival kind) of a document on this computer, with the owner's anytopdf: a Word, PowerPoint, Excel, EPUB, Markdown, HTML or text file becomes tagged text pages; a PDF (a scan most of all) becomes its pages as pictures with their text laid invisibly on top, where OCR read each line, so any PDF viewer can search and copy it. |
 
+## make/video
+
+| Step | What it does |
+|---|---|
+| **Subtitles on the video** `video.add_subtitles` | Puts the transcript on a copy of the video as subtitles: drawn into the picture, so they show in every player and on every phone, or as a track the viewer switches on (quick, and the picture stays as it is). In the words said, their translation, or both; long lines are cut into pieces that can be read in time. The subtitle file (.srt) is kept too. Your original isn't changed. |
+| **Blur faces and private text** `video.redact` | Makes a copy of a video to share: every face blurred as it moves, private text on the screen blurred (emails, phone, card and ID numbers, addresses, passwords and keys, and the names in your graph) and private words silenced in the sound. Faces are looked for several times a second and stay hidden in between; the copy carries no location, date or other metadata. It never says whose face it is. It can miss one (turned away, far off, very quick), so watch the copy through before you share it. Your original isn't changed. |
+| **Enlarge the video** `video.upscale` | Makes a copy of a video 2 or 4 times larger, for an old or small one. Quick cleans, enlarges and sharpens a little, at about the speed the video plays, with no model. Detail redraws every picture with Real-ESRGAN (BSD-3-Clause, 70 MB, downloaded the first time): sharper, but it takes seconds a picture on an ordinary computer, so it does the first 10 seconds unless you give it another stretch. What it draws in is a guess: don't use it as evidence of what was there. |
+
 ## metadata
 
 | Step | What it does |
@@ -293,11 +311,14 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Transcribe (Parakeet)** `asr.parakeet` | What was said, with full stops and capitals, by NVIDIA's Parakeet (670 MB, downloaded once): several times faster than whisper on a computer without a graphics card, and it tells the language by itself. It knows 25 European languages, English among them; for Punjabi, Urdu, Hindi, Arabic or Chinese use Transcribe (whisper). Connect spans to hear only those (VAD speech). |
 | **SenseVoice** `asr.sensevoice` | What SenseVoice hears in each line: its language, sounds (laughter, music, applause) and words. Lines from a transcript, else speech spans, else 20-second pieces. |
 | **Transcribe (whisper)** `asr.whisper` | Whisper's lines (whisper.cpp in Fusion, the model and language of Settings › Transcription), on the recording's clock, kept as searchable text. Connect spans to hear only those (VAD speech). |
+| **Line up a text** `audio.align` | Takes a text you have already (a script, a speech, a corrected transcript, lyrics) and finds when each of its lines is said in the recording, by comparing its words with the transcript's. The text comes out word for word, with times: join it to Subtitles on the video for exact subtitles. Lines nobody says are left out and counted. No model. |
+| **The two sides of a call** `audio.channels` | For a call recorded with each side by itself, on the left and right channels or on two sound tracks: gives each side's sound alone, when each side talks, and the recording's lines with the side that said them. Surer than telling voices apart, because the recording says who it was. When both talk at once, a line goes to the louder one. A recording with the same sound on both sides is refused. No model. |
 | **Keep spans** `audio.cut` | Only the spans given, back to back (the pauses cut out). What comes after still tells the time on the recording's own clock. |
 | **Decode** `audio.decode` | The recording as 16 kHz mono, as the batch decodes it (ffmpeg; another way in when it won't open the file). The first stage of every audio flow. |
 | **Light denoise** `audio.denoise` | The batch's light filter: a band-pass for speech and an FFT denoise. |
 | **Sound features** `audio.features` | Measures what the sound is like, with no model: loudness (RMS), how noisy or hissy (zero crossings, flatness), how bright (the spectrum's centre, spread and roll-off), the 12 pitch classes and the strongest, the tempo, and the length. Kept as the fact audio_features, for sorting music from speech or as columns in a dataset. It reads the sound only, never who is speaking or how they feel. |
 | **Lift quiet voices** `audio.level` | Evens out the voices (speechnorm and a limiter): normal, strong, whisper, or auto from how close the speech is to the noise. |
+| **How loud it is** `audio.loudness` | Measures loudness as broadcasters do (EBU R 128, in LUFS): the whole recording, how much it varies, its highest peak, and the stretches much louder than the rest, such as a cheer, a door slamming or people talking over each other. No model. It measures sound, never how anyone feels. |
 | **Measure** `audio.measure` | How the audio sounds: its noise floor and speech level, clipping, clicks, hum and bandwidth. A switch can send noisy recordings to the repairs and clean ones past them. |
 | **Sound print** `audio.print` | The audio's print, as the batch makes it to find parts heard before. |
 | **Repair** `audio.restore` | The repairs before speech recognition: DSP steps (de-hum, de-click, de-ess) and model steps (GTCRN denoise). `auto` picks them from the audio's measures, as the batch's `enhance: auto` does; or name them (denoise:gtcrn,dehum). |
@@ -305,6 +326,8 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Find pauses** `audio.silence` | Where the sound rises above the room's noise (ffmpeg's silencedetect, its threshold from the noise floor): the spans to keep. `auto` cuts gently when voices are quiet. |
 | **Speech or music** `audio.speech_check` | inaVAMOS's word on the audio: mixed, speech likely, music likely or uncertain, and its speech seconds. A switch can skip transcribing music. |
 | **Speech (VAD)** `audio.vad` | Where speech is, by Silero's voice activity detector, with the settings' pause and padding. |
+| **Where to split** `media.parts` | Finds where to split a long meeting or recording, from its transcript: at every long break in the talk (two meetings in one recording), then into parts of about the length you ask, cut at the longest pause near each even time so nobody is cut off. Each part is named by the words that set it apart. Nothing is cut yet: Split into files does that. |
+| **Split into files** `media.split` | Cuts a recording into a file for each part that comes in (from Where to split, Scenes or Shot cuts). Copying takes seconds and loses nothing, and a video's part may start a moment early; exact makes each part again. Your original isn't changed. |
 | **Which sounds** `sound.classify` | Names the sounds heard, second by second, from 521 kinds (speech, music, dog, doorbell, siren, keyboard, rain...) with Google's YAMNet on this computer (its model, 4 MB, downloads once): each stretch of a sound with its times and how sure it is, as results and words. Quicker and finer in time than What it sounds like, which also finds sounds by any words. A voice is only ever Speech or Singing: whose voice it is, how old they are or how they feel is never said. |
 | **What it sounds like** `sound.embed` | Listens to the sound every 10 seconds with CLAP (on this computer; its models, 161 MB, download once): keeps a vector of each stretch, so words find the moment ("applause", "rain on a window", "a dog barking") and so do sounds like it, and tags it from a list of everyday sounds (music, applause, traffic, rain, typing, call to prayer...) as results at their times and as words. The tags name sounds, never anything about a person. |
 | **Speakers on lines** `transcript.speakers` | Puts the speakers (from Speakers) on the transcript's lines (from Whisper): each line gets the speaker who talks most while it is said, or the nearest within a second. Name a speaker on their person page and every line follows. |
@@ -459,10 +482,49 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Motion in each shot** `shots.motion` | Scores how much each shot moves, 0 (still) to 1, from how much its frames differ one to the next (small grey copies; no model). Use it to drop still shots from a training set, or to find the busy ones. A shot with one frame scores nothing. |
 | **Infer actions (vision model)** `video.actions` | Shows a vision language model each pair of consecutive keyframes of a screen recording, with the text read on them, and asks what changed and which clicks, typing, key presses and scrolling most likely caused it. Each pair's actions are kept under the later keyframe and are searchable at its time. They are guesses: review them before they become training rows. Uses Settings › AI's model unless the node names another; it must read pictures. |
 | **Clip** `video.clip` | Cuts a stretch of the video (from start to end, or the first span that comes in) into a file of its own, kept with the video. Copying is instant but starts at the keyframe before; re-encoding is exact. |
+| **Black, frozen and silent parts** `video.cues` | Finds the stretches where nothing is there to see or hear: a black picture, a frozen picture (a stuck camera, a paused share) and silence, each with its times, on the video's timeline. No model. |
 | **Shot cuts** `video.cuts` | Finds where the video cuts from one shot to the next, looking at every frame (ffmpeg's scene score; no model), and cuts it into shots. Scenes does the same from keyframes only; this one needs no frames first and catches short shots. A shot shorter than the shortest is joined to the one before it. |
 | **Frames** `video.frames` | Takes a frame from the video every so often (every 1 s by default, or so many a second), and keeps every one: no scene detection and no near repeats dropped (Keyframes does those; Shot cuts and Drop repeats are their own nodes). Every frame node (Read text, Objects, Faces, Describe) reads these frames. |
 | **Keyframes** `video.keyframes` | The frames worth looking at from a video: one every so often, one at each change of scene, near-repeats dropped (a difference hash). Kept as keyframes at their time in the video, so a meeting's or a screen recording's frames sit beside its transcript and the people speaking. |
 | **Motion** `video.motion` | How much the picture moves over time, from small grey frames a few times a second (the mean difference from one to the next, or how much their brightness histograms differ): the score at each moment, the events where it jumps well above the usual (someone walks in, a screen changes) and the stretches where nothing moves. Frame differencing, not optical flow; no model. |
 | **Scenes** `video.scenes` | Cuts a video into scenes from its keyframes: a new scene starts where a keyframe looks unlike the one before it (their perceptual hashes far apart, or the brightness jumps). Each scene is kept with its start and end and its keyframes, so a video can be read scene by scene. No model. |
 | **Even stretches** `video.segments` | Cuts the video into stretches of the same length (10 s by default) instead of at its shot cuts, for videos with long shots or none (a screen recording, a talk). They come out shaped like Shot cuts' shots, so every shot node takes them. |
+| **Subtitles it came with** `video.subtitles` | Reads the subtitles a video came with: the tracks inside the file, and .srt or .vtt files beside it with the same name that somebody else wrote (never the ones Fusion writes). Their words can then be searched, and Subtitles on the video can put them back on. Picture subtitles (from a DVD or Blu-ray) aren't read. |
 | **Summary reel** `video.summary` | A short video of each scene's first seconds back to back (from Scenes or Shot cuts), kept with the video: skim an hour in a minute. |
+| **Convert** `video.transcode` | Makes a copy of the video that plays everywhere (H.264 and AAC in an MP4): at its own size or smaller, at the quality you pick, or made to fit under a size in megabytes (for an email). Or only its sound, as an M4A. Your original isn't changed. |
+
+## take-in/document
+
+| Step | What it does |
+|---|---|
+| **Open an archive** `archive.split` | Takes the files out of a zip, tar or gz: each becomes an item of its own, read by the flows of its kind. The archive stays as it is. |
+| **Files inside a PDF** `doc.embedded` | Takes out the files kept inside a PDF, such as an invoice's data or a portfolio's documents: each becomes an item of its own. |
+| **Rows as records** `doc.records` | Reads a spreadsheet, CSV or JSON file as records: each row with its columns' names. Kept as a JSON Lines file, for datasets, models and exports. |
+
+## take-in/email
+
+| Step | What it does |
+|---|---|
+| **Take the emails out of a mailbox** `email.split` | Reads a mailbox file (.mbox: Gmail's Takeout, a Thunderbird or Apple Mail export) and puts each email in the Inbox, as a watched account does: the ones worth keeping become emails of their own in your library, the rest are held back there to read. Spam and binned mail is left out, and so is anything already here, so the same file can be run again after it grew. |
+| **The whole conversation** `email.thread` | The conversation an email is in, oldest message first, held-back ones too: who wrote what and when, each without the older messages it quotes. As text it goes to an AI node (summarise it, draft an answer); as a list, one entry a message. |
+
+## make
+
+| Step | What it does |
+|---|---|
+| **Draw it** `make.image` | A picture from words, made by your own ComfyUI: start it, and Fusion finds it on this computer. Without a workflow of yours it uses ComfyUI's first model in a plain one. To use your own, export it from ComfyUI (Workflow › Export (API)), put {prompt} where the words go, and paste it. A ComfyUI on another computer also needs its address in Automate › Engine settings › Addresses workflows may call. |
+| **Read it aloud** `make.speech` | Reads a text aloud into one recording, made on this computer. A script whose lines start with two names, as Write it makes for a conversation, is read by two voices. The voices are the ones of the Read aloud node; none of them is a real person you know. The voice studio gives it lines instead, each with its own voice, pace and pause. |
+| **Write it** `make.text` | Writes a bulletin, a two-person script, a summary, a letter or an article from the text that comes in, from files you name, from the newest files, or from an idea alone. It keeps to what the files say. The text is kept as a file of its own, with the files it was made from. |
+| **Translate it** `make.translate` | Puts a text into another language with the model in Settings › AI, part by part, keeping its lines. The translation is kept as a file of its own. Name the language as you'd say it: Urdu, Roman Urdu, French. |
+
+## outputs
+
+| Step | What it does |
+|---|---|
+| **Email it to me** `out.email` | Emails what comes in to your own address, from one of the accounts in Settings › Email accounts. It can't write to anyone else. The subject and the words around it are templates: {input}, {resource.title}, {resource.name}. |
+
+## make
+
+| Step | What it does |
+|---|---|
+| **Make a video** `make.clip` | Puts your pictures and moments of your videos one after another as a short video, with your words read aloud over it if you give any. With words only, it looks in your own pictures for the ones that fit each part of the text. |

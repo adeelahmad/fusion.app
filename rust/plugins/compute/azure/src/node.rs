@@ -139,7 +139,7 @@ impl Ctx<'_> {
 
     /// The run's blobs deleted (best effort: what's left, in words).
     fn clean(&self, s: &Store) -> Vec<String> {
-        ["job.tar", "out/out.tar"]
+        ["job.tar", "out/out.tar", "out/progress.jsonl"]
             .iter()
             .filter_map(|k| {
                 let r = self.blob(s, "DELETE", k, "", json!({}));
@@ -528,7 +528,8 @@ fn start(job: &Value, c: &Ctx<'_>) -> Value {
         "experimentName": "fusion",
         "command": format!(
             "set -u; mkdir -p /w && tar -xf ${{{{inputs.job}}}} -C /w && cd /w && \
-             FUSION_RESULT=${{{{outputs.result}}}}/out.tar FUSION_MAX_SECONDS={max} {command}"
+             FUSION_RESULT=${{{{outputs.result}}}}/out.tar \
+             FUSION_PROGRESS=${{{{outputs.result}}}}/progress.jsonl FUSION_MAX_SECONDS={max} {command}"
         ),
         "environmentId": env,
         "inputs": {"job": {"jobInputType": "uri_file", "mode": "ReadOnlyMount", "uri": format!("{ds}/job.tar")}},
@@ -600,6 +601,12 @@ fn poll(c: &Ctx<'_>, mut ck: Value) -> Value {
     match state.as_str() {
         "Completed" | "Failed" | "Canceled" | "NotResponding" => {}
         s => {
+            if s == "Running"
+                && let Ok(st) = c.store(&arm)
+            {
+                let p = c.blob(&st, "GET", "out/progress.jsonl", "", json!({}));
+                job::keep_progress(&mut ck, p["body"].as_str().filter(|_| status(&p) == 200));
+            }
             ck["message"] = json!(match s {
                 "Running" => format!(
                     "training on Azure ({:.0} min so far)",

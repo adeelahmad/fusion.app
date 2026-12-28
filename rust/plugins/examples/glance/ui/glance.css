@@ -1,0 +1,6 @@
+/* Fusion's colours arrive as --fusion-… and follow light and dark */
+body { margin: 0; font: 14px/1.5 system-ui, sans-serif; color: var(--fusion-text); }
+ul { list-style: none; margin: 0; padding: 0; }
+li { padding: 8px 0; border-top: 1px solid var(--fusion-line); color: var(--fusion-muted); }
+button { border: 0; padding: 0; background: none; font: inherit; color: var(--fusion-link); cursor: pointer; text-align: start; }
+button:focus-visible { outline: 2px solid var(--fusion-accent); outline-offset: 2px; }

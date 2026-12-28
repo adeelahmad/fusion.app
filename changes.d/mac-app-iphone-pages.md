@@ -1,0 +1,1 @@
+- The Mac app builds again after the iPhone app gained its new pages, and links to those pages open the matching page in Fusion.

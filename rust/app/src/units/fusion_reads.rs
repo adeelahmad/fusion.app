@@ -362,6 +362,50 @@ async fn send_file(plan: fusion_reads::fileresponse::Plan) -> Response {
     };
     let body = match plan.body {
         None => Body::empty(),
+        // (a locked file's blocks are opened as they're sent)
+        Some((path, offset, count)) if fusion_crypt::door::has_key() => {
+            let open = tokio::task::spawn_blocking(move || {
+                use std::io::Seek as _;
+                let mut c = fusion_crypt::door::open(&path).or_else(|e| {
+                    // (somebody's own locked file is sent as it is)
+                    if e.kind() == std::io::ErrorKind::InvalidData {
+                        std::fs::File::open(&path).map(fusion_crypt::door::Contents::Plain)
+                    } else {
+                        Err(e)
+                    }
+                })?;
+                c.seek(std::io::SeekFrom::Start(offset))?;
+                Ok::<_, std::io::Error>(c)
+            });
+            let c = match open.await {
+                Ok(Ok(c)) => c,
+                Ok(Err(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    return empty(403);
+                }
+                _ => return empty(404),
+            };
+            let chunks = futures_util::stream::unfold((c, count), |(mut c, left)| async move {
+                if left == 0 {
+                    return None;
+                }
+                let read = tokio::task::spawn_blocking(move || {
+                    use std::io::Read as _;
+                    let mut buf = Vec::new();
+                    let got = (&mut c).take(left.min(256 * 1024)).read_to_end(&mut buf);
+                    (got.map(|_| buf), c)
+                });
+                match read.await {
+                    Ok((Ok(buf), _)) if buf.is_empty() => None,
+                    Ok((Ok(buf), c)) => {
+                        let left = left - buf.len() as u64;
+                        Some((Ok(axum::body::Bytes::from(buf)), (c, left)))
+                    }
+                    Ok((Err(e), c)) => Some((Err(e), (c, 0))),
+                    Err(_) => None,
+                }
+            });
+            Body::from_stream(chunks)
+        }
         Some((path, offset, count)) => {
             let mut f = match tokio::fs::File::open(&path).await {
                 Ok(f) => f,
@@ -438,10 +482,12 @@ pub async fn handle(route: &str, params: HashMap<String, String>, req: Request) 
     let limit = match route {
         "PUT /api/pages/{target}" => fusion_reads::pages::MAX_STATE * 2 + 1,
         "PUT /api/page-blobs/{key}" => fusion_reads::pages::MAX_BLOB + 1,
-        // a spoken question (16 kHz mono WAV, up to 8 minutes)
         // something copied, for the clipboard history
         "POST /api/clips" => fusion_clips::MAX_BYTES + 1,
-        "POST /api/voice/transcribe" => crate::voice::MAX_BODY + 1,
+        // a spoken question (16 kHz mono WAV, up to 8 minutes)
+        "POST /api/voice/transcribe" | "POST /api/voice/hear" | "POST /api/voice/language" => {
+            crate::voice::MAX_BODY + 1
+        }
         // a function's or a layer's .zip (Lambda takes 50 MB zipped; room for more), an invocation's event (6 MB)
         "PUT /api/functions/{name}/code" | "PUT /api/function-layers/{name}/content" => {
             256 * 1024 * 1024 + 1

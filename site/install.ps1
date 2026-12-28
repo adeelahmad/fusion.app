@@ -3,7 +3,8 @@
 #   irm https://fusion.app.adeelahmad.net/install.ps1 | iex
 #
 # It finds the newest release that has a Windows build (pre-releases too), checks its SHA-256, puts Fusion in
-# %LOCALAPPDATA%\Programs\Fusion, adds it to the Start menu and to your PATH, and opens it in your browser.
+# %LOCALAPPDATA%\Programs\Fusion, adds it to the Start menu and to your PATH, and opens it: in a window of its own, or
+# in your browser when the release has no installer.
 # Running it again updates Fusion. Your recordings and settings are kept somewhere else and aren't touched.
 # Settings: $env:FUSION_VERSION='v0.6.0' picks a release; FUSION_REPO=owner/name; FUSION_API=address of the release
 # list; FUSION_DIR=folder puts Fusion elsewhere; FUSION_NO_START=1 installs without opening it.
@@ -16,7 +17,7 @@
   $repo = if ($env:FUSION_REPO) { $env:FUSION_REPO } else { 'adeelahmad/fusion.app' }
   $api = if ($env:FUSION_API) { $env:FUSION_API } else { "https://api.github.com/repos/$repo/releases?per_page=20" }
   $dir = if ($env:FUSION_DIR) { $env:FUSION_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\Fusion' }
-  $name = 'fusion-Windows-X64.zip'
+  $zipName = 'fusion-Windows-X64.zip'
 
   function Step($what) { Write-Host "==> $what" }
   function Stop-Install($why) { throw "Fusion was not installed: $why" }
@@ -36,10 +37,14 @@
   }
   $asset = $null
   foreach ($r in $releases) {
-    $asset = $r.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
+    $asset = $r.assets | Where-Object { $_.name -like 'Fusion-*-Windows-X64-setup.exe' } | Select-Object -First 1
+    if (-not $asset) { $asset = $r.assets | Where-Object { $_.name -eq $zipName } | Select-Object -First 1 }
     if ($asset) { $tag = $r.tag_name; break }
   }
   if (-not $asset) { Stop-Install "no release has a Windows build yet. See https://github.com/$repo/releases." }
+
+  $name = $asset.name
+  $window = $name -like '*-setup.exe'
 
   $work = Join-Path ([IO.Path]::GetTempPath()) ('fusion-' + [Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $work | Out-Null
@@ -56,29 +61,38 @@
       Stop-Install "the download does not match its SHA-256 (expected $want, got $got). Nothing was changed; run this again."
     }
     Step 'Checked its SHA-256'
-    $new = Join-Path $work 'new'
-    Expand-Archive -Path $zip -DestinationPath $new
+    if (-not $window) {
+      $new = Join-Path $work 'new'
+      Expand-Archive -Path $zip -DestinationPath $new
+    }
 
     # a Fusion that's open keeps its file locked: this install's own copy is closed first, no other program
     $exe = Join-Path $dir 'fusion.exe'
-    Get-Process -Name fusion -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | ForEach-Object {
+    Get-Process -Name fusion, fusion-desktop -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir\*" } | ForEach-Object {
       Step 'Closing the Fusion that is open'
       Stop-Process -Id $_.Id -Force
       $_.WaitForExit(10000) | Out-Null
     }
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    Copy-Item -Path (Join-Path $new '*') -Destination $dir -Recurse -Force
+    if ($window) {
+      Step 'Installing'
+      # (/S: no questions; /D= must come last, and takes the rest of the line as it is)
+      $p = Start-Process -FilePath $zip -ArgumentList '/S', "/D=$dir" -PassThru -Wait
+      if ($p.ExitCode -ne 0) { Stop-Install "the installer ended with code $($p.ExitCode). Close Fusion and run this again." }
+    } else {
+      Copy-Item -Path (Join-Path $new '*') -Destination $dir -Recurse -Force
+    }
   } finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
   }
 
   $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Fusion.lnk'
   $link = (New-Object -ComObject WScript.Shell).CreateShortcut($menu)
-  $link.TargetPath = $exe
-  $link.Arguments = 'serve --open'
+  $link.TargetPath = if ($window) { Join-Path $dir 'fusion-desktop.exe' } else { $exe }
+  $link.Arguments = if ($window) { '' } else { 'serve --open' }
   $link.WorkingDirectory = $dir
-  $link.WindowStyle = 7
-  $link.Description = 'Opens Fusion in your browser. Close its window to stop it.'
+  $link.WindowStyle = if ($window) { 1 } else { 7 }
+  $link.Description = if ($window) { 'Opens Fusion.' } else { 'Opens Fusion in your browser. Close its window to stop it.' }
   $link.Save()
 
   $path = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -89,7 +103,12 @@
 
   Step "Fusion is installed. Open it from the Start menu any time."
   if (-not $env:FUSION_NO_START) {
-    Step 'Opening Fusion in your browser'
-    Start-Process -FilePath $exe -ArgumentList 'serve', '--open' -WorkingDirectory $dir -WindowStyle Minimized
+    if ($window) {
+      Step 'Opening Fusion'
+      Start-Process -FilePath (Join-Path $dir 'fusion-desktop.exe') -WorkingDirectory $dir
+    } else {
+      Step 'Opening Fusion in your browser'
+      Start-Process -FilePath $exe -ArgumentList 'serve', '--open' -WorkingDirectory $dir -WindowStyle Minimized
+    }
   }
 }

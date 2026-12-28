@@ -256,6 +256,7 @@ pub fn start(api: &Arc<Api>) {
         .spawn(move || {
             let mut all = false;
             loop {
+                fusion_reads::rest::wait(&|| false);
                 pass(&api, all);
                 all = match rx.recv_timeout(SOON) {
                     Ok(()) => {
@@ -598,7 +599,9 @@ fn file(st: &fusion_catalogue::Store, r: &Dict, recording: bool, id: i64) -> Res
 /// Lines put together into passages: one person's, on one page, about [`PASSAGE`] characters.
 fn packed(lines: Vec<Passage>) -> Vec<Passage> {
     let mut out: Vec<Passage> = Vec::new();
-    for l in lines {
+    for mut l in lines {
+        // (the numbers the owner hides stay on the device that has the document, ADR-148)
+        l.text = fusion_config::screen::clean(l.text);
         let words = l.text.trim();
         if words.is_empty() {
             continue;

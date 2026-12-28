@@ -1,0 +1,1 @@
+- **No more crash report after transcribing from the command line.** On a Mac, `fusion` could crash as it ended, after the transcript was saved, and report a failure (code 134). It now ends normally.

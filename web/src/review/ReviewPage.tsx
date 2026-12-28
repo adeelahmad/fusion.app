@@ -13,6 +13,8 @@ import {plural} from '../format';
 import {Loading} from '../components/Page';
 import {fileInto} from '../pages/HomesPage';
 import {classify} from '../pages/KindsPage';
+import {PaperForm} from '../people/PaperCard';
+import {file as filePaper, fileAll, filedAs, whose} from '../people/paperwork';
 import {usePlayer} from '../player';
 import {navigate, useLocation} from '../router';
 import {go} from '../shell/Shell';
@@ -80,7 +82,7 @@ function Lead({item}: {item: Item}) {
   );
 }
 
-type Asking = {item: Item; what: 'name' | 'home' | 'kind'} | {what: 'sure'};
+type Asking = {item: Item; what: 'name' | 'home' | 'kind' | 'paper'} | {what: 'sure'};
 
 /** Picks a name, a home or a kind; a name can be a new one. */
 function Pick({title, label, options, free, onPick}: {title: string; label: string; options: {id: number; name: string}[]; free?: boolean; onPick: (o: {id: number | null; name: string}) => Promise<void>}) {
@@ -222,6 +224,16 @@ function useAnswers(only?: Part) {
       case 'approval':
         return [yes('Approve', () => act(item, () => post(`/api/approvals/${a.id}/answer`, {approve: true}), 'Approved: it goes on')),
           no('Reject', () => act(item, () => post(`/api/approvals/${a.id}/answer`, {approve: false}), 'Rejected'))];
+      case 'paper': {
+        let p = a.paper;
+        let who = whose(p);
+        let back = () => post(`/api/papers/${p.ref}/state`, {state: 'waiting'});
+        return [who.length ? yes('File it', () => act(item, () => filePaper(p), filedAs(p, who), back)) : yes('Say whose', () => setAsking({item, what: 'paper'})),
+          no('Change', () => setAsking({item, what: 'paper'})),
+          no('No', () => act(item, () => post(`/api/papers/${p.ref}/state`, {state: 'no'}), 'Left out: you won\'t be asked again', back))];
+      }
+      case 'expiry':
+        return [yes('Got it', () => act(item, () => post(`/api/papers/${a.paper.ref}/state`, {seen: true}), 'It won\'t come up again until its dates change', () => post(`/api/papers/${a.paper.ref}/state`, {seen: false})))];
       case 'double': {
         let undo = () => post('/api/graph/duplicates/undo');
         return [yes('Merge', () => act(item, () => post(`/api/graph/duplicates/${a.a}/${a.b}`, {action: 'same', keep: a.keep}), `Merged into ${a.name}`, undo)),
@@ -258,6 +270,7 @@ function useAnswers(only?: Part) {
           {`Fusion puts each thing it has a guess for in that ${[easy.homes && 'home', easy.kinds && 'kind'].filter(Boolean).join(' or ')}. You can change any of them later on its own page. Names, email, doubles and approvals still wait for you.`}
         </AlertDialog>
       )}
+      {asking && asking.what === 'paper' && asking.item.ask.do === 'paper' && <PaperForm target={asking.item.ask.paper.ref} onDone={reload} />}
       {asking && asking.what === 'name' && (
         <Pick title={asking.item.question} label="Name" free options={(data?.people || []).map((name, id) => ({id, name}))} onPick={o => name(asking.item, o.name)} />
       )}
@@ -317,6 +330,7 @@ export default function ReviewPage() {
   let [q, setQ] = useState('');
   let shown = left.filter(i => (!part || i.part === part) && (!q.trim() || `${i.question} ${i.detail}`.toLowerCase().includes(q.trim().toLowerCase())));
   let total = PARTS.reduce((a, [p]) => a + count(p), 0);
+  let papers = left.flatMap(i => (i.ask.do === 'paper' ? [i.ask.paper] : []));
   let link = (p: Part | null, label: string, n: number) => {
     let href = p ? `/review?part=${p}` : '/review';
     return <a key={href} className="fu-seclink" href={href} aria-current={part === p ? 'page' : undefined} onClick={e => go(e, href)}><span>{label}</span>{data && <span className="fu-count">{n.toLocaleString()}</span>}</a>;
@@ -329,7 +343,8 @@ export default function ReviewPage() {
       <div className="fu-reviewhead">
         <h1>To review</h1>
         <SearchField aria-label="Find something waiting" placeholder="Find something waiting" value={q} onChange={setQ} styles={style({width: 'full'})} />
-        {easy.homes + easy.kinds > 0 && <Btn onPress={takeAll}>Take every guess</Btn>}
+        {part === 'papers' && papers.length > 1 && <Btn primary onPress={() => void fileAll(papers).then(reload, oops)}>{`File all ${papers.length}`}</Btn>}
+        {part !== 'papers' && easy.homes + easy.kinds > 0 && <Btn onPress={takeAll}>Take every guess</Btn>}
       </div>
       <nav className="fu-reviewparts" aria-label="What is waiting">
         {link(null, 'Everything', total)}

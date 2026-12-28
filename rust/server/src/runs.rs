@@ -107,14 +107,66 @@ pub(crate) fn own_run(
         Arc::new(move |m: &str| j.add(dict([("type", s("log")), ("message", s(m))])));
     let j = job.clone();
     let on_event: fusion_watch::OnEvent = Arc::new(move |ev: Dict| j.add(Py::Dict(ev)));
-    let w = fusion_watch::Watcher::new(ctx, &[], log, Some(on_event), false);
+    // (one in the vault is left as it is; asked for by itself, it says so)
+    if let [one] = paths {
+        fusion_reads::vault::refuse(one)?;
+    }
+    let mut left: Vec<String> = paths
+        .iter()
+        .filter(|p| fusion_reads::vault::refuse(p).is_ok())
+        .cloned()
+        .collect();
+    if left.is_empty() {
+        return Ok(0);
+    }
+    loop {
+        // (paused: it waits here; one stopped by the pause carries on from what's saved)
+        if !job.go_on() {
+            return Ok(STOPPED);
+        }
+        let w = fusion_watch::Watcher::new(
+            ctx.clone(),
+            &[],
+            log.clone(),
+            Some(on_event.clone()),
+            false,
+        );
+        let code = run_once(me, &w, &left, extra)?;
+        let unfinished = w.take_unfinished();
+        if w.is_paused() && !unfinished.is_empty() {
+            left = unfinished;
+            continue;
+        }
+        return Ok(code);
+    }
+}
+
+/// A run stopped as Ctrl-C stops one.
+const STOPPED: i64 = 130;
+
+fn run_once(
+    me: &Arc<Runtime>,
+    w: &Arc<fusion_watch::Watcher>,
+    paths: &[String],
+    extra: &[String],
+) -> Result<i64> {
     {
         let mut t = me.transcribing.lock().unwrap_or_else(|e| e.into_inner());
         for p in paths {
             t.insert(p.clone(), "running".into());
         }
     }
-    let code = me.rt.block_on(w.run_batch(paths, false, extra));
+    let own = || me.own_runs.lock().unwrap_or_else(|e| e.into_inner());
+    own().push(w.clone());
+    // (paused since it was asked: the pause may have looked before this run was there)
+    let code = if fusion_reads::rest::state().is_some() {
+        w.put_down(crate::pause::SOON);
+        w.put_back(paths);
+        Ok(STOPPED)
+    } else {
+        me.rt.block_on(w.run_batch(paths, false, extra))
+    };
+    own().retain(|x| !Arc::ptr_eq(x, w));
     {
         let mut t = me.transcribing.lock().unwrap_or_else(|e| e.into_inner());
         for p in paths {

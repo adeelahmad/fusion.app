@@ -329,9 +329,29 @@ fn start_later(api: Arc<Api>, home: std::path::PathBuf, first: String) {
     }
 }
 
+/// The workflows' steps at work, for the pause's status.
+fn steps_going() -> Vec<String> {
+    let Some(r) = fusion_flow::runner() else {
+        return Vec::new();
+    };
+    r.at_work()
+        .into_iter()
+        .map(|(flow, node, n)| {
+            let files = if n == 1 {
+                String::new()
+            } else {
+                format!(" ({n} files)")
+            };
+            format!("the step {node} of the workflow {flow}{files}")
+        })
+        .collect()
+}
+
 /// A started runner's flows: the built-in ones, the user's files, the plugins' hooks; and the bus's events to it.
 fn take_flows(r: &Arc<Runner>, home: &Path) {
     fusion_flow::set_runner(Some(r.clone()));
+    static TOLD: std::sync::Once = std::sync::Once::new();
+    TOLD.call_once(|| fusion_reads::rest::also(steps_going));
     let mut flows = match fusion_steps::builtin::flows() {
         Ok(f) => f,
         Err(p) => {
@@ -402,7 +422,9 @@ fn backfill_languages(api: Arc<Api>) {
                 let run = || -> Result<(i64, i64), String> {
                     let st = api.store().map_err(|e| e.to_string())?;
                     let (mut found, mut names) = (0, 0);
+                    let work = fusion_reads::rest::begin("finding files' languages");
                     for _ in 0..20 {
+                        work.hold();
                         let l = fusion_resources::language::backfill(&st, 300).map_err(|e| e.message)?;
                         let n = fusion_resources::reader::graph_backfill(&st, 50).map_err(|e| e.message)?;
                         let num = |v: &pycompat::Py, k: &str| {
@@ -490,6 +512,7 @@ fn meaning_catch_up(api: &Arc<Api>, all: bool) -> Result<Vec<String>, String> {
             .filter(|m| *m != current.id),
     );
     let mut lines = Vec::new();
+    let work = fusion_reads::rest::begin("indexing for search by meaning");
     for (n, id) in ids.iter().enumerate() {
         if !fusion_reads::rag_texts::free(id) {
             continue;
@@ -508,6 +531,7 @@ fn meaning_catch_up(api: &Arc<Api>, all: bool) -> Result<Vec<String>, String> {
         let (mut files, mut recordings, mut passages) = (0usize, 0usize, 0i64);
         let stale = fusion_reads::rag_texts::stale(&st, &emb).map_err(|e| e.message)?;
         for x in stale {
+            work.hold();
             match fusion_reads::rag_texts::build_one(&st, &emb, x, false) {
                 Ok(o) => {
                     files += usize::from(o.made);
@@ -538,6 +562,7 @@ fn meaning_catch_up(api: &Arc<Api>, all: bool) -> Result<Vec<String>, String> {
                 if have.contains(&m) && !all {
                     continue;
                 }
+                work.hold();
                 match fusion_reads::rag::build_ids(&st, &[m], &cfg, &emb, None, false) {
                     Ok(r) => {
                         let get = |k: &str| {
@@ -609,6 +634,11 @@ fn runner(
     );
     cfg.lanes = settings.classes.clone();
     cfg.gpu_with_whisper = settings.gpu_with_whisper;
+    // work spread over the owner's machines (ADR-169) leaves this one alone while it transcribes the library
+    let beside = settings.gpu_with_whisper;
+    fusion_sandbox::spread::set_here_free(Some(Arc::new(move || {
+        beside || !with_watcher!(|w| w.run_going()).unwrap_or(false)
+    })));
     cfg.keep_done_days = settings.keep_done_days;
     // the engine's limits (runs at once, tries again, steps a file): `PUT /api/flows/settings` changes them live
     cfg.limits = settings.limits();
@@ -643,7 +673,7 @@ fn runner(
         }
     }
     // documents (P13): `doc.meta`, `doc.text`, `doc.render`, `doc.ocr`, `doc.split`, `doc.to_pdf`
-    for step in fusion_documents::steps::steps() {
+    for step in fusion_documents::steps::steps(Some(crate::added::recordings())) {
         let kind = step.spec().kind.clone();
         if let Err(p) = catalog.register(step) {
             fusion_reads::logs::warning(&format!(

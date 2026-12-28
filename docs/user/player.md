@@ -4,6 +4,8 @@ A recording's page plays it from a waveform: for a video, the waveform sits unde
 anywhere on it to play from there; the arrow keys move five seconds. The bars are coloured by who is speaking, and
 the part already played is solid.
 
+On other pages, the small player at the bottom shows the same shape: click it to go to that moment.
+
 ## The people along the waveform
 
 Under the waveform, each person in the recording has a small round badge at the time they are in it, the way

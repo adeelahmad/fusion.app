@@ -1,6 +1,7 @@
-// Voice chat (ADR-131): the microphone, what's said sent to Fusion's whisper.cpp, and replies spoken by the
-// system's voices through Fusion (macOS) or by the browser's own. Shared by Ask and the assistant dock: mount
-// <VoiceControls> by the composer and call speakReply(text) when an answer is done.
+// Voice chat (ADR-131, ADR-155): the microphone, what's said sent to Fusion as it's said and heard there (by Apple's
+// on-device recognition or Fusion's own model), and answers read as they're written, by the system's voices through
+// Fusion (macOS), Fusion's own, or the browser's. Shared by Ask and the assistant dock: mount <VoiceControls> by the
+// composer and <VoiceLive> above it.
 import {useSyncExternalStore} from 'react';
 import {get, put, ApiError} from '../api';
 
@@ -13,6 +14,8 @@ export interface VoiceSettings {
   speak_replies: boolean;
   language: string;
   engine: 'fusion' | 'browser' | 'kokoro';
+  /** Who hears: Apple's on-device recognition for the languages it knows, or always Fusion's own model. */
+  hearing: 'auto' | 'fusion';
 }
 
 export interface VoiceState {
@@ -21,6 +24,9 @@ export interface VoiceState {
   hearing: boolean;
   hearing_problem: string;
   hearing_model: string;
+  /** The languages Apple hears on the computer Fusion runs on, and those whose model is there already. */
+  apple?: string[];
+  apple_here?: string[];
 }
 
 export interface SystemVoice {
@@ -30,7 +36,7 @@ export interface SystemVoice {
   quality: 'default' | 'enhanced' | 'premium';
 }
 
-export const DEFAULT_SETTINGS: VoiceSettings = {voice: '', rate: 1, mode: 'push-to-talk', speak_replies: true, language: '', engine: 'fusion'};
+export const DEFAULT_SETTINGS: VoiceSettings = {voice: '', rate: 1, mode: 'push-to-talk', speak_replies: true, language: '', engine: 'fusion', hearing: 'auto'};
 
 // ---- settings, shared by every voice control on the page ----
 
@@ -93,10 +99,20 @@ export function useSpeaking(): boolean {
 let turn = 0;           // each reply a new turn: stopping ends every chunk of the one before
 let audio: HTMLAudioElement | null = null;
 let audioUrl = '';
+let volume = 1;
+
+/** Turn what's being said down (someone may be talking over it) or back up. False: this voice can't be turned down. */
+export function duck(on: boolean): boolean {
+  volume = on ? 0.25 : 1;
+  if (audio) {
+    audio.volume = volume;
+  }
+  return !!audio;
+}
 
 /** An answer in sentences of up to ~300 characters, so the first is heard while the rest are made. */
 export function chunks(text: string): string[] {
-  let sentences = text.replace(/\s+/g, ' ').trim().match(/[^.!?。！？]+[.!?。！？]*["”’)]*\s*/g) || [];
+  let sentences = text.replace(/\s+/g, ' ').trim().match(/[^.!?。！？۔।]+[.!?。！？۔।]*["”’)]*\s*/g) || [];
   let out: string[] = [];
   let cur = '';
   for (let s of sentences) {
@@ -139,6 +155,7 @@ export function stopSpeaking() {
     URL.revokeObjectURL(audioUrl);
     audioUrl = '';
   }
+  volume = 1;
   if (typeof speechSynthesis !== 'undefined') {
     speechSynthesis.cancel();
   }
@@ -168,8 +185,10 @@ function playBlob(blob: Blob, mine: number): Promise<void> {
     }
     audioUrl = URL.createObjectURL(blob);
     let a = new Audio(audioUrl);
+    a.volume = volume;
     audio = a;
     a.onended = () => resolve();
+    a.onpause = () => mine !== turn && resolve();
     a.onerror = () => reject(new Error('The reply couldn’t be played.'));
     a.play().catch(reject);
   });
@@ -193,50 +212,175 @@ function browserSay(text: string, s: VoiceSettings, mine: number): Promise<void>
   });
 }
 
-/**
- * Say a reply aloud: the system's voices through Fusion when it can (made a few sentences at a time, the next
- * while one plays), else the browser's. Anything already being said stops first. Resolves when it's done or
- * stopped.
- */
-export async function speakReply(markdown: string): Promise<void> {
-  stopSpeaking();
-  let v = state || await loadVoice().catch(() => null);
-  let s = v?.settings || DEFAULT_SETTINGS;
-  let parts = chunks(speakableText(markdown));
-  if (!parts.length) {
-    return;
+/** The part of an answer still being written that won't change: up to its last finished sentence or line. */
+export function finishedPart(md: string): string {
+  // (a code block that hasn't closed isn't read, so what's in it can't end a sentence)
+  let open = md.split('```').length % 2 === 0 ? md.lastIndexOf('```') : -1;
+  let t = open >= 0 ? md.slice(0, open) : md;
+  let end = 0;
+  for (let m of t.matchAll(/[.!?]["”’)\]*_]*(?=\s)|[。！？۔।]|\n/g)) {
+    let at = m.index + m[0].length;
+    let before = t.slice(Math.max(0, m.index - 6), m.index);
+    // "Dr. " and "3. " end nothing
+    if (m[0][0] === '.' && /(^|[\s(])(\d{1,3}|[A-Z]|Mr|Mrs|Ms|Dr|St|vs|e\.g|i\.e|etc)$/.test(before)) {
+      continue;
+    }
+    end = at;
   }
-  let mine = ++turn;
-  setSpeaking(true);
-  let viaFusion = s.engine === 'kokoro' || (s.engine === 'fusion' && !!v?.system_voice);
-  try {
-    if (viaFusion) {
-      let next: Promise<Blob> | null = fusionAudio(parts[0], s);
-      for (let i = 0; i < parts.length && mine === turn; i++) {
-        let blob: Blob;
-        try {
-          blob = await next!;
-        } catch (e) {
-          // Fusion can't speak here after all: the browser says the rest
-          for (let p of parts.slice(i)) {
-            await browserSay(p, s, mine);
+  // a link cut in half reads as brackets
+  let part = t.slice(0, end);
+  let half = part.lastIndexOf('[');
+  return half >= 0 && !part.slice(half).includes(']') ? part.slice(0, half) : part;
+}
+
+/** Reads one answer aloud, from its first sentence while the rest is still being written. */
+export class Reader {
+  private mine: number;
+  private said = '';                 // what was handed over so far, as spoken words
+  private queue: string[] = [];
+  private over = false;
+  private wake: () => void = () => {};
+  readonly done: Promise<void>;
+
+  constructor() {
+    stopSpeaking();
+    this.mine = ++turn;
+    this.done = this.run();
+  }
+
+  get stopped() {
+    return this.mine !== turn;
+  }
+
+  /** The answer so far (Markdown): its new finished sentences are read. */
+  write(soFar: string) {
+    this.take(speakableText(finishedPart(soFar)));
+  }
+
+  /** The whole answer: whatever of it wasn't read yet is. */
+  end(whole: string) {
+    this.take(speakableText(whole));
+    this.over = true;
+    this.wake();
+  }
+
+  private take(words: string) {
+    let rest = '';
+    if (this.said.startsWith(words)) {
+      return;                          // started over, and not past what was read
+    }
+    if (words.startsWith(this.said)) {
+      rest = words.slice(this.said.length);
+    } else if (words.length > 0) {
+      // it was written again another way: go on after the last sentence of it that was read, else from the start
+      let last = this.said.match(/[^.!?。！？۔।]+[.!?。！？۔।]*\s*$/)?.[0].trim() || '';
+      let at = last.length > 12 ? words.lastIndexOf(last) : -1;
+      rest = at >= 0 ? words.slice(at + last.length) : words;
+    }
+    if (!rest.trim()) {
+      return;
+    }
+    this.said = words;
+    this.queue.push(...chunks(rest));
+    this.wake();
+  }
+
+  private async next(): Promise<string | null> {
+    while (!this.queue.length && !this.over && !this.stopped) {
+      await new Promise<void>(r => {
+        this.wake = r;
+        window.setTimeout(r, 500);     // (stopping doesn't wake it)
+      });
+    }
+    return this.stopped ? null : this.queue.shift() ?? null;
+  }
+
+  private async run() {
+    let v = state || await loadVoice().catch(() => null);
+    let s = v?.settings || DEFAULT_SETTINGS;
+    let viaFusion = s.engine === 'kokoro' || (s.engine === 'fusion' && !!v?.system_voice);
+    let make = (p: string | null) => {
+      let b = p !== null && viaFusion ? fusionAudio(p, s) : null;
+      b?.catch(() => {});
+      return b;
+    };
+    try {
+      let part = await this.next();
+      let blob = make(part);
+      while (part !== null && !this.stopped) {
+        setSpeaking(true);
+        // the next part is made while this one plays, if it's written by then
+        let after: string | null = null;
+        let afterBlob: Promise<Blob> | null = null;
+        if (blob) {
+          let got: Blob;
+          try {
+            got = await blob;
+          } catch (e: any) {
+            if (e?.status === 422) {
+              // no voice here reads this language: the words are on the screen
+              problem(e.message);
+              return;
+            }
+            viaFusion = false;         // Fusion can't speak here after all: the browser says the rest
+            await browserSay(part, s, this.mine);
+            part = await this.next();
+            blob = null;
+            continue;
           }
-          return;
+          let playing = playBlob(got, this.mine);
+          if (this.queue.length) {
+            after = this.queue.shift()!;
+            afterBlob = make(after);
+          }
+          await playing;
+        } else {
+          await browserSay(part, s, this.mine);
         }
-        next = i + 1 < parts.length ? fusionAudio(parts[i + 1], s) : null;
-        next?.catch(() => {});
-        await playBlob(blob, mine);
+        if (after === null && !this.stopped) {
+          after = await this.next();
+          afterBlob = make(after);
+        }
+        part = after;
+        blob = afterBlob;
       }
-    } else {
-      for (let p of parts) {
-        await browserSay(p, s, mine);
+    } finally {
+      if (!this.stopped) {
+        setSpeaking(false);
       }
-    }
-  } finally {
-    if (mine === turn) {
-      setSpeaking(false);
     }
   }
+}
+
+let problem: (why: string) => void = () => {};
+/** Where to say that an answer can't be read aloud. */
+export function onSpeechProblem(f: (why: string) => void) {
+  problem = f;
+}
+
+/** Say a whole text aloud. Anything already being said stops first. Resolves when it's done or stopped. */
+export async function speakReply(markdown: string): Promise<void> {
+  let r = new Reader();
+  r.end(markdown);
+  await r.done;
+}
+
+/** A short spoken yes or no; null: neither. A longer sentence with a yes in it isn't one. */
+export function yesOrNo(said: string): boolean | null {
+  let words: string[] = said.normalize('NFC').toLowerCase().replace(/[’']/g, '').match(/[\p{L}\p{M}]+/gu) || [];
+  if (!words.length || words.length > 5) {
+    return null;
+  }
+  let has = (list: string[]) => list.some(w => words.includes(w.normalize('NFC')));
+  let not = has(['dont', 'not', 'never']);
+  let stop = has(['cancel', 'stop']);
+  let no = has(['no', 'nope', 'nahi', 'nahin', 'نہیں', 'نہ', 'ਨਹੀਂ', 'ਨਾ', 'नहीं', 'ना', 'nein', 'non']);
+  let yes = has(['yes', 'yeah', 'yep', 'yup', 'sure', 'ok', 'okay', 'allow', 'haan', 'han', 'ہاں', 'جی', 'ਹਾਂ', 'ਜੀ', 'हाँ', 'हां', 'जी', 'ja', 'oui', 'si', 'sí']);
+  if (not || stop) {
+    // "don't allow it" and "stop" are no; "don't stop" could be either
+    return not && stop ? null : has(['yes', 'yeah', 'yep', 'yup']) ? null : false;
+  }
+  return no === yes ? null : yes;
 }
 
 // ---- hearing ----
@@ -273,6 +417,140 @@ export function wav16k(samples: Float32Array, rate: number): Blob {
   return new Blob([out.buffer], {type: 'audio/wav'});
 }
 
+function joined(parts: Float32Array[]): Float32Array {
+  let all = new Float32Array(parts.reduce((a, c) => a + c.length, 0));
+  let at = 0;
+  for (let c of parts) {
+    all.set(c, at);
+    at += c.length;
+  }
+  return all;
+}
+
+// ---- what the microphone is doing, for every place that shows it ----
+
+export interface Live {
+  /** The microphone is open. */
+  on: boolean;
+  phase: 'off' | 'ready' | 'talking' | 'hearing';
+  /** What's being said, so far. */
+  words: string;
+  by: '' | 'apple' | 'fusion';
+}
+
+const SILENT: Live = {on: false, phase: 'off', words: '', by: ''};
+let live: Live = SILENT;
+const liveListeners = new Set<() => void>();
+
+let closeMic: (() => void) | null = null;
+/** Turn the open microphone off, from wherever it's shown. */
+export function microphoneOff() {
+  closeMic?.();
+}
+export function onMicrophoneOff(f: (() => void) | null) {
+  closeMic = f;
+}
+
+export function setLive(change: Partial<Live> | null) {
+  let next = change ? {...live, ...change} : SILENT;
+  if ((Object.keys(next) as (keyof Live)[]).some(k => next[k] !== live[k])) {
+    live = next;
+    liveListeners.forEach(l => l());
+  }
+}
+
+export function useLive(): Live {
+  return useSyncExternalStore(l => {
+    liveListeners.add(l);
+    return () => liveListeners.delete(l);
+  }, () => live);
+}
+
+/** One thing being said, sent as it's said. `onWords` has the words so far. */
+export class Saying {
+  private id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  private timer = 0;
+  private sending: Promise<void> = Promise.resolve();
+  private busy = false;
+  private begun = false;
+  private broken = false;
+  private over = false;
+
+  constructor(private mic: Mic, private onWords: (text: string, by: 'apple' | 'fusion') => void) {
+    this.timer = window.setInterval(() => {
+      if (!this.busy && !this.broken) {
+        let piece = mic.take();
+        if (piece) {
+          this.sending = this.send(piece);
+        }
+      }
+    }, 250);
+  }
+
+  private async post(piece: Blob | null, more: string): Promise<any> {
+    let first = this.begun ? '&next=1' : `&system=${encodeURIComponent(navigator.language)}`;
+    this.begun = true;
+    let res = await fetch(`/api/voice/hear?id=${this.id}${first}${more}`, {
+      method: 'POST',
+      headers: {'X-Fusion': '1', 'X-Pytts': '1', 'Content-Type': 'audio/wav'},
+      body: piece || '',
+      credentials: 'same-origin'
+    });
+    let data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new ApiError(data?.error || res.statusText, res.status, data);
+    }
+    return data;
+  }
+
+  private async send(piece: Blob) {
+    this.busy = true;
+    try {
+      let got = await this.post(piece, '');
+      if (!this.over) {
+        this.onWords(got.text, got.by);
+      }
+    } catch {
+      this.broken = true;              // the whole recording is sent at the end instead
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** It was nothing (a cough, an answer heard through the microphone): forget it. */
+  drop() {
+    this.over = true;
+    window.clearInterval(this.timer);
+    if (this.begun) {
+      this.sending.then(() => this.post(null, '&drop=1')).catch(() => {});
+    }
+  }
+
+  /** Everything that was said. */
+  async finish(): Promise<string> {
+    this.over = true;
+    window.clearInterval(this.timer);
+    let rest = this.mic.take(true);
+    let {blob, seconds} = this.mic.end();
+    if (seconds < 0.35) {
+      this.drop();
+      return '';
+    }
+    await this.sending;
+    if (!this.broken) {
+      try {
+        return String((await this.post(rest, '&last=1')).text).trim();
+      } catch (e: any) {
+        // Fusion restarted or the line broke: all of it once more. Anything else is a reason to show
+        if (e instanceof ApiError && e.status !== 410) {
+          throw e;
+        }
+      }
+    }
+    return (await transcribe(blob)).text.trim();
+  }
+}
+
 export interface Heard {
   text: string;
   language: string;
@@ -280,7 +558,7 @@ export interface Heard {
   ms: number;
 }
 
-/** What was said, heard by Fusion's whisper.cpp. */
+/** What was said, a whole recording at once. */
 export async function transcribe(blob: Blob, language = ''): Promise<Heard> {
   let res = await fetch(`/api/voice/transcribe${language ? `?language=${encodeURIComponent(language)}` : ''}`, {
     method: 'POST',
@@ -319,6 +597,8 @@ export class Mic {
   chunks: Float32Array[] = [];
   pre: Float32Array[] = [];
   onFrame: (rms: number) => void = () => {};
+  /** How much from before begin() is kept, so the first word isn't cut (ms). */
+  keep = 300;
 
   async open() {
     if (this.ctx) {
@@ -333,7 +613,6 @@ export class Mic {
     this.rate = this.ctx.sampleRate;
     let src = this.ctx.createMediaStreamSource(this.stream);
     this.node = this.ctx.createScriptProcessor(2048, 1, 1);
-    let preFrames = Math.ceil((0.3 * this.rate) / 2048);
     this.node.onaudioprocess = e => {
       let x = new Float32Array(e.inputBuffer.getChannelData(0));
       let sum = 0;
@@ -344,7 +623,7 @@ export class Mic {
         this.chunks.push(x);
       } else {
         this.pre.push(x);
-        if (this.pre.length > preFrames) {
+        while (this.pre.length > Math.ceil((this.keep / 1000 * this.rate) / 2048)) {
           this.pre.shift();
         }
       }
@@ -361,21 +640,30 @@ export class Mic {
   begin() {
     this.chunks = [...this.pre];
     this.pre = [];
+    this.sent = 0;
     this.collect = true;
+  }
+
+  private sent = 0;
+
+  /** What was kept since the last take(), as 16 kHz WAV: null when it's too little to send. */
+  take(all = false): Blob | null {
+    let parts = this.chunks.slice(this.sent);
+    // (whole thirds, so three samples at 48 kHz make one at 16 kHz with none left over)
+    let count = all ? parts.length : parts.length - (parts.length % 3);
+    if (!count) {
+      return null;
+    }
+    this.sent += count;
+    return wav16k(joined(parts.slice(0, count)), this.rate);
   }
 
   /** What was kept since begin(), as 16 kHz WAV, and its length in seconds. */
   end(): {blob: Blob; seconds: number} {
     this.collect = false;
-    let n = this.chunks.reduce((a, c) => a + c.length, 0);
-    let all = new Float32Array(n);
-    let at = 0;
-    for (let c of this.chunks) {
-      all.set(c, at);
-      at += c.length;
-    }
+    let all = joined(this.chunks);
     this.chunks = [];
-    return {blob: wav16k(all, this.rate), seconds: n / this.rate};
+    return {blob: wav16k(all, this.rate), seconds: all.length / this.rate};
   }
 
   close() {

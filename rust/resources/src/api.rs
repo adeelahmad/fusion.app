@@ -16,7 +16,7 @@ use crate::derived::DerivedStore;
 use crate::model::{Kind, Origin, Ref};
 use crate::read::{self, Cursor, DEFAULT_LIMIT, Filter};
 
-pub const ROUTES: [&str; 22] = [
+pub const ROUTES: [&str; 24] = [
     "GET /api/resources",
     "GET /api/resources/frames",
     "GET /api/resources/{id}/frames",
@@ -28,6 +28,7 @@ pub const ROUTES: [&str; 22] = [
     "GET /api/resources/{id}",
     "GET /api/resources/{id}/derivatives",
     "GET /api/resources/{id}/derivatives/{did}/file",
+    "DELETE /api/resources/{id}/derivatives/{did}",
     "GET /api/resources/{id}/file",
     "GET /api/resources/{id}/parts",
     "POST /api/resources/collect",
@@ -37,6 +38,7 @@ pub const ROUTES: [&str; 22] = [
     "GET /api/people/{name}/resources",
     "GET /api/resources/{id}/reader",
     "POST /api/resources/names",
+    "GET /api/changes",
     "GET /api/languages",
     "POST /api/languages/detect",
 ];
@@ -165,6 +167,11 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             let after = req.q_given("after").map(Cursor::parse).transpose()?;
             Ok(Reply::ok(read::list(&st, &f, limit(req)?, after.as_ref())?))
         }
+        "GET /api/changes" => Ok(Reply::ok(crate::changes::since(
+            &st,
+            req.q_given("after").unwrap_or_default(),
+            req.int_query("limit", 200)?,
+        )?)),
         "GET /api/resources/kinds" => Ok(Reply::ok(read::kinds(&st)?)),
         "GET /api/resources/search" => {
             let q = req.q("q").unwrap_or_default();
@@ -226,6 +233,16 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 limit(req)?,
             )?))
         }
+        "DELETE /api/resources/{id}/derivatives/{did}" => {
+            let r = Ref::parse(req.param("id"))?;
+            let store = DerivedStore::for_home(&fusion_reads::api::home(api), &api.env);
+            Ok(Reply::ok(read::delete_copy(
+                &st,
+                &store,
+                r,
+                req.int_param("did")?,
+            )?))
+        }
         "GET /api/resources/{id}/derivatives/{did}/file" => {
             let r = Ref::parse(req.param("id"))?;
             let did = req.int_param("did")?;
@@ -236,6 +253,14 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             let away = |p: &std::path::Path| Ok(fusion_reads::budget::remote_of(p).is_some());
             let (path, mime) = read::derivative_file(&st, &store, r, did, &away)?;
             if let Some(uri) = fusion_reads::budget::remote_of(&path) {
+                // (in a locked archive the copy there may be a locked one, which only this computer opens)
+                if fusion_crypt::door::has_key() {
+                    fusion_reads::budget::ensure_api(api, &path)?;
+                    let headers = mime
+                        .map(|m| vec![("Content-Type".to_string(), m)])
+                        .unwrap_or_default();
+                    return Ok(Reply::File { path, headers });
+                }
                 return fusion_reads::files_api::stream_remote(api, &cfg, req, &uri);
             }
             let headers = mime

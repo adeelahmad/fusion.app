@@ -26,7 +26,7 @@ pub(crate) fn vectors(home: &Path) -> Result<Option<rusqlite::Connection>> {
     if !p.is_file() {
         return Ok(None);
     }
-    let con = rusqlite::Connection::open(&p).map_err(|e| sql(&e))?;
+    let con = fusion_db::open(&p).map_err(|e| sql(&e))?;
     con.busy_timeout(std::time::Duration::from_secs(30))
         .map_err(|e| sql(&e))?;
     Ok(Some(con))

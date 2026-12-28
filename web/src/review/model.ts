@@ -4,10 +4,11 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {get, qs} from '../api';
 import {useEvents} from '../events';
+import {expiry, Paper, Papers, sayWaiting} from '../people/paperwork';
 import type {LineIcon} from '../shell/icons';
 
-export type Part = 'names' | 'homes' | 'kinds' | 'email' | 'approvals' | 'doubles' | 'answers';
-export const PARTS: [Part, string][] = [['approvals', 'Approvals'], ['names', 'Names'], ['homes', 'Homes'], ['kinds', 'Kinds'],
+export type Part = 'names' | 'homes' | 'kinds' | 'email' | 'approvals' | 'doubles' | 'answers' | 'papers';
+export const PARTS: [Part, string][] = [['approvals', 'Approvals'], ['papers', 'Documents'], ['names', 'Names'], ['homes', 'Homes'], ['kinds', 'Kinds'],
   ['email', 'Email'], ['doubles', 'Doubles'], ['answers', 'Answers to check']];
 
 /** What answering does; the page knows how (answers.ts). */
@@ -20,6 +21,8 @@ export type Ask =
   | {do: 'kind'; target: string; guess: {id: number; name: string}}
   | {do: 'email'; id: number}
   | {do: 'approval'; id: number}
+  | {do: 'paper'; paper: Paper}
+  | {do: 'expiry'; paper: Paper}
   | {do: 'double'; a: number; b: number; keep: number; name: string}
   | {do: 'open'; label: string};
 
@@ -84,7 +87,7 @@ async function names(voices: Voice[]): Promise<Item[]> {
   return found.flat();
 }
 
-const OF: Record<string, Part> = {Approvals: 'approvals', Voices: 'names', Faces: 'names', Homes: 'homes', Kinds: 'kinds', Email: 'email', Doubles: 'doubles', Datasets: 'answers', 'Same or not?': 'answers'};
+const OF: Record<string, Part> = {Approvals: 'approvals', Voices: 'names', Faces: 'names', Homes: 'homes', Kinds: 'kinds', Email: 'email', Doubles: 'doubles', Datasets: 'answers', Documents: 'papers', 'Same or not?': 'answers'};
 
 /** What's waiting: all of it, or only some parts (a place shows its own). */
 export async function load(only?: Part[]): Promise<Review> {
@@ -96,20 +99,31 @@ export async function load(only?: Part[]): Promise<Review> {
     }
     return null;
   });
-  let [approvals, voices, faces, homes, homeNeeds, kinds, kindNeeds, mail, people, other, sets, same] = await Promise.all([
+  let [approvals, voices, faces, homes, homeNeeds, kinds, kindNeeds, mail, people, other, sets, same, papers, due] = await Promise.all([
     ask('Approvals', `/api/approvals?state=pending&limit=${PER}`), ask('Voices', '/api/voices'), ask('Faces', '/api/faces'),
     ask('Homes', '/api/homes'), ask('Homes', '/api/homes/needs?limit=200'), ask('Kinds', '/api/kinds'), ask('Kinds', '/api/kinds/needs?limit=200'),
     ask('Email', `/api/mail/inbox?show=waiting&limit=${PER}`), ask('Doubles', `/api/graph/duplicates?section=people&state=open&per=${PER}`),
-    ask('Doubles', `/api/graph/duplicates?section=other&state=open&per=${PER}`), ask('Datasets', '/api/datasets'), ask('Same or not?', '/api/same')
+    ask('Doubles', `/api/graph/duplicates?section=other&state=open&per=${PER}`), ask('Datasets', '/api/datasets'), ask('Same or not?', '/api/same'),
+    ask<Papers>('Documents', '/api/papers?state=waiting'), ask<Papers>('Documents', '/api/papers?due=1')
   ]);
   let items: Item[] = [];
-  let counts: Record<Part, number> = {names: 0, homes: 0, kinds: 0, email: 0, approvals: 0, doubles: 0, answers: 0};
+  let counts: Record<Part, number> = {names: 0, homes: 0, kinds: 0, email: 0, approvals: 0, doubles: 0, answers: 0, papers: 0};
 
   for (let a of approvals?.approvals || []) {
     items.push({key: `a${a.id}`, part: 'approvals', question: a.title, icon: 'check', href: `/approvals?id=${a.id}`,
       detail: a.message || (a.flow === 'assistant' ? 'From the assistant' : `From the workflow ${a.flow}`), ask: {do: 'approval', id: a.id}});
   }
   counts.approvals = approvals?.pending ?? items.length;
+
+  for (let p of (papers?.items || []).slice(0, PER)) {
+    items.push({key: `p${p.ref}`, part: 'papers', question: `File this ${(p.type_name || 'document').replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase())}?`, icon: 'doc', href: `/resource/${p.ref}`,
+      detail: say(sayWaiting(p)), ask: {do: 'paper', paper: p}});
+  }
+  for (let p of due?.items || []) {
+    items.push({key: `e${p.ref}-${p.status}`, part: 'papers', question: `${p.people.join(' and ')}: ${p.type_name || p.title}`, icon: 'clock', href: `/resource/${p.ref}`,
+      detail: expiry(p), ask: {do: 'expiry', paper: p}});
+  }
+  counts.papers = (papers?.items.length || 0) + (due?.items.length || 0);
 
   let all: Voice[] = voices?.voices || [];
   let guesses = await names(all);
@@ -204,7 +218,7 @@ export function useReview(only?: Part) {
     };
   }, [reload]);
   useEvents(ev => {
-    if (ev?.type === 'homes' || ev?.type === 'approvals') {
+    if (ev?.type === 'homes' || ev?.type === 'approvals' || ev?.type === 'papers') {
       reload();
     }
   });

@@ -138,6 +138,9 @@ pub struct Scaler {
     own_machines: std::sync::RwLock<OwnMachines>,
 }
 
+/// How many steps' work a machine gets ahead of its turn when the pool can't grow.
+pub const AHEAD: u32 = 50;
+
 /// How often the keeper looks when nothing pokes it.
 pub const EVERY: Duration = Duration::from_secs(30);
 
@@ -149,7 +152,12 @@ impl Scaler {
         spend: Option<Spend>,
         now: Clock,
     ) -> Arc<Scaler> {
-        let state = pool::load_state(home);
+        let mut state = pool::load_state(home);
+        // a machine may still have work handed to it before the restart (ADR-156): its idle clock starts again
+        let t = now();
+        for m in &mut state.machines {
+            m.last_busy = m.last_busy.max(t);
+        }
         Arc::new_cyclic(|me| Scaler {
             home: home.to_path_buf(),
             cloud,
@@ -781,6 +789,13 @@ impl Scaler {
         self.changed.notify_waiters();
     }
 
+    /// The pool has all the machines it may have, and they're ready.
+    fn full(&self, p: &Pool) -> bool {
+        let g = self.lock();
+        let mine = || g.state.machines.iter().filter(|m| m.pool == p.id);
+        mine().count() as u32 >= p.max.max(1) && mine().all(|m| m.phase == Phase::Ready)
+    }
+
     /// A ready machine of the pool with room, held; None when there's none now.
     fn take(&self, pool_id: &str, slots: u32) -> Option<(String, String)> {
         let now = self.now();
@@ -834,6 +849,20 @@ impl Scaler {
                 });
             }
             if let Some((id, node)) = self.take(&p.id, p.slots()) {
+                break Ok(Lease {
+                    node,
+                    guard: Box::new(Release {
+                        scaler: Arc::downgrade(&me),
+                        machine: id,
+                    }),
+                });
+            }
+            // every machine the pool may have is busy: a step's work goes to one ahead of its turn, so the machine
+            // has enough to do while this one is away (ADR-156). Sandboxes wait for room, as ever.
+            if step.is_some()
+                && self.full(&p)
+                && let Some((id, node)) = self.take(&p.id, p.slots() + AHEAD)
+            {
                 break Ok(Lease {
                     node,
                     guard: Box::new(Release {
@@ -922,6 +951,25 @@ impl Pools for Scaler {
 
     fn acquire_step<'a>(&'a self, pool: &'a str, what: &'a str, kind: &'a str) -> LeaseFuture<'a> {
         Box::pin(self.acquire_machine(pool, what, Some(kind)))
+    }
+
+    fn hold(&self, node: &str) -> Option<Lease> {
+        let now = self.now();
+        let mut g = self.lock();
+        let m = g
+            .state
+            .machines
+            .iter_mut()
+            .find(|m| m.node == node && m.phase != Phase::Stopping)?;
+        m.active += 1;
+        m.last_busy = now;
+        Some(Lease {
+            node: node.to_string(),
+            guard: Box::new(Release {
+                scaler: self.me.clone(),
+                machine: m.id.clone(),
+            }),
+        })
     }
 
     fn lost<'a>(&'a self, node: &'a str) -> fusion_sandbox::LostFuture<'a> {

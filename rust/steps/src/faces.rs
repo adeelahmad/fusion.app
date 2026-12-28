@@ -1704,7 +1704,7 @@ async fn print_faces(
             )
             .map_err(|e| StepError::transient(e.to_string()))?;
         let Some(row) = row else { continue };
-        let Ok(path) = store.path_of(&db::at(&row, "file").to_str()) else {
+        let Ok(path) = store.readable(&db::at(&row, "file").to_str(), &ctx.work_dir) else {
             continue;
         };
         let data: Value =

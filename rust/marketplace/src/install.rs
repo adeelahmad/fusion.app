@@ -32,7 +32,7 @@ impl Outcome {
             Outcome::Installed { plugins, flow } => json!({
                 "installed": true, "kind": item.kind, "id": item.id, "version": item.version,
                 "plugins": plugins, "flow": flow.as_ref().map(|f| f.id.clone()),
-                "applies": "at the next start",
+                "applies": "now",
             }),
         }
     }

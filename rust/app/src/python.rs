@@ -9,9 +9,11 @@
 //! - `run <file.py> [--input <json>] [--params <json>]` (or `-c <code>`): one run outside any flow; the
 //!   owner asked for it, so the code counts as approved. The reply is printed.
 //!
+//! - `packages`, `add <name>`, `remove <name>`: pure-Python packages from PyPI the code may import (ADR-161).
+//!
 //! The API: `GET /api/python`, `POST /api/python/approve` (`{"hash", "ok": true|false}`), `POST
 //! /api/python/fetch`, `PUT /api/python/settings` (`{"download": bool}`), `POST /api/python/run` (`{"code",
-//! "input", "params"}`). A flow saved through `PUT /api/flows/{id}` (the canvas) has its Python code
+//! "input", "params"}`), `POST /api/python/packages` (`{"name"}`), `DELETE /api/python/packages/{name}`. A flow saved through `PUT /api/flows/{id}` (the canvas) has its Python code
 //! approved as it's saved; flows that arrive any other way (files in the flows folder, plugins' hooks)
 //! wait for the owner.
 
@@ -24,6 +26,7 @@ use fusion_reads::api::{Api, Reply, Request};
 use serde_json::{Value, json};
 
 const USAGE: &str = "usage: fusion python [status] | fetch | download on|off | approve <hash> | refuse <hash>\n\
+       fusion python packages | add <package> | remove <package>\n\
        fusion python run <file.py> [--input <json>] [--params <json>]\n\
        fusion python run -c <code> [--input <json>] [--params <json>]";
 
@@ -54,8 +57,21 @@ pub fn status(home: &Path) -> Value {
         },
         "download": a.download_allowed(),
         "approved": s.approved.len(),
+        "packages": packages(home),
         "waiting": waiting,
     })
+}
+
+/// The packages the code may import.
+fn packages(home: &Path) -> Vec<Value> {
+    fusion_plugins::pypi::list(home)
+        .iter()
+        .map(package)
+        .collect()
+}
+
+fn package(p: &fusion_plugins::pypi::Package) -> Value {
+    json!({"name": p.name, "version": p.version, "summary": p.summary})
 }
 
 /// Code approved or refused; approved code's blocked items go on at once.
@@ -217,6 +233,36 @@ fn cli(args: &[String]) -> Result<ExitCode, String> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        "packages" => {
+            let there = fusion_plugins::pypi::list(&h);
+            if there.is_empty() {
+                println!("No packages. Add one: fusion python add <package>");
+            }
+            for p in there {
+                println!("{} {}  {}", p.name, p.version, p.summary);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "add" => {
+            let name = args.get(1).ok_or("add needs a package's name")?;
+            let came = fusion_plugins::pypi::install(&h, name)?;
+            if came.is_empty() {
+                println!("`{name}` is already there.");
+            }
+            for p in came {
+                println!("Added {} {}.", p.name, p.version);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "remove" => {
+            let name = args.get(1).ok_or("remove needs a package's name")?;
+            if fusion_plugins::pypi::remove(&h, name)? {
+                println!("Removed {name}.");
+                Ok(ExitCode::SUCCESS)
+            } else {
+                Err(format!("there's no package `{name}`"))
+            }
+        }
         "run" => {
             let mut code = None;
             let mut input = None;
@@ -269,12 +315,14 @@ pub fn run(args: &[String]) -> ExitCode {
     }
 }
 
-pub const ROUTES: [&str; 5] = [
+pub const ROUTES: [&str; 7] = [
     "GET /api/python",
     "POST /api/python/approve",
     "POST /api/python/fetch",
     "PUT /api/python/settings",
     "POST /api/python/run",
+    "POST /api/python/packages",
+    "DELETE /api/python/packages/{name}",
 ];
 
 fn reply(status: u16, v: Value) -> Reply {
@@ -344,6 +392,34 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
                 .unwrap_or_else(|_| Err("the run stopped".into()));
             match out {
                 Ok(v) => reply(200, v),
+                Err(e) => fail(&e, 500),
+            }
+        }
+        "POST /api/python/packages" => {
+            let name = body
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if name.is_empty() {
+                return Some(Ok(fail(
+                    "say which package: {\"name\": \"python-dateutil\"}",
+                    400,
+                )));
+            }
+            match fusion_plugins::pypi::install(&home, name) {
+                Ok(came) => reply(
+                    200,
+                    json!({"added": came.iter().map(package).collect::<Vec<_>>(), "packages": packages(&home)}),
+                ),
+                Err(e) => fail(&e, 422),
+            }
+        }
+        "DELETE /api/python/packages/{name}" => {
+            let name = req.params.get("name").cloned().unwrap_or_default();
+            match fusion_plugins::pypi::remove(&home, &name) {
+                Ok(true) => reply(200, json!({"packages": packages(&home)})),
+                Ok(false) => fail(&format!("there's no package `{name}`"), 404),
                 Err(e) => fail(&e, 500),
             }
         }

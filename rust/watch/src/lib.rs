@@ -187,6 +187,8 @@ struct State {
     paused: bool,
     draining: bool,
     suspended: bool,
+    /// The run is on its way to a stop ([`Watcher::put_down`]), asked again after this long.
+    put_down: Option<Duration>,
     front: Vec<String>,
     series: Vec<Py>,
     last_series: Vec<Py>,
@@ -345,8 +347,19 @@ impl Watcher {
         sig: (i64, i64),
     ) -> Result<()> {
         use fusion_resources::model::{self, Kind, NewResource, Origin};
+        // a chat exported as JSON is a document, though its name doesn't say; a program's own files are left alone
+        let kind = match kind {
+            "other" if SRC::ext_of(key) == "json" => {
+                if model::kind_of_path(p) != Kind::Document {
+                    self.st().handled.insert(key.to_string(), sig);
+                    return Ok(());
+                }
+                "document"
+            }
+            k => k,
+        };
         let store = self.open()?;
-        let went = (|| -> Result<Option<i64>> {
+        let went = (|| -> Result<Option<(i64, &'static str)>> {
             let before = if fusion_resources::schema::here(&store)?.present() {
                 db::one(
                     &store,
@@ -357,9 +370,19 @@ impl Watcher {
             } else {
                 None
             };
-            let mut r = NewResource::new(Kind::parse(kind).unwrap_or(Kind::Other), Origin::Found);
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned());
+            // a mailbox is many emails, not one (Apple Mail's export is a file called just "mbox")
+            let mailbox = name.as_deref().is_some_and(|n| {
+                n.eq_ignore_ascii_case("mbox") || model::kind_of_file(n, None) == Kind::Mailbox
+            });
+            let kind = if mailbox {
+                Kind::Mailbox
+            } else {
+                Kind::parse(kind).unwrap_or(Kind::Other)
+            };
+            let mut r = NewResource::new(kind, Origin::Found);
             r.path = Some(key.to_string());
-            r.name = p.file_name().map(|n| n.to_string_lossy().into_owned());
+            r.name = name;
             let ext = SRC::ext_of(key);
             r.ext = (!ext.is_empty()).then_some(ext);
             r.mime = fusion_reads::mime::guess_type(key);
@@ -367,10 +390,10 @@ impl Watcher {
             r.mtime_ns = Some(sig.1);
             r.watch_path = Some(folder.to_string());
             let (id, _) = model::add(&store, &r)?;
-            Ok((before != Some(sig)).then_some(id))
+            Ok((before != Some(sig)).then_some((id, r.kind.as_str())))
         })();
         let _ = store.close();
-        if let Some(id) = went? {
+        if let Some((id, kind)) = went? {
             fusion_reads::logs::debug(&format!("watch: catalogued {key} as {kind} (x{id})"));
             (self.on_event)(d(vec![
                 ("type", s("resource.added")),
@@ -631,6 +654,7 @@ impl Watcher {
             .filter(|p| !p.contains(':') || Path::new(p).is_dir())
             .collect();
         let skip = self.skip_patterns();
+        let home = fusion_config::path::resolve(&self.ctx.home().to_string_lossy()).ok();
         let mut settling: Vec<Dict> = Vec::new();
         let mut to_send: Vec<ToSend> = Vec::new();
         let mut elsewhere: IndexMap<String, Dict> = IndexMap::new();
@@ -685,7 +709,11 @@ impl Watcher {
                 .filter(|dd| **dd != path && inside(dd, &path))
                 .cloned()
                 .collect();
-            let never: Vec<String> = skip.iter().cloned().chain(inner).collect();
+            // a folder watched inside Fusion's own (files added by hand are kept there) is looked in all the same
+            let own = |p: &String| Some(p) == home.as_ref() && path != *p && inside(&path, p);
+            let never: Vec<String> = (skip.iter().filter(|p| !own(p)).cloned())
+                .chain(inner)
+                .collect();
             let mut disc = self.discovery(f, &never)?;
             let rules = SRC::rules_of(f);
             let listed = disc.extensions.clone();
@@ -2648,6 +2676,88 @@ impl Watcher {
         self.st().suspended = true;
         self.runlog("paused (from the app)");
         true
+    }
+
+    /// Stop the run going within seconds and keep what it has done (a pause that gives the memory back): asked to
+    /// stop as Ctrl-C asks (the pieces being transcribed finish and are saved), asked again after `soon` (saved
+    /// pieces are kept, the one going is done again later), killed when it still doesn't. Its files go back to the
+    /// front of the queue, and no run starts until [`Watcher::resume`].
+    pub fn put_down(self: &Arc<Self>, soon: Duration) {
+        {
+            let mut st = self.st();
+            st.paused = true;
+            st.draining = false;
+            let going = st.put_down;
+            st.put_down = Some(going.map_or(soon, |g| g.min(soon)));
+            if going.is_some() {
+                return; // on its way down already (sooner, if this asks for it)
+            }
+        }
+        if self.at_work() {
+            self.runlog("paused: the run stops, and carries on from what's saved after Resume");
+        }
+        let me = self.clone();
+        let started = std::thread::Builder::new()
+            .name("watch-put-down".into())
+            .spawn(move || {
+                let mut asked: Option<(i32, std::time::Instant, u8)> = None;
+                // (one asked for just before the pause may not have begun yet)
+                let began = std::time::Instant::now();
+                while me.at_work() || began.elapsed() < Duration::from_secs(2) {
+                    let pid = me.st().pid;
+                    match (pid, asked) {
+                        // (a run may be between its files and its program: asked as soon as there's one)
+                        (Some(p), a) if a.is_none_or(|(was, ..)| was != p) => {
+                            // a program just begun may not hear a Ctrl-C yet: it ends all the same
+                            me.stop_run();
+                            asked = Some((p, std::time::Instant::now(), 1));
+                        }
+                        (Some(p), Some((_, at, 1)))
+                            if at.elapsed() >= me.st().put_down.unwrap_or(soon) =>
+                        {
+                            me.stop_run();
+                            asked = Some((p, std::time::Instant::now(), 2));
+                        }
+                        (Some(p), Some((_, at, 2))) if at.elapsed() >= Duration::from_secs(5) => {
+                            me.kill_run();
+                            asked = Some((p, std::time::Instant::now(), 3));
+                        }
+                        (None, None) if me.st().fetching.is_some() => {
+                            ST::stop_running("watch-fetch");
+                        }
+                        _ => {}
+                    }
+                    if !me.st().paused {
+                        break; // resumed meanwhile: the run ends, and the next one starts from what's saved
+                    }
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+                me.st().put_down = None;
+            });
+        if let Err(e) = started {
+            self.error(&format!("pause: {e}"));
+            self.st().put_down = None;
+            self.kill_run();
+        }
+    }
+
+    /// A run going: the watcher's, or one of its own ([`Watcher::run_batch`]).
+    pub fn at_work(&self) -> bool {
+        self.run_going() || self.st().running.is_some()
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.st().paused
+    }
+
+    /// Files a run was asked for but didn't begin.
+    pub fn put_back(&self, files: &[String]) {
+        self.st().front = files.to_vec();
+    }
+
+    /// The files a stopped run didn't finish, taken from the front of the queue.
+    pub fn take_unfinished(&self) -> Vec<String> {
+        std::mem::take(&mut self.st().front)
     }
 
     pub fn resume_run(&self) -> bool {

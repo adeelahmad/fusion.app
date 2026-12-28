@@ -89,3 +89,34 @@ A step that waits for a person (**Ask a person to approve**, answered on the App
 
 - AI spend per workflow and per run, against budgets (in progress in another thread).
 - Per-workflow overrides of the engine's limits.
+
+## Conditions, tools and code on the canvas
+
+**Conditions** are picked from lists. Select a step or a connection and open **Only when…** to let through only some
+files or values: a kind of file, its ending, size, folder, collection, date, language, tags, another detail by name, or
+a value the step before gave (`result.score` is at least 0.8). Add several, and choose whether all or any must hold.
+**If / else**, each case of a **Switch** and the **Repeat** loop's *Until* use the same list. **Show as JSON** has the
+condition as it's saved; one with groups inside groups can only be edited there.
+
+**The AI agent's tools** are a list too: tick a whole group (Recordings, Web, Corrections, …) or open it and tick single
+tools.
+
+**The Python node** has a code editor: line numbers, coloured words, Tab to indent (Esc, then Tab, leaves the box), and
+**Try it**, which runs the code once on an input you type, outside any workflow. It also has:
+
+- **Its own inputs and outputs.** Add them by name and type, and the node gets a dot for each, checked like any other
+  step's. The code reads `job["inputs"]["name"]` and returns a dict with its outputs.
+- **Sites it may call.** Name them (`api.example.org`, or `*.example.org`) and the code calls them:
+
+  ```python
+  import fusion
+
+  def run(job):
+      answer = fusion.http("https://api.example.org/words", json={"text": job["inputs"]["input"]})
+      return answer.json()
+  ```
+
+  Fusion makes the call: HTTPS only, to those sites only, and redirects are not followed. The sites are part of what
+  you approve, so approved code can't be pointed somewhere else. The code gets no keys.
+- **Packages.** Add them in Settings › Plugins › Python, or with `fusion python add python-dateutil`. They come from
+  PyPI with what they need, checked by their SHA-256. Compiled packages, such as numpy, can't run in the sandbox.

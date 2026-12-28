@@ -72,6 +72,9 @@ fn standin(job_status: &'static str) -> Log {
                 reply(200, json!({"properties": {"status": job_status}}))
             }
             ("POST", p) if p.ends_with("/cancel") => reply(202, json!({})),
+            ("GET", p) if p == format!("{BLOB}/out/progress.jsonl") => {
+                json!({"status": 200, "headers": {}, "body": "{\"phase\":\"training\",\"step\":40,\"of\":200,\"loss\":1.5}\n"})
+            }
             ("GET", p) if p == format!("{BLOB}/out/out.tar") => {
                 json!({"status": 200, "headers": {}, "saved": 999})
             }
@@ -187,7 +190,7 @@ fn start_signs_in_uploads_and_starts_a_command_job() {
     assert!(cmd.contains("tar -xf ${{inputs.job}}"), "{cmd}");
     assert!(
         cmd.contains(
-            "FUSION_RESULT=${{outputs.result}}/out.tar FUSION_MAX_SECONDS=7200 sh remote.sh"
+            "FUSION_RESULT=${{outputs.result}}/out.tar FUSION_PROGRESS=${{outputs.result}}/progress.jsonl FUSION_MAX_SECONDS=7200 sh remote.sh"
         ),
         "{cmd}"
     );
@@ -230,6 +233,7 @@ fn poll_waits_then_brings_the_result_back_and_deletes_the_blobs() {
             .unwrap()
             .contains("training on Azure")
     );
+    assert_eq!(r["checkpoint"]["progress"][0]["step"], 40, "{r}");
 
     let log = standin("Completed");
     let r = answer(&job(&work, "poll", ck));
@@ -239,7 +243,7 @@ fn poll_waits_then_brings_the_result_back_and_deletes_the_blobs() {
     let log = log.borrow();
     assert!(log.iter().any(|q| q["save_to"] == "/work/out.tar"));
     let deleted = log.iter().filter(|q| q["method"] == "DELETE").count();
-    assert_eq!(deleted, 2);
+    assert_eq!(deleted, 3);
 }
 
 #[test]

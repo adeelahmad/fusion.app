@@ -49,7 +49,7 @@ fn usage() -> ExitCode {
     eprintln!(
         "usage: fusion memory [status|limit <size>|idle <minutes>|unload]\n  status         the limit, what's in use, \
          the models kept (the default)\n  limit 8G       Fusion's memory limit (512M at least; off: no limit)\n  \
-         idle 10        unload a model unused this many minutes while there's a limit (0: never)\n  unload         \
+         idle 10        unload a model unused this many minutes (0: never)\n  unload         \
          let every model nobody is using go (in the running app: Settings › Memory)"
     );
     ExitCode::from(2)

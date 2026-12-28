@@ -1,0 +1,1 @@
+- **In a locked archive, the files Fusion makes are locked too.** Video frames, thumbnails, page images, face pictures and email attachments are locked as they're made, and Fusion opens them as you look at them. The ones from before are locked when you delete the readable databases, while you work. Going back makes them readable again

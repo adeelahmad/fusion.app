@@ -29,6 +29,7 @@ import CollectionIcon from '@react-spectrum/s2/icons/Collection';
 import TextIcon from '@react-spectrum/s2/icons/Text';
 import {get, post, qs, SearchResponse, useApi, logActivity} from '../api';
 import {hours, plural, title as cap} from '../format';
+import {findHref} from '../search/model';
 import {navigate, setParams, useLocation} from '../router';
 import {collectionsChanged} from '../App';
 import {RecordingsTable} from '../components/RecordingsTable';
@@ -186,7 +187,7 @@ function RecordingSearch() {
   return (
     <Page width="full">
       <PageHeader
-        title="Search"
+        title="Recordings"
         description={data ? `${plural(data.total, 'recording')}${q ? ` with “${q}”` : ''}${filters.length > (params.has('f.kind') ? 0 : 1) ? ', filtered' : ''}${params.has('f.kind') ? '' : ' (completed: remove the filter for every status)'}` : 'Every word of every transcript'}
         actions={<>
           <ToggleButton isSelected={words} onChange={setWords}><TextIcon /><Text>Words</Text></ToggleButton>
@@ -197,6 +198,7 @@ function RecordingSearch() {
             ['page', 'per', 'sort'].forEach(k => p.delete(k));
             navigate(`/duplicates?${p}`);
           }}><Text>Find duplicates</Text></ActionButton>
+          <ActionButton onPress={() => navigate(findHref(q, {tab: 'all'}))}><Text>Every kind of file</Text></ActionButton>
           <ActionButton onPress={() => navigate(`/resources${q ? `?q=${encodeURIComponent(q)}` : ''}`)}><Text>In files and what nodes found</Text></ActionButton>
         </>} />
       <section className="fu-section" data-attn="high" aria-label="Search">

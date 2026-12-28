@@ -13,7 +13,7 @@ use fusion_phone::client::Clip;
 use fusion_phone::keyboard::{Cap, Chip, Do, Key, Keyboard, Remote, Row, Shift, kind_of};
 use fusion_phone::now_ms;
 use objc2::rc::{Allocated, Retained, Weak};
-use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::{
@@ -25,12 +25,12 @@ use objc2_ui_kit::{
     UIColor, UIControlEvents, UIEvent, UIFont, UIImage, UIInputViewController, UIKeyInput,
     UIKeyboardAppearance, UILabel, UIReturnKeyType, UIScrollViewDelegate, UITableView,
     UITableViewCell, UITableViewDataSource, UITableViewDelegate, UITextAutocapitalizationType,
-    UITextChecker, UITextDocumentProxy, UITextInputDelegate, UITextInputTraits, UITraitEnvironment,
+    UITextChecker, UITextDocumentProxy, UITextInputDelegate, UITraitEnvironment,
     UIUserInterfaceIdiom, UIUserInterfaceSizeClass, UIUserInterfaceStyle, UIView,
 };
 
 use crate::list::{Answered, Item, cell_for, fill};
-use crate::platform::{NO_FOLDER, background, folder, new_id, ns, sync};
+use crate::platform::{NO_FOLDER, background, folder, new_id, ns, sync, text_trait};
 use crate::screens::{clip_text, look};
 
 const BAR: CGFloat = 44.0;
@@ -177,6 +177,10 @@ define_class!(
             self.refresh();
         }
 
+        // (required since iOS 18.4: a keyboard has no use for a chat's messages, and doesn't read them)
+        #[unsafe(method(conversationContext:didChange:))]
+        fn conversation_did_change(&self, _context: Option<&AnyObject>, _input: Option<&AnyObject>) {}
+
         #[unsafe(method(textWillChange:))]
         fn text_will_change(&self, _input: Option<&AnyObject>) {}
 
@@ -284,11 +288,17 @@ impl FusionKeyboard {
             .unwrap_or_default()
     }
 
+    /// What the text field asks of a keyboard.
+    fn asked(&self, name: Sel) -> NSInteger {
+        let text = self.textDocumentProxy();
+        text_trait((*text).as_ref(), name)
+    }
+
     fn dark(&self) -> bool {
         // SAFETY: reading a trait has no requirements
         let style = unsafe { self.traitCollection().userInterfaceStyle() };
         style == UIUserInterfaceStyle::Dark
-            || self.textDocumentProxy().keyboardAppearance() == UIKeyboardAppearance::Dark
+            || self.asked(sel!(keyboardAppearance)) == UIKeyboardAppearance::Dark.0
     }
 
     /// The height of a row of keys, and of the search's list.
@@ -328,7 +338,11 @@ impl FusionKeyboard {
         }
         view.addSubview(&bar);
         view.addSubview(&table);
-        let height = view.heightAnchor().constraintEqualToConstant(BAR);
+        // (its full height from the start: what's above a keyboard is placed as it comes up, not as it grows)
+        let (key, _) = self.heights();
+        let height = view
+            .heightAnchor()
+            .constraintEqualToConstant(BAR + 4.0 * key);
         // (iOS sets a height of its own while the keyboard slides in: this one gives way)
         height.setPriority(999.0);
         height.setActive(true);
@@ -545,8 +559,8 @@ impl FusionKeyboard {
     /// The text or the cursor moved: the shift, the bar and the keys follow.
     fn refresh(&self) {
         let before = self.before();
-        let caps = self.textDocumentProxy().autocapitalizationType()
-            == UITextAutocapitalizationType::Sentences;
+        let caps =
+            self.asked(sel!(autocapitalizationType)) == UITextAutocapitalizationType::Sentences.0;
         self.ivars().keyboard.borrow_mut().moved(&before, caps);
         self.draw();
     }
@@ -591,7 +605,7 @@ impl FusionKeyboard {
     }
 
     fn done_label(&self) -> &'static str {
-        match self.textDocumentProxy().returnKeyType() {
+        match UIReturnKeyType(self.asked(sel!(returnKeyType))) {
             UIReturnKeyType::Go => "go",
             UIReturnKeyType::Search | UIReturnKeyType::Google | UIReturnKeyType::Yahoo => "search",
             UIReturnKeyType::Send => "send",
@@ -623,10 +637,16 @@ impl FusionKeyboard {
         d.table.setHidden(!searching);
         let (key, list) = self.heights();
         let tall = BAR + 4.0 * key + if searching { list } else { 0.0 };
-        if d.height.constant() != tall {
+        let view = self.view();
+        // (iOS 26 may have given room enough for the search's list already; asked for more, it takes most of the screen)
+        let fits = searching
+            && view
+                .as_ref()
+                .is_some_and(|v| v.bounds().size.height >= tall);
+        if !fits && d.height.constant() != tall {
             d.height.setConstant(tall);
         }
-        if let Some(v) = self.view() {
+        if let Some(v) = view {
             v.setNeedsLayout();
         }
     }
@@ -816,9 +836,13 @@ impl FusionKeyboard {
         let size = view.bounds().size;
         let (key, list) = self.heights();
         let list = if d.table.isHidden() { 0.0 } else { list };
-        d.bar.setFrame(rect(0.0, 0.0, size.width, BAR));
+        // (iOS 26 can give any keyboard more height than it asks for: the keys take a little of it, and all of it
+        // stays at the bottom, by the thumbs)
+        let key = ((size.height - BAR - list) / 4.0).clamp(key, key * 1.2);
+        let top = (size.height - BAR - list - 4.0 * key).max(0.0);
+        d.bar.setFrame(rect(0.0, top, size.width, BAR));
         d.label.setFrame(rect(12.0, 0.0, size.width - 24.0, BAR));
-        d.table.setFrame(rect(0.0, BAR, size.width, list));
+        d.table.setFrame(rect(0.0, top + BAR, size.width, list));
         let buttons = s.chip_buttons.borrow().clone();
         let each = size.width / buttons.len().max(1) as CGFloat;
         for (n, b) in buttons.iter().enumerate() {
@@ -832,7 +856,7 @@ impl FusionKeyboard {
             // the letters' rows are ten wide, the shorter one in the middle; the rows with Shift and Space fill theirs
             let unit = size.width / if r < 2 { 10.0 } else { wide };
             let mut x = (size.width - unit * wide) / 2.0;
-            let y = BAR + list + r as CGFloat * key;
+            let y = top + BAR + list + r as CGFloat * key;
             for (c, b) in row.iter().zip(keys.by_ref()) {
                 b.setFrame(rect(x, y, unit * c.width, key));
                 x += unit * c.width;

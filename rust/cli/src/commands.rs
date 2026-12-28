@@ -325,14 +325,23 @@ pub fn store(ctx: &Ctx, argv: &[String]) -> Done {
     );
     p.add(
         &["action"],
-        Opts::new().str_choices(&["status", "copy", "snapshot", "snapshots", "restore"]),
+        Opts::new().str_choices(&[
+            "status",
+            "copy",
+            "snapshot",
+            "snapshots",
+            "restore",
+            "forget-readable",
+            "lock",
+            "open",
+        ]),
     );
     p.add(
         &["name"],
         Opts::new()
             .nargs(Nargs::Optional)
             .default_value(s(""))
-            .help("restore: the snapshot (default: the newest)"),
+            .help("restore: the snapshot (default: the newest); lock, open: the place, like gdrive:fusion"),
     );
     p.add(
         &["--limit"],
@@ -359,11 +368,23 @@ pub fn store(ctx: &Ctx, argv: &[String]) -> Done {
             .kind(Kind::StoreTrue)
             .help("restore: over a catalogue that's here (moved aside first)"),
     );
+    p.add(
+        &["--recovery-key"],
+        Opts::new()
+            .kind(Kind::StoreTrue)
+            .help("restore: ask for the recovery key instead of the passphrase, when the snapshot is locked"),
+    );
     let ns = C::parse(&p, argv, ctx)?;
     let cfg = C::settings(ctx, &ns, &[])?;
     let action = text(&ns, "action");
-    if matches!(action.as_str(), "snapshot" | "snapshots" | "restore") {
+    if matches!(
+        action.as_str(),
+        "snapshot" | "snapshots" | "restore" | "forget-readable"
+    ) {
         return snapshots(ctx, &ns, cfg);
+    }
+    if matches!(action.as_str(), "lock" | "open") {
+        return locked_store(ctx, &ns, cfg);
     }
     let home = ctx.home();
     let c = ST::Ctx {
@@ -441,6 +462,40 @@ pub fn store(ctx: &Ctx, argv: &[String]) -> Done {
     Ok(if get(&res, "failed").truthy() { 1 } else { 0 })
 }
 
+/// `fusion store lock|open PLACE`: a default store that leaves here locked with the archive's key (ADR-150).
+fn locked_store(ctx: &Ctx, ns: &Namespace, cfg: fusion_config::settings::Settings) -> Done {
+    let h = O::Here::new(cfg, ctx.env.clone(), ctx.home());
+    let at = text(ns, "name");
+    let went = if text(ns, "action") == "lock" {
+        fusion_stores::locked_store::lock(&h, &at)
+    } else {
+        let ask = |p: &str| {
+            crate::backup::hidden(p).map_err(|e| fusion_config::PyError::new("ValueError", e))
+        };
+        ask("Passphrase (Enter to use the recovery key): ").and_then(|pass| {
+            let key = if pass.is_empty() {
+                ask("Recovery key: ")?
+            } else {
+                String::new()
+            };
+            fusion_stores::locked_store::open(&h, &at, &pass, &key)
+        })
+    };
+    Ok(match went {
+        Ok(store) => {
+            let shown = format!(
+                "{store} is ready: what goes there is locked. Choose it in Settings, Storage, Default store (archive_store)"
+            );
+            C::out(ns, &Py::Dict(d(vec![("store", s(&store))])), &shown);
+            0
+        }
+        Err(e) => {
+            C::say(&format!("fusion store: {}", e.message));
+            1
+        }
+    })
+}
+
 fn snapshots(ctx: &Ctx, ns: &Namespace, cfg: fusion_config::settings::Settings) -> Done {
     let h = O::Here::new(cfg, ctx.env.clone(), ctx.home());
     let note = |m: &str| C::say(m);
@@ -448,6 +503,9 @@ fn snapshots(ctx: &Ctx, ns: &Namespace, cfg: fusion_config::settings::Settings) 
     let went = (|| -> fusion_config::Result<(Py, String)> {
         Ok(match action.as_str() {
             "snapshot" => {
+                if let Some(why) = O::held_back(&h)? {
+                    return Err(fusion_config::PyError::new("OffsiteError", why));
+                }
                 let r = O::take(&h, &note, None, None, true)?;
                 let n = |k: &str| fusion_reads::py::number(get(&r, k)).unwrap_or(0.0);
                 let pruned = fusion_reads::db::i(get(&r, "pruned")).unwrap_or(0);
@@ -468,6 +526,14 @@ fn snapshots(ctx: &Ctx, ns: &Namespace, cfg: fusion_config::settings::Settings) 
                     }
                 );
                 (Py::Dict(r), text)
+            }
+            "forget-readable" => {
+                let n = O::forget_readable(&h)?;
+                let text = format!(
+                    "{n} readable snapshot{} deleted; the newest locked one is there and opens",
+                    if n == 1 { "" } else { "s" }
+                );
+                (Py::Dict(d(vec![("deleted", int(n as i64))])), text)
             }
             "snapshots" => {
                 let place = O::place(&h);
@@ -496,15 +562,17 @@ fn snapshots(ctx: &Ctx, ns: &Namespace, cfg: fusion_config::settings::Settings) 
                     .iter()
                     .map(|r| {
                         let name = get(r, "name").to_str();
-                        let stem: String = name
-                            .chars()
-                            .take(name.chars().count().saturating_sub(5))
-                            .collect();
+                        let stem = name.split('.').next().unwrap_or("");
                         let size = fusion_reads::py::number(get(r, "size")).unwrap_or(0.0);
                         format!(
-                            "{}  {stem}  {:.0} kB manifest",
+                            "{}  {stem}  {:.0} kB manifest{}",
                             get(r, "machine").to_str(),
-                            size / 1e3
+                            size / 1e3,
+                            if get(r, "locked").truthy() {
+                                "  locked"
+                            } else {
+                                ""
+                            }
                         )
                     })
                     .collect();
@@ -537,6 +605,11 @@ fn snapshots(ctx: &Ctx, ns: &Namespace, cfg: fusion_config::settings::Settings) 
                     &text(ns, "name"),
                     &text(ns, "source"),
                     arg(ns, "force").truthy(),
+                    &|| {
+                        crate::backup::secret(ns, "Passphrase").map_err(|e| {
+                            fusion_config::PyError::new("OffsiteError", crate::backup::said(e))
+                        })
+                    },
                     &note,
                 )?;
                 let bytes = fusion_reads::py::number(get(&r, "bytes")).unwrap_or(0.0);

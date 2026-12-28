@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use ocrs::{ImageSource, OcrEngine, OcrEngineParams, TextItem as _};
 
@@ -24,10 +25,35 @@ pub struct Ocr {
 }
 
 static LOADED: Mutex<Option<(PathBuf, Arc<Ocr>)>> = Mutex::new(None);
+/// When the readers here or for other scripts were last asked for.
+static USED: Mutex<Option<Instant>> = Mutex::new(None);
+
+pub(crate) fn used() {
+    if let Ok(mut u) = USED.lock() {
+        *u = Some(Instant::now());
+    }
+}
+
+/// The text readers let go when nobody has used them for this long (not one reading now); true when there were any.
+pub fn let_go(unused: Duration) -> bool {
+    if USED
+        .lock()
+        .is_ok_and(|u| u.is_some_and(|at| at.elapsed() < unused))
+    {
+        return false;
+    }
+    let latin = LOADED.try_lock().is_ok_and(|mut held| {
+        held.as_ref()
+            .is_some_and(|(_, o)| Arc::strong_count(o) == 1)
+            && held.take().is_some()
+    });
+    crate::scripts::let_go() || latin
+}
 
 impl Ocr {
     /// The engine over the models in `dir` (downloaded first when `download` and missing), shared in the process.
     pub fn shared(dir: &Path, download: bool) -> Result<Arc<Ocr>> {
+        used();
         let mut slot = LOADED
             .lock()
             .map_err(|_| VisionError("the text reader broke earlier; restart Fusion".into()))?;

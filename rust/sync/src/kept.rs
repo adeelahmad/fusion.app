@@ -92,7 +92,7 @@ impl Kept {
         let disk = |e: std::io::Error| format!("{} couldn't be made: {e}", dir.display());
         std::fs::create_dir_all(&dir).map_err(disk)?;
         let at = dir.join(DB);
-        let db = Connection::open(&at).map_err(sql)?;
+        let db = fusion_db::open(&at).map_err(sql)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

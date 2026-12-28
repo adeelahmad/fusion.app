@@ -429,7 +429,7 @@ pub fn sonic_status(me: &Runtime) -> Result<Py> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let folder = db.with_file_name(format!("{stem}.sonic"));
-    let indexed = rusqlite::Connection::open_with_flags(
+    let indexed = fusion_db::open_with_flags(
         folder.join("state.db"),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )

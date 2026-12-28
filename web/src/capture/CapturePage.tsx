@@ -1,6 +1,7 @@
 // /capture - everything that brings files in: record, add files or a link by hand, what's being read now, and the
 // sources that bring things in by themselves, each with its own card.
 import {ReactNode, useEffect, useRef, useState} from 'react';
+import {FeedCard, FollowDialog, Followed} from './feeds';
 import {Button} from '@react-spectrum/s2/Button';
 import {ButtonGroup} from '@react-spectrum/s2/ButtonGroup';
 import {Content, Dialog, DialogContainer, Heading} from '@react-spectrum/s2/Dialog';
@@ -23,14 +24,16 @@ import {Line, LineIcon} from '../shell/icons';
 import {countsChanged} from '../shell/counts';
 import {Folder, FolderDialog, NodeRef} from '../watch/FolderDialog';
 import {KINDS} from '../watch/SourceRules';
-import {addFiles, addLink, again, forget, pickFiles, useAdding} from './add';
+import {ApplePhotos} from './ApplePhotos';
+import {useIntent} from '../spotlight/intent';
+import {addFiles, addLink, again, filesOf, forget, pickFiles, useAdding} from './add';
 import {record, useRecording} from './record';
 import './capture.css';
 
 /** A folder's name; the one that keeps what you add here says so. */
 const nameOf = (p: string) => {
   let last = String(p || '').split(/[/\\]/).filter(Boolean).pop() || p;
-  return last === 'added' ? 'Added by you' : last;
+  return last === 'added' ? 'Added by you' : last === 'feeds' ? 'From what you follow' : last;
 };
 const kindsOf = (k?: string[]) => (k?.length ? k.map(x => (KINDS.find(([id]) => id === x)?.[1] || x)).join(', ') : 'Audio and video');
 const oops = (e: any) => {
@@ -160,16 +163,18 @@ export default function CapturePage() {
   let settings = useApi<any>('/api/settings');
   let mail = useApi<any>('/api/mail');
   let phones = useApi<any>('/api/phones');
+  let feeds = useApi<{feeds: Followed[]}>('/api/feeds');
   let clips = useApi<any>('/api/clips/settings');
   let screen = useApi<any>('/api/capture');
   let adding = useAdding();
   let rec = useRecording();
   let pause = usePause();
-  let [dialog, setDialog] = useState<'link' | 'screen' | {folder?: Folder} | null>(null);
+  let [dialog, setDialog] = useState<'link' | 'follow' | 'screen' | {folder?: Folder} | null>(null);
   let [progress, setProgress] = useState<any>(null);
   let [fetching, setFetching] = useState<any>(null);
   let [over, setOver] = useState(false);
   let depth = useRef(0);
+  useIntent(['record', 'files', 'link', 'folder'], i => (i.do === 'record' ? void record() : i.do === 'files' ? pickFiles() : setDialog(i.do === 'link' ? 'link' : {})));
   useEvents(ev => {
     let t = String(ev.type);
     if (t === 'watch.progress') {
@@ -220,11 +225,16 @@ export default function CapturePage() {
               <Act icon="settings" href="/capture/email">Change</Act>
             </CardHead>
             {a.status.error && <p className="fu-capnote" data-bad>{a.status.error}</p>}
-            <Facts rows={[['Mailbox', a.mailbox], ['Last checked', a.status.checked ? ago(a.status.checked) : 'Not yet'], ['Last message', a.status.last_taken ? ago(a.status.last_taken) : ''],
+            <Facts rows={[['Mailbox', [a.mailbox, ...(a.folders || [])].join(', ')], ['Last checked', a.status.checked ? ago(a.status.checked) : 'Not yet'], ['Last message', a.status.last_taken ? ago(a.status.last_taken) : ''],
               ['Taken in', a.filter === 'all' ? 'Every message' : 'What concerns you or people you know'], ['Left alone', a.status.skipped ? plural(a.status.skipped, 'message') : ''], ['In your mail app', a.mark_seen ? 'Marked as read' : 'Left unread']]} />
           </>
         )};
     }),
+    ...(feeds.data?.feeds || []).map((f): Source => ({
+      key: `r${f.id}`, icon: 'share', title: f.title, meta: `Followed${f.taken ? `, ${plural(f.taken, 'item')} taken in` : ''}${f.error ? `, ${f.error}` : ''}`,
+      tone: !f.on ? 'off' : f.error ? 'bad' : f.checked ? 'good' : 'wait', state: !f.on ? 'Off' : f.error ? 'Needs a look' : f.checked ? 'On' : 'Starting',
+      card: () => <FeedCard f={f} reload={feeds.reload} />
+    })),
     ...((phones.data?.phones || []) as any[]).map((p): Source => ({
       key: `p${p.id}`, icon: 'phone', title: p.name, meta: 'Phone, with the Fusion app', tone: 'good', state: 'On',
       card: () => (
@@ -269,7 +279,7 @@ export default function CapturePage() {
     depth.current = 0;
     setOver(false);
     if (e.dataTransfer.files.length) {
-      void addFiles(e.dataTransfer.files);
+      filesOf(e.dataTransfer).then(f => addFiles(f)).catch(oops);
     } else {
       let link = e.dataTransfer.getData('text/uri-list');
       if (link) {
@@ -285,7 +295,8 @@ export default function CapturePage() {
         <div className="fu-captiles">
           <Tile main icon="mic" title={rec.state === 'off' ? 'Record' : 'Recording'} note={rec.state === 'off' ? 'Talk or a meeting' : 'Stop it from the bar below'} onPress={() => void record()} />
           <Tile icon="screen" title="Screen" note="You, showing how" onPress={() => navigate('/capture/screen')} />
-          <Tile icon="add" title="Add files" note="Or drop them here" onPress={pickFiles} />
+          <Tile icon="video" title="Cameras and screens" note="Several at once" onPress={() => navigate('/capture/record')} />
+          <Tile icon="add" title="Add files" note="Or drop them here" onPress={() => pickFiles()} />
           <Tile icon="share" title="Paste a link" note="A web page" onPress={() => setDialog('link')} />
         </div>
         {working > 0 && (
@@ -312,11 +323,13 @@ export default function CapturePage() {
         </List>
         <div className="fu-capmore">
           <Act icon="mail" href="/capture/email">Add an email account</Act>
+          <Act icon="share" onPress={() => setDialog('follow')}>Follow a website or podcast</Act>
           <Act icon="phone" href="/capture/phone">Add a phone</Act>
+          <Act href="/capture/photos">Bring photos from Apple</Act>
         </div>
       </PlacePage>
       <DialogContainer onDismiss={() => setDialog(null)}>
-        {dialog === 'link' ? <LinkDialog /> : dialog && typeof dialog === 'object' ? (
+        {dialog === 'link' ? <LinkDialog /> : dialog === 'follow' ? <FollowDialog onDone={feeds.reload} /> : dialog && typeof dialog === 'object' ? (
           <FolderDialog folder={dialog.folder} nodes={nodes} me={me} defaultKnown={!!(st.watch_only_known_voices || st.only_known_voices)} defaultPoll={Number(st.remote_poll_minutes || 5)} onDone={() => {
             w.reload();
             countsChanged();
@@ -333,8 +346,11 @@ const PARTS: Record<string, {title: string; about: string; body: () => ReactNode
   phone: {title: 'Phone', about: 'Pair your iPhone or iPad with a code: search your library, and use your words and snippets in any app.', body: () => <PhoneSettings />}
 };
 
-/** /capture/screen, /capture/email and /capture/phone: one source and its settings. */
+/** /capture/screen, /capture/email, /capture/phone and /capture/photos: one source and its settings. */
 export function CapturePart({part}: {part: string}) {
+  if (part === 'photos') {
+    return <ApplePhotos />;
+  }
   let p = PARTS[part];
   return p ? <Page><PageHeader title={p.title} description={p.about} /><Section attn="high">{p.body()}</Section></Page> : null;
 }

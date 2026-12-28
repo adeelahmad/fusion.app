@@ -1,17 +1,17 @@
 """Unit 12's rag, backup, extract and voice: the Rust binary against `python -m pytts`, the same command lines in the
 same home (reset before each side): stdout, stderr and the exit status (help and errors, every action), and what each
 writes - extract's FLACs (their decoded samples), the collection index's rows, the voices after --assign, the backup
-places, the files a restore puts back and the home afterwards. Each side also opens the other's backups.
+files a restore puts back and the home afterwards. The original's backups open here too.
 
 It needs real data: catalogues with a transcribed recording and its voiceprints (E2E_HOME: rv.db with voices and
 speakers, full3.db without, and cache/models/wespeaker_en_voxceleb_CAM++.onnx), the recording itself (PYTTS_REC), the
 local embedding model in Hugging Face's layout (FASTEMBED_CACHE) and Python fastembed for the original
 (FASTEMBED_PYLIB: `python3.11 -m pip install --no-deps --target DIR fastembed loguru mmh3 py_rust_stemmers`).
-`rag ask` runs against tests/fake_llm.py, remote backup places against tests/bin/rclone. Both sides load the same
+`rag ask` runs against tests/fake_llm.py. Both sides load the same
 ONNX Runtime (python3.11's onnxruntime).
 
     cd rust/app && CARGO_TARGET_DIR=target cargo build --release
-    TMPDIR=<a scratch folder> python3.11 -I rust/tools/cli_rag_backup_voice_parity.py [extract voice rag backup cross]
+    TMPDIR=<a scratch folder> python3.11 -I rust/tools/cli_rag_backup_voice_parity.py [extract voice rag cross]
 """
 
 import atexit
@@ -330,142 +330,20 @@ def rag_cases():
     llm.close()
 
 
-# --------------------------------------------------------------------------------------------- backup
-def backup_cases():
-    import hashlib
-    places = WORK / "places"
-
-    def state():
-        out = {"places": {}, "restored": [], "home": [], "places.json": None}
-        if places.exists():
-            for p in sorted(places.rglob("*")):
-                if not p.is_file():
-                    continue
-                rel = p.relative_to(places).parts
-                # (pieces are named by the key, which each side made itself: how many)
-                key = "/".join(rel[:3]) if len(rel) > 2 and rel[2] in ("chunks", "snapshots") else "/".join(rel)
-                out["places"][key] = out["places"].get(key, 0) + 1
-        for r in ("restored", "restored2"):
-            for p in sorted((WORK / r).rglob("*")) if (WORK / r).exists() else []:
-                if p.is_file():
-                    out["restored"].append((str(p.relative_to(WORK)), hashlib.sha1(p.read_bytes()).hexdigest()))
-        for p in sorted(HOME.rglob("*")):
-            rel = p.relative_to(HOME)
-            if p.is_file() and rel.parts[0] not in ("logs", "cache", "models", "lancedb"):
-                out["home"].append(re.sub(r"\d{8}-\d{6}", "T", str(rel)))
-        if (HOME / "backups.json").exists():
-            ds = json.loads((HOME / "backups.json").read_text())["destinations"]
-            out["places.json"] = [{**d, "id": f"ID{i}"} for i, d in enumerate(ds)]
-        return out
-
-    def fix(outs):
-        """What each side made at random: the place ids, the key id, the recovery key, how long it took."""
-        ids = []
-        for o in outs:
-            for m in re.finditer(r'"id": "([0-9a-f]{8})"|, ([0-9a-f]{8})\); pytts', o["stdout"]):
-                i = m.group(1) or m.group(2)
-                if i not in ids:
-                    ids.append(i)
-        for o in outs:
-            for k in ("stdout", "stderr"):
-                t = o[k]
-                for n, i in enumerate(ids):
-                    t = t.replace(i, f"ID{n}")
-                t = re.sub(r"[A-Z2-7]{4}(-[A-Z2-7]{4}){7}", "RECOVERY", t)
-                t = re.sub(r'"key_id": "[0-9a-f]{16}"', '"key_id": "K"', t)
-                t = re.sub(r"\(\d+\.\d+ s\)", "(S s)", t)
-                t = re.sub(r'"seconds": \d+\.\d+', '"seconds": S', t)
-                o[k] = t
-
-    def recovery(outs):
-        for o in outs:
-            m = re.search(r"\n    (\S+)\n", o["stdout"])
-            if m and "recovery key" in o["stdout"]:
-                return m.group(1)
-        return ""
-
-    def machine(outs):
-        for o in outs:
-            m = re.match(r"(\S+) \(", o["stdout"])
-            if m and "backups, newest" in o["stdout"]:
-                return m.group(1)
-        return "?"
-
-    def other_computer(argv, stdin_of):
-        def step(outs):
-            for f in ("backup-key.json", "backups.json", "backup.db"):
-                (HOME / f).unlink(missing_ok=True)
-            return [a(outs) if callable(a) else a for a in argv], stdin_of(outs)
-        return step
-
-    a, b, c, d = (str(places / x) for x in ("a", "b/", "c", "d"))
-    m = machine
-    sequence("backup", "bk", [
-        ["backup", "--help"], ["backup"], ["backup", "now"], ["backup", "add"], ["backup", "add", a],
-        ["backup", "list"], ["backup", "check"],
-        lambda o: (["backup", "passphrase"], "short\nshort\n"),
-        lambda o: (["backup", "passphrase"], "pass one!\npass two!\n"),
-        lambda o: (["backup", "passphrase"], ""),
-        lambda o: (["backup", "passphrase"], "correct horse\ncorrect horse\n"),
-        ["backup", "add", a, "--name", "First", "--keep", "last=2,daily=0,weekly=0,monthly=0", "--manual"],
-        ["backup", "add", b, "--weekly", "Sunday@04:00", "--contents", "catalogue, settings"],
-        ["backup", "add", c, "--weekly", "xyz"], ["backup", "add", c, "--keep", "last=x"],
-        ["backup", "add", c, "--every-hours", "6", "--contents", "bogus", "--json"],
-        ["backup", "add", d, "--daily", "25:00"], ["backup", "add", d, "--daily", "7:5", "--name", "  "],
-        ["backup", "status"], ["backup", "status", "--json"],
-        ["backup", "now", "First"], ["backup", "now", "nothere"], ["backup", "now"],
-        ["backup", "status"], ["backup", "list", "First"], ["backup", "check"], ["backup", "check", "First", "--full"],
-        ["backup", "list", "--target", a],
-        ["backup", "restore", "First", "--what", "transcripts,recordings", "--to", str(WORK / "restored")],
-        ["backup", "restore", "First", "--what", " transcripts ", "--to", str(WORK / "restored")],
-        ["backup", "restore", "First", "--what", "catalogue,settings"],
-        ["backup", "status"],
-        lambda o: (["backup", "passphrase"], "wrong one!\nnew passphrase\nnew passphrase\n"),
-        lambda o: (["backup", "passphrase"], "correct horse\nnew passphrase\nnew passphrase\n"),
-        lambda o: (["backup", "passphrase", "--recovery-key"], f"{recovery(o)}\nthird passphrase\nthird passphrase\n"),
-        ["backup", "restore", "--target", a, "--backup", "20990101T000000Z"],
-        ["backup", "now", "First"], ["backup", "now", "First"], ["backup", "list", "First"],
-        other_computer(["backup", "list", "--target", a, "--machine", m], lambda o: "third passphrase\n"),
-        other_computer(["backup", "list", "--target", a, "--machine", m, "--recovery-key"], lambda o: f"{recovery(o)}\n"),
-        other_computer(["backup", "list", "--target", a, "--machine", m], lambda o: "wrong passphrase\n"),
-        other_computer(["backup", "list", "--target", a, "--machine", m], lambda o: ""),
-        other_computer(["backup", "restore", "--target", a, "--machine", m, "--what", "recordings", "--to",
-                        str(WORK / "restored2")], lambda o: "third passphrase\n"),
-        other_computer(["backup", "list", "--target", str(places / "nothing"), "--machine", "x"], lambda o: "pw\n"),
-        other_computer(["backup", "status"], lambda o: None),
-    ], state, fix)
-    # a place on an rclone remote (the fake rclone over the local disk: vault:/path is /path)
-    (TEMPLATES["bk"] / "rclone.conf").write_text(json.dumps({"vault": {"type": "local"}}))
-    r = f"vault:{places / 'r'}"
-    sequence("backup remote", "bk", [
-        lambda o: (["backup", "passphrase"], "correct horse\ncorrect horse\n"),
-        ["backup", "add", r, "--name", "Remote", "--keep", "last=1,daily=0,weekly=0,monthly=0"],
-        ["backup", "now", "Remote"], ["backup", "now", "Remote"], ["backup", "status"], ["backup", "list", "Remote"],
-        ["backup", "check", "--full"], ["backup", "check"], ["backup", "list", "--target", r],
-        ["backup", "restore", "Remote", "--what", "transcripts,recordings", "--to", str(WORK / "restored")],
-        other_computer(["backup", "list", "--target", r, "--machine", m], lambda o: "correct horse\n"),
-        other_computer(["backup", "restore", "--target", r, "--machine", m, "--what", "recordings,transcripts",
-                        "--to", str(WORK / "restored2")], lambda o: "correct horse\n"),
-        ["backup", "list", "--target", "vault:/nowhere/at/all", "--machine", "x"],
-        ["backup", "add", "nosuch:/x"],
-    ], state, fix)
-    (TEMPLATES["bk"] / "rclone.conf").unlink()
-
-
+# --------------------------------------------------------------------------------------------- the original's backups
 def cross_cases():
-    """Each side opens the other's backups: Python makes one, Rust lists, checks and restores it; then Rust
-    makes one and Python does the same (one home, the same key)."""
+    """The original's backups still open: Python makes one, Rust lists and restores it (one home, the same key). What
+    Rust makes is restic's format (ADR-164): backup_e2e.py."""
     import hashlib
     reset("bk")
     a = str(WORK / "places" / "x")
     digest = lambda p: hashlib.sha1(Path(p).read_bytes()).hexdigest()  # noqa: E731
     wanted = {str(WORK / "files" / f): digest(WORK / "files" / f) for f in ("jfk.wav", "cut.wav")}
     ok = True
-    for maker, opener, to in (("python", "rust", "restored"), ("rust", "python", "restored2")):
+    for maker, opener, to in (("python", "rust", "restored"),):
         steps = [(maker, ["backup", "passphrase"], "correct horse\ncorrect horse\n")] if maker == "python" else []
         steps += [(maker, ["backup", "add", a, "--name", "X"], None)] if maker == "python" else []
         steps += [(maker, ["backup", "now", "X"], None), (opener, ["backup", "list", "X"], None),
-                  (opener, ["backup", "check", "X", "--full"], None),
                   (opener, ["backup", "restore", "X", "--what", "recordings", "--to", str(WORK / to)], None)]
         for which, argv, stdin in steps:
             r = run(which, argv, stdin)
@@ -476,13 +354,13 @@ def cross_cases():
             same = got.exists() and digest(got) == want
             print(f"  {opener} restored {src}: {'the same bytes' if same else 'DIFFERENT'}")
             ok &= same
-    print(("same   " if ok else "DIFFER ") + "cross: each side opens the other's backups")
+    print(("same   " if ok else "DIFFER ") + "cross: the original's backups open here")
     if not ok:
         FAILS.append("cross")
 
 
 if __name__ == "__main__":
-    which = sys.argv[1:] or ["extract", "voice", "rag", "backup", "cross"]
+    which = sys.argv[1:] or ["extract", "voice", "rag", "cross"]
     if "rag" in which and subprocess.run(["python3.11", "-c", "import fastembed"], env=env_for(),
                                          capture_output=True).returncode != 0:
         sys.exit("rag needs Python fastembed for the original: set FASTEMBED_PYLIB (see the top of this file)")

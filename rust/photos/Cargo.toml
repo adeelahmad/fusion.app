@@ -1,0 +1,32 @@
+[package]
+name = "fusion-photos"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "The way out of iCloud Photos (ADR-151): Apple's own download of a photo library, or the Photos app on a Mac, into plain folders with .xmp files beside the pictures, a list of everything that came, and a check that nothing is missing. Reads only; nothing at Apple is changed"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+# the version and features the app's other crates use
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+csv = "1"
+sha2 = "0.10"
+sha1 = "0.10"
+base64 = "0.22"
+# when a picture says it was taken (what fusion-images reads EXIF with)
+kamadak-exif = "0.6"
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDate", "NSError", "NSString", "NSURL"] }
+objc2-core-location = { version = "0.3", default-features = false, features = ["std", "CLLocation"] }
+objc2-photos = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "objc2-core-location", "PHAsset", "PHAssetResource", "PHAssetResourceManager", "PHCollection", "PHFetchOptions", "PHFetchResult", "PHObject", "PHPhotoLibrary", "PhotosTypes"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

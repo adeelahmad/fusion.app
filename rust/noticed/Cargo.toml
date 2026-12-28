@@ -1,0 +1,33 @@
+[package]
+name = "fusion-noticed"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Worth knowing (ADR-153): facts found by rules in recordings, email, documents and pictures, and what they mean together (a trip on the day you promised to be somewhere, a passport that runs out too soon, a guest and what they can't eat, a bill above what was agreed), each step with the file it came from; /api/noticed"
+
+[dependencies]
+pycompat = { path = "../pycompat" }
+fusion-config = { path = "../config" }
+fusion-catalogue = { path = "../catalogue", features = ["bundled"] }
+fusion-reads = { path = "../reads" }
+# the files and their text, and people by name
+fusion-resources = { path = "../resources" }
+# who the owner is
+fusion-datasets = { path = "../datasets" }
+# promises and news from conversations, and days as said
+fusion-catchup = { path = "../catchup" }
+# passports and what they say
+fusion-papers = { path = "../papers" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+regex = "1"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]
+
+[patch.crates-io]
+# SQLite that can open locked databases (rust/sqlite/README.md)
+libsqlite3-sys = { path = "../sqlite" }

@@ -1329,7 +1329,9 @@ pub fn keep_learning(api: std::sync::Arc<fusion_reads::api::Api>) {
             loop {
                 std::thread::sleep(LOOK_EVERY);
                 let home = fusion_reads::api::home(&api);
+                let work = fusion_reads::rest::begin("learning from your corrections");
                 let ran = api.store().and_then(|st| tick(&st, &home, Some(&api)));
+                drop(work);
                 match ran {
                     Ok(runs) => {
                         for r in runs {

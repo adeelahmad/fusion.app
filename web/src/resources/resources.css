@@ -46,3 +46,15 @@
 .fu-step-do { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .fu-linkish { background: none; border: 0; padding: 0; color: var(--fu-link, #2680eb); cursor: pointer; font: inherit; }
 @media (max-width: 720px) { .fu-step { grid-template-columns: 1fr; } }
+/* A file's properties: what Fusion found and what you say, changed in place */
+.fu-props { display: flex; flex-direction: column; margin: 0 0 16px; font-size: .875rem; }
+.fu-prop { display: grid; grid-template-columns: minmax(96px, 160px) minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; min-height: 32px; border-bottom: 1px solid var(--fu-line, rgba(128,128,128,.15)); }
+.fu-prop dt { color: var(--fu-ink-2); overflow-wrap: anywhere; }
+.fu-prop dd { margin: 0; min-width: 0; }
+.fu-prop-value { display: block; width: 100%; min-height: 28px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: start; cursor: text; overflow-wrap: anywhere; white-space: pre-wrap; }
+.fu-prop-value:hover { background: rgba(128,128,128,.12); }
+.fu-prop-value[data-empty] { color: var(--fu-ink-2); }
+.fu-prop input:not([type=checkbox]), .fu-prop textarea { width: 100%; box-sizing: border-box; padding: 3px 8px; font: inherit; }
+.fu-prop-end { display: flex; gap: 8px; align-items: center; color: var(--fu-ink-2); font-size: .75rem; }
+.fu-prop-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 16px; }
+@media (max-width: 560px) { .fu-prop { grid-template-columns: minmax(0, 1fr) auto; padding: 4px 0; } .fu-prop dt { grid-column: 1 / -1; font-size: .75rem; } }

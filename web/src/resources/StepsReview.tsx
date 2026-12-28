@@ -90,7 +90,7 @@ export function StepsReview({target, onSeek}: {target: string; onSeek?: (t: numb
       </form>
       {error && <ErrorNote error={error} />}
       {s.pairs.length === 0
-        ? <p className="fu-muted">No steps yet. Run the flow "Actions on screen (vision model)" on this video: a vision model (Settings › AI) says what happened between each two keyframes, and the steps show up here for you to check.</p>
+        ? <p className="fu-muted">No steps yet. Run the flow "Actions on screen (vision model)" on this video: a vision model (Settings › Models) says what happened between each two keyframes, and the steps show up here for you to check.</p>
         : <p className="fu-muted">{`${s.reviewed} of ${s.pairs.length} steps checked. Each line is one action: click "Save", type "4721" in "Invoice", key cmd+s, scroll down. Cmd+Enter saves.`}</p>}
       <ol className="fu-steps-list">
         {s.pairs.map(p => <StepRow key={p.key} target={target} pair={p} onSaved={res.reload} onSeek={onSeek} />)}

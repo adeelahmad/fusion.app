@@ -1,0 +1,1 @@
+- Webhooks and approvals: a time limit on waiting for a webhook, a limit on calls a minute (60 for new ones), and `fusion hooks` in a terminal; approvals that need several people, or only the people you name; and **Approve** and **Reject** right on the notification in Chrome, Edge and the desktop app (docs/hooks-and-triggers.md, docs/approvals.md).

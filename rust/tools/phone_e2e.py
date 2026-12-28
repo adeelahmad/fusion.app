@@ -2,6 +2,7 @@
 dictionaries in step both ways, search the archive, read the clipboard history once it's allowed, and unpair; then the
 app's own screens (ADR-142): what each holds while the library is off and on, a recording's lines and sound, small
 pictures, a document, files added in pieces, an approval answered, and a device of another space told where it belongs.
+Also what Siri, Shortcuts, the Watch and links ask (ADR-149): search, ask, a note, what waits, catch up, a decision.
 
 On a copy of the HTTP fixture (invented people; never real data).
 
@@ -9,13 +10,17 @@ On a copy of the HTTP fixture (invented people; never real data).
     TMPDIR=$HOME/scratch/tmp python3 -I rust/tools/phone_e2e.py
 
 Work folder: PHONE_WORK, else PARITY_FIXTURES/phone-e2e; removed at the end unless KEEP=1."""
+import datetime
 import json
 import os
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
+import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -28,9 +33,67 @@ check = base.check
 PHONE = base.RELEASE / "examples/try_phone"
 
 
-def phone(app, what, *words, name="phone"):
-    r = subprocess.run([str(PHONE), str(base.WORK / name), f"127.0.0.1:{app.port}", what, *words],
-                       capture_output=True, text=True, timeout=120)
+class Between:
+    """Whoever carries the calls (Cloudflare, for one): everything that goes past it, kept."""
+
+    def __init__(self, port):
+        self.port, self.asked, self.told, self.held = port, [], [], threading.Lock()
+        self.s = socket.create_server(("127.0.0.1", 0))
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        while True:
+            a, _ = self.s.accept()
+            threading.Thread(target=self.carry, args=(a,), daemon=True).start()
+
+    def carry(self, a):
+        try:
+            b = socket.create_connection(("127.0.0.1", self.port))
+        except OSError:  # (the computer is off)
+            a.close()
+            return
+        kept = [bytearray(), bytearray()]
+
+        def one(x, y, into):
+            while d := x.recv(65536):
+                into += d
+                y.sendall(d)
+            y.shutdown(socket.SHUT_WR)
+        t = threading.Thread(target=one, args=(a, b, kept[0]), daemon=True)
+        t.start()
+        try:
+            one(b, a, kept[1])
+        except OSError:
+            pass
+        with self.held:
+            self.asked.append(bytes(kept[0]))
+            self.told.append(bytes(kept[1]))
+
+
+BETWEEN = {}
+
+
+def between(app):
+    if app.port not in BETWEEN:
+        BETWEEN[app.port] = Between(app.port)
+    return BETWEEN[app.port]
+
+
+def nothing_read(app, *words):
+    """Every call that went past so far was locked, with none of these words in it or its answer."""
+    b = between(app)
+    with b.held:
+        asked, told = list(b.asked), list(b.told)
+    lines = {x.split(b" HTTP", 1)[0] for x in asked}
+    check(asked and lines == {b"POST /phone/v1/sealed"}, f"{len(asked)} calls went past, each locked ({lines})")
+    seen = [w for w in [b"fph_", b'"token"', b"Authorization", *(w.encode() for w in words)]
+            for x in [*asked, *told] if w.lower() in x.lower() and w != b""]
+    check(not seen, f"nothing in them can be read on the way ({seen})")
+
+
+def phone(app, what, *words, name="phone", lose=False):
+    r = subprocess.run([str(PHONE), str(base.WORK / name), f"127.0.0.1:{between(app).s.getsockname()[1]}", what, *words],
+                       capture_output=True, text=True, timeout=120, env={**os.environ, **({"LOSE": "1"} if lose else {})})
     return json.loads(r.stdout or "null")
 
 
@@ -103,6 +166,19 @@ def run(app, home, word):
     phone(app, "sync")
     st, d = app.api("GET", "/api/dictionary")
     check(texts(d["items"]) == both, f"paired again, nothing doubled ({texts(d['items'])})")
+    nothing_read(app, "Shehnai", "Tabla", "Example Street", "kettle", "Test phone", word)
+    # paired before calls were locked: the key comes with its next hello, and what follows is locked
+    at = base.WORK / "phone/account.json"
+    old = json.loads(at.read_text())
+    key = old.pop("key")
+    at.write_text(json.dumps(old))
+    phone(app, "sync")
+    check(json.loads(at.read_text()).get("key") == key, "a phone paired before learns the key")
+    # and one with another key gets nothing, and isn't told it's unpaired
+    at.write_text(json.dumps({**old, "key": "B" * 42 + "A"}))
+    s = phone(app, "sync")
+    check("not the Fusion" in s.get("error", "") and (base.WORK / "phone/token").exists(), f"another key: nothing said, still paired ({s})")
+    at.write_text(json.dumps({**old, "key": key}))
     phone(app, "leave")
     st, a = app.api("GET", "/api/phones")
     check(a["phones"] == [], "the phone can leave by itself")
@@ -138,6 +214,395 @@ def library(tab="all"):
     return {"Library": {"tab": tab, "page": 1, "day": ""}}
 
 
+def tell(app, act):
+    """What a tap does, or what's typed after it (`words`)."""
+    return phone(app, "tell", json.dumps(act))
+
+
+def told(tell, into, value):
+    """The change `tell` with `value` as its `into`, as the app's own code puts it there."""
+    t = json.loads(json.dumps(tell))
+    if "All" in t:
+        return {"All": [told(x, into, value) for x in t["All"]]}
+    call = t["Call"]
+    if into.endswith("[]"):
+        into = into[:-2]
+        value = [*(call["body"] or {}).get(into, []), value]
+    if into.startswith("?"):
+        call["path"] += f"{'&' if '?' in call['path'] else '?'}{into[1:]}={urllib.parse.quote(value)}"
+    elif "/" in into:
+        part, k = into.split("/", 1)
+        call["body"] = {**(call["body"] or {}), part: {k: value}}
+    else:
+        call["body"] = {**(call["body"] or {}), into: value}
+    return t
+
+
+def typed(write, words):
+    return told(write["tell"], write["into"], words)
+
+
+def picked(pick, value, new=False):
+    """What picking `value` on a Pick tells Fusion."""
+    t = told(pick["tell"], pick["into"], value)
+    if new and pick["make"]:
+        t = {"All": [told(pick["make"], "name", value), t]}
+    return t
+
+
+def chips(page):
+    return {c["label"]: c["act"] for line in of(page, "Try") for c in line}
+
+
+def chosen(buttons, label):
+    return next(b["act"] for b in buttons if b["label"] == label)
+
+
+def recording(app, go):
+    """A recording's page: everything the computer's has, and each change made from it."""
+    m = go["Item"]["id"][1:]
+
+    def page():
+        return screen(app, go)
+
+    def lines():
+        return [r for r in of(page(), "Row") if r["said_at"] is not None]
+
+    p = page()
+    heads = [h["title"] for h in of(p, "Head")]
+    check({"Who speaks", "Notes", "What was said"} <= set(heads), f"who speaks, notes and the text ({heads})")
+    first = lines()[0]
+    before, text = first["text"][0]["text"], "Kettle first, then the cups"
+    r = tell(app, typed(chosen(first["menu"], "Correct the words")["Write"], text))
+    check(lines()[0]["text"][0]["text"] == text, f"a line corrected ({r})")
+    undo = next(c["act"] for c in of(p, "Try")[0] if c["label"] == "Undo a change")["Sure"]["tell"]
+    tell(app, undo)
+    check(lines()[0]["text"][0]["text"] == before, "and undone")
+    find = {"Find": {"id": go["Item"]["id"], "name": "x", "words": before.split()[0].upper()}}
+    found = [r for r in of(screen(app, find), "Row") if any(s["hit"] for s in r["text"])]
+    check(found and found[0]["act"]["Hear"]["id"] == go["Item"]["id"], f"found in the text, to hear from there ({len(found)})")
+    whole = len(lines())
+    tell(app, chosen(first["menu"], "Delete this line")["Sure"]["tell"])
+    gone = len(lines())
+    tell(app, undo)
+    check(gone == whole - 1 and len(lines()) == whole, f"a line deleted, and brought back ({whole}, {gone})")
+    other = chosen(first["menu"], "Someone else said this")["Menu"]["choices"][0]
+    tell(app, other["act"]["Tell"])
+    check(lines()[0]["title"] == other["label"], f"somebody else said it: {other['label']}")
+    tell(app, undo)
+
+    tell(app, typed(chosen(first["menu"], "Add a note here")["Write"], "Ask about the cups"))
+    note = next((r for r in of(page(), "Row") if r["text"] and r["text"][0]["text"] == "Ask about the cups"), None)
+    check(note and "Hear" in (note["act"] or {}), "a note on a line, to hear from there")
+    if note:
+        tell(app, typed(chosen(note["menu"], "Edit")["Write"], "Ask about the saucers"))
+        check("Ask about the saucers" in json.dumps(page()), "the note edited")
+        tell(app, chosen(note["menu"], "Delete")["Sure"]["tell"])
+        check("Ask about the saucers" not in json.dumps(page()), "and deleted")
+
+    speaker = next(r for r in of(page(), "Row") if r["detail"].startswith("Talks for") and r["menu"])
+    tell(app, typed(chosen(speaker["menu"], "Someone else")["Write"], "Nadia"))
+    check("Nadia" in rows(page()), f"{speaker['title']} is Nadia now")
+    now = next(r for r in of(page(), "Row") if r["title"] == "Nadia" and r["menu"])
+    tell(app, typed(chosen(now["menu"], "Someone else")["Write"], speaker["title"]))
+    check("Nadia" not in rows(page()), "and named as before again")
+
+    top = chips(p)
+    tell(app, typed(top["Rename"]["Write"], "Tea at the station"))
+    tell(app, typed(top["Describe"]["Write"], "Who brings what"))
+    st, a = app.api("GET", f"/api/files/{m}")
+    check((a["media"]["title"], a["media"]["description"]) == ("Tea at the station", "Who brings what"), "a title and what it's about")
+    check("Who brings what" in json.dumps(page()), "shown on its page")
+    for b in top["Share or save"]["Menu"]["choices"]:
+        got = phone(app, "bytes", b["act"]["Send"]["call"])
+        check(got.get("size", 0) > 100, f"{b['label']}: {got}, as {b['act']['Send']['name']}")
+    w = screen(app, top["Written by AI"]["Open"])
+    check("error" not in w and "Summary" in rows(w), f"what the AI wrote, and what it can write ({rows(w)[:4]})")
+    write = next((r["act"]["Tell"] for r in of(w, "Row") if "Tell" in (r["act"] or {})), None)
+    check("AI isn't set up" in str(tell(app, write)), "with no AI set up, it says so")
+
+
+def offline(app, home, go):
+    """The computer goes away and comes back (ADR-156)."""
+    m = go["Item"]["id"][1:]
+
+    def notes():
+        return [n["text"] for n in app.api("GET", f"/api/files/{m}/notes")[1]]
+
+    def note(text):
+        return json.dumps({"Call": {"method": "POST", "path": f"note?id={m}", "body": {"text": text}}})
+
+    def change(t, **more):
+        return phone(app, "change", t if isinstance(t, str) else json.dumps(t), **more)
+
+    had = notes()
+    # an answer lost on the way, then the change told again
+    a = change(note("Bring the big umbrella"), lose=True)
+    check(a == {"waits": True, "waiting": 1} and notes().count("Bring the big umbrella") == 1, f"a change arrives and its answer gets lost ({a})")
+    a = phone(app, "changes")
+    check(a == {"sent": 1, "refused": [], "waiting": 0} and notes().count("Bring the big umbrella") == 1, f"told again, it counts once ({a})")
+
+    before = screen(app, go)
+    check(before["away"] is None, "nothing on top while it's connected")
+    app.stop()
+    p = screen(app, go)
+    check(p.get("blocks") == before["blocks"] and str(p.get("away")).startswith("Your computer isn't connected. Showing what was saved"),
+          f"the computer is off: the same page, and it says so ({p.get('away') or p})")
+    p = screen(app, {"Results": {"words": "never looked for", "tab": "all", "page": 1}})
+    check("error" in p, f"what was never opened can't be shown ({p.get('error')})")
+    a = change(typed(chips(before)["Rename"]["Write"], "First name"))
+    a = change(typed(chips(before)["Rename"]["Write"], "Second name"))
+    a = change(note("Written on the train"))
+    check(a == {"waits": True, "waiting": 3}, f"three changes wait on the phone ({a})")
+    check("3 changes wait" in str(screen(app, go).get("away")), "and the page counts them")
+    app.start()
+    a = phone(app, "changes", lose=True)
+    check("error" in a, "back, and the connection breaks after the first")
+    app.stop()
+    app.start()
+    a = phone(app, "changes")
+    check(a["waiting"] == 0 and a["refused"] == [], f"back again: all are sent ({a})")
+    st, a = app.api("GET", f"/api/files/{m}")
+    check(a["media"]["title"] == "Second name" and sorted(notes()) == sorted([*had, "Bring the big umbrella", "Written on the train"]),
+          f"in their order, each once ({a['media']['title']}, {notes()})")
+    p = screen(app, go)
+    check(p["away"] is None and "Written on the train" in json.dumps(p), "and the page is the computer's again")
+
+    # another computer takes over, then the one before wakes up
+    st, a = app.api("POST", "/api/nodes/take-over", {})
+    phone(app, "sync")
+    turn = json.loads((base.WORK / "phone/account.json").read_text()).get("turn")
+    check(st == 200 and turn, f"the phone hears that this computer took over ({turn})")
+    app.stop()
+    file = home / "coordinator.json"
+    now = file.read_text()
+    file.unlink()
+    app.start()
+    st, _ = fetch(app, f"hello?_turn={turn}", Authorization=f"Bearer {(base.WORK / 'phone/token').read_text()}")
+    a = change(note("For the new computer"))
+    check(st == 421 and a["waits"] and "For the new computer" not in notes(), f"the one before gets no change ({st}, {a})")
+    app.stop()
+    file.write_text(now)
+    app.start()
+    a = phone(app, "changes")
+    check(a["waiting"] == 0 and notes().count("For the new computer") == 1, f"the one in charge does ({a})")
+
+
+def organised(app, go):
+    """Homes, collections, tags, kinds, days, topics, people and catching up: each made, opened, changed and undone."""
+    def row(page, title):
+        return next((r for r in of(page, "Row") if r["title"] == title), {})
+
+    for label, at in chips(screen(app, library())).items():
+        if "Open" not in at:
+            continue
+        p = screen(app, at["Open"])
+        check("error" not in p, f"{label} opens ({p.get('error') or kinds(p)[:4]})")
+    tell(app, picked(chips(screen(app, go))["Add to a collection"]["Pick"], "Tea trips", True))
+    p = screen(app, "Collections")
+    check(row(p, "Tea trips").get("detail", "").startswith("1 file"), f"a new collection with the recording in it ({rows(p)})")
+    c = row(p, "Tea trips")["act"]["Open"]
+    inside = screen(app, c)
+    more = screen(app, next(l["go"] for l in of(inside, "Later") if "Files" in l["go"]))
+    check(len(of(more, "Row")) == 1, f"its page lists the file ({rows(more)})")
+    tell(app, typed(chips(inside)["Rename"]["Write"], "Tea journeys"))
+    check("Tea journeys" in rows(screen(app, "Collections")), "renamed")
+    p = screen(app, go)
+    check("In Tea journeys" in chips(p), f"the recording says where it is ({list(chips(p))})")
+    tell(app, chosen(chips(p)["In Tea journeys"]["Menu"]["choices"], "Take it out")["Tell"])
+    check("In Tea journeys" not in chips(screen(app, go)), "taken out")
+    tell(app, chips(inside)["Delete"]["Sure"]["tell"])
+    check("Tea journeys" not in rows(screen(app, "Collections")), "the collection deleted")
+
+    tell(app, picked(chips(p)["Add a tag"]["Pick"], "tea house", True))
+    p = screen(app, go)
+    check("#tea house" in chips(p) and "tea house" in rows(screen(app, "Tags")), "tagged")
+    found = screen(app, row(screen(app, "Tags"), "tea house")["act"]["Open"])
+    check(len([r for r in of(found, "Row") if r["act"]]) == 1, f"everything with the tag ({rows(found)})")
+    tell(app, chosen(chips(p)["#tea house"]["Menu"]["choices"], "Remove the tag")["Tell"])
+    check("#tea house" not in chips(screen(app, go)), "the tag removed")
+
+    top = chips(screen(app, library()))
+    tools = {b["label"]: b["act"] for b in top["Sort and filter"]["Menu"]["choices"]}
+    check({"Sort by", "Time", "Person", "Length", "Tag"} <= set(tools) and "Choose" in top.get("Choose files", ""), f"the library's own tools ({list(tools)})")
+    newest = rows(screen(app, library()))
+    old = chosen(tools["Sort by"]["Menu"]["choices"], "Oldest")["Swap"]
+    p = screen(app, old)
+    check("Oldest" in chips(p) and rows(p)[0] != newest[0], f"oldest first ({rows(p)[:2]}, not {newest[:2]})")
+    who = tools["Person"]["Narrow"]
+    names = [x["label"] for x in phone(app, "choices", json.dumps(who["among"]))["choices"]]
+    check("Hina" in names, f"whom it can be narrowed to ({names[:5]})")
+    theirs = screen(app, {"Library": {**who["go"]["Library"], "with": "person=Hina"}})
+    check("Hina" in chips(theirs) and 0 < len(rows(theirs)), f"only hers ({rows(theirs)[:4]})")
+    files = [r["act"]["Open"]["Item"]["id"] for r in of(p, "Row")][:3]
+    do = {b["label"]: b["act"] for b in phone(app, "several", *files)["Menu"]["choices"]}
+    tell(app, picked(do["Add a tag"]["Pick"], "chosen", True))
+    tell(app, picked(do["Add to a collection"]["Pick"], "Three at once", True))
+    p = screen(app, "Collections")
+    check(row(p, "Three at once").get("detail", "").startswith(f"{len(files)} file"), f"several files into a collection at once ({[r['detail'] for r in of(p, 'Row')]})")
+    check(all("#chosen" in chips(screen(app, {"Item": {"id": i, "name": i}})) for i in files), "and a tag on each of them")
+
+    app.api("POST", "/api/fields", {"label": "Where it was", "type": "text"})
+    app.api("POST", "/api/fields", {"label": "Mood of the room", "type": "multichoice", "options": {"choices": ["Loud", "Quiet", "Busy"]}})
+    mine = {"Fields": {"target": go["Item"]["id"]}}
+    p = screen(app, mine)
+    check({"Where it was", "Mood of the room"} <= set(rows(p)), f"its owner's own fields ({rows(p)}, {p.get('error')})")
+    tell(app, typed(row(p, "Where it was")["act"]["Write"], "On the roof"))
+    for word in ("Loud", "Busy"):
+        tell(app, chosen(row(screen(app, mine), "Mood of the room")["act"]["Menu"]["choices"], word)["Tell"])
+    p = screen(app, mine)
+    check(row(p, "Where it was")["detail"] == "On the roof" and row(p, "Mood of the room")["detail"] == "Loud, Busy", f"filled in ({[r['detail'] for r in of(p, 'Row')]})")
+    tell(app, chosen(row(p, "Where it was")["menu"], "Clear")["Tell"])
+    check(row(screen(app, mine), "Where it was")["detail"] == "Not set", "and one cleared")
+
+    make = chips(screen(app, "Homes"))["New home"]["Menu"]["choices"]
+    tell(app, typed(make[0]["act"]["Write"], "New flat"))
+    tell(app, typed(make[1]["act"]["Write"], "Family"))
+    p = screen(app, "Homes")
+    check({"New flat", "Family"} <= set(rows(p)), f"two homes ({rows(p)})")
+    flat, family = (row(p, n)["act"]["Open"] for n in ("New flat", "Family"))
+    places = screen(app, {"Topics": {"of": "Location", "words": ""}})
+    place = of(places, "Row")[0]
+    thing = screen(app, place["act"]["Open"])
+    check("error" not in thing and any(s["hit"] for r in of(thing, "Row") for s in r["text"]), f"{place['title']}'s page, each time it's said ({kinds(thing)[:6]})")
+    tell(app, picked(chips(thing)["Home"]["Pick"], flat["InHome"]["id"]))
+    p = screen(app, flat)
+    check(place["title"] in rows(p) and "Recordings about it" in [h["title"] for h in of(p, "Head")], f"in its home, with its recordings ({rows(p)[:4]})")
+    tell(app, picked(chips(p)["Move"]["Pick"], family["InHome"]["id"]))
+    check("New flat" in rows(screen(app, family)), "a home inside another")
+    out = chosen(row(p, place["title"])["menu"], "Take it out")["Do"]
+    tell(app, out["tell"])
+    check(place["title"] not in rows(screen(app, flat)), "taken out of it")
+    tell(app, out["undo"])
+    check(place["title"] in rows(screen(app, flat)), "and that undone")
+    tell(app, chips(p)["It's done"]["Tell"])
+    check("Not done yet" in chips(screen(app, flat)), "the project is done")
+    tell(app, typed(chips(thing)["Rename"]["Write"], "Old Lahore"))
+    check("Old Lahore" in json.dumps(screen(app, {"Topics": {"of": "Location", "words": ""}})), "a place renamed")
+
+    tell(app, of(screen(app, "Kinds"), "Link")[0]["act"]["Tell"])
+    check(len(of(screen(app, "Kinds"), "Row")) == 7, "the usual kinds")
+    p = screen(app, "Review")
+    check("error" not in p and p["waiting"] > 0, f"what waits: {p.get('waiting')}, {rows(p)[:5]}")
+    guess = next((r for r in of(p, "Row") if r["title"].startswith("Where does")), None)
+    if guess:
+        do = guess["buttons"][0]["act"]["Do"]
+        tell(app, do["tell"])
+        check(guess["title"] not in rows(screen(app, "Review")), f"{guess['title']} {do['said']}")
+
+    who = {"Person": {"name": "Hina"}}
+    p = screen(app, who)
+    check({"Rename", "Same person as…"} <= set(chips(p)) and "Catch up" in rows(p), f"a person's page ({list(chips(p))[:6]})")
+    tell(app, typed(chips(p)["Rename"]["Write"], "Hina Khan"))
+    who = {"Person": {"name": "Hina Khan"}}
+    p = screen(app, who)
+    check("Rename" in chips(p), "renamed, with their page under the new name")
+    tell(app, picked(chips(p)["Same person as…"]["Pick"], "Sara"))
+    p = screen(app, who)
+    check("Sara" in rows(p) and "Sara" not in rows(screen(app, {"People": {"which": "Everyone", "words": ""}})), "two people made one")
+    tell(app, chosen(row(p, "Sara")["buttons"], "Take out")["Tell"])
+    check("Sara" in rows(screen(app, {"People": {"which": "Everyone", "words": ""}})), "and apart again")
+
+    up = {"CatchUpWith": {"name": "Ali"}}
+    p = screen(app, up)
+    said = tell(app, typed(chips(p)["I said I would…"]["Write"], "Lend him the tent"))
+    p = screen(app, up)
+    check("Lend him the tent" in rows(p), f"a promise written down ({said}, {rows(p)})")
+    done = chosen(row(p, "Lend him the tent")["buttons"], "Done")["Do"]
+    tell(app, done["tell"])
+    check("Done" in [h["title"] for h in of(screen(app, up), "Head")], "and kept")
+    check("error" not in screen(app, "CatchUp"), "everyone to catch up with")
+
+    p = screen(app, "Ideas")
+    r = of(p, "Row")[0]
+    did = tell(app, chosen(r["buttons"], "Add")["Do"]["tell"])
+    check(r["title"] not in rows(screen(app, "Ideas")), f"{r['title']}, suggested, is in the dictionary ({did})")
+    r = of(screen(app, "Ideas"), "Row")[0]
+    tell(app, chosen(r["buttons"], "Skip")["Tell"])
+    check(r["title"] not in rows(screen(app, "Ideas")), "and one skipped isn't suggested again")
+    p = screen(app, {"Clips": {"words": ""}})
+    check("turn on Clipboard history" in json.dumps(p), "the clipboard says how to allow it")
+
+
+def quick(app, do, **more):
+    """What Siri, a shortcut or the Watch gets for one question."""
+    return phone(app, "quick", json.dumps({"do": do, **more}))
+
+
+def spoken(app, home, word):
+    """Siri, Shortcuts, the Watch and x-callback links (ADR-149)."""
+    a = quick(app, "search", words=word)
+    check(a["ok"] and a["things"] and word.lower() in a["text"].lower() and a["say"], f"search: {a['say'][:90]}")
+    first = next((t for t in a["things"] if t["link"].find("ref=") > 0), None)
+    check(first and phone(app, "link", first["link"])["open"]["Item"]["id"] == first["id"], "what's found opens in the app by its link")
+    a = quick(app, "ask", words=word)
+    check(a["ok"] and a["say"], f"ask: an answer, or what was found when no model is set up ({a['say'][:90]})")
+    a = quick(app, "search", words="zzqqxx")
+    check(a["ok"] and not a["things"] and "Nothing found" in a["say"], "nothing found is said")
+    a = quick(app, "note", text="Buy cardamom for the chai")
+    check(a["ok"] and not a["kept"], f"a note is added at once ({a['say']})")
+    got = [f for f in (home / "from-devices").rglob("Buy cardamom*.txt") if ".parts" not in f.parts]
+    check([f.read_text() for f in got] == ["Buy cardamom for the chai"], "and is a file in Fusion")
+    # to-dos, projects and areas (ADR-163)
+    a = quick(app, "home", kind="project", name="New kitchen")
+    b = quick(app, "home", kind="project", name="new kitchen")
+    st, d = app.api("GET", "/api/homes")
+    d_homes = d["homes"]
+    check(a["ok"] and b["ok"] and [h["name"] for h in d["homes"]].count("New kitchen") == 1, f"a project is added, once ({a['say']})")
+    a = quick(app, "todo", text="Order tiles", home="the new kitchen")
+    check(a["ok"] and not a["kept"] and "no project or area called" in a["say"], f"a to-do for a place nobody made ({a['say']})")
+    a = quick(app, "todo", text="Measure the wall", home="NEW kitchen")
+    check(a["say"] == "Added to New kitchen.", f"a to-do in the project ({a['say']})")
+    a = quick(app, "todos")
+    check([t["title"] for t in a["things"]] == ["Order tiles", "Measure the wall"], f"what there is to do ({a['say']})")
+    a = quick(app, "tick", id=int(a["things"][0]["id"]), yes=True)
+    left = quick(app, "todos")
+    st, d = app.api("GET", "/api/todos?done=1")
+    check(a["ok"] and len(left["things"]) == 1 and [bool(t["done"]) for t in d["todos"]] == [False, True], "one ticked off")
+    uid = d["todos"][0]["uid"]
+    st, x = app.api("PATCH", f"/api/todos/{uid}", {"due": "2027-01-31"})
+    st2, y = app.api("POST", "/api/todos", {"uid": uid, "text": "Sent again"})
+    check(x["due"] == "2027-01-31" and y["text"] == "Measure the wall", "found by its own id, and sent twice it's there once")
+    a = phone(app, "link", "fusion://x-callback-url/todo?text=Call+the+plumber")
+    check("error" not in a, f"a link can add one ({a})")
+    # the app's own page, and the project's
+    p = screen(app, {"Todos": {"done": False}})
+    check(rows(p) == ["Measure the wall"], f"the to-dos' page ({rows(p)}, {p.get('error')})")
+    tell(app, typed(chips(p)["Add a to-do"]["Write"], "Buy paint"))
+    r = next(r for r in of(screen(app, {"Todos": {"done": False}}), "Row") if r["title"] == "Buy paint")
+    kitchen = next(h["id"] for h in d_homes if h["name"] == "New kitchen")
+    tell(app, picked(chosen(r["menu"], "Move")["Pick"], kitchen))
+    tell(app, chosen(chosen(r["menu"], "Give it a day")["Menu"]["choices"], "Tomorrow")["Tell"])
+    p = screen(app, {"InHome": {"id": kitchen, "name": "New kitchen"}})
+    r = next((r for r in of(p, "Row") if r["title"] == "Buy paint"), {})
+    check(r.get("detail") == "Tomorrow", f"one added there, moved and due tomorrow, on its project's page ({rows(p)}, {r.get('detail')})")
+    tell(app, r["lead_act"]["Do"]["tell"])
+    check("Buy paint" not in rows(screen(app, {"Todos": {"done": False}})) and "Buy paint" in rows(screen(app, {"Todos": {"done": True}})), "ticked off")
+    tell(app, r["lead_act"]["Do"]["undo"])
+    check("Buy paint" in rows(screen(app, {"Todos": {"done": False}})), "and that undone")
+    # Fusion.app asks for Siri and Shortcuts on this machine, with the owner's token
+    def here(token, **headers):
+        req = urllib.request.Request(f"http://127.0.0.1:{app.port}/phone/v1/hello", headers={"Authorization": f"Bearer {token}", **headers})
+        try:
+            return json.load(urllib.request.urlopen(req))
+        except urllib.error.HTTPError as e:
+            return e.code
+    mine = (home / "web.token").read_text().strip()
+    a = here(mine)
+    check(a != 401 and a["library"] and a["change"] and a["clips"], "the desktop app may ask what the owner may")
+    check(here("x" * 32) == 401 and here(mine, **{"X-Fusion-Via": "tunnel"}) == 401 and here(mine, Host="f.example.com") == 401,
+          "never with another token, through the tunnel or by another name")
+    a = quick(app, "catch_up")
+    check("which voice is yours" in a["say"] or a["ok"], f"catch up: {a['say'][:90]}")
+    a = quick(app, "copied")
+    check(not a["ok"] and "off for this phone" in a["say"], "the clipboard stays off until it's allowed")
+    back = "&x-source=Notes&x-success=notesapp%3A%2F%2Fgot&x-error=notesapp%3A%2F%2Fno"
+    a = phone(app, "link", f"fusion://x-callback-url/search?q={word}{back}")
+    check("notesapp://" in a["who"] and a["goes"].startswith("notesapp://got?text="), f"an app's link gets its answer once allowed ({a['who']})")
+    a = phone(app, "link", f"fusion://x-callback-url/search?q={word}&x-success=https%3A%2F%2Fexample.com")
+    check("isn't an app" in a.get("error", ""), "a web page never gets an answer")
+
+
 def screens(app, home, word, big):
     """The app's own screens (ADR-142)."""
     st, a = app.api("POST", "/api/phones/pair", {})
@@ -171,13 +636,24 @@ def screens(app, home, word, big):
     check(found and any(s["hit"] for s in found[0]["text"]), f"results, the words marked ({rows(p)[:3]})")
     go = found[0]["act"]["Open"]
     p = screen(app, go)
-    lines = [r for r in of(p, "Row") if r["text"] and "Play" in (r["act"] or {})]
+    lines = [r for r in of(p, "Row") if r["said_at"] is not None]
     check(len(lines) > 0, f"a recording's lines, each played from where it's said ({len(lines)})")
+    recording(app, go)
+    organised(app, go)
+    offline(app, home, go)
+    may(change=False)
+    p = screen(app, go)
+    check(not any(r["buttons"] for r in of(p, "Row")) and "Rename" not in json.dumps(p), "a device that may only look is offered no change")
+    may(change=True)
     token = (base.WORK / "phone/token").read_text()
     sound = f"sound?id={go['Item']['id'][1:]}"
     st, b = fetch(app, sound, Cookie=f"fusion_phone={token}", Range="bytes=0-99")
     check(st == 206 and len(b) == 100, f"iOS's player gets a part of the sound with its cookie ({st}, {len(b)})")
     check(fetch(app, sound)[0] == 401 and fetch(app, "voices", Cookie=f"fusion_phone={token}")[0] == 401, "no cookie, no sound; and the cookie opens nothing else")
+    st, whole = fetch(app, sound, Cookie=f"fusion_phone={token}")
+    g = phone(app, "part", "100", "50", sound)
+    check(g.get("locks") and g["bytes"] == 50 and g["of"] == len(whole) and g["sum"] == sum(whole[100:150]),
+          f"the app fetches a part of the sound for its player, locked ({g})")
     who = screen(app, {"People": {"which": "Everyone", "words": ""}})
     check(rows(who), f"people: {rows(who)[:4]}")
     p = screen(app, {"Person": {"name": rows(who)[0]}})
@@ -190,6 +666,13 @@ def screens(app, home, word, big):
     kept = {f.name: f for f in (home / "from-devices").rglob("*") if f.is_file() and ".parts" not in f.parts}
     check(sorted(kept) == ["big.wav", "lease.txt", "photo.jpg"], f"kept in from-devices ({sorted(kept)})")
     check(all(kept[n].read_bytes() == (big / n).read_bytes() for n in kept), "each whole, the big one from its pieces")
+    (big / "other name.wav").write_bytes((big / "big.wav").read_bytes())
+    (big / "not there.txt").write_text("nobody has this")
+    for f, has in (("other name.wav", "big"), ("lease.txt", "lease")):
+        k = base.until("Fusion to have it", lambda: phone(app, "known", str(big / f)), lambda k: isinstance(k, list), 30)
+        check(isinstance(k, list) and k[1].startswith(has), f"{f} is one Fusion has, whatever it's called here ({k})")
+    k = phone(app, "known", str(big / "not there.txt"))
+    check(k is None, f"and one it doesn't have ({k})")
     p = base.until("the picture in the library", lambda: screen(app, library("pictures")), lambda p: of(p, "Pictures"), 60)
     pic = (of(p, "Pictures") or [[None]])[0][0]
     check(bool(pic), "the photo is in the library")
@@ -205,17 +688,25 @@ def screens(app, home, word, big):
         p = base.until("its text", lambda: screen(app, lease["act"]["Open"]), lambda p: "900 pounds" in json.dumps(p), 60)
         check("900 pounds" in json.dumps(p) and "Open the file" in rows(p), f"its page has its text ({kinds(p)})")
 
+    papers_and_family(app, big)
+    said_with(app, big)
+
     st, r = app.api("PUT", "/api/flows/ask-me", {"title": "Ask me", "triggers": ["manual"], "nodes": [
         {"id": "ok", "step": "flow.approve", "params": {"title": "Send the lease?", "telegram": False}}]})
     st, r = app.api("POST", "/api/flows/ask-me/runs", {"scope": {"by": "ids", "ids": ["m1"]}})
     p = base.until("the approval", lambda: screen(app, "Review"), lambda p: "Send the lease?" in rows(p), 30)
     asked = next((r for r in of(p, "Row") if r["title"] == "Send the lease?"), None)
     check(bool(asked), f"an approval waits under To review ({st}, {rows(p)})")
-    check("1 thing to review" in json.dumps(screen(app, "Waiting")), "and Home counts it")
+    check(" to review" in json.dumps(screen(app, "Waiting")), "and Home counts it")
     if asked:
-        phone(app, "tell", json.dumps(asked["buttons"][0]["act"]["Tell"]))
+        a = quick(app, "waiting")
+        check(a["things"] and a["things"][0]["title"] == "Send the lease?" and a["things"][0]["decide"], f"Siri says it waits: {a['say']}")
+        a = quick(app, "decide", id=int(a["things"][0]["id"]), yes=True)
+        check(a["say"] == "Approved.", f"approved from the Watch ({a['say']})")
         st, a = app.api("GET", "/api/approvals?state=approved")
         check(len(a["approvals"]) == 1 and "Send the lease?" not in rows(screen(app, "Review")), "approved from the device")
+
+    spoken(app, home, word)
 
     app.api("POST", "/api/namespaces", {"name": "Work", "switch": True})
     app.proc.wait(timeout=90)  # (`fusion ui` would start it again, in the other space)
@@ -223,6 +714,89 @@ def screens(app, home, word, big):
     app.start()
     said = str(phone(app, "account"))
     check("another space" in said and (base.WORK / "phone/token").exists(), f"another space is open: told so, still paired ({said})")
+
+
+def passport(path, name, number, days):
+    """A made-up passport that runs out in so many days."""
+    ends = (datetime.date.today() + datetime.timedelta(days=days)).strftime("%d %b %Y")
+    path.write_text(f"PASSPORT\nRepublic of Examples\nPassport No: {number}\nFull name: {name}\nNationality: Example\n"
+                    f"Date of birth: 04 Mar 2015\nPlace of birth: Northtown\nDate of issue: 01 Feb 2020\nDate of expiry: {ends}\n")
+
+
+def papers_and_family(app, big):
+    """A document sent from the phone is filed there with a tap, and family is said there (ADR-148)."""
+    passport(big / "scan0001.txt", "Omar Rivers", "EX1112223", 100)
+    phone(app, "keep", str(big / "scan0001.txt"))
+    phone(app, "send")
+    ask = "File this passport?"
+    p = base.until("the passport to file", lambda: screen(app, {"ReviewOf": {"part": "papers"}}), lambda p: ask in rows(p), 90)
+    waits = next((r for r in of(p, "Row") if r["title"] == ask), None)
+    check(bool(waits), f"a scanned passport waits to be filed ({rows(p)}, {p.get('error')})")
+    if not waits:
+        return
+    check("Omar Rivers" in waits["detail"] and "Expires in 3 months" in waits["detail"], f"it says whose and until when: {waits['detail']}")
+    r = tell(app, waits["buttons"][0]["act"]["Do"]["tell"])
+    p = screen(app, {"ReviewOf": {"part": "papers"}})
+    check(ask not in rows(p), f"filed with one tap ({r}, {rows(p)})")
+    seen = next((r for r in of(p, "Row") if r["title"] == "Omar Rivers: Passport"), None)
+    check(bool(seen), "and it says that it runs out soon")
+    p = screen(app, {"Papers": {"person": "Omar Rivers", "section": ""}})
+    at = next((r["act"]["Open"]["Item"]["id"] for r in of(p, "Row") if r["act"]), None)
+    check(bool(at), f"under Omar's documents ({rows(p)})")
+    check("Passport" in rows(p), "called what it is, not scan0001")
+    if at:
+        whole = screen(app, {"Paper": {"id": at}})
+        check("EX1112223" not in json.dumps(whole) and "Hidden" in json.dumps(whole), f"its number stays hidden ({rows(whole)})")
+        said = screen(app, {"Item": {"id": at, "name": "scan0001.txt"}})
+        check("EX1112223" not in json.dumps(said) and "[hidden]" in json.dumps(said), f"nor is it in what the file says ({rows(said)})")
+        if seen:
+            tell(app, seen["buttons"][0]["act"]["Do"]["tell"])
+            check("Omar Rivers: Passport" not in rows(screen(app, {"ReviewOf": {"part": "papers"}})), "Got it: it isn't said again")
+        menu = chips(whole)["Whose it is"]["Menu"]["choices"][0]["act"]["Pick"]
+        tell(app, picked(menu, "Sara"))
+        p = screen(app, {"Paper": {"id": at}})
+        check(sorted(n for n, _ in of(p, "Faces")[0]) == ["Omar Rivers", "Sara"], f"it's Sara's too ({of(p, 'Faces')})")
+    who = {"Person": {"name": "Omar Rivers"}}
+    p = screen(app, who)
+    check("Documents" in rows(p), f"Omar has a page, with their documents ({rows(p)})")
+    add = next((x["act"]["Menu"]["choices"] for x in of(p, "Link") if x["label"].startswith("Add Omar Rivers")), [])
+    mother = next((c["act"]["Pick"] for c in add if c["label"] == "Mother"), None)
+    check(bool(mother), "family can be added there")
+    if mother:
+        tell(app, picked(mother, "Sara"))
+        check("Sara" in rows(screen(app, who)), "Sara is Omar's mother")
+        p = screen(app, {"Person": {"name": "Sara"}})
+        kin = next((r for r in of(p, "Row") if r["title"] == "Omar Rivers"), None)
+        check(bool(kin) and kin["detail"] in ("Child", "Son"), f"and Omar is Sara's child ({kin and kin['detail']})")
+        p = screen(app, "Family")
+        check({"Sara", "Omar Rivers"} <= set(rows(p)), f"Family lists both ({rows(p)})")
+        if kin:
+            r = tell(app, kin["menu"][0]["act"]["Do"]["tell"])
+            check("Omar Rivers" not in rows(screen(app, {"Person": {"name": "Sara"}})), f"and it can be taken back ({r})")
+
+
+def said_with(app, big):
+    """Shared from another app with a note, people, tags and a collection: before it leaves, and after (ADR-152)."""
+    for name, how, tag in (("Recipe for dal.txt", "with", "supper"), ("Bus times.txt", "send-then-with", "travel")):
+        (big / name).write_text(f"{name}: made up for this test.\n")
+        phone(app, "keep", str(big / name))
+        r = phone(app, how, json.dumps({"note": f"For {tag}", "people": ["Sara"], "tags": [tag], "collection": "From my phone"}))
+        check(r == 1, f"{name}: {how} ({r})")
+        phone(app, "send")
+        stem = name.removesuffix(".txt")
+
+        def there():
+            p = screen(app, library("documents"))
+            at = next((r["act"]["Open"] for r in of(p, "Row") if r["title"].startswith(stem)), None)
+            return json.dumps(screen(app, at)) if at else ""
+        p = base.until(f"what was said with {name}", there, lambda p: f"#{tag}" in p and "In From my phone" in p, 60)
+        check(f"#{tag}" in p and "In From my phone" in p, f"{name} has its tag and collection")
+        st, r = app.api("GET", "/api/sent")
+        mine = next((x for x in r.get("sent", r.get("items", [])) if name in json.dumps(x)), {})
+        check(mine.get("note") == f"For {tag}" and mine.get("people") == ["Sara"] and mine.get("by") == "phone", f"its note and person too ({mine})")
+    c = phone(app, "to-pick")
+    check("Sara" in c["people"] and "supper" in c["tags"] and "From my phone" in c["collections"], f"to pick from: {c}")
+    check(phone(app, "send") == 0, "nothing is left to send")
 
 
 def main():

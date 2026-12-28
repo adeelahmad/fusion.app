@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -136,6 +136,84 @@ pub struct StepMachine {
     pub machine: Machine,
     /// Its build runs the step on a GPU.
     pub gpu: bool,
+}
+
+/// What became of a task that was handed over (ADR-156).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Handed {
+    /// Its answer, kept on this machine too until its item has come to an end.
+    Done(Value),
+    /// The other machine has it, or will once it can be reached: come back when woken ([`Items::wake`]), or after
+    /// `look_s`. `said` tells the person how it stands.
+    Waiting { said: String, look_s: u64 },
+    /// The machine's Fusion doesn't keep tasks: [`run`] it, waiting for the answer.
+    Old,
+}
+
+pub type HandedFuture<'a> = Pin<Box<dyn Future<Output = Result<Handed, TaskError>> + Send + 'a>>;
+
+/// What the one who asked wants now of a task it handed over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Want {
+    Go,
+    /// Its run is paused: it isn't started now; one that's going comes to its end.
+    Hold,
+    /// It was cancelled, or its answer is safely used: nobody needs it.
+    Drop,
+}
+
+/// The items behind the tasks: the flow engine, put in by the app.
+pub trait Items: Send + Sync {
+    /// None: the engine isn't up yet, so nothing can be said.
+    fn want(&self, item: i64) -> Option<Want>;
+    /// The item's answer is here (or its task has to be handed over again). False: it wasn't waiting (yet).
+    fn wake(&self, item: i64) -> bool;
+}
+
+fn items_cell() -> &'static RwLock<Option<Arc<dyn Items>>> {
+    static I: OnceLock<RwLock<Option<Arc<dyn Items>>>> = OnceLock::new();
+    I.get_or_init(|| RwLock::new(None))
+}
+
+pub fn set_items(i: Option<Arc<dyn Items>>) {
+    since();
+    if let Ok(mut g) = items_cell().write() {
+        *g = i;
+    }
+}
+
+pub fn items() -> Option<Arc<dyn Items>> {
+    items_cell().read().ok().and_then(|g| g.clone())
+}
+
+/// Hands a task to a node, or to a machine of a pool, that carries on with it whatever becomes of this machine.
+/// `key` is the same on every try of the same item, so asking again (after a restart too) finds the task already
+/// there. A machine that can't be reached isn't an error: the task waits for it.
+pub async fn hand(place: &Place, key: &str, item: i64, task: &Task) -> Result<Handed, TaskError> {
+    let Some(_) = items() else {
+        return Ok(Handed::Old);
+    };
+    let far = match place {
+        Place::Pool(_) => pools().and(remote()),
+        _ => remote(),
+    };
+    match far {
+        Some(r) => r.hand(place, key, item, task).await,
+        // the flows start a moment before the nodes do
+        None if since().elapsed() < STARTING => Ok(Handed::Waiting {
+            said: "Fusion is starting".into(),
+            look_s: 2,
+        }),
+        None => Ok(Handed::Old),
+    }
+}
+
+/// How long after its start a process may have no nodes yet.
+const STARTING: Duration = Duration::from_secs(60);
+
+fn since() -> Instant {
+    static S: OnceLock<Instant> = OnceLock::new();
+    *S.get_or_init(Instant::now)
 }
 
 pub type TaskFuture<'a> = Pin<Box<dyn Future<Output = Result<Value, TaskError>> + Send + 'a>>;

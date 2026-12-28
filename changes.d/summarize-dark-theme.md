@@ -1,0 +1,1 @@
+- **The Summarize button is easy to read in the dark theme.** So are "Write it" and "Fix the transcript with AI": they were too faint on a computer with an AI model ready.

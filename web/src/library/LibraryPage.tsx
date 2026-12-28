@@ -21,6 +21,7 @@ import {DetailsPanel} from '../search/DetailsPanel';
 import {Card, Found, mediaId, TYPE} from '../search/model';
 import {ResultRow, RowAction, Thumb} from '../search/ResultRow';
 import {RunOnFiles} from '../search/RunOnFiles';
+import {TagFiles} from '../search/TagFiles';
 import {go} from '../shell/Shell';
 import {Pills} from '../ui/fusion';
 import './library.css';
@@ -166,6 +167,7 @@ export default function LibraryPage({added}: {added?: boolean}) {
   let cards = d?.results || [];
   let picked = usePicked(cards, c => c.ref);
   let [run, setRun] = useState<Card | null>(null);
+  let [tag, setTag] = useState<Card | 'all' | null>(null);
   let batch = useBatch(() => res.reload());
   useEffect(() => picked.clear(), [url]);
   useEvents(ev => {
@@ -187,6 +189,8 @@ export default function LibraryPage({added}: {added?: boolean}) {
       picked.pick(c);
     } else if (a === 'run') {
       setRun(c);
+    } else if (a === 'tag') {
+      setTag(c);
     } else if (id != null) {
       batch.open(a, {ids: [id]}, 1);
     }
@@ -204,7 +208,7 @@ export default function LibraryPage({added}: {added?: boolean}) {
     <PlacePage title={added ? 'Just in' : about.title} lead={added ? 'What came in last, whatever brought it.' : undefined}
       about={c?.title} onClose={picked.clear} details={c ? <DetailsPanel key={c.ref} c={c} /> : null}
       actions={<>
-        <Act icon="add" main onPress={pickFiles}>Add files</Act>
+        <Act icon="add" main onPress={() => pickFiles()}>Add files</Act>
         <MenuTrigger>
           <ActionButton isQuiet>More</ActionButton>
           <Menu onAction={k => {
@@ -212,10 +216,13 @@ export default function LibraryPage({added}: {added?: boolean}) {
               void lookAtPictures();
             } else if (k === 'videos') {
               void lookAtVideos();
+            } else if (k === 'tag') {
+              setTag('all');
             } else {
               setRunAll(true);
             }
           }}>
+            <MenuItem id="tag"><Text>Tag these…</Text></MenuItem>
             <MenuItem id="run"><Text>Run a workflow on these…</Text></MenuItem>
             <MenuItem id="pictures"><Text>Look at my pictures</Text><Text slot="description">Faces, things and words in every picture</Text></MenuItem>
             <MenuItem id="videos"><Text>Look at my videos</Text><Text slot="description">Scenes, faces and words in every video</Text></MenuItem>
@@ -231,13 +238,13 @@ export default function LibraryPage({added}: {added?: boolean}) {
           <span className="fu-libsort">
             {!added && <label>Order<select value={sort} onChange={e => setParams({sort: e.target.value === 'newest' ? null : e.target.value, page: null}, {replace: true})}>
               {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
-            {spoken.length > 1 && <label>Language<select value={language} onChange={e => setParams({language: e.target.value || null, page: null}, {replace: true})}>
+            {spoken.length > 0 && <label>Language<select value={language} onChange={e => setParams({language: e.target.value || null, page: null}, {replace: true})}>
               <option value="">Any</option>{spoken.map(l => <option key={l.tag} value={l.tag}>{languageName(l.tag) || l.name}</option>)}</select></label>}
           </span>
         </div>
         {res.error && <ErrorNote error={res.error} onRetry={res.reload} />}
         {!d && res.loading && <Loading label="Reading the library" />}
-        {d && !cards.length && <List empty={<><p>{language ? 'Nothing in that language.' : about.none}</p>{!language && <Act icon="add" onPress={pickFiles}>Add files</Act>}</>} />}
+        {d && !cards.length && <List empty={<><p>{language ? 'Nothing in that language.' : about.none}</p>{!language && <Act icon="add" onPress={() => pickFiles()}>Add files</Act>}</>} />}
         {d && cards.length > 0 && (
           <div aria-busy={res.loading} className="fu-libbody">
             {view === 'table' ? <Table cards={cards} onPick={picked.pick} is={picked.is} />
@@ -266,6 +273,10 @@ export default function LibraryPage({added}: {added?: boolean}) {
         )}
       </div>
       {batch.dialogs}
+      <DialogContainer onDismiss={() => setTag(null)}>
+        {tag && <TagFiles onDone={res.reload} refs={tag === 'all' ? async () => cards.map(x => x.ref) : async () => [tag.ref]}
+          title={tag === 'all' ? `The ${plural(cards.length, 'file')} on this page.` : tag.title} />}
+      </DialogContainer>
       <DialogContainer onDismiss={() => {
         setRun(null);
         setRunAll(false);

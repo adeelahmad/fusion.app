@@ -13,7 +13,6 @@ import {TextArea} from '@react-spectrum/s2/TextArea';
 import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {Disclosure, DisclosureTitle, DisclosurePanel} from '@react-spectrum/s2/Disclosure';
-import {AIButton} from '@react-spectrum/ai';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import Copy from '@react-spectrum/s2/icons/Copy';
 import Delete from '@react-spectrum/s2/icons/Delete';
@@ -31,7 +30,7 @@ import {JobProgress} from '../../components/bits';
 import {Markdown} from '../../components/Markdown';
 import type {Analysis} from './Insights';
 import {certainty, Matches} from './Reading';
-import {NeedsAI} from '../../components/SetUpAI';
+import {AIButton, NeedsAI} from '../../components/SetUpAI';
 
 const sectionLabel = style({font: 'detail-sm', color: 'neutral-subdued', margin: 0});
 const muted = style({font: 'body-sm', color: 'neutral-subdued', margin: 0});

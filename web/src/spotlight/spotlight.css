@@ -1,0 +1,57 @@
+/* The box that finds everything (Spotlight.tsx): over the page, a third down; the whole screen on a phone. */
+.fu-spot, .fu-spot * { box-sizing: border-box; }
+.fu-spot { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: min(14vh, 140px) 20px 20px; border: 0; background: none; color: var(--fu-ink); font: 400 1rem/1.4 var(--fu-font); }
+.fu-spot::backdrop { background: rgba(0, 0, 0, .32); }
+.fu-spotbox { display: flex; flex-direction: column; width: min(880px, 100%); max-height: min(620px, 100%); margin: 0 auto; overflow: hidden; border: 1px solid var(--fu-line); border-radius: 22px; background: var(--fu-surface); box-shadow: 0 24px 64px rgba(0, 0, 0, .28); }
+.fu-spotbar { display: flex; align-items: center; gap: 12px; flex: none; min-height: 64px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--fu-line); color: var(--fu-ink-2); }
+.fu-spotbar input { flex: 1; min-width: 0; height: 62px; padding: 0; border: 0; outline: none; background: none; color: var(--fu-ink); font: 400 1.375rem/1.3 var(--fu-font); }
+.fu-spotbar input::placeholder { color: var(--fu-ink-3); opacity: 1; }
+.fu-spotclose { min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: var(--fu-ink-2); font: 600 .9375rem/1 var(--fu-font); cursor: pointer; }
+.fu-spotclose:hover { background: var(--fu-hover); color: var(--fu-ink); }
+.fu-spotclose:focus-visible, .fu-spotbar .fu-searchbtn:focus-visible, .fu-keybtn:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: 2px; }
+.fu-spotdone { display: none; }
+.fu-spotbody { display: grid; grid-template-columns: minmax(0, 1fr) 300px; flex: 1; min-height: 0; }
+.fu-spotlist { min-width: 0; padding: 8px; overflow-y: auto; overscroll-behavior: contain; }
+.fu-spotgroup { padding: 10px 12px 4px; color: var(--fu-ink-2); font: 600 .875rem/1.2 var(--fu-font); }
+.fu-spotrow { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 12px; border-radius: 12px; cursor: pointer; }
+.fu-spotrow[aria-selected="true"] { background: var(--fu-accent-tint); box-shadow: inset 3px 0 0 var(--fu-accent); }
+.fu-spoticon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 9px; overflow: hidden; background: var(--fu-fill-2); color: var(--fu-ink-2); }
+.fu-spoticon img { width: 100%; height: 100%; object-fit: cover; }
+.fu-spottext { flex: 1; min-width: 0; }
+.fu-spottitle { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 1.0625rem; }
+.fu-spotrow[data-kind="answer"] .fu-spottitle { font-weight: 700; font-size: 1.375rem; }
+.fu-spotsaid { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fu-ink-2); font-size: .9375rem; }
+.fu-spot mark { background: none; color: var(--fu-ink); font-weight: 700; }
+.fu-spotdetail { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fu-ink-2); font-size: .9375rem; }
+.fu-spotpreview { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 20px; border-left: 1px solid var(--fu-line); overflow-y: auto; overflow-wrap: anywhere; }
+.fu-spotpreview > b { font-size: 1.125rem; line-height: 1.3; }
+.fu-spotpreview .fu-spotdetail { max-width: none; white-space: normal; }
+.fu-spotpreview p, .fu-spotpreview ul, .fu-spotpreview pre { margin: 0; color: var(--fu-ink-2); font: 400 .9375rem/1.45 var(--fu-font); }
+.fu-spotpreview pre { padding: 10px 12px; border-radius: 10px; background: var(--fu-fill-2); color: var(--fu-ink); white-space: pre-wrap; }
+.fu-spotpreview ul { padding-left: 18px; }
+.fu-spotpreview .fu-spotsaid { display: inline; white-space: normal; }
+.fu-spotart { display: grid; place-items: center; height: 96px; margin-bottom: 4px; border-radius: 14px; overflow: hidden; background: var(--fu-fill-2); color: var(--fu-ink-2); flex: none; }
+.fu-spotart[data-image] { height: 170px; }
+.fu-spotart img { width: 100%; height: 100%; object-fit: contain; }
+.fu-spoterror { margin: 0; padding: 8px 20px; color: var(--fu-bad); }
+.fu-spotfoot { display: flex; justify-content: space-between; gap: 16px; flex: none; min-height: 40px; align-items: center; padding: 0 20px; border-top: 1px solid var(--fu-line); color: var(--fu-ink-2); font-size: .875rem; }
+/* the button that opens it, at the end of the search box and in a phone's top row */
+.fu-keybtn { flex: none; min-height: 32px; margin: 0 4px; padding: 0 10px; border: 1px solid var(--fu-line); border-radius: 9px; background: var(--fu-fill-2); color: var(--fu-ink-2); font: 600 .875rem/1 var(--fu-font); cursor: pointer; }
+.fu-keybtn:hover { color: var(--fu-ink); background: var(--fu-fill); }
+@media (max-width: 860px) { .fu-spotbody { grid-template-columns: minmax(0, 1fr); } .fu-spotpreview { display: none; } }
+@media (max-width: 760px) {
+  .fu-spot { padding: 0; }
+  .fu-spotbox { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .fu-spotbar { padding: 0 8px 0 16px; }
+  .fu-spotbar input { font-size: 1.125rem; }
+  .fu-spotesc { display: none; } .fu-spotdone { display: inline; color: var(--fu-link); }
+  .fu-spotrow { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 12px; row-gap: 0; align-content: center; min-height: 54px; }
+  .fu-spotrow .fu-spoticon { grid-row: 1 / span 2; }
+  .fu-spotrow .fu-spotdetail { grid-column: 2; max-width: none; }
+  .fu-spotrow > .fu-spottext:last-child { grid-row: 1 / span 2; }
+  .fu-spotfoot > :first-child { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fu-spotbox { animation: fu-spotin .12s ease-out; }
+  @keyframes fu-spotin { from { opacity: 0; transform: scale(.985); } }
+}

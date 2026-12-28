@@ -268,6 +268,14 @@ impl NodesApi {
             ("enabled", Py::Bool(ctx.cfg.get("node_enabled").truthy())),
             ("noise", s(peer::noise_ready())),
             ("noise_missing", Py::List(Vec::new())),
+            // another computer took this one's place (`turn`)
+            (
+                "replaced",
+                Py::Bool(crate::turn::Turns::of(&ctx.home()).replaced()),
+            ),
+            // work kept here for other machines, and this one's work on each of them (`kept`, `handed`)
+            ("kept", crate::kept::Kept::said(&ctx.home())),
+            ("handed", crate::handed::Ledger::counts(&ctx.home())),
         ]);
         let all = self.peers().await?;
         Ok(Py::Dict(d(vec![

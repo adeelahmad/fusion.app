@@ -10,6 +10,7 @@ import {Text} from '@react-spectrum/s2/Text';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import Add from '@react-spectrum/s2/icons/Add';
 import Download from '@react-spectrum/s2/icons/Download';
+import Share from '@react-spectrum/s2/icons/Share';
 import Lock from '@react-spectrum/s2/icons/Lock';
 import {post, qs, useApi} from '../api';
 import {ago, dateTime, plural, size} from '../format';
@@ -17,6 +18,9 @@ import {download} from '../download';
 import {setParams} from '../router';
 import {ErrorNote, Loading} from '../components/Page';
 import {BY_WORDS, DatasetSummary, Decision, ExportInfo, shortDigest, SPLIT_WORDS, VersionInfo} from './model';
+import GymDialog from './GymDialog';
+import HubPublish from './HubPublish';
+import Names from './Names';
 import {RefineBar} from './RefineTab';
 
 const enc = encodeURIComponent;
@@ -27,6 +31,7 @@ export default function Finish({d, v, versions, draft, advanced, onChanged}: {
   return (
     <div className="fu-dslist">
       <VersionBar d={d} v={v} versions={versions} draft={draft} onChanged={onChanged} />
+      {v.state !== 'frozen' && <Names slug={d.slug} onChanged={onChanged} />}
       <ExportTab d={d} v={v} onChanged={onChanged} />
       {advanced && <RefineBar slug={d.slug} version={v.version} onBack={b => {
         onChanged();
@@ -126,6 +131,8 @@ function Kpi({label, n, detail}: {label: string; n: number; detail?: string}) {
 function ExportTab({d, v, onChanged}: {d: DatasetSummary; v: VersionInfo; onChanged: () => void}) {
   let info = useApi<{version: VersionInfo}>(`/api/datasets/${enc(d.slug)}/versions/${v.version}`);
   let [busy, setBusy] = useState('');
+  let [publishing, setPublishing] = useState(false);
+  let [gym, setGym] = useState(false);
   let exports: ExportInfo[] = info.data?.version.exports || [];
   let formats = d.exporters || [{format: 'jsonl', title: 'JSON Lines'}];
   let run = async (format: string, title: string) => {
@@ -155,12 +162,20 @@ function ExportTab({d, v, onChanged}: {d: DatasetSummary; v: VersionInfo; onChan
     <section className="fu-section" data-attn="low" aria-label="Exports">
       <div className="fu-dsbar">
         {formats.map(f => (
-          <Button key={f.format} variant="accent" isPending={busy === f.format} onPress={() => run(f.format, f.title)}>
+          <Button key={f.format} variant="secondary" isPending={busy === f.format} onPress={() => run(f.format, f.title)}>
             <Download /><Text>{`Export as ${f.title}`}</Text>
           </Button>
         ))}
-        <span className="fu-muted">A file per part (train, validation, test), written in full, then read back and checked.</span>
+        <Button variant="secondary" onPress={() => setPublishing(true)}><Share /><Text>Publish to Hugging Face</Text></Button>
+        <Button variant="secondary" onPress={() => setGym(true)}><Text>Package to license</Text></Button>
+        <span className="fu-muted">A file per part (train, validation, test), written in full, then read back and checked. Parquet holds the pictures too, and opens in Hugging Face, pandas and DuckDB.</span>
       </div>
+      <DialogContainer onDismiss={() => setPublishing(false)}>
+        {publishing && <HubPublish slug={d.slug} version={v.version} />}
+      </DialogContainer>
+      <DialogContainer onDismiss={() => setGym(false)}>
+        {gym && <GymDialog slug={d.slug} version={v.version} />}
+      </DialogContainer>
       <ErrorNote error={info.error} onRetry={info.reload} />
       {exports.map(e => (
         <div key={e.id} className="fu-card fu-pad">

@@ -114,7 +114,7 @@ def render(data: dict) -> str:
         "before pull request numbering began. The same list with search and filters is on the",
         "[project site](https://fusion.app.adeelahmad.net/catalogue.html#features).",
         "",
-        " · ".join(f"[{a['area']}](#{slug(a['area'])})" for a in areas),
+        " · ".join(f"[{a['area']}](#{slug(a['area'])})" for a in areas) + " · [Where everything went](#where-everything-went)",
         "",
     ]
     for area in areas:
@@ -134,8 +134,38 @@ def render(data: dict) -> str:
                 f"| {icon}&nbsp;{name.replace(' ', '&nbsp;')} | {feature_cell(r, jmap)} | {esc(r['where'])} |"
             )
         lines.append("")
+    lines += places(data["places"])
     lines += open_items(areas)
     return "\n".join(lines)
+
+
+PLACE = {
+    "same": "Same place",
+    "moved": "Moved",
+    "found": "Was hard to find, now easy",
+    "back": "Was lost, now back",
+}
+
+
+def places(menus: list) -> list:
+    """Every entry of the old menus, where it is in the new design, and what the move lost."""
+    rows = [r for m in menus for r in m["rows"]]
+    n = {k: sum(r["state"] == k for r in rows) for k in PLACE}
+    out = [
+        "## Where everything went",
+        "",
+        "The new design (December 2026) replaced the menus across the top. This is every entry of the old menus, where",
+        "it is now, and what the move lost, from opening the app before and after it side by side: "
+        f"{len(rows)} entries,",
+        f"{n['same']} in the same place, {n['moved']} moved, {n['found']} hard to find and {n['back']} lost in whole or in part. The last two are put right.",
+        "In the app, *All* lists every page with its old place, and the search box finds pages by their old names.",
+        "",
+    ]
+    for m in menus:
+        out += [f"### {m['menu']}, before", "", "| Before | Now | | What was wrong, or to know |", "|---|---|---|---|"]
+        out += [f"| {esc(r['was'])} | {esc(r['now'])} | {PLACE[r['state']]} | {esc(r['note'])} |" for r in m["rows"]]
+        out.append("")
+    return out
 
 
 def open_items(areas: list) -> list:

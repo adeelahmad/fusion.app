@@ -762,7 +762,7 @@ fn copy_rows(src: &str, dest: &str, log: Log<'_>) -> Result<Dict> {
     made.close()?;
     let con = Conn::open(dest, 5.0, false)?;
     con.execute("PRAGMA foreign_keys=OFF", &[])?;
-    con.execute("ATTACH DATABASE ? AS old", &[text(src)])?;
+    con.attach(src, "old")?;
     let versions = crate::extend::markers(&con, "main", &extensions);
     let shadow = "_fts(_data|_idx|_docsize|_config|_content)?$";
     let (mut tables, mut rows, mut lost) = (0i64, 0i64, 0i64);
@@ -946,7 +946,10 @@ pub fn salvage(db: &str, force: bool, log: Log<'_>) -> Result<Dict> {
         .with_name(&format!("{}.salvage-{stamp}", p.name()))?
         .to_string();
     log(&format!("fusion: copying what can be read from {db} …"));
-    let mut used = if cli_recover(&db, &work, log) {
+    // (the sqlite3 program can't read a locked one, and would write a readable copy if it could)
+    let locked =
+        matches!(fusion_db::kind(&db), Ok(fusion_db::Kind::Locked)) && fusion_db::has_key();
+    let mut used = if !locked && cli_recover(&db, &work, log) {
         "sqlite3 .recover"
     } else {
         ""

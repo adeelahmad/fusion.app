@@ -333,7 +333,7 @@ fn waveforms(
     let ff = setting(api, "ffmpeg_path");
     let (mut made, mut missing) = (0i64, 0i64);
     for (n, &mid) in ids.iter().enumerate() {
-        if job.is_cancelled() {
+        if !job.go_on() {
             break; // Stop: what's done stays done
         }
         match fusion_reads::waveform::get(st, mid, 1600, true, &ff) {
@@ -515,7 +515,7 @@ fn steps(me: &Arc<Runtime>, p: &Plan, job: &Arc<Job>) -> Result<Py> {
         }
         let mut heard = 0i64;
         for (n, &mid) in p.ids.iter().enumerate() {
-            if job.is_cancelled() {
+            if !job.go_on() {
                 break; // Stop: what's done stays done
             }
             match crate::sensevoice::listen_and_store(api, &st, mid, None) {
@@ -559,7 +559,7 @@ fn summaries(
     let wf = get_workflow(&fusion_reads::api::home(api), "summary")?;
     let mut made = 0i64;
     for (n, &mid) in ids.iter().enumerate() {
-        if job.is_cancelled() {
+        if !job.go_on() {
             break; // Stop: what's done stays done
         }
         let rec = match Recording::load(st, mid) {

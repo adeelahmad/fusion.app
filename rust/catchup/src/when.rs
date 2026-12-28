@@ -124,6 +124,15 @@ pattern!(
     IN_SOME,
     r"(?i)\b(?:in|within) (a|an|one|two|three|four|five|six|a couple of|a few|\d{1,2}) (day|week|month)s?\b"
 );
+// "a week on Saturday", "three weeks today", "Friday week", "a fortnight today"
+pattern!(
+    WEEKS_ON,
+    r"(?i)\b(a|one|two|three|four|five|six|\d{1,2}) (week|fortnight)s? (?:(?:on|from|this|next) )?(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"
+);
+pattern!(
+    WEEKDAY_WEEK,
+    r"(?i)\b(tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday) (week|fortnight)\b"
+);
 pattern!(
     MONTH_DAY,
     r"(?i)\b(?:(\d{1,2})(?:st|nd|rd|th)?(?: of)? (january|february|march|april|may|june|july|august|september|october|november|december)|(january|february|march|april|may|june|july|august|september|october|november|december) (?:the )?(\d{1,2})(?:st|nd|rd|th)?)\b"
@@ -146,6 +155,8 @@ pub(crate) fn patterns() -> Vec<&'static Pattern> {
         &END_MONTH,
         &NEXT_MONTH,
         &IN_SOME,
+        &WEEKS_ON,
+        &WEEKDAY_WEEK,
         &MONTH_DAY,
         &ON_THE,
     ]
@@ -179,6 +190,19 @@ fn weekday_of(name: &str) -> Option<i64> {
     })
 }
 
+/// A number as said: "a", "three", "10".
+pub fn count(word: &str) -> Option<i64> {
+    Some(match word.to_lowercase().as_str() {
+        "a" | "an" | "one" => 1,
+        "two" | "a couple of" => 2,
+        "three" | "a few" => 3,
+        "four" => 4,
+        "five" => 5,
+        "six" => 6,
+        n => n.parse::<i64>().ok()?,
+    })
+}
+
 /// The day `text` says something is to happen, said on `from`; None when it names none. A stretch ("next week") is
 /// its last day: nothing is late before it is over.
 pub fn due(text: &str, from: Day) -> Option<Day> {
@@ -192,6 +216,33 @@ pub fn due(text: &str, from: Day) -> Option<Day> {
             .into_iter()
             .flatten()
             .find(|x| *x >= from);
+    }
+    // the day named, then the weeks on top of it
+    let on = |name: &str| match name.to_lowercase().as_str() {
+        "today" => Some(0),
+        "tomorrow" => Some(1),
+        n => weekday_of(n).map(|w| match (w - from.weekday()).rem_euclid(7) {
+            0 => 7,
+            d => d,
+        }),
+    };
+    let weeks = |unit: &str| {
+        if unit.eq_ignore_ascii_case("fortnight") {
+            14
+        } else {
+            7
+        }
+    };
+    if let Some(c) = WEEKS_ON.as_ref().and_then(|r| r.captures(text)) {
+        let n = count(c.get(1)?.as_str())?;
+        return Some(Day(from.0
+            + on(c.get(3)?.as_str())?
+            + n * weeks(c.get(2)?.as_str())));
+    }
+    if let Some(c) = WEEKDAY_WEEK.as_ref().and_then(|r| r.captures(text)) {
+        return Some(Day(from.0
+            + on(c.get(1)?.as_str())?
+            + weeks(c.get(2)?.as_str())));
     }
     if has(&AFTER_TOMORROW, text) {
         return Some(Day(from.0 + 2));
@@ -224,15 +275,7 @@ pub fn due(text: &str, from: Day) -> Option<Day> {
             .find(|x| *x >= from);
     }
     if let Some(c) = IN_SOME.as_ref().and_then(|r| r.captures(text)) {
-        let n = match c.get(1)?.as_str().to_lowercase().as_str() {
-            "a" | "an" | "one" => 1,
-            "two" | "a couple of" => 2,
-            "three" | "a few" => 3,
-            "four" => 4,
-            "five" => 5,
-            "six" => 6,
-            n => n.parse::<i64>().ok()?,
-        };
+        let n = count(c.get(1)?.as_str())?;
         let unit = match c.get(2)?.as_str().to_lowercase().as_str() {
             "day" => 1,
             "week" => 7,

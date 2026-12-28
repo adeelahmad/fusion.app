@@ -38,7 +38,8 @@ const OFF_VARS: [&str; 2] = ["FUSION_NO_USAGE_STATS", "DO_NOT_TRACK"];
 const MAX_FEATURES: usize = 20;
 
 /// The parts of the app that are counted: the first word after `/api/` of a change made through the app (anything
-/// but a GET), when it is one of these; anything else counts as `other`. Only these names ever leave the computer.
+/// but a GET), when it is one of these; else the name its feature has in `uses.json` (`sent`, one of these too, which
+/// `rust/tools/feature_use.py --check` sees to); else `other`. Only these names ever leave the computer.
 pub const FEATURES: &[&str] = &[
     // Settings › AI's own routes: the cheap model (ADR-123), AI tests and runs
     "ai",
@@ -60,12 +61,16 @@ pub const FEATURES: &[&str] = &[
     "datasets",
     "demo",
     "dictionary",
-    "documents",
     "duplicates",
     "evals",
     "events",
     "faces",
     "facts",
+    // websites and podcasts followed (ADR-160)
+    "feeds",
+    // how people are related (ADR-148)
+    "family",
+    "fields",
     "files",
     "flows",
     "functions",
@@ -75,6 +80,10 @@ pub const FEATURES: &[&str] = &[
     "kinds",
     "languages",
     "learn",
+    // who may have a file, and packages of only that (ADR-172)
+    "share",
+    // the Make page and what it made (ADR-167)
+    "made",
     "mail",
     "marketplace",
     "makedata",
@@ -87,35 +96,50 @@ pub const FEATURES: &[&str] = &[
     "monitor",
     "namespaces",
     "nodes",
+    // what files say together (ADR-153)
+    "noticed",
+    "notes",
+    "notifications",
     "ontology",
+    // documents filed under people (ADR-148)
+    "papers",
     "people",
     // the iPhone and iPad app's pairing (ADR-139)
     "phones",
+    // a photo library out of iCloud Photos (ADR-151)
+    "photos",
     "pictures",
     // finding and masking personal details and secrets (ADR-129)
     "pii",
     "playground",
     "plugins",
+    "prefer",
     "prompts",
     "python",
-    "recordings",
+    // cameras, microphones and screens recorded at once (ADR-158)
+    "recorder",
     "refine",
     "resources",
     "same",
     "sandboxes",
     "scenes",
     "search",
+    // sent from other apps (ADR-152)
+    "sent",
     "settings",
-    "sounds",
     "speakers",
     "spend",
     "storage",
     // your devices' shared folder (ADR-143)
     "sync",
+    "system",
     "tags",
     "telegram",
+    "todos",
     "topics",
     "transcribe",
+    // the guided session on an invented family (ADR-153)
+    "try",
     "tune",
     // voice chat: what's said heard, answers spoken, its settings (ADR-131)
     "voice",
@@ -200,7 +224,7 @@ fn keys(env: &Env) -> Option<(String, String)> {
 }
 
 /// The variable forcing it off, when one does.
-fn forced_off(env: &Env) -> Option<&'static str> {
+pub fn forced_off(env: &Env) -> Option<&'static str> {
     OFF_VARS.into_iter().find(|name| {
         env.non_empty(name).is_some_and(|v| {
             !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no")
@@ -241,16 +265,16 @@ pub fn feature_of(method: &str, path: &str) -> Option<&'static str> {
     }
     let rest = path.strip_prefix("/api/")?;
     let word = rest.split(['/', '?']).next().unwrap_or_default();
-    if word == "usage-stats" {
+    // every route has its feature in uses.json (ADR-165): what pages send by themselves isn't a use, and a route
+    // whose own word isn't one of the fixed names is counted under its feature's
+    let feature = crate::feature_use::sent(method, path);
+    if feature == Some(None) {
         return None;
     }
-    Some(
-        FEATURES
-            .iter()
-            .copied()
-            .find(|f| *f == word)
-            .unwrap_or("other"),
-    )
+    let known = |name: &str| FEATURES.iter().copied().find(|f| *f == name);
+    known(word)
+        .or_else(|| feature.flatten().and_then(known))
+        .or(Some("other"))
 }
 
 /// Counts one use of a part of the app (nothing when it's off).

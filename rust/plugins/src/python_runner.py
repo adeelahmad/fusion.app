@@ -3,7 +3,7 @@
 #
 # The code either defines run(job) and returns what the node gives, or sets `result` at its top level.
 # A dict made only of reply keys (outputs, facts, files, texts, resources, error, retry, cost) is the
-# reply itself; anything else is the node's `out` value. print() goes to the node's log, not the reply.
+# reply itself; anything else is the node's `out` value (or its own outputs, when it names them). print() goes to the node's log, not the reply.
 import json
 import os
 import sys
@@ -12,9 +12,16 @@ import traceback
 REPLY_KEYS = {"outputs", "facts", "files", "texts", "resources", "error", "retry", "cost"}
 
 
-def as_reply(result):
+def as_reply(result, ports=()):
     if result is None:
         return {}
+    # the node names its own outputs: a dict of them, or the one value when there is one
+    if ports and not (isinstance(result, dict) and result and set(result) <= REPLY_KEYS and not set(result) <= set(ports)):
+        if isinstance(result, dict) and result and set(result) <= set(ports):
+            return {"outputs": result}
+        if len(ports) == 1:
+            return {"outputs": {ports[0]: result}}
+        return {"error": "return a dict of the node's outputs: " + ", ".join(ports)}
     if isinstance(result, dict) and result and set(result) <= REPLY_KEYS:
         return result
     return {"outputs": {"out": result}}
@@ -31,6 +38,8 @@ def main():
     if os.path.isdir("/work"):
         os.chdir("/work")
     ns = {"__name__": "__fusion__", "__file__": "/code/main.py", "job": job}
+    params = job.get("params") or {}
+    ports = [p["name"] for p in params.get("outputs") or [] if isinstance(p, dict) and p.get("name")]
     code = 0
     try:
         with open("/code/main.py", encoding="utf-8") as f:
@@ -38,10 +47,10 @@ def main():
         exec(compile(source, "main.py", "exec"), ns)
         run = ns.get("run")
         result = run(job) if callable(run) else ns.get("result")
-        reply = as_reply(result)
+        reply = as_reply(result, ports)
     except SystemExit as e:
         if e.code in (None, 0):
-            reply = as_reply(ns.get("result"))
+            reply = as_reply(ns.get("result"), ports)
         else:
             reply = {"error": "the code stopped with exit(%r)" % (e.code,)}
             code = 1

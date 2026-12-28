@@ -1,0 +1,16 @@
+id: glance
+name: At a glance
+version: 0.1.0
+description: "A page of how much is in your library, a panel beside each file with its words counted, and a warm theme. An example of a plugin's own screens."
+permissions:
+  api:
+    - GET /api/info
+    - GET /api/resources
+    - GET /api/resources/{id}
+    - GET /api/resources/{id}/tags
+ui:
+  pages:
+    - {id: library, title: Library at a glance, file: ui/library.html, doc: The newest things in your library}
+  panels:
+    - {id: file, title: At a glance, file: ui/file.html}
+  theme: ui/warm.css

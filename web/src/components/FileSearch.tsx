@@ -95,7 +95,7 @@ export function FileSearch({type}: {type: string}) {
           </ul>
         )) : (!list.data ? <Loading /> : list.data.resources.length === 0 ? (
           <Empty title={`No ${label.toLowerCase()} yet`}>
-            {type === 'email' ? 'Add an email account in Settings › Email; relevant mail comes in by itself.' : 'Add a watched folder and Fusion takes them in.'}
+            {type === 'email' ? 'Add an email account in Settings › Connected apps; relevant mail comes in by itself.' : 'Add a watched folder and Fusion takes them in.'}
           </Empty>
         ) : (
           <ul className="fu-hits">

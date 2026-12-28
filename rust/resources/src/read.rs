@@ -736,7 +736,8 @@ fn stored(v: &Py) -> Py {
     }
 }
 
-/// `GET /api/resources/{id}/derivatives`: a page of what's derived from a resource, by kind, then time, then page.
+/// `GET /api/resources/{id}/derivatives`: a page of what's derived from a resource (`kind`: only these, commas
+/// between them), by kind, then time, then page.
 pub fn derivatives(st: &Store, r: Ref, kind: Option<&str>, offset: i64, limit: i64) -> Result<Py> {
     let here = schema::here(st)?;
     let found = resolve(st, &here, r)?;
@@ -747,10 +748,12 @@ pub fn derivatives(st: &Store, r: Ref, kind: Option<&str>, offset: i64, limit: i
         let mut params = vec![int(rid)];
         let narrow = match kind {
             Some(k) => {
-                params.push(s(k));
-                " AND kind = ?"
+                let kinds: Vec<Py> = k.split(',').map(|k| s(k.trim())).collect();
+                let marks = db::marks(kinds.len());
+                params.extend(kinds);
+                format!(" AND kind IN ({marks})")
             }
-            None => "",
+            None => String::new(),
         };
         total = db::i(&db::scalar(
             st,
@@ -948,6 +951,84 @@ pub fn derivative_file(
         _ => None,
     };
     Ok((path, mime))
+}
+
+/// What the page of a recording makes from it when asked (ADR-166): these can be deleted again, for the space they
+/// take; what Fusion worked out about a file (its keyframes, its text) can't be taken away one by one.
+pub const COPIES: [&str; 8] = [
+    "call",
+    "converted",
+    "enlarged",
+    "part",
+    "redacted",
+    "restored",
+    "sound",
+    "subtitled",
+];
+
+/// `DELETE /api/resources/{id}/derivatives/{did}`: a copy made from a recording deleted, its file with it (and the
+/// subtitle file written beside a subtitled one). Asked for again, it is made again.
+pub fn delete_copy(st: &Store, store: &DerivedStore, r: Ref, did: i64) -> Result<Py> {
+    let gone = || key_error("no such copy");
+    let rid = resolve(st, &schema::here(st)?, r)?
+        .resource_id
+        .ok_or_else(gone)?;
+    let row = db::one(
+        st,
+        "SELECT kind, file, memo FROM derivatives WHERE id = ? AND resource_id = ?",
+        &[int(did), int(rid)],
+    )?
+    .ok_or_else(gone)?;
+    let kind = db::at(&row, "kind").to_str();
+    if !COPIES.contains(&kind.as_str()) {
+        return Err(PyError::new(
+            "ValueError",
+            "only a copy made from this file can be deleted here",
+        ));
+    }
+    let mut rows = vec![(did, db::at(&row, "file").clone())];
+    if kind == "subtitled" {
+        for d in db::all(
+            st,
+            "SELECT id, file FROM derivatives WHERE resource_id = ? AND kind = 'subtitles' AND memo = ?",
+            &[int(rid), db::at(&row, "memo").clone()],
+        )? {
+            rows.push((
+                db::i(db::at(&d, "id")).unwrap_or(0),
+                db::at(&d, "file").clone(),
+            ));
+        }
+    }
+    // the rows first, committed (an open transaction would hold up every run); then the files no row names any more
+    crate::model::in_txn(st, |db| {
+        for (id, _) in &rows {
+            db.execute("DELETE FROM derivatives WHERE id = ?", &[int(*id)])?;
+        }
+        Ok(())
+    })?;
+    let mut bytes = 0;
+    for (_, file) in rows {
+        // a file another row still names (the same video in the library twice) stays
+        let Py::Str(file) = &file else { continue };
+        let named = db::one(
+            st,
+            "SELECT id FROM derivatives WHERE file = ? LIMIT 1",
+            &[s(file.clone())],
+        )?;
+        if named.is_none() {
+            let path = store.path_of(file)?;
+            bytes += path.metadata().map_or(0, |m| m.len());
+            // (already gone: that's what was asked for; a folder with something still in it stays)
+            let _ = std::fs::remove_file(&path);
+            if let Some(d) = path.parent() {
+                let _ = std::fs::remove_dir(d);
+            }
+        }
+    }
+    let mut out = Dict::new();
+    db::set(&mut out, "deleted", int(did));
+    db::set(&mut out, "bytes", int(i64::try_from(bytes).unwrap_or(0)));
+    Ok(Py::Dict(out))
 }
 
 /// `GET /api/resources/{id}/parts`: a page of a resource's parts, in the order they were found.

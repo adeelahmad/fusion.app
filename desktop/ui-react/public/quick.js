@@ -1,7 +1,7 @@
 'use strict';
-// Quick Search: from anywhere (its global shortcut, or Search… in the menu bar) finds your words and snippets, what
-// you copied, lines of the archive, and recordings (the fusion_quick_search command). Return puts a text into the app
-// you came from, or opens a recording at the line found; ⌘Return opens where it's from in Fusion.
+// Quick Search: from anywhere (its global shortcut, or Search… in the menu bar) finds everything the app's own box does
+// (⌘K, web/src/spotlight): your words and snippets, what you copied, people, pages, files, what was said, things to do.
+// Return puts a text into the app you came from, or opens what isn't one; ⌘Return opens where it's from in Fusion.
 const T = window.__TAURI__;
 const invoke = (cmd, args) => T.core.invoke(cmd, args);
 const $ = (id) => document.getElementById(id);
@@ -21,41 +21,22 @@ function clock(t) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
-// A snippet's words, its matches marked - built from the parsed text, never inserted as HTML.
-function snippet(html) {
-  const out = document.createDocumentFragment();
-  const doc = new DOMParser().parseFromString(`<p>${html || ''}</p>`, 'text/html');
-  for (const n of doc.body.firstChild ? doc.body.firstChild.childNodes : []) {
-    if (n.nodeType === Node.TEXT_NODE) out.appendChild(document.createTextNode(n.textContent));
-    else if (n.nodeType === Node.ELEMENT_NODE) {
-      const tag = n.tagName;
-      const el = document.createElement(tag === 'MARK' || tag === 'B' || tag === 'EM' ? 'mark' : 'span');
-      el.textContent = n.textContent;
-      out.appendChild(el);
-    }
+// What was found, as one list, the group with the best match first: `text` is what's inserted, `go` what's opened.
+let parts = {};
+const TEXTS = ['entry', 'clip', 'answer', 'line'];
+function flat() {
+  const by = new Map();
+  for (const i of [...(parts.names || []), ...(parts.files || parts.words || [])]) {
+    const had = by.get(i.key);
+    by.set(i.key, had ? { ...had, ...i, group: had.group, score: Math.max(had.score, i.score) } : i);
   }
-  return out;
-}
-
-// What was found, as one list: {kind, id, text, title, side, line, go}; `text` is what's inserted.
-function flat(r) {
-  const out = [];
-  for (const e of r.entries || []) {
-    out.push({ group: 'Dictionary', kind: 'entry', id: e.id, text: e.text, title: e.text, side: e.shortcut || '', line: e.note || '', go: '/dictionary' });
-  }
-  for (const c of r.clips || []) {
-    const picture = c.kind === 'picture';
-    const title = picture ? 'Picture' : c.kind === 'files' ? c.text.split('\n').map((p) => p.split('/').pop()).join(', ') : c.text;
-    out.push({ group: 'Copied', kind: 'clip', id: c.id, text: picture ? '' : c.text, picture, title, side: c.app_name || '', line: picture ? c.text : '', go: '/clipboard' });
-  }
-  for (const l of r.lines || []) {
-    out.push({ group: 'From the archive', kind: 'line', id: '', text: l.text, title: l.text, side: '', line: [l.title, l.t != null && clock(l.t)].filter(Boolean).join(' · '), go: l.url });
-  }
-  for (const h of r.results || []) {
-    const s = (h.snippets || [])[0];
-    out.push({ group: 'Recordings', kind: 'file', id: h.id, t: s ? s.t0 : null, title: h.title || (h.name || '').replace(/\.[^.]+$/, ''), side: h.dated ? new Date(h.dated * 1000).toLocaleDateString() : '', said: s });
-  }
-  return out;
+  const groups = new Map();
+  const put = (i) => groups.set(i.group, [...(groups.get(i.group) || []), i]);
+  by.forEach(put);
+  (parts.lines || []).forEach((l, n) => put({ key: `line:${n}:${l.text}`, kind: 'line', group: 'Lines to put in', title: l.text, text: l.text, detail: '', about: [l.title, l.t != null && clock(l.t)].filter(Boolean).join(' · '), href: l.url, score: 50 - n }));
+  // nothing typed yet: what you can put in comes before what you can open
+  const first = (g) => g[0].score + (!asked && TEXTS.includes(g[0].kind) ? 100 : 0);
+  return [...groups.values()].map((g) => g.sort((a, b) => b.score - a.score).slice(0, 6)).sort((a, b) => first(b) - first(a)).flat().concat(parts.more || []);
 }
 
 function el(tag, name, text) {
@@ -84,18 +65,21 @@ function render() {
     row.setAttribute('role', 'option');
     row.id = `r${i}`;
     const title = el('div', 'title');
-    title.append(el('span', 'name', h.title.replace(/\s+/g, ' ').slice(0, 300)), el('span', 'when', h.side));
+    const side = [h.detail, h.kind === 'file' && h.dated ? new Date(h.dated * 1000).toLocaleDateString() : ''].filter(Boolean).join(', ');
+    title.append(el('span', 'name', h.title.replace(/\s+/g, ' ').slice(0, 300)), el('span', 'when', side));
     row.append(title);
-    if (h.said) {
+    if ((h.snippet || []).length) {
       const line = el('div', 'line');
-      line.append(el('b', '', `${clock(h.said.t0)}${h.said.speaker ? ' ' + h.said.speaker : ''} `), snippet(h.said.html));
+      if (h.at != null || h.speaker) line.append(el('b', '', `${[h.at != null && clock(h.at), h.speaker].filter(Boolean).join(' ')} `));
+      for (const p of h.snippet) line.append(el(p.hit ? 'mark' : 'span', '', p.t));
       row.append(line);
-    } else if (h.line) {
-      row.append(el('div', 'line', h.line.replace(/\s+/g, ' ').slice(0, 300)));
+    } else if (h.about && (h.kind === 'line' || h.picture)) {
+      row.append(el('div', 'line', h.about.replace(/\s+/g, ' ').slice(0, 300)));
     }
     row.addEventListener('mousemove', () => {
       if (pick !== i) {
         pick = i;
+        moved = h.key;
         mark(false);
       }
     });
@@ -115,8 +99,8 @@ function mark(scroll = true) {
   const keep = h && !h.picture && (h.kind === 'clip' || h.kind === 'line');
   $('help').textContent = !h
     ? '↑ ↓ to choose · Esc to close'
-    : h.kind === 'file'
-      ? 'Return to open · Esc to close'
+    : !TEXTS.includes(h.kind)
+      ? `Return to ${h.kind === 'action' || h.kind === 'agent' ? 'do it' : 'open'} · Esc to close`
       : `Return to ${MAC ? 'insert' : 'copy'} · ${CMD}Return to open${keep ? ` · ${CMD}S to keep as a snippet` : ''}`;
 }
 
@@ -126,19 +110,46 @@ const say = (e) => {
   note.textContent = String((e && e.message) || e);
 };
 
-async function search() {
+let moved = null; // what the arrows chose: it stays chosen as more comes in
+let asked = '';
+function shown() {
+  hits = flat();
+  pick = Math.max(0, moved ? hits.findIndex((h) => h.key === moved) : 0);
+  render();
+}
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// Names at once; what's in the files by its words a moment later, then by meaning too.
+function search() {
   const text = q.value.trim();
   const mine = ++seq;
-  try {
-    const r = await invoke('fusion_quick_search', { q: text });
+  const later = (ms) => new Promise((r) => setTimeout(r, ms));
+  const find = async (part, wait) => {
+    await later(wait);
     if (mine !== seq) return;
-    hits = flat(r);
-    pick = 0;
-    const files = (r.results || []).length;
-    note.textContent = hits.length ? (r.total > files ? `${r.total} recordings; the first ${files}` : '') : text ? `Nothing has “${text}”.` : '';
-    render();
-  } catch (e) {
-    if (mine === seq) say(e);
+    const r = await invoke('fusion_quick_find', { q: text, part, today: today() });
+    if (mine !== seq || r.gone) return;
+    if (part === 'names') {
+      asked = text;
+      // (what's in the files for the words before stays until the new words' answer)
+      parts = { ...(text.length > 1 ? parts : {}), names: r.items, more: r.more };
+      note.textContent = '';
+    } else {
+      parts[part] = r.items;
+      if (part === 'files') note.textContent = r.total ? `${r.total} ${r.total === 1 ? 'file has' : 'files have'} it.` : '';
+    }
+    shown();
+  };
+  find('names', 0).catch((e) => mine === seq && say(e));
+  if (text.length > 1) {
+    find('lines', 120).catch(() => {});
+    find('words', 120)
+      .then(() => find('files', 260))
+      .catch(() => {});
   }
 }
 
@@ -147,11 +158,11 @@ async function use(i) {
   const h = hits[i];
   if (!h) return;
   try {
-    if (h.kind === 'file') {
-      await invoke('fusion_quick_open', { id: h.id, t: h.t });
+    if (!TEXTS.includes(h.kind)) {
+      await go(h);
       return;
     }
-    const r = await invoke('fusion_quick_insert', { kind: h.kind, id: String(h.id), text: h.text });
+    const r = await invoke('fusion_quick_insert', { kind: h.kind, id: String(h.id || ''), text: h.text || '' });
     if (r.did !== 'copy') return;
     if (r.text == null) {
       note.textContent = 'Open the Clipboard page to copy a picture.';
@@ -166,8 +177,7 @@ async function use(i) {
 
 async function go(h) {
   try {
-    if (h.kind === 'file') await invoke('fusion_quick_open', { id: h.id, t: h.t });
-    else await invoke('fusion_quick_go', { to: h.go });
+    if (h.href) await invoke('fusion_quick_go', { to: h.href, text: h.text || '' });
   } catch (e) {
     say(e);
   }
@@ -176,7 +186,7 @@ async function go(h) {
 async function keep(h) {
   if (h.picture || (h.kind !== 'clip' && h.kind !== 'line')) return;
   try {
-    const added = await invoke('fusion_quick_keep', { kind: h.kind, id: String(h.id), text: h.text });
+    const added = await invoke('fusion_quick_keep', { kind: h.kind, id: String(h.id || ''), text: h.text || '' });
     note.textContent = added ? 'Added to your dictionary as a snippet.' : 'Your dictionary has it already.';
   } catch (e) {
     say(e);
@@ -184,8 +194,9 @@ async function keep(h) {
 }
 
 q.addEventListener('input', () => {
+  moved = null;
   clearTimeout(timer);
-  timer = setTimeout(search, 160);
+  timer = setTimeout(search, 40);
 });
 
 document.addEventListener('keydown', (e) => {
@@ -196,10 +207,12 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === 'ArrowDown' && hits.length) {
     e.preventDefault();
     pick = (pick + 1) % hits.length;
+    moved = hits[pick].key;
     mark();
   } else if (e.key === 'ArrowUp' && hits.length) {
     e.preventDefault();
     pick = (pick - 1 + hits.length) % hits.length;
+    moved = hits[pick].key;
     mark();
   } else if (e.key === 'Enter' && !e.isComposing) {
     e.preventDefault();
@@ -260,6 +273,7 @@ window.addEventListener('keydown', async (e) => {
 T.event.listen('quick-open', () => {
   q.focus();
   q.select();
+  moved = null;
   search();
 });
 search();

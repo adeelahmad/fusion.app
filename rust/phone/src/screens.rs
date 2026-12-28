@@ -11,6 +11,7 @@ use crate::page::{
 };
 use crate::text::encode;
 use crate::when::{Clock, count, length, talk};
+use crate::{fields, narrow, organise, papers, places, recording, review, todos, typing};
 
 /// How many results, or things of the library, come at once.
 const PER: usize = 20;
@@ -28,6 +29,7 @@ impl Go {
             words: words.into(),
             tab: "all".into(),
             page: 1,
+            with: String::new(),
         }
     }
 
@@ -36,7 +38,39 @@ impl Go {
             tab: tab.into(),
             page: 1,
             day: String::new(),
+            with: String::new(),
         }
+    }
+
+    pub fn topics(of: &str, words: &str) -> Go {
+        Go::Topics {
+            of: of.into(),
+            words: words.into(),
+        }
+    }
+
+    /// What it shows changes by itself, or while another screen was over it: it's asked for again.
+    pub fn changes(&self) -> bool {
+        matches!(
+            self,
+            Go::Home
+                | Go::Capture
+                | Go::Review
+                | Go::ReviewOf { .. }
+                | Go::More
+                | Go::Alerts
+                | Go::Homes
+                | Go::Todos { .. }
+                | Go::InHome { .. }
+                | Go::Collections
+                | Go::Collection { .. }
+                | Go::Tags
+                | Go::Kinds
+                | Go::CatchUp
+                | Go::Papers { .. }
+                | Go::Family
+                | Go::CatchUpWith { .. }
+        )
     }
 
     pub fn people(which: Who, words: &str) -> Go {
@@ -50,26 +84,26 @@ impl Go {
     pub fn asks(&self) -> bool {
         !matches!(
             self,
-            Go::Home | Go::More | Go::Dictionary | Go::Copy | Go::SetUp
+            Go::Home | Go::More | Go::Place { .. } | Go::Dictionary | Go::Copy | Go::SetUp
         )
     }
 }
 
-fn s<'v>(v: &'v Value, k: &str) -> &'v str {
+pub(crate) fn s<'v>(v: &'v Value, k: &str) -> &'v str {
     v[k].as_str().unwrap_or_default()
 }
 
-fn list<'v>(v: &'v Value, k: &str) -> &'v [Value] {
+pub(crate) fn list<'v>(v: &'v Value, k: &str) -> &'v [Value] {
     v[k].as_array().map_or(&[], Vec::as_slice)
 }
 
-fn n(v: &Value, k: &str) -> u64 {
+pub(crate) fn n(v: &Value, k: &str) -> u64 {
     v[k].as_u64()
         .or_else(|| v[k].as_f64().map(|x| x.max(0.0) as u64))
         .unwrap_or(0)
 }
 
-fn join(parts: impl IntoIterator<Item = String>) -> String {
+pub(crate) fn join(parts: impl IntoIterator<Item = String>) -> String {
     parts
         .into_iter()
         .filter(|p| !p.is_empty())
@@ -93,7 +127,7 @@ pub fn picture_call(address: &str) -> Option<String> {
 }
 
 /// What a kind of file is called, one and many.
-fn kind_name(t: &str) -> &'static str {
+pub(crate) fn kind_name(t: &str) -> &'static str {
     match t {
         "recording" | "audio" => "Recording",
         "video" => "Video",
@@ -137,7 +171,7 @@ pub fn plays(c: &Client<'_>, id: &str) -> Result<String, Problem> {
 }
 
 /// A file as a result or in the library.
-fn file_row(r: &Value, clock: &Clock, dated: bool) -> Row {
+pub(crate) fn file_row(r: &Value, clock: &Clock, dated: bool) -> Row {
     let (id, kind) = (s(r, "ref"), s(r, "type"));
     let name = s(r, "title").to_string();
     let playable = matches!(kind, "recording" | "video");
@@ -249,7 +283,7 @@ fn language(tag: &str) -> String {
     match tag.to_lowercase().as_str() {
         "en" => "English".into(),
         "ur" => "Urdu".into(),
-        "ur-latn" => "Roman Urdu".into(),
+        "ur-latn" | "roman-urdu" => "Roman Urdu".into(),
         "pa" | "pa-arab" | "pa-guru" => "Punjabi".into(),
         "hi" => "Hindi".into(),
         "ar" => "Arabic".into(),
@@ -267,7 +301,7 @@ fn language(tag: &str) -> String {
     }
 }
 
-fn chip(label: &str, n: Option<u64>, on: bool, act: Act) -> Chip {
+pub(crate) fn chip(label: &str, n: Option<u64>, on: bool, act: Act) -> Chip {
     Chip {
         label: label.into(),
         count: n,
@@ -276,7 +310,7 @@ fn chip(label: &str, n: Option<u64>, on: bool, act: Act) -> Chip {
     }
 }
 
-fn head(title: &str, detail: &str) -> Block {
+pub(crate) fn head(title: &str, detail: &str) -> Block {
     Block::Head {
         title: title.into(),
         detail: detail.into(),
@@ -284,7 +318,7 @@ fn head(title: &str, detail: &str) -> Block {
     }
 }
 
-fn button(label: &str, main: bool, act: Act) -> Button {
+pub(crate) fn button(label: &str, main: bool, act: Act) -> Button {
     Button {
         label: label.into(),
         main,
@@ -292,8 +326,20 @@ fn button(label: &str, main: bool, act: Act) -> Button {
     }
 }
 
+/// Some text that stands out, under a title.
+pub(crate) fn text_card(title: &str, text: &str) -> Block {
+    Block::Card {
+        title: title.into(),
+        link: None,
+        text: vec![Span::plain(text)],
+        pictures: Vec::new(),
+        buttons: Vec::new(),
+        note: String::new(),
+    }
+}
+
 /// A row of a menu: an icon, a name, a line about it.
-fn entry(icon: &'static str, title: &str, detail: &str, act: Act) -> Block {
+pub(crate) fn entry(icon: &'static str, title: &str, detail: &str, act: Act) -> Block {
     Block::Row(Row {
         lead: Lead::Icon(icon),
         title: title.into(),
@@ -332,6 +378,7 @@ pub fn at_once(go: &Go, here: &Here<'_>) -> Page {
             Page::new("", b)
         }
         Go::More => more(here),
+        Go::Place { id } => Page::new(places::title(id), places::page(id, here)),
         Go::Capture => Page::new("Capture", capture_tiles(here)),
         go => Page::new(title(go), Vec::new()),
     }
@@ -342,15 +389,43 @@ pub fn title(go: &Go) -> &str {
     match go {
         Go::Library { .. } => "Library",
         Go::People { .. } => "People",
-        Go::Person { name } | Go::Item { name, .. } => name,
+        Go::Person { name }
+        | Go::Item { name, .. }
+        | Go::Doc { name, .. }
+        | Go::InHome { name, .. }
+        | Go::Collection { name, .. }
+        | Go::Thing { name, .. } => name,
+        Go::Homes => "Homes",
+        Go::Todos { .. } => "To-dos",
+        Go::Collections => "Collections",
+        Go::Tags => "Tags",
+        Go::Kinds => "Kinds",
+        Go::Day { .. } => "Days",
+        Go::Topics { .. } => "Topics and places",
+        Go::CatchUp | Go::CatchUpWith { .. } => "Catch up",
+        Go::Papers { .. } => "Documents",
+        Go::Family => "Family",
+        Go::Find { .. } => "Find",
+        Go::Written { .. } => "Written by AI",
         Go::Capture => "Capture",
-        Go::Review | Go::Waiting => "To review",
+        Go::Review | Go::ReviewOf { .. } | Go::Waiting => "To review",
         Go::More => "More",
+        Go::Place { id } => places::title(id),
         Go::Alerts => "Alerts",
         Go::Dictionary => "Dictionary",
+        Go::Ideas => "Suggested words",
+        Go::Clips { .. } => "Clipboard",
         Go::SetUp => "Set up",
         Go::Copy => "Find text to copy",
-        Go::Home | Go::Results { .. } | Go::Answer { .. } | Go::Suggest { .. } => "",
+        Go::Home
+        | Go::Results { .. }
+        | Go::Answer { .. }
+        | Go::Suggest { .. }
+        | Go::Lines { .. }
+        | Go::Files { .. }
+        | Go::Fields { .. }
+        | Go::Paper { .. }
+        | Go::Chapters { .. } => "",
     }
 }
 
@@ -359,64 +434,153 @@ pub fn title(go: &Go) -> &str {
 pub fn load(go: &Go, c: &Client<'_>, here: &Here<'_>) -> Result<Page, Problem> {
     let clock = &here.clock;
     let blocks = match go {
-        Go::Results { words, tab, page } => results(c, clock, words, tab, *page)?,
+        Go::Results {
+            words, tab, page, ..
+        } => results(c, here, go, (words, tab, *page))?,
         Go::Answer { words, asked } => answer(c, words, *asked)?,
-        Go::Library { tab, page, day } => library(c, clock, tab, *page, day)?,
-        Go::Item { id, name } => item(c, clock, id, name)?,
+        Go::Library { tab, page, day, .. } => library(c, here, go, (tab, *page, day))?,
+        Go::Item { id, name } => item(c, here, id, name)?,
+        Go::Lines {
+            id,
+            name,
+            from,
+            upto,
+        } => recording::more_lines(c, here, id, name, *from, *upto)?,
+        Go::Find { id, name, words } => recording::find(c, id, name, words)?,
+        Go::Chapters { id, name } => recording::chapters(c, id, name)?,
+        Go::Written { id, name } => recording::written(c, clock, here, id, name)?,
+        Go::Doc { doc, name, of } => recording::doc(c, clock, *doc, name, of)?,
         Go::People { which, words } => people(c, *which, words, here)?,
-        Go::Person { name } => person(c, clock, name)?,
+        Go::Person { name } => person(c, here, name)?,
+        Go::Homes => organise::homes(c, here)?,
+        Go::Todos { done } => todos::page(c, here, *done)?,
+        Go::InHome { id, .. } => organise::home(c, here, *id)?,
+        Go::Collections => organise::collections(c, here)?,
+        Go::Collection { id, .. } => organise::collection(c, here, *id)?,
+        Go::Tags => organise::tags(c)?,
+        Go::Kinds => organise::kinds(c, here)?,
+        Go::Day { from, to } => organise::day(c, clock, *from, *to)?,
+        Go::Topics { of, words } => organise::topics(c, of, words)?,
+        Go::Thing { id, name } => organise::thing(c, here, id, name)?,
+        Go::Fields { target } => fields::shown(c, here, target)?,
+        Go::Ideas => typing::ideas(c, here)?,
+        Go::Clips { words } => typing::clips(c, here, words)?,
+        Go::Papers { person, section } => papers::page(c, here, person, section)?,
+        Go::Paper { id } => papers::part(c, here, id)?,
+        Go::Family => papers::family(c, here)?,
+        Go::CatchUp => organise::catch_up(c)?,
+        Go::CatchUpWith { name } => organise::catch_up_with(c, clock, name, may_change(here))?,
+        Go::Files { with, page } => organise::files(c, clock, with, *page)?,
         Go::Capture => {
             let mut b = capture_tiles(here);
             b.extend(coming_in(c)?);
             b
         }
-        Go::Review => review(c, clock, here)?,
+        Go::Review => return review::page(c, here, ""),
+        Go::ReviewOf { part } => return review::page(c, here, part),
         Go::Waiting => {
-            let a = c.json("GET", "waiting?state=pending&limit=1", None)?;
-            let w = n(&a, "pending") + list(&c.json("GET", "faces", None)?, "groups").len() as u64;
-            match w {
-                0 => Vec::new(),
-                w => vec![Block::Link {
-                    label: format!("{} to review", count(w, "thing")),
-                    act: Act::Open(Go::Review),
-                }],
-            }
+            let w = review::waiting(c, clock)?;
+            let link = (w > 0).then(|| Block::Link {
+                label: format!("{} to review", count(w, "thing")),
+                act: Act::Open(Go::Review),
+            });
+            return Ok(Page {
+                waiting: Some(w),
+                ..Page::new("", link.into_iter().collect())
+            });
         }
-        Go::Alerts => alerts(c, clock)?,
+        Go::Alerts => alerts(c, clock, may_change(here))?,
         Go::Suggest { words } => suggest(c, words)?,
-        Go::Home | Go::More | Go::Dictionary | Go::Copy | Go::SetUp => at_once(go, here).blocks,
+        Go::Home | Go::More | Go::Place { .. } | Go::Dictionary | Go::Copy | Go::SetUp => {
+            at_once(go, here).blocks
+        }
     };
     Ok(Page::new(title(go), blocks))
 }
 
 /// Tell Fusion a change.
 pub fn tell(c: &Client<'_>, t: &Tell) -> Result<(), Problem> {
+    tell_once(c, t, "", true)
+}
+
+/// Tell Fusion a change under an id ("": none), so that it counts once however often it's told. `wait`: for what takes
+/// its time to be over.
+pub(crate) fn tell_once(c: &Client<'_>, t: &Tell, id: &str, wait: bool) -> Result<(), Problem> {
+    let once = |path: &str| match id {
+        "" => path.to_string(),
+        id => format!(
+            "{path}{}_once={}",
+            if path.contains('?') { '&' } else { '?' },
+            encode(id)
+        ),
+    };
     let (path, body) = match t {
         Tell::Approve { id, yes } => (
             format!("approve?id={id}"),
             json!({"approve": yes, "by": "you"}),
         ),
-        Tell::Name { group, name } => ("name".into(), json!({"group": group, "name": name})),
-        Tell::NotThem { group, name } => ("notthem".into(), json!({"group": group, "name": name})),
+        Tell::All(all) => {
+            return all.iter().enumerate().try_for_each(|(i, t)| match id {
+                "" => tell_once(c, t, "", wait),
+                id => tell_once(c, t, &format!("{id}-{i}"), wait),
+            });
+        }
+        Tell::Call { method, path, body } => {
+            let method = ["POST", "PATCH", "PUT", "DELETE"]
+                .into_iter()
+                .find(|m| m == method)
+                .ok_or_else(|| Problem::Said("This change isn't one Fusion knows.".into()))?;
+            let v = c.json(method, &once(path), (!body.is_null()).then_some(body))?;
+            // (what takes its time, such as writing a summary, goes on in Fusion; its end is waited for here)
+            return match v["job"].as_str() {
+                Some(job) if wait => finished(c, job),
+                _ => Ok(()),
+            };
+        }
     };
-    c.json("POST", &path, Some(&body)).map(|_| ())
+    c.json("POST", &once(&path), Some(&body)).map(|_| ())
+}
+
+/// How long a job is waited for: after that it goes on by itself, and its result is there when the screen is opened
+/// again.
+const WAITED: u32 = 600;
+
+fn finished(c: &Client<'_>, job: &str) -> Result<(), Problem> {
+    for i in 0..WAITED {
+        let j = c.json("GET", &format!("job?id={}", encode(job)), None)?;
+        match s(&j, "status") {
+            "done" => return Ok(()),
+            "error" | "failed" | "cancelled" | "canceled" => {
+                return Err(Problem::Said(match s(&j, "error") {
+                    "" => "It was stopped before it was done.".into(),
+                    why => why.into(),
+                }));
+            }
+            _ => {}
+        }
+        if i + 1 < WAITED {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    }
+    Ok(())
 }
 
 fn results(
     c: &Client<'_>,
-    clock: &Clock,
-    words: &str,
-    tab: &str,
-    page: usize,
+    here: &Here<'_>,
+    go: &Go,
+    (words, tab, page): (&str, &str, usize),
 ) -> Result<Vec<Block>, Problem> {
-    let v = c.json(
-        "GET",
-        &format!(
-            "search?q={}&tab={}&page={page}&per={PER}",
+    let clock = &here.clock;
+    let (v, tools) = narrow::ask(
+        c,
+        format!(
+            "search?q={}&tab={}&page={page}&per={PER}&{}",
             encode(words),
-            encode(tab)
+            encode(tab),
+            go.with()
         ),
-        None,
+        page == 1,
     )?;
     let mut b = Vec::new();
     if page == 1 {
@@ -438,15 +602,17 @@ fn results(
                             words: words.into(),
                             tab: id.into(),
                             page: 1,
+                            with: go.with().into(),
                         }),
                     )
                 })
                 .collect(),
         ));
+        b.push(Block::Try(narrow::chips(&tools, go, may_change(here))));
         if !s(&v, "warning").is_empty() {
             b.push(Block::Note(s(&v, "warning").into()));
         }
-        if tab == "all" {
+        if tab == "all" && go.with().is_empty() {
             b.push(Block::Later {
                 go: Go::Answer {
                     words: words.into(),
@@ -494,13 +660,14 @@ fn results(
             words: words.into(),
             tab: tab.into(),
             page: page + 1,
+            with: go.with().into(),
         }));
     }
     Ok(b)
 }
 
 /// Pictures side by side, each opening its page.
-fn shown(all: &[&Value]) -> Vec<Picture> {
+pub(crate) fn shown(all: &[&Value]) -> Vec<Picture> {
     all.iter()
         .filter_map(|r| {
             let name = s(r, "title").to_string();
@@ -675,19 +842,24 @@ const SECTIONS: [(&str, &str); 6] = [
 
 fn library(
     c: &Client<'_>,
-    clock: &Clock,
-    tab: &str,
-    page: usize,
-    day: &str,
+    here: &Here<'_>,
+    go: &Go,
+    (tab, page, day): (&str, usize, &str),
 ) -> Result<Vec<Block>, Problem> {
+    let clock = &here.clock;
     // (the library is the search with no words, newest first)
-    let v = c.json(
-        "GET",
-        &format!(
-            "search?q=&sort=newest&tab={}&page={page}&per={PER}",
-            encode(tab)
+    let sort = match narrow::value(go.with(), "sort") {
+        Some(_) => "",
+        None => "&sort=newest",
+    };
+    let (v, tools) = narrow::ask(
+        c,
+        format!(
+            "search?q={sort}&tab={}&page={page}&per={PER}&{}",
+            encode(tab),
+            go.with()
         ),
-        None,
+        page == 1,
     )?;
     let mut b = Vec::new();
     if page == 1 {
@@ -705,14 +877,35 @@ fn library(
         b.push(Block::Sections(
             SECTIONS
                 .iter()
-                .map(|(id, label)| chip(label, of(id), *id == tab, Act::Swap(Go::library(id))))
+                .map(|(id, label)| {
+                    let to = Go::Library {
+                        tab: (*id).into(),
+                        page: 1,
+                        day: String::new(),
+                        with: go.with().into(),
+                    };
+                    chip(label, of(id), *id == tab, Act::Swap(to))
+                })
                 .collect(),
         ));
+        let (mut tools, ways) = (
+            narrow::chips(&tools, go, may_change(here)),
+            organise::ways(),
+        );
+        if go.with().is_empty() {
+            tools.extend(ways);
+        }
+        b.push(Block::Try(tools));
     }
     let found = list(&v, "results");
     if found.is_empty() && page == 1 {
         b.push(Block::Note(
-            "Nothing here yet. Add something under Capture.".into(),
+            if go.with().is_empty() {
+                "Nothing here yet. Add something under Capture."
+            } else {
+                "Nothing like that here. Try another filter."
+            }
+            .into(),
         ));
     }
     let mut day = day.to_string();
@@ -724,7 +917,12 @@ fn library(
         }
     };
     for r in found {
-        let at = made(r).unwrap_or(0.0);
+        let at = if narrow::value(go.with(), "sort").as_deref() == Some("added") {
+            r["added"].as_f64()
+        } else {
+            made(r)
+        }
+        .unwrap_or(0.0);
         let d = clock.day(at);
         if d != day {
             flush(&mut strip, &mut b);
@@ -745,6 +943,7 @@ fn library(
             tab: tab.into(),
             page: page + 1,
             day,
+            with: go.with().into(),
         }));
     }
     Ok(b)
@@ -770,10 +969,8 @@ fn size(bytes: u64) -> String {
     }
 }
 
-/// The most lines of a transcript shown at once: a day-long recording has thousands.
-const LINES: usize = 400;
-
-fn item(c: &Client<'_>, clock: &Clock, id: &str, name: &str) -> Result<Vec<Block>, Problem> {
+fn item(c: &Client<'_>, here: &Here<'_>, id: &str, name: &str) -> Result<Vec<Block>, Problem> {
+    let clock = &here.clock;
     let v = c.json("GET", &format!("item?id={}", encode(id)), None)?;
     let kind = s(&v, "kind");
     let when = v["dated"]
@@ -798,6 +995,7 @@ fn item(c: &Client<'_>, clock: &Clock, id: &str, name: &str) -> Result<Vec<Block
             }),
             ..Row::default()
         }));
+        b.push(recording::actions(here, m, name, s(&v, "description")));
     } else {
         // (its name says what kind of file it is, for what opens it)
         let file = match s(&v, "name") {
@@ -841,15 +1039,17 @@ fn item(c: &Client<'_>, clock: &Clock, id: &str, name: &str) -> Result<Vec<Block
             b.push(Block::Note(detail));
         }
     }
-    if !s(&v, "description").is_empty() {
-        b.push(Block::Card {
-            title: "About".into(),
-            link: None,
-            text: vec![Span::plain(s(&v, "description"))],
-            pictures: Vec::new(),
-            buttons: Vec::new(),
-            note: String::new(),
+    b.extend(organise::filed(c, here, id, &v));
+    if media.is_some() {
+        b.push(fields::later(id.into()));
+    } else if matches!(kind, "document" | "image") {
+        b.push(Block::Later {
+            go: Go::Paper { id: id.into() },
+            meanwhile: String::new(),
         });
+    }
+    if !s(&v, "description").is_empty() {
+        b.push(text_card("About", s(&v, "description")));
     }
     if matches!(kind, "video" | "audio") && v["has_video"].as_bool().unwrap_or(kind == "video") {
         let f = c.json("GET", &format!("frames?id={}&limit=30", encode(id)), None);
@@ -887,7 +1087,7 @@ fn item(c: &Client<'_>, clock: &Clock, id: &str, name: &str) -> Result<Vec<Block
         }
     }
     match media {
-        Some(m) => b.extend(transcript(c, m, name)?),
+        Some(m) => b.extend(recording::page(c, here, m, name)?),
         None => b.extend(read_text(c, id)?),
     }
     let facts: Vec<Block> = [
@@ -911,83 +1111,6 @@ fn item(c: &Client<'_>, clock: &Clock, id: &str, name: &str) -> Result<Vec<Block
             None => format!("/resource/{id}"),
         }),
     });
-    Ok(b)
-}
-
-fn transcript(c: &Client<'_>, m: i64, name: &str) -> Result<Vec<Block>, Problem> {
-    let v = c.json("GET", &format!("recording?id={m}"), None)?;
-    let mut b = Vec::new();
-    // (a voice Fusion made up a name for, "Speaker 4", is still to be named)
-    let speakers: Vec<(&str, &str, bool)> = list(&v, "speakers")
-        .iter()
-        .map(|p| {
-            let voice = s(p, "voice");
-            let label = s(p, "label");
-            (
-                label,
-                if voice.is_empty() { label } else { voice },
-                !voice.is_empty() && n(p, "auto") == 0,
-            )
-        })
-        .collect();
-    let known: Vec<(String, Act)> = speakers
-        .iter()
-        .filter(|(_, _, named)| *named)
-        .map(|(_, name, _)| {
-            let name = (*name).to_string();
-            (name.clone(), Act::Open(Go::Person { name }))
-        })
-        .collect();
-    if !known.is_empty() {
-        b.push(head("People in this", ""));
-        b.push(Block::Faces(known));
-    }
-    let lines = list(&v, "segments");
-    if lines.is_empty() {
-        b.push(Block::Note(
-            match s(&v["media"], "kind") {
-                "no speech" => "Nobody speaks in this.",
-                "failed" | "invalid" => {
-                    "This couldn't be written down. Open it in Fusion to see why."
-                }
-                _ => "Nothing is written down yet. Fusion does it when your computer has time.",
-            }
-            .into(),
-        ));
-        return Ok(b);
-    }
-    b.push(head("What was said", &count(lines.len() as u64, "line")));
-    let mut last = String::new();
-    for l in lines.iter().take(LINES) {
-        let label = s(l, "speaker");
-        let who = speakers
-            .iter()
-            .find(|p| p.0 == label)
-            .map_or(label, |p| p.1);
-        let t = l["t0"].as_f64().unwrap_or(0.0);
-        let mut text = vec![Span::plain(s(l, "text"))];
-        if !s(l, "translation").is_empty() {
-            text.push(Span::plain(format!("\n{}", s(l, "translation"))));
-        }
-        let same = who == last;
-        last = who.to_string();
-        b.push(Block::Row(Row {
-            title: if same { String::new() } else { who.into() },
-            detail: length(t),
-            text,
-            act: Some(Act::Play {
-                id: format!("m{m}"),
-                name: name.into(),
-                at: t,
-            }),
-            ..Row::default()
-        }));
-    }
-    if lines.len() > LINES {
-        b.push(Block::Note(format!(
-            "The first {LINES} lines are here. Open it in Fusion for the rest."
-        )));
-    }
     Ok(b)
 }
 
@@ -1015,38 +1138,51 @@ fn read_text(c: &Client<'_>, id: &str) -> Result<Vec<Block>, Problem> {
 }
 
 /// A group of faces nobody has named yet.
-struct Unknown {
-    group: i64,
-    picture: Option<String>,
-    pictures: u64,
+pub(crate) struct Unknown {
+    pub group: i64,
+    pub picture: Option<String>,
+    pub pictures: u64,
     /// Who it looks like, and how sure that is, in percent.
-    like: Option<(String, u64)>,
+    pub like: Option<(String, u64)>,
 }
+
+impl Unknown {
+    /// These faces are this person's.
+    pub fn is(&self, name: &str) -> Tell {
+        Tell::call(
+            "POST",
+            "name".into(),
+            json!({"group": self.group, "name": name}),
+        )
+    }
+}
+
+pub(crate) const LOOK_ONLY: &str = "This device can look but not change anything. On your computer, turn on Add and change for it in Settings › iPhone and iPad.";
 
 /// How many unnamed groups are looked at closely: each is a question to Fusion.
 const LOOKED_AT: usize = 8;
 
-fn unknown(c: &Client<'_>, faces: &Value, closely: bool) -> Vec<Unknown> {
-    list(faces, "groups")
+pub(crate) fn unknown(c: &Client<'_>, faces: &Value, closely: bool) -> Vec<Unknown> {
+    let groups = list(faces, "groups");
+    let asked: Vec<String> = groups
+        .iter()
+        .take(if closely { LOOKED_AT } else { 0 })
+        .map(|g| format!("looks?group={}&limit=12", n(g, "group")))
+        .collect();
+    let found = c.each(&asked);
+    groups
         .iter()
         .enumerate()
         .filter_map(|(i, g)| {
-            let group = g["group"].as_i64()?;
-            let like = (closely && i < LOOKED_AT)
-                .then(|| {
-                    c.json("GET", &format!("looks?group={group}&limit=12"), None)
-                        .ok()
+            let like = found.get(i).and_then(|v| v.as_ref().ok()).and_then(|v| {
+                list(v, "suggestions").iter().find_map(|x| {
+                    let who = x["person"].as_str()?.to_string();
+                    let sure = x["similarity"].as_f64().unwrap_or(0.0) * 100.0;
+                    Some((who, sure.round() as u64))
                 })
-                .flatten()
-                .and_then(|v| {
-                    list(&v, "suggestions").iter().find_map(|x| {
-                        let who = x["person"].as_str()?.to_string();
-                        let sure = x["similarity"].as_f64().unwrap_or(0.0) * 100.0;
-                        Some((who, sure.round() as u64))
-                    })
-                });
+            });
             Some(Unknown {
-                group,
+                group: g["group"].as_i64()?,
                 picture: g["cover"]["image"].as_str().and_then(picture_call),
                 pictures: n(g, "pictures"),
                 like,
@@ -1055,92 +1191,8 @@ fn unknown(c: &Client<'_>, faces: &Value, closely: bool) -> Vec<Unknown> {
         .collect()
 }
 
-fn may_change(here: &Here<'_>) -> bool {
+pub(crate) fn may_change(here: &Here<'_>) -> bool {
     here.account.is_some_and(|a| a.change)
-}
-
-fn review(c: &Client<'_>, clock: &Clock, here: &Here<'_>) -> Result<Vec<Block>, Problem> {
-    let a = c.json("GET", "waiting?state=pending&limit=50", None)?;
-    let f = c.json("GET", "faces", None)?;
-    let faces = unknown(c, &f, true);
-    let approvals = list(&a, "approvals");
-    let change = may_change(here);
-    let mut b = Vec::new();
-    if faces.is_empty() && approvals.is_empty() {
-        b.push(Block::Note("Nothing waits for you.".into()));
-    }
-    for x in approvals {
-        let id = x["id"].as_i64().unwrap_or(0);
-        let message = s(x, "message");
-        b.push(Block::Row(Row {
-            lead: Lead::Icon("checkmark"),
-            title: s(x, "title").into(),
-            detail: join([
-                s(x, "resource_name").to_string(),
-                x["created"]
-                    .as_f64()
-                    .map(|a| clock.moment(a))
-                    .unwrap_or_default(),
-            ]),
-            text: if message.is_empty() {
-                Vec::new()
-            } else {
-                vec![Span::plain(message)]
-            },
-            buttons: if change {
-                vec![
-                    button("Approve", true, Act::Tell(Tell::Approve { id, yes: true })),
-                    button("Reject", false, Act::Tell(Tell::Approve { id, yes: false })),
-                ]
-            } else {
-                Vec::new()
-            },
-            ..Row::default()
-        }));
-    }
-    for u in faces {
-        let (title, sure) = match &u.like {
-            Some((who, sure)) => (format!("Is this {who}?"), format!("{sure}% alike")),
-            None => ("Who is this?".to_string(), "no match yet".to_string()),
-        };
-        b.push(Block::Row(Row {
-            lead: u.picture.clone().map_or(Lead::Icon("person"), Lead::Face),
-            title,
-            detail: format!("In {}, {sure}", count(u.pictures, "picture")),
-            buttons: if change { face_buttons(&u) } else { Vec::new() },
-            ..Row::default()
-        }));
-    }
-    if !change {
-        b.push(Block::Note(LOOK_ONLY.into()));
-    }
-    b.push(Block::Link {
-        label: "More to review in Fusion".into(),
-        act: Act::Web("/".into()),
-    });
-    Ok(b)
-}
-
-const LOOK_ONLY: &str = "This device can look but not change anything. On your computer, turn on Add and change for it in Settings › iPhone and iPad.";
-
-fn face_buttons(u: &Unknown) -> Vec<Button> {
-    let group = u.group;
-    let ask = Act::AskName { group };
-    match &u.like {
-        Some((who, _)) => {
-            let name = who.clone();
-            let no = Tell::NotThem {
-                group,
-                name: name.clone(),
-            };
-            vec![
-                button("Yes", true, Act::Tell(Tell::Name { group, name })),
-                button("No", false, Act::Tell(no)),
-                button("Someone else", false, ask),
-            ]
-        }
-        None => vec![button("Type a name", true, ask)],
-    }
 }
 
 /// Someone known by voice, face or both.
@@ -1216,6 +1268,20 @@ fn people(c: &Client<'_>, which: Who, words: &str, here: &Here<'_>) -> Result<Ve
             .into(),
         ),
     ];
+    if words.is_empty() && which == Who::Everyone {
+        b.push(Block::Try(vec![
+            chip("Catch up", None, false, Act::Open(Go::CatchUp)),
+            chip(
+                "Possible doubles",
+                None,
+                false,
+                Act::Open(Go::ReviewOf {
+                    part: "doubles".into(),
+                }),
+            ),
+            chip("Groups", None, false, Act::Web("/graph?tab=groups".into())),
+        ]));
+    }
     if words.is_empty() && matches!(which, Who::Everyone | Who::ToName) && !to_name.is_empty() {
         let few = if which == Who::ToName { usize::MAX } else { 6 };
         b.push(Block::Card {
@@ -1240,15 +1306,12 @@ fn people(c: &Client<'_>, which: Who, words: &str, here: &Here<'_>) -> Result<Ve
                         },
                         act: None,
                         button: may_change(here).then(|| match &u.like {
-                            Some((who, _)) => button(
-                                &format!("Yes, {who}"),
-                                true,
-                                Act::Tell(Tell::Name {
-                                    group: u.group,
-                                    name: who.clone(),
-                                }),
-                            ),
-                            None => button("Type a name", false, Act::AskName { group: u.group }),
+                            Some((who, _)) => {
+                                button(&format!("Yes, {who}"), true, Act::Tell(u.is(who)))
+                            }
+                            None => {
+                                button("Type a name", false, review::who_is_it(u.is(""), "name"))
+                            }
                         }),
                     })
                 })
@@ -1326,15 +1389,36 @@ fn people(c: &Client<'_>, which: Who, words: &str, here: &Here<'_>) -> Result<Ve
     Ok(b)
 }
 
-fn first_letter(name: &str) -> String {
+pub(crate) fn first_letter(name: &str) -> String {
     name.chars()
         .next()
         .map(|c| c.to_uppercase().collect())
         .unwrap_or_default()
 }
 
-fn person(c: &Client<'_>, clock: &Clock, name: &str) -> Result<Vec<Block>, Problem> {
-    let v = c.json("GET", &format!("person?name={}", encode(name)), None)?;
+fn person(c: &Client<'_>, here: &Here<'_>, name: &str) -> Result<Vec<Block>, Problem> {
+    let (clock, change) = (&here.clock, may_change(here));
+    let at = encode(name);
+    // (somebody known by face alone has no voice's page: the rest of theirs still shows)
+    let got = c.each(&[
+        format!("person?name={at}"),
+        format!("words?voice={at}&limit=12"),
+        format!("merges?name={at}"),
+        format!("catchupwith?name={at}"),
+        format!("papers?person={at}"),
+        format!("family?person={at}"),
+    ]);
+    let mut got = got.into_iter();
+    let v = match got.next().unwrap_or(Err(Problem::Unreachable)) {
+        Err(Problem::Said(_)) => Value::Null,
+        v => v?,
+    };
+    let [words, merges, open, papers, family] =
+        std::array::from_fn(|_| got.next().and_then(Result::ok).unwrap_or_default());
+    let id = v["voice"]["id"].as_i64();
+    let home = id
+        .and_then(|i| c.json("GET", &format!("homeof?target=v{i}"), None).ok())
+        .unwrap_or_default();
     let st = &v["stats"];
     let mut b = Vec::new();
     let heard = n(st, "recordings");
@@ -1353,6 +1437,22 @@ fn person(c: &Client<'_>, clock: &Clock, name: &str) -> Result<Vec<Block>, Probl
                 .unwrap_or_default(),
         ])
     }));
+    b.extend(organise::person_top(&home, id, name, change));
+    b.extend(id.map(|i| fields::later(format!("v{i}"))));
+    let waiting = (list(&open, "mine").len() + list(&open, "news").len()) as u64;
+    b.push(entry(
+        "hand.wave",
+        "Catch up",
+        &match waiting {
+            0 => "What you said you'd do, and what to ask about".into(),
+            k => format!("{} open", count(k, "thing")),
+        },
+        Act::Open(Go::CatchUpWith { name: name.into() }),
+    ));
+    b.extend(papers::of_person(name, &papers, &family, here));
+    if change {
+        b.extend(review::is_theirs(c, name));
+    }
     let together: Vec<(String, Act)> = list(&v, "together")
         .iter()
         .filter(|p| n(p, "auto") == 0)
@@ -1378,6 +1478,8 @@ fn person(c: &Client<'_>, clock: &Clock, name: &str) -> Result<Vec<Block>, Probl
         b.push(head("Pictures", ""));
         b.push(Block::Pictures(shown(&pictures)));
     }
+    b.extend(organise::says(&words));
+    b.extend(organise::merged(&merges, change));
     if !files.is_empty() {
         b.push(head("In these", &count(n(&f, "total"), "file")));
         b.extend(
@@ -1387,8 +1489,8 @@ fn person(c: &Client<'_>, clock: &Clock, name: &str) -> Result<Vec<Block>, Probl
         );
     }
     b.push(Block::Link {
-        label: "Open in Fusion".into(),
-        act: Act::Web(format!("/people/{}", encode(name))),
+        label: "Their profile, words and mood in Fusion".into(),
+        act: Act::Web(format!("/people/{at}")),
     });
     Ok(b)
 }
@@ -1407,6 +1509,22 @@ fn capture_tiles(here: &Here<'_>) -> Vec<Block> {
     } else {
         b.push(Block::Tiles(vec![
             tile("mic", "Record", "Talk or a meeting", true, Act::Record),
+            tile("video", "Film", "With either camera", false, Act::Film),
+            tile(
+                "rectangle.dashed.badge.record",
+                "Record screen",
+                "With its sound",
+                false,
+                Act::Screen,
+            ),
+            tile("camera", "Camera", "A photo", false, Act::Camera),
+            tile(
+                "doc.viewfinder",
+                "Scan paper",
+                "Pages into one PDF",
+                false,
+                Act::Scan,
+            ),
             tile(
                 "photo.on.rectangle",
                 "Photos",
@@ -1417,17 +1535,37 @@ fn capture_tiles(here: &Here<'_>) -> Vec<Block> {
             tile("plus", "Add files", "From this device", false, Act::Files),
             tile("link", "Paste a link", "A web page", false, Act::Link),
         ]));
+        b.push(Block::Note(
+            "From any other app: share it and choose Fusion. In the Files app: put it in Send to Fusion, in Fusion's own folder.".into(),
+        ));
     }
-    if !here.waiting.is_empty() {
+    let (now, waits): (Vec<_>, Vec<_>) = here.waiting.iter().partition(|w| w.now);
+    if !now.is_empty() {
+        b.push(head("Recording now", ""));
+        b.extend(now.iter().map(|w| {
+            Block::Row(Row {
+                lead: Lead::Icon("record.circle"),
+                title: w.name.clone(),
+                detail: match (w.sent * 100.0) as u32 {
+                    0 => format!("{} so far, kept on this device", size(w.size)),
+                    n => format!("{} so far, your Fusion has {n}% of it", size(w.size)),
+                },
+                ..Row::default()
+            })
+        }));
+    }
+    if !waits.is_empty() {
         b.push(head(
             "Waiting to be sent",
             "They go when your Fusion answers",
         ));
-        b.extend(here.waiting.iter().map(|w| {
+        b.extend(waits.iter().map(|w| {
             Block::Row(Row {
                 lead: Lead::Icon("arrow.up"),
-                title: w.name.clone(),
+                title: w.shown().into(),
                 detail: size(w.size),
+                // (one that was sent in part goes on from there)
+                done: (w.sent > 0.0).then_some(w.sent),
                 buttons: vec![button("Remove", false, Act::Forget(w.id.clone()))],
                 ..Row::default()
             })
@@ -1519,11 +1657,15 @@ fn coming_in(c: &Client<'_>) -> Result<Vec<Block>, Problem> {
     Ok(b)
 }
 
-fn alerts(c: &Client<'_>, clock: &Clock) -> Result<Vec<Block>, Problem> {
+fn alerts(c: &Client<'_>, clock: &Clock, change: bool) -> Result<Vec<Block>, Problem> {
     let v = c.json("GET", "alerts?limit=50", None)?;
     let items = list(&v, "items");
     if items.is_empty() {
         return Ok(vec![Block::Note("No alerts.".into())]);
+    }
+    // (seen now; what's new is still marked this once)
+    if change && n(&v, "unread") > 0 {
+        let _ = c.json("POST", "seen", Some(&json!({})));
     }
     Ok(items
         .iter()
@@ -1545,7 +1687,9 @@ fn alerts(c: &Client<'_>, clock: &Clock) -> Result<Vec<Block>, Problem> {
                     label: "New".into(),
                     good: true,
                 }),
-                act: link.starts_with('/').then(|| Act::Web(link.into())),
+                act: link
+                    .starts_with('/')
+                    .then(|| organise::follow(link, s(a, "title"))),
                 ..Row::default()
             })
         })
@@ -1559,6 +1703,12 @@ fn more(here: &Here<'_>) -> Page {
             "To review",
             "Names, faces and approvals that wait for you",
             Act::Open(Go::Review),
+        ),
+        entry(
+            "checkmark.circle",
+            "To-dos",
+            "What there is to do, in your projects and areas",
+            Act::Open(Go::Todos { done: false }),
         ),
         entry(
             "bell",
@@ -1589,38 +1739,23 @@ fn more(here: &Here<'_>) -> Page {
             Act::Open(Go::SetUp),
         ),
     ];
-    if let Some(a) = here.account {
-        b.push(head("All of Fusion", ""));
-        if a.web.is_empty() {
-            b.push(Block::Note("The rest of Fusion opens in the browser once you allow it: on your computer, turn on Open Fusion to the internet in Settings › MCP and remote access.".into()));
-        } else {
-            b.extend([
-                entry(
-                    "bubble.left",
-                    "Assistant",
-                    "Ask it to do anything in Fusion",
-                    Act::Web("/ask".into()),
-                ),
-                entry(
-                    "graduationcap",
-                    "Teach",
-                    "Datasets, corrections and your own models",
-                    Act::Web("/datasets".into()),
-                ),
-                entry(
-                    "arrow.triangle.branch",
-                    "Automate",
-                    "Workflows and functions",
-                    Act::Web("/workflows".into()),
-                ),
-                entry(
-                    "gearshape",
-                    "Settings",
-                    "AI, machines, storage and costs",
-                    Act::Web("/settings".into()),
-                ),
-            ]);
-        }
+    if here.account.is_some() {
+        b.extend([
+            head("For typing", ""),
+            entry(
+                "sparkles",
+                "Suggested words",
+                "Names and lines from your archive, to add to the dictionary",
+                Act::Open(Go::Ideas),
+            ),
+            entry(
+                "list.clipboard",
+                "Clipboard",
+                "What you copied on your computer",
+                Act::Open(Go::clips("")),
+            ),
+        ]);
+        b.extend(places::all());
     }
     Page::new("More", b)
 }

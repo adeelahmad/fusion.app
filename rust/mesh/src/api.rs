@@ -89,6 +89,7 @@ pub fn shown(d: &Device, now: i64) -> Value {
         "name": d.name,
         "kind": d.kind,
         "address": d.address,
+        "address6": d.certs.address6(),
         "groups": d.groups,
         "public_key": d.public_key,
         "this": d.id == THIS,
@@ -109,6 +110,7 @@ pub fn status(s: &State, seen: Option<&str>, now: i64) -> Value {
         "port": s.settings.port,
         "public_addresses": s.settings.public_addresses,
         "network": s.network,
+        "network6": s.network6,
         "ca": s.ca.as_ref().map(|c| json!({
             "name": c.name,
             "fingerprints": c.certs.fingerprints,
@@ -121,9 +123,11 @@ pub fn status(s: &State, seen: Option<&str>, now: i64) -> Value {
         "kinds": KINDS,
         // ADR-102: nodes join by themselves unless turned off; this machine as a member of another Fusion's mesh
         "auto_nodes": s.settings.auto_nodes,
+        "ipv6": s.settings.ipv6,
         "member": s.member.as_ref().map(|m| json!({
             "hub": m.hub,
             "address": m.address,
+            "address6": s.own_address6(),
             "joined": m.joined,
             "not_after": m.certs.not_after,
             "lighthouses": m.lighthouses,
@@ -217,6 +221,12 @@ pub fn answer(home: &Path, route: &str, req: &Request, now: i64) -> Done<Value> 
                     .as_bool()
                     .ok_or_else(|| Problem::bad("auto_nodes: true or false"))?;
                 mesh::set_auto_nodes(home, on)?;
+            }
+            if let Some(on) = b.get("ipv6") {
+                let on = on
+                    .as_bool()
+                    .ok_or_else(|| Problem::bad("ipv6: true or false"))?;
+                mesh::set_ipv6(home, on, now)?;
             }
             if b.get("leave").and_then(Value::as_bool) == Some(true) {
                 mesh::leave(home)?;

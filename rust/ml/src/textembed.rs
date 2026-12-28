@@ -608,6 +608,22 @@ fn unload(key: &Key) -> bool {
     map.remove(key).is_some()
 }
 
+/// Whether `model`'s files are all in `cache` already (at their full size), so using it won't wait for a download.
+pub fn is_downloaded(model: &str, cache: &Path) -> bool {
+    let Some((spec, _)) = named(model) else {
+        return false;
+    };
+    spec.pinned.as_ref().is_some_and(|p| {
+        let dir = cache
+            .join(format!("models--{}", spec.repo.replace('/', "--")))
+            .join("snapshots")
+            .join(p.commit);
+        p.files
+            .iter()
+            .all(|(f, size, _)| dir.join(f).metadata().is_ok_and(|m| m.len() == *size))
+    })
+}
+
 /// rag.py's local embedding for the app: `None` when `model` isn't run here (Python fastembed then is),
 /// else its vectors (mean-pooled, not normalised) or why it failed. The model loads once per process.
 pub fn fastembed(

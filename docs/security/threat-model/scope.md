@@ -5,8 +5,8 @@
 **What:** The build this model describes, its parts, the settings that change what is exposed, and what is out of
 scope.
 
-**Where:** Section 1 of the [threat model](../../threat-model.md). It describes Fusion 0.1.0 (public alpha), the
-code on the default branch.
+**Where:** Section 1 of the [threat model](../../threat-model.md). It describes Fusion 0.6.0 (public alpha) and what
+has merged since, up to 28 December 2026.
 
 **Why:** A finding is in scope only if it lands in a part listed here, under the settings it names.
 
@@ -15,8 +15,8 @@ code on the default branch.
 ## The modelled deployment
 
 Fusion runs as one user on that user's own computer: a Mac with Apple silicon (the DMG and desktop app), Linux (a
-tarball, or built from source). Windows is a target but not shipped: CI tries the build and a failure there doesn't
-fail the run (`.github/workflows/rust-app.yml`). The `fusion` binary
+tarball, or built from source), or 64-bit Windows 10 and 11 (a zip in 0.6.0, an installer after it; no microVMs). An
+iPhone, iPad and Apple Watch app, built from source, works with that computer and isn't a Fusion of its own. The `fusion` binary
 holds the server, the engine, the models' runners, the plugin host and the web app's files. Its home folder is
 `~/.config/fusion` on a new install (an existing `~/.config/pytts` is used where it already exists).
 
@@ -30,6 +30,7 @@ flowchart LR
     API --- MESH["Mesh UDP 4242"]
     API --- HOME[("Home folder")]
   end
+  PHONE["Paired phone"] -- "locked calls" --> API
 ```
 
 *The default ports. Only the web app and API are always on; the MCP server, node link and mesh start when you turn
@@ -44,17 +45,24 @@ them on.*
 | API and request guard | Every route the app answers; the guard checks Host, `X-Fusion` and the token | `rust/app/src/guard.rs`, `rust/app/src/units/mod.rs`, `rust/server`, `rust/reads` | ✅ |
 | Flow engine and steps | Runs workflows, webhooks, approvals | `rust/flow`, `rust/steps`, `rust/app/src/flows.rs` | ✅ |
 | Ask and the agent | The chat, its tools, its shell | `rust/ask` | ✅ |
-| MCP server and OAuth | Read-only tools for AI apps; OAuth 2.1 sign-in; tunnels | `rust/mcp` | ✅ (off by default) |
+| Actions | What Ask and the assistant may do in the app, the modes, and what no AI may call | `rust/actions` | ✅ |
+| MCP server and OAuth | Tools for AI apps: 48 that read, 6 that make datasets with a scope of their own, 4 for Fusion's own token; OAuth 2.1 sign-in; tunnels | `rust/mcp` | ✅ (off by default) |
 | Telegram bot | Alerts, questions, approval buttons | `rust/telegram` | ✅ (off by default; real Telegram untested from CI) |
-| Email | Watched IMAP accounts over rustls | `rust/mail` | ✅ (off by default) |
+| Email | Watched IMAP accounts over rustls; sign-in with Google or Microsoft through an app you registered; mail to your own address only | `rust/mail` | ✅ (off by default) |
+| Capture | Screen capture, cameras and microphones, clipboard history, Send to Fusion, websites followed | `rust/recorder`, `rust/server/src/capture`, `rust/clips`, `rust/send`, `rust/app/src/feeds.rs` | ✅ (recording and clipboard off by default) |
+| Paired phones | Their calls, pairing, the lock on each call | `rust/app/src/phones.rs`, `rust/envelope`, `rust/phone`, `ios` | ⚙️ no real device yet |
+| Sync folder | Sealed parts your devices share | `rust/sync` | ✅ (off by default) |
 | Plugin host and Python | WebAssembly plugins, outside programs, CPython for WASI | `rust/plugins`, `rust/app/src/plugin.rs` | ✅ |
-| Sandboxes | microVMs here or on a node | `rust/sandbox`, `rust/nodes/src/sandboxes.rs` | ⚙️ only in builds with the `sandbox` feature ([sandbox](../sandbox.md)) |
+| Marketplace | Workflows and plugins from Git registries, and publishing yours | `rust/marketplace` | ✅ |
+| Functions | Your own Lambda functions, and their invoke address | `rust/functions` | ⚙️ sandbox builds only |
+| Sandboxes | microVMs here or on a node | `rust/sandbox`, `rust/nodes/src/sandboxes.rs` | ⚙️ in the Mac and Linux releases; not on Windows ([sandbox](../sandbox.md)) |
+| Rented machines | Pools started when work waits | `rust/scale`, `rust/nodes/src/rented.rs` | ⚙️ never run with a real account |
 | Nodes | Your other Fusion machines over Noise | `rust/nodes` | ✅ (off until you add a node) |
 | Mesh | Nebula CA, tunnel, relay | `rust/mesh`, `rust/nodes/src/meshlink.rs` | ✅ (off by default) |
 | Secrets and settings | OS secret store, native preferences | `rust/config/src/vault.rs`, `rust/native-prefs` | ✅ |
 | Spend | Prices, ledger, budgets | `rust/spend` | ✅ |
-| Backups and storage | Encrypted backups, rclone remotes | `rust/stores`, `rust/reads/src/storage.rs` | ✅ |
-| Desktop shell | Tauri 2 window, tray, starts `fusion serve` | `desktop/src-tauri` | ✅ (macOS) |
+| Backups, encryption and storage | Encrypted backups, locked databases, the vault, rclone remotes | `rust/stores`, `rust/db`, `rust/crypt`, `rust/reads/src/storage.rs` | ✅ |
+| Desktop shell | Tauri 2 window, tray, Quick Search, the Mac keyboard, Share and Finder extensions, starts `fusion serve` | `desktop` | ✅ (macOS); Windows from the release after 0.6.0 |
 
 </details>
 
@@ -69,6 +77,11 @@ them on.*
 | `api_socket` | auto | The API also listens on a file socket beside the catalogue (a named pipe of this user on Windows) |
 | MCP `enabled`, `tunnel` | off, `off` | The MCP server on `127.0.0.1:8769`; a quick or named Cloudflare tunnel exposes it, and webhooks, to the internet |
 | *Open Fusion to the internet, with a sign-in* | off | The same tunnel answers the whole app to whoever signs in (ADR-140); it can't be turned on without a way to sign in |
+| The assistant's mode (Settings › Assistant, or beside Ask's box) | *Autopilot*, for both | How much an AI does without asking: *Ask for everything*, *Autopilot*, or *Allow everything* (deletes and paid steps too, within budgets) |
+| Functions' invoke keys | none | With a key, programs at private and mesh addresses can call the functions that key names |
+| *Your episodes as a podcast* | off | Episodes you made can be read by whoever has the address with its 256-bit key |
+| Clipboard history, screen capture | off | What you copy, or what is on the screen, is kept; apps and windows you name are left out |
+| Phones: *Library*, changes, clips | a switch for each device | What a paired device may read and change |
 | `node_host`, `node_port` | `0.0.0.0`, 8790 | The node link listens once you have added a node; only keys you added get past the handshake |
 | Mesh | off | A Nebula host on UDP 4242; devices with a certificate reach the web app, API and node ports at 10.73.0.1 |
 | Plugins' programs | not allowed | An allowed plugin's programs run in the system's sandbox on Linux and macOS, and as you on Windows |

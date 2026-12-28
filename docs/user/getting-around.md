@@ -2,6 +2,8 @@
 
 Fusion opens on **Home**: one box to search or ask. The bar down the left has a place for each thing you do:
 
+![Home: one box to search or ask, and what's waiting underneath](../screenshots/brochure/home.jpg)
+
 | Place | What's in it |
 |---|---|
 | **Home** | [To review](to-review.md), Search, Advanced search, Ask, Scenes (moments in videos), Dashboard |

@@ -200,8 +200,6 @@ chat model Fusion runs itself, on your computer, with nothing to install.
   `openai/gpt-5-mini` (OpenRouter) or `qwen3:8b` (Ollama). Paste the key and click **Save**; change the model as
   you like. Picking another provider swaps in its model unless you typed one of your own.
 
-  ![Better answer? with no model yet: the Set up AI button beside the message](screenshots/brochure/setupai.jpg)
-
   ![After Set up AI: Settings › AI with gpt-5-mini already picked for OpenAI, waiting for the key and Save](screenshots/brochure/setupaimodel.jpg)
 
 - **More models.** **Settings › Ask › Models** adds more endpoints. Ask can then answer with several models, and

@@ -1,4 +1,5 @@
-Claude wrote this file from the sources it names: the code at master 34a7877, `docs/threat-model.md`,
+Claude wrote this file from the sources it names: the code at master 34a7877, gone over again on 28 December 2026 at a109e42c (line numbers
+given below are the first reading's), `docs/threat-model.md`,
 `docs/network.md`, `PRIVACY.md` and `SECURITY.md`. Where it says that a thing is absent, closed or not set, it
 speaks of those sources alone. The full threat model for people is [docs/threat-model.md](../docs/threat-model.md);
 this file is its summary for security scans, with the code facts a scan needs. Change both together.
@@ -9,8 +10,8 @@ decide rather than ask. They were not typed by the owner.
 ## system
 
 Fusion is a local-first desktop app for one person and their own data, shipped as one Rust binary (`fusion`, also
-linked as `pytts`) with an embedded React web app (`web/`, built into `pytts/webapp/dist`) and a Tauri 2 desktop
-shell (`desktop/`). It takes in audio, video, pictures, documents, email and web pages; keeps a SQLite catalogue,
+linked as `pytts`) with an embedded React web app (`web/`, built into `web/dist`) and a Tauri 2 desktop
+shell (`desktop/`). It takes in audio, video, pictures, documents, email and web pages; keeps a SQLite catalogue (locked with a key once the owner turns that on, ADR-150),
 a knowledge graph, embeddings, faces and voiceprints; runs workflows the user builds; and builds datasets and
 trains small models [README.md, docs/threat-model.md].
 
@@ -19,6 +20,13 @@ Parts that take input from outside the process:
 - the HTTP server: web app and API on `127.0.0.1:8765` by default [docs/network.md, Listening];
 - the MCP server and its OAuth 2.1 sign-in (`rust/mcp`), reachable from outside through the optional Cloudflare
   quick tunnel [docs/network.md; rust/mcp/src/oauth.rs:1-17];
+- a paired iPhone's or iPad's calls at `/phone/v1/` (`rust/app/src/phones.rs`, `PASSED`), locked end to end
+  (`rust/envelope`, ADR-170);
+- the functions' invoke address (`rust/functions/src/outside.rs`, ADR-128), state machines' task tokens
+  (`POST /api/states...`) and the podcast address (`rust/app/src/made.rs`, ADR-167);
+- a model acting for the owner in Ask or the assistant (`rust/actions`, ADR-129, ADR-154), steered by text it reads;
+- the sync folder (`rust/sync`), the `sent` folder (`rust/send`), websites followed (`rust/app/src/feeds.rs`), marketplace
+  registries (`rust/marketplace`), rented machines (`rust/nodes/src/rented.rs`);
 - webhooks at `POST /hooks/<id>` [rust/app/src/guard.rs:22-26];
 - the node link (Noise) and the Nebula mesh to the user's other machines (`rust/nodes`, `rust/mesh`)
   [docs/threat-model.md, ADR-100, ADR-102];
@@ -49,10 +57,14 @@ Who can reach it (Claude's answer to "Reach", from the docs; the widest reading 
   ADR-080 amendment 2026-12-14];
 - anyone on the internet, through the Cloudflare tunnel when the owner starts it: the MCP and OAuth endpoints, and
   webhooks if the owner gives out their address [docs/network.md; rust/app/src/guard.rs:121-125]; and a paired
-  iPhone's or iPad's 8 calls under `/phone/v1/`, each device with its own token [ADR-139; rust/app/src/phones.rs];
+  iPhone's or iPad's calls under `/phone/v1/` (a fixed list with a switch for each device), each device with its own token [ADR-139; rust/app/src/phones.rs];
 - devices on the user's Nebula mesh and linked nodes, and a node that was compromised [docs/threat-model.md];
 - authors of content Fusion reads (files, email, web pages, transcripts): hostile parser input and prompt injection
   into models and agents [docs/threat-model.md];
+- a model the user lets act, steered by hostile text, within the mode they picked; `never()` in `rust/actions/src/lib.rs`
+  lists what no mode reaches [ADR-129; ADR-154];
+- whoever holds a stolen disk, a copied home folder or the default store, for what the user locked [ADR-150];
+- a rented machine, within the sandbox or step it was given [ADR-109];
 - authors of plugins and workflows the user installs, and the supply chain of crates, npm packages, model files,
   ffmpeg, rclone and container images [docs/threat-model.md];
 - cloud services the user chose, which see what is sent to them [docs/network.md].
@@ -88,8 +100,8 @@ What is worth protecting (Claude's answer to "Assets"):
 What follows reports the repository's own statements and exempts nothing from the audit.
 
 - Someone with the user's unlocked computer: "they are you, as far as the OS is concerned" [docs/threat-model.md].
-- The catalogue is not encrypted at rest by Fusion; it relies on disk encryption [docs/threat-model.md;
-  PRIVACY.md].
+- What Fusion stores is not encrypted until the owner turns it on, and some files never are; those rely on disk encryption
+  [docs/user/encryption.md; ADR-150].
 - The macOS app is ad-hoc signed and not notarised [docs/threat-model.md].
 - Dependency advisories that wait for upstream, listed with reasons in `docs/security/scan.md`.
 - A model can still be steered by hostile text to give a wrong answer; answers cite sources
@@ -105,7 +117,7 @@ What follows reports the repository's own statements and exempts nothing from th
   `rust/research` (plans).
 - `web/`: the React web app, embedded in the binary.
 - `desktop/`: the Tauri 2 desktop shell and its own React UI.
-- `pytts/`: the original Python app, reference for parity only; its `webapp/dist` holds the built web app.
+- `pytts/`: the original Python app, reference for parity only.
 - `bin/`: the `pytts` launcher link.
 - `scripts/`: release, DMG, scan, formatting and export scripts.
 - `tests/`: Python test helpers for the reference app (fake LLM, demo catalogue, media).
@@ -128,7 +140,7 @@ What follows reports the repository's own statements and exempts nothing from th
   return first.
 - Requests that skip the token check: `POST /hooks/<id>` with one path segment, which skips the Host, header and
   token checks and relies on the hook's own secret [rust/app/src/guard.rs:22-26, 121-125]; GET, HEAD and OPTIONS
-  under `/iiif/` and `/public/`, after the Host and header checks [rust/app/src/guard.rs:143-148; routes at
+  under `/iiif/` and `/public/` (the podcast address there has a key of its own), after the Host and header checks [rust/app/src/guard.rs:143-148; routes at
   rust/app/src/units/mod.rs:2075, 2080]; and `/api/login` [rust/app/src/guard.rs:146].
 - The token is read from `web.token` in Fusion's home folder on each request and compared in constant time with
   the Bearer header or the sign-in cookie [rust/app/src/guard.rs:72-104, 150-157]. An empty or missing token file
@@ -136,14 +148,19 @@ What follows reports the repository's own statements and exempts nothing from th
 - MCP OAuth: protected-resource metadata (RFC 9728), authorization-server metadata (RFC 8414), client metadata
   documents or dynamic registration (RFC 7591), an authorize page that waits for the owner to press Allow in
   Fusion, access tokens of 1 hour and refresh tokens of 30 days, and revocation (RFC 7009)
-  [rust/mcp/src/oauth.rs:1-17]. The MCP tools over the archive are read-only [docs/threat-model.md].
+  [rust/mcp/src/oauth.rs:1-17]. Scopes: `fusion.read`, and `fusion.datasets` for the six tools that make datasets, whose
+  rows wait for the owner's review; four more tools (`OWNER_TOOLS` in rust/mcp/src/tools.rs) answer only to the MCP token.
+- These paths also skip the web token: `/phone/v1/` (the device's token), `POST /api/states` and its task calls (the task's
+  token), the functions' invoke address (invoke keys, private addresses only) [rust/app/src/guard.rs, `check_at`].
 - Secrets other than the API token are kept in the OS keychain [PRIVACY.md].
 - Downloads (models, ffmpeg, tools) are pinned and checked by SHA-256 before use; container images are pinned by
   digest [docs/threat-model.md; docs/network.md].
 - Plugins: WebAssembly in wasmtime with WASI, limited to their work folder and own folder, and to hosts declared in
-  `permissions.network` [docs/threat-model.md].
-- Backups: AES-256-GCM, content-addressed chunks, key locked by passphrase (scrypt) and a recovery key
-  [docs/threat-model.md].
+  `permissions.network` [docs/threat-model.md]. Their programs run in the system's sandbox on Linux and macOS
+  (`rust/plugins/src/confine.rs`), without one on Windows [ADR-162].
+- Backups: restic's format (AES-256-CTR with Poly1305-AES), key opened by a recovery key or a passphrase [ADR-164].
+- Encryption, when turned on: databases in SQLCipher's format (`rust/db`), files in rclone's crypt format (`rust/crypt`), one
+  key in the OS secret store and `databases-locked.json` [ADR-150].
 - No crash reporting or update check in the app; anonymous usage statistics are opt-in, off by default, a fixed
   set of fields to GA4 [PRIVACY.md; docs/network.md; docs/usage-stats.md; rust/app/src/usage.rs].
 - Not read: some files whose names mark secrets; the routes in `rust/app/src/units/mod.rs` one by one; the

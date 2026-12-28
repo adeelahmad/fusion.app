@@ -127,7 +127,7 @@ export default function DuplicatesPage() {
               <PickerItem id="search">A search's results</PickerItem>
               <PickerItem id="collections">Collections</PickerItem>
             </Picker>
-            {scope === 'search' && <TextField label="Search" value={query} onChange={setQuery} placeholder="budget lahore" description={Object.keys(searchQuery).some(k => k.startsWith('f.')) ? 'With the filters from Search' : undefined} styles={style({width: 320})} />}
+            {scope === 'search' && <TextField label="Search" value={query} onChange={setQuery} placeholder="budget london" description={Object.keys(searchQuery).some(k => k.startsWith('f.')) ? 'With the filters from Search' : undefined} styles={style({width: 320})} />}
             {scope === 'collections' && (
               <ComboBox label="Add a collection" inputValue={pick} onInputChange={setPick} styles={style({width: 280})}
                 onSelectionChange={k => {

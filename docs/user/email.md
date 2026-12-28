@@ -5,6 +5,8 @@ people, its text searchable, by meaning too), and its attachments become files o
 transcribed as usual). Everyday junk stays out of your library and your graph: it waits in the **Inbox**, dimmed.
 Fusion reads without marking anything read, unless you ask.
 
+![Capture › Email: the inbox, with an invoice open](../screenshots/brochure/inbox.jpg)
+
 ## What comes in
 
 An email comes into your library when it has:

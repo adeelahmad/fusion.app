@@ -1,0 +1,1 @@
+- **New pictures everywhere.** The website, README and user pages show Fusion as it looks now, with 34 pages that had no picture before, on a phone, a tablet and Linux too. The website's page about AI assistants lists every tool, and says which can change something.

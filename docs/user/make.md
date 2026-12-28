@@ -3,6 +3,8 @@
 **Home › Make** writes, reads aloud, makes videos, translates and draws, from your own files and on your own computer. What you make
 is kept with your other files, and says which files and which model it came from.
 
+![A thank-you letter written by Fusion's own model](../screenshots/brochure/makeout.jpg)
+
 | Pick | What you get |
 |---|---|
 | **Write** | A summary, a letter or email, a post, or whatever you describe |

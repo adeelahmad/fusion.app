@@ -1,6 +1,6 @@
 # 7. Misuse
 
-**Eight ways to use Fusion that look harmless and quietly remove a protection.**
+**Fifteen ways to use Fusion that look harmless and quietly remove a protection.**
 
 **What:** Common set-ups that weaken a defence, what each actually does, and the fix.
 
@@ -25,12 +25,23 @@
 - **A password you use elsewhere for opening Fusion from anywhere.** It looks private. The sign-in page is on the
   internet, and passwords leaked from other sites are tried everywhere. Use *Make one for me*, or your Google or
   GitHub account with its second step on.
+- **Posting your podcast's address.** It looks like any show's address. Whoever has it can hear your episodes. Press *Make a
+  new address* if it got out.
+- **Leaving an old phone paired.** It looks unused. It can read what its switches allow until you press *Unpair*.
 
 </details>
 
 <details markdown="1">
 <summary>Code and data (1 minute)</summary>
 
+- **Leaving the assistant on *Allow everything*.** It looks like fewer questions. It also deletes and pays without asking, and
+  text in a file it reads can steer it. Use *Autopilot*, and set budgets.
+- **Connecting an AI app with *make datasets* when it only needs to read.** What it writes waits for you, but it can fill a
+  draft with examples you have to go through. Allow reading alone.
+- **Deleting nothing after locking the databases.** It looks locked. The readable copies stay beside the locked ones until you
+  delete them (Settings › Backups).
+- **Keeping the recovery key on the same computer.** It looks safe there. Whoever has the disk has both. Write it on paper or
+  keep it in a password manager.
 - **Allowing a plugin's programs because its WebAssembly nodes were fine.** The allow is for the plugin's outside
   programs, which on Windows, or with *Keep its programs in the sandbox* off, run as you. Allow only plugins whose
   authors you trust.

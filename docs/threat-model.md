@@ -10,8 +10,8 @@ documents, faces, voiceprints, and the keys to their AI and cloud accounts. It p
 
 1. **The archive**: recordings, transcripts, documents, email, pictures and video, and everything derived from them
    (catalogue, graph, embeddings, faces, voiceprints, datasets, trained adapters).
-2. **Secrets**: AI provider keys, Telegram and Hugging Face tokens, IMAP passwords, cloud training keys, backup
-   passphrases, the mesh CA key, the API token.
+2. **Secrets**: AI provider keys, Telegram and Hugging Face tokens, email passwords and sign-ins, cloud training keys, the
+   backup key that also opens locked databases, the sync passphrase, the mesh CA key, the API token.
 3. **The computer itself**: Fusion runs models, workflows, plugins and programs; none of them should get more of
    the machine than they need.
 
@@ -20,8 +20,12 @@ documents, faces, voiceprints, and the keys to their AI and cloud accounts. It p
 - **The browser and the network.** A web page tries to call Fusion's port, or a laptop on the same Wi-Fi reaches it.
 - **Hostile content.** A PDF, email, picture or web page is crafted to exploit a parser or to inject instructions
   into an AI model (prompt injection).
-- **Code you add.** A plugin, workflow or Python node wants to read your files or send data out.
-- **Remote doors you open.** The MCP tunnel, webhooks, the Telegram bot, your other machines and devices.
+- **An AI that acts.** Ask and the assistant can do things in Fusion for you; a wrong or steered model tries something
+  you didn't want.
+- **Code you add.** A plugin, workflow, function or Python node wants to read your files or send data out.
+- **Remote doors you open.** The MCP tunnel, webhooks, the Telegram bot, a paired phone, a podcast address, functions'
+  invoke address, your other machines, rented machines and devices.
+- **A lost or stolen computer, phone or cloud folder.** Someone reads what is stored on it.
 - **Services and supply chain.** A cloud service sees what you send it; a dependency, model file or download is
   compromised.
 
@@ -29,20 +33,25 @@ documents, faces, voiceprints, and the keys to their AI and cloud accounts. It p
 
 - **Browser and network:** Fusion listens on `127.0.0.1`, every request needs the token, the `Host` must name this
   machine, and changes need the `X-Fusion` header.
-- **Content:** parsers in Rust inside the binary, ffmpeg as a separate program, programs and shells in microVMs, and
-  AI tools over the archive that only read.
+- **Content:** parsers in Rust inside the binary, ffmpeg as a separate program, programs and shells in microVMs.
+- **An AI that acts:** three modes you pick (*Ask for everything*, *Autopilot*, *Allow everything*); a question before what
+  the mode doesn't allow; and a fixed list no mode opens: keys, sign-in, budgets, approvals, letting code run, the
+  clipboard history, cameras and screens, encryption, sync, phones and the mode itself.
 - **Code you add:** WebAssembly in wasmtime with only its own folders and declared hosts; Python only once you
-  approve its hash; outside programs only once you allow them.
-- **Remote doors:** the read-only MCP server sits behind the tunnel (with OAuth 2.1 or its token), and the app only when you open it,
-  behind a sign-in; webhooks carry
-  their own token; the bot answers one linked owner; nodes and mesh devices need keys or certificates you made.
+  approve its hash; outside programs only once you allow them, in the system's sandbox on Linux and macOS.
+- **Remote doors:** the MCP server sits behind the tunnel (OAuth 2.1 or its token). An app that signs in reads the archive;
+  it makes datasets only if you allow that too, and what it writes waits for your review. The whole app opens only when
+  you say so, behind a sign-in. Webhooks carry their own token; a phone's calls are locked end to end; the bot answers
+  one linked owner; nodes and mesh devices need keys or certificates you made.
+- **Stored data:** the databases, the files Fusion makes from yours, the default store and a vault can be locked with one
+  key; backups and snapshots are locked from the start.
 - **Services and supply chain:** everything off until you add it, spend budgets on paid models, downloads pinned by
   SHA-256, and a weekly scan of secrets, advisories and licences.
 
 **Who is trusted.** You, as the user the operating system runs Fusion for, and whoever holds the API token
 (`web.token` in Fusion's home folder). Beyond that, only what you added: nodes by their Noise keys, mesh devices by
-certificates Fusion signed and has not revoked, MCP clients you pressed Allow for, plugins within the permissions
-you approved, and the cloud services you set up. A web page, a file's content and a model's output are never trusted.
+certificates Fusion signed and has not revoked, phones you paired, MCP clients you pressed Allow for, plugins within the
+permissions you approved, and the cloud services you set up. A web page, a file's content and a model's output are never trusted.
 
 **Where the detail is.** The [security summary](security/index.md) lists the top 15 threats with the control, the
 file and the test for each. The sections below are the full model. This page covers 0.6.0 (public alpha) and is
@@ -87,16 +96,19 @@ flowchart TB
   subgraph YOURS["Your other machines"]
     NODE["Linked Fusion nodes"]
     DEV["Phones and laptops"]
+    RENT["Rented machines"]
   end
   PAGE -- "no token" --> GUARD
   BROWSER -- "token, X-Fusion" --> GUARD
   GUARD --> API
   EDGE -- "OAuth or MCP token" --> MCPS
-  MCPS -- "read-only tools" --> API
+  EDGE -- "phone's locked calls" --> API
+  MCPS -- "reads, dataset drafts" --> API
   AUTHOR -- "files, email, pages" --> API
   API -- "prompts you allowed" --> CLOUD
   API --> WASM
   API -- "chosen folders" --> VM
+  API -- "one step or sandbox" --> RENT
   API --> PROG
   API --> HOME
   API --> KEYS
@@ -105,7 +117,8 @@ flowchart TB
 ```
 
 *Every arrow into the `fusion` process meets a check: the guard, the MCP gate, Noise keys or mesh certificates; code
-Fusion didn't write runs in WebAssembly or a microVM, except plugin programs you allowed.*
+Fusion didn't write runs in WebAssembly, a microVM or the system's own sandbox. On Windows, plugin programs you allowed
+run without one.*
 
 Full detail: [trust boundaries](security/trust-boundaries.md). Start with [what Fusion provides](security/threat-model/provided-properties.md)
 and [what it does not](security/threat-model/not-provided.md).
@@ -115,30 +128,37 @@ and [what it does not](security/threat-model/not-provided.md).
 | Threat | Defence | Checked by |
 |---|---|---|
 | Browser pages calling the API | Listens on 127.0.0.1; every request needs the token (Bearer or the sign-in cookie); `Host` must name this machine (no DNS rebinding); changes need the `X-Fusion` header, which a cross-site form can't send | Request-guard unit tests (`rust/app/src/guard.rs`); parity with the original app's guard |
-| Network neighbours | Local-only by default; opening it (`web_host`) still needs the token; remote access goes through the Nebula mesh or the tunnel, which exposes the read-only MCP tools behind OAuth 2.1, webhooks and a paired phone's calls, each with its own token, and the app only behind the owner's sign-in (ADR-140) | Mesh tested against real Nebula 1.10; MCP OAuth tested with the official MCP SDK client |
-| Hostile files and prompt injection | Rust parsers, ffmpeg as a separate program, microVMs for programs, read-only AI tools, approval nodes | Unit and e2e tests; **not verified:** no fuzzing campaign over document and image parsers yet |
-| Plugins and code | WebAssembly sandbox, approved Python, allowed programs only | Plugin host tests; **not verified on real hardware:** VM isolation of Label Studio and the agent's shell on the Mac |
+| Network neighbours | Local-only by default; opening it (`web_host`) still needs the token; remote access goes through the Nebula mesh or the tunnel, which exposes the MCP tools behind OAuth 2.1, webhooks and a paired phone's calls, each with its own token, and the app only behind the owner's sign-in (ADR-140) | Mesh tested against real Nebula 1.10; MCP OAuth tested with the official MCP SDK client |
+| Hostile files and prompt injection | Rust parsers, ffmpeg as a separate program, limits on what an archive unpacks to, microVMs for programs, approval nodes | Unit and e2e tests; **not verified:** no fuzzing campaign over document and image parsers yet |
+| An AI that acts in Ask or the assistant (ADR-129, ADR-154) | Both start in *Autopilot*; reads, changes, deletes and paid steps told apart; what the mode doesn't allow waits for your yes; keys, sign-in, budgets, approvals, code, clipboard, cameras and encryption out of reach in every mode; steps logged, many with Undo | `rust/actions/src/tests.rs` (`what_no_agent_may_call`, `what_each_mode_lets_run`), `rust/tools/actions_e2e.py`. **Remaining risk:** in *Allow everything* a steered model can delete or spend, up to your budgets |
+| Apps over MCP that write (ADR-127) | A second scope, `fusion.datasets`, asked for and allowed apart; every row waits for your review; tagging, naming people and starting transcription only with Fusion's own token | `rust/tools/mcp_e2e.py`, `rust/mcp/tests` |
+| Plugins and code | WebAssembly sandbox, approved Python, allowed programs only, in the system's sandbox on Linux and macOS; a plugin's screen in a frame that loads nothing | Plugin host tests; `rust/tools/plugin_screens_e2e.py`; **not verified on real hardware:** VM isolation of Label Studio and the agent's shell on the Mac |
 | Secrets, cloud, downloads, dependencies | OS secret store, budgets, SHA-256 pins, scans | Vault, spend-guard and pin tests; the [scan report](security/scan.md) |
 | Your other machines (ADR-100, ADR-101, ADR-102) | Noise with pinned keys; private routes only; Fusion as the mesh's CA with revocation | Route, wire and mesh unit tests; **not verified:** two physical machines |
 | Adding a phone by one QR (ADR-080, amended) | One-time 128-bit link, 10 minutes, key made at download and not kept, listener closes after use; on an untrusted network keep the key on the phone | `rust/mesh/src/phone.rs` tests; **not verified:** a real phone |
-| A paired iPhone or iPad (ADR-139) | Its own token, kept as a hash and ended by Unpair; calls and answers locked end to end, so the tunnel can't read them (ADR-170); 8 fixed calls, none that change recordings; clipboard history off for each device until turned on; no AI may see or change pairings | `rust/app/src/phones.rs` and `rust/phone` tests; **not verified:** a real device |
+| A paired iPhone or iPad (ADR-139) | Its own token, kept as a hash and ended by Unpair; calls and answers locked end to end, so the tunnel can't read them (ADR-170); a fixed list of calls, with a switch for each device for reading the library and for changing it; never settings, sign-in, workflows or plugins; clipboard history off for each device until turned on; no AI may see or change pairings | `rust/app/src/phones.rs` and `rust/phone` tests; **not verified:** a real device |
 | The sync folder (ADR-143) | Sealed before it's written (Argon2id, XChaCha20-Poly1305), each part bound to its device and place, so a changed or swapped file is refused; every part off until turned on; no AI may see or change sync; a passphrase of at least 12 characters, kept with the other secrets | `rust/sync` tests and `rust/tools/sync_e2e.py`; **not verified:** iCloud Drive itself. Whoever has the passphrase and the folder can write clips and words as one of your devices; an old copy of the whole folder put back isn't noticed |
+| A stolen disk, computer or cloud folder (ADR-150) | Databases, the files Fusion makes and the vault locked with a key in the OS secret store and a recovery key you keep; the default store locked name and contents | `rust/tools/encryption_e2e.py` (43 checks, also on a Mac with invented data); **not verified:** the key in the Mac's real Keychain, a large archive. Off until you turn it on |
+| Work on other machines while this one is away (ADR-156, ADR-169) | Only whole tasks handed over; locked on the node with a key only it has; a replaced computer is refused for good | `rust/nodes/src/turn.rs` tests, `rust/tools/offline_e2e.py`; **not verified:** real machines apart |
+| Rented machines (ADR-109) | Each needs your grant and a budget; its key is made for it alone and revoked when it stops; it may say hello, join the mesh and run sandboxes, and never gets the archive | `rust/nodes/src/rented.rs` tests; **not verified:** a real account |
 | Backups | restic's format (AES-256-CTR with Poly1305-AES, a checksum on every piece), key opened by the recovery key or a passphrase | restic itself checks and restores them, and an empty computer gets everything back (`rust/tools/backup_e2e.py`, invented data); **not verified:** a real archive on a new machine |
 
 Every row in full, with its limits and the code that enforces it: [what Fusion provides](security/threat-model/provided-properties.md).
 
 ## Known gaps (alpha)
 
-- The databases are encrypted at rest only once you lock them (System › **Backups**, [how](user/encryption.md)). Files Fusion
-  makes, such as transcripts and thumbnails, are not: they rely on disk encryption.
-- What Fusion puts in the default store (copies of your files and offloaded files) is encrypted only when that store is a
-  secure store (Storage › **New secure store**). On a plain remote, the service that keeps it can read it. Snapshots of
-  the catalogue are locked once you set a passphrase (System › **Backups**); ones sent before that stay readable until you
+- Nothing is locked until you [turn it on](user/encryption.md). Even then, transcript files beside your recordings, things you
+  had Fusion make, packages, archived email, datasets, trained models, logs and the cache aren't: they rely on disk encryption.
+- What Fusion puts in the default store (copies of your files and offloaded files) is encrypted only when you lock
+  that store (Settings › Storage › **Lock what goes there**). On a plain remote, the service that keeps it can read it. Snapshots of
+  the catalogue are locked once backups are set up (Settings › **Backups**); ones sent before that stay readable until you
   delete them (`fusion store forget-readable`).
 - The macOS app is ad-hoc signed and not notarised (no Apple Developer account yet), so Gatekeeper can't vouch
   for it; check the published SHA-256.
 - Some dependencies carry advisories that can't be fixed until upstream moves (listed in the scan report, with why
   they don't reach Fusion's own use).
+- The Windows installer isn't signed either, so Windows asks before it runs one you downloaded in a browser. Windows has no
+  sandbox for plugin programs, and no microVM tools.
 - No external security audit yet.
 
 More, with what would close each: [not provided](security/threat-model/not-provided.md).

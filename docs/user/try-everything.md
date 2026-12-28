@@ -3,6 +3,8 @@
 A guided session of what Fusion does, on an invented family's files. Open **Home › Try everything** and press **Start**.
 On the first run it's also the first button on Home. In a terminal, `fusion try` does the same.
 
+![Home › Try everything: the steps, with what works so far](../screenshots/brochure/try.jpg)
+
 The Hartleys have a birthday to plan, a grandmother with an operation, a roof to mend and a trip to Lisbon, spread over
 calls, email, photos and papers. You let the week's post in, and Fusion puts it together while you watch.
 

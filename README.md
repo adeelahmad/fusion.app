@@ -30,7 +30,7 @@ unless you choose a service that sends it.
 
 **One application. Multiple machines. One private, self-managed AI infrastructure.** Spread the work over machines
 you own (works today), joined by a Nebula network Fusion runs itself (works today), which share
-transcription queues and start a rented one when they are all busy (built, tested with pretend machines). A built-in Cloudflare tunnel and [MCP server](docs/user/mcp.md) (31 read-only tools, OAuth
+transcription queues and start a rented one when they are all busy (built, tested with pretend machines). A built-in Cloudflare tunnel and [MCP server](docs/user/mcp.md) (48 tools that read, OAuth
 2.1) let ChatGPT, Claude and other assistants use your knowledge, and let you [open Fusion from any
 browser](docs/user/remote-access.md) behind a sign-in (Google, GitHub, or a username and password).
 

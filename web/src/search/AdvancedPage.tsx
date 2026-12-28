@@ -10,7 +10,7 @@ import './search.css';
 
 const WORDS = ['all', 'phrase', 'any', 'none'];
 const HINT: Record<string, string> = {
-  all: 'kitchen quote', phrase: '"twelve lakh"', any: 'contractor OR builder', none: '-draft', low: 'date:2019..2023', high: 'date:2019..2023', where: 'intitle:', person: 'person:', type: 'type:', filetype: 'filetype:',
+  all: 'kitchen quote', phrase: '"twelve thousand"', any: 'contractor OR builder', none: '-draft', low: 'date:2019..2023', high: 'date:2019..2023', where: 'intitle:', person: 'person:', type: 'type:', filetype: 'filetype:',
   lang: 'lang:', folder: 'folder:', site: 'site:', collection: 'in:', tag: 'tag:', sender: 'from:', min: 'duration>=5m', max: 'duration<=60m'
 };
 

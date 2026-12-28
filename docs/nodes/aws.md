@@ -17,14 +17,14 @@ steps. They are part of the serverless track (ADR-106) and named in ADR-111.
 
 Give the keys (or the role) only what the steps you use need. Each step's help names its IAM action.
 
-![Automate › Plugins › AWS: the steps it adds, where it may call out to, and the key, region and role fields](../screenshots/brochure/awsplugin.jpg)
+![Automate › Plugins › AWS: what it can do, and the steps it adds](../screenshots/brochure/awsplugin.jpg)
 
 ## The steps
 
 Type **aws** in **Find a step** on the canvas to list them. An example, made up for the demo: each new meeting goes
 up to S3, a Lambda function summarises it, and the summary is published to an SNS topic.
 
-![A workflow on the canvas: Put in S3, then Invoke a Lambda function, then Publish to an SNS topic, with an S3 link beside them](../screenshots/brochure/aws.jpg)
+![A workflow on the canvas: Put in S3, then Invoke a Lambda function, then Publish to an SNS topic, with the Lambda step's settings open](../screenshots/brochure/aws.jpg)
 
 
 | Step | Kind | What it does | IAM |

@@ -5,7 +5,7 @@ topic and name in the graph has a page you write on, using BlockSuite, the open-
 
 ## Knowledge editor
 
-![A notes page with the slash menu open](../screenshots/brochure/notes.jpg)
+![A recording's notes page, with the launch plan written on it](../screenshots/brochure/notes.jpg)
 
 Open a recording's **Notes**, the notes in the middle of a person's or topic's page, or `/notes/<thing>` (for
 example `/notes/m1` for recording 1). Type and it is kept as you go ("Saved").

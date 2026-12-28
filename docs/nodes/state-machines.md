@@ -8,7 +8,7 @@ It's a node like any other, under **Control** in the step list (type "state" in 
 don't change: a state machine lives inside the one node, so it can loop (a Choice going back), catch errors and pass
 one JSON document from state to state while the workflow around it stays as it is.
 
-![A State machine node on the canvas, with its Definition, Test input and When the machine fails settings (an invented example)](../screenshots/brochure/states.jpg)
+![A State machine node on the canvas, after Document text and Summarise, with its settings open (an invented example)](../screenshots/brochure/states.jpg)
 
 ## Set it up
 

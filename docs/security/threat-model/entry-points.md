@@ -38,10 +38,13 @@ flowchart LR
 
 | Entry | Default | Who can reach it | First check | Code | Status |
 |---|---|---|---|---|---|
-| Web app (`fusion ui`) | `127.0.0.1:8765` | Programs and browsers on this computer; mesh devices through the tunnel | Host is a localhost name while bound there; then forwards to the API | `rust/app/src/ui.rs` | ✅ |
+| Web app (`fusion ui`) | `127.0.0.1:8765` | Programs and browsers on this computer; mesh devices through the tunnel | Host is a localhost name (or this machine's mesh address) while bound there; then forwards to the API | `rust/app/src/ui.rs` | ✅ |
 | API | `127.0.0.1:8767`, and `api.sock` beside the catalogue (a named pipe on Windows) | The web app, local programs, the CLI, the Telegram bot and MCP tools (with `web.token`) | The guard: Host, `X-Fusion`, token | `rust/app/src/guard.rs` | ✅ |
 | `POST /hooks/<id>` | On the API, and through the tunnel when it is on | Anyone who has the hook's address and token | The hook's own token (Bearer, `X-Fusion-Hook-Token`, or `X-Hub-Signature-256` HMAC); same 401 for an unknown hook and a wrong token | `rust/steps/src/hooks.rs` | ✅ |
 | `GET /public/media/<id>`, `GET /iiif/<id>/manifest` | On the API | Anyone who can reach the API | No token; only recordings whose access is *public*, and only their open parts | `rust/reads/src/files_api.rs`, `rust/reads/src/iiif.rs` | ✅ |
+| `GET /public/podcast/<key>/…` (ADR-167) | On the API, off until asked for | Anyone who can reach the API and has the address | The 256-bit key, compared in constant time; only recordings made as episodes; through the tunnel its sign-in comes first | `rust/app/src/made.rs` | ✅ |
+| `POST /2015-03-31/functions/<name>/invocations` (ADR-128) | On the API, off with no invoke keys | Programs at loopback, private or mesh addresses | An invoke key (AWS Signature Version 4 or Bearer), which may name the functions it calls; anything that came through a tunnel or proxy is refused | `rust/functions/src/outside.rs` | ✅ |
+| `POST /api/states` and `/api/states/task-*` (ADR-106) | On the API | Programs that can reach the API | The task token a waiting state machine gave out; it can only answer that task | `rust/app/src/guard.rs`, `rust/steps/src/task_tokens.rs` | ✅ |
 | `POST /api/login` | On the API | Anyone who can reach the API | The token in the body; a wrong one waits 500 ms | `rust/server/src/server_api.rs` | ✅ |
 | MCP server | `127.0.0.1:8769`, off | Local AI apps; the internet through the tunnel | Host is local or a tunnel name (else 404); MCP token or OAuth access token (else 401) | `rust/mcp/src/server.rs` | ✅ |
 | OAuth endpoints | Same port: `/.well-known/oauth-*`, `/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` | As the MCP server | PKCE S256; owner's Allow or the MCP token; limits below | `rust/mcp/src/oauth.rs` | ✅ |
@@ -56,7 +59,8 @@ flowchart LR
 
 | Limit | Value |
 |---|---|
-| Scope | `fusion.read` only; OpenID scopes are ignored, others refused |
+| Scopes | `fusion.read`, and `fusion.datasets` when the app asks and you allow it (ADR-127); OpenID scopes are ignored, others refused; a refresh can't widen them |
+| Never through OAuth | Tagging files, naming people, transcribing the rest: only Fusion's own MCP token |
 | Clients | Public only (`token_endpoint_auth_method` `none`), PKCE S256 required; at most 100 registered |
 | Client metadata documents | Fetched over HTTPS only, no redirects, 5 s, 64 KiB, never from a private address, kept an hour |
 | Redirect URIs | HTTPS, HTTP on this computer, or an app's own scheme |
@@ -74,7 +78,12 @@ flowchart LR
 | Entry | Off by default? | Check | Code | Status |
 |---|---|---|---|---|
 | Watched folders and storage remotes | Yes, until you add one | Your own folders; each source chooses the kinds of file it takes | `rust/watch`, `rust/reads/src/storage.rs` | ✅ |
-| Email (IMAP) | Yes | TLS (implicit or STARTTLS); clear text refused except to this computer; password kept apart in `mail-secrets.json` | `rust/mail` | ✅ |
+| Email (IMAP) | Yes | TLS (implicit or STARTTLS); clear text refused except to this computer; the password, or the refresh token of a Google or Microsoft sign-in (PKCE, one-time state), kept apart in `mail-secrets.json` | `rust/mail` | ✅ |
+| Websites and podcasts followed | Yes | Addresses on your own network refused, also after a redirect; limits on size | `rust/app/src/feeds.rs`, `rust/ask/src/web.rs` | ✅ |
+| Web results beside a search | Yes | Only the SearXNG address you gave; results are data | `rust/reads` | ✅ |
+| The `sent` folder (Send to Fusion, ADR-152) | No | Written only by programs running as you; names made safe; a file is copied, never moved | `rust/send` | ✅ |
+| The sync folder (ADR-143) | Yes | Each part opens only with your passphrase and as the file it is | `rust/sync` | ✅ |
+| Marketplace registries | The official one is listed | Fetched when you open the page, pinned to the commit read; a workflow installs turned off; what plugins ask waits for your approval | `rust/marketplace` | ✅ |
 | Telegram updates | Yes | Long polling; only the linked owner's messages and button presses act | `rust/telegram` | ✅ |
 | Ask's web search and pages | Yes (*Web* unticked) | Page text is data for the model | `rust/ask` | ✅ |
 | DBpedia answers | Yes on a new install | Names or lines out, types and links back | `rust/reads/src/dbpedia.rs` | ✅ |
@@ -84,15 +93,31 @@ flowchart LR
 ## Content Fusion parses
 
 Every file that arrives through an entry above is hostile until parsed: audio, video, pictures, documents (PDF and
-office files read in the binary, ADR-072), email (MIME), web pages, sidecar metadata, subtitles. Most parsers are
+office files read in the binary, ADR-072), email (MIME), old mailboxes, exported chats, archives (zip, tar), feeds, web
+pages, sidecar metadata, subtitles. Most parsers are
 Rust crates inside the binary; ffmpeg runs as a separate program. Text that comes out (transcripts, OCR, email bodies,
 web pages) is data, and can carry prompt injection into any model that reads it.
 
 | Parser | Runs where | Status |
 |---|---|---|
 | Rust parsers in the binary (documents, pictures, MIME, metadata) | In the `fusion` process | ⚙️ no fuzzing campaign yet |
+| Archives and mailboxes (ADR-160) | In the `fusion` process; at most 5,000 files and 20 GB out of one archive, names kept inside its folder, files with a password left closed | ✅ |
 | ffmpeg | A separate program, pinned download when none is installed | ✅ |
 | Desktop core (the Tauri shell's own documents) | In the desktop app; fuzz targets in `desktop/fuzz` | ✅ |
+
+## What an AI may do
+
+Text that a model reads can try to steer it, so what a model can do is an entry point too.
+
+| Entry | Off by default? | Check | Code | Status |
+|---|---|---|---|---|
+| The assistant on every page (ADR-129) | On, in *Autopilot* | The mode decides what runs and what asks; `never()` lists what no mode reaches; calls go through the app's own guard, budgets and jobs; every step is logged | `rust/actions/src/lib.rs`, `rust/ask` | ✅ |
+| Ask doing things (ADR-154) | On, in the same mode; not while it only builds a collection, nor for `POST /api/ask` without `act` | The same | `rust/actions`, `rust/ask` | ✅ |
+| MCP apps making datasets (ADR-127) | Yes: a scope of its own | Every row waits for your review; a version can't be finished while any waits; nothing is deleted | `rust/mcp/src/datasets.rs` | ✅ |
+| AI agent node (`agent.run`) | Runs in a workflow you start or turn on | A shell in a microVM with the folders you chose and no network; approval nodes before what matters | `rust/steps/src/agent.rs` | ⚙️ sandbox builds only |
+
+Documents' hidden numbers (a passport, a bank account) are masked before text goes to a remote model, an MCP app, a log
+or an export (`rust/config/src/screen.rs`, `rust/papers/src/hidden.rs`).
 
 ## Code Fusion runs
 
@@ -102,13 +127,15 @@ web pages) is data, and can carry prompt injection into any model that reads it.
 | Plugin program (`exec`) | You, then *Allow programs* | Emptied environment; the system's sandbox on Linux and macOS | `rust/plugins/src/confine.rs` | ⚙️ runs as you on Windows |
 | Plugin screen (`ui`), `/api/plugins/{id}/as/...` | The calls you allowed that plugin | A frame of its own; each call checked against its list | `rust/app/src/plugin_calls.rs` | ✅ |
 | Plugin token, `/as-plugin/...` | The calls you allowed that plugin | Kept as a SHA-256; some calls no plugin may have | `rust/plugins/src/access.rs` | ✅ |
+| Nodes that call an API, a program or an MCP tool (`http`, `cli`, `mcp`, ADR-124) | A plugin or marketplace workflow you installed | Declared hosts only; programs wait for *Allow programs*; secrets blanked out of what comes back | `rust/plugins` | ✅ |
+| Local functions (`function.invoke`, ADR-114) | You | A microVM for each function | `rust/functions` | ⚙️ sandbox builds only |
 | Plugin hooks | You, then *Hooks on* | Become flows of one node, off until turned on | `rust/plugins` | ✅ |
 | Python node (`code.python`) | You, on the canvas or a flow file | Runs only once its SHA-256 is approved | `rust/plugins/src/python.rs` | ✅ |
 | `data.python` (refining datasets) | You | The Python node's WebAssembly sandbox (not a VM); new code waits for approval | `rust/refine/src/steps.rs` | ✅ |
 | Run a command (`exec.cli`), AI agent (`agent.run`), Ask's shell | You, or a model inside a task you started | microVM, chosen folders, no network | `rust/steps/src/cli.rs`, `rust/steps/src/agent.rs`, `rust/ask/src/sandbox.rs` | ⚙️ sandbox builds only |
 | OpenRefine, Label Studio, speech training, DBpedia Spotlight | You | microVM, images pinned by digest where noted | `rust/refine`, `rust/tune`, `rust/app/src/dbpedia_node.rs` | ⚙️ sandbox builds only |
 | Flows from a file in the flows folder | Whoever can write there | Python in it waits for approval | `rust/app/src/flows.rs` | ✅ |
-| A sandbox plan from a linked node | A node you added | Runs only with *Run sandboxes for other Fusions* on | `rust/nodes/src/sandboxes.rs` | ✅ |
+| A sandbox plan or a transcription step from a linked node | A node you added | Runs only with *Run sandboxes and transcription steps for other Fusions* on; a rented machine may never send one | `rust/nodes/src/sandboxes.rs`, `rust/nodes/src/rented.rs` | ✅ |
 
 ## Next
 

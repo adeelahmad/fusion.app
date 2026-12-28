@@ -1,0 +1,1 @@
+- The threat model, security pages, privacy page and network list describe today's Fusion: what an AI may do and never reach, paired phones, sync, encryption, recording, sharing, rented machines, Windows, and what is still unverified.

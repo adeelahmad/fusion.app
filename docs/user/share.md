@@ -3,6 +3,8 @@
 **Library › Share** is where you say who may have a file, and make a package of only those files. Fusion sends nothing: a
 package is a zip on your computer, and you take it where you like.
 
+![Library › Share: what goes in the package and what's hidden](../screenshots/brochure/share.jpg)
+
 ## Say who may have a file
 
 | Label | What it means |

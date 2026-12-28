@@ -1,7 +1,7 @@
 //! `bash`: a real shell for a conversation, in a microVM (microsandbox, ADR-031) bound to the folders the
 //! person added to that conversation and its attachments, with no network. Read-only unless the person
 //! allowed writing for that conversation. Fusion's own tools (the ones the question may use, the MCP
-//! server's) are commands inside it: `search_words budget lahore --limit 5`, `graph_walk e12 --hops 2`,
+//! server's) are commands inside it: `search_words budget london --limit 5`, `graph_walk e12 --hops 2`,
 //! `fusion help`. Their arguments become the tool's parameters.
 //!
 //! The commands reach Fusion over files, never the network: `/fusion/bin/fusion` writes its arguments
@@ -314,7 +314,7 @@ pub fn help(specs: &[Value]) -> String {
             first_sentence(f["description"].as_str().unwrap_or_default())
         ));
     }
-    out.push_str("\n<command> --help shows its options. The first words go to its main option: search_words budget lahore --limit 5\n");
+    out.push_str("\n<command> --help shows its options. The first words go to its main option: search_words budget london --limit 5\n");
     out
 }
 
@@ -674,12 +674,12 @@ mod tests {
         let sp = specs();
         assert_eq!(
             parse_cli(
-                &argv(&["search_words", "budget", "lahore", "--limit", "5"]),
+                &argv(&["search_words", "budget", "london", "--limit", "5"]),
                 &sp
             ),
             Cli::Call(
                 "search_words".into(),
-                json!({"query": "budget lahore", "limit": 5})
+                json!({"query": "budget london", "limit": 5})
             )
         );
         assert_eq!(

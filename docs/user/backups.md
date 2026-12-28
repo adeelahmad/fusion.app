@@ -3,6 +3,8 @@
 Pick a place once. Fusion then backs up by itself, sends only what changed, goes on after an interruption, and checks
 that the backups can be put back.
 
+![Settings › Backups: a drive with a finished, checked backup](../screenshots/brochure/backups.jpg)
+
 ## Turn them on
 
 1. Plug in a drive, or set up a cloud drive in **Storage**.

@@ -4,6 +4,8 @@ Fusion can keep what you copy, so you can find it again and use it in any app: t
 places, not the files themselves). It's off until you turn it on, and it stays on this
 computer unless you [sync it](sync.md) with your others.
 
+![Capture › Clipboard: what was copied, with search](../screenshots/brochure/clipboard.jpg)
+
 ## Turn it on
 
 **Capture › Clipboard**, then turn on the history. Fusion.app does the watching, so it has to be open (its menu bar

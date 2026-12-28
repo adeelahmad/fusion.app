@@ -51,7 +51,7 @@ and nothing here runs.
 4. Press **Save**.
 5. Press **Check the plugin's settings**. This checks your keys and region without spending anything.
 
-![Settings › Sandboxes › Rented machines: a pool named burst that rents up to three m8i.xlarge machines from AWS, four sandboxes each, stopped after 10 idle minutes or 4 hours, and asking you before each start](../screenshots/brochure/pools.jpg)
+![Settings › Sandboxes › Rented machines: a pool named Graphics cards that rents up to two g5.xlarge machines from AWS, two runs each, stopped after 10 idle minutes or 8 hours](../screenshots/brochure/pools.jpg)
 
 ## Use it
 
@@ -126,7 +126,7 @@ A pool never rents a machine on its own say-so.
 
 The pool's card shows "Waiting for your approval" with a link while a request is open.
 
-![The same start waiting in Settings › Costs, with Yes, No and how much to allow, next to this month's costs and a machine metered by the hour](../screenshots/brochure/costs.jpg)
+![A start waits for you in Settings › Costs like this training run does, with Yes, No and how much to allow, above this month's costs](../screenshots/brochure/costs.jpg)
 
 ## What machines cost
 

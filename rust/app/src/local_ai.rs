@@ -521,6 +521,10 @@ async fn completions(
         .into_response()
 }
 
+/// The longest a streamed reply says nothing.
+const QUIET: std::time::Duration =
+    std::time::Duration::from_millis(if cfg!(test) { 20 } else { 15_000 });
+
 type Work = tokio::task::JoinHandle<Result<chat::Reply, String>>;
 
 /// The streamed reply as server-sent events: the pieces as they come, then (with tools) the words and calls, the
@@ -544,7 +548,14 @@ fn async_stream(
         async move {
             match step {
                 Step::Pieces => {
-                    let next = rx.lock().await.recv().await;
+                    let mut from = rx.lock().await;
+                    let next = tokio::time::timeout(QUIET, from.recv()).await;
+                    drop(from);
+                    let Ok(next) = next else {
+                        // still reading or thinking (or another reply is being made): a line that says nothing, so
+                        // the caller doesn't take it for a broken connection
+                        return Some((Ok(": working\n\n".to_string()), (rx, work, Step::Pieces)));
+                    };
                     match next {
                         Some(v) => Some((Ok(format!("data: {v}\n\n")), (rx, work, Step::Pieces))),
                         None => Some((Ok(String::new()), (rx, work, Step::End))),
@@ -625,6 +636,28 @@ mod tests {
             panic!("not read")
         };
         assert!(!a.tools);
+    }
+
+    /// A model that takes minutes over a reply with tools doesn't look like one that broke.
+    #[tokio::test]
+    async fn a_slow_reply_says_its_still_there() {
+        use futures_util::StreamExt as _;
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+        let work: Work = tokio::spawn(async move {
+            tokio::time::sleep(QUIET * 20).await;
+            drop(tx);
+            Err("no model here".to_string())
+        });
+        let rx = Arc::new(tokio::sync::Mutex::new(rx));
+        let out: Vec<String> = async_stream(rx, work, ("1".into(), "m".into()), 0, false, true)
+            .filter_map(|x| async { x.ok() })
+            .collect()
+            .await;
+        assert!(out.iter().filter(|l| l.starts_with(':')).count() >= 5);
+        assert!(
+            out.last()
+                .is_some_and(|l| l.contains("no model here") && l.ends_with("[DONE]\n\n"))
+        );
     }
 
     #[test]

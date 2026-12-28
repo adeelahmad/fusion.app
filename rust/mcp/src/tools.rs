@@ -256,12 +256,29 @@ pub struct AddExamplesArgs {
     pub examples: Vec<Value>,
 }
 
+/// An example's id (a number, as read_examples gives it) or its digest.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ExampleRef {
+    Id(i64),
+    Digest(String),
+}
+
+impl std::fmt::Display for ExampleRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ExampleRef::Id(n) => write!(f, "{n}"),
+            ExampleRef::Digest(d) => f.write_str(d.trim()),
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct EditExampleArgs {
     /// The dataset's slug (or id).
     pub dataset: String,
     /// The example's id or digest, as read_examples gives it (in the draft).
-    pub example: String,
+    pub example: ExampleRef,
     /// Its new kind (unchanged when left out).
     pub kind: Option<String>,
     /// Its new input (unchanged when left out).
@@ -2214,7 +2231,7 @@ impl Tools {
                         "datasets",
                         a.dataset.trim(),
                         "rows",
-                        a.example.trim(),
+                        &a.example.to_string(),
                     ],
                     &Value::Object(body),
                 )

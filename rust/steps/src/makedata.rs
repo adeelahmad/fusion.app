@@ -2127,7 +2127,7 @@ impl Step for CleanLlm {
                 size,
                 overlap: 0,
                 min: 0,
-                name: String::new(),
+                ..Default::default()
             },
         );
         let (system, template) = prompts::resolve(&home(app), prompts::CLEAN, ctx.params);

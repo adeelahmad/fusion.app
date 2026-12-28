@@ -250,6 +250,11 @@ pub fn text_outputs(doc: &Doc) -> StepOutputs {
         if paged && let Some(o) = item.as_object_mut() {
             o.insert("page".into(), json!(p.n));
         }
+        if p.level > 0
+            && let Some(o) = item.as_object_mut()
+        {
+            o.insert("level".into(), json!(p.level));
+        }
         items.push(item);
         let mut t = String::new();
         if let Some(title) = &p.title

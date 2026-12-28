@@ -118,8 +118,22 @@ pub fn fill(text: &str, row: &Map<String, Value>, columns: &[String]) -> Option<
     (!out.is_empty() && (named == 0 || full > 0)).then_some(out)
 }
 
+/// A column's bare name means that column (what the assistant sends); anything else is text for `fill`.
+fn template(text: &str, columns: &[String]) -> String {
+    let named = |c: &&String| c.trim() == text;
+    let alike = |c: &&String| c.trim().to_lowercase() == text.to_lowercase();
+    match columns
+        .iter()
+        .find(named)
+        .or_else(|| columns.iter().find(alike))
+    {
+        Some(c) => format!("{{{c}}}"),
+        None => text.to_string(),
+    }
+}
+
 /// `POST /api/datasets/{id}/table` (`{resource, sheet?, input, output, kind?, state?}`): `input` and `output` are
-/// text with `{Column}` in it. A row without both is left out, and counted.
+/// a column's name, or text with `{Column}` in it. A row without both is left out, and counted.
 fn take(api: &Arc<Api>, req: &Request) -> Result<Reply, PyError> {
     let b: Value = serde_json::from_slice(&req.body)
         .map_err(|_| fail("ValueError", "The request isn't JSON."))?;
@@ -152,10 +166,11 @@ fn take(api: &Arc<Api>, req: &Request) -> Result<Reply, PyError> {
         "" => "pair",
         k => k,
     };
+    let (input, output) = (template(input, &t.columns), template(output, &t.columns));
     let mut rows = Vec::new();
     for r in &t.rows {
         let Some(r) = r.as_object() else { continue };
-        let filled = fill(input, r, &t.columns).zip(fill(output, r, &t.columns));
+        let filled = fill(&input, r, &t.columns).zip(fill(&output, r, &t.columns));
         if let Some((i, o)) = filled {
             rows.push((Row::new(kind, i, o), None));
         }
@@ -194,5 +209,14 @@ mod tests {
         );
         assert_eq!(f("Note: {Note}"), None, "nothing in the only column named");
         assert_eq!(f("always the same").as_deref(), Some("always the same"));
+    }
+    #[test]
+    fn a_bare_column_name_is_that_column() {
+        let columns: Vec<String> = ["Question", "Bed {m2}"].map(String::from).to_vec();
+        assert_eq!(template("Question", &columns), "{Question}");
+        assert_eq!(template("question", &columns), "{Question}");
+        assert_eq!(template("Bed {m2}", &columns), "{Bed {m2}}");
+        assert_eq!(template("Q: {Question}", &columns), "Q: {Question}");
+        assert_eq!(template("always the same", &columns), "always the same");
     }
 }

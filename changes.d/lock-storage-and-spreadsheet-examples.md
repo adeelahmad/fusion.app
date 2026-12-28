@@ -1,0 +1,6 @@
+- "Lock what goes there" in Settings › Storage works: it used to say there was no such route. Asking the assistant to make examples from a spreadsheet uses the columns you name, where it could add one example made of the columns' titles.
+- A document's heading is no longer joined to the name under it ("Delivery" above "John Bar" gave "Delivery John"). A lasso on the graph map selects what's inside when the loop ends where it began.
+- The shell of an AI agent in a workflow opens: its folder's name had a colon, which the sandbox refuses. A slow reply of Fusion's own model to an agent with tools no longer ends with "went quiet for 180 s".
+- An AI app can change a dataset's example by the number `read_examples` gives it.
+- Summaries, questions, chunks, datasets and agents read what a document says, without the key phrases, names and labels Fusion wrote about it. Splitting by headings finds the headings of a Markdown, Word or web page file.
+- A photo without a title is no longer called "None" when you tag someone in it.

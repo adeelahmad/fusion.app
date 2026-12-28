@@ -29,6 +29,8 @@ check, until = base.check, base.until
 
 def tree(pid):
     """Every process from this one down: {pid: (name, state, MB it takes for itself)}."""
+    if sys.platform == "darwin":
+        return tree_mac(pid)
     kids, out = {}, {}
     for p in Path("/proc").iterdir():
         if p.name.isdigit():
@@ -45,6 +47,23 @@ def tree(pid):
             out[p] = (name, state, int(pss.group(1)) // 1024 if pss else 0)
         except OSError:
             pass
+        todo += kids.get(p, [])
+    return out
+
+
+def tree_mac(pid):
+    """The same on a Mac, which has no /proc: `top` gives the memory Activity Monitor shows."""
+    kids, out = {}, {}
+    for line in subprocess.run(["ps", "-axo", "pid=,ppid=,state=,comm="], capture_output=True, text=True).stdout.splitlines():
+        p, parent, state, name = line.split(None, 3)
+        kids.setdefault(int(parent), []).append((int(p), name.rsplit("/", 1)[-1], state[0]))
+    todo = [(pid, "fusion", "")]
+    while todo:
+        p, name, state = todo.pop()
+        top = subprocess.run(["top", "-l", "1", "-pid", str(p), "-stats", "pid,mem"], capture_output=True, text=True).stdout
+        mem = re.search(rf"^{p}\s+(\d+)([BKMG])", top, re.M)
+        if mem:
+            out[p] = (name, state, int(int(mem.group(1)) * {"B": 2**-20, "K": 2**-10, "M": 1, "G": 1024}[mem.group(2)]))
         todo += kids.get(p, [])
     return out
 

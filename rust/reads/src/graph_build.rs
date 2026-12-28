@@ -349,6 +349,27 @@ fn is_lower_str(w: &str) -> bool {
     cased
 }
 
+/// Whether a line ends in it.
+fn new_line(ch: &[char]) -> bool {
+    ch.contains(&'\n')
+}
+
+/// Whether nothing else is on the line (documents have lines; what a person said is one).
+fn fills_line(ch: &[char], a: usize, b: usize) -> bool {
+    let blank = |c: &&char| **c != '\n' && !c.is_whitespace();
+    ch[..a]
+        .iter()
+        .rev()
+        .take_while(|c| **c != '\n')
+        .find(blank)
+        .is_none()
+        && ch[b.min(ch.len())..]
+            .iter()
+            .take_while(|c| **c != '\n')
+            .find(blank)
+            .is_none()
+}
+
 /// `capitalised(text, taken, stop)`: runs of capitalised words ('of', 'the', 'bin'... inside them),
 /// not one word at a sentence's start, not stop words, not where something else was found.
 pub fn capitalised(
@@ -380,6 +401,9 @@ pub fn capitalised(
             let (a2, b2, w2) = (&toks[j + 1].0, &toks[j + 1].1, &toks[j + 1].2);
             if !pycompat::strip(&sub(end, *a2)).is_empty() {
                 break; // punctuation between: a name ends there
+            }
+            if new_line(&ch[end..*a2]) && fills_line(&ch, *a0, end) {
+                break; // a heading, or a name on a line of its own; a name wrapped by a full line goes on
             }
             if taken.iter().any(|&(x, y)| *a2 < y && x < *b2) {
                 break; // something else was found there ("Naila Thailand": the place is Thailand)
@@ -436,6 +460,7 @@ pub fn capitalised(
         let words = pycompat::split_words(&name);
         let before = sub(0, a);
         let start = pycompat::strip(&before).is_empty()
+            || (new_line(&ch) && fills_line(&ch, a, a + name.chars().count()))
             || (pycompat::re!(r"[.!?…:]\s*$").search(&before).is_some()
                 && pycompat::re!(
                     r"\b(?:mr|mrs|ms|dr|prof|st|sr|jr)\.\s*$",
@@ -2022,6 +2047,30 @@ mod tests {
             .map(|x| x.2)
             .collect();
         assert!(got.is_empty() || got == vec!["Ali"]);
+    }
+
+    #[test]
+    fn a_heading_isnt_part_of_the_name_under_it() {
+        let stop = Words::new();
+        let names = |t: &str| -> Vec<String> {
+            capitalised(t, &[], &stop)
+                .into_iter()
+                .map(|x| x.2)
+                .collect()
+        };
+        assert_eq!(
+            names("Garden plan\n\nDelivery\nJohn Bar delivers the soil."),
+            vec!["John Bar"]
+        );
+        assert_eq!(
+            names("Signed by\nJohn Bar\nMelbourne Office"),
+            vec!["John Bar", "Melbourne Office"]
+        );
+        // a line that ran out in the middle of a name
+        assert_eq!(
+            names("The soil comes from John\nBar on Monday morning."),
+            vec!["John\nBar", "Monday"]
+        );
     }
 
     /// The whole build on a catalogue (GRAPH_DB; rust/tools/graph_build_parity.py builds the same

@@ -607,12 +607,20 @@ fn what_an_answer_is_written_from() -> Result<()> {
     assert_eq!(got[0]["ref"], "x9001", "{got:?}");
     assert!(got[0]["text"].as_str().is_some_and(|t| t.len() > 10));
     // a file's key phrases hold the words more densely than its pages: the page is what's read and shown
+    let app = crate::App::bare(api.clone());
+    let read = || crate::llm::text_of_ids(&app, None, Some(9001)).map(|f| f.text());
+    let before = read().map_err(|e| fail(&e.message))?;
     db::exec(
         &st,
         "INSERT INTO resource_text(resource_id, kind, text) VALUES (9001, 'keyword', 'rent, budget, travel')",
         &[],
     )?;
     db::commit(&st)?;
+    let after = read().map_err(|e| fail(&e.message))?;
+    assert_eq!(
+        before, after,
+        "a node reads the file, not what Fusion wrote about it"
+    );
     for q in ["rent travel budget", "how much rent?"] {
         let got = crate::finder::sources::sources(&api, &st, &crate::finder::Ask::new(q), 5, 3000)?;
         let one = got.iter().find(|g| g["ref"] == "x9001");

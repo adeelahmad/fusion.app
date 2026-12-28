@@ -106,7 +106,7 @@
     "📊",
     "Loudness, channels and alignment",
     "Two-channel calls written down with who said what, loudness as broadcasters measure it, and the sound's shape in the small player.",
-    "u"
+    "r"
    ]
   ]
  },
@@ -145,7 +145,7 @@
     "🖼️",
     "Moments by picture search",
     "Picture search also finds the matching moments inside videos.",
-    "u"
+    "r"
    ],
    [
     "🙂",
@@ -181,13 +181,13 @@
     "✂️",
     "Video toolkit",
     "Frames every few seconds, shot cuts, motion and still stretches, clips, summary reels, tracked objects, and frames to a video or PDF.",
-    "u"
+    "r"
    ],
    [
     "🎥",
     "Video training sets",
     "Scores shots for looks, watermarks and motion, drops the poor ones, captions the rest and exports them for training.",
-    "u"
+    "r"
    ],
    [
     "⌨️",
@@ -268,7 +268,7 @@
     "🏷️",
     "Your existing tags",
     "Reads XMP, IPTC and Google Takeout details, and links tagged names to people.",
-    "u"
+    "r"
    ],
    [
     "🛡️",
@@ -292,7 +292,7 @@
     "🔠",
     "More text engines",
     "Apple's own text recognition as a second reader, on a Mac.",
-    "u"
+    "r"
    ]
   ]
  },
@@ -313,7 +313,7 @@
     "📖",
     "Read like a transcript",
     "Open a document, email or web page and read it page by page, with Find, the names it says highlighted and linked, and the same panels as a recording.",
-    "u"
+    "r"
    ],
    [
     "🧾",
@@ -547,7 +547,7 @@
     "☑️",
     "One list of what waits for you",
     "Voices to name, things to file, emails, possible doubles and approvals, answered in one place.",
-    "u"
+    "r"
    ],
    [
     "🕸️",
@@ -787,13 +787,13 @@
     "📤",
     "Export and collect conversations",
     "Save any conversations as OpenAI-style JSON to train on, Markdown, HTML or PDF, and gather what the AI read into a collection.",
-    "u"
+    "r"
    ],
    [
     "🧠",
     "Several models",
     "Your main model plus Ollama on this computer or a second provider, with a fallback. Ask can also read folders you allow and search the web.",
-    "u"
+    "r"
    ],
    [
     "📎",
@@ -922,7 +922,7 @@
     "⏸️",
     "Pause and resume",
     "Pause a run, a machine or everything. The work stops, its memory is freed, and Resume carries on where it stopped.",
-    "u"
+    "r"
    ],
    [
     "🪝",
@@ -946,7 +946,7 @@
     "🧪",
     "A/B tests",
     "Try a variant beside the real run, score both and compare.",
-    "u"
+    "r"
    ],
    [
     "✅",
@@ -1045,7 +1045,7 @@
     "🗣️",
     "Speech datasets",
     "Tick lines in Search, check the words, and they're ready to train on.",
-    "u"
+    "r"
    ],
    [
     "📄",
@@ -1111,7 +1111,7 @@
     "🔁",
     "Similarity sets",
     "Tick passages in Search and judge each beside its nearest: “not similar” shows the next one. Your answers fine-tune search by meaning and become a dataset.",
-    "u"
+    "r"
    ],
    [
     "❓",
@@ -1123,13 +1123,13 @@
     "🥇",
     "Which passage answers?",
     "A question and the passages search found for it, stacked: pick the one that answers it. Your picks become a reranking dataset.",
-    "u"
+    "r"
    ],
    [
     "🧩",
     "Build Q&A",
     "Pick recordings or files and get every question they answer, with its answer and passage, as a ready-to-train Q&A dataset.",
-    "u"
+    "r"
    ],
    [
     "📦",
@@ -1147,7 +1147,7 @@
     "🧬",
     "More like the ones you kept",
     "New examples in the style of yours, each one reviewed by you.",
-    "u"
+    "r"
    ]
   ]
  },
@@ -1210,7 +1210,7 @@
     "📏",
     "Evals",
     "Hold out test sets and compare the base and tuned model row by row.",
-    "x"
+    "r"
    ],
    [
     "🏅",
@@ -1273,7 +1273,7 @@
     "🖌️",
     "Write from your files",
     "Summaries, letters, posts and translations, written on your computer.",
-    "u"
+    "r"
    ],
    [
     "🔊",
@@ -1303,7 +1303,7 @@
     "📻",
     "Your own podcast",
     "Episodes made from your files, with a private feed for your podcast app.",
-    "u"
+    "r"
    ],
    [
     "🎤",
@@ -1576,7 +1576,7 @@
     "🎁",
     "Lighter first use",
     "Waveforms and voice samples of common sound files need nothing downloaded.",
-    "u"
+    "r"
    ],
    [
     "📤",
@@ -1594,19 +1594,19 @@
     "📋",
     "Every model, listed",
     "What each built-in model is for, its size, its licence and when it downloads; each one pinned and checked before use.",
-    "u"
+    "r"
    ],
    [
     "♿",
     "Accessible to everyone",
     "Works by keyboard and screen reader, with clear contrast in light and dark and text up to 150%. Checked on every page.",
-    "u"
+    "r"
    ],
    [
     "🗄️",
     "Metadata in your archive",
     "Every file Fusion copies to your archive carries its tags, people, homes and the original's checksum inside it, readable by any photo or media app. Your originals never change.",
-    "u"
+    "r"
    ],
    [
     "📈",

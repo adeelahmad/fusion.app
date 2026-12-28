@@ -26,6 +26,8 @@ use fusion_reads::api::{Api, Reply, Request};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use pycompat::Py;
+
 use crate::llm;
 use crate::{App, app_of};
 
@@ -48,6 +50,9 @@ pub struct How {
     pub min: usize,
     /// The file's name, for `auto` (code by extension).
     pub name: String,
+    /// The headings a document was read with, in order (their level, and the line as it stands in the text): the
+    /// text kept of a Markdown, Word or web page has no `#` before them.
+    pub headings: Vec<(usize, String)>,
 }
 
 impl Default for How {
@@ -58,6 +63,7 @@ impl Default for How {
             overlap: 150,
             min: 80,
             name: String::new(),
+            headings: Vec::new(),
         }
     }
 }
@@ -91,6 +97,16 @@ fn heading_of(line: &str) -> Option<(usize, String)> {
     }
     let title = rest.trim().trim_end_matches('#').trim();
     (!title.is_empty()).then(|| (hashes, title.to_string()))
+}
+
+impl How {
+    /// Which way `auto` takes for this text, with the headings known.
+    fn auto(&self, text: &str) -> &'static str {
+        match auto_strategy(text, &self.name) {
+            "recursive" if self.headings.len() >= 2 => "markdown",
+            s => s,
+        }
+    }
 }
 
 /// Which way `auto` takes for this text.
@@ -344,15 +360,17 @@ fn markdown(cs: &[char], how: &How) -> Vec<Piece> {
     let mut start = 0;
     let mut cur_heading = String::new();
     let mut in_fence = false;
+    let mut known = how.headings.iter().peekable();
     for &(a, b) in &lines {
         let line: String = cs[a..b].iter().collect();
+        let kept = known.next_if(|(_, t)| t == line.trim()).cloned();
         if line.trim_start().starts_with("```") {
             in_fence = !in_fence;
         }
         if in_fence {
             continue;
         }
-        if let Some((level, title)) = heading_of(line.trim_end_matches('\n')) {
+        if let Some((level, title)) = kept.or_else(|| heading_of(line.trim_end_matches('\n'))) {
             if a > start {
                 sections.push((start, a, cur_heading.clone()));
             }
@@ -405,7 +423,7 @@ pub fn split(text: &str, how: &How) -> Vec<Piece> {
         return Vec::new();
     }
     let strategy = match how.strategy.as_str() {
-        "" | "auto" => auto_strategy(text, &how.name),
+        "" | "auto" => how.auto(text),
         s => s,
     };
     let raw: Vec<Piece> = match strategy {
@@ -567,7 +585,38 @@ fn how_of(params: &Value, name: &str) -> How {
         overlap: num("overlap", 150).min(5000),
         min: num("min", 80).min(5000),
         name: name.to_string(),
+        headings: Vec::new(),
     }
+}
+
+/// The headings `doc.text` kept of a resource's sections (none for a document in pages, or one with no headings).
+fn headings_of(api: &Api, resource: i64) -> Vec<(usize, String)> {
+    let kept = api.store().and_then(|st| {
+        fusion_reads::db::one(
+            &st,
+            "SELECT data FROM derivatives WHERE resource_id = ? AND kind = 'pages' AND key = 'text' ORDER BY id DESC \
+             LIMIT 1",
+            &[Py::Int(resource.into())],
+        )
+    });
+    let Ok(Some(row)) = kept else {
+        return Vec::new();
+    };
+    let data: Value =
+        serde_json::from_str(&fusion_reads::db::at(&row, "data").to_str()).unwrap_or(Value::Null);
+    let items = data["items"].as_array().cloned().unwrap_or_default();
+    items
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| i["page"].is_null())
+        .filter_map(|(n, i)| {
+            let title = i["label"].as_str()?.trim();
+            // (a section before the first heading is called by its number)
+            let none = title.is_empty() || title == format!("Section {}", n + 1);
+            let level = i["level"].as_u64().unwrap_or(1).clamp(1, 6);
+            (!none).then(|| (level as usize, title.to_string()))
+        })
+        .collect()
 }
 
 /// `text.chunk`.
@@ -654,7 +703,10 @@ impl Step for Chunk {
             Some(v) => llm::as_text(v),
             None => llm::resource_text(app, ctx.resource)?.text(),
         };
-        let how = how_of(ctx.params, ctx.resource.name.as_deref().unwrap_or(""));
+        let mut how = how_of(ctx.params, ctx.resource.name.as_deref().unwrap_or(""));
+        if inputs.get("text").is_none_or(Value::is_null) {
+            how.headings = headings_of(&app.api, ctx.resource.id);
+        }
         let use_saved = ctx
             .params
             .get("use_saved")
@@ -770,11 +822,14 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply, PyError> 
                         .to_string(),
                 )
             };
-            let how = how_of(&b, &name);
+            let mut how = how_of(&b, &name);
+            if rid > 0 {
+                how.headings = headings_of(api, rid);
+            }
             let use_saved = b.get("use_saved").and_then(Value::as_bool).unwrap_or(true);
             let (pieces, saved) = chunks_for(&home, rid, &text, &how, use_saved);
             let strategy = match how.strategy.as_str() {
-                "" | "auto" => auto_strategy(&text, &name).to_string(),
+                "" | "auto" => how.auto(&text).to_string(),
                 s => s.to_string(),
             };
             let mut v = preview(&text, &pieces, saved, &strategy);
@@ -860,6 +915,26 @@ Pick a file and press go; it is ready when the light is green.\n";
         assert_eq!(hs, vec!["Guide", "Guide › Install", "Guide › Use"]);
         assert!(texts(t, &ps)[1].starts_with("## Install"));
         assert_eq!(auto_strategy(t, "guide.md"), "markdown");
+    }
+
+    /// A document's kept text has no `#`: its headings are the ones it was read with.
+    #[test]
+    fn headings_a_document_was_read_with() {
+        let t = "Guide\nIntro words here that are long enough to stand alone.\nInstall\nRun the installer and Use it \
+when it says done.\nUse\nOpen the app and pick a file.\n";
+        let how = How {
+            min: 20,
+            headings: vec![
+                (1, "Guide".into()),
+                (2, "Install".into()),
+                (2, "Use".into()),
+            ],
+            ..How::default()
+        };
+        let hs: Vec<String> = split(t, &how).into_iter().map(|p| p.heading).collect();
+        assert_eq!(hs, vec!["Guide", "Guide › Install", "Guide › Use"]);
+        assert_eq!(how.auto(t), "markdown");
+        assert_eq!(How::default().auto(t), "recursive");
     }
 
     #[test]

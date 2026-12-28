@@ -27,7 +27,7 @@ Every recording transcribed, cleaned up and tied to the people speaking.
 - **Waveform player** (Tested on a Mac): See the waveform with people's faces at the moments they speak, under videos too.
 - **One person, one row** (Developed and tested): Speakers with the same name become one person, and you can merge or unmerge people.
 - **Accurate notifications** (Developed and tested): Each finished run tells you how many files were transcribed, and quiet runs stay quiet.
-- **Loudness, channels and alignment** (Developed, not yet tested for real): Two-channel calls written down with who said what, loudness as broadcasters measure it, and the sound's shape in the small player.
+- **Loudness, channels and alignment** (Tested on a Mac): Two-channel calls written down with who said what, loudness as broadcasters measure it, and the sound's shape in the small player.
 
 ## Video and screen
 
@@ -37,14 +37,14 @@ Meetings, screen recordings and home videos, searchable frame by frame.
 - **Every video understood** (Tested on a Mac): Each video's key moments are read for text, objects, scenes, captions and faces by themselves.
 - **Text on screen** (Developed and tested): Reads the text in every frame, so you can search what was on screen and when.
 - **Scene search** (Tested on a Mac): Find shots by describing them, by dropping in a still, or by picking a frame, with timecodes and clips.
-- **Moments by picture search** (Developed, not yet tested for real): Picture search also finds the matching moments inside videos.
+- **Moments by picture search** (Tested on a Mac): Picture search also finds the matching moments inside videos.
 - **Faces in videos** (Tested on a Mac): People in your videos are found and recognised once face recognition is on.
 - **Lookalikes and duplicates** (Developed and tested): Finds exact copies and, separately, similar videos with a score. Nothing is deleted without you.
 - **Your existing videos too** (Developed and tested): Videos already in your folders get the same treatment as new ones.
 - **Steps on screen** (Experimental): Works out the clicks, typing and scrolling in a screen recording, and you check each step.
 - **Watch with captions** (Developed and tested): Play any video on its page with a poster frame and captions.
-- **Video toolkit** (Developed, not yet tested for real): Frames every few seconds, shot cuts, motion and still stretches, clips, summary reels, tracked objects, and frames to a video or PDF.
-- **Video training sets** (Developed, not yet tested for real): Scores shots for looks, watermarks and motion, drops the poor ones, captions the rest and exports them for training.
+- **Video toolkit** (Tested on a Mac): Frames every few seconds, shot cuts, motion and still stretches, clips, summary reels, tracked objects, and frames to a video or PDF.
+- **Video training sets** (Tested on a Mac): Scores shots for looks, watermarks and motion, drops the poor ones, captions the rest and exports them for training.
 - **Input recorder** (Open (coming soon)): Real clicks and keystrokes recorded between frames, only when you choose to.
 - **Subtitles and blurring** (Developed, not yet tested for real): Subtitles from the transcript, a translation or your own text, and copies with faces, private text and private words hidden.
 - **Split, convert and enlarge** (Tested on a Mac): Long meetings in named parts, videos small enough to send, and old ones made larger with a before and after view.
@@ -61,18 +61,18 @@ Your photo library, understood on your own computer.
 - **Show where** (Tested on a Mac): Draws a box around the words or thing you searched for in a picture.
 - **Photo text by meaning** (Tested on a Mac): Text read off photos is searchable by what it means, not just exact words.
 - **Text in many scripts** (Developed, not yet tested for real): Reads Urdu, Arabic, Hindi, Russian, Greek, Korean, Thai, Chinese, Japanese and more in pictures and scans, on your computer.
-- **Your existing tags** (Developed, not yet tested for real): Reads XMP, IPTC and Google Takeout details, and links tagged names to people.
+- **Your existing tags** (Tested on a Mac): Reads XMP, IPTC and Google Takeout details, and links tagged names to people.
 - **Sensitive picture flags** (Tested on a Mac): Flags nudity, violence or weapons, and can keep them out of datasets.
 - **Restore and upscale** (Developed and tested): Restores faces in old photos and upscales pictures and video frames 2x or 4x.
 - **Any file in your folders** (Developed, not yet tested for real): Every other kind of file in a watched folder has a page of its own too.
-- **More text engines** (Developed, not yet tested for real): Apple's own text recognition as a second reader, on a Mac.
+- **More text engines** (Tested on a Mac): Apple's own text recognition as a second reader, on a Mac.
 
 ## Documents, email and web
 
 Everything you read and write, searchable in one place.
 
 - **Every document format** (Tested on a Mac): PDF, Word, PowerPoint, Excel, OpenDocument, Markdown, HTML, EPUB and text, with scans read by OCR.
-- **Read like a transcript** (Developed, not yet tested for real): Open a document, email or web page and read it page by page, with Find, the names it says highlighted and linked, and the same panels as a recording.
+- **Read like a transcript** (Tested on a Mac): Open a document, email or web page and read it page by page, with Find, the names it says highlighted and linked, and the same panels as a recording.
 - **Tables and fields from any PDF** (Tested on a Mac): Headings, tables and form fields found on each page by a layout model on your computer, scans included: tables as CSV, fields like Invoice date as facts you can search.
 - **A language on every file** (Tested on a Mac): Each file and recording knows its own language and its translations, found on your computer, Roman Urdu included. Filter Files by language.
 - **Searchable PDFs** (Tested on a Mac): Turn scans into archival PDF/A files with selectable text.
@@ -118,7 +118,7 @@ Find anything, then see how it all connects.
 - **Google's operators** (Developed, not yet tested for real): Quotes, minus, OR, intitle:, filetype:, site: and 2019..2023 work in the search box, with person:, tag: and folder: for your own archive.
 - **One box for everything** (Developed, not yet tested for real): Press Cmd+K to jump to any page, setting, person or file, do a sum, or start something.
 - **Answers with sources** (Developed, not yet tested for real): An AI answer above your results, from a model on your computer, with numbered sources. Results from the web too, if you add a search server.
-- **One list of what waits for you** (Developed, not yet tested for real): Voices to name, things to file, emails, possible doubles and approvals, answered in one place.
+- **One list of what waits for you** (Tested on a Mac): Voices to name, things to file, emails, possible doubles and approvals, answered in one place.
 - **Knowledge graph** (Developed and tested): An interactive map of people, places and things, with groups, claims and snapshots.
 - **Who matters most, and who goes together** (Tested on a Mac): Each person's rank among your people, and the cluster of people heard with them most, on the People page and every person's page.
 - **3D graph and other views** (Developed and tested): Turn the map in 3D, or lay it out as groups, trees or a list and table. Walk from item to item, box or lasso a selection, find the path between two, export it.
@@ -165,8 +165,8 @@ Your own AI engineers: tell them what you want and they do it, asking before any
 - **You choose what it may do** (Developed, not yet tested for real): Ask for everything, Autopilot or Allow everything. It asks before touching your files, deleting, sending or spending.
 - **Ask with citations** (Developed and tested): Answers come out whole, cite your recordings, documents and email, and continue where they stopped.
 - **Deep research and reports** (Tested on a Mac): Quick answers or deep research over many steps, and a report saved with your notes. Stop any time and continue from the last step.
-- **Export and collect conversations** (Developed, not yet tested for real): Save any conversations as OpenAI-style JSON to train on, Markdown, HTML or PDF, and gather what the AI read into a collection.
-- **Several models** (Developed, not yet tested for real): Your main model plus Ollama on this computer or a second provider, with a fallback. Ask can also read folders you allow and search the web.
+- **Export and collect conversations** (Tested on a Mac): Save any conversations as OpenAI-style JSON to train on, Markdown, HTML or PDF, and gather what the AI read into a collection.
+- **Several models** (Tested on a Mac): Your main model plus Ollama on this computer or a second provider, with a fallback. Ask can also read folders you allow and search the web.
 - **Attachments and chat folders** (Developed and tested): Attach files or give a chat its own folder, and the AI reads only inside it.
 - **A safe shell per chat** (Developed, not yet tested for real): Each conversation gets its own sandboxed computer, and fixes you make become training labels.
 - **Connect ChatGPT and other apps** (Developed, not yet tested for real): Secure sign-in lets ChatGPT and other AI apps use Fusion, and you approve each one.
@@ -191,11 +191,11 @@ Automate anything on a visual canvas, no code needed.
 - **Decisions you can count on** (Tested on a Mac): Choose one, yes or no, or a score, by a small local model that says how sure it is.
 - **Read aloud** (Tested on a Mac): Any text spoken in one of 59 voices and ten languages, made on your computer.
 - **Run control** (Developed and tested): Cancel, retry a failed item or replay from any step, and see a file's path through a run.
-- **Pause and resume** (Developed, not yet tested for real): Pause a run, a machine or everything. The work stops, its memory is freed, and Resume carries on where it stopped.
+- **Pause and resume** (Tested on a Mac): Pause a run, a machine or everything. The work stops, its memory is freed, and Resume carries on where it stopped.
 - **Webhooks and triggers** (Developed and tested): Start or resume runs from webhooks, events, tags or new files.
 - **Flow control** (Tested on a Mac): Limits, throttles, debounce, priorities, waits and scheduled sleeps.
 - **Traces and dashboard** (Tested on a Mac): Step logs, a run timeline, events and bulk re-runs.
-- **A/B tests** (Developed, not yet tested for real): Try a variant beside the real run, score both and compare.
+- **A/B tests** (Tested on a Mac): Try a variant beside the real run, score both and compare.
 - **Human approval** (Developed and tested): A workflow can stop and ask you. Approve or reject in the app or on Telegram.
 - **AI and cloud costs** (Developed and tested): Every AI call and cloud use priced before it runs, held to your budgets, and paid machines started only with your OK.
 - **A cheap model for bulk work** (Developed, not yet tested for real): Clean up names, label, make questions and answers and rank at scale with a small model: DeepSeek for cents, or free on your own computer with Ollama, every call counted.
@@ -215,7 +215,7 @@ Turn your own knowledge into clean, private training data.
 - **AI apps make datasets** (Developed, not yet tested for real): Let ChatGPT, Claude or any MCP app create datasets and add examples. Everything it writes waits for your review before a version is frozen.
 - **Screen-text datasets** (Developed and tested): Frames and their on-screen text for vision models.
 - **Computer-use datasets** (Developed and tested): Checked screen steps become training data for computer-use models.
-- **Speech datasets** (Developed, not yet tested for real): Tick lines in Search, check the words, and they're ready to train on.
+- **Speech datasets** (Tested on a Mac): Tick lines in Search, check the words, and they're ready to train on.
 - **Make data from documents** (Developed, not yet tested for real): Chunks, label trees, questions in your style, answers with reasoning and multi-turn conversations.
 - **Fix the cuts** (Developed, not yet tested for real): See how a document is split and move the cuts by hand.
 - **Picture Q&A** (Developed, not yet tested for real): Questions and answers about your pictures or a PDF's pages.
@@ -226,13 +226,13 @@ Turn your own knowledge into clean, private training data.
 - **Genre and audience** (Developed, not yet tested for real): Write questions for different readers, like 'how-to for beginners'.
 - **Your own prompts** (Developed, not yet tested for real): Edit every prompt Fusion uses to make data, or reset to the built-in one.
 - **A simpler Datasets page** (Developed and tested): Browse examples as cards, keep or fix them, have a model make more, and finish in one place.
-- **Similarity sets** (Developed, not yet tested for real): Tick passages in Search and judge each beside its nearest: “not similar” shows the next one. Your answers fine-tune search by meaning and become a dataset.
+- **Similarity sets** (Tested on a Mac): Tick passages in Search and judge each beside its nearest: “not similar” shows the next one. Your answers fine-tune search by meaning and become a dataset.
 - **Facts and questions** (Tested on a Mac): Every recording, document and email gets the facts it states and the questions it answers, in its own language (English, Urdu, Punjabi, Hindi and more), found by small local models and checked against the text. Change any of them: every version is kept.
-- **Which passage answers?** (Developed, not yet tested for real): A question and the passages search found for it, stacked: pick the one that answers it. Your picks become a reranking dataset.
-- **Build Q&A** (Developed, not yet tested for real): Pick recordings or files and get every question they answer, with its answer and passage, as a ready-to-train Q&A dataset.
+- **Which passage answers?** (Tested on a Mac): A question and the passages search found for it, stacked: pick the one that answers it. Your picks become a reranking dataset.
+- **Build Q&A** (Tested on a Mac): Pick recordings or files and get every question they answer, with its answer and passage, as a ready-to-train Q&A dataset.
 - **Parquet and Hugging Face** (Tested on a Mac): Download a dataset as Parquet, or publish it with a card, private by default.
 - **Examples from a spreadsheet** (Tested on a Mac): Pick the columns, and each row becomes an example.
-- **More like the ones you kept** (Developed, not yet tested for real): New examples in the style of yours, each one reviewed by you.
+- **More like the ones you kept** (Tested on a Mac): New examples in the style of yours, each one reviewed by you.
 
 ## Training and evaluation
 
@@ -246,7 +246,7 @@ Train small models that are truly yours, and prove they got better.
 - **Leaderboard** (Experimental): See which model wins your blind picks, ranked by Elo.
 - **Playground** (Developed, not yet tested for real): Ask up to three models side by side, with time and tokens.
 - **Same or not?** (Developed, not yet tested for real): Judge pairs of faces, voices or pictures and train Fusion to match like you do.
-- **Evals** (Experimental): Hold out test sets and compare the base and tuned model row by row.
+- **Evals** (Tested on a Mac): Hold out test sets and compare the base and tuned model row by row.
 - **Benchmarks** (Experimental): Trusted test sets, a judge calibrated to you, and a review-and-improve loop.
 - **Rented GPUs** (Experimental): Train on RunPod (spot pods too, resuming when taken back), AWS, Lambda or Azure in five steps: paste the key, confirm the price. Held to your budget.
 - **Chat model fine-tuning** (Experimental): Fine-tune OpenAI-compatible chat models, including Azure OpenAI, starting from the demo's dataset.
@@ -260,12 +260,12 @@ Train small models that are truly yours, and prove they got better.
 
 Make new things from what you know.
 
-- **Write from your files** (Developed, not yet tested for real): Summaries, letters, posts and translations, written on your computer.
+- **Write from your files** (Tested on a Mac): Summaries, letters, posts and translations, written on your computer.
 - **Read aloud** (Developed, not yet tested for real): Your text in one voice or two, made on your computer.
 - **Pictures from words** (Developed, not yet tested for real): Drawn by your own ComfyUI, with its workflow or yours.
 - **Email it to yourself** (Developed, not yet tested for real): Anything you made, sent to your own address and nowhere else.
 - **Short clips** (Tested on a Mac): Clips from your pictures, videos and words.
-- **Your own podcast** (Developed, not yet tested for real): Episodes made from your files, with a private feed for your podcast app.
+- **Your own podcast** (Tested on a Mac): Episodes made from your files, with a private feed for your podcast app.
 - **Voice studio** (Developed, not yet tested for real): A script line by line, each with its own voice.
 
 ## Privacy, storage and devices
@@ -314,12 +314,12 @@ Private by default, one app, running on your own hardware.
 - **Siri, Shortcuts and Apple Watch** (Experimental): Ask your library something by voice, use it in your own shortcuts, or record and get answers from your wrist. Other apps get an answer only when you allow it.
 - **Sandboxes on a chosen machine** (Developed, not yet tested for real): Run any sandboxed tool or training on another of your machines, over your private network only.
 - **Intelligent auto-scaling** (Developed, not yet tested for real): Add compute as the queue grows and within your budget: your own machines first, then cloud ones, with GPUs for transcription.
-- **Lighter first use** (Developed, not yet tested for real): Waveforms and voice samples of common sound files need nothing downloaded.
+- **Lighter first use** (Tested on a Mac): Waveforms and voice samples of common sound files need nothing downloaded.
 - **Share bundles** (Tested on a Mac): Say who may have a file, and package only that.
 - **Your data, your terms** (Tested on a Mac): Package a dataset for others to train on, with consent noted and your terms.
-- **Every model, listed** (Developed, not yet tested for real): What each built-in model is for, its size, its licence and when it downloads; each one pinned and checked before use.
-- **Accessible to everyone** (Developed, not yet tested for real): Works by keyboard and screen reader, with clear contrast in light and dark and text up to 150%. Checked on every page.
-- **Metadata in your archive** (Developed, not yet tested for real): Every file Fusion copies to your archive carries its tags, people, homes and the original's checksum inside it, readable by any photo or media app. Your originals never change.
+- **Every model, listed** (Tested on a Mac): What each built-in model is for, its size, its licence and when it downloads; each one pinned and checked before use.
+- **Accessible to everyone** (Tested on a Mac): Works by keyboard and screen reader, with clear contrast in light and dark and text up to 150%. Checked on every page.
+- **Metadata in your archive** (Tested on a Mac): Every file Fusion copies to your archive carries its tags, people, homes and the original's checksum inside it, readable by any photo or media app. Your originals never change.
 - **Live monitoring** (Tested on a Mac): Processor, memory and graphics (Apple Silicon and NVIDIA), live, for this machine and every machine you added. Limits warn you when one stays high.
 - **Voice chat** (Developed, not yet tested for real): Talk to Fusion and hear the answer: hold to talk or go hands-free, interrupt any time. Your words show as you speak and never leave your computer.
 

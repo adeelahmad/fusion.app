@@ -1,0 +1,1 @@
+- **"Transcribe the rest" keeps your corrections and adds the missing lines.** It ran as an ordinary transcription instead: the lines left out by a voice rule were still missing, and a line you had corrected went back to what the model wrote. The same for `fusion run --fill-gaps` and `--partial`, and for AI apps that ask for it.

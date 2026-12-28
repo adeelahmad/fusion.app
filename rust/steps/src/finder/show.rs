@@ -8,6 +8,7 @@ use fusion_catalogue::Store;
 use fusion_config::Result;
 use fusion_reads::catalog::{self, HIT_CLOSE, HIT_OPEN, Query};
 use fusion_reads::py::{get_or_none, number, s, str_or_empty};
+use fusion_reads::rag_texts::IS_LIST;
 use fusion_reads::{db, rules as rl};
 use pycompat::{Dict, Py};
 use serde_json::{Value, json};
@@ -318,7 +319,7 @@ fn passages(
                 "SELECT t.resource_id AS rid, t.kind, t.page, t.t0, \
                  snippet(resource_fts, 0, '{HIT_OPEN}', '{HIT_CLOSE}', '…', 28) AS snip, resource_fts.rank AS score \
                  FROM resource_fts JOIN resource_text t ON t.id = resource_fts.rowid WHERE resource_fts MATCH ? AND \
-                 t.resource_id IN (SELECT value FROM json_each(?)) ORDER BY score LIMIT 1000"
+                 t.resource_id IN (SELECT value FROM json_each(?)) ORDER BY {IS_LIST}, score LIMIT 1000"
             ),
             &[s(rl::search_fts(words)), ids.clone()],
         )?

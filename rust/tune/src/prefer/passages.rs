@@ -222,8 +222,11 @@ fn from_search(st: &Store, topic: &str, f: &mut Found) -> Result<()> {
     if !f.full() && has_table(st, "resource_fts")? {
         let hits = q(
             st,
-            "SELECT t.id, t.resource_id, t.text FROM resource_fts JOIN resource_text t ON t.id = resource_fts.rowid \
-             WHERE resource_fts MATCH ? ORDER BY rank LIMIT 20",
+            &format!(
+                "SELECT t.id, t.resource_id, t.text FROM resource_fts JOIN resource_text t ON t.id = resource_fts.rowid \
+                 WHERE resource_fts MATCH ? AND NOT {} ORDER BY rank LIMIT 20",
+                fusion_reads::rag_texts::IS_LIST
+            ),
             &[Py::Str(query)],
         )
         .unwrap_or_default();

@@ -606,6 +606,26 @@ fn what_an_answer_is_written_from() -> Result<()> {
     assert!(!got.is_empty() && got.len() <= 5);
     assert_eq!(got[0]["ref"], "x9001", "{got:?}");
     assert!(got[0]["text"].as_str().is_some_and(|t| t.len() > 10));
+    // a file's key phrases hold the words more densely than its pages: the page is what's read and shown
+    db::exec(
+        &st,
+        "INSERT INTO resource_text(resource_id, kind, text) VALUES (9001, 'keyword', 'rent, budget, travel')",
+        &[],
+    )?;
+    db::commit(&st)?;
+    for q in ["rent travel budget", "how much rent?"] {
+        let got = crate::finder::sources::sources(&api, &st, &crate::finder::Ask::new(q), 5, 3000)?;
+        let one = got.iter().find(|g| g["ref"] == "x9001");
+        let one = one.ok_or_else(|| fail("the report isn't found"))?;
+        for k in ["text", "snippet"] {
+            assert!(
+                one[k]
+                    .as_str()
+                    .is_some_and(|t| t.contains("Rent went up") || t.contains("covers rent")),
+                "{q} {k}: {one}"
+            );
+        }
+    }
     // files with any of the words come after those with all of them, once each
     let ask = crate::finder::Ask::new("budget invoice zebra");
     let got = crate::finder::sources::sources(&api, &st, &ask, 8, 3000)?;

@@ -8,6 +8,7 @@ use fusion_config::Result;
 use fusion_reads::api::Api;
 use fusion_reads::db;
 use fusion_reads::py::{number, str_or_empty};
+use fusion_reads::rag_texts::IS_LIST;
 use fusion_reads::rules as rl;
 use pycompat::Py;
 use serde_json::{Value, json};
@@ -169,8 +170,10 @@ fn file(st: &Store, id: i64, r: &Value, terms: &[String], chars: usize) -> Resul
     if !terms.is_empty() && fts_here(st)? {
         rows = db::all(
             st,
-            "SELECT t.text, t.t0, t.page FROM resource_fts JOIN resource_text t ON t.id = resource_fts.rowid \
-             WHERE resource_fts MATCH ? AND t.resource_id = ? ORDER BY resource_fts.rank LIMIT 1",
+            &format!(
+                "SELECT t.text, t.t0, t.page FROM resource_fts JOIN resource_text t ON t.id = resource_fts.rowid \
+                 WHERE resource_fts MATCH ? AND t.resource_id = ? ORDER BY {IS_LIST}, resource_fts.rank LIMIT 1"
+            ),
             &[s(rl::search_fts(terms)), rid.clone()],
         )?;
     }
@@ -179,14 +182,20 @@ fn file(st: &Store, id: i64, r: &Value, terms: &[String], chars: usize) -> Resul
     {
         rows = db::all(
             st,
-            "SELECT text, t0, page FROM resource_text WHERE resource_id = ? AND page = ? ORDER BY id LIMIT 1",
+            &format!(
+                "SELECT t.text, t.t0, t.page FROM resource_text t WHERE t.resource_id = ? AND t.page = ? \
+                 ORDER BY {IS_LIST}, t.id LIMIT 1"
+            ),
             &[rid.clone(), Py::Int(page.into())],
         )?;
     }
     if rows.is_empty() {
         rows = db::all(
             st,
-            "SELECT text, t0, page FROM resource_text WHERE resource_id = ? ORDER BY length(text) > 40 DESC, id LIMIT 1",
+            &format!(
+                "SELECT t.text, t.t0, t.page FROM resource_text t WHERE t.resource_id = ? \
+                 ORDER BY {IS_LIST}, length(t.text) > 40 DESC, t.id LIMIT 1"
+            ),
             &[rid],
         )?;
     }

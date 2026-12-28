@@ -370,6 +370,10 @@ impl Pausing {
         if let Some(cp) = copier {
             cp.pause(now);
         }
+        let snapshots = lock(&me.storage.snapshots).clone();
+        if let Some(sn) = snapshots.filter(|_| now) {
+            sn.put_down();
+        }
     }
 
     fn tell(&self) {

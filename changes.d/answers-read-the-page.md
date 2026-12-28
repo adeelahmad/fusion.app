@@ -1,0 +1,1 @@
+- **AI answers in Search read the page, not a list of its key words.** For a document or web page, the model could be handed only the file's key phrases ("deposit, flat, rent") and so had nothing to answer from. It now gets the passage with your words in it, results show that passage too, and the passages offered for Better answer? leave such lists out.

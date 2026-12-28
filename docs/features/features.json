@@ -336,7 +336,7 @@
      "status": "d",
      "feature": "Namespaces (Work, Home and more): kept apart in every way, each its own home; a switcher you can reorder; search across them as a facet; MCP lists them and searches one or all",
      "where": "PR 89 (ADR-076)",
-     "gap": "Merged 8 Dec; switching restarts the server on the other home. Not yet used on the Mac.",
+     "gap": "Merged 8 Dec; switching restarts the server on the other home. Partly run on the Mac 28 Dec with invented files: made, ordered, switched and kept apart. Results from two at once, and from an AI app, not seen yet.",
      "journey": "Pick Work or Home from the switcher › everything (files, search, people, settings) belongs to that space › search or ask MCP across one or all",
      "verified": false
     },
@@ -1957,15 +1957,16 @@
      "status": "d",
      "feature": "Knowledge editor: BlockSuite (the editor AFFiNE is built on) on every recording, collection, person, topic and graph name; slash menu for blocks, pictures and files dropped in, kept as you type",
      "where": "/notes/<thing>, recording page › Notes, topic and person pages",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: by hand: notes on two recordings and a person, saved, with a to-do block. Pictures and files dropped into a note not tried.",
      "journey": "Open a person or recording › Notes › type / for a block › write › it is saved as you type",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Visual whiteboards: any notes page switches to an endless canvas (BlockSuite edgeless) to arrange notes, shapes and pictures in space",
      "where": "/notes/<thing> › Canvas",
-     "gap": "",
+     "gap": "Partly run on the Mac 28 Dec with invented files: a page opened as a canvas and stayed one after a reload; nothing arranged on it yet.",
      "journey": "Open a notes page › Canvas › place notes, shapes and pictures › switch back to Page any time",
      "verified": false
     },
@@ -1973,9 +1974,10 @@
      "status": "d",
      "feature": "Connected notes: @ links people and graph names, # links recordings and collections; each page lists the pages that link to it",
      "where": "/notes/<thing>",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: links to people and to recordings kept, and each linked thing lists the page.",
      "journey": "Type @Foo › pick Foo › the link opens their page › their page lists this one under pages that link here",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2503,9 +2505,10 @@
      "status": "d",
      "feature": "Encrypted backups and restore to your own storage: one press on a drive or cloud drive, only what changed is sent, they go on after an interruption, check themselves, put files back as a test, and hold everything a new computer needs",
      "where": "Settings › Backups, fusion backup, /api/backups (ADR-164)",
-     "gap": "Tried with invented archives and with restic itself; not yet seen finishing on a very large archive in daily use. Partly run on the Mac 28 Dec with invented files: backup_e2e: 16 of 17. 30 of 30 recordings came back; after a dropped connection the backup was still going when the time ran out on a slowed Mac.",
+     "gap": "Tried with invented archives and with restic itself; not yet seen finishing on a very large archive in daily use. Ran on the Mac 28 Dec with invented files: backup_e2e: 26 of 26, with a dropped connection that goes on by itself.",
      "journey": "Settings › Backups › Back up here › keep the recovery key › it says when the last good backup was › on a new computer, the recovery key puts everything back",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2552,9 +2555,10 @@
      "status": "d",
      "feature": "Share by label: files marked private, for people you choose or for anyone, and a package of only what its audience may have, with contact details covered and where pictures were taken left out",
      "where": "Library › Share, /api/share (ADR-172)",
-     "gap": "A PDF or Office file goes in as it is. Fusion makes the package; you put it where people can get it.",
+     "gap": "A PDF or Office file goes in as it is. Fusion makes the package; you put it where people can get it. Ran on the Mac 28 Dec with invented files: share_e2e: 28 of 28.",
      "journey": "Library › Share › find files › label them › pick who it's for › See what goes in › Make the package › Save it › open index.html",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",

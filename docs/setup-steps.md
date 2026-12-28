@@ -139,7 +139,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | What you use | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open **Settings › What you use**. Nothing to set up; it counts by itself, on your computer only. |
 | Docs site on MkDocs Material at /docs | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open fusion.app.adeelahmad.net/docs. Nothing to install: the docs are on the website. |
 | Suits the computer it starts on, for free | 8 (4+4) ? | 8 (4+4) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Nothing to set: Fusion picks it on its first start. |
-| Windows download | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open PowerShell; Paste the install line; Press Return. Works from the first release with a Windows build. |
+| Windows download | n/a | n/a | None. | Windows only: open PowerShell, paste the line, press Return (3 steps). |
 | Live monitoring | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open **Settings › Monitor** (or click the bars top right). Another machine's charts need it added as a node first. |
 | To review | 5 (4+1) ? | 5 (4+1) ? | None. | Own steps: Open **Home › To review**. Nothing to set up. |
 | Capture | 6 (4+2) ? | 6 (4+2) ? | None. | Own steps: Open **Capture**; Press **Record**. The browser asks once for the microphone. |

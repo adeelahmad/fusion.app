@@ -606,7 +606,7 @@
      "status": "d",
      "feature": "Windows download: the desktop app and installer for Windows",
      "where": "scripts/windows-setup.sh · desktop.yml (windows) · site/install.ps1",
-     "gap": "An installer with Fusion's window, installed, opened, updated and removed on a GitHub Windows runner; in the next release. It isn't signed, so Windows asks before opening one downloaded with a browser. No sandbox on Windows, and nobody has used it on their own PC.",
+     "gap": "An installer with Fusion's window, installed, opened, updated and removed on a GitHub Windows runner; in the next release. 0.6.0 has fusion.exe in a zip and opens in the browser. It isn't signed, so Windows asks before opening one downloaded with a browser. No sandbox on Windows, and nobody has used it on their own PC.",
      "journey": "Paste the line in PowerShell, or download the installer and open it › Fusion opens in a window of its own with the same pages as on the Mac › paste the line again to update",
      "verified": false
     },

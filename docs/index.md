@@ -9,9 +9,9 @@ small models that stay yours.
 
 **One application. Multiple machines. One private, self-managed AI infrastructure.**
 
-!!! warning "Public alpha (0.5.0)"
-    Fusion runs every day for its maintainer, but it is early. Mac (Apple Silicon) and Linux (x86-64) today;
-    Windows comes with the next release. Check [the feature list](FEATURES.md) before you rely on a
+!!! warning "Public alpha (0.6.0)"
+    Fusion runs every day for its maintainer, but it is early. It runs on Mac (Apple Silicon), Linux and
+    Windows (x86-64); the Windows build is new, and nobody has used it on their own PC yet. Check [the feature list](FEATURES.md) before you rely on a
     feature, and keep backups of anything that matters.
 
 **What.** One program, `fusion`: the command line, the server and the web app in a single binary, with a desktop
@@ -83,7 +83,7 @@ tested automatically but not yet used for real (or limited, as noted), 💡 plan
 | MCP server for ChatGPT, Claude and other assistants | ✅ | Read-only tools; OAuth 2.1 sign-in for remote apps is ⚙️ |
 | The whole learning loop running by itself | 💡 | Every stage exists; joining them without hand-offs is the next milestone |
 | Auto-scaling over your machines and the cloud | ⚙️ | For transcription steps in workflows; tested with pretend machines |
-| Windows release | ⚙️ | An installer with its own window, from the next release |
+| Windows release | ⚙️ | New in 0.6.0: opens in the browser, no sandbox yet; an installer with its own window comes with the next release |
 
 Every model Fusion runs, with its size and licence, is on [the models page](models.md). How many steps each feature
 takes from nothing is on [the setup steps page](setup-steps.md).

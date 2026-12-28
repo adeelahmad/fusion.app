@@ -2,7 +2,7 @@
 
 > Fusion moves knowledge from people to AI: a platform for building AI that learns from your life, on infrastructure you control. It transcribes, searches and connects your recordings, videos, pictures, documents and email around people, and turns your corrections into datasets and models you own. Open source, MIT, Mac and Linux.
 
-Status: public alpha 0.5.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.
+Status: public alpha 0.6.0. Mac (Apple Silicon), Linux (x86-64) and Windows (x86-64).
 Website: https://fusion.app.adeelahmad.net/  Source: https://github.com/adeelahmad/fusion.app  Downloads: https://github.com/adeelahmad/fusion.app/releases  Licence: MIT
 
 Statuses: Developed and tested = used for real on a real computer; Developed, not yet tested for real = covered by automated tests only; Experimental = built but needs real accounts or hardware to run; Open (coming soon) = not built yet.
@@ -296,7 +296,7 @@ Private by default, one app, running on your own hardware.
 - **Any API, program or MCP tool as a node** (Developed, not yet tested for real): Wrap an API call, a command-line program or an MCP server's tool as a node in a few lines of YAML, no code.
 - **Python steps** (Developed and tested): Run Python safely inside the sandbox, with packages, and calls only to the sites you name.
 - **Desktop app** (Developed and tested): A native app with the Fusion mark in the menu bar, and Settings on Cmd+,.
-- **Windows app** (Developed, not yet tested for real): Fusion for Windows has an installer and a window of its own, from the next release.
+- **Windows app** (Developed, not yet tested for real): Paste one line in PowerShell, and Fusion opens in your browser. An installer and a window of its own come with the next release.
 - **Anonymous statistics, only if you say yes** (Developed, not yet tested for real): Fusion asks once whether to send anonymous counts (version, system, which parts are used). Off by default; you can preview exactly what is sent.
 - **What you use** (Developed, not yet tested for real): See how often you use each feature, what you left and what you never opened. Counted on your computer, never sent.
 - **Install with Homebrew** (Developed, not yet tested for real): brew install for the Mac app and the fusion command, updated with each release.

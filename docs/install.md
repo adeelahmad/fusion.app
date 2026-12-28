@@ -26,7 +26,7 @@ On Windows 10 or 11 (64-bit Intel or AMD), open PowerShell from the Start menu a
 irm https://fusion.app.adeelahmad.net/install.ps1 | iex
 ```
 
-This works from the first release that has a Windows build: until then it says there isn't one and changes nothing.
+The first release with a Windows build is 0.6.0.
 It needs no administrator rights. It checks the download's SHA-256, puts Fusion in
 `%LOCALAPPDATA%\Programs\Fusion`, adds it to the Start menu and your PATH, and opens it in a window of its own. Closing the
 app stops Fusion. Paste the line again to update.

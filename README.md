@@ -16,7 +16,7 @@ check the model, and ask you before anything that touches your files, deletes or
 **Knowledge transfer from humans to AI. Turn your knowledge into AI models you own.** Most AI apps help people use
 what AI knows. Fusion works the other way: it helps AI learn what you know, on machines you own.
 
-> **Public alpha (0.5.0).** Mac and Linux today; Windows coming soon. The learning loop is built in. Fusion works
+> **Public alpha (0.6.0).** Mac, Linux and Windows. The learning loop is built in. Fusion works
 > every day for its maintainer, but it is early: expect rough edges, read [what is verified](docs/FEATURES.md)
 > before relying on a feature, and keep backups of anything that matters.
 
@@ -95,7 +95,7 @@ make run        # starts Fusion: the server and the web app on http://127.0.0.1:
 and needs nothing else installed; models and pinned tools (a static ffmpeg among them) download on first use,
 checked against their checksums. `fusion doctor` shows what's ready.
 
-**Windows (64-bit, Windows 10 or 11)**: from the next release, paste
+**Windows (64-bit, Windows 10 or 11)**: paste
 `irm https://fusion.app.adeelahmad.net/install.ps1 | iex` in PowerShell ([docs/install.md](docs/install.md#windows)).
 
 **What it needs**: 8 GB of memory is enough, with no graphics card, account, key or payment.

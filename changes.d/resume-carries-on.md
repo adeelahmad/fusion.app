@@ -1,0 +1,1 @@
+- **Resume carries on with every recording.** When you paused while Fusion was putting off an English recording until after the others, that recording waited until Fusion was started again. It's taken up again now.

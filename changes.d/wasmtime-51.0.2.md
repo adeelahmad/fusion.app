@@ -1,0 +1,1 @@
+- **Plugins run on wasmtime 51.0.2.** It fixes three security holes (RUSTSEC-2026-0691, -0692 and -0693) that could let a WebAssembly plugin crash Fusion or write to its memory.

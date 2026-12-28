@@ -2,7 +2,7 @@
 
 > Fusion moves knowledge from people to AI: a platform for building AI that learns from your life, on infrastructure you control. It transcribes, searches and connects your recordings, videos, pictures, documents and email around people, and turns your corrections into datasets and models you own. Open source, MIT, Mac and Linux.
 
-Status: public alpha 0.6.0. Mac (Apple Silicon), Linux (x86-64) and Windows (x86-64).
+Status: public alpha 0.5.0. Mac (Apple Silicon) and Linux (x86-64); Windows coming soon.
 Website: https://fusion.app.adeelahmad.net/  Source: https://github.com/adeelahmad/fusion.app  Downloads: https://github.com/adeelahmad/fusion.app/releases  Licence: MIT
 
 Statuses: Developed and tested = used for real on a real computer; Developed, not yet tested for real = covered by automated tests only; Experimental = built but needs real accounts or hardware to run; Open (coming soon) = not built yet.
@@ -233,7 +233,7 @@ Train small models that are truly yours, and prove they got better.
 - **Your own GPU machine** (Experimental): Add a Linux GPU box from your Mac and Fusion sets itself up there.
 - **Publish to Hugging Face** (Experimental): Publish your trained adapters to a private Hugging Face repository.
 - **Vision and computer-use models** (Open (coming soon)): Train models on your screen and meeting datasets.
-- **An AI model of your own** (Developed, not yet tested for real): Teach Fusion's own model from the files you pick, on this computer, free and with no graphics card.
+- **Local LLM fine-tuning** (Open (coming soon)): Fine-tune a local language model on your own Q&A.
 - **Live training progress** (Open (coming soon)): Watch remote training as it happens and see eval scores beside your workflows.
 
 ## Create
@@ -267,7 +267,7 @@ Private by default, one app, running on your own hardware.
 - **Any API, program or MCP tool as a node** (Developed, not yet tested for real): Wrap an API call, a command-line program or an MCP server's tool as a node in a few lines of YAML, no code.
 - **Python steps** (Developed and tested): Run Python safely inside the sandbox.
 - **Desktop app** (Developed and tested): A native app with the Fusion mark in the menu bar, and Settings on Cmd+,.
-- **Fusion for Windows** (Developed, not yet tested for real): Paste one line in PowerShell, and Fusion opens in your browser. Windows 10 and 11, 64-bit; no app window of its own yet.
+- **Windows app** (Open (coming soon)): Fusion for Windows. It builds today, and the download comes once its checks pass.
 - **Anonymous statistics, only if you say yes** (Developed, not yet tested for real): Fusion asks once whether to send anonymous counts (version, system, which pages are used). Off by default; you can preview exactly what is sent.
 - **Install with Homebrew** (Developed, not yet tested for real): brew install for the Mac app and the fusion command, updated with each release.
 - **Native settings** (Developed and tested): Settings are stored the way your system expects them to be.
@@ -351,7 +351,7 @@ Private by default, one app, running on your own hardware.
 - Anonymous usage statistics, only if you say yes: one question on first run (off by default), a fixed set of fields (version, system, which pages and nodes are used, counts), Settings › Privacy and fusion usage-stats on|off|status|preview
 - Docs site on MkDocs Material at /docs: user guides, architecture and flow diagrams, the threat model, security scan, network list, extending guides (build a node, a plugin); docs as pages on the website with a sitemap
 - Suits the computer it starts on, for free: without a graphics card a new install uses small speech models (`light`) that tell the language themselves, keeps to 60% of the memory below 16 GB, and uses Fusion's own AI model with no key
-- Windows download with a one-line installer
+- Windows download: the desktop app and installer for Windows
 - Live monitoring: processor, memory and graphics charts (Apple Silicon through Metal/MPS, NVIDIA through CUDA, each card), the last 10 minutes, the busiest programs and Fusion's share, for this machine and every node or rented machine, a meter in the header, limits that alert
 - To review: everything waiting for you in one list (voices to name, homes, kinds, email, possible doubles, approvals, answers to check), answered in place
 - Capture: record with the microphone, add or drop files, paste a link, and see what is being uploaded and read

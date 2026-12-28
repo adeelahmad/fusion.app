@@ -1,0 +1,1 @@
+- Compare models scores each kind of eval question by its own rule (true or false, one choice, several choices, short answer, open) and shows a line for each kind, so you can see where the fine-tuned model got better (docs/user/fine-tuning-and-evals.md).

@@ -1,0 +1,1 @@
+- Functions: "Sandboxes at once" lets a function answer up to 20 calls side by side, and background (`Event`) calls that fail are run again after 1 and 2 minutes, as on Lambda. Set "Retries for background calls" to 0 if running twice would do harm (docs/user/functions.md).

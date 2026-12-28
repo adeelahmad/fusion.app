@@ -464,12 +464,12 @@
      "verified": false
     },
     {
-     "status": "d",
-     "feature": "Windows download with a one-line installer",
+     "status": "l",
+     "feature": "Windows download: the desktop app and installer for Windows",
      "where": "desktop.yml (windows) · site/install.ps1",
-     "gap": "fusion.exe in a zip and a one-line PowerShell installer, tried on a GitHub Windows runner; first released in 0.6.0. No app window of its own yet (it opens in the browser), no sandbox on Windows, and nobody has used it on their own PC.",
+     "gap": "fusion.exe in a zip and a one-line PowerShell installer, tried on a GitHub Windows runner; in the next release. No app window of its own yet (it opens in the browser), no sandbox on Windows, and nobody has used it on their own PC.",
      "journey": "Paste the line in PowerShell › Fusion opens in the browser with the same pages as on the Mac",
-     "verified": false
+     "verified": null
     },
     {
      "status": "d",

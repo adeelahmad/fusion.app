@@ -1,0 +1,1 @@
+- People › Catch up: before you see or call someone, what you said you'd do for them, what they said they'd do for you, what to ask about, and who you haven't talked to in a while. Each has the words and the moment to play. Free, found on your computer with no AI service; nothing is sent to anyone (docs/user/catch-up.md). On a phone, the top bar no longer runs off the side.

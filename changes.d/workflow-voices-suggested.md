@@ -1,0 +1,1 @@
+- People: a person's page also suggests voices your own workflows found (Speakers, then Index voices), with a clip. "It's them" puts the file on their page and in the people graph, and stays when the workflow runs again (docs/user/people.md).

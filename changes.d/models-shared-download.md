@@ -1,0 +1,1 @@
+- **Two workflows that need the same new model both get it:** when both asked while it was still downloading, the second could fail with "No such file or directory".

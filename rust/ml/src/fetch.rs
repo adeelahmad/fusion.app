@@ -114,6 +114,22 @@ impl Taking {
     }
 }
 
+/// Whether this open file is still the one at `path`: another download may have moved or removed it.
+#[cfg(unix)]
+fn still_at(file: &std::fs::File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    match (file.metadata(), path.metadata()) {
+        (Ok(a), Ok(b)) => (a.dev(), a.ino()) == (b.dev(), b.ino()),
+        _ => false,
+    }
+}
+
+/// (Where files have no such number, one that's gone is all that can be seen.)
+#[cfg(not(unix))]
+fn still_at(_: &std::fs::File, path: &Path) -> bool {
+    path.exists()
+}
+
 /// The download itself. A connection that drops or a server that's busy is tried again, going on from where it
 /// stopped (a pinned file even after Fusion was closed), so a slow connection gets there. Two that want the same file
 /// at once, in one Fusion or two, wait for one download.
@@ -135,23 +151,30 @@ fn fetch_from(
     let tmp = dest.with_file_name(format!("{name}.partial"));
     let stamp = || dest.metadata().and_then(|m| m.modified()).ok();
     let before = stamp();
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&tmp)
-        .map_err(|e| failed(&e))?;
-    // (a disk that can't lock, some network ones, downloads as before)
-    let _ = file.lock();
-    if stamp().is_some_and(|now| Some(now) != before) {
-        // another one brought it while this one waited; what this one opened is empty or that very file
-        let _ = file.unlock();
-        if tmp.metadata().is_ok_and(|m| m.len() == 0) {
-            let _ = std::fs::remove_file(&tmp);
+    let file = loop {
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&tmp)
+            .map_err(|e| failed(&e))?;
+        // (a disk that can't lock, some network ones, downloads as before)
+        let _ = file.lock();
+        let ours = still_at(&file, &tmp);
+        if stamp().is_some_and(|now| Some(now) != before) {
+            // another one brought it while this one waited; the empty file this one opened goes, unless it's another's
+            if cfg!(unix) && ours && file.metadata().is_ok_and(|m| m.len() == 0) {
+                let _ = std::fs::remove_file(&tmp);
+            }
+            let _ = file.unlock();
+            return Ok(dest.to_path_buf());
         }
-        return Ok(dest.to_path_buf());
-    }
+        // moved or removed while this one waited: what's written to it would be found by nobody
+        if ours {
+            break file;
+        }
+    };
     let mut taking = Taking::open(file, pin).map_err(|e| failed(&e))?;
     let mut tries = 0;
     loop {
@@ -182,8 +205,13 @@ fn fetch_from(
             taking.empty().map_err(|e| failed(&e))?;
         }
     }
+    // put in place before the lock goes, so one that waits finds it there and not a `.partial` about to move
+    let moved = std::fs::rename(&tmp, dest);
     let _ = taking.file.unlock();
-    std::fs::rename(&tmp, dest).map_err(|e| failed(&e))?;
+    // (once more unlocked, for a system that won't move a locked file)
+    moved
+        .or_else(|_| std::fs::rename(&tmp, dest))
+        .map_err(|e| failed(&e))?;
     Ok(dest.to_path_buf())
 }
 
@@ -418,6 +446,34 @@ mod tests {
         assert_eq!(asked.len(), 3);
         assert!(asked[2].contains("range: bytes=400-999"), "{asked:?}");
         assert!(said.borrow().iter().any(|m| m.contains("429")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn several_that_want_the_same_file_at_once_all_get_it() {
+        let dir = std::env::temp_dir().join(format!("fusion_fetch_same_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let whole = vec![7u8; 5000];
+        let sum = sha(&whole);
+        for round in 0..40 {
+            let mut answer =
+                b"HTTP/1.1 200 OK\r\nContent-Length: 5000\r\nConnection: close\r\n\r\n".to_vec();
+            answer.extend_from_slice(&whole);
+            let Some((url, _run)) = server(vec![answer; 6]) else {
+                return;
+            };
+            let dest = dir.join(format!("m{round}.bin"));
+            let all: Vec<_> = std::thread::scope(|s| {
+                let each: Vec<_> = (0..6)
+                    .map(|_| s.spawn(|| fetch_checked(&url, &dest, Some((5000, &sum)), &|_| {})))
+                    .collect();
+                each.into_iter().map(|t| t.join().ok()).collect()
+            });
+            for got in all {
+                assert!(matches!(got, Some(Ok(_))), "round {round}: {got:?}");
+            }
+            assert_eq!(std::fs::read(&dest).ok().as_deref(), Some(&whole[..]));
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

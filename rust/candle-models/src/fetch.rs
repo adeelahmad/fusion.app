@@ -57,6 +57,22 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
+/// Whether this open file is still the one at `path`: another download may have moved or removed it.
+#[cfg(unix)]
+fn still_at(file: &std::fs::File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    match (file.metadata(), path.metadata()) {
+        (Ok(a), Ok(b)) => (a.dev(), a.ino()) == (b.dev(), b.ino()),
+        _ => false,
+    }
+}
+
+/// (Where files have no such number, one that's gone is all that can be seen.)
+#[cfg(not(unix))]
+fn still_at(_: &std::fs::File, path: &Path) -> bool {
+    path.exists()
+}
+
 /// The file's path under `cache`, downloaded first if it isn't there yet (or is the wrong size). A line
 /// goes to `log` when a download starts, and every 5 s while a large one runs.
 pub fn hub_file(cache: &Path, file: &HubFile, log: &dyn Fn(&str)) -> Result<PathBuf> {
@@ -78,6 +94,33 @@ pub fn hub_file(cache: &Path, file: &HubFile, log: &dyn Fn(&str)) -> Result<Path
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let tmp = dest.with_file_name(format!("{name}.partial"));
+    // two that want the same file at once, in one Fusion or two, wait for one download
+    // (a disk that can't lock, some network ones, downloads as before)
+    let mut out = loop {
+        let out = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&tmp)
+            .map_err(|e| failed(&e))?;
+        let _ = out.lock();
+        let ours = still_at(&out, &tmp);
+        if dest
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == file.size)
+        {
+            // another one brought it while this one waited; the empty file this one opened goes, unless it's another's
+            if cfg!(unix) && ours && out.metadata().is_ok_and(|m| m.len() == 0) {
+                let _ = std::fs::remove_file(&tmp);
+            }
+            let _ = out.unlock();
+            return Ok(dest);
+        }
+        // moved or removed while this one waited: what's written to it would be found by nobody
+        if ours {
+            break out;
+        }
+    };
     log(&format!(
         "Downloading {} ({}) from {}",
         file.path,
@@ -91,7 +134,7 @@ pub fn hub_file(cache: &Path, file: &HubFile, log: &dyn Fn(&str)) -> Result<Path
             .call()
             .map_err(|e| failed(&e))?;
         let mut body = resp.body_mut().with_config().limit(file.size + 1).reader();
-        let mut out = std::fs::File::create(&tmp).map_err(|e| failed(&e))?;
+        out.set_len(0).map_err(|e| failed(&e))?;
         let mut hash = Sha256::new();
         let (mut done, mut last) = (0u64, Instant::now());
         let mut buf = vec![0u8; 1 << 20];
@@ -123,10 +166,17 @@ pub fn hub_file(cache: &Path, file: &HubFile, log: &dyn Fn(&str)) -> Result<Path
         Ok(())
     })();
     if let Err(e) = got {
-        let _ = std::fs::remove_file(&tmp);
+        // emptied, not removed: one that waits has this file open, and would write one nobody could find
+        let _ = out.set_len(0);
         return Err(e);
     }
-    std::fs::rename(&tmp, &dest).map_err(|e| failed(&e))?;
+    // put in place before the lock goes, so one that waits finds it there
+    let moved = std::fs::rename(&tmp, &dest);
+    let _ = out.unlock();
+    // (once more unlocked, for a system that won't move a locked file)
+    moved
+        .or_else(|_| std::fs::rename(&tmp, &dest))
+        .map_err(|e| failed(&e))?;
     Ok(dest)
 }
 

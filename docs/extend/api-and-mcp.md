@@ -42,7 +42,7 @@ sequenceDiagram
 | Changes | Every method other than GET and HEAD needs the header `X-Fusion: 1` (no cross-site forms). |
 | Host | When it listens on this computer, the `Host` must be `127.0.0.1`, `localhost` or `::1` (no DNS rebinding). |
 | Errors | JSON `{"error": "..."}` with the status: 401 not signed in, 403 refused, 404 not found, 400 bad input, 503 a tool is missing, 507 storage full. |
-| A plugin's own token | A plugin's program calls `http://127.0.0.1:<port>/as-plugin/api/...` with `Authorization: Bearer fpl_...`, and only what its `permissions.api` names and you allowed. Make or take away the token in Settings › Plugins. It isn't a sign-in: it works nowhere else. |
+| A plugin's own token | A plugin's program calls `http://127.0.0.1:<port>/as-plugin/api/...` with `Authorization: Bearer fpl_...`, and only what its `permissions.api` names and you allowed. Make or take away the token in Automate › Plugins. It isn't a sign-in: it works nowhere else. |
 | No sign-in | `/iiif/...` and `/public/...` (GET), `POST /hooks/<id>` (its own token), `POST /api/login`. |
 
 ```sh

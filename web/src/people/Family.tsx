@@ -1,5 +1,5 @@
 // /family - Family: who is what to whom, drawn the way families are, a generation a row. Said once, it reads both ways
-// ("Omar's mother is Sara" is also "Sara's son is Omar"), and what follows from it is asked, never assumed (ADR-148).
+// ("John's mother is Foo" is also "Foo's son is John"), and what follows from it is asked, never assumed (ADR-148).
 import {useId, useMemo, useState} from 'react';
 import {post, del, qs, useApi} from '../api';
 import {useEvents} from '../events';
@@ -45,7 +45,7 @@ async function untie(t: Tie, reload: () => void) {
   reload();
 }
 
-/** "Omar's [mother] is [Sara]": a new name makes a new person. */
+/** "John's [mother] is [Foo]": a new name makes a new person. */
 export function TieForm({person, words, reload}: {person?: string; words: string[]; reload: () => void}) {
   let voices = useApi<{voices: {name: string; auto: number}[]}>('/api/voices');
   let id = useId();

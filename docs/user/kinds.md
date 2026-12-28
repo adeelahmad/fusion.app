@@ -55,7 +55,7 @@ Topic and person pages have a **Kind** picker at the top, beside the Home picker
 thing's graph type when the kind (or a kind above it) covers one: making a name a Place makes its type Location.
 **Undo** puts back both.
 
-**Links** opens how the thing links to others: "Ali attended Launch day", "Lahore located in Pakistan". Pick which way,
+**Links** opens how the thing links to others: "John attended Launch day", "London located in England". Pick which way,
 the relation, then find the other thing by name and press **Link**. **Take away** removes a link, with Undo.
 
 A thing with a kind can only link where its kind fits the relation: a Place can't attend an event. The message says

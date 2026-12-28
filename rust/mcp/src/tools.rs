@@ -117,7 +117,7 @@ pub const API_TOOLS: [&str; 50] = [
 const INSTRUCTIONS: &str = "Fusion is an archive of recorded conversations, transcribed, with speakers named, \
 collections and a knowledge graph of the people, places and things mentioned. Every tool only reads, but the \
 datasets' (below). Start with \
-search_words (words, with filters like speaker:Ali year:2024), search_meaning (what's meant, in the recordings \
+search_words (words, with filters like speaker:John year:2024), search_meaning (what's meant, in the recordings \
 and in documents, emails and text read from pictures, once indexed) or graph_find and graph_walk (people, places, \
 things and how they connect); open a recording with recording_info and read it with read_recording. Cite \
 recordings as [#id @ hh:mm:ss] and files as [x12 p.3]. Beyond recordings, \

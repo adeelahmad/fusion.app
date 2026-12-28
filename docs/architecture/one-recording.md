@@ -2,7 +2,7 @@
 
 **A recording dropped in a watched folder becomes a searchable transcript with its speakers, its faces and the people behind them, without you pressing anything.**
 
-**What.** The path of one audio or video file, "Team meeting 2026-03-02.mp4", from the moment it lands in a watched folder to the moment you find Sara's words in search and see her on her person page.
+**What.** The path of one audio or video file, "Team meeting 2026-03-02.mp4", from the moment it lands in a watched folder to the moment you find John's words in search and see them on their person page.
 
 **Where.** The watcher (`rust/watch`), the transcription batch (`rust/pipeline`), the catalogue (`rust/catalogue`, `rust/resources`), the flow engine (`rust/flow`, `rust/app/src/flows.rs`) and the built-in flows (`rust/steps/src/builtin.rs`).
 

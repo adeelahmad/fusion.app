@@ -7,7 +7,7 @@
  {
   "split": "train",
   "input": "How much did the contractor quote for the renovation?",
-  "output": "Twelve lakh, for the kitchen and the bathroom."
+  "output": "Twelve thousand, for the kitchen and the bathroom."
  },
  {
   "split": "train",
@@ -27,7 +27,7 @@
  {
   "split": "test",
   "input": "Who will be called about the second quote?",
-  "output": "Khan sahab, the contractor, tomorrow."
+  "output": "Baker, the contractor, tomorrow."
  },
  {
   "split": "train",
@@ -57,7 +57,7 @@
  {
   "split": "train",
   "input": "What happened in the budget meeting on 15 April 2024?",
-  "output": "The same plan as the budget review: the renovation budget, the twelve lakh quote, a second quote and the car payment reminder."
+  "output": "The same plan as the budget review: the renovation budget, the twelve thousand quote, a second quote and the car payment reminder."
  },
  {
   "split": "validation",
@@ -71,8 +71,8 @@
  },
  {
   "split": "train",
-  "input": "Is twelve lakh the upper limit for the renovation?",
-  "output": "Yes. In the call from Lahore the budget is kept to no more than twelve lakh."
+  "input": "Is twelve thousand the upper limit for the renovation?",
+  "output": "Yes. In the call from London the budget is kept to no more than twelve thousand."
  },
  {
   "split": "train",
@@ -82,12 +82,12 @@
  {
   "split": "train",
   "input": "Who is coming over in the evening in the launch planning meeting?",
-  "output": "Rashid sahab, so dinner will be early."
+  "output": "Jones, so dinner will be early."
  },
  {
   "split": "train",
   "input": "Why is dinner early that evening?",
-  "output": "Because Rashid sahab is coming."
+  "output": "Because Jones is coming."
  },
  {
   "split": "train",
@@ -97,7 +97,7 @@
  {
   "split": "test",
   "input": "Who should be told that the launch party card has arrived?",
-  "output": "Sara."
+  "output": "Bar."
  },
  {
   "split": "train",
@@ -107,7 +107,7 @@
  {
   "split": "train",
   "input": "What does the launch party card say about the address?",
-  "output": "It has the address of the house in Lahore on it."
+  "output": "It has the address of the house in London on it."
  },
  {
   "split": "train",
@@ -122,17 +122,17 @@
  {
   "split": "train",
   "input": "What still needs to be booked for the party?",
-  "output": "Tickets to Lahore."
+  "output": "Tickets to London."
  },
  {
   "split": "train",
   "input": "Where is the launch party?",
-  "output": "In Lahore."
+  "output": "In London."
  },
  {
   "split": "validation",
   "input": "What language is the launch planning meeting in?",
-  "output": "Urdu, written in Latin letters, with a few English words."
+  "output": "English."
  },
  {
   "split": "train",
@@ -142,7 +142,7 @@
  {
   "split": "train",
   "input": "What happened in the second launch planning meeting on 1 June 2024?",
-  "output": "It goes over the same plan again: an early dinner, milk and eggs, the card for Sara, the party on the fifteenth and tickets to Lahore."
+  "output": "It goes over the same plan again: an early dinner, milk and eggs, the card for Bar, the party on the fifteenth and tickets to London."
  },
  {
   "split": "train",
@@ -151,38 +151,38 @@
  },
  {
   "split": "train",
-  "input": "Who called from Lahore on 20 May 2024?",
-  "output": "The first speaker called Ali after arriving in Lahore."
+  "input": "Who called from London on 20 May 2024?",
+  "output": "The first speaker called John after arriving in London."
  },
  {
   "split": "train",
-  "input": "How was the flight to Lahore?",
+  "input": "How was the flight to London?",
   "output": "Fine, there were no problems."
  },
  {
   "split": "train",
-  "input": "Has the renovation started, according to the call from Lahore?",
+  "input": "Has the renovation started, according to the call from London?",
   "output": "Yes, work on the kitchen is under way."
  },
  {
   "split": "test",
   "input": "How long will the kitchen work take?",
-  "output": "About two weeks, according to Khan sahab."
+  "output": "About two weeks, according to Baker."
  },
  {
   "split": "train",
   "input": "Who said the kitchen would take two weeks?",
-  "output": "Khan sahab, the contractor."
+  "output": "Baker, the contractor."
  },
  {
   "split": "train",
-  "input": "What budget reminder was given in the call from Lahore?",
-  "output": "To keep an eye on the budget and spend no more than twelve lakh."
+  "input": "What budget reminder was given in the call from London?",
+  "output": "To keep an eye on the budget and spend no more than twelve thousand."
  },
  {
   "split": "train",
   "input": "Are the party preparations going on?",
-  "output": "Yes, the call from Lahore says the party preparations are under way."
+  "output": "Yes, the call from London says the party preparations are under way."
  },
  {
   "split": "train",
@@ -191,7 +191,7 @@
  },
  {
   "split": "train",
-  "input": "What did Ali ask first in the call from Lahore?",
+  "input": "What did John ask first in the call from London?",
   "output": "How things are at the house and whether the renovation has started."
  },
  {
@@ -207,22 +207,22 @@
  {
   "split": "train",
   "input": "How many recordings are in the demo?",
-  "output": "Six: two budget meetings, two launch planning meetings, a call from Lahore and a launch jingle."
+  "output": "Six: two budget meetings, two launch planning meetings, a call from London and a launch jingle."
  },
  {
   "split": "train",
   "input": "Which recordings talk about the renovation budget?",
-  "output": "The budget review of November 2023, the budget meeting of April 2024 and the call from Lahore."
+  "output": "The budget review of November 2023, the budget meeting of April 2024 and the call from London."
  },
  {
   "split": "train",
   "input": "Which recordings are about the launch party?",
-  "output": "The two launch planning meetings, and the call from Lahore mentions it too."
+  "output": "The two launch planning meetings, and the call from London mentions it too."
  },
  {
   "split": "validation",
-  "input": "What links the budget meetings and the call from Lahore?",
-  "output": "The kitchen renovation, the contractor Khan sahab and the twelve lakh budget."
+  "input": "What links the budget meetings and the call from London?",
+  "output": "The kitchen renovation, the contractor Baker and the twelve thousand budget."
  },
  {
   "split": "train",
@@ -237,12 +237,12 @@
  {
   "split": "test",
   "input": "Which city comes up most often in the demo?",
-  "output": "Lahore."
+  "output": "London."
  },
  {
   "split": "train",
   "input": "What is the contractor's name?",
-  "output": "Khan sahab."
+  "output": "Baker."
  },
  {
   "split": "train",
@@ -251,7 +251,7 @@
  },
  {
   "split": "validation",
-  "input": "What did the contractor's twelve lakh cover?",
+  "input": "What did the contractor's twelve thousand cover?",
   "output": "The kitchen and the bathroom of the house renovation."
  },
  {
@@ -262,7 +262,7 @@
  {
   "split": "validation",
   "input": "Who will be at dinner on the evening of the launch planning?",
-  "output": "Rashid sahab is coming, so dinner is early."
+  "output": "Jones is coming, so dinner is early."
  },
  {
   "split": "validation",
@@ -271,12 +271,12 @@
  },
  {
   "split": "validation",
-  "input": "Where did the speaker arrive before calling Ali?",
-  "output": "In Lahore."
+  "input": "Where did the speaker arrive before calling John?",
+  "output": "In London."
  },
  {
   "split": "test",
-  "input": "How long does Khan sahab expect the kitchen to take?",
+  "input": "How long does Baker expect the kitchen to take?",
   "output": "Two weeks."
  },
  {
@@ -297,6 +297,6 @@
  {
   "split": "test",
   "input": "What must be booked to get to the party?",
-  "output": "Tickets to Lahore."
+  "output": "Tickets to London."
  }
 ]

@@ -92,7 +92,7 @@ pub static MORE: &[Action] = &[
     act("export_transcript", "Library", "GET", "/api/files/{id}/export", "format:txt|md|srt|vtt|dialog|json", Read, "One recording's transcript as text (format txt, md, srt, vtt, dialog, json).").say("give me the transcript | copy the transcript | a recording as a subtitle file").parts("id=the recording number;format=srt for subtitles, txt for words"),
     act("read_document", "Library", "GET", "/api/resources/{target}/reader", "limit:integer offset:integer", Read, "The text of a document, picture or email, piece by piece (target: x12).").say("read this document | what does this file say"),
     act("file_people", "Library", "GET", "/api/resources/{id}/people", "", Read, "The people a file is about."),
-    act("file_people_set", "Library", "PUT", "/api/resources/{target}/people", "people:array!", Change, "Say who a file is about: the whole list of names.").say("this document is about Hina"),
+    act("file_people_set", "Library", "PUT", "/api/resources/{target}/people", "people:array!", Change, "Say who a file is about: the whole list of names.").say("this document is about Foo"),
     act("metadata_set", "Library", "PATCH", "/api/resources/{id}/metadata", "", Change, "Change a file's metadata (read metadata first for the names)."),
     act("failed", "Library", "GET", "/api/failed", "limit:integer", Read, "Files that couldn't be read or transcribed, with why.").say("what failed | which files failed | errors"),
     act("failed_retry", "Library", "POST", "/api/failed/retry", "ids:array", Change, "Try the failed files again (ids, or all of them).").say("retry the failed files | try the failed ones again"),
@@ -130,7 +130,7 @@ pub static MORE: &[Action] = &[
 
     // ------------------------------------------------------------ People: voices, faces, family
     act("voices", "People", "GET", "/api/voices", "", Read, "Every named voice, how sure Fusion is, and voices with no name yet.").say("which voices have no name | unknown speakers"),
-    act("person_rename", "People", "POST", "/api/voices/{name}/rename", "to!", Change, "Rename a person (their voices, faces and mentions follow).").say("rename Ali to Ali Khan | her name is spelled wrong | the unknown person is my cousin").parts("name=their name as it is now;to=their new name"),
+    act("person_rename", "People", "POST", "/api/voices/{name}/rename", "to!", Change, "Rename a person (their voices, faces and mentions follow).").say("rename John to John Foo | her name is spelled wrong | the unknown person is my cousin").parts("name=their name as it is now;to=their new name"),
     act("person_unknown", "People", "DELETE", "/api/voices/{name}", "", Destructive, "Take a person's name off all their voices."),
     act("voice_suggestions", "People", "GET", "/api/voices/{name}/suggestions", "", Read, "Voices that may be this person."),
     act("voices_regroup", "People", "POST", "/api/voices/regroup", "", Change, "Match the voices again (a background job).").say("match the voices again"),
@@ -141,7 +141,7 @@ pub static MORE: &[Action] = &[
     act("faces_not", "People", "POST", "/api/faces/reject", "prints:array! name!", Change, "Say that faces aren't this person.").say("that's not her face").undo("faces_not_undo", ""),
     act("faces_not_undo", "People", "POST", "/api/faces/unreject", "prints:array! name!", Change, "Take back that faces aren't this person."),
     act("faces_forget", "People", "POST", "/api/faces/forget", "person group", Destructive, "Delete a person's face prints, or a group's.").say("forget this face | delete her face data"),
-    act("person_feed", "People", "GET", "/api/people/{name}/feed", "page:integer per:integer lines:integer", Read, "What a person said lately, recording by recording.").say("what did Ali say lately | what has Sara been saying"),
+    act("person_feed", "People", "GET", "/api/people/{name}/feed", "page:integer per:integer lines:integer", Read, "What a person said lately, recording by recording.").say("what did John say lately | what has Foo been saying"),
     act("person_profile", "People", "POST", "/api/people/{name}/profile", "", Change, "Write an AI profile of a person from what was said."),
     act("catch_up_read", "People", "POST", "/api/catch-up/read", "", Change, "Read the recordings again for promises and things to ask (a background job)."),
     act("catch_up_often", "People", "PUT", "/api/catch-up/person/{name}", "every:integer", Change, "How often you want to talk with someone, in days (null: no reminder).").say("remind me to call mum every week"),
@@ -167,7 +167,7 @@ pub static MORE: &[Action] = &[
     // ------------------------------------------------------------ Graph
     act("graph_entity", "Graph", "GET", "/api/graph/node/{nid}", "", Read, "One person, place or thing in the graph: what it's linked with and where it's mentioned."),
     act("graph_page", "Graph", "GET", "/api/graph/node/{nid}/dossier", "page:integer", Read, "Everything known about a person, place or thing, with quotes.").say("everything about"),
-    act("graph_path", "Graph", "GET", "/api/graph/path", "from! to!", Read, "How two people or things are connected.").say("how are they connected | what links Ali and the factory"),
+    act("graph_path", "Graph", "GET", "/api/graph/path", "from! to!", Read, "How two people or things are connected.").say("how are they connected | what links John and the factory"),
     act("graph_edit", "Graph", "PATCH", "/api/graph/entities/{entity_id}", "name type notes hidden:boolean", Change, "Rename a thing in the graph, change its type or notes, or hide it."),
     act("graph_relation_add", "Graph", "POST", "/api/graph/relations", "src:integer! dst:integer! type!", Change, "Link two things in the graph.").undo("graph_relation_delete", ""),
     act("graph_relation_delete", "Graph", "DELETE", "/api/graph/relations/{id}", "", Destructive, "Take a link out of the graph."),

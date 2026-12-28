@@ -266,7 +266,7 @@ What's in it:
   **player** (back / forward 10 s, speed, skip silence, the chapter you're in) over **who speaks when**
   (a row for each of the five who talk most, then the others, the chapters numbered on top) and the
   **transcript to read**: each speaker's paragraphs, the line being heard highlighted (follow playback),
-  how sure the speaker's name is ("Unsure · 0.42 · may be Sara", from how close the voice is to each
+  how sure the speaker's name is ("Unsure · 0.42 · may be Foo", from how close the voice is to each
   named voice: name them from there), sounds and moods as chips, names, places, amounts and dates
   underlined, notes on lines, Find (`/`, with next / previous); and beside it **Summary** (TL;DR and key
   points that play from their moment; Regenerate), **Speakers** (share of the talking, likeness, "It's
@@ -286,9 +286,9 @@ What's in it:
   restore), **Words**, **Activity**. Export as text, dialogue, subtitles, Markdown, PDF, JSON, a IIIF
   manifest, AI notes, WAV or the original.
 - **Collections**: picked by hand, by rules, or both. Rules are built condition by condition or written
-  (`transcript has budget or invoice`, `transcript ~ /lakh|crore/`, `voice = Ali and duration > 10m`,
-  `field.venue contains Lahore`, `notes contains visa`, `anything has gymkhana`,
-  `line(speaker = Ali and transcript has payment)`), previewed live; new recordings that match join by
+  (`transcript has budget or invoice`, `transcript ~ /deposit|invoice/`, `voice = John and duration > 10m`,
+  `field.venue contains London`, `notes contains visa`, `anything has marina`,
+  `line(speaker = John and transcript has payment)`), previewed live; new recordings that match join by
   themselves. Each has its recordings grid (take out / leave out), summaries by AI with their history,
   questions answered from its recordings only, words, and a IIIF Collection.
 - **People**: every voice Fusion tells apart, named or "Unknown N"; a profile with the feed of where
@@ -324,14 +324,14 @@ description. The best matches come first and their lines are shown with the word
 | `budget OR invoice` (or `\|`) | either |
 | `budget -draft` (or `NOT`, `!`) | without the word |
 | `budget (kitchen OR bathroom)` | groups |
-| `speaker:Ali said:budget translation:deadline` | who is in it; what was said in its lines |
+| `speaker:John said:budget translation:deadline` | who is in it; what was said in its lines |
 | `title:launch notes:card folder:2024 file:dinner` | your title, notes, the folder, the file name |
 | `lang:english status:failed in:Launch` | language, status (`completed`, `"in progress"`, `failed`, `"no speech"`...), a collection (`in:"two words"`) |
 | `views>5 views:0 viewed>2026-01` | how often its page was opened, and when last |
 | `year:2024 after:2024-03 before:2024-06` | when it was recorded |
 | `duration>10m size<50MB words>500 speakers>=3` | numbers (`!=` too) |
 | `is:edited has:notes is:video has:summary` | yes/no facts |
-| `venue:Lahore budget>1000` | your own fields (a field that doesn't exist: its value is searched as words, and it says so) |
+| `venue:London budget>1000` | your own fields (a field that doesn't exist: its value is searched as words, and it says so) |
 
 AND, OR and NOT work in any case where they sit between words; anywhere else they are words. Nothing
 in the box is an error: an unclosed bracket is closed for you, a stray one skipped. The same language

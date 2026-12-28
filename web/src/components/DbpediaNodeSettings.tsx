@@ -74,7 +74,7 @@ export function DbpediaNodeSettings() {
         </div>
       )}
       <div className={style({display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap'})}>
-        <TextField label="Try a name" value={name} onChange={setName} placeholder="Lahore"
+        <TextField label="Try a name" value={name} onChange={setName} placeholder="London"
           onKeyDown={e => { if (e.key === 'Enter' && name.trim()) test(); }} />
         <Button size="S" variant="secondary" isDisabled={!name.trim()} isPending={busy === 'test'} onPress={test}>Look it up</Button>
         {found !== null && <span className={style({font: 'body-sm'})}>{found}</span>}

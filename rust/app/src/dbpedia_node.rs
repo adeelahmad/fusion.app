@@ -192,7 +192,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply, Reply> {
             let b = body(req)?;
             let name = text(&b, "name");
             if name.is_empty() {
-                return Err(fail(400, "name: a name to look up, like Lahore"));
+                return Err(fail(400, "name: a name to look up, like London"));
             }
             let found = with_dbpedia(api, |d| d.lookup(&name, 5))?;
             let node = with_dbpedia(api, |d| d.node())?;

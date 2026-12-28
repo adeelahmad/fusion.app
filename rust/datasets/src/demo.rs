@@ -16,7 +16,7 @@ use crate::store::{self, Freeze, KEPT, Origin};
 pub const SLUG: &str = "demo-meeting-qa";
 pub const TITLE: &str = "Demo: meeting Q&A";
 const DESCRIPTION: &str = "Invented questions and answers about the demo's meetings (the renovation budget, the \
-     launch party, the call from Lahore), for trying a chat fine-tune. Nothing in it is yours.";
+     launch party, the call from London), for trying a chat fine-tune. Nothing in it is yours.";
 
 /// The rows: `[{split, input, output}]`.
 const ROWS: &str = include_str!("../../demo/meeting-qa.json");

@@ -118,5 +118,5 @@ tools.
 
   Fusion makes the call: HTTPS only, to those sites only, and redirects are not followed. The sites are part of what
   you approve, so approved code can't be pointed somewhere else. The code gets no keys.
-- **Packages.** Add them in Settings › Plugins › Python, or with `fusion python add python-dateutil`. They come from
+- **Packages.** Add them in Automate › Plugins › Python, or with `fusion python add python-dateutil`. They come from
   PyPI with what they need, checked by their SHA-256. Compiled packages, such as numpy, can't run in the sandbox.

@@ -68,7 +68,7 @@ PKCE): press **Allow** in Fusion when it asks. Full steps, what an app gets and 
 
 ## Things to ask
 
-- "What did Ali and I decide about the Lahore trip? Quote the moment."
+- "What did John and I decide about the London trip? Quote the moment."
 - "Who do I talk with most about launches, and what do they usually say?"
 - "Find the meeting where a whiteboard was on screen and show me the frames."
 - "What happened on 2 March 2024? Recordings, files and who was there."

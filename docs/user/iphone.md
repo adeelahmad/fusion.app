@@ -44,7 +44,7 @@ passes it on and can't read it. It sees that there was a call, when, and how big
 A device paired before Fusion could do this locks its calls after its next contact, by itself. To be sure nobody stood in
 between at that moment, unpair it and pair it again: the code on your screen carries your computer's key.
 
-1. On the computer, open **Settings › iPhone and iPad** and press **Pair a device**.
+1. On the computer, open **Capture › Phone** and press **Pair a device**.
 2. Point the device's camera at the code and tap the link. Fusion opens and pairs.
 
 The code works once, for 10 minutes. No camera at hand? Press **Copy the link instead**, get the link to the device,
@@ -160,7 +160,7 @@ up later.
 
 ### What a device may do
 
-Settings › iPhone and iPad on your computer has three switches for each device:
+Capture › Phone on your computer has three switches for each device:
 
 | Switch | Lets the device | At first |
 |---|---|---|
@@ -199,7 +199,7 @@ same entry changed in both places, the newer change wins.
 
 ## If the device is lost
 
-In **Settings › iPhone and iPad**, press **Unpair** beside it. It can't reach your Fusion from that moment. The
+In **Capture › Phone**, press **Unpair** beside it. It can't reach your Fusion from that moment. The
 dictionary stays on the device, behind its passcode, until the app is deleted.
 
 ## If something doesn't work
@@ -213,7 +213,7 @@ dictionary stays on the device, behind its passcode, until the app is deleted.
 | "Something answered, but not the Fusion this device is paired with" | Update Fusion on the computer: one from before calls were locked can't read them. If it stays, or you moved to a new computer, unpair the device and pair it again |
 | "This device's clock and your computer's are more than five minutes apart" | Set both to set the time by themselves |
 | "Your computer has another space open" | A device belongs to the [space](namespaces.md) it was paired in. Open that space on the computer |
-| "This device can't open your library", or it can look but not change | Turn on **Library** or **Add and change** for it in Settings › iPhone and iPad |
+| "This device can't open your library", or it can look but not change | Turn on **Library** or **Add and change** for it in Capture › Phone |
 | **Share** doesn't show Fusion | At the end of the row of apps, tap **More** and turn on **Fusion** |
 | A file stays under **Waiting to be sent** | Open the app while your computer is awake. **Remove** takes it back |
 | The app doesn't open | A free Apple account's 7 days are over: run `make iphone` again |

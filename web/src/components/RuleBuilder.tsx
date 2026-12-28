@@ -1,4 +1,4 @@
-// Collection rules: written as text (transcript has budget and voice = Ali) or built condition by condition
+// Collection rules: written as text (transcript has budget and voice = John) or built condition by condition
 // over any field - what was said, the recording, your fields - with AND / OR, regex and words; previewed live.
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {TextArea} from '@react-spectrum/s2/TextArea';
@@ -146,7 +146,7 @@ export function RuleBuilder({text, onChange}: {text: string; onChange: (text: st
               check({text: v});
             }}
             styles={style({width: 'full'})}
-            description="transcript has budget or invoice · transcript ~ /lakh|crore/ · voice = Ali and duration > 10m · field.venue contains Lahore · date within 90d · not folder contains Archive · line(speaker = Ali and transcript has payment)" />
+            description="transcript has budget or invoice · transcript ~ /deposit|invoice/ · voice = John and duration > 10m · field.venue contains London · date within 90d · not folder contains Archive · line(speaker = John and transcript has payment)" />
         </>
       ) : (
         <div className={style({display: 'flex', flexDirection: 'column', gap: 12})}>

@@ -60,13 +60,13 @@ It reads two things off those links:
   are themselves heard with many others ranks high. The People page shows it as **3 of 40**; someone heard with
   nobody else shows **Not linked** and comes last.
 - **Cluster**: people heard together more than with the rest, found with the Leiden method. A cluster is named after
-  its two highest-ranked people, such as **Sam, Noor and 4 more**.
+  its two highest-ranked people, such as **John, Foo and 4 more**.
 
 On **People**, sort by **Rank** or **Cluster**, or pick a cluster in **Cluster** to see only its people. A person's
 page shows their rank, how many people they're linked with, and the others in their cluster (pick a name to open them).
 
 **How do they know…** on a person's page: pick anyone else to see the chain of people between them, such as
-**Sam — 4 times together — Noor — 2 times together — Ali**. Fusion takes the chain with the fewest people in between
+**John — 4 times together — Foo — 2 times together — Bar**. Fusion takes the chain with the fewest people in between
 and, among those, the one whose people are together most often.
 
 Only faces and addresses that are someone count: a face nobody named, or an address you said isn't them, links nobody.

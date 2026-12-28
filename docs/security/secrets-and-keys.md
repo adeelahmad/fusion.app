@@ -45,7 +45,7 @@ flowchart LR
 | Ask's keys (for example a Brave Search key) | `ask-secrets.json` | You | ✅ |
 | Email passwords and tokens | `mail-secrets.json` | You | ✅ |
 | Webhook tokens (`fh_` plus 256 random bits) | `hook-secrets.json` | Fusion, per hook | ✅ |
-| Plugins' secret settings (RunPod's and AWS's keys) | `plugin-secrets.json` | You, in Settings › Plugins | ✅ |
+| Plugins' secret settings (RunPod's and AWS's keys) | `plugin-secrets.json` | You, in Automate › Plugins | ✅ |
 | Storage remotes' passwords | `storage-keys.json`; rclone's own config encrypted with `rclone-pass` (24 random bytes, Fusion's) when the home uses the store. `rclone-pass-before` is the one it replaced, when 0.1.0 to 0.5.0 made that one | You | ✅ |
 | Backup key, and from it the key of the [locked databases](../user/encryption.md) | `backup-key.json`, locked by your passphrase (scrypt) and a recovery key; the same locked copy in `databases-locked.json` once the databases are locked | Fusion | ✅ |
 | Datasets' install key (pseudonyms) | `datasets.key`, 32 random bytes | Fusion, the first time a dataset is masked | ✅ |

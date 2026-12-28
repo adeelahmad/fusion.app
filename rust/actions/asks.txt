@@ -8,9 +8,9 @@ resume | ok you can carry on working now
 memory monitor system | what's eating my RAM
 free_memory | unload the AI models from memory
 catch_up | who haven't I spoken to in ages
-catch_up_person | I'm seeing Bilal tomorrow, what should I ask him about
-catch_up_add | I promised Hina I'd send her the lease by Friday, note it down
-catch_up_mark | I've sent Hina the lease, tick that promise off
+catch_up_person | I'm seeing John tomorrow, what should I ask him about
+catch_up_add | I promised Foo I'd send her the lease by Friday, note it down
+catch_up_mark | I've sent Foo the lease, tick that promise off
 catch_up catch_up_person | what did I say I'd do for people
 collection_create | make me a collection called Road trips
 collections | what collections have I got
@@ -26,18 +26,18 @@ pictures_search | do I have any pictures of a red car
 scenes_search | find the bit in my videos where someone is cooking
 sounds_search | where in my recordings can you hear a baby crying
 duplicates duplicates_look duplicates_scan | have I got the same photo twice anywhere
-person | tell me about Sara
-person_rename | Sara's name should be Sarah with an h
-people_merge | Ali and Ali Khan are the same guy, join them
-unmerge merges | I merged Omar and Umar by mistake, split them
-person_feed person | what has Ali been talking about lately
+person | tell me about Foo
+person_rename | Jon's name should be John with an h
+people_merge | John and John Foo are the same guy, join them
+unmerge merges | I merged John and Jon by mistake, split them
+person_feed person | what has John been talking about lately
 people | who are the people in my archive
 voices | are there voices you don't recognise
 face_suggestions faces | show me faces you're not sure about
 summarise | give me a summary of recording 34
 summarise | write up the minutes for recording 12
 transcript recording_info export_transcript | show me the transcript of recording 7
-line_fix | line 5 of recording 7 is wrong, it should say Lahore
+line_fix | line 5 of recording 7 is wrong, it should say London
 transcribe_again | recording 7 came out as rubbish, transcribe it once more
 transcribe_rest_many partial_recordings | finish the recordings that are only half transcribed
 failed | did anything fail to import
@@ -97,9 +97,9 @@ notifications_dismiss notifications_read | clear all those notifications
 screen_recording_start | start recording my screen
 screen_recording_stop | stop the screen recording
 words | what words do I say the most
-word_trend | how often do I mention Lahore over the years
+word_trend | how often do I mention London over the years
 graph_page graph_search person | tell me everything about the textile factory
-graph_path | how is Bilal connected to the factory
+graph_path | how is John connected to the factory
 graph_build | update the knowledge graph with the new recordings
 graph_snapshot | keep a copy of the graph as it is before I change it
 marketplace | is there anything new to install
@@ -121,7 +121,7 @@ pause | I need my computer for a video call, stop everything for now
 resume | right, back to work you go
 memory monitor system performance pause_status | why is my Mac so slow today, is it you?
 catch_up catch_up_person | which of my friends have I been neglecting
-catch_up_add | remind me I told Sana I'd lend her my drill
+catch_up_add | remind me I told Foo I'd lend her my drill
 collection_create | start a new collection named Allotment
 collections | show me all my collections
 collection_delete | bin the Allotment collection
@@ -129,7 +129,7 @@ collection_rename | the Allotment collection should be called Vegetable patch
 tag_add | put the label invoices on file r3
 tags | which tags am I using
 person_rename | Speaker 4 is actually Farah, fix the name
-people_merge | Farah and Farah Khan are one and the same person
+people_merge | Bar and Bar Foo are one and the same person
 voices | who are the voices you couldn't put a name to
 flows | list my workflows
 flow_enable | switch the pictures workflow off
@@ -176,8 +176,8 @@ pause | hold off on all the processing until I say so
 resume | you can start working again
 memory monitor system performance | how much memory are you taking
 catch_up | who should I get back in touch with
-catch_up_add | make a note that I owe Bilal twenty pounds
-catch_up_add | Hina said she'd bring the cake on Saturday, write that down
+catch_up_add | make a note that I owe John twenty pounds
+catch_up_add | Foo said she'd bring the cake on Saturday, write that down
 collection_create | I'd like a collection for the launch videos
 collection_delete | the Launch collection can go, delete it
 collection_rename | give the Launch collection the name Our launch
@@ -185,7 +185,7 @@ collection_add | put recording 4 into the Launch collection
 collections | which collections are there
 tag_add | mark r8 with the tag taxes
 tags | show the tags
-person_rename name_speakers | the person called Unknown 3 is my cousin Tariq
+person_rename name_speakers | the person called Unknown 3 is my cousin John
 people_merge | Jo and Joanna are one person, combine them
 people | list everyone you know about
 flows | what workflows are there
@@ -223,7 +223,7 @@ pause | give my computer a rest, stop working for now
 resume | carry on with the work now
 memory monitor system performance | is the computer struggling
 catch_up | whom have I not spoken to in a while
-catch_up_add | remember that Omar promised to return my ladder
+catch_up_add | remember that Bar promised to return my ladder
 collection_create | start a new collection named Garden
 collection_delete | I no longer need the Launch collection, remove it
 collection_rename | change what the Launch collection is called to Release day
@@ -231,7 +231,7 @@ collection_add | recording 7 belongs in the Launch collection, add it there
 collections | list all my collections please
 tag_add | label recording 8 as urgent
 tags | what labels have I used
-person_rename name_speakers | Unknown 3 is really called Nadia, fix the name
+person_rename name_speakers | Unknown 3 is really called Foo, fix the name
 people_merge | Bob and Robert are the same man, merge them
 people | who are the people in here
 flows | show my workflows
@@ -268,7 +268,7 @@ pause | my fan is loud, stop what you're doing in the background
 resume | you may continue with your background jobs
 memory monitor system performance | what is eating my RAM right now
 catch_up | who do I owe a reply
-catch_up_add | Sana will send me the photos by Monday, keep track of that
+catch_up_add | Foo will send me the photos by Monday, keep track of that
 collection_create | set up a collection for my cooking videos
 collection_delete | get rid of the Launch collection
 collection_rename | the Launch collection should be called Invoices instead
@@ -294,7 +294,7 @@ summarise | summarise recording 4 for me
 export_transcript | export recording 4 as subtitles
 transcribe_again reprocess | transcribe recording 2 once more
 forget_recordings | remove recording 2 from my library
-note_add | write a note on recording 4: check the date with Hassan
+note_add | write a note on recording 4: check the date with John
 datasets | do I have any datasets
 models | which speech and chat models are installed
 spend spend_calls | what did I spend on AI last week

@@ -1,0 +1,1 @@
+- **What ran on a Mac says so.** The features list and the website have a mark between "Developed and tested" and "not yet tested for real": **Tested on a Mac**, for what a script or a check by hand ran there with invented files. The demo and every example now use John, Foo and Bar, and the docs give 0.6.0's downloads, Windows and today's menu names.

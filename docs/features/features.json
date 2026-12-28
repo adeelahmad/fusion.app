@@ -145,7 +145,8 @@
      "where": "PR 68",
      "gap": "On the Mac (7 Dec): the VM boots, Run a program and OpenRefine work. Label Studio, the chat shell and the agent's shell not yet tried there. Ran again on the Mac 28 Dec (fusion sandbox check, and a Python function in its VM). The very first start failed once on a busy Mac; it now gets longer.",
      "journey": "Run make on the Mac › the sandbox is built in › fusion sandbox check boots a tiny Linux VM › tools that need one (Run a program, OpenRefine) just work",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -153,13 +154,14 @@
      "where": "PR 82",
      "gap": "Merged 8 Dec. Ran on the Mac 28 Dec: the VM list, disk use, Clean up, logs, start, stop, restart and remove.",
      "journey": "Open Sandboxes in the menu › see each VM, who started it (chat, flow, tool) and its disk › Stop, Logs, Remove, Clean up › idle VMs are cleaned up hourly",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Mesh part 1: Fusion is a Nebula certificate authority; phones and laptops enrolled by QR, revoke, Settings › Mesh, CLI, MCP",
      "where": "PR 76 (ADR-080)",
-     "gap": "Certificates checked against real nebula; no real phone enrolled yet.",
+     "gap": "Certificates checked against real nebula; no real phone enrolled yet. Partly run on the Mac 28 Dec with invented files: the certificate authority, a phone's link and file, and revoking it, with a script as the phone. No real phone joined.",
      "journey": "Settings › Mesh › Add a phone › scan the QR with the phone › get Mobile Nebula and download the Fusion site › import it From file, name it, turn it on › Revoke any time",
      "verified": false
     },
@@ -197,15 +199,15 @@
     {
      "status": "d",
      "feature": "iPhone and iPad app with a keyboard, in Rust: your dictionary's words and snippets as you type in any app, kept on the device and in step with Fusion; archive and clipboard search over the Cloudflare tunnel, then the mesh, locked end to end so the tunnel can't read it; paired by QR, unpaired in one click",
-     "where": "Settings › iPhone and iPad (ADR-139)",
+     "where": "Capture › Phone (ADR-139)",
      "gap": "Built with Xcode and used in Apple's iPhone and iPad simulator: typing, numbers, symbols, your own words, copied text and archive search. Not yet used on a real device, over a tunnel or with a scanned code. English letters only. No iCloud.",
-     "journey": "Settings › iPhone and iPad › Pair a device › scan the code with the device › turn on the Fusion keyboard › type a shortcut and a space, or tap the magnifier and search your archive",
+     "journey": "Capture › Phone › Pair a device › scan the code with the device › turn on the Fusion keyboard › type a shortcut and a space, or tap the magnifier and search your archive",
      "verified": false
     },
     {
      "status": "d",
      "feature": "Your library on iPhone and iPad: search and ask from Home, files by day, recordings played from any line, people, faces to name and approvals; record, add photos, files or a link, kept on the device until your computer has them; switches for each device",
-     "where": "The app's Home, Library, Capture, People and More; Settings › iPhone and iPad (ADR-142)",
+     "where": "The app's Home, Library, Capture, People and More; Capture › Phone (ADR-142)",
      "gap": "Every screen looked at in Apple's iPhone and iPad simulator with invented files, paired with a real Fusion. Not yet used on a real device.",
      "journey": "Open the app › type a question › tap a recording › tap a line to hear it; or Capture › Record › Stop, and it's in your library",
      "verified": false
@@ -256,7 +258,7 @@
      "where": "Share › Fusion in Safari (ADR-157)",
      "gap": "Not yet used on a real device.",
      "journey": "In Safari, Share › Fusion › it's in your library",
-      "verified": false
+     "verified": false
     },
     {
      "status": "d",
@@ -344,27 +346,30 @@
      "where": "PR 118 (ADR-097)",
      "gap": "Merged 13 Dec; end-to-end tested in the cloud. Kinds (PR 119) and AI guesses with the Day page (PR 120) followed. Ran on the Mac 28 Dec with invented files (homes_e2e).",
      "journey": "Library › Homes › add a project, area or resource › Needs a home › Put in … or pick a home › open the home › its topics, the recordings about them and the people heard",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "To-dos in your projects and areas: add them on the computer, by Siri, a shortcut, a link, the Apple Watch or the assistant, with or without a connection; tick off, a due day, move, Undo; /api/todos",
      "where": "Library › To-dos, and each home's page (ADR-163)",
-     "gap": "Tested end to end in the cloud with invented data. No reminders when a day comes.",
+     "gap": "Tested end to end in the cloud with invented data. No reminders when a day comes. Ran on the Mac 28 Dec with invented files: a to-do added to a project with a due day, ticked, opened again and deleted, through the API. The page, Siri and the Watch not tried.",
      "journey": "Library › To-dos › write what there is to do › pick a project › Enter › tick it off when it's done",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Kinds of things (the ontology): Person, Organisation, Place, Project, Event and your own kinds, nested; typed links between things (works on, member of, attended…) checked against their kinds; Needs a kind with DBpedia and name guesses; Undo; /api/kinds, MCP list_kinds and get_kind",
      "where": "PR 119 (ADR-098)",
      "gap": "Merged 13 Dec; end-to-end tested in the cloud. AI guesses and the day page followed in PR 120. Ran on the Mac 28 Dec with invented files (kinds_e2e).",
-     "journey": "Library › Kinds › Add the common kinds › Needs a kind › It's a Place, or pick a kind › open a topic › Kind picker › Links › Ali attended Launch day",
-     "verified": false
+     "journey": "Library › Kinds › Add the common kinds › Needs a kind › It's a Place, or pick a kind › open a topic › Kind picker › Links › John attended Launch day",
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
-     "feature": "AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed until you press), links offered from the graph (From the graph), and Library › Day: one day's recordings, files, people heard, things filed and notes, with Back and Next; /api/day, MCP get_day",
+     "feature": "AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed until you press), links offered from the graph (From the graph), and Library › Days: one day's recordings, files, people heard, things filed and notes, with Back and Next; /api/day, MCP get_day",
      "where": "PR 120 (ADR-099)",
      "gap": "Merged 13 Dec; end-to-end tested in the cloud. AI guesses need a model in Settings › AI. Guesses from meaning (embeddings) and goals come later. Ran on the Mac 28 Dec with invented files (organise_e2e). The guesses themselves need a model and weren't part of it.",
      "journey": "Library › Days › Back to the last day with something › open a recording or its home · Homes › Needs a home › Ask AI to guess › Put in … · a topic › Links › From the graph › Link",
@@ -406,7 +411,7 @@
      "status": "d",
      "feature": "One box for everything (Cmd+K, a button on every page, Quick Search on the Mac): pages by today's and old names, settings, people, topics, files and what was said in them, workflows, dictionary, clipboard and things to do, with sums, measures and dates answered; typos forgiven, what you opened lately first",
      "where": "Cmd+K, GET /api/spotlight",
-     "gap": "Tried in a browser on a computer and at a phone's size with invented data. The Mac's Quick Search window uses it too; that isn't tried on a Mac yet.",
+     "gap": "Tried in a browser on a computer and at a phone's size with invented data. The Mac's Quick Search window uses it too; that isn't tried on a Mac yet. Partly run on the Mac 28 Dec with invented files: sums, units, dates, pages, people, files and words said answered. The Mac's Quick Search window not tried.",
      "journey": "Any page › Cmd+K › type a name, a sum or something to do › Enter",
      "verified": false
     },
@@ -416,7 +421,8 @@
      "where": "Every page",
      "gap": "Replaces the menus of PR 97. Tested in a browser at computer and phone sizes. Ran on the Mac 28 Dec with invented files (pages_sweep: 206 pages, none with errors).",
      "journey": "Open Fusion › type in the box on Home, or pick Library › choose Pictures from its sections › on a phone, use the tabs at the bottom",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -486,15 +492,16 @@
      "status": "d",
      "feature": "Change what Fusion found about a file as properties, and add your own, as in Logseq",
      "where": "A file's page › About it (Properties.tsx) · GET /api/properties · fusion_steps::finder",
-     "gap": "Files other than recordings: a recording's page has its own fields. Tried with invented files; nobody has used it with their own yet.",
+     "gap": "Files other than recordings: a recording's page has its own fields. Tried with invented files; nobody has used it with their own yet. Ran on the Mac 28 Dec with invented files: a title changed and put back, two properties of one's own added and searched.",
      "journey": "Open a file's page › under About it, press the title, date, author, description or place and type yours › Put back returns to what Fusion found › Add property: client, budget, due › search client:acme or budget>1000 › a workflow reads the same property",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Leftover copies in your storage found and deleted when you say so; recordings from other nodes move to the store too",
      "where": "Settings › Storage › Local storage · GET/DELETE /api/storage/local/leftovers (ADR-039 amended)",
-     "gap": "Tried with a stand-in for rclone; not yet against a real storage service. Copies made before this version whose record is gone are counted but left alone.",
+     "gap": "Tried with a stand-in for rclone; not yet against a real storage service. Copies made before this version whose record is gone are counted but left alone. Partly run on the Mac 28 Dec with invented files: storage_leftovers_e2e: 6 of 6, against a stand-in for the storage.",
      "journey": "Settings › Storage › Local storage › Find leftover copies › see how many and how big › Delete, and confirm the list › copies another computer may use are counted and left alone › a transcribed recording another node sent moves to the store when room is needed, and still plays",
      "verified": false
     },
@@ -504,7 +511,8 @@
      "where": "second-review PR",
      "gap": "Loaded on the Mac 28 Dec (fusion demo load): all six recordings, in a namespace of their own.",
      "journey": "Start Fusion with nothing in it › Home shows Welcome › press Explore the demo › Fusion restarts on the Demo namespace › search, people and the graph show the invented meetings › switch back to Main and your own data is untouched",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "m",
@@ -584,7 +592,8 @@
      "where": "ADR-165",
      "gap": "Built 27 Dec; tried in a browser on an invented archive. Ran on the Mac 28 Dec with invented files (feature_use_e2e: pages, searches and the assistant counted, marking, the file saved).",
      "journey": "Use Fusion for a few days › Settings › What you use › see what is in use, left or never opened › tick what works › These work › Save the counts as a file",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -616,7 +625,8 @@
      "where": "Settings › Monitor (branch claude/project-thread-0babjq)",
      "gap": "The Apple readings come from macmon (already used by transcription runs), NVIDIA's from nvidia-smi. Read right on the Mac 28 Dec (M2 Max: every core, memory, GPU, heat, busiest programs). Not yet on an NVIDIA node.",
      "journey": "Look at the three small bars top right › click them › Monitor shows processor, memory and graphics, live › pick a node or rented machine › set Memory to 90% › an alert pops up when it stays over",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -640,7 +650,8 @@
      "where": "PR 257",
      "gap": "Every page opened in the cloud with invented files. Ran on the Mac 28 Dec with invented files (pages_sweep: 206 pages, none with errors).",
      "journey": "All, at the foot of the bar › search an old name › open the page",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     }
    ]
   },
@@ -741,7 +752,8 @@
      "where": "PR 93 (ADR-088)",
      "gap": "Merged 8 Dec; real models tested in the cloud. Gaze weights are personal non-commercial. No emotion, age or other traits. Ran on the Mac 28 Dec with invented files (one photo: the body's points, eyes at the camera, cut-outs, everything outlined).",
      "journey": "Automate › Workflows › 'Bodies, gaze and cut-outs (pictures)' or '(videos)' › Run › each person's 17 body points, where each face looks (and at what), and masks of the objects land on the file's page and in search",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -749,7 +761,8 @@
      "where": "PR 235 (ADR-135)",
      "gap": "Checked against Google's published results in the cloud. No identity, mood, age or gender. Ran on the Mac 28 Dec with invented files (one photo: face mesh, 3D body, whole body; speech among 521 sounds; no hands in it). The face mesh gave a certainty over 1; fixed.",
      "journey": "Automate › Workflows › 'Pictures in detail' › Run › hands with their gesture, bodies in 3D, the face mesh and the kind of thing land on the picture's page and in search › 'Which sounds, second by second' does the same for a recording",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -757,7 +770,8 @@
      "where": "PR 235 (ADR-135)",
      "gap": "Real models tested in the cloud. Ran on the Mac 28 Dec with invented files (people and clothes cut out by a step). Drawing over a picture not tried yet.",
      "journey": "Open a picture › Cut out › draw over the thing › Save as PNG › or Automate › Workflows › 'Follow things through a video' › Run",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -765,7 +779,8 @@
      "where": "PR 235 (ADR-137)",
      "gap": "English only, and says so. Ran on the Mac 28 Dec with invented files (a note of five sentences: the summary was right; it fixed one of two mistakes).",
      "journey": "On the canvas add Proofread or Summarise after any step with text › Run › the corrected text with each change, or the summary on the file's page",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -773,7 +788,8 @@
      "where": "PR 238 (ADR-136)",
      "gap": "Pictures, videos and sounds are read when you ask for it, not by themselves. Ran on the Mac 28 Dec with invented files (pictures, documents and recordings found by meaning).",
      "journey": "Library › Recordings › Everything, by meaning › Read my pictures, videos and sounds › type a sentence › More like this on any result",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -781,7 +797,8 @@
      "where": "PR 238 (ADR-136)",
      "gap": "Real models tested in the cloud. Ran on the Mac 28 Dec with invented files (a refund request sent to billing at 0.97; yes or no and score were close to a coin toss on the same note).",
      "journey": "On the canvas add Yes or no after any step with text › write the statement › connect then and else › Run",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -789,7 +806,8 @@
      "where": "PR 238 (ADR-137)",
      "gap": "Every language made and heard back in the cloud. No Punjabi or Urdu voice: neither model has one. Ran on the Mac 28 Dec with invented files (one Kokoro and one Pocket TTS voice, English; whisper heard them back all but word for word).",
      "journey": "On the canvas add Read aloud after any step with text › pick a voice › Run › or Settings › Languages and speech › Fusion's own voices › Try the voice",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -797,7 +815,8 @@
      "where": "PR 238 (ADR-137)",
      "gap": "No Punjabi, Urdu, Hindi, Arabic or Chinese; whisper stays the default. Ran on the Mac 28 Dec with invented files (a 25 s English recording, right).",
      "journey": "On the canvas connect Decode to Transcribe (Parakeet) › Run › the lines land on the file and in search",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -805,7 +824,8 @@
      "where": "PR 93 (ADR-088)",
      "gap": "Run in the cloud (Linux, 26 Dec) with the real model: speech and a dog told apart after a fix (voices were tagged \"glass breaking\"). Ran on the Mac 28 Dec with invented files (two recordings and a video listened to, tagged, indexed and found by words).",
      "journey": "Search › type 'dog barking' or 'applause' › 'Moments that sound like…' lists recordings at that time › click to play from there › older recordings: 'Listen to my recordings'",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -813,15 +833,17 @@
      "where": "PR 81 (ADR-086)",
      "gap": "Merged 8 Dec; browser-tested in the cloud. Ran on the Mac 28 Dec with invented files (loops_e2e).",
      "journey": "Add For each or Repeat › pick the body flow › set until, most rounds › run › cancel any time",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "State machines: run AWS Step Functions (Amazon States Language) definitions as written, one node (flow.states): every state, Distributed Map included (S3 CSV/JSON/JSONL readers, batches, tolerated failures, result writers), Retry/Catch, JSONPath and JSONata (Arguments/Output, {% %} expressions, $partition/$hash/$uuid…), all 18 intrinsic functions; Tasks run Fusion steps, workflows and functions, and wait for callbacks (.waitForTaskToken, heartbeats, SendTaskSuccess/Failure through the API or an AWS SDK); the place is kept after every state",
      "where": "Serverless track SL3 stage 1 (ADR-106)",
-     "gap": "Built 14 Dec, tested in the cloud only; callbacks (.waitForTaskToken) and JSONata added 15 Dec; Distributed Map added 15 Dec (not Parquet or S3 inventory readers).",
+     "gap": "Built 14 Dec, tested in the cloud only; callbacks (.waitForTaskToken) and JSONata added 15 Dec; Distributed Map added 15 Dec (not Parquet or S3 inventory readers). Ran on the Mac 28 Dec with invented files: choice, retry and catch, parallel, map, wait and a callback, all with the right output. S3 readers not tried.",
      "journey": "Open Automate › Workflows › copy a workflow › drag in State machine › paste the definition (or name a file in flows/states) › point Task resources at fusion:step:<kind> or fusion:flow:<id> › Run › for a callback, end a Task's resource with .waitForTaskToken and pass $$.Task.Token on › answer with POST /api/states/task-success › for big lists, set ItemProcessor.ProcessorConfig.Mode to DISTRIBUTED and an ItemReader (s3:getObject CSV) with ToleratedFailurePercentage",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -843,9 +865,10 @@
      "status": "d",
      "feature": "Inngest-style flow control: concurrency, throttle, rate limit, debounce, priority, cancel on an event, retries; event triggers; sleep and wait-for-event steps",
      "where": "PR 75 (ADR-079)",
-     "gap": "Cloud tests only; not yet used on the Mac.",
+     "gap": "Ran on the Mac 28 Dec with invented files: waits, a rate limit, a cancel by an event, concurrency and throttle. Debounce and priority not tried.",
      "journey": "In a workflow's settings › set concurrency, throttle, rate limit, debounce, priority, cancel on an event › start it from an event › add Sleep or Wait for an event",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -853,7 +876,8 @@
      "where": "PR 75 (ADR-079)",
      "gap": "Cloud tests only. Ran on the Mac 28 Dec with invented files (flows_e2e: the canvas, runs and their steps). Bulk re-runs not tried yet.",
      "journey": "Automate › How runs went › see throughput and failures › open a run's Timeline and step logs › select runs › Re-run in bulk",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -915,17 +939,19 @@
      "status": "d",
      "feature": "Webhooks: a limit on how often each may fire, a time limit on 'Wait for a webhook', and `fusion hooks` on the command line",
      "where": "rust/steps/src/hooks.rs · Automate › Hooks",
-     "gap": "Tested in the cloud with invented data; not yet used on a real computer.",
+     "gap": "Tested in the cloud with invented data. Ran on the Mac 28 Dec with invented files: the limit, a wrong token refused, the time limit on a wait, and going on when called.",
      "journey": "Automate › Workflows › Hooks › set how many times an hour a hook may fire › on 'Wait for a webhook', set a time limit and what happens then › or `fusion hooks list`",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Approvals that need several people, and answering from a desktop notification",
      "where": "rust/steps/src/approve.rs · Automate › Approvals",
-     "gap": "Tested in the cloud with invented data; not yet used on a real computer. The Mac app's notification buttons need a Mac.",
+     "gap": "Tested in the cloud with invented data. The Mac app's notification buttons need a Mac. Ran on the Mac 28 Dec with invented files: two of three people needed; a second yes from one person and a stranger refused. The notification buttons need a person.",
      "journey": "Add 'Ask for approval' to a workflow › say who may answer and how many must › a notification arrives › press Approve or Refuse on it",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -965,7 +991,7 @@
     },
     {
      "status": "d",
-     "feature": "Plugins call out through the host, hooks as flows, install from an index with approval, Settings › Plugins",
+     "feature": "Plugins call out through the host, hooks as flows, install from an index with approval, Automate › Plugins",
      "where": "PR 12 (P6 part 2, ADR-037)",
      "gap": "",
      "journey": "Automate › Plugins › pick one from the index › see what it may reach › Install › its hooks and web calls go through Fusion",
@@ -975,7 +1001,7 @@
      "status": "d",
      "feature": "Nodes that wrap any API, program or MCP tool with no code: http, cli and mcp nodes in plugin.yml, every string a template over params, settings, inputs and the file",
      "where": "PR 198 (ADR-124)",
-     "gap": "",
+     "gap": "Partly run on the Mac 28 Dec with invented files: a command-line program and a web API as nodes; the program didn't run before it was allowed. An MCP tool not confirmed yet.",
      "journey": "Write a plugin.yml with an http, cli or mcp node › fusion plugin check › the node is on the canvas after a restart › it calls the API, program or tool with your inputs filled in",
      "verified": false
     },
@@ -983,9 +1009,10 @@
      "status": "d",
      "feature": "Marketplace: workflows and plugins from Git registries (the official one plus your own), installed with your approval, and Publish opens a pull request on GitHub",
      "where": "PR 198 (ADR-124)",
-     "gap": "The official registry github.com/adeelahmad/fusion-marketplace is live with two examples; its check runs for real once a release ships `fusion market`.",
+     "gap": "The official registry github.com/adeelahmad/fusion-marketplace is live with two examples; its check runs for real once a release ships `fusion market`. Ran on the Mac 28 Dec with invented files: the official registry listed, a plugin installed and its node answering in a workflow. Publishing needs a real GitHub account.",
      "journey": "Automate › Marketplace › Install › see what it asks for › Install › open the workflow, turn it on",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1039,16 +1066,17 @@
      "status": "d",
      "feature": "Plugin screens and themes in sandboxed frames, scoped API tokens, OS sandbox for programs, hot reload",
      "where": "rust/plugins (screens, access, confine) · web/src/plugins/PluginFrame.tsx · ADR-162",
-     "gap": "The sandbox for programs was tried on Linux; the Mac's hasn't run on a real Mac yet, and Windows has none (programs then ask for your OK without it).",
-     "journey": "Install a plugin › Settings › Plugins: allow what it may use of your data › its page is under Plugin pages, its panel on a file's page › Settings › Appearance: pick its theme › change the plugin's files and Fusion takes them up while it runs",
-     "verified": false
+     "gap": "The sandbox for programs was tried on Linux; the Mac's hasn't run on a real Mac yet, and Windows has none (programs then ask for your OK without it). Ran on the Mac 28 Dec with invented files: plugin_screens_e2e: 30 of 30. The sandbox around a plugin's programs not tried.",
+     "journey": "Install a plugin › Automate › Plugins: allow what it may use of your data › its page is under Plugin pages, its panel on a file's page › Settings › Appearance: pick its theme › change the plugin's files and Fusion takes them up while it runs",
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Python node: calls the sites you name, packages from PyPI, its own typed inputs and outputs, a code editor with Try it",
      "where": "rust/plugins/src/python.rs, pypi.rs (ADR-161)",
-     "gap": "Tested in the cloud with invented data; not yet used on a real computer. Pure-Python packages only.",
-     "journey": "Add a Python node › type the code › name the sites it may call › add an input and an output › Try it › Save › Settings › Plugins › Python › Add a package",
+     "gap": "Tested in the cloud with invented data. Pure-Python packages only. Partly run on the Mac 28 Dec with invented files: a named site called and another refused, a package added and used. Named inputs and outputs not confirmed yet.",
+     "journey": "Add a Python node › type the code › name the sites it may call › add an input and an output › Try it › Save › Automate › Plugins › Python › Add a package",
      "verified": false
     }
    ]
@@ -1070,7 +1098,8 @@
      "where": "Ask",
      "gap": "Needs an AI model (Settings › AI). Run in the cloud (Linux, 26 Dec) with Fusion's own small model: it now searches before it answers; right answers, about a minute each, sometimes with no citation. Not tried there with a larger model. Ran on the Mac 28 Dec with invented files (two Quick questions about two recordings answered right by Fusion's own model, the first in two minutes with its download, the next in 72 s). Deep research not tried yet.",
      "journey": "Ask › Deep research › 30 steps · 20 min › Also write a report › watch each step › Continue if it stopped › the report is under Reports",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1227,7 +1256,8 @@
      "where": "PR 79",
      "gap": "Ran on the Mac 28 Dec with invented files (player_e2e).",
      "journey": "Open a recording or video › a waveform under it shows people at their times (face or letter) › click one to jump › offloaded files play from the store copy",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1249,9 +1279,10 @@
      "status": "d",
      "feature": "Loudness as broadcasters measure it, with the stretches much louder than the rest; a text you have lined up with what is said",
      "where": "ADR-166",
-     "gap": "Loudness only, never a mood. Sound tags came earlier (sound.classify).",
+     "gap": "Loudness only, never a mood. Sound tags came earlier (sound.classify). Ran on the Mac 28 Dec with invented files: made_copies_e2e.",
      "journey": "Automate › run 'Recording: how loud it is' on a file › the numbers are in its Facts › or add the node Line up a text to a workflow, for exact subtitles from a script",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1312,7 +1343,8 @@
      "where": "PR 77 (ADR-078)",
      "gap": "Many models download on first use, and the Mac is low on disk. Ran on the Mac 28 Dec with invented files (video_import_e2e and one more video: words, captions, objects, faces and enlarging). Enlarging is slow on a busy Mac: minutes for a frame or two.",
      "journey": "Add videos to a watched folder › keyframes get OCR, meaning, CLIP, scenes, objects, captions and faces by themselves › older ones: 'Look at my videos'",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1336,7 +1368,8 @@
      "where": "PR 66 (ADR-073)",
      "gap": "Ran on the Mac 28 Dec with invented files (a face in a video and one in a photo put together as one person, and named).",
      "journey": "Turn on face recognition › faces in videos are matched to people you named › switching it on goes back over older videos",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1407,7 +1440,8 @@
      "where": "PR 94 (ADR-089)",
      "gap": "Merged 8 Dec; real CLIP and Florence-2 check passed 19/19 in the cloud. Vague words can tie two shots on CLIP B/32. Cloud video embeddings (Bedrock, TwelveLabs) only as future plugins. Ran on the Mac 28 Dec with invented files (scenes_e2e: 19 of 19, real models).",
      "journey": "Add videos to a watched folder › each is cut into shots and indexed by itself › Scene search › type what you'd see or drop a still › click a card to play the shot › Like this for more · older videos: Index my videos",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1421,15 +1455,16 @@
      "status": "d",
      "feature": "Subtitles on a video: drawn in or as a track, from the transcript, its translation or your own text",
      "where": "ADR-166",
-     "gap": "Subtitles that are pictures (DVD, Blu-ray) aren't read.",
+     "gap": "Subtitles that are pictures (DVD, Blu-ray) aren't read. Ran on the Mac 28 Dec with invented files: made_copies_e2e: drawn in, as a track, and from your own text. A translation not tried.",
      "journey": "Open a video › Make a copy › With subtitles › pick the words, size and place › Create › play or download it under Copies",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Blur every face, private text and private words along a video, to share it",
      "where": "ADR-166",
-     "gap": "It can miss a face that is turned away or gone in a moment: watch the copy before you share it.",
+     "gap": "It can miss a face that is turned away or gone in a moment: watch the copy before you share it. Partly run on the Mac 28 Dec with invented files: made_copies_e2e: a spoken email address silenced. No face or on-screen text was in the test video.",
      "journey": "Open a video › Make a copy › With faces and private text blurred › Create › watch it through › Download",
      "verified": false
     },
@@ -1437,15 +1472,16 @@
      "status": "d",
      "feature": "Convert a recording: smaller, another size, small enough to send, or only the sound",
      "where": "ADR-166",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: made_copies_e2e: another size, under 1 MB, and only the sound.",
      "journey": "Open a video › Make a copy › Smaller, or another format › An MP4 small enough to send › Create › Download",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Find the black, frozen and silent parts of a video, and the subtitles it came with",
      "where": "ADR-166",
-     "gap": "Colour bars and end credits aren't told apart.",
+     "gap": "Colour bars and end credits aren't told apart. Partly run on the Mac 28 Dec with invented files: made_copies_e2e: black and silent parts found. Frozen parts and a video's own subtitles not tried.",
      "journey": "Automate › run 'Video: quiet parts and its own subtitles' on a video › the stretches are among its results",
      "verified": false
     },
@@ -1453,17 +1489,19 @@
      "status": "d",
      "feature": "Enlarge a whole video 2 or 4 times, with a before and after view",
      "where": "ADR-166",
-     "gap": "Detail redraws each picture with a local model and takes seconds a picture without a fast GPU, so it does a stretch at a time.",
+     "gap": "Detail redraws each picture with a local model and takes seconds a picture without a fast GPU, so it does a stretch at a time. Ran on the Mac 28 Dec with invented files: made_copies_e2e: twice as large. Four times, and the before and after view, not tried.",
      "journey": "Open a video › Make a copy › Larger and sharper › Quick › Create › Copies › Compare › drag the line",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Split a long meeting into named parts where nobody is cut off",
      "where": "ADR-166",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: made_copies_e2e: a short recording split at its pauses into three named parts.",
      "journey": "Open a long recording › Make a copy › Split into parts › say how long › Create › each part is under Copies with its title",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     }
    ]
   },
@@ -1476,15 +1514,17 @@
      "where": "PR 65 (ADR-074)",
      "gap": "Tested with the real app and real models in the cloud (pictures_e2e, 35 checks). Since PR 90 photo text is indexed by meaning too. Ran on the Mac 28 Dec with invented files (pictures_e2e: 38 of 38, real models).",
      "journey": "Add a photos folder › every new picture gets facts, place, colours, codes, objects, captions, moderation and OCR by itself › older ones: Library › Everything › 'Look at my pictures'",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Pictures with no model: decode, flatten, colours, QR and barcodes, EXIF, offline place names",
      "where": "PR 23, 65 (P10, ADR-047)",
-     "gap": "Runs by itself since PR 65. Ran on the Mac 28 Dec with invented files (pictures_e2e; a place in Lahore named from a HEIC photo's GPS).",
+     "gap": "Runs by itself since PR 65. Ran on the Mac 28 Dec with invented files (pictures_e2e; a place named from a HEIC photo's GPS).",
      "journey": "You do nothing (inside the pictures flow) › a picture's page shows camera, date, place, colours and any QR or barcode",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1492,7 +1532,8 @@
      "where": "PR 25",
      "gap": "Used by the pictures flow on every new photo. Ran on the Mac 28 Dec with invented files (two HEIC pictures read, their GPS place and people found). Real iPhone photos still to try.",
      "journey": "Add your iPhone photos folder › HEIC opens like any picture on the Mac",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1500,7 +1541,8 @@
      "where": "PR 26, 66 (ADR-048)",
      "gap": "Run in the cloud (Linux, 26 Dec) with the real model on pictures and video keyframes. Ran on the Mac 28 Dec with invented files (on pictures and a video's keyframes).",
      "journey": "Turn on recognition (or it runs in picture-faces) › faces are found in pictures and keyframes",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1516,7 +1558,8 @@
      "where": "PR 29, 66",
      "gap": "Run in the cloud (Linux, 26 Dec) with real models on public test photos: a person named once was recognised in new pictures, and nobody else was. Ran on the Mac 28 Dec with invented files (recognition turned on, files made before it read, a group named). Merge and forget not tried yet.",
      "journey": "Open Faces in the top bar › name a group, mark 'not them', merge two people, forget a face › turn recognition on or off",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1532,7 +1575,8 @@
      "where": "PR 32, 65, 69 (ADR-051)",
      "gap": "Run in the cloud (Linux, 26 Dec) with the real model. When nothing matches, the closest pictures still show. Ran on the Mac 28 Dec with invented files (pictures_e2e, real CLIP).",
      "journey": "Search › type what's in the picture › matching pictures appear in a strip › agents use search_pictures",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1540,7 +1584,8 @@
      "where": "PR 38, 65 (ADR-057)",
      "gap": "Run in the cloud (Linux, 26 Dec) with the real models; Show where draws the box in the right place. Ran on the Mac 28 Dec with invented files (objects, captions, and find by words).",
      "journey": "You do nothing › a picture's page lists objects and a caption › use 'Find in picture' on the canvas to look for something by words",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1548,7 +1593,8 @@
      "where": "PR 54, 55, 65 (ADR-070, ADR-071)",
      "gap": "BLIP runs in the pictures flow and on keyframes. Ran on the Mac 28 Dec with invented files (BLIP on pictures and video, Florence-2 on shots).",
      "journey": "You do nothing › each picture and keyframe gets a caption (BLIP) › pick Florence-2 for captions, finding and handwriting",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1564,7 +1610,8 @@
      "where": "PR 49, 65",
      "gap": "Ran on the Mac 28 Dec with invented files (four ordinary pictures scored, none flagged).",
      "journey": "You do nothing › sensitive pictures are flagged › a dataset can leave them out",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1596,13 +1643,14 @@
      "where": "PR 90 (ADR-074)",
      "gap": "Merged 8 Dec. Real models in the cloud (26 Dec): photo text is found, and Show where boxes a house and faces rightly. With a paid embedding provider, photo text needs Paid embeddings too. Ran on the Mac 28 Dec with invented files (pictures_e2e: photo text found by words and meaning).",
      "journey": "Search by meaning for a sign or a receipt's text › the photo comes up › Show where › a box marks the words or the thing",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Every kind of file in a watched folder becomes a resource",
      "where": "PR 42, ADR-060",
-     "gap": "The planned source.scan node isn't needed: the watcher does its job.",
+     "gap": "The planned source.scan node isn't needed: the watcher does its job. Partly run on the Mac 28 Dec with invented files: recordings from a watched folder came in. Other kinds in the folder itself not tried yet.",
      "journey": "Settings › Watched folders › add a folder › pick its kinds › pictures, documents and email in it show in the Library",
      "verified": false
     },
@@ -1641,7 +1689,8 @@
      "where": "PR 50 (P13, ADR-072)",
      "gap": "Runs by itself on new documents; searchable by words and by meaning. Ran on the Mac 28 Dec with invented files (a PDF, a Word file and a text file read).",
      "journey": "Drop documents in a watched folder › they're read (scans OCR'd), split and indexed by words and meaning › 'Make a searchable PDF/A' from the canvas",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1649,7 +1698,8 @@
      "where": "PR 67 (ADR-075)",
      "gap": "Runs by itself with the local model (run in the cloud on invented files); with a paid provider, build it in Settings › Ask. Photos' OCR text is included since PR 90. Ran on the Mac 28 Dec with invented files (three documents indexed by themselves).",
      "journey": "You do nothing › documents, emails and on-screen text are indexed by meaning › Ask or MCP search_meaning finds them by what they mean",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1665,7 +1715,8 @@
      "where": "ADR-130 (branch claude/project-thread-ekfdfx)",
      "gap": "Real models run in the cloud on an invented invoice, digital and scanned (headings, the table, 3 fields). Not on Windows yet. Ran on the Mac 28 Dec with invented files (one digital PDF: its layout and reading order). Tables and scans not tried yet.",
      "journey": "Add a folder of PDFs › each gets its page layout, tables and fields by themselves › Search › Results › kind:table or kind:fields › open the document › its fields are facts",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1673,11 +1724,12 @@
      "where": "ADR-121 (branch claude/project-thread-bk8m3n)",
      "gap": "Detection is a guess on short or mixed text; set the language by hand to correct it. Ran on the Mac 28 Dec with invented files (three English documents told right).",
      "journey": "You do nothing › each file gets a language › Library › Everything › Language › Urdu (Latin script) › only those files show",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
-     "feature": "Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Settings › Email accounts",
+     "feature": "Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Capture › Email accounts",
      "where": "PR 40 (P14 part 1, ADR-058)",
      "gap": "Run in the cloud (Linux, 26 Dec) with a real mail server (Dovecot) and invented mail, the mail already there included after a fix. Never tried with a real mailbox.",
      "journey": "Capture › Email accounts › add an address and app password › new mail arrives like a watched folder › people and text found, searchable",
@@ -1703,7 +1755,7 @@
      "status": "d",
      "feature": "Assign a document or an email to one or more people; their page lists it on a Resources tab, with the email they're in",
      "where": "ADR-122",
-     "gap": "",
+     "gap": "Partly run on the Mac 28 Dec with invented files: a person given to two documents. An email, and the list on their page, not tried yet.",
      "journey": "Open an email in the Inbox (or a document) › Assign to a person › Ahad › open Ahad's page › Resources lists it",
      "verified": false
     },
@@ -1711,9 +1763,10 @@
      "status": "d",
      "feature": "Search by type: email, documents, pictures, videos or every file, by their words, name, title or sender",
      "where": "ADR-122",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: search_e2e, and each type by hand.",
      "journey": "Search › Type › Email › type words › only email, with the matching words marked",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1727,9 +1780,10 @@
      "status": "d",
      "feature": "Old mail from a mailbox file (.mbox: Gmail's Takeout, Apple Mail, Thunderbird), each message once; whole conversations in the Inbox and on an email's page; more than one folder of an account; Outlook .msg",
      "where": "email.split, email.thread, flow mailbox (Dec 28)",
-     "gap": "Tested with invented mail and a scripted server; not yet with a real export or account.",
+     "gap": "Tested with invented mail and a scripted server; not yet with a real export or account. Ran on the Mac 28 Dec with invented files: documents_in_e2e: four messages of an .mbox, three joined as one conversation. Outlook .msg files not tried.",
      "journey": "Drop an .mbox on Capture › the emails worth keeping come into the library, the rest wait in the Inbox › Capture › Email shows each conversation as one line › pick it to read it whole",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1743,15 +1797,16 @@
      "status": "d",
      "feature": "Zip, tar and gz files opened (each file inside comes in on its own), and older or rarer documents read: .doc, .ppt, RTF, XPS, Visio, Outlook .msg, and files inside a PDF; spreadsheets, CSV and JSON as records",
      "where": "archive.split, doc.records, doc.embedded, flow archive (ADR-160)",
-     "gap": "Tested with invented files, not yet in a person's own library.",
+     "gap": "Tested with invented files, not yet in a person's own library. Ran on the Mac 28 Dec with invented files: documents_in_e2e: 21 of 21, with a zip, an RTF and a CSV. Old Word, PowerPoint, XPS and Visio files and tar not tried.",
      "journey": "Drop a .zip on Capture › each file inside is read as its own kind › open an old .doc from Library › Everything › its text is there",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Follow websites and podcasts: new articles come in as pages and episodes as recordings, from a site's address, its RSS, Atom or JSON feed, or an OPML list",
      "where": "Capture › Follow a website or podcast, /api/feeds (ADR-160)",
-     "gap": "Tested with invented feeds on this computer, not yet with many real sites.",
+     "gap": "Tested with invented feeds on this computer, not yet with many real sites. Partly run on the Mac 28 Dec with invented files: a list of feeds from another reader came in, and an address inside the home network was refused. No real feed followed yet.",
      "journey": "Capture › Follow a website or podcast › paste the site's address › Follow › new articles and episodes are in your library by themselves",
      "verified": false
     },
@@ -1759,9 +1814,10 @@
      "status": "d",
      "feature": "Chats exported from WhatsApp and Telegram come in as conversations, a part for each day, with who wrote what; saved web pages (.mhtml, .webarchive, .html) too",
      "where": "document and web-page flows (ADR-160)",
-     "gap": "Tested with invented chats in the exports' own forms.",
+     "gap": "Tested with invented chats in the exports' own forms. Ran on the Mac 28 Dec with invented files: documents_in_e2e: a WhatsApp export. Telegram not tried.",
      "journey": "In WhatsApp: the chat › Export chat › drop the file on Capture › search for something someone wrote › open the conversation",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "l",
@@ -1829,7 +1885,8 @@
      "where": "PR 110, 112 (ADR-095)",
      "gap": "Merged 10 Dec. Ran on the Mac 28 Dec with invented files (thing_pages_e2e).",
      "journey": "Click a topic or a person › facts, people and places on the left › write notes in the middle › click a source › the reader shows it with mentions highlighted › up and down go through them › [ and ] fold the sides",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1891,9 +1948,10 @@
      "status": "d",
      "feature": "Tag many files at once from a search or the library; AI apps list tags, and set them with your own token; the graph takes everyday words for types (cities, companies)",
      "where": "Tag them in Search, Tag these in Library › Everything, POST /api/tags/files, MCP tags and tag_files (ADR-160)",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: several files tagged at once, listed with counts and untagged. From an AI app not tried.",
      "journey": "Search for something › Tag them › type a tag › Add › Library › Tags lists them all",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1916,7 +1974,7 @@
      "feature": "Connected notes: @ links people and graph names, # links recordings and collections; each page lists the pages that link to it",
      "where": "/notes/<thing>",
      "gap": "",
-     "journey": "Type @Sar › pick Sara › the link opens her page › her page lists this one under pages that link here",
+     "journey": "Type @Foo › pick Foo › the link opens their page › their page lists this one under pages that link here",
      "verified": false
     },
     {
@@ -1925,7 +1983,8 @@
      "where": "People page; person page; GET /api/graph/people",
      "gap": "Ran on the Mac 28 Dec with invented files (people_graph_e2e).",
      "journey": "People › As a table › sort by Rank to see who is most central › pick a cluster to see who is together most › open a person › see their rank and the others in their cluster › pick someone in How do they know… › see the chain of people between them and how often each pair is together",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1933,7 +1992,8 @@
      "where": "Capture › Photos from Apple, /api/photos, fusion photos (ADR-151)",
      "gap": "Tested end to end with invented libraries; not yet with a real download from Apple, nor the Photos app on a real Mac. Reading Apple's Photos ran once in an iPhone simulator with 7 invented files, all identical; no albums, edits, Live Photos or iCloud downloads in it. Ran on the Mac 28 Dec with invented files (photos_e2e: 28 of 28, an invented download of 240 pictures). The Photos app itself not tried: it would read real photos.",
      "journey": "Ask Apple for a copy of your iCloud Photos › download the files › Capture › Photos from Apple › Find it in Downloads › Bring them over › All are here › Check every file",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1941,23 +2001,26 @@
      "where": "People › Catch up, a person's page, /api/catch-up (ADR-144)",
      "gap": "Tested end to end with invented conversations; not yet with real ones, nor the closer read with a real model. Ran on the Mac 28 Dec with invented files (catch_up_e2e).",
      "journey": "People › Catch up › pick your name › Maya › press play to hear what you promised › tick it when it's done › Undo if you were wrong",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Worth knowing: what your files say together that no one of them says alone: a trip on the day of an operation you promised to drive to, a passport that runs out too soon, food a guest can't have, a bill above the price agreed; every step with its words and the moment to play; a wrong step taken back at once; guesses marked as guesses; found by rules on your computer, free; nothing sent",
      "where": "Home, Home › Worth knowing, /api/noticed (ADR-153)",
-     "gap": "Tested end to end with an invented family; not yet with real files.",
+     "gap": "Tested end to end with an invented family; not yet with real files. Ran on the Mac 28 Dec with invented files: try_e2e.",
      "journey": "Home › Worth knowing › open the trip that clashes › press play to hear your promise › change the message and copy it › Keep it in Catch up",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Try everything: a guided session on an invented family's calls, email, photos and papers, in a namespace of its own; files read in front of you with Fusion's own free models; each step marked as working or not, with one report to copy; one press deletes it all; fusion try",
      "where": "Home › Try everything, the first run, /api/try (ADR-153)",
-     "gap": "Tested in a browser on Linux; the keyboard, microphone and phone steps need a person.",
+     "gap": "Tested in a browser on Linux; the keyboard, microphone and phone steps need a person. Ran on the Mac 28 Dec with its invented family (try_e2e: 21 of 21).",
      "journey": "Home › Try everything › Start › Let it in › open Worth knowing › mark each step › Copy the report › Go back to my own files › Delete",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1965,15 +2028,17 @@
      "where": "People › Documents, a person's Documents tab, a file's page, To review, /api/papers (ADR-148)",
      "gap": "Tested end to end with invented documents; not yet with real ones, whose wording varies more. Ran on the Mac 28 Dec with invented files (papers_e2e: 28 of 28).",
      "journey": "People › Documents › drop a folder › File all › the newer passport says which one it takes the place of › File it › Got it on the one that's expiring",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Family: who is what to whom, drawn a generation a row; said once in your own words, it reads both ways; what seems to follow (a sibling, the other parent) is asked, never assumed, and never from faces or voices; MCP list_family",
      "where": "People › Family, a person's page, /api/family (ADR-148)",
      "gap": "Tested end to end with an invented family; not yet with a real one. Ran on the Mac 28 Dec with invented files (papers_e2e: five relationships said).",
-     "journey": "People › Family › type mother and a name › Add › Yes to \"Is Sara Hana's mother?\" › pick someone to see their documents",
-     "verified": false
+     "journey": "People › Family › type mother and a name › Add › Yes to \"Is Foo Bar's mother?\" › pick someone to see their documents",
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2096,17 +2161,19 @@
      "status": "d",
      "feature": "A finished dataset as Parquet, or published to Hugging Face with a card, private unless you say otherwise; pictures go inside their rows",
      "where": "Datasets › a version › Finish and use, /api/datasets/{id}/versions/{v}/publish",
-     "gap": "Publishing is tested against a stand-in for Hugging Face, not the real one.",
+     "gap": "Publishing is tested against a stand-in for Hugging Face, not the real one. Ran on the Mac 28 Dec with invented files: documents_in_e2e: Parquet files. Publishing needs a Hugging Face account.",
      "journey": "Finish a version › Parquet downloads it › Publish to Hugging Face shows the card › Publish privately",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Examples from a spreadsheet, CSV or JSON file: pick the columns that ask and the ones that answer",
      "where": "Datasets › Make more › From a table, /api/datasets/{id}/table",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: documents_in_e2e.",
      "journey": "Datasets › a dataset › Make more › From a table › find the file › press its columns › Add",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2146,7 +2213,8 @@
      "where": "A recording's Facts and Questions panels; a file's Facts in the text and Questions it answers; text.facts node in the document and email flows; /api/facts…; ADR-118, ADR-132",
      "gap": "Recordings are read when their tab opens (the transcription flow is unchanged). Other languages need 2.2 GB of models (once) and are slower; question quality in Urdu and Punjabi is the small model's. Ran on the Mac 28 Dec with invented files (four facts and four questions from each of three documents).",
      "journey": "Open a document › Questions it answers › a question with its answer and the words it came from › Change › History shows the version before",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2178,7 +2246,8 @@
      "where": "ADR-129",
      "gap": "The model-found names were tried with stand-in answers, not yet with a real local model. Finding and masking emails and card numbers checked on the Mac 28 Dec. Pakistani and UK phone numbers without a country code were missed; fixed.",
      "journey": "Automate › Workflows › add Find personal details or Remove personal details after any text step › or ask the assistant 'which of these files have personal details?'",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     }
    ]
   },
@@ -2312,7 +2381,7 @@
      "status": "d",
      "feature": "Read a text aloud in one voice or two, made on this computer",
      "where": "Home › Make, make.speech (ADR-167)",
-     "gap": "",
+     "gap": "Partly run on the Mac 28 Dec with invented files: a sound file made; nobody has listened to it.",
      "journey": "Home › Make › Read aloud › paste a text › pick a voice › Make it › listen",
      "verified": false
     },
@@ -2320,7 +2389,7 @@
      "status": "d",
      "feature": "Pictures by your own ComfyUI, with its plain workflow or yours",
      "where": "Home › Make, make.image (ADR-167)",
-     "gap": "ComfyUI is yours to start. Tested against a stand-in for it.",
+     "gap": "ComfyUI is yours to start. Tested against a stand-in for it. Partly run on the Mac 28 Dec with invented files: make_e2e, against a stand-in for ComfyUI.",
      "journey": "Start ComfyUI › Home › Make › Picture › say what to draw › Make it",
      "verified": false
     },
@@ -2328,9 +2397,10 @@
      "status": "d",
      "feature": "Short videos from your pictures, moments of your videos and words read aloud; with words only, your own pictures that fit",
      "where": "Home › Make, make.clip (ADR-171)",
-     "gap": "Made from what you have: it doesn't generate moving pictures that never happened.",
+     "gap": "Made from what you have: it doesn't generate moving pictures that never happened. Ran on the Mac 28 Dec with invented files: make_e2e: a five-second video from a picture and a moment of a video. Words read aloud over it not tried.",
      "journey": "Home › Make › Video › find pictures and moments › put them in order › write the words › Make it › watch it",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2352,7 +2422,7 @@
      "status": "d",
      "feature": "What changed since last time, for other programs",
      "where": "GET /api/changes (docs/extend/api-and-mcp.md)",
-     "gap": "",
+     "gap": "Partly run on the Mac 28 Dec with invented files: new and changed files listed oldest first. Asking again from where it stopped not tried yet.",
      "journey": "Another program asks Fusion what's new › keeps the place it got to › asks again later and gets only what came after",
      "verified": false
     },
@@ -2360,7 +2430,7 @@
      "status": "d",
      "feature": "Voice studio: a script line by line, each with its own voice, pace and pause, heard before it's made",
      "where": "Home › Make, make.speech's lines (ADR-171)",
-     "gap": "59 ready voices. A copy of your own voice isn't there: the part of the voice model that makes one is released only to people who ask its makers for it.",
+     "gap": "59 ready voices. A copy of your own voice isn't there: the part of the voice model that makes one is released only to people who ask its makers for it. Partly run on the Mac 28 Dec with invented files: a two-line script made into a sound file; nobody has listened to it.",
      "journey": "Home › Make › Voice studio › paste a script › Split into lines › pick voices › Listen › Make it › Change it in the studio",
      "verified": false
     }
@@ -2381,25 +2451,28 @@
      "status": "d",
      "feature": "Locked databases: every database in SQLCipher's format with a key kept in the system's secret store, opened again by the passphrase or the recovery key; an existing archive changed over with every row compared, and back",
      "where": "Settings › Backups, fusion encryption, /api/encryption (ADR-150)",
-     "gap": "Not yet tried on a Mac or on a large real archive.",
+     "gap": "Ran on the Mac 28 Dec with invented files (encryption_e2e: 43 of 43). Not yet tried on a large real archive.",
      "journey": "Settings › Backups › Back up here › keep the recovery key › type it back › make a backup and check it › Lock the databases › Fusion restarts and everything is there",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Vault: a recording, photo or document moved out of your folders and locked, so that only Fusion opens and plays it, and taken out again",
      "where": "a file's page › Move to the vault, Settings › Backups › Vault, fusion encryption vault, /api/encryption/vault (ADR-150)",
-     "gap": "Transcribing again, repairs and datasets need the file taken out first. Not yet tried on a Mac.",
+     "gap": "Transcribing again, repairs and datasets need the file taken out first. Ran on the Mac 28 Dec with invented files (encryption_e2e: a recording in, played, and out again).",
      "journey": "Lock the databases › open a recording › Move to the vault › play it › look in its folder: it's gone › Settings › Backups › Vault › Take out",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Locked files: the frames, thumbnails, page images, face pictures and attachments Fusion makes are locked in rclone's crypt format in a locked archive, the ones from before too, and readable again when you go back",
      "where": "Settings › Backups, fusion encryption, <home>/derived (ADR-150)",
-     "gap": "Transcript files beside recordings, things Fusion made for you, archived email messages, datasets, models and the cache stay readable. Not yet tried on a Mac or on a large real archive.",
+     "gap": "Transcript files beside recordings, things Fusion made for you, archived email messages, datasets, models and the cache stay readable. Ran on the Mac 28 Dec with invented files (encryption_e2e). Not yet tried on a large real archive.",
      "journey": "Lock the databases › open a video: its frames show › Settings › Backups › Delete them (the readable copies) › the page counts the files being locked › open the video again",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2413,9 +2486,10 @@
      "status": "d",
      "feature": "A copy of the databases and settings saved before an update changes anything (the last three kept, room checked first), and going back to one",
      "where": "System › Backups, fusion copies, /api/before-updates",
-     "gap": "Recordings, other large files, search indexes and passwords aren't in it.",
+     "gap": "Recordings, other large files, search indexes and passwords aren't in it. Ran on the Mac 28 Dec with invented files (before_update_e2e: 12 of 12, and upgrade_e2e: 24 of 24).",
      "journey": "Open a new version › it saves a copy first › Settings › Backups › Before updates › Go back to this › Fusion restarts as it was then",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2429,7 +2503,7 @@
      "status": "d",
      "feature": "Encrypted backups and restore to your own storage: one press on a drive or cloud drive, only what changed is sent, they go on after an interruption, check themselves, put files back as a test, and hold everything a new computer needs",
      "where": "Settings › Backups, fusion backup, /api/backups (ADR-164)",
-     "gap": "Tried with invented archives and with restic itself; not yet seen finishing on a very large archive in daily use.",
+     "gap": "Tried with invented archives and with restic itself; not yet seen finishing on a very large archive in daily use. Partly run on the Mac 28 Dec with invented files: backup_e2e: 16 of 17. 30 of 30 recordings came back; after a dropped connection the backup was still going when the time ran out on a slowed Mac.",
      "journey": "Settings › Backups › Back up here › keep the recovery key › it says when the last good backup was › on a new computer, the recovery key puts everything back",
      "verified": false
     },
@@ -2437,9 +2511,10 @@
      "status": "d",
      "feature": "GPG key or YubiKey: your own OpenPGP key opens the backups and a locked archive too, as a further recovery key encrypted to it",
      "where": "Settings › Backups › Add a GPG key or YubiKey, fusion encryption gpg, /api/backups/gpg (ADR-150)",
-     "gap": "Tried with GnuPG and invented keys (ed25519 and RSA); not yet with a real YubiKey.",
+     "gap": "Tried with GnuPG and invented keys (ed25519 and RSA); not yet with a real YubiKey. Ran on the Mac 28 Dec with invented files: encryption_e2e: a GPG key opens a locked archive. No YubiKey tried.",
      "journey": "gpg --armor --export you › Settings › Backups › Add a GPG key or YubiKey › paste it › Copy the command › paste it in a terminal › it prints a recovery key that opens the backups",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2487,7 +2562,8 @@
      "where": "Capture › Dictionary, /api/dictionary (PR 231)",
      "gap": "Ran on the Mac 28 Dec with invented files (dictionary_e2e).",
      "journey": "Capture › Dictionary › Ideas › Add a name › New entry › Snippet, with ;addr as its shortcut › type ;addr with Fusion's keyboard, or find it in Quick Search",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2527,7 +2603,8 @@
      "where": "Settings › Sync between devices, /api/sync",
      "gap": "Tried between two copies of Fusion with a plain folder between them; not yet with iCloud Drive itself or between two Macs. The iPhone app doesn't read it yet. Ran on the Mac 28 Dec with invented files (sync_e2e).",
      "journey": "Settings › Sync between devices › Make one › Save › turn sync on › Clipboard history › the same on the other computer › what you copied is there",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2535,7 +2612,8 @@
      "where": "Teach › Your models, /api/mine",
      "gap": "Taught for real on a Linux processor with invented files; on a Mac's graphics chip it falls back to the processor if a step fails. Ran on the Mac 28 Dec with invented files (mine_e2e: taught in ten minutes; 4 of 6 questions it never trained on right, 0 before).",
      "journey": "Teach › Your models › type what it should know › tick the files › Write the questions › read them › Teach it › before and after › Use it in Ask",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     }
    ]
   },
@@ -2562,9 +2640,10 @@
      "status": "d",
      "feature": "Training gyms: a finished dataset packaged for someone else to train or test on, on your terms, with a yes noted for everyone in it, details checked, and held-out tasks with a grader",
      "where": "Teach › Datasets › Finish and use › Package to license (ADR-173)",
-     "gap": "Fusion makes the package and the terms in plain words. Finding who wants it, the price and a lawyer's contract are yours.",
+     "gap": "Fusion makes the package and the terms in plain words. Finding who wants it, the price and a lawyer's contract are yours. Ran on the Mac 28 Dec with invented files: gym_e2e: 34 of 34.",
      "journey": "Teach › Datasets › a finished one › Finish and use › Package to license › note who said yes, or leave them out › set the terms › Make the package › Save it",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     }
    ]
   }
@@ -2978,7 +3057,7 @@
    "journeys": [
     {
      "title": "Words",
-     "steps": "Search › type words › spelling variants found too › filter speaker:Ali year:2024 › click a line › it plays from there"
+     "steps": "Search › type words › spelling variants found too › filter speaker:John year:2024 › click a line › it plays from there"
     },
     {
      "title": "Meaning",
@@ -3462,7 +3541,7 @@
    "journeys": [
     {
      "title": "Push to talk",
-     "steps": "Ask › hold Talk or Space › say “who called from Lahore last week?” (the words show as you speak) › let go › the question is sent › the answer is read as it's written"
+     "steps": "Ask › hold Talk or Space › say “who called from London last week?” (the words show as you speak) › let go › the question is sent › the answer is read as it's written"
     },
     {
      "title": "Hands-free",
@@ -3991,7 +4070,7 @@
     },
     {
      "was": "Music",
-     "now": "Library › Music; Settings › Music",
+     "now": "Library › Music",
      "state": "found",
      "note": "Songs could be reached only from Settings."
     }

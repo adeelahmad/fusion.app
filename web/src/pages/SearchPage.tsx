@@ -205,7 +205,7 @@ function RecordingSearch() {
       <div className={style({display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end'})}>
         <SearchField
           aria-label="Search transcripts"
-          placeholder="budget (lahore OR karachi) -draft speaker:Ali year:2024"
+          placeholder="budget (london OR paris) -draft speaker:John year:2024"
           value={text}
           onChange={setText}
           onSubmit={submit}
@@ -499,7 +499,7 @@ const EXAMPLES: [string, string][] = [
   ['budget OR invoice', 'either (also |)'],
   ['budget -draft', 'leave out (also NOT, !)'],
   ['budget (kitchen OR bathroom)', 'group with brackets'],
-  ['speaker:Ali said:budget', 'who is in it; what was said in its lines'],
+  ['speaker:John said:budget', 'who is in it; what was said in its lines'],
   ['GMT20240305-meeting.m4a', 'a file name, or a piece of its path, as typed (those come first)'],
   ['name:zoom path:/Volumes/NAS/Calls', 'only in file names, or in full paths'],
   ['title:launch notes:card folder:2024', 'your title, notes, a folder'],
@@ -508,7 +508,7 @@ const EXAMPLES: [string, string][] = [
   ['duration>10m size<50MB words>500 speakers>=3', 'compare numbers'],
   ['is:edited has:notes is:video', 'yes/no facts'],
   ['is:partial', 'transcribed in part (voice rules left parts out)'],
-  ['venue:Lahore budget>1000', 'your own fields'],
+  ['venue:London budget>1000', 'your own fields'],
 ];
 
 function SearchHelp() {

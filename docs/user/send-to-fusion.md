@@ -78,7 +78,7 @@ Share › **Fusion**, in Fusion's own app. See [iPhone and iPad](iphone.md).
 ## From the command line
 
 ```sh
-fusion send Lease.pdf --person "Ayesha Khan" --tag house --note "Renew in March"
+fusion send Lease.pdf --person "John Foo" --tag house --note "Renew in March"
 fusion send ~/Recipes https://example.org/kitchen
 pbpaste | fusion send --text - --title "Call the plumber"
 fusion known Lease.pdf          # does Fusion have it? who is it about?

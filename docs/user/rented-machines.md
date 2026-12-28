@@ -11,7 +11,7 @@ and nothing here runs.
 ## What you need
 
 - A provider plugin with a `compute/machine` node. For AWS this is the `aws` plugin's **machine** node, which
-  starts EC2 instances. In Settings › Plugins › AWS, set:
+  starts EC2 instances. In Automate › Plugins › AWS, set:
   - the keys and the region;
   - **Rented machines: image**: an Ubuntu 24.04 AMI id in that region;
   - **Rented machines: security group**: one that lets in TCP 8790 and UDP 4242 only (Fusion's link and its mesh);
@@ -82,7 +82,7 @@ stops the work.
 
 AWS's GPU types aren't used here. Lambda Cloud has no spot machines.
 
-1. In Settings › Plugins › **Lambda**, set:
+1. In Automate › Plugins › **Lambda**, set:
    - the **API key** and the **SSH key name** (Lambda needs one on every instance);
    - **Let the instance end itself when it's done**: on. A Lambda instance that turns itself off may keep costing
      money, so a rented one ends itself through Lambda's API at its hour limit. This puts your API key on the machine.
@@ -181,7 +181,7 @@ without spot.
 | A machine shows "starting" for a long time | It stops by itself after the start time. The pool's log under the list says what happened. |
 | "the cost layer isn't running, so nothing can ask you" | Costs aren't set up in this Fusion. Set the pool to **Allowed without asking**, or start Fusion normally. |
 | "you declined starting a machine" | You rejected the request. The next waiting run asks again. |
-| "set the machines' price an hour" | Set **Rented machines: price an hour** in Settings › Plugins › AWS. |
+| "set the machines' price an hour" | Set **Rented machines: price an hour** in Automate › Plugins › AWS. |
 | "taken back by its provider 3 times" | Spot capacity is scarce now. Use a pool without spot for this work. |
 | "has a GPU … but its Fusion can't use it" | Set the pool's build address to one made with `make linux-gpu`. |
-| "Let the instance end itself" is asked for | Turn it on in Settings › Plugins › Lambda. Without it, a forgotten machine could keep costing money. |
+| "Let the instance end itself" is asked for | Turn it on in Automate › Plugins › Lambda. Without it, a forgotten machine could keep costing money. |

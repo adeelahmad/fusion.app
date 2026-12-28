@@ -27,8 +27,8 @@ To jump to a page, a person or a setting, or to do something, press **Cmd+K** in
 | `type:video` | A recording, video, picture, document, page or email |
 | `filetype:pdf` | Files that end in this |
 | `lang:urdu`, `tag:receipts` | In a language, with one of your tags |
-| `person:Ali` | Someone heard, seen or tagged in it, or that it's about |
-| `speaker:Ali` | Someone who speaks in the recording |
+| `person:John` | Someone heard, seen or tagged in it, or that it's about |
+| `speaker:John` | Someone who speaks in the recording |
 | `from:sara`, `to:ali`, `subject:invoice` | Who sent an email, who it went to, its subject |
 | `after:2024-03`, `before:2024`, `2019..2023` | By date |
 | `duration:5m..10m`, `size>50MB` | By length and size |

@@ -35,7 +35,7 @@
   programs, which on Windows, or with *Keep its programs in the sandbox* off, run as you. Allow only plugins whose
   authors you trust.
 - **Approving a Python node without reading it.** Approval is by the code's SHA-256: what you approve is what runs.
-  Read the first lines Settings › Plugins › Python shows.
+  Read the first lines Automate › Plugins › Python shows.
 - **Adding your home folder, or a folder with keys, to an Ask conversation and turning the shell on.** The shell sees
   every file in the folders you add, including secret-looking ones that Ask's own file tools skip (ADR-031). Add only
   the folders the question needs.

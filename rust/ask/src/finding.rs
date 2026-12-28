@@ -65,7 +65,7 @@ fn ids_of(scope: Option<&Scope>) -> Option<&[i64]> {
 pub fn guide(s: &Sources) -> String {
     let mut ways = Vec::new();
     if s.kinds.words {
-        ways.push("search_words finds what was said word for word (names, phrases; filters like speaker:Ali year:2024 lang:english)");
+        ways.push("search_words finds what was said word for word (names, phrases; filters like speaker:John year:2024 lang:english)");
     }
     if s.meaning.is_some() {
         ways.push("search_meaning finds the passages closest in meaning to a description, whatever words or language they use, in the recordings and in documents, emails and text read from pictures, and the pictures, moments of videos and sounds that show or sound like it (topics, situations, feelings: when the exact words aren't known)");

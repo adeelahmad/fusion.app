@@ -11,8 +11,8 @@ small models that stay yours.
 
 !!! warning "Public alpha (0.6.0)"
     Fusion runs every day for its maintainer, but it is early. It runs on Mac (Apple Silicon), Linux and
-    Windows (x86-64); the Windows build is new, and nobody has used it on their own PC yet. Check [the feature list](FEATURES.md) before you rely on a
-    feature, and keep backups of anything that matters.
+    Windows (x86-64); the Windows build is new, and nobody has used it on their own PC yet. Check
+    [the feature list](FEATURES.md) before you rely on a feature, and keep backups of anything that matters.
 
 **What.** One program, `fusion`: the command line, the server and the web app in a single binary, with a desktop
 app around it on the Mac. Nothing else to install; models download on first use, checked against a checksum.

@@ -148,7 +148,7 @@ fusion plugin run rust/plugins/examples/hello count --file notes.txt --settings 
 fusion plugin link rust/plugins/examples/hello
 ```
 
-Fusion takes it within a few seconds, running or not. The node shows on the canvas as **Count words** (`plugin.hello.count`) in the group `plugins/extract`, and in **Settings › Plugins** with its settings. Build it again and the new module is used from the next item. `fusion plugin unlink hello` takes it out again.
+Fusion takes it within a few seconds, running or not. The node shows on the canvas as **Count words** (`plugin.hello.count`) in the group `plugins/extract`, and in **Automate › Plugins** with its settings. Build it again and the new module is used from the next item. `fusion plugin unlink hello` takes it out again.
 
 ## 7. Add settings and secrets
 
@@ -160,7 +160,7 @@ settings:
   region: {type: choice, default: us-east-3, choices: [us-east-2, us-east-3], label: Region}
 ```
 
-- A secret has no default in the manifest. The owner sets it in **Settings › Plugins** (a password field, never shown back) or with `fusion plugin secret <id> <key>`, which reads the value from stdin.
+- A secret has no default in the manifest. The owner sets it in **Automate › Plugins** (a password field, never shown back) or with `fusion plugin secret <id> <key>`, which reads the value from stdin.
 - Secrets are kept in the system's own store (Keychain, Credential Manager, Secret Service) when the home keeps its secrets there, otherwise in `<home>/plugin-secrets.json`, readable by the owner only (ADR-042).
 - A secret reaches the plugin only in its job's `settings`. Any secret value (4 characters or longer) in what the plugin says back, its error or its log is replaced with `•••`.
 
@@ -184,7 +184,7 @@ hooks:
     run: count
 ```
 
-Each hook becomes a flow of one node (`plugin-hello-1`) that is **off** until the owner turns the plugin's hooks on (`fusion plugin hooks hello`, or the switch in Settings › Plugins). `on` takes any flow trigger from [Hooks and triggers](../hooks-and-triggers.md). `when` is a predicate on the resource.
+Each hook becomes a flow of one node (`plugin-hello-1`) that is **off** until the owner turns the plugin's hooks on (`fusion plugin hooks hello`, or the switch in Automate › Plugins). `on` takes any flow trigger from [Hooks and triggers](../hooks-and-triggers.md). `when` is a predicate on the resource.
 
 ## 10. Long remote jobs
 
@@ -216,7 +216,7 @@ A node that starts work elsewhere (a GPU job) answers `{"pending": true, "checkp
 4. The owner runs `fusion plugin available`, then `fusion plugin install hello`. Fusion shows what the plugin asks for (hosts, programs, hooks) and installs only with `--yes`, or `"approve": true` on `POST /api/plugins/install`.
 
 !!! video "Video coming: Install a plugin and set its key (60 s)"
-    Shows: Settings › Plugins, installing from a source, the list of hosts it asks for, Approve, then setting a secret and seeing the node on the canvas.
+    Shows: Automate › Plugins, installing from a source, the list of hosts it asks for, Approve, then setting a secret and seeing the node on the canvas.
 
 **Versions.** `version` is compared number by number (`0.2.0` > `0.1.9`). An update needs the owner's approval again only when it asks for more hosts, programs or hooks. The old version is kept in `plugins/.prev/<id>/`. `fusion plugin uninstall <id>` moves it to `plugins/.trash/`, turns its hooks and programs off, and keeps what it made.
 

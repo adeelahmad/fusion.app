@@ -1,0 +1,1 @@
+- Settings counts the readable copies left after locking the databases once each. On Windows, or when Fusion's home is a link to another folder, those in the home were counted twice.

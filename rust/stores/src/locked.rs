@@ -155,12 +155,15 @@ fn readable(h: &Here) -> Vec<PathBuf> {
             }
         }
     };
-    look(&h.home.join(crate::before_update::DIR), true);
+    // (the databases come by their real paths: the home too, or what's in it counts twice where it's a link, and always
+    // on Windows)
+    let home = std::fs::canonicalize(&h.home).unwrap_or_else(|_| h.home.clone());
+    look(&home.join(crate::before_update::DIR), true);
     let mut dirs: Vec<PathBuf> = databases(h)
         .iter()
         .filter_map(|p| p.parent().map(Path::to_path_buf))
         .collect();
-    dirs.push(h.home.clone());
+    dirs.push(home);
     dirs.sort();
     dirs.dedup();
     for d in dirs {
@@ -743,6 +746,23 @@ pub(crate) mod tests {
         let said = String::from_utf8_lossy(&ran.stdout).into_owned();
         assert!(ran.status.success() && said.contains("1 passed"), "{said}");
         Ok(true)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_home_that_is_a_link_counts_its_readable_copies_once() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("fusion-linked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let real = root.join("real");
+        std::fs::create_dir_all(&real).map_err(|e| os(&e, &real))?;
+        let link = root.join("link");
+        std::os::unix::fs::symlink(&real, &link).map_err(|e| os(&e, &link))?;
+        fill(&real.join("pytts.db"))?;
+        fill(&fusion_db::beside(&real.join("pytts.db"), READABLE))?;
+        let left = readable(&a_home(&root, "link"));
+        assert_eq!(left.len(), 1, "{left:?}");
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
     }
 
     #[test]

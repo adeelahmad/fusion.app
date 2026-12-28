@@ -234,8 +234,9 @@ mod tests {
     /// gpg with a folder of its own; None where it isn't installed.
     fn gpg(dir: &Path, args: &[&str], input: &str) -> Option<String> {
         let mut c = Command::new("gpg")
-            .arg("--homedir")
-            .arg(dir)
+            // (from inside it: the gpg that comes with Git for Windows doesn't take a C:\ path)
+            .current_dir(dir)
+            .args(["--homedir", "."])
             .args(["--batch", "--yes", "--quiet", "--trust-model", "always"])
             .args(["--pinentry-mode", "loopback", "--passphrase", ""])
             .args(args)

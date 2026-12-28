@@ -200,6 +200,20 @@ mod tests {
         assert_eq!(super::percent("é"), "%C3%A9");
     }
 
+    /// The menu bar once only changed with `known`: a recording started or a pause went unsaid.
+    #[test]
+    fn any_value_that_changes_is_a_change() {
+        use std::sync::atomic::AtomicBool;
+        let was = [AtomicBool::new(true), AtomicBool::new(false), AtomicBool::new(false)];
+        let look = |now: [bool; 3]| super::keep([(&was[0], now[0]), (&was[1], now[1]), (&was[2], now[2])]);
+        assert!(!look([true, false, false]), "nothing changed");
+        assert!(look([true, true, false]), "one changed, the first as it was");
+        assert!(!look([true, true, false]), "and it was kept");
+        assert!(look([true, false, true]), "two changed at once");
+        assert!(!look([true, false, true]), "both were kept");
+        assert!(look([false, false, true]), "the first changed alone");
+    }
+
     #[test]
     fn only_a_pressed_button_answers_an_approval() {
         let item = |kind: &str, link: &str| serde_json::json!({"kind": kind, "link": link});
@@ -302,15 +316,12 @@ fn poll(app: &AppHandle) {
     }
     let paused = api.as_ref().and_then(|a| a.get("/api/pause").ok()).map(|v| v["here"]["paused"]["paused"].as_bool().unwrap_or(false));
     let limited = api.as_ref().and_then(|a| a.get("/api/workers").ok()).map(|v| !v["limit"].is_null());
-    let recording = api
-        .as_ref()
-        .and_then(|a| a.get("/api/recorder").ok())
-        .is_some_and(|v| v["state"].as_str().is_some_and(|s| s != "off"));
+    let recording = api.as_ref().and_then(|a| a.get("/api/recorder").ok()).is_some_and(|v| v["state"].as_str().is_some_and(|s| s != "off"));
     let known = paused.is_some() && limited.is_some();
     let (paused, limited) = (paused.unwrap_or(false), limited.unwrap_or(false));
-    let changed = live.known.swap(known, Ordering::Relaxed)
-        != known | (live.paused.swap(paused, Ordering::Relaxed) != paused) | (live.limited.swap(limited, Ordering::Relaxed) != limited)
-        | (live.recording.swap(recording, Ordering::Relaxed) != recording);
+    // every one is looked at and kept (no short cut), and any that differs counts
+    let now = [(&live.known, known), (&live.paused, paused), (&live.limited, limited), (&live.recording, recording)];
+    let changed = keep(now);
     if !changed {
         return;
     }
@@ -331,6 +342,11 @@ fn poll(app: &AppHandle) {
         }
     }
     let _ = tip;
+}
+
+/// Keeps each value, and says whether any of them is new.
+fn keep<const N: usize>(now: [(&AtomicBool, bool); N]) -> bool {
+    now.into_iter().filter(|(was, is)| was.swap(*is, Ordering::Relaxed) != *is).count() > 0
 }
 
 /// The pop-ups Fusion has had since the last look, as the system's notifications (none of the ones from before this

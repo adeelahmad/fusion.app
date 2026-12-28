@@ -75,13 +75,13 @@ tested automatically but not yet used for real (or limited, as noted), 💡 plan
 | WebAssembly plugins | ✅ | The compute plugins (rented GPUs) are not in the release: build them with `make plugins` |
 | Datasets: masking, review, frozen versions, JSON Lines export | ✅ | |
 | Fine-tune the embedding model (search by meaning) | ✅ | Trained inside Fusion, no GPU needed |
-| Pictures, faces, video keyframes, documents, email | ⚙️ | Tested in CI and the cloud; not yet used for real on a Mac |
+| Pictures, faces, video keyframes, documents, email | ⚙️ | Tested on a Mac with invented files; not yet used for real |
 | Namespaces, homes and kinds | ⚙️ | Merged 8 to 13 Dec 2026 |
-| The Learning page: faces, voices and pictures loops | ⚙️ | Speech and embeddings still learn from their own pages |
+| The Learning page: faces, voices, pictures, search, speech and answers | ⚙️ | Works in our tests |
 | Whisper fine-tuning, chat-model fine-tuning, rented GPUs | ⚙️ | Experimental: built, never run for real |
 | Other machines of yours as nodes, and the mesh | ⚙️ | Built, not yet verified on real devices |
 | MCP server for ChatGPT, Claude and other assistants | ✅ | Read-only tools; OAuth 2.1 sign-in for remote apps is ⚙️ |
-| The whole learning loop running by itself | 💡 | Every stage exists; joining them without hand-offs is the next milestone |
+| The whole learning loop running by itself | ⚙️ | Built; training a speech or chat model through it hasn't been run for real yet |
 | Auto-scaling over your machines and the cloud | ⚙️ | For transcription steps in workflows; tested with pretend machines |
 | Windows release | ⚙️ | New in 0.6.0: opens in the browser, no sandbox yet; an installer with its own window comes with the next release |
 

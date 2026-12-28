@@ -1,6 +1,6 @@
 //! Sound pieces for calls and scripts (ADR-166), with no model:
 //!
-//! - `audio.loudness` (meta): how loud it is as broadcasters measure it (EBU R 128: LUFS, range, true peak), and the
+//! - `audio.loudness` (extract): how loud it is as broadcasters measure it (EBU R 128: LUFS, range, true peak), and the
 //!   stretches much louder than the rest. Loudness only: what anyone feels is never guessed from it.
 //! - `audio.channels` (extract): a call recorded with each side on its own channel (or its own track): each side's
 //!   sound by itself, when each side talks, and the recording's lines with their side.
@@ -76,7 +76,7 @@ impl Loudness {
                      slamming or people talking over each other. No model. It measures sound, never how anyone feels.",
                 )
                 .group("take-in/audio")
-                .role(Role::Meta)
+                .role(Role::Extract)
                 .output(Port::new("loud", PortType::Spans).doc("the stretches louder than the rest"))
                 .output(Port::new("facts", PortType::Facts).doc(
                     "loudness: {lufs, range_lu, peak_db, loud_s}",

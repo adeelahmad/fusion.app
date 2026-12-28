@@ -765,6 +765,8 @@ Decision:
   of its item (`StepCtx::idempotency_key`: SHA-256 over run, node, item and shard; 32 hex), handed to plugins as the
   job's `idempotency_key`. Using it for `http.request` is P7.2's.
 - A plugin node's memo default follows its role: off for source, output, control and query.
+- (28 Dec 2026) A dataset node keeps derived files too: the picture beside a row of questions about it
+  (`data.image_qa`), which the check above had refused since the node was made. Nothing that was allowed is refused.
 Consequences: the nine names and the `writes` table become one-way doors once others write plugins (§0's list).
 Built-in steps' roles are pinned by `steps::tests::roles`; a new step adds its line there.
 

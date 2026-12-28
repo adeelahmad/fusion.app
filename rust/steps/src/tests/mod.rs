@@ -175,7 +175,13 @@ pub async fn run_step(
         progress: &progress,
         checkpoint: kept,
     };
-    step.run(ctx, inputs).await
+    let out = step.run(ctx, inputs).await?;
+    // as the engine does: a node that writes more than its role may fails for good
+    step.spec()
+        .role
+        .allows(&out)
+        .map_err(|why| StepError::permanent(why).with_kind("role"))?;
+    Ok(out)
 }
 
 /// config.yml with `from` changed to `to`; a moment later, so the settings' cache sees a new time on it.

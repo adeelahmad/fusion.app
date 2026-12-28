@@ -54,7 +54,7 @@ This writes three files: `plugin.yml` (one node of that role), `reply.example.js
 | `derive` | Facts, derived files, found resources |
 | `extract` | Facts, derived files, texts |
 | `make` | Facts, derived files, made things (with provenance) |
-| `dataset` | Facts |
+| `dataset` | Facts, derived files |
 | `output`, `control`, `query` | Only the output values |
 
 A reply that holds something its role may not write fails the item with a message that says so (`Role::allows` in `rust/flow/src/step.rs`).

@@ -123,7 +123,7 @@ What a node is for. The core keeps each role's outputs the same way for built-in
 | `derive` | Derive | facts, derived files, found resources | `text.clean`, `video.frames` |
 | `extract` | Extract | facts, derived files, text | `text.links`, `image.ocr` |
 | `make` | Make | facts, derived files, made things | `llm.prompt`, `frames.pdf` |
-| `dataset` | Datasets | facts | `data.split`, `export.boxes` |
+| `dataset` | Datasets | facts, derived files | `data.split`, `export.boxes` |
 | `output` | Outputs | values only; memo must be off | `http.request`, `export.file` |
 | `control` | Control | values only | `control.if`, `flow.approve` |
 | `query` | Search and ask | values only | `llm.ask`, `search.images` |

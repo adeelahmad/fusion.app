@@ -853,7 +853,7 @@
    "version": 1,
    "title": "How loud it is",
    "group": "take-in/audio",
-   "role": "meta",
+   "role": "extract",
    "doc": "Measures loudness as broadcasters do (EBU R 128, in LUFS): the whole recording, how much it varies, its highest peak, and the stretches much louder than the rest, such as a cheer, a door slamming or people talking over each other. No model. It measures sound, never how anyone feels."
   },
   {

@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex};
 
 use fusion_config::Result;
 use fusion_datasets::rows::{examples_of, passages_of};
+use fusion_flow::Resources as _;
 use fusion_flow::step::{Step, Values};
+use fusion_resources::engine::{self, CatalogueResources};
 use serde_json::{Value, json};
 
 use super::data::sse;
@@ -242,5 +244,51 @@ fn documents_become_questions_answers_conversations_and_evals() -> Result<()> {
     assert!(sent.iter().any(|t| t.starts_with("HOME TEMPLATE 5:")));
     // nothing unmasked went out
     assert!(sent.iter().all(|t| !t.contains("khan@example.com")));
+    Ok(())
+}
+
+/// Questions about a picture, its picture kept beside the row: the role lets a dataset node keep it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_picture_becomes_questions_with_the_picture_kept() -> Result<()> {
+    let _turn = super::model_turn().await;
+    let fake = Fake::start(Arc::new(|g: &Got| {
+        let m = g.json()["model"].as_str().unwrap_or("").to_string();
+        let v = json!({"pairs": [{"question": "What colour is the sign?", "answer": "Red."}]});
+        sse(&v.to_string(), &m)
+    }));
+    let d = dir("imageqa")?;
+    let (_home, api) = home_with_model(&d, &fake.url, "")?;
+    let env = env_for(&api, &d);
+    let pics = d.0.join("pictures");
+    std::fs::create_dir_all(&pics).map_err(os)?;
+    let photo = pics.join("sign.jpg");
+    std::fs::write(&photo, fusion_images::fixtures::photo_jpeg()).map_err(os)?;
+    let st = engine::open(&api.db_path())?;
+    let got = fusion_resources::model::find_path(&st, &photo.to_string_lossy(), true)?;
+    let id: i64 = pycompat::to_json(&got)["ref"]
+        .as_str()
+        .and_then(|s| s.strip_prefix('x'))
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| fail("not added"))?;
+    let r = CatalogueResources::new(st)
+        .views(&[id])
+        .map_err(fail)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| fail("no view"))?;
+    let out = run_step(
+        &*step("data.image_qa")?,
+        &env,
+        &r,
+        json!({"dataset": "signs"}),
+        Values::new(),
+        &Kept::default(),
+    )
+    .await
+    .map_err(|e| fail(e.message))?;
+    let rows = examples_of(&out.values["examples"]).map_err(fail)?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].row.output, "Red.");
+    assert_eq!(out.derivatives[0].kind, "qa_image");
     Ok(())
 }

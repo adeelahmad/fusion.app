@@ -2,8 +2,8 @@
 #   brew tap adeelahmad/fusion https://github.com/adeelahmad/fusion.app
 #   brew install --cask adeelahmad/fusion/fusion
 cask "fusion" do
-  version "0.3.0"
-  sha256 "f93d3ef94b016cadc9e719b2c22afaac5be36094bce55beadba5af9940ce8288"
+  version "0.6.0"
+  sha256 "b7ab8d370cd33720795618a009d5c32e3eb68c456d0ecb827c88dc07b0392cd6"
 
   url "https://github.com/adeelahmad/fusion.app/releases/download/v#{version}/Fusion-#{version}-macOS-ARM64.dmg"
   name "Fusion"

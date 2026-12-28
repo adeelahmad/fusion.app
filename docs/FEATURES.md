@@ -5,9 +5,9 @@
 Fusion is a public alpha. This is the whole catalogue: what is built, what is planned, and how honest each
 claim is. Back to the [README](../README.md).
 
-🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵
+🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟢🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🟡🔵🔵🔵🔵🔵
 
-🟢 Developed and tested **78** · 🟡 Developed, not yet tested for real **147** · 🔴 Open: in progress **1** · 🔵 Open: planned **34** · 🟣 Open: idea **2**
+🟢 Developed and tested **78** · 🟡 Developed, not yet tested for real **148** · 🔴 Open: in progress **1** · 🔵 Open: planned **33** · 🟣 Open: idea **2**
 
 - **🟢 Developed and tested**: built, and used for real by a person on a real device (the maintainer's Mac in
   daily use), with real accounts where it needs one.
@@ -28,7 +28,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Platform and core
 
-56 of 62 developed, 24 of them tested for real
+57 of 62 developed, 24 of them tested for real
 
 | Status | Feature | Where |
 |---|---|---|
@@ -90,7 +90,7 @@ before pull request numbering began. The same list with search and filters is on
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Anonymous usage statistics, only if you say yes: one question on first run (off by default), a fixed set of fields (version, system, which pages and nodes are used, counts), Settings › Privacy and fusion usage-stats on&#124;off&#124;status&#124;preview<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Open Fusion the first time → a banner asks to send anonymous statistics → No thanks leaves it off → Settings → Privacy turns it on or off later → fusion usage-stats preview shows exactly what would be sent</details><br><sub>Built 14 Dec; tested with a stand-in collector; not yet seen on the Mac or in GA4 with a real install.</sub> | PR 158 (ADR-107) |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Docs site on MkDocs Material at /docs: user guides, architecture and flow diagrams, the threat model, security scan, network list, extending guides (build a node, a plugin); docs as pages on the website with a sitemap<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Open fusion.app.adeelahmad.net → Docs → search a topic → read the guide with its screenshots → Extend → Build a node</details><br><sub>Live on the website; the a11y gate passes; not yet read through by the owner.</sub> | PR 147, 159 (fusion.app PR 22) |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Suits the computer it starts on, for free: without a graphics card a new install uses small speech models (`light`) that tell the language themselves, keeps to 60% of the memory below 16 GB, and uses Fusion's own AI model with no key<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Install → Add a folder → recordings in English, Spanish or Urdu are written down in their own language → ask about them, with no key</details><br><sub>Measured on a 4-core cloud computer held to 8 GB; not yet on a person's own laptop.</sub> | rust/config/src/fresh.rs · rust/pipeline/src/light.rs · Settings › Speech to text |
-| 🔵&nbsp;Open:&nbsp;planned | Windows download: the desktop app and installer for Windows<details><summary>User journey · 🔵 open</summary>Paste the line in PowerShell → Fusion opens in the browser with the same pages as on the Mac</details><br><sub>fusion.exe in a zip and a one-line PowerShell installer, tried on a GitHub Windows runner; in the next release. No app window of its own yet (it opens in the browser), no sandbox on Windows, and nobody has used it on their own PC.</sub> | desktop.yml (windows) · site/install.ps1 |
+| 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Windows download with a one-line installer<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Paste the line in PowerShell → Fusion opens in the browser with the same pages as on the Mac</details><br><sub>fusion.exe in a zip and a one-line PowerShell installer, tried on a GitHub Windows runner; first released in 0.6.0. No app window of its own yet (it opens in the browser), no sandbox on Windows, and nobody has used it on their own PC.</sub> | desktop.yml (windows) · site/install.ps1 |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Live monitoring: processor, memory and graphics charts (Apple Silicon through Metal/MPS, NVIDIA through CUDA, each card), the last 10 minutes, the busiest programs and Fusion's share, for this machine and every node or rented machine, a meter in the header, limits that alert<details><summary>User journeys (4) · 🟡 developed, not yet tested for real</summary><b>Glance:</b> The three bars top right show processor, memory and graphics now → hover for the numbers → they turn red while an alert is up<br><br><b>Watch a run:</b> Start a transcription or a training run → Workflows → Monitor → the charts fill in every 2 seconds → Busiest programs shows what's using the machine and what is Fusion's<br><br><b>See a GPU node:</b> Settings → Monitor → Machine → pick the GPU node or a rented machine → its charts, each NVIDIA card's load, memory, temperature and power<br><br><b>Get told:</b> Settings → Monitor → Limits → set Memory to 90% for 60 seconds → Save limits → a pop-up and a line under Alerts when it stays over</details><br><sub>Not yet seen on a real Mac or GPU node: the Apple readings come from macmon (already used by transcription runs), NVIDIA's from nvidia-smi.</sub> | Settings › Monitor (branch claude/project-thread-0babjq) |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | To review: everything waiting for you in one list (voices to name, homes, kinds, email, possible doubles, approvals, answers to check), answered in place<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Home → press the line that says how many things wait → play the voice → Type a name → the next one is on top</details><br><sub>Not used by a person on a real computer or phone yet.</sub> | Home › To review; the same questions on People and Automate (docs/user/to-review.md) |
 | 🟡&nbsp;Developed,&nbsp;not&nbsp;yet&nbsp;tested&nbsp;for&nbsp;real | Capture: record with the microphone, add or drop files, paste a link, and see what is being uploaded and read<details><summary>User journey · 🟡 developed, not yet tested for real</summary>Capture → Record → talk → Stop → it is in Just in → press it to read what was said</details><br><sub>Not used by a person on a real computer or phone yet. Recording was tried in a browser with its stand-in microphone, not a real one.</sub> | Capture (docs/user/capture.md) |
@@ -388,7 +388,7 @@ before pull request numbering began. The same list with search and filters is on
 
 ## Open items
 
-**37 not built yet** and **147 built but not yet tested for real.**
+**36 not built yet** and **148 built but not yet tested for real.**
 
 ### Not built yet
 
@@ -397,7 +397,6 @@ before pull request numbering began. The same list with search and filters is on
 - 🔵 Storage leftovers: sweep orphaned offloaded copies, offload the inbox (Platform and core; Open: planned)
 - 🔵 Coming soon: real auto-scaling, starting more machines (own first, then cloud within budget) as the queue grows (Platform and core; Open: planned)
 - 🔵 Mesh next: IPv6 inside the mesh; tested on two physical machines (Platform and core; Open: planned)
-- 🔵 Windows download: the desktop app and installer for Windows (Platform and core; Open: planned) <sub>fusion.exe in a zip and a one-line PowerShell installer, tried on a GitHub Windows runner; in the next release. No app window of its own yet (it opens in the browser), no sandbox on Windows, and nobody has used it on their own PC.</sub>
 - 🔵 hook.wait time limit, fusion hooks CLI, per-hook rate limits (Workflows and canvas; Open: planned)
 - 🔵 Quorum approvals, desktop notification actions (Workflows and canvas; Open: planned)
 - 🔵 Condition builder and tool-picker widgets on the canvas (Workflows and canvas; Open: planned)
@@ -461,6 +460,7 @@ before pull request numbering began. The same list with search and filters is on
 - 🟡 Anonymous usage statistics, only if you say yes: one question on first run (off by default), a fixed set of fields (version, system, which p… (Platform and core): Built 14 Dec; tested with a stand-in collector; not yet seen on the Mac or in GA4 with a real install.
 - 🟡 Docs site on MkDocs Material at /docs: user guides, architecture and flow diagrams, the threat model, security scan, network list, extending… (Platform and core): Live on the website; the a11y gate passes; not yet read through by the owner.
 - 🟡 Suits the computer it starts on, for free: without a graphics card a new install uses small speech models (`light`) that tell the language t… (Platform and core): Measured on a 4-core cloud computer held to 8 GB; not yet on a person's own laptop.
+- 🟡 Windows download with a one-line installer (Platform and core): fusion.exe in a zip and a one-line PowerShell installer, tried on a GitHub Windows runner; first released in 0.6.0. No app window of its own yet (it opens in the browser), no sandbox on Windows, and nobody has used it on their own PC.
 - 🟡 Live monitoring: processor, memory and graphics charts (Apple Silicon through Metal/MPS, NVIDIA through CUDA, each card), the last 10 minute… (Platform and core): Not yet seen on a real Mac or GPU node: the Apple readings come from macmon (already used by transcription runs), NVIDIA's from nvidia-smi.
 - 🟡 To review: everything waiting for you in one list (voices to name, homes, kinds, email, possible doubles, approvals, answers to check), answ… (Platform and core): Not used by a person on a real computer or phone yet.
 - 🟡 Capture: record with the microphone, add or drop files, paste a link, and see what is being uploaded and read (Platform and core): Not used by a person on a real computer or phone yet. Recording was tried in a browser with its stand-in microphone, not a real one.

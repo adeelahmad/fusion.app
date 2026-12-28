@@ -900,7 +900,7 @@ dependencies = [
 
 [[package]]
 name = "desktop-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "keyring",
  "keyring-core",
@@ -1106,7 +1106,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "e2e"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "serde_json",
  "ureq",
@@ -1298,7 +1298,7 @@ dependencies = [
 
 [[package]]
 name = "fusion-desktop"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "block2",
  "desktop-core",
@@ -1333,7 +1333,7 @@ dependencies = [
 
 [[package]]
 name = "fusion-keyboard"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "desktop-core",
  "dispatch2",

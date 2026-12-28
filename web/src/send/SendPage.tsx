@@ -237,7 +237,7 @@ function Doors() {
         )}
       </Fold>
       <Fold id="cli" store="send.open" title="From the command line">
-        {() => <div className="fu-sendsay"><pre>fusion send Lease.pdf --person "Ayesha" --tag house</pre><p>Files, folders and links. It works while Fusion is closed too.</p></div>}
+        {() => <div className="fu-sendsay"><pre>fusion send Lease.pdf --person "John" --tag house</pre><p>Files, folders and links. It works while Fusion is closed too.</p></div>}
       </Fold>
     </section>
   );

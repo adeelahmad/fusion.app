@@ -84,4 +84,4 @@ resource), or takes it out. A link beside it opens the home. See [Homes](homes.m
 ## Its kind and links
 
 The **Kind** picker beside it says what the topic or person is (a Person, a Place, an Event, or a kind of your own),
-and **Links** shows and makes its typed links to other things ("Ali attended Launch day"). See [Kinds](kinds.md).
+and **Links** shows and makes its typed links to other things ("John attended Launch day"). See [Kinds](kinds.md).

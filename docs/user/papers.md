@@ -16,7 +16,7 @@ Do any of these. They all end the same way.
 - **Forward it by email** to an account Fusion reads. Fusion suggests the attachment, not the email.
 - **Look through my files** on the Documents page goes over everything already in your library.
 
-Each one comes up under **To file** with what Fusion makes of it: "Passport. Omar Rivers · Identity · Expires in 100 days".
+Each one comes up under **To file** with what Fusion makes of it: "Passport. John Foo · Identity · Expires in 100 days".
 Then:
 
 - **File it** files it as it stands. **File all** does every one that's waiting.
@@ -70,8 +70,8 @@ Don't keep passwords here. A password manager is made for that.
 
 ## Family
 
-**People › Family** shows who is what to whom, a generation a row. Pick someone and add who's close to them: "Omar's
-mother is Sara". Say it once and it reads both ways. A name Fusion doesn't know yet is added to People.
+**People › Family** shows who is what to whom, a generation a row. Pick someone and add who's close to them: "John's
+mother is Foo". Say it once and it reads both ways. A name Fusion doesn't know yet is added to People.
 
 Use your own words: mother, wife, aunt, friend, doctor, or maa, bhai and khala. A word Fusion doesn't know is kept
 as you wrote it.
@@ -88,6 +88,6 @@ The last step of the built-in document, email and picture workflows is **Suggest
 
 `GET /api/papers` lists documents (`person`, `section`, `state=waiting`, `due=1`, `q`), `PUT /api/papers/{id}` files or
 changes one, `POST /api/papers/{id}/state` files, leaves out or puts back a suggestion, and `POST /api/papers/state`
-does several. `GET /api/family` gives the relationships, `POST /api/family/ties` with `{"person": "Omar", "other":
-"Sara", "word": "mother"}` adds one. `POST /api/papers/{id}/show`, which gives hidden values, is refused to agents.
+does several. `GET /api/family` gives the relationships, `POST /api/family/ties` with `{"person": "John", "other":
+"Foo", "word": "mother"}` adds one. `POST /api/papers/{id}/show`, which gives hidden values, is refused to agents.
 The MCP server's `list_documents` and `list_family` are read-only and never carry a hidden value.

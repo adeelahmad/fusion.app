@@ -84,7 +84,7 @@ BLOCKS = {
     ),
     "folder": dict(
         name="A watched folder",
-        mac=["Click **Add a folder** (Welcome screen or Library › Watched folders)", "Type the folder's path",
+        mac=["Click **Add a folder** (Welcome screen or Capture › Watched folders)", "Type the folder's path",
              "Click **Add** (watching starts by itself; a Mac may ask once to allow Documents, Desktop or Downloads)",
              "Wait: ffmpeg, the Whisper model (large-v3, 3.1 GB) and each step's models download, then the first files run"],
         prereq="files of your own; about 4 GB free for models",
@@ -208,7 +208,7 @@ NEXT["sandbox"].update(
 )
 NEXT["plugins"].update(
     name="Compute plugins (built in)", mac=[], linux=[], src=False,
-    prereq="none: they come built into the release and show in Settings › Plugins",
+    prereq="none: they come built into the release and show in Automate › Plugins",
 )
 NEXT["ai"].update(
     name="An AI model (Fusion's own, or Settings › AI)",
@@ -271,7 +271,7 @@ F = [
     ("iPhone and iPad app with a keyboard", ["tunnel"], [
         "Add your Apple account in Xcode › Settings › Accounts" + Q, "Connect the device and tap **Trust**" + Q,
         "Turn on **Developer Mode** on it" + Q, "Run `make iphone`" + Q, "Wait for the build" + Q,
-        "Allow the app in Settings › General › VPN & Device Management" + Q, "Open **Settings › iPhone and iPad**",
+        "Allow the app in Settings › General › VPN & Device Management" + Q, "Open **Capture › Phone**",
         "Click **Pair a device**", "Scan the code with the device's camera" + Q, "Tap the link" + Q,
         "Add the Fusion keyboard in the device's Settings" + Q, "Turn on **Allow Full Access**" + Q],
      "Needs a Mac with Xcode and Fusion's source; a free Apple account is enough, renewed every 7 days with `make iphone`."),
@@ -333,7 +333,6 @@ F = [
     ("Sync between devices through iCloud Drive", [], ["Open **Settings › Sync between devices**", "Click **Make one**", "Click **Save**", "Turn on **Sync with your other devices**", "Turn on what to sync", "Do the same on the other computer with that passphrase"], "Two computers with iCloud Drive on, or another folder they share."),
     ("Security updates:", [], [], I),
     ("CI: Windows links the C runtime statically", [], [], I),
-    ("Windows download", [], {"mac": None, "linux": None}, "Windows only: open PowerShell, paste the line, press Return (3 steps)."),
     ("Built-in demo:", ["demo"], [], ""),
     ("Mac DMG with the fusion program inside", [], {"mac": [], "linux": None}, "This is the Mac base install."),
     ("One-line install and update for Mac and Linux", [], [], "This is the base install (docs/install.md)."),
@@ -381,7 +380,7 @@ F = [
     ("Cheap model for bulk work", ["demo"], ["Press Cmd+, (Ctrl+,)", "Open **AI**", "Turn on **Use a cheap model for bulk work**", "Paste the DeepSeek API key", "Click **Save**"], "Local instead: pick Ollama and type a model you pulled (Ollama install + pull are 2 more, no key)."),
     ("WebAssembly plugins in the binary", [], ["`fusion plugin list`"], "The DMG's `fusion` needs its full path."),
     ("Plugins call out through the host", [], ["Press Cmd+, (Ctrl+,)", "Open **Plugins**", "Pick one from the index", "Approve it"], ""),
-    ("Nodes that wrap any API, program or MCP tool", [], ["Write a plugin.yml with an http, cli or mcp node", "`fusion plugin link <folder>`", "Quit Fusion and open it again"], "A cli node, or an mcp node that starts a program, also needs **Settings › Plugins › Allow programs** (1 more)."),
+    ("Nodes that wrap any API, program or MCP tool", [], ["Write a plugin.yml with an http, cli or mcp node", "`fusion plugin link <folder>`", "Quit Fusion and open it again"], "A cli node, or an mcp node that starts a program, also needs **Automate › Plugins › Allow programs** (1 more)."),
     ("Marketplace: workflows and plugins from Git registries", [], ["Open **Automate › Marketplace**", "Click **Install**", "Click **Install** again to approve" + Q, "Quit Fusion and open it again" + Q], "Publishing needs a GitHub sign-in once: `gh auth login`, or paste a token on the Marketplace page (1 more)."),
     ("Transcribe the rest", ["folder"], ["Open a recording marked **Transcribed in part**", "Click **Transcribe the rest**"], "Only recordings transcribed where a known voice spoke. For all of them: Search, then **Transcribe the rest of all**."),
     ("Whisper on another machine's GPU", ["folder", "plugins"], ["Press Cmd+, (Ctrl+,)", "Open **Plugins › Lambda**", "Paste the API key", "Type the SSH key name", "Turn on **Let the instance end itself**", "Type the firewall ruleset id" + Q, "Save", "Open **Sandboxes › Rented machines**", "Click **Add a pool**", "Pick **lambda** as the plugin", "Paste the build address and its SHA-256" + Q, "Click **Save**", "Open a flow and its **Transcribe (whisper)** node", "Set **Run on** to the pool", "Click **Run**", "Approve the start" + Q], "With a GPU node of your own: only the last four, without the approval. Making the CUDA build (make linux-gpu), putting it online and the firewall ruleset are more steps. Tried with pretend machines only."),
@@ -395,7 +394,8 @@ F = [
     ("Python node: calls the sites you name", ["demo"], ["Open **Workflows**", "Copy a workflow", "Drag in **Python**", "Type the sites and packages" + Q, "Type the code", "Approve the code", "Save", "Click **Run**"], ""),
     ("Everything a chat changed in one list", ["demo", "ai"], ["Open **Home › Ask**", "Ask it to change something", "Click **Changes**", "Click **Undo**"], ""),
     ("Change what Fusion found about a file as properties", ["demo"], ["Open a file's page", "Press a value under **About it**", "Type yours", "Press Return"], ""),
-    ("Plugin screens and themes", ["demo"], ["Open **Settings › Plugins**", "Install a plugin", "Allow it" + Q, "Open its page"], ""),
+    ("Windows download", [], {"mac": None, "linux": None}, "Windows only: open PowerShell, paste the line, press Return (3 steps)."),
+    ("Plugin screens and themes", ["demo"], ["Open **Automate › Plugins**", "Install a plugin", "Allow it" + Q, "Open its page"], ""),
     ("IPv6 addresses inside the mesh", [], ["Open **Settings › Mesh**", "Turn the mesh on" + Q, "Turn on **IPv6 addresses inside the mesh too**"], "Each phone or laptop then needs its certificate renewed."),
     ("Work shared over your own machines", [], ["Open a workflow with a **Transcribe (whisper)** node", "Set **Run on** to **This computer and my other machines**" + Q], "Needs a second machine added in **Settings › Your machines**."),
     ("Sound read inside Fusion before ffmpeg is there", [], [], "Works as soon as a file is added."),
@@ -483,7 +483,7 @@ F = [
     ("Podcast episodes from your files", ["demo"], ["Open **Home › Make**", "Click **Podcast episode**", "Pick files", "Click **Make it**"], "To follow them in a podcast app: turn on **Your episodes as a podcast** and paste its address there."),
     ("Translate a text or a file", ["demo"], ["Open **Home › Make**", "Click **Translate**", "Paste a text or find a file", "Type the language", "Click **Make it**"], ""),
     ("Email to yourself", ["email"], ["Open **Home › Make**", "Open something you made", "Click **Email it to me**"], ""),
-    ("Live progress from rented speech training", ["demo"], ["Add a provider's key in **Settings › Plugins**", "Open **Teach › Training runs**", "Start a speech training there"], "Costs what the provider charges."),
+    ("Live progress from rented speech training", ["demo"], ["Add a provider's key in **Automate › Plugins**", "Open **Teach › Training runs**", "Start a speech training there"], "Costs what the provider charges."),
     ("Scores of fine-tuned models on Workflows", ["demo", "ai"], ["Run **Evaluate: fine-tuned vs base model**", "Open **Automate › Workflows › Compare**", "Pick two workflows"], ""),
     ("Kinds of file and flows per watched folder", ["folder"], ["Edit the folder", "Pick kinds and flows", "Save"], ""),
     ("Email Inbox: only relevant mail comes in", ["email"], ["Open **Capture › Email**"], ""),
@@ -541,7 +541,7 @@ F = [
     ("Open in Label Studio in one click", ["demo", "sandbox", "labelstudio"], [], "Fusion signs you in when it was opened on 127.0.0.1 or localhost."),
     ("Whisper LoRA on your corrected and picked lines", ["folder", "sandbox"], ["Tick lines in Search (speech dataset)", "Open **Fine-tune › Speech**", "Click **Train**", "Wait" + Q, "Click **Switch**"], "Trains in a VM on the CPU here: slow. Or choose a rented GPU (plugins)."),
     ("Train on a rented GPU: RunPod and AWS SageMaker", ["folder", "plugins"], ["Open **Fine-tune › Speech**", "Paste the RunPod API key (asked there, saved when you train)", "Click **Train on RunPod**", "Confirm the price", "Wait"], "No S3 keys: the job goes in and out through the pod's HTTPS proxy. AWS asks for its access key, secret, bucket and role the same way (+3)."),
-    ("Lambda Labs and Azure ML GPU training plugins", ["demo", "plugins"], ["Open **Fine-tune › Chat model**", "Paste the API key (asked there, saved when you start)", "Click **Fine-tune**", "Confirm the price", "Wait"], "The demo's frozen chat dataset is picked (the newest frozen one). A server other than OpenAI: set its address in Settings › Plugins (+3). Lambda and Azure take more keys, asked on the same page (see docs/user/remote-training.md)."),
+    ("Lambda Labs and Azure ML GPU training plugins", ["demo", "plugins"], ["Open **Fine-tune › Chat model**", "Paste the API key (asked there, saved when you start)", "Click **Fine-tune**", "Confirm the price", "Wait"], "The demo's frozen chat dataset is picked (the newest frozen one). A server other than OpenAI: set its address in Automate › Plugins (+3). Lambda and Azure take more keys, asked on the same page (see docs/user/remote-training.md)."),
     ("Real-server proofs:", [], [], I),
     ("The learning loop for every model Fusion trains", ["demo"], ["Open **Teach › Models in use**", "Click **Run now**", "Wait", "Click **Use it**"], ""),
     ("Telegram bot, notifications, MCP server", ["telegram"], [], "Exports need no setup: open a recording › Export (2 steps)."),

@@ -472,7 +472,7 @@ impl Content {
                     "Words anywhere: in the transcripts (each recording with its lines), in what nodes found (labels, \
                      text read from pictures and pages, facts and metadata) and in file names. Fuzzy (on by default) \
                      also finds words spelled otherwise or cut short. The words take the search box's filters too \
-                     (speaker:Ali, node:image.ocr, label:car, confidence:>0.8).",
+                     (speaker:John, node:image.ocr, label:car, confidence:>0.8).",
                 )
                 .group(GROUP)
                 .role(Role::Query)

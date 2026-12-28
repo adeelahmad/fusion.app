@@ -4,7 +4,7 @@
 recording. On a Mac it leaves your private windows out of the picture instead of stopping.**
 
 **What.** A recorder that writes the screen (and, if you turn them on, the microphone and the computer's own sound)
-to files of a few minutes each. **Where.** **Settings › Screen capture**. **Why.** Your meetings, calls and work on
+to files of a few minutes each. **Where.** **Capture › Screen**. **Why.** Your meetings, calls and work on
 screen become searchable text, keyframes and datasets, on your own computer. **How.** Turn it on, pick what's
 private, and leave it running.
 
@@ -21,7 +21,7 @@ flowchart LR
 
 ## Turn it on
 
-1. Open **Settings › Screen capture** and press **Start recording**.
+1. Open **Capture › Screen** and press **Start recording**.
 2. The first time, macOS asks for **Screen & System Audio Recording** permission. Allow it in
    **System Settings › Privacy & Security › Screen & System Audio Recording**, then press **Start recording** again.
 3. To record a meeting, turn on **Record the microphone too** and, on a Mac, **Record the computer's sound too** (the

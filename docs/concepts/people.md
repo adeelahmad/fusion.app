@@ -40,10 +40,10 @@ flowchart TB
 
 ## Voices
 
-Name a speaker once on a recording's page (or `fusion name Sara call.m4a:S1` on the command line). From then on, a
-new speaker whose voiceprint is close enough to Sara's joins her by itself. On her page, **Sounds like them** lists
-speakers in other recordings that sound like her (at least 45% alike), each with **Play**, **It's them** and
-**Not them**. A "not them" is remembered, so that speaker is never suggested for her again.
+Name a speaker once on a recording's page (or `fusion name Foo call.m4a:S1` on the command line). From then on, a
+new speaker whose voiceprint is close enough to Foo's joins them by itself. On their page, **Sounds like them** lists
+speakers in other recordings that sound like them (at least 45% alike), each with **Play**, **It's them** and
+**Not them**. A "not them" is remembered, so that speaker is never suggested for them again.
 
 ## Faces: opt-in and local
 

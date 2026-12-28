@@ -18,7 +18,7 @@ a confirm box; press **Start** and the job runs. That's five steps: open the pag
 
 1. Nothing to install: the plugin comes built into Fusion's releases. (Built from source? Run `make plugins` in
    Fusion's folder, then restart Fusion.)
-2. Settings › Plugins › **OpenAI-compatible fine-tuning** (the key can also be pasted on the Fine-tune page):
+2. Automate › Plugins › **OpenAI-compatible fine-tuning** (the key can also be pasted on the Fine-tune page):
    - **API key** (kept in your system's secret store).
    - **Server**: `https://api.openai.com/v1` by default. Any server with the same API works, for example an Azure
      OpenAI resource (`https://<your-resource>.openai.azure.com/openai/v1`, with **Key header** set to `api-key`).

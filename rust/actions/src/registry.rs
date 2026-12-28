@@ -17,7 +17,7 @@ pub static ACTIONS: &[Action] = &[
         "/api/search",
         "q! per_page:integer",
         Read,
-        "Search everything by words: recordings' transcripts, titles, notes and fields. Filters like speaker:Ali year:2024 work in q.",
+        "Search everything by words: recordings' transcripts, titles, notes and fields. Filters like speaker:John year:2024 work in q.",
     )
     .say("find recordings about | search my recordings for"),
     act(
@@ -27,7 +27,7 @@ pub static ACTIONS: &[Action] = &[
         "/api/search/all",
         "q! tab:all|recordings|videos|pictures|documents|email|people page:integer per:integer sort when:hour|day|week|month|year from to type filetype person folder site lang collection tag",
         Read,
-        "One ranked list over every kind of file, by words and meaning, with Google's operators in q (\"a phrase\", -word, OR, filetype:pdf, before:2024, person:Ali). tab: all, recordings, videos, pictures, documents, email or people. when: hour, day, week, month or year.",
+        "One ranked list over every kind of file, by words and meaning, with Google's operators in q (\"a phrase\", -word, OR, filetype:pdf, before:2024, person:John). tab: all, recordings, videos, pictures, documents, email or people. when: hour, day, week, month or year.",
     )
     .parts("q=what to look for, in a few words;when=how recent")
     .say("search my files for | find documents about"),
@@ -411,7 +411,7 @@ pub static ACTIONS: &[Action] = &[
         Read,
         "What to know before seeing or calling someone: what the owner said they'd do for them, what they said they'd do, what to ask about, and the last times they talked, each with the words and the moment. older 1: what was said long ago too.",
     )
-    .say("what should I ask Sara about | before I meet"),
+    .say("what should I ask Foo about | before I meet"),
     act(
         "catch_up_add",
         "People",
@@ -422,7 +422,7 @@ pub static ACTIONS: &[Action] = &[
         "Write down a promise or note about someone. kind: promise or note; side: mine (the owner will do it) or theirs; due: YYYY-MM-DD.",
     )
     .parts("person=who it is about;text=what was promised, in a few words;due=the day, as YYYY-MM-DD")
-    .say("remind me that I promised | I told Ali I would | I owe someone money"),
+    .say("remind me that I promised | I told John I would | he said he would bring it, write that down | I owe someone money"),
     act(
         "catch_up_mark",
         "People",
@@ -471,7 +471,7 @@ pub static ACTIONS: &[Action] = &[
         Change,
         "File a document under one or more people, or change how it's filed. section: identity, health, education, home, money, work, travel, vehicle, legal, photos, other or the owner's own word; fields: [{key, label, value}] (a hidden one given without a value stays as it is).",
     )
-    .say("file this under Ali | this is Omar's passport"),
+    .say("file this under John | this is John's passport"),
     act(
         "accept_documents",
         "People",
@@ -509,9 +509,9 @@ pub static ACTIONS: &[Action] = &[
         "/api/family/ties",
         "person! other! word!",
         Change,
-        "Say how two people are related: other is person's word (person Omar, other Ann, word mother: Ann is Omar's mother). Only what the owner said, never a guess.",
+        "Say how two people are related: other is person's word (person John, other Ann, word mother: Ann is John's mother). Only what the owner said, never a guess.",
     )
-    .say("Ann is Omar's mother | Sara is my sister"),
+    .say("Ann is John's mother | Foo is my sister"),
     act(
         "unrelate_people",
         "People",
@@ -532,7 +532,7 @@ pub static ACTIONS: &[Action] = &[
         "Name voices (speaker ids) as a person.",
     )
     .parts("ids=the voices, by number;name=the person")
-    .say("that voice is Ali | name this speaker")
+    .say("that voice is John | name this speaker")
     .undo("unname_speakers", ""),
     act(
         "unname_speakers",
@@ -573,7 +573,7 @@ pub static ACTIONS: &[Action] = &[
         Change,
         "Name a group of faces (or some prints) as a person.",
     )
-    .say("this face is Hina | name this face")
+    .say("this face is Foo | name this face")
     .undo("faces_unname", ""),
     act(
         "faces_unname",

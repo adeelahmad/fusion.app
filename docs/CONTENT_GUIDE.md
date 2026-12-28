@@ -60,7 +60,7 @@ something of the person's that can't be brought back.
 - **No exaggeration.** No "best", "always", "never fails", "instantly". Say what it does.
 - **Equal footing.** No begging ("please"), no apologies, no blame ("you entered a wrong value"). Say what Fusion
   needs: "The port must be a number from 1 to 65535."
-- **Neutral examples.** Invented people and data only (Sara, Omar, "Team meeting"), never real ones.
+- **Neutral examples.** Invented people and data only (John, Foo, Bar, "Team meeting"), never real ones.
 
 ## Words we use
 
@@ -129,7 +129,7 @@ The meanings of Fusion's own nouns are in the [glossary](concepts/glossary.md).
 
 Use the common ones: can't, don't, isn't, it's, you're, we'll, couldn't. They sound like a person. Skip unusual ones
 (would've, it'll, there're) and slang (ain't, y'all). Avoid "'s" for "is" or "has" after a name, where it reads like
-a possessive: "Sara is speaking", not "Sara's speaking".
+a possessive: "Foo is speaking", not "Foo's speaking".
 
 ### Pronouns
 
@@ -141,7 +141,7 @@ a possessive: "Sara is speaking", not "Sara's speaking".
 
 ### Active voice
 
-Say who did it: "Fusion matched 12 faces to Sara", not "12 faces were matched". Use the passive only when who did
+Say who did it: "Fusion matched 12 faces to Foo", not "12 faces were matched". Use the passive only when who did
 it doesn't matter: "Saved", "3 files were skipped because they're empty".
 
 ### Articles
@@ -249,7 +249,7 @@ shown (a plain-text log or a terminal).
   one from search results with **Make a dataset**."
 - **A confirmation** asks a question that names the thing and the result, and its buttons repeat the verb:
   Delete "Team meeting"? · "This deletes the recording and its transcript for good." · **Delete** / **Cancel**.
-- **A toast** is one short sentence with no full stop: "Saved", "3 faces added to Sara". Add **Undo** when the
+- **A toast** is one short sentence with no full stop: "Saved", "3 faces added to Foo". Add **Undo** when the
   action can be undone.
 - **Command-line and API errors** follow the same rule: the sentence first, then the code or detail. Exit codes and
   error codes don't change: scripts depend on them.

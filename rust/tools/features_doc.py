@@ -8,8 +8,10 @@ Edit the JSON (a status, a feature, a journey, whether it was verified), then ru
 
 Statuses: d Done, m Needs a Mac test, w Built but never runs by itself,
 p In progress, l Planned, i Idea. A built row (d, m, w) also says whether it was
-`verified`: used for real on a real device and with real accounts, not only in
-tests and the cloud. A row's journeys come from the first `journeys` entry whose
+`verified`: used for real by a person on a real device and with real accounts, not
+only in tests and the cloud. `ran` is the day (2026-12-28) its main promise was run
+on a Mac with invented files, by a script or by hand, and worked: it shows as
+Tested on a Mac until a person has used it. Say in `gap` how it ran and what wasn't. A row's journeys come from the first `journeys` entry whose
 `match` text is part of the feature, else its own `journey` line. Steps are
 split on " › ". The project site (site/index.html) reads the same JSON.
 """
@@ -26,6 +28,7 @@ OUT = ROOT / "docs" / "FEATURES.md"
 
 STATUS = {
     "v": ("🟢", "Developed and tested"),
+    "r": ("🔷", "Tested on a Mac"),
     "d": ("🟡", "Developed, not yet tested for real"),
     "m": ("🟠", "Needs a Mac test"),
     "w": ("🩷", "Built, never runs by itself"),
@@ -34,7 +37,7 @@ STATUS = {
     "i": ("🟣", "Open: idea"),
 }
 # What a journey's mark says: a journey stands where its feature stands.
-JOURNEY = {"v": "developed and tested", "d": "developed, not yet tested for real"}
+JOURNEY = {"v": "developed and tested", "r": "tested on a Mac", "d": "developed, not yet tested for real"}
 BUILT = {"d", "m", "w"}
 
 
@@ -71,9 +74,11 @@ def feature_cell(row: dict, jmap: list) -> str:
 
 
 def status(row: dict) -> str:
-    """The row's shown status: a built row someone used for real is Verified."""
+    """The row's shown status: a built row someone used for real is Verified, one that ran on a Mac says so."""
     if row["status"] in BUILT and row.get("verified"):
         return "v"
+    if row["status"] in BUILT and row.get("ran"):
+        return "r"
     return "d" if row["status"] in BUILT else row["status"]
 
 
@@ -101,13 +106,15 @@ def render(data: dict) -> str:
         "",
         "- **🟢 Developed and tested**: built, and used for real by a person on a real device (the maintainer's Mac in",
         "  daily use), with real accounts where it needs one.",
+        "- **🔷 Tested on a Mac**: built, and run on the maintainer's Mac with invented files, by a test script or by hand,",
+        "  and it worked. Nobody has used it for their own things yet. The small print says how it ran.",
         "- **🟡 Developed, not yet tested for real**: built and covered by automated tests (often end to end, with real",
         "  models, in CI or a Linux container), but not yet used for real on a device or with a real account. The small",
         "  print says what is missing. Expect rough edges here.",
         "- **🔴 Open: in progress**, **🔵 Open: planned** and **🟣 Open: idea**: not built, or not merged yet.",
         "",
         "Every user journey carries its feature's mark. [Open items](#open-items) lists what is left: every feature",
-        "not built yet, then every built one still waiting for a real test.",
+        "not built yet, then every built one that hasn't run on a Mac yet.",
         "",
         "Each feature shows where it landed (pull request and decision record), every way to use it as named user",
         "journeys (open *User journeys*), and in small print what is missing or not yet checked. \"pre-PR\" means built",
@@ -120,10 +127,11 @@ def render(data: dict) -> str:
     for area in areas:
         built = sum(r["status"] in BUILT for r in area["rows"])
         verified = sum(status(r) == "v" for r in area["rows"])
+        ran = sum(status(r) == "r" for r in area["rows"])
         lines += [
             f"## {area['area']}",
             "",
-            f"{built} of {len(area['rows'])} developed, {verified} of them tested for real",
+            f"{built} of {len(area['rows'])} developed, {verified} of them tested for real, {ran} tested on a Mac",
             "",
             "| Status | Feature | Where |",
             "|---|---|---|",

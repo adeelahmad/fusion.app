@@ -26,12 +26,13 @@ On Windows 10 or 11 (64-bit Intel or AMD), open PowerShell from the Start menu a
 irm https://fusion.app.adeelahmad.net/install.ps1 | iex
 ```
 
-The first release with a Windows build is 0.6.0.
-It needs no administrator rights. It checks the download's SHA-256, puts Fusion in
-`%LOCALAPPDATA%\Programs\Fusion`, adds it to the Start menu and your PATH, and opens it in a window of its own. Closing the
-app stops Fusion. Paste the line again to update.
+The first release with a Windows build is 0.6.0, which opens in your browser. From the release after it, Fusion has an
+installer and a window of its own.
 
-By hand: download `Fusion-<version>-Windows-X64-setup.exe` from
+It needs no administrator rights. It checks the download's SHA-256, puts Fusion in
+`%LOCALAPPDATA%\Programs\Fusion`, adds it to the Start menu and your PATH, and opens it. Paste the line again to update.
+
+By hand, from the release after 0.6.0: download `Fusion-<version>-Windows-X64-setup.exe` from
 [Releases](https://github.com/adeelahmad/fusion.app/releases) and open it. Fusion isn't signed with a paid certificate, so
 Windows asks before it runs a copy you downloaded in a browser: choose **More info**, then **Run anyway**. To remove
 Fusion, use Windows' Settings › Apps; your recordings, settings and models stay in `%USERPROFILE%\.config\fusion`.
@@ -81,9 +82,9 @@ It stops with a plain message, and changes nothing, on an Intel Mac, a Mac older
 that isn't x86-64, glibc older than 2.35 (or none, as on Alpine), or a failed download. Those computers can
 [build Fusion from source](../README.md#download-and-install).
 
-Settings, for testing: `FUSION_VERSION=v0.1.0` installs that release, `FUSION_APPS=~/Apps` puts Fusion.app
+Settings, for testing: `FUSION_VERSION=v0.6.0` installs that release, `FUSION_APPS=~/Apps` puts Fusion.app
 elsewhere on a Mac, and `FUSION_NO_START=1` installs without opening it. Put them before `sh`, as in
-`curl -fsSL … | FUSION_VERSION=v0.1.0 sh`.
+`curl -fsSL … | FUSION_VERSION=v0.6.0 sh`.
 
 ## Without the script
 

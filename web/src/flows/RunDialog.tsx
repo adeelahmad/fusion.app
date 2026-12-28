@@ -179,7 +179,7 @@ export function RunDialog({flow, name, preview, version, dirty, names, builtin}:
               )}
               {by === 'search' && (
                 <TextField label="Search for" value={q} onChange={setQ} isRequired autoFocus styles={style({maxWidth: 520})}
-                  description="The words and rules you'd type on Search (speaker:Ali year:2024 …): every recording it finds." />
+                  description="The words and rules you'd type on Search (speaker:John year:2024 …): every recording it finds." />
               )}
               {by === 'ids' && (
                 <div className={style({display: 'flex', flexDirection: 'column', gap: 8})}>

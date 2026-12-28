@@ -64,7 +64,7 @@ and any other `4xx` fails with the service's own words.
 | `env` | Extra environment variables. The program starts with an empty environment plus these. |
 | `stdout` | `text` (to the first output), `json` (with `outputs` pointers), or `reply` (it answers in Fusion's job format). |
 
-Nothing runs until you allow it: `fusion plugin allow <id>`, or *Allow its programs* in **Settings › Plugins**. On
+Nothing runs until you allow it: `fusion plugin allow <id>`, or *Allow its programs* in **Automate › Plugins**. On
 Linux and macOS it then runs in the system's sandbox: it reads the plugin's folder and the item, writes its work folder,
 and reaches the internet only when `permissions.network` names a host. A program that needs more of your files, such as
 one that reads your own settings, needs `fusion plugin sandbox <id> --off`: it then runs as you. On Windows it always

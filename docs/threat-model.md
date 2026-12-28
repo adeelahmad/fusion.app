@@ -45,7 +45,7 @@ certificates Fusion signed and has not revoked, MCP clients you pressed Allow fo
 you approved, and the cloud services you set up. A web page, a file's content and a model's output are never trusted.
 
 **Where the detail is.** The [security summary](security/index.md) lists the top 15 threats with the control, the
-file and the test for each. The sections below are the full model. This page covers 0.1.0 (public alpha) and is
+file and the test for each. The sections below are the full model. This page covers 0.6.0 (public alpha) and is
 updated when new attack surface lands.
 
 ## The model

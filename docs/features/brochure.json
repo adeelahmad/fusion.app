@@ -82,13 +82,13 @@
     "🔊",
     "Sound search",
     "Find moments that sound like applause, music, laughter or a dog barking, across every recording and video.",
-    "u"
+    "r"
    ],
    [
     "〰️",
     "Waveform player",
     "See the waveform with people's faces at the moments they speak, under videos too.",
-    "u"
+    "r"
    ],
    [
     "👥",
@@ -127,7 +127,7 @@
     "🔎",
     "Every video understood",
     "Each video's key moments are read for text, objects, scenes, captions and faces by themselves.",
-    "u"
+    "r"
    ],
    [
     "🔤",
@@ -139,7 +139,7 @@
     "🎞️",
     "Scene search",
     "Find shots by describing them, by dropping in a still, or by picking a frame, with timecodes and clips.",
-    "u"
+    "r"
    ],
    [
     "🖼️",
@@ -151,7 +151,7 @@
     "🙂",
     "Faces in videos",
     "People in your videos are found and recognised once face recognition is on.",
-    "u"
+    "r"
    ],
    [
     "👯",
@@ -205,7 +205,7 @@
     "⬆️",
     "Split, convert and enlarge",
     "Long meetings in named parts, videos small enough to send, and old ones made larger with a before and after view.",
-    "u"
+    "r"
    ]
   ]
  },
@@ -220,43 +220,43 @@
     "⚡",
     "Automatic picture analysis",
     "Every new picture gets its date, place, colours, codes, objects, caption and text by itself, and older ones can catch up.",
-    "u"
+    "r"
    ],
    [
     "📍",
     "Facts without AI",
     "Colours, QR and barcodes, camera details and offline place names, no model needed.",
-    "u"
+    "r"
    ],
    [
     "📱",
     "iPhone photos",
     "HEIC and HEIF pictures open natively on the Mac.",
-    "u"
+    "r"
    ],
    [
     "🔍",
     "Find pictures by what they show",
     "Type 'whiteboard' or 'beach at sunset' and see matching photos.",
-    "u"
+    "r"
    ],
    [
     "📦",
     "Objects and captions",
     "Spots objects, finds things you describe, reads handwriting and writes captions.",
-    "u"
+    "r"
    ],
    [
     "🎯",
     "Show where",
     "Draws a box around the words or thing you searched for in a picture.",
-    "u"
+    "r"
    ],
    [
     "🧾",
     "Photo text by meaning",
     "Text read off photos is searchable by what it means, not just exact words.",
-    "u"
+    "r"
    ],
    [
     "🔤",
@@ -274,7 +274,7 @@
     "🛡️",
     "Sensitive picture flags",
     "Flags nudity, violence or weapons, and can keep them out of datasets.",
-    "u"
+    "r"
    ],
    [
     "🪄",
@@ -307,7 +307,7 @@
     "📚",
     "Every document format",
     "PDF, Word, PowerPoint, Excel, OpenDocument, Markdown, HTML, EPUB and text, with scans read by OCR.",
-    "u"
+    "r"
    ],
    [
     "📖",
@@ -319,19 +319,19 @@
     "🧾",
     "Tables and fields from any PDF",
     "Headings, tables and form fields found on each page by a layout model on your computer, scans included: tables as CSV, fields like Invoice date as facts you can search.",
-    "u"
+    "r"
    ],
    [
     "🌐",
     "A language on every file",
     "Each file and recording knows its own language and its translations, found on your computer, Roman Urdu included. Filter Files by language.",
-    "u"
+    "r"
    ],
    [
     "🖨️",
     "Searchable PDFs",
     "Turn scans into archival PDF/A files with selectable text.",
-    "u"
+    "r"
    ],
    [
     "💡",
@@ -373,7 +373,7 @@
     "✉️",
     "Old mail and whole conversations",
     "Bring in years of mail from Gmail, Apple Mail or Thunderbird, and read each conversation in one place.",
-    "u"
+    "r"
    ],
    [
     "🔐",
@@ -385,7 +385,7 @@
     "🧩",
     "Zips and older documents",
     "Zip files opened, and old Word, PowerPoint, RTF, XPS, Visio and Outlook files read.",
-    "u"
+    "r"
    ],
    [
     "🌐",
@@ -403,7 +403,7 @@
     "💬",
     "WhatsApp and Telegram chats",
     "Drop in an exported chat and search it, day by day, with who wrote what.",
-    "u"
+    "r"
    ]
   ]
  },
@@ -418,7 +418,7 @@
     "🙂",
     "Faces found on your computer",
     "Faces are found locally and never leave your machine.",
-    "u"
+    "r"
    ],
    [
     "🔐",
@@ -430,7 +430,7 @@
     "🗃️",
     "Faces page",
     "Name groups of lookalike faces, merge, remove a wrong one or forget a face.",
-    "u"
+    "r"
    ],
    [
     "🎚️",
@@ -460,37 +460,37 @@
     "🖼️",
     "Take your photos out of iCloud",
     "Originals, Live Photos, albums and favourites into folders of your own, with a check that nothing is missing.",
-    "u"
+    "r"
    ],
    [
     "☕",
     "Catch up before you call",
     "What you said you'd do, what to ask about and who it's been a while with, each with the moment to play. Free, on your computer.",
-    "u"
+    "r"
    ],
    [
     "💡",
     "Worth knowing",
     "The trip you booked is on the day you promised to drive Mum. Fusion puts calls, email, photos and papers side by side, and shows how it knows. Free, on your computer.",
-    "u"
+    "r"
    ],
    [
     "🧭",
     "Try everything first",
     "A guided session on an invented family's files, in a space of its own. Real work on your computer, no account and no key.",
-    "u"
+    "r"
    ],
    [
     "🪪",
     "Family papers in order",
     "Drop a folder of passports, reports and leases. Fusion says whose each is and when it expires; one press files them. Numbers stay hidden.",
-    "u"
+    "r"
    ],
    [
     "👪",
     "Your family, drawn",
     "Say who someone's mother is once and it reads both ways. What seems to follow is asked, never assumed.",
-    "u"
+    "r"
    ],
    [
     "💭",
@@ -559,7 +559,7 @@
     "🧭",
     "Who matters most, and who goes together",
     "Each person's rank among your people, and the cluster of people heard with them most, on the People page and every person's page.",
-    "u"
+    "r"
    ],
    [
     "🧊",
@@ -619,7 +619,7 @@
     "📖",
     "Topic and person pages",
     "Each topic or person on one page: facts, people and places, notes, and the sources with every mention highlighted.",
-    "u"
+    "r"
    ],
    [
     "🧽",
@@ -637,13 +637,13 @@
     "🏡",
     "Homes",
     "Organise just enough: projects, areas and resources, with a Needs a home list and a regular review.",
-    "u"
+    "r"
    ],
    [
     "🔷",
     "Kinds of things",
     "Say what each thing is (a person, place, event or your own kind) and link things with typed links.",
-    "u"
+    "r"
    ],
    [
     "🤖",
@@ -673,13 +673,13 @@
     "✏️",
     "Properties you can change",
     "Correct what Fusion found about a file, or add your own properties, and search by them.",
-    "u"
+    "r"
    ],
    [
     "✏️",
     "Tag many files at once",
     "Tag everything a search finds in one go, by hand or from an AI app.",
-    "u"
+    "r"
    ]
   ]
  },
@@ -712,7 +712,7 @@
     "📖",
     "Your own dictionary",
     "Words and snippets with shortcuts, and ideas for more from your own recordings, documents and email.",
-    "u"
+    "r"
    ],
    [
     "📋",
@@ -724,13 +724,13 @@
     "✅",
     "To-dos where they belong",
     "To-dos in your projects and areas, added on the computer, by Siri, or from the Watch with no connection.",
-    "u"
+    "r"
    ],
    [
     "🔄",
     "Sync between your computers",
     "Your dictionary, clipboard history and search index through iCloud Drive. You choose what goes, locked with your passphrase first.",
-    "u"
+    "r"
    ],
    [
     "⌨️",
@@ -781,7 +781,7 @@
     "🔬",
     "Deep research and reports",
     "Quick answers or deep research over many steps, and a report saved with your notes. Stop any time and continue from the last step.",
-    "u"
+    "r"
    ],
    [
     "📤",
@@ -856,7 +856,7 @@
     "🧩",
     "AWS Step Functions",
     "Run Step Functions state machines as written, on your own machines: Tasks call Fusion steps, workflows and functions, wait for callbacks, Distributed Maps go through big CSV and JSON files in batches, and data is shaped with JSONPath or JSONata.",
-    "u"
+    "r"
    ],
    [
     "🤖",
@@ -874,43 +874,43 @@
     "🧍",
     "Pose, gaze and cut-outs",
     "Body pose, where people look, and object cut-outs as steps.",
-    "u"
+    "r"
    ],
    [
     "✋",
     "Hands, face mesh and 3D bodies",
     "Hands with their gesture, 478 points on a face, bodies in 3D and 521 sounds, from Google's small models on your computer.",
-    "u"
+    "r"
    ],
    [
     "✂️",
     "Cut out anything",
     "Draw over a thing in a picture and save it with nothing behind it, change a background, or follow a thing through a video.",
-    "u"
+    "r"
    ],
    [
     "✏️",
     "Proofread and summarise",
     "English text corrected or summed up by small local models, with no AI set up.",
-    "u"
+    "r"
    ],
    [
     "🔭",
     "Search everything at once",
     "One sentence or picture finds what was said, written, photographed, filmed or heard.",
-    "u"
+    "r"
    ],
    [
     "⚖️",
     "Decisions you can count on",
     "Choose one, yes or no, or a score, by a small local model that says how sure it is.",
-    "u"
+    "r"
    ],
    [
     "🗣️",
     "Read aloud",
     "Any text spoken in one of 59 voices and ten languages, made on your computer.",
-    "u"
+    "r"
    ],
    [
     "⏯️",
@@ -934,13 +934,13 @@
     "🚦",
     "Flow control",
     "Limits, throttles, debounce, priorities, waits and scheduled sleeps.",
-    "u"
+    "r"
    ],
    [
     "📈",
     "Traces and dashboard",
     "Step logs, a run timeline, events and bulk re-runs.",
-    "u"
+    "r"
    ],
    [
     "🧪",
@@ -994,7 +994,7 @@
     "🛍️",
     "Marketplace",
     "Install workflows and plugins others share, and publish your own as a pull request on GitHub.",
-    "u"
+    "r"
    ]
   ]
  },
@@ -1021,7 +1021,7 @@
     "🕵️",
     "Find and remove personal details",
     "Find names, emails, phone, card and ID numbers, and API keys or passwords in any text, and mask them, all on your computer.",
-    "u"
+    "r"
    ],
    [
     "🤖",
@@ -1117,7 +1117,7 @@
     "❓",
     "Facts and questions",
     "Every recording, document and email gets the facts it states and the questions it answers, in its own language (English, Urdu, Punjabi, Hindi and more), found by small local models and checked against the text. Change any of them: every version is kept.",
-    "u"
+    "r"
    ],
    [
     "🥇",
@@ -1135,13 +1135,13 @@
     "📦",
     "Parquet and Hugging Face",
     "Download a dataset as Parquet, or publish it with a card, private by default.",
-    "u"
+    "r"
    ],
    [
     "📋",
     "Examples from a spreadsheet",
     "Pick the columns, and each row becomes an example.",
-    "u"
+    "r"
    ],
    [
     "🧬",
@@ -1162,7 +1162,7 @@
     "🎓",
     "Teach your own AI at home",
     "Pick the files, read the questions Fusion wrote from them, and it teaches its own chat model on your computer. No graphics card, no account, nothing uploaded, no cost. See its answers before and after.",
-    "u"
+    "r"
    ],
    [
     "🔁",
@@ -1297,7 +1297,7 @@
     "🎬",
     "Short clips",
     "Clips from your pictures, videos and words.",
-    "u"
+    "r"
    ],
    [
     "📻",
@@ -1384,13 +1384,13 @@
     "↩️",
     "A copy before every update",
     "Fusion saves its databases and settings before an update, so you can go back.",
-    "u"
+    "r"
    ],
    [
     "🔒",
     "Locked databases",
     "Lock what Fusion knows with a key kept in your computer's own secret store. A passphrase or your recovery key opens it again.",
-    "u"
+    "r"
    ],
    [
     "🗝️",
@@ -1414,13 +1414,13 @@
     "🛡️",
     "Sandboxed tools",
     "Tools run in small isolated virtual machines, on by default on the Mac.",
-    "u"
+    "r"
    ],
    [
     "🧹",
     "Sandboxes page",
     "See every sandbox, its disk use and logs, and clean up idle ones.",
-    "u"
+    "r"
    ],
    [
     "📱",
@@ -1444,7 +1444,7 @@
     "🎨",
     "Plugin screens and themes",
     "Plugins can add pages, panels on a file and themes, each in a safe frame, and use only the data you allow.",
-    "u"
+    "r"
    ],
    [
     "🔌",
@@ -1480,7 +1480,7 @@
     "📈",
     "What you use",
     "See how often you use each feature, what you left and what you never opened. Counted on your computer, never sent.",
-    "u"
+    "r"
    ],
    [
     "🍺",
@@ -1498,7 +1498,7 @@
     "🧭",
     "Clean navigation",
     "Places by what you do, with search at the front, on a computer and a phone.",
-    "u"
+    "r"
    ],
    [
     "⚡",
@@ -1588,7 +1588,7 @@
     "💼",
     "Your data, your terms",
     "Package a dataset for others to train on, with consent noted and your terms.",
-    "u"
+    "r"
    ],
    [
     "📋",
@@ -1612,7 +1612,7 @@
     "📈",
     "Live monitoring",
     "Processor, memory and graphics (Apple Silicon and NVIDIA), live, for this machine and every machine you added. Limits warn you when one stays high.",
-    "u"
+    "r"
    ],
    [
     "🎙️",

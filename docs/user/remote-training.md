@@ -20,9 +20,9 @@ Jobs over 20 GB still need the S3 keys (below).
 
 ## Set it up once (everything else)
 
-1. Nothing to install: the plugins come built into Fusion's releases and show in Settings › Plugins. (Built from
+1. Nothing to install: the plugins come built into Fusion's releases and show in Automate › Plugins. (Built from
    source? Run `make plugins` in Fusion's folder, then restart Fusion: it builds them into `fusion`.)
-2. Settings › Plugins, then the plugin you want:
+2. Automate › Plugins, then the plugin you want:
    - **RunPod:** an API key (RunPod › Settings › API Keys, with pods read and write), the GPU type (an RTX 4090 by
      default) and Secure or Community cloud. Optional: an S3 API key and its secret (RunPod › Settings › S3 API
      Keys; the API key then also needs network volumes) and a data center that has the S3 API (EU-RO-1 by default),

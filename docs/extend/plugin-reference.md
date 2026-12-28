@@ -34,9 +34,9 @@ stateDiagram-v2
 | Field | Type | Required | What it does |
 |---|---|---|---|
 | `id` | string | Yes | Lower-case letters, digits, `_` and `-`; no `.`. Node kinds are `plugin.<id>.<node>`. A second plugin with a taken id is refused. |
-| `name` | string | No | Shown in Settings › Plugins; the `id` when left out. |
+| `name` | string | No | Shown in Automate › Plugins; the `id` when left out. |
 | `version` | string | No | The plugin's version, compared number by number (`v` prefix allowed). Used to pick the newest from an index. |
-| `description` | string | No | Shown in Settings › Plugins and `fusion plugin list`. |
+| `description` | string | No | Shown in Automate › Plugins and `fusion plugin list`. |
 | `fusion` | string | No | The Fusion versions it works with (see [Compatibility](#compatibility)). |
 | `settings` | map | No | `key: {type, default, label, choices}` (see [Settings and secrets](#settings-and-secrets)). |
 | `permissions.network` | list | No | Hosts its WebAssembly nodes may call through Fusion (see [Network](#network)). |
@@ -115,7 +115,7 @@ A reply holding something its role may not write fails the item. Stdout may be 1
 | Link | A folder of yours used in place | `fusion plugin link <folder>`, `fusion plugin unlink <id>` (or the folder) |
 | Install | From a source's index or a zip; shown, then approved | `fusion plugin available`, `install <id> [--yes]` or `install <file.zip> [--yes]`, `POST /api/plugins/install` |
 | Load | A running Fusion takes it within a few seconds, and again whenever its files change | `fusion plugin reload`, `POST /api/plugins/reload` |
-| Configure | Settings, secrets, programs, calls, hooks | `secret <id> <key> [--clear]`, `allow <id> [--off]`, `sandbox <id> [--off]`, `api <id> [--off]`, `token <id> [--off]`, `hooks <id> [--off]`, Settings › Plugins |
+| Configure | Settings, secrets, programs, calls, hooks | `secret <id> <key> [--clear]`, `allow <id> [--off]`, `sandbox <id> [--off]`, `api <id> [--off]`, `token <id> [--off]`, `hooks <id> [--off]`, Automate › Plugins |
 | Update | Approval again only when it asks for more; old one in `plugins/.prev/<id>/` | `install` again |
 | Remove | Moved to `plugins/.trash/`; hooks and programs off; what it made stays | `fusion plugin uninstall <id>`, `DELETE /api/plugins/{id}` |
 
@@ -170,7 +170,7 @@ From `rust/plugins/src/wasm.rs` (ADR-036):
 
 An outside program (`rust/plugins/src/program.rs`) gets an environment emptied to `PATH`, `HOME`, `LANG` and `TMPDIR`, runs in the plugin's folder, and is stopped at its time cap or when the item is cancelled. Its `progress` lines move the bar as they come.
 
-On Linux (Landlock and seccomp) and macOS (`sandbox-exec`) it also runs in the system's sandbox: it reads the plugin's folder, the item's file and the system's own programs and libraries, writes only its work folder, and reaches the internet only when `permissions.network` names a host (the system can't tell hosts apart, so then it's any host). Fusion never falls back in silence: a plugin whose programs run as you says so in **Settings › Plugins**. Programs you allowed before this came keep running as they did until you turn it on.
+On Linux (Landlock and seccomp) and macOS (`sandbox-exec`) it also runs in the system's sandbox: it reads the plugin's folder, the item's file and the system's own programs and libraries, writes only its work folder, and reaches the internet only when `permissions.network` names a host (the system can't tell hosts apart, so then it's any host). Fusion never falls back in silence: a plugin whose programs run as you says so in **Automate › Plugins**. Programs you allowed before this came keep running as they did until you turn it on.
 
 More on the sandbox's threat model: [Sandbox](../security/sandbox.md).
 
@@ -241,7 +241,7 @@ permissions:
     - PUT /api/notes/{target}
 ```
 
-- You are shown the list when you install the plugin, and allow it in **Settings › Plugins** (*Let it use your data*). A new version that asks for more keeps what it had and waits for the rest.
+- You are shown the list when you install the plugin, and allow it in **Automate › Plugins** (*Let it use your data*). A new version that asks for more keeps what it had and waits for the rest.
 - Some calls no plugin may have, and a manifest that names one is refused: settings, secrets, sign-in, plugins, running code, approvals, spending, storage, backups and the clipboard's history.
 - Every call is made as the plugin, never as you: one that isn't on its list answers 403.
 

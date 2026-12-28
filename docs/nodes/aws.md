@@ -17,7 +17,7 @@ steps. They are part of the serverless track (ADR-106) and named in ADR-111.
 
 Give the keys (or the role) only what the steps you use need. Each step's help names its IAM action.
 
-![Settings › Plugins › AWS: the steps it adds, where it may call out to, and the key, region and role fields](../screenshots/brochure/awsplugin.jpg)
+![Automate › Plugins › AWS: the steps it adds, where it may call out to, and the key, region and role fields](../screenshots/brochure/awsplugin.jpg)
 
 ## The steps
 

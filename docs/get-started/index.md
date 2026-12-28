@@ -35,8 +35,8 @@ flowchart LR
 
 Needs an M1 or newer and macOS 13.4 or later.
 
-1. Open the [v0.1.0 release](https://github.com/adeelahmad/fusion.app/releases/tag/v0.1.0) and download
-   `Fusion-0.1.0-macOS-ARM64.dmg`.
+1. Open the [v0.6.0 release](https://github.com/adeelahmad/fusion.app/releases/tag/v0.6.0) and download
+   `Fusion-0.6.0-macOS-ARM64.dmg`.
 2. Double-click the DMG and drag Fusion onto Applications.
 3. The alpha is not notarised by Apple, so macOS refuses it the first time. Open Terminal and run:
 
@@ -52,9 +52,9 @@ Why macOS asks, and how to check the download's SHA-256: [Installing on a Mac](.
 
 ### Linux (x86-64)
 
-Needs glibc 2.39 or newer (Ubuntu 24.04 or newer). Older systems must build from source (below).
+Needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12 or newer). Older systems must build from source (below).
 
-1. Open the [v0.1.0 release](https://github.com/adeelahmad/fusion.app/releases/tag/v0.1.0) and download
+1. Open the [v0.6.0 release](https://github.com/adeelahmad/fusion.app/releases/tag/v0.6.0) and download
    `fusion-Linux-X64.tar.gz` and `fusion-Linux-X64.tar.gz.sha256`.
 2. Check it, unpack it and start it:
 
@@ -69,6 +69,12 @@ Needs glibc 2.39 or newer (Ubuntu 24.04 or newer). Older systems must build from
 
 The Linux tarball is built without the sandbox, so the tools that run in a microVM (Label Studio, OpenRefine,
 Run a command, Whisper fine-tuning) need a build from source with `make FEATURES=sandbox`.
+
+### Windows (x86-64)
+
+Needs Windows 10 or 11 (64-bit Intel or AMD). The Windows build is new in 0.6.0 and has no sandbox yet. Open
+PowerShell from the Start menu and paste the line on [the install page](../install.md#windows). Fusion opens in your
+browser.
 
 ### From source
 

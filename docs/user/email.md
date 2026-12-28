@@ -67,7 +67,7 @@ still opens it. The message on your disk is never changed.
 
 ## Add an account
 
-**Settings › Email accounts**: the server, your address and a password, then **Watch this inbox**. Fusion logs in
+**Capture › Email accounts**: the server, your address and a password, then **Watch this inbox**. Fusion logs in
 at once and says if it can't. The password is kept in your computer's own secret store (Keychain on a Mac), never in
 Fusion's files.
 

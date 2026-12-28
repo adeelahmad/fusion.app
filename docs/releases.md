@@ -140,8 +140,8 @@ builds them on GitHub's runners: on macOS it builds the web app, runs clippy and
 feature, runs `fusion sandbox check`, builds the full Tauri app (`cargo tauri build --bundles app`), and makes the
 DMG with `scripts/dmg.sh`; on Linux it builds the tarball. The DMG carries `fusion` and its libraries inside
 `Fusion.app/Contents/MacOS`, where the desktop app looks first, so nothing else needs installing. To publish a
-release, run the workflow with a tag (Actions › Desktop › Run workflow, tag `v0.1.0`, or
-`gh workflow run desktop.yml -R adeelahmad/fusion.app -f tag=v0.1.0`): it creates the tag on that commit and a
+release, run the workflow with a tag (Actions › Desktop › Run workflow, tag `v0.6.0`, or
+`gh workflow run desktop.yml -R adeelahmad/fusion.app -f tag=v0.6.0`): it creates the tag on that commit and a
 pre-release with the DMG, both tarballs, their `.sha256` files and `SHA256SUMS`. On a Mac, `make dmg` makes the
 same DMG locally in `dist/`.
 

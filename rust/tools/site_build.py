@@ -11,14 +11,14 @@ CATALOGUE=sum(len(a['rows']) for a in json.load(open('docs/features/features.jso
 css=open('site/brochure.css').read()
 # status colours and columns
 css=css.replace('tr[data-s=a] .ok{background:var(--a)}tr[data-s=b] .ok{background:var(--b)}tr[data-s=s] .ok{background:var(--s)}',
- 'tr[data-s=v] .ok{background:var(--sv)}tr[data-s=u] .ok{background:var(--su)}tr[data-s=x] .ok{background:var(--sx)}tr[data-s=s] .ok{background:var(--ss)}')
+ 'tr[data-s=v] .ok{background:var(--sv)}tr[data-s=r] .ok{background:var(--sr)}tr[data-s=u] .ok{background:var(--su)}tr[data-s=x] .ok{background:var(--sx)}tr[data-s=s] .ok{background:var(--ss)}')
 css=css.replace('.c{width:9.5em;','.c{width:8.2em;')
 css=css.replace('.c{width:8.5em}thead th{white-space:nowrap}','.c{width:7.2em}thead th{white-space:nowrap;font-size:11px}')
 extra='''
-:root{--fa-ink:light-dark(#fff,#131313);--sv:light-dark(#05834E,#44C98E);--su:light-dark(#3B63FB,#5B82FF);--sx:light-dark(#b45309,#fbbf24);--ss:light-dark(#6b7280,#9ca3af)}
-.stat.v b{color:var(--sv)}.stat.u b{color:var(--su)}.stat.x b{color:var(--sx)}.stat.s b{color:var(--ss)}
+:root{--fa-ink:light-dark(#fff,#131313);--sv:light-dark(#05834E,#44C98E);--sr:light-dark(#3B63FB,#5B82FF);--su:light-dark(#7B4FD8,#A98BF0);--sx:light-dark(#b45309,#fbbf24);--ss:light-dark(#6b7280,#9ca3af)}
+.stat.v b{color:var(--sv)}.stat.r b{color:var(--sr)}.stat.u b{color:var(--su)}.stat.x b{color:var(--sx)}.stat.s b{color:var(--ss)}
 .pill{display:none;margin-top:6px;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:999px;width:max-content}
-tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,var(--bg))}tr[data-s=u] .pill{color:var(--su);background:color-mix(in srgb,var(--su) 12%,var(--bg))}tr[data-s=x] .pill{color:var(--sx);background:color-mix(in srgb,var(--sx) 14%,var(--bg))}tr[data-s=s] .pill{color:var(--ss);background:color-mix(in srgb,var(--ss) 14%,var(--bg))}
+tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,var(--bg))}tr[data-s=r] .pill{color:var(--sr);background:color-mix(in srgb,var(--sr) 12%,var(--bg))}tr[data-s=u] .pill{color:var(--su);background:color-mix(in srgb,var(--su) 12%,var(--bg))}tr[data-s=x] .pill{color:var(--sx);background:color-mix(in srgb,var(--sx) 14%,var(--bg))}tr[data-s=s] .pill{color:var(--ss);background:color-mix(in srgb,var(--ss) 14%,var(--bg))}
 .eyebrow{font-size:18px;font-weight:700;color:var(--fa);margin:0 0 10px}
 .headline{font-size:clamp(34px,5vw,56px);line-height:1.04;letter-spacing:-.025em;font-weight:900;margin:0 0 18px;text-wrap:balance}
 .verbs{font-weight:800;font-size:19px;margin:0 0 14px}.verbs span{color:var(--fa)}
@@ -35,7 +35,7 @@ tr[data-s=v] .pill{color:var(--sv);background:color-mix(in srgb,var(--sv) 12%,va
 '''
 css=css.replace('/* VOICE work: a public product page, plain and friendly','/* VOICE work: an investor and early-user brochure, plain and friendly',1)
 css+=extra+'.cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}.btn{display:inline-block;padding:10px 18px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--fa);color:var(--fa-ink)}.btn.alt{background:var(--soft);color:var(--ink)}@media print{.cta{display:none}}.topnav{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:flex-end;max-width:1180px;margin:0 auto;padding:16px max(5vw,16px) 0;font-weight:600;font-size:15px}.topnav a{color:var(--ink);text-decoration:none}.topnav a:hover{color:var(--fa)}.count-note a,.foot a{color:var(--fa)}.footnav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;font-weight:600}@media print{.topnav{display:none}}'
-S=[('v','Developed and tested','Used for real'),('u','Developed','Tested, not yet used for real'),('x','Experimental','Needs real accounts or hardware'),('s','Open','Coming soon')]
+S=[('v','Developed and tested','Used for real'),('r','Tested on a Mac','With invented files'),('u','Developed','Automated tests only'),('x','Experimental','Needs real accounts or hardware'),('s','Open','Coming soon')]
 LAB={k:n for k,n,_ in S}
 rows=[r for g in G for r in g['rows']]
 tot={k:sum(1 for r in rows if r[3]==k) for k,_,_ in S}
@@ -43,7 +43,7 @@ n=len(rows)
 chips="".join(f'<a href="#{g["id"]}"><span>{g["icon"]}</span>{e(g["name"])}</a>' for g in G)
 body=""
 for g in G:
-    body+=f'<tbody id="{g["id"]}" style="--g:{g["col"]}"><tr class="gh"><th colspan="5" scope="rowgroup"><div class="gh-in"><span class="tile">{g["icon"]}</span><span><b>{e(g["name"])}</b><small>{e(g["tag"])}</small></span><span class="cnt">{len(g["rows"])} features</span></div></th></tr>'
+    body+=f'<tbody id="{g["id"]}" style="--g:{g["col"]}"><tr class="gh"><th colspan="6" scope="rowgroup"><div class="gh-in"><span class="tile">{g["icon"]}</span><span><b>{e(g["name"])}</b><small>{e(g["tag"])}</small></span><span class="cnt">{len(g["rows"])} features</span></div></th></tr>'
     for em,t,d,st in g['rows']:
         cells="".join(f'<td class="c" data-l="{lab}">{"<span class=ok aria-label=Yes>✓</span>" if st==k else "<span class=no aria-hidden=true>–</span>"}</td>' for k,lab,_ in S)
         body+=f'<tr class="f" data-s="{st}"><th scope="row"><span class="em">{em}</span><span><b>{e(t)}</b><small>{e(d)}</small><span class="pill">{LAB[st]}</span></span></th>{cells}</tr>'
@@ -237,7 +237,7 @@ MCP_TOOLS=[("Knowledge graph",["graph_ask","graph_find","graph_walk"],"Ask the g
 ("Recordings",["list_recordings","read_recording","recording_info","find_duplicates"],"List, read and open recordings, with every quote cited to its moment."),
 ("How things are organised",["list_collections","list_namespaces","list_kinds","get_kind","list_homes","get_home","resource_info"],"Collections, namespaces (Work, Home), kinds of things, homes and any file's page."),
 ("Infrastructure and learning",["mesh_status","job_status","learning_status"],"Your private network, background jobs and whether a better model is waiting for your OK.")]
-PROMPTS=["What did Ali and I decide about the Lahore trip? Quote the moment.","Who do I talk with most about launches, and what do they usually say?",
+PROMPTS=["What did John and I decide about the London trip? Quote the moment.","Who do I talk with most about launches, and what do they usually say?",
 "Find the meeting where a whiteboard was on screen and show me the frames.","What happened on 2 March 2024? Recordings, files and who was there.",
 "Find photos of receipts from last month and anything taken near them.","Is my GPU machine online on the mesh, and is the faces model waiting for my OK?"]
 MCP_TITLE="Fusion for AI assistants: an MCP server over your own knowledge"
@@ -250,6 +250,7 @@ usage=f'''<section class="band usage" id="in-use" aria-labelledby="use-h"><p cla
 see=f'''<section class="band see" id="see" aria-label="Screens"><h2>See it working</h2><p class="sub">Real screens from the current build, with invented example data.</p><div class="shots">{fig}</div></section>'''
 legend=''.join(f'<div><b><span class="k" style="background:var(--s{k})"></span>{n_}</b>{d}</div>' for k,n_,d in [
 ('v','Developed and tested','Built, and used for real on a real computer, with real accounts where it needs one.'),
+('r','Tested on a Mac',"Built, and run on its maker's Mac with invented files, where it worked. Nobody has used it for their own things yet."),
 ('u','Developed, not yet tested for real','Built and covered by automated tests, often end to end with real models, but not yet used for real.'),
 ('x','Experimental','Built, but never run for real, because it needs real accounts, rented GPUs or a trained model.'),
 ('s','Open (coming soon)','Not built yet. Timing may change.')])
@@ -260,7 +261,7 @@ DOMAIN="https://fusion.app.adeelahmad.net"
 TITLE="Fusion: knowledge transfer from humans to AI, on infrastructure you own"
 DESC=("Fusion moves knowledge from people to AI: a platform for building AI that learns from your life, on infrastructure you control. It transcribes, "
       "searches and connects your recordings, videos, pictures, documents and email around people, and turns your "
-      "corrections into datasets and models you own. Open source, MIT, Mac and Linux.")
+      "corrections into datasets and models you own. Open source, MIT, Mac, Linux and Windows.")
 CAT_TITLE="Fusion: technical catalogue of every feature"
 CAT_DESC=("Every Fusion feature by area, with user journeys, marked verified, built, planned or idea. "
           "Fusion is open-source personal AI infrastructure that runs on your own computer.")
@@ -530,8 +531,9 @@ page=f'''<!DOCTYPE html>
 <p class="lede">Every feature, grouped by what it works on, and how far along each one honestly is.</p>
 <div class="stats">
 <div class="stat"><b>{n}</b><span>features in {len(G)} areas</span></div>
-<div class="stat v"><b>{tot["v"]}</b><span>verified</span></div>
-<div class="stat u"><b>{tot["u"]}</b><span>built, being verified</span></div>
+<div class="stat v"><b>{tot["v"]}</b><span>used for real</span></div>
+<div class="stat r"><b>{tot["r"]}</b><span>tested on a Mac</span></div>
+<div class="stat u"><b>{tot["u"]}</b><span>built, not yet tested for real</span></div>
 <div class="stat x"><b>{tot["x"]}</b><span>experimental</span></div>
 <div class="stat s"><b>{tot["s"]}</b><span>coming soon</span></div>
 </div>
@@ -568,11 +570,11 @@ for src,o in SERVED.items():
     catalogue=re.sub(r'https://github\.com/adeelahmad/[\w.]+/blob/master/'+re.escape(src)+r'(?=["#])',o,catalogue)
 # what search engines and language models read
 cat_rows=json.load(open('docs/features/features.json'))['areas']
-LABEL={'v':'Developed and tested','u':'Developed, not yet tested for real','x':'Experimental','s':'Open (coming soon)'}
+LABEL={'v':'Developed and tested','r':'Tested on a Mac','u':'Developed, not yet tested for real','x':'Experimental','s':'Open (coming soon)'}
 full=[f"# Fusion\n\n> {DESC}\n",
       "Status: public alpha 0.6.0. Mac (Apple Silicon), Linux (x86-64) and Windows (x86-64).",
       f"Website: {DOMAIN}/  Source: {REPO}  Downloads: {REPO}/releases  Licence: MIT\n",
-      "Statuses: Developed and tested = used for real on a real computer; Developed, not yet tested for real = covered by automated tests only; "
+      "Statuses: Developed and tested = used for real on a real computer; Tested on a Mac = run on its maker's Mac with invented files, where it worked; Developed, not yet tested for real = covered by automated tests only; "
       "Experimental = built but needs real accounts or hardware to run; Open (coming soon) = not built yet.\n"]
 for g in G:
     full.append(f"## {g['name']}\n\n{g['tag']}\n")

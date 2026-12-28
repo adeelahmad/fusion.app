@@ -116,7 +116,7 @@ Rules:
 ## Names, pictures and structure
 
 1. **Every control has a name** a screen reader can read: its text, a `<label>`, or `aria-label` on an icon-only
-   button. A name says what happens ("Remove Sara from the photo"), not what it looks like ("×").
+   button. A name says what happens ("Remove Foo from the photo"), not what it looks like ("×").
 2. **Pictures.** Every `<img>` has `alt`: what it shows, or `alt=""` when it is decoration. An icon next to a word
    is decoration (`aria-hidden`). An SVG that means something has `role="img"` and an `aria-label`; a chart also
    has its numbers as text nearby or in a table. A person's face or avatar is named after the person.

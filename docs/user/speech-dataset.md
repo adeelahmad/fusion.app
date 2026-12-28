@@ -11,7 +11,7 @@ Both count toward the minimum to train (40 lines: 30 to learn from and 10 to jud
 
 ## Pick lines in Search
 
-1. Search for words whisper tends to get wrong, a person, or a topic (for example `speaker:Ali budget`).
+1. Search for words whisper tends to get wrong, a person, or a topic (for example `speaker:John budget`).
 2. Each recording shows the lines that match. Tick the box beside the ones whose audio you want whisper to learn
    from, or press **Tick every line shown**. Ticks stay while you change the search, so lines from several searches
    add up.

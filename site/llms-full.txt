@@ -148,7 +148,7 @@ Write, draw and link your own thinking next to everything Fusion found.
 
 - **Knowledge editor** (Developed and tested): A rich editor (BlockSuite, the editor AFFiNE is built on) on every recording, person, topic, collection and name in the graph: headings, lists, quotes, code, tables, pictures and files, kept as you type.
 - **Visual whiteboards** (Developed, not yet tested for real): Switch any page to an endless canvas: place notes, shapes, pictures and links side by side and arrange your thinking in space.
-- **Connected notes** (Developed, not yet tested for real): Type @ for people and names, # for recordings and collections. Each page lists the pages that link to it, so notes, people and sources stay connected.
+- **Connected notes** (Tested on a Mac): Type @ for people and names, # for recordings and collections. Each page lists the pages that link to it, so notes, people and sources stay connected.
 - **Your own dictionary** (Tested on a Mac): Words and snippets with shortcuts, and ideas for more from your own recordings, documents and email.
 - **Clipboard history** (Developed, not yet tested for real): Everything you copy on your Mac, searchable, pictures too. Forbid apps, set a limit or keep it all. It stays on your computer unless you sync it.
 - **To-dos where they belong** (Tested on a Mac): To-dos in your projects and areas, added on the computer, by Siri, or from the Watch with no connection.
@@ -285,7 +285,7 @@ Private by default, one app, running on your own hardware.
 - **A copy before every update** (Tested on a Mac): Fusion saves its databases and settings before an update, so you can go back.
 - **Locked databases** (Tested on a Mac): Lock what Fusion knows with a key kept in your computer's own secret store. A passphrase or your recovery key opens it again.
 - **A vault, and locked copies** (Developed, not yet tested for real): Move a recording, photo or document into a vault that only Fusion opens. Copies in your own storage can be locked too, and a GPG key can be one more way in.
-- **Encrypted backups** (Developed, not yet tested for real): Pick a drive or cloud drive once. Fusion backs up by itself, checks the backups and puts everything back on a new computer. Very large archives are still being proven, so keep another copy for now.
+- **Encrypted backups** (Tested on a Mac): Pick a drive or cloud drive once. Fusion backs up by itself, checks the backups and puts everything back on a new computer. Very large archives are still being proven, so keep another copy for now.
 - **Your own storage** (Developed and tested): Connect cloud or network storage, and keep files there instead of on your disk.
 - **Sandboxed tools** (Tested on a Mac): Tools run in small isolated virtual machines, on by default on the Mac.
 - **Sandboxes page** (Tested on a Mac): See every sandbox, its disk use and logs, and clean up idle ones.
@@ -315,7 +315,7 @@ Private by default, one app, running on your own hardware.
 - **Sandboxes on a chosen machine** (Developed, not yet tested for real): Run any sandboxed tool or training on another of your machines, over your private network only.
 - **Intelligent auto-scaling** (Developed, not yet tested for real): Add compute as the queue grows and within your budget: your own machines first, then cloud ones, with GPUs for transcription.
 - **Lighter first use** (Developed, not yet tested for real): Waveforms and voice samples of common sound files need nothing downloaded.
-- **Share bundles** (Developed, not yet tested for real): Say who may have a file, and package only that.
+- **Share bundles** (Tested on a Mac): Say who may have a file, and package only that.
 - **Your data, your terms** (Tested on a Mac): Package a dataset for others to train on, with consent noted and your terms.
 - **Every model, listed** (Developed, not yet tested for real): What each built-in model is for, its size, its licence and when it downloads; each one pinned and checked before use.
 - **Accessible to everyone** (Developed, not yet tested for real): Works by keyboard and screen reader, with clear contrast in light and dark and text up to 150%. Checked on every page.

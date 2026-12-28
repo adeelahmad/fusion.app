@@ -802,8 +802,8 @@ ones already in the folder (those sent before and unchanged aren't sent again).
 
 **Pause** at the bottom of the side panel pauses everything this node does in the background, another node's work,
 or every node's at once: transcription, workflows, indexing for search, photos and video, reading names, learning
-from corrections, teaching your own model, mail, syncing, scheduled backups, sending recordings and copies to the
-default store.
+from corrections, teaching your own model, mail, syncing, scheduled backups, snapshots of the catalogue, sending
+recordings and copies to the default store.
 
 - **Pause now**: it all stops within seconds and its memory goes back to your computer. What was done is kept: a
   long recording carries on from the last piece it saved, a workflow's step runs again (or carries on, where it

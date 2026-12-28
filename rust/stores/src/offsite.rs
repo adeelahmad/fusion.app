@@ -17,6 +17,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -38,6 +39,11 @@ pub type SharedLog = Arc<dyn Fn(&str) + Send + Sync>;
 pub type SonicBackup<'a> = &'a (dyn Fn(&Path) -> Result<()> + Sync);
 
 pub const CHUNK: usize = 1 << 20;
+/// New chunks wait on this computer until they come to this much, then they're sent: a long snapshot takes little room, and
+/// one cut short keeps what it sent.
+const BATCH: u64 = if cfg!(test) { 2 << 20 } else { 256 << 20 };
+/// Room a snapshot leaves on this computer's disk.
+const SPARE: u64 = 1 << 30;
 pub const LAYOUT: i64 = 1;
 /// A locked snapshot's layout.
 pub const LOCKED_LAYOUT: i64 = 2;
@@ -618,6 +624,129 @@ fn d(pairs: Vec<(&str, Py)>) -> Dict {
     out
 }
 
+/// How a snapshot taken by itself gives way: it stands still while Fusion is paused, and ends when a person asks for one
+/// meanwhile. One a person asked for goes ahead, paused or not.
+struct ByItself<'a> {
+    work: fusion_reads::rest::Work,
+    wanted: &'a AtomicBool,
+}
+
+impl ByItself<'_> {
+    fn hold(&self) -> Result<()> {
+        let asked = || self.wanted.load(Ordering::SeqCst);
+        if fusion_reads::rest::state().is_none() || self.work.hold_unless(&asked) {
+            return Ok(());
+        }
+        Err(PyError::new(
+            "Cancelled",
+            "a snapshot was asked for: this one makes way",
+        ))
+    }
+}
+
+/// Stand still here if it's paused.
+fn hold(own: Option<&ByItself<'_>>) -> Result<()> {
+    own.map_or(Ok(()), ByItself::hold)
+}
+
+/// rclone's part of a snapshot. Stopped by a pause, it goes again after it (rclone skips what's there already).
+fn send(h: &Here, args: &[&str], timeout: f64, own: Option<&ByItself<'_>>) -> Result<()> {
+    loop {
+        hold(own)?;
+        match h.rclone(args, timeout, true) {
+            Err(_) if own.is_some() && fusion_reads::rest::state().is_some() => {}
+            went => return went.map(|_| ()),
+        }
+    }
+}
+
+/// New chunks packed and not sent yet.
+#[derive(Default)]
+struct Batch {
+    names: Vec<String>,
+    bytes: u64,
+}
+
+/// Sends the chunks waiting, notes that they're there, and frees their room.
+fn ship(
+    h: &Here,
+    con: &Connection,
+    set: &Set,
+    stage: &Path,
+    batch: &mut Batch,
+    log: Log,
+    own: Option<&ByItself<'_>>,
+) -> Result<()> {
+    if batch.names.is_empty() {
+        return Ok(());
+    }
+    let n = batch.names.len();
+    log(&format!(
+        "snapshot: sending {n} new chunk{} ({:.1} MB) to {}",
+        if n != 1 { "s" } else { "" },
+        batch.bytes as f64 / 1e6,
+        mine(h)
+    ));
+    send(
+        h,
+        &[
+            "copy",
+            &stage.to_string_lossy(),
+            &at(&set.base, "chunks"),
+            "--no-traverse",
+            "--transfers",
+            "8",
+            "--checkers",
+            "16",
+        ],
+        86400.0,
+        own,
+    )?;
+    batch.names.sort();
+    let tx = con.unchecked_transaction().map_err(sql)?;
+    for hash in &batch.names {
+        tx.execute(
+            "INSERT OR IGNORE INTO chunks(place, hash) VALUES (?, ?)",
+            params![set.base, hash],
+        )
+        .map_err(sql)?;
+    }
+    tx.commit().map_err(sql)?;
+    *batch = Batch::default();
+    std::fs::remove_dir_all(stage)
+        .and_then(|()| std::fs::create_dir_all(stage))
+        .map_err(|e| os_err(e, stage))
+}
+
+/// Whether the databases' copies and a batch fit on this computer's disk with room to spare.
+fn room(h: &Here, root: &Path) -> Result<()> {
+    let mut need = BATCH + SPARE;
+    for (_, p) in parts(h) {
+        let files = if p.is_file() {
+            vec![p]
+        } else {
+            files_under(&p)
+                .into_iter()
+                .filter(|f| crate::repository::is_database(f))
+                .collect()
+        };
+        need += files
+            .iter()
+            .filter_map(|f| std::fs::metadata(f).ok())
+            .map(|m| m.len())
+            .sum::<u64>();
+    }
+    match ST::disk_free(root) {
+        Some(free) if free < need => Err(offsite_error(format!(
+            "this computer's disk has {:.1} GB free and a snapshot needs {:.1} GB for a while: free some space, and \
+             Fusion tries again by itself",
+            free as f64 / 1e9,
+            need as f64 / 1e9
+        ))),
+        _ => Ok(()),
+    }
+}
+
 /// A snapshot now (unless nothing changed since the last one, and not force): what it was.
 pub fn take(
     h: &Here,
@@ -625,6 +754,17 @@ pub fn take(
     sonic: Option<SonicBackup>,
     progress: Option<&(dyn Fn(u64, u64) + Sync)>,
     force: bool,
+) -> Result<Dict> {
+    take_as(h, log, sonic, progress, force, None)
+}
+
+fn take_as(
+    h: &Here,
+    log: Log,
+    sonic: Option<SonicBackup>,
+    progress: Option<&(dyn Fn(u64, u64) + Sync)>,
+    force: bool,
+    own: Option<&ByItself<'_>>,
 ) -> Result<Dict> {
     let place = mine(h);
     if place.is_empty() {
@@ -656,12 +796,13 @@ pub fn take(
     let t0 = clock::time();
     let set = Set::now(h, &place);
     let went = take_files(
-        h, &con, &place, &set, &sig, &root, &work, &stage, t0, log, sonic, progress,
+        h, &con, &place, &set, &sig, &root, &work, &stage, t0, log, sonic, progress, own,
     );
     let _ = std::fs::remove_dir_all(&work);
     let _ = std::fs::remove_dir_all(&stage);
     match went {
         Ok(out) => Ok(out),
+        Err(e) if e.kind == "Cancelled" => Err(e),
         Err(e) => {
             let text: String = fusion_nodes::peer::described(&e)
                 .chars()
@@ -678,6 +819,18 @@ pub fn take(
             )?;
             Err(e)
         }
+    }
+}
+
+/// What a snapshot cut short (Fusion quit, the computer restarted) left on this computer's disk goes: copies of the
+/// databases, and chunks not sent.
+fn clear_leftovers(h: &Here) {
+    let root = h.cache.join("offsite");
+    if (root.join("work").exists() || root.join("stage").exists())
+        && let Ok(_busy) = Busy::hold(h)
+    {
+        let _ = std::fs::remove_dir_all(root.join("work"));
+        let _ = std::fs::remove_dir_all(root.join("stage"));
     }
 }
 
@@ -698,10 +851,12 @@ fn take_files(
     log: Log,
     sonic: Option<SonicBackup>,
     progress: Option<&(dyn Fn(u64, u64) + Sync)>,
+    own: Option<&ByItself<'_>>,
 ) -> Result<Dict> {
     if set.keys.is_some() {
         put_keys(h, set)?;
     }
+    room(h, root)?;
     let files = freeze(h, work, sonic, log)?;
     let made = clock::time();
     let size_of = |p: &Path| {
@@ -715,12 +870,14 @@ fn take_files(
     }
     let (mut total, mut new, mut sent) = (0u64, 0u64, 0u64);
     let mut staged: HashSet<String> = HashSet::new();
+    let mut batch = Batch::default();
     let mut listed: Vec<Py> = Vec::new();
     for (name, path) in &files {
         let mut hashes: Vec<String> = Vec::new();
         let mut fh = File::open(path).map_err(|e| os_err(e, path))?;
         let mut buf = vec![0u8; CHUNK];
         loop {
+            hold(own)?;
             let n = read_full(&mut fh, &mut buf).map_err(|e| os_err(e, path))?;
             if n == 0 {
                 break;
@@ -736,6 +893,7 @@ fn take_files(
                 if have.contains(hash) {
                     continue;
                 }
+                hold(own)?;
                 fh.seek(SeekFrom::Start((i * CHUNK) as u64))
                     .map_err(|e| os_err(e, path))?;
                 let n = read_full(&mut fh, &mut buf).map_err(|e| os_err(e, path))?;
@@ -749,6 +907,11 @@ fn take_files(
                 have.insert(hash.clone());
                 new += n as u64;
                 sent += packed.len() as u64;
+                batch.names.push(hash.clone());
+                batch.bytes += packed.len() as u64;
+                if batch.bytes >= BATCH {
+                    ship(h, con, set, stage, &mut batch, log, own)?;
+                }
             }
         }
         let size = size_of(path)?;
@@ -762,40 +925,7 @@ fn take_files(
             ("chunks", Py::List(hashes.iter().map(s).collect())),
         ])));
     }
-    if !staged.is_empty() {
-        let n = staged.len();
-        log(&format!(
-            "snapshot: sending {n} new chunk{} ({:.1} MB) to {place}",
-            if n != 1 { "s" } else { "" },
-            sent as f64 / 1e6
-        ));
-        let stage_text = stage.to_string_lossy().to_string();
-        h.rclone(
-            &[
-                "copy",
-                &stage_text,
-                &at(&set.base, "chunks"),
-                "--no-traverse",
-                "--transfers",
-                "8",
-                "--checkers",
-                "16",
-            ],
-            86400.0,
-            true,
-        )?;
-        let mut sorted: Vec<&String> = staged.iter().collect();
-        sorted.sort();
-        let tx = con.unchecked_transaction().map_err(sql)?;
-        for hash in sorted {
-            tx.execute(
-                "INSERT OR IGNORE INTO chunks(place, hash) VALUES (?, ?)",
-                params![set.base, hash],
-            )
-            .map_err(sql)?;
-        }
-        tx.commit().map_err(sql)?;
-    }
+    ship(h, con, set, stage, &mut batch, log, own)?;
     let name = format!(
         "{}{}",
         pycompat::datetime::utc_strftime("%Y%m%dT%H%M%SZ", made),
@@ -830,14 +960,15 @@ fn take_files(
         None => text.into_bytes(),
     };
     std::fs::write(&mf, said).map_err(|e| os_err(e, &mf))?;
-    h.rclone(
+    send(
+        h,
         &[
             "copyto",
             &mf.to_string_lossy(),
             &at(&set.base, &format!("snapshots/{name}")),
         ],
         3600.0,
-        true,
+        own,
     )?;
     let _ = std::fs::remove_file(&mf);
     let mut last = d(vec![
@@ -1661,6 +1792,10 @@ pub struct Snapshotter {
     paused: Arc<dyn Fn() -> bool + Send + Sync>,
     every: f64,
     state: Mutex<SnapState>,
+    /// One taken by itself is under way.
+    by_itself: AtomicBool,
+    /// A person asked for one: one standing still in a pause makes way for it.
+    wanted: AtomicBool,
 }
 
 #[derive(Default)]
@@ -1685,6 +1820,8 @@ impl Snapshotter {
             paused: paused.unwrap_or_else(|| Arc::new(|| false)),
             every,
             state: Mutex::default(),
+            by_itself: AtomicBool::new(false),
+            wanted: AtomicBool::new(false),
         })
     }
 
@@ -1703,12 +1840,14 @@ impl Snapshotter {
     pub fn start(self: &Arc<Self>) {
         let mut st = self.st();
         if st.task.as_ref().is_none_or(|t| t.is_finished()) {
+            self.wanted.store(false, Ordering::SeqCst);
             let me = self.clone();
             st.task = Some(tokio::spawn(async move { me.run_loop().await }));
         }
     }
 
     pub async fn stop(&self) {
+        self.wanted.store(true, Ordering::SeqCst); // (one standing still in a pause ends too)
         ST::stop_running("snapshot"); // a snapshot being sent ends (it's taken again later)
         let task = self.st().task.take();
         if let Some(t) = task
@@ -1719,12 +1858,34 @@ impl Snapshotter {
         }
     }
 
-    /// A snapshot now (whether or not anything changed, with force).
+    /// A pause that stops it all now: what one taken by itself is sending stops, and is sent after Resume.
+    pub fn put_down(&self) {
+        if self.by_itself.load(Ordering::SeqCst) {
+            ST::stop_running("snapshot");
+        }
+    }
+
+    /// A snapshot a person asked for (whether or not anything changed, with force).
     pub async fn now(
         self: &Arc<Self>,
         force: bool,
         log: Option<SharedLog>,
         progress: Option<Arc<dyn Fn(u64, u64) + Send + Sync>>,
+    ) -> Result<Dict> {
+        self.wanted.store(true, Ordering::SeqCst);
+        while self.by_itself.load(Ordering::SeqCst) && fusion_reads::rest::state().is_some() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        self.wanted.store(false, Ordering::SeqCst);
+        self.one(force, log, progress, false).await
+    }
+
+    async fn one(
+        self: &Arc<Self>,
+        force: bool,
+        log: Option<SharedLog>,
+        progress: Option<Arc<dyn Fn(u64, u64) + Send + Sync>>,
+        by_itself: bool,
     ) -> Result<Dict> {
         let say = log.unwrap_or_else(|| self.log.clone());
         self.st().taking = true;
@@ -1740,13 +1901,25 @@ impl Snapshotter {
                 let p = p.clone();
                 move |a: u64, b: u64| p(a, b)
             });
-            take(
+            let own = by_itself.then(|| {
+                me.by_itself.store(true, Ordering::SeqCst);
+                ByItself {
+                    work: fusion_reads::rest::start("a snapshot of the catalogue"),
+                    wanted: &me.wanted,
+                }
+            });
+            let got = take_as(
                 &me.here,
                 &note,
                 sonic.as_ref().map(|f| f as SonicBackup),
                 progress.as_ref().map(|f| f as &(dyn Fn(u64, u64) + Sync)),
                 force,
-            )
+                own.as_ref(),
+            );
+            if by_itself {
+                me.by_itself.store(false, Ordering::SeqCst);
+            }
+            got
         })
         .await
         .map_err(|e| PyError::new("RuntimeError", e.to_string()));
@@ -1757,6 +1930,8 @@ impl Snapshotter {
     }
 
     async fn run_loop(self: Arc<Self>) {
+        let here = self.here.clone();
+        let _ = tokio::task::spawn_blocking(move || clear_leftovers(&here)).await;
         loop {
             let ready = !(self.paused)() && !self.st().taking;
             let went: Result<()> = async {
@@ -1768,13 +1943,15 @@ impl Snapshotter {
                     .await
                     .map_err(|e| PyError::new("RuntimeError", e.to_string()))??;
                     if is_due {
-                        self.now(false, None, None).await?;
+                        self.one(false, None, None, true).await?;
                     }
                 }
                 Ok(())
             }
             .await;
-            if let Err(e) = went {
+            if let Err(e) = went
+                && e.kind != "Cancelled"
+            {
                 // noted in the status (offsite.db), tried again after a while
                 (self.log)(&format!("snapshot: {}", fusion_nodes::peer::described(&e)));
             }
@@ -1790,7 +1967,6 @@ mod tests {
     /// A catalogue written to all the time is copied all the same, whole and as it was at one moment.
     #[test]
     fn a_busy_catalogue_is_copied() -> Result<()> {
-        use std::sync::atomic::{AtomicBool, Ordering};
         let dir = std::env::temp_dir().join(format!("fusion-busy-copy-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).map_err(|e| os_err(e, &dir))?;
@@ -1892,6 +2068,114 @@ mod tests {
             let has = |b: &[u8]| b.windows(words.len()).any(|w| w == words.as_bytes());
             has(&raw) || unpack(&raw).is_some_and(|b| has(&b))
         })
+    }
+
+    /// One taken by itself stands still in a pause, before it reads anything, and makes way for one that's asked for.
+    #[test]
+    fn a_pause_holds_the_one_taken_by_itself() -> Result<()> {
+        use fusion_reads::rest;
+        let root = std::env::temp_dir().join(format!("snapshots-paused-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = root.join("store").to_string_lossy().to_string();
+        let a = home(&root, "a", &store, "no-such-rclone")?;
+        write(&a, "blue heron on the roof")?;
+        let name = "a snapshot, tested";
+        let run = |wanted: &AtomicBool| {
+            let own = ByItself {
+                work: rest::start(name),
+                wanted,
+            };
+            take_as(&a, &|_| {}, None, None, true, Some(&own))
+        };
+        let noted = || -> Result<bool> {
+            Ok(get(&state(&a)?, &mine(&a), "error")?.is_some_and(|e| e.truthy()))
+        };
+        let wanted = AtomicBool::new(false);
+        rest::set(Some(rest::How::Now));
+        std::thread::scope(|sc| -> Result<()> {
+            let t = sc.spawn(|| run(&wanted));
+            std::thread::sleep(Duration::from_millis(1200));
+            let still = !t.is_finished() && !rest::going().iter().any(|w| w == name);
+            wanted.store(true, Ordering::SeqCst);
+            let went = t.join();
+            rest::set(None);
+            assert!(still, "it went on while paused");
+            assert!(matches!(went, Ok(Err(e)) if e.kind == "Cancelled"));
+            Ok(())
+        })?;
+        assert!(!noted()?, "making way isn't a failure");
+        // what one cut short left behind goes, but not while another is at it
+        let left = a.cache.join("offsite/work");
+        std::fs::create_dir_all(&left).map_err(|e| os_err(e, &left))?;
+        let busy = Busy::hold(&a)?;
+        clear_leftovers(&a);
+        assert!(left.exists());
+        drop(busy);
+        clear_leftovers(&a);
+        assert!(!left.exists());
+        // not paused: it gets as far as rclone, which isn't there
+        assert!(run(&wanted).is_err_and(|e| e.kind != "Cancelled"));
+        assert!(noted()?);
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    /// A snapshot larger than a batch goes in several, is whole there, and sends nothing twice (with a stand-in for rclone
+    /// that copies to a folder).
+    #[cfg(unix)]
+    #[test]
+    fn a_large_one_goes_in_batches() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = std::env::temp_dir().join(format!("snapshots-batches-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).map_err(|e| os_err(e, &root))?;
+        let fake = root.join("rclone");
+        std::fs::write(
+            &fake,
+            "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in\n\
+             copy) echo batch >> \"$(dirname \"$0\")/batches\"; mkdir -p \"$3\"; cp -R \"$2/.\" \"$3\"; exit;;\n\
+             copyto) mkdir -p \"$(dirname \"$3\")\"; cp \"$2\" \"$3\"; exit;;\n\
+             lsjson) exit 1;;\nesac; shift; done\n",
+        )
+        .and_then(|()| std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)))
+        .map_err(|e| os_err(e, &fake))?;
+        let there = root.join("store");
+        let a = home(
+            &root,
+            "a",
+            &there.to_string_lossy(),
+            &fake.to_string_lossy(),
+        )?;
+        write(&a, "blue heron on the roof")?;
+        Connection::open(a.home.join("pytts.db"))
+            .and_then(|c| {
+                c.execute_batch(
+                    "CREATE TABLE big(x); INSERT INTO big VALUES (randomblob(7000000));",
+                )
+            })
+            .map_err(sql)?;
+        let took = take(&a, &|_| {}, None, None, true)?;
+        let base = PathBuf::from(mine(&a));
+        let batches = std::fs::read_to_string(root.join("batches")).unwrap_or_default();
+        assert!(batches.lines().count() >= 3, "{batches}");
+        let snaps = files_under(&base.join("snapshots"));
+        assert_eq!(snaps.len(), 1);
+        let text = std::fs::read_to_string(&snaps[0]).map_err(|e| os_err(e, &snaps[0]))?;
+        let Ok(Py::Dict(m)) = pycompat::json_loads(&text) else {
+            return Err(offsite_error("the manifest can't be read"));
+        };
+        let named = chunks_of(&m);
+        assert!(named.len() >= 7, "{}", named.len());
+        for hash in &named {
+            let f = base.join("chunks").join(chunk_rel(hash));
+            let whole = unpack(&std::fs::read(&f).map_err(|e| os_err(e, &f))?);
+            assert!(whole.is_some_and(|b| sha256(&b) == *hash), "{hash}");
+        }
+        assert!(took.get_str("sent").and_then(fusion_reads::py::number) > Some(6e6));
+        let again = take(&a, &|_| {}, None, None, true)?;
+        assert_eq!(again.get_str("sent"), Some(&int(0)));
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
     }
 
     /// Readable, then locked, then the readable ones deleted, then another computer with the recovery key: with rclone

@@ -63,7 +63,7 @@ def main():
         check(v["own"].get("privacy") == "shareable", "the label is the file's own property")
 
         until("the note is read", lambda: app.api("POST", "/api/share/look", {"level": "public"})[1],
-              lambda v: any(i["words"] for i in v["items"]), 90)
+              lambda v: any(i["ref"] == n and i["words"] for i in v["items"]), 90)
         st, v = app.api("POST", "/api/share/look", {"level": "public"})
         got = {i["ref"]: i for i in v["items"]}
         check(set(got) == {c, n}, f"for anyone: only what's labelled so ({sorted(got)})")
@@ -78,7 +78,7 @@ def main():
         z = zipped(v["name"])
         names = z.namelist()
         check("index.html" in names and any(x.endswith(".mp4") for x in names) and any(x.startswith("words/") for x in names), f"a page, the files and the words ({names})")
-        words = z.read(next(x for x in names if x.startswith("words/"))).decode()
+        words = "\n".join(z.read(x).decode() for x in names if x.startswith("words/"))
         check("[phone number]" in words and "[email address]" in words and "412" not in words and "kitchen" in words, f"details covered ({words[:200]})")
         film = z.read(next(x for x in names if x.endswith(".mp4")))
         check(b"+31.5" not in film and b"on my phone" not in film and b"+31.5" in clip.read_bytes(), "where it was taken is gone, and stays in the person's own file")
@@ -94,7 +94,7 @@ def main():
         # a video whose file is gone is said, not silently missing
         clip.unlink()
         st, v = app.api("POST", "/api/share/packages", {"level": "shareable"})
-        check(st == 200 and v["files"] == 1 and len(v["left_out"]) == 1 and v["left_out"][0]["why"], f"a missing file is told ({str(v)[:300]})")
+        check(st == 200 and len(v["left_out"]) == 1 and v["left_out"][0]["ref"] == c and v["left_out"][0]["why"], f"a missing file is told ({str(v)[:300]})")
 
         packs = app.api("GET", "/api/share")[1]["packages"]
         check(len(packs) == 4 and len({p["name"] for p in packs}) == 4, f"four packages, none over another ({[p['name'] for p in packs]})")

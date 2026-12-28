@@ -26,6 +26,11 @@ use crate::rag::{Embedder, sql_error, vectors};
 /// The text kinds searched by meaning (labels, cells and the like are words for search by words only).
 pub const KINDS: [&str; 5] = ["page", "body", "subject", "ocr", "caption"];
 
+/// True (1) in SQL for a row `t` of `resource_text` that only lists words found in a file (key phrases, labels, names, links).
+/// Such a short list holds the word looked for more densely than any page, so it ranks first unless it's put last.
+pub const IS_LIST: &str =
+    "(t.kind IN ('keyword', 'tag', 'label', 'entity', 'link', 'tracks', 'sidecar'))";
+
 /// About this many characters in a passage.
 pub const MAX_CHARS: usize = 1400;
 

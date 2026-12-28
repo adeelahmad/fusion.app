@@ -1,4 +1,4 @@
-# 0.6.0 (2026-12-27)
+# 0.6.0 (2026-12-28)
 
 Fusion 0.6.0: free and useful on an ordinary computer, now on Windows too. A new layout with search at the front, an AI
 model you teach on your own computer, what to ask the people you care about, and Fusion on your phone and from any browser.

@@ -1,3 +1,90 @@
+# 0.6.0 (2026-12-27)
+
+Fusion 0.6.0: free and useful on an ordinary computer, now on Windows too. A new layout with search at the front, an AI
+model you teach on your own computer, what to ask the people you care about, and Fusion on your phone and from any browser.
+
+## Free, on the computer you have
+
+- **Fusion suits an ordinary computer from the start, for free.** A new install without a graphics card uses small
+  speech models that tell the language by themselves: a minute of English or Spanish is written down in about 12 seconds on
+  four cores instead of ten minutes, and the first download is about 0.7 GB instead of 3.1 GB. Other languages download one more
+  model (574 MB) and take up to twice as long as the recording. With under 16 GB of memory Fusion keeps to 60% of it. Settings › AI
+  shows Fusion's own free model, with no key to fill in. Installs you already have keep their settings: choose `light` in
+  Settings › Speech to text to switch.
+- **Windows.** The first Windows build (64-bit Windows 10 and 11), with a one-line installer for PowerShell. It opens in your
+  browser; there is no app window of its own yet.
+- **Fusion's own AI fits an 8 GB computer.** A long question takes 2.5 GB of memory where it took over 5 GB, and its
+  answer is written more than twice as fast.
+- **Downloads finish on a slow or busy connection.** A model that stops part way goes on from there, waits when the
+  server is busy, and a recording that only lacked a model is tried again by itself.
+- **Recordings in Spanish, Hindi, Arabic and other languages say so.** They were marked unknown, or English.
+- Make an AI model of your own (Teach › Your models): say what it should know, tick the files, read the questions Fusion wrote from them, and teach it on this computer, with nothing uploaded, nothing to pay and no graphics card: the page says about how long it takes before you start. See its answers before and after on questions it never trained on, use it in Ask, or download it for other tools (docs/user/your-models.md).
+
+## Search and the new layout
+
+- **A new layout, with search at the front.** Fusion opens on Home: one box to search or ask. The places are down the left (Home, Library, People, Capture, Teach, Automate, Settings), as tabs on a phone, and each lists its sections beside the page. Results show every kind of file in one list, with an AI answer and its sources on top, Tools to narrow it, Advanced search, and what Fusion knows about the file you pick beside it. Settings has a new part, Search answers and the web. Every page is still there: the recordings table is Library › Recordings, and the Dashboard is under Home. To review puts everything waiting for you in one list and lets you answer it there. Capture records, takes files you drop and keeps links. Library, People, Teach and Automate are lists with a card about what you pick: a person's voice, faces and files, a dataset's examples and whether there's enough to train on, a workflow's steps and last runs. Settings is topics you can search. The page with every setting is still there, at the end of Settings.
+- **Search like Google.** Google's operators work in the search box: `"a phrase"`, `-word`, `OR`, `intitle:`, `inurl:`, `site:`, `filetype:`, `AROUND(3)`, `"a * b"`, `2019..2023`, `before:`, with Fusion's own `person:`, `type:`, `tag:` and `folder:`. Underneath, ready for the new search page: one ranked list over recordings, videos, pictures, documents, email and web pages, with tabs, tools, Advanced search and suggestions; an AI answer written from your files with the number of each source, by a model on your computer unless you pick another; and web results from a SearXNG address you give, off until turned on, with only the words you type sent. Docs: `docs/user/search.md` (ADR-141).
+- **One search over everything, decisions, and speech.** *Find › Search › Everything, by meaning* takes a sentence or a picture and finds what was said, written, photographed, filmed or heard, with dates, tags and collections to narrow it. New steps: *Choose one*, *Yes or no* and *Score* decide about a text, a picture or a sound with a small local model and say how sure they are; *Read aloud* speaks a text in one of 59 voices (English, Chinese, Hindi, Japanese, French, German, Spanish, Italian, Portuguese and Dutch); *Transcribe (Parakeet)* is a quick transcriber for 25 European languages. Voice chat can answer in Fusion's own voices on every system. AI apps get `search_everything` and `decide` (ADR-136, ADR-137).
+
+## People
+
+- People › Catch up: before you see or call someone, what you said you'd do for them, what they said they'd do for you, what to ask about, and who you haven't talked to in a while. Each has the words and the moment to play. Free, found on your computer with no AI service; nothing is sent to anyone (docs/user/catch-up.md). On a phone, the top bar no longer runs off the side.
+- People: a person's page also suggests voices your own workflows found (Speakers, then Index voices), with a clip. "It's them" puts the file on their page and in the people graph, and stays when the workflow runs again (docs/user/people.md).
+
+## Dictionary, clipboard and keyboards
+
+- A keyboard for your archive on the Mac. **Library › Dictionary** keeps your own words and snippets, with ideas from your recordings, documents and email. **Library › Clipboard** keeps what you copy once you turn it on: searchable, pictures too, with forbidden apps, and limits or none; no AI reads it. Quick Search (Option+Space) now inserts snippets, what you copied and lines of the archive into the app you're in, and Fusion's own Mac keyboard (menu bar › Set Up Keyboard…) types them as you go (ADR-138, docs/user/dictionary.md, docs/user/clipboard.md).
+- Fusion's keyboard for the Mac no longer takes what Quick Search types for you as your own typing, so its last word isn't left underlined with suggestions.
+
+## iPhone, iPad and your other devices
+
+- **The iPhone and iPad app opens your whole library.** Search or ask from Home, look through your files by day, play a
+  recording from any line, see who's in it, name faces and approve what waits. Under Capture, record, add photos and
+  files, or paste a link: it waits on the device until your computer answers. An iPad shows the list and the details
+  side by side. Settings › iPhone and iPad has a switch for each: Library, Add and change, Clipboard history. A device
+  you paired before has the first two off: turn them on there. Not tried on a real device yet. Docs:
+  `docs/user/iphone.md`.
+- **Fusion on iPhone and iPad, with a keyboard.** An app and a keyboard that suggest your dictionary's words in any
+  app, turn shortcuts into whole texts, and search your archive to insert what you find. The dictionary works without
+  a connection; the archive is asked for over your Cloudflare tunnel, or the mesh. Pair a device in Settings › iPhone
+  and iPad, and put the app on it with `make iphone` (a Mac with Xcode; a free Apple account is enough). Not tried on
+  a real device yet. Docs: `docs/user/iphone.md`.
+- **Open Fusion from anywhere.** The whole app through a Cloudflare tunnel, behind a sign-in page: with Google, GitHub or
+  any OpenID Connect provider for the people you list, or a simple username and password. Settings › MCP and remote
+  access: turn it on, press *Make one for me*, *Save the sign-in*, *Get an address*. Nothing opens without a sign-in,
+  and you can sign any browser out there. Paired phones now also learn your own domain's address, which they didn't.
+  Not tried with a real tunnel or provider yet. Docs: `docs/user/remote-access.md`.
+- Sync between your computers through iCloud Drive or any other synced folder: your dictionary, clipboard history and search index, each only when you turn it on, locked with your passphrase before it leaves. Search shows what's on your other devices too (docs/user/sync.md).
+
+## Workflows, models and functions
+
+- **Google's small models, on your computer.** Fourteen new workflow steps: hands and gestures, face mesh, body pose in 3D, whole body, quick face finding, what kind of thing a picture shows, how alike two pictures look, cut-outs of people and things, changing a background, following a thing through a video, naming 521 sounds, proofreading, and summaries with no AI set up. On a picture's page, *Cut out* lets you draw over anything and save it as a PNG. *Objects* can use RF-DETR or EfficientDet, and *Tone of the text* MobileBERT. Three ready workflows. Nothing here says who someone is or how they feel (ADR-135, ADR-137, docs/nodes/google-models.md).
+- **Transcribe on another machine's GPU.** A Transcribe (whisper) node on the canvas has **Run on**: this computer, one of your nodes, or a pool of rented machines. A pool tries your own GPU machines first, then rents one from Lambda Cloud with your approval and inside your budgets. Only the sound, the model and the node's settings go there, and the sound is deleted after the run. Rented GPU machines need a Fusion build with CUDA (`make linux-gpu`). Tested with pretend machines only. See [Rented machines](docs/user/rented-machines.md).
+- Compare models scores each kind of eval question by its own rule (true or false, one choice, several choices, short answer, open) and shows a line for each kind, so you can see where the fine-tuned model got better (docs/user/fine-tuning-and-evals.md).
+- Functions: "Sandboxes at once" lets a function answer up to 20 calls side by side, and background (`Event`) calls that fail are run again after 1 and 2 minutes, as on Lambda. Set "Retries for background calls" to 0 if running twice would do harm (docs/user/functions.md).
+
+## Security and fixes
+
+- **Old storage settings are locked again with a strong password.** Fusion 0.1.0 to 0.5.0 locked `rclone.conf` with a
+  password that could be guessed. Fusion now finds such a file as it starts, locks it with a new password and checks
+  that it opens before the old file goes; stopped halfway, it finishes the next time. Copies of the old file somewhere
+  else (a shared or lost drive, Time Machine, a computer you added as a node) stay weakly locked. If somebody else may
+  have one, change those storage passwords at each service. Adding a node no longer sends it an encrypted
+  `rclone.conf`, which it could never open.
+- **Keys only from secure random numbers.** The password that locks Fusion's storage settings (`rclone.conf`) was
+  made from guessable random numbers in 0.1.0 to 0.5.0, on every system. New ones come from your computer's own
+  secure random source. An old one is changed the first time this Fusion starts. Backup keys always asked the secure
+  source first and need no change on a Mac; now Fusion stops with a message if the source fails. The docs also say
+  that the default store's copies and catalogue snapshots are readable by the service that keeps them, unless the
+  store is a secure store.
+- **Saved keys on Linux stay in reach.** A malformed message from another program could cut Fusion off from the Secret Service (GNOME Keyring, KWallet), where it keeps your keys, until you restarted it (RUSTSEC-2026-0724). No key could leak. The keys you saved stay where they are: you don't have to do anything. In the desktop app on Linux, the same message can still stop the tray icon until the app restarts.
+- **Plugins run on wasmtime 51.0.2.** It fixes three security holes (RUSTSEC-2026-0691, -0692 and -0693) that could let a WebAssembly plugin crash Fusion or write to its memory.
+- **Watched folders are transcribed in a Fusion built from its source code.** With a speech model set by name (`large-v3`, `turbo` or `light`), recordings in a watched folder were only listed, with no transcript and no error. They're transcribed now, the ones already listed too, and the model is downloaded once if it isn't there.
+- **Two tasks that need the same new model both get it.** When both asked while it was still downloading, the second could
+  fail with "No such file or directory".
+- **Resume carries on with every recording.** When you paused while Fusion was putting off an English recording until after the others, that recording waited until Fusion was started again. It's taken up again now.
+- `make desktop`, `make install` and `make run` build the web app first when its sources changed, so an updated Fusion no longer comes with the old pages.
+
 # 0.5.0 (2026-12-15)
 
 Fusion 0.5.0: a Linux node set up from the Mac gets a Fusion that starts there. The Linux build now runs on Ubuntu

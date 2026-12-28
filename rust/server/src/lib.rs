@@ -29,7 +29,7 @@ use fusion_config::Result;
 use fusion_reads::api::{Api, Reply, Request};
 
 /// The original's routes this crate takes over.
-pub const ROUTES: [&str; 72] = [
+pub const ROUTES: [&str; 73] = [
     "GET /api/exports/{name}",
     "POST /api/export",
     "POST /api/forget",
@@ -88,6 +88,7 @@ pub const ROUTES: [&str; 72] = [
     "POST /api/storage/copies/run",
     "GET /api/storage/snapshots",
     "POST /api/storage/snapshots/now",
+    "POST /api/storage/stores/lock",
     "POST /api/storage/upload",
     "POST /api/storage/copy",
     "GET /api/failed",
@@ -149,4 +150,17 @@ pub fn ask_restart() {
 /// Resolves once a restart is asked for.
 pub async fn restart_asked() {
     RESTART.notified().await;
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_storage_route_is_taken() {
+        // one left out answers "no route", though the code for it is there
+        let left: Vec<_> = fusion_stores::storage_api::ROUTES
+            .iter()
+            .filter(|r| !super::ROUTES.contains(r))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
 }

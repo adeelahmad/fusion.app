@@ -1375,7 +1375,7 @@ pub fn tagged(st: &Store, name: &str, limit: i64) -> Result<Vec<Value>> {
     ensure(st)?;
     let rows = db::all(
         st,
-        "SELECT t.resource_id, t.source, r.title FROM tagged_people t JOIN voices v ON v.id = t.voice_id \
+        "SELECT t.resource_id, t.source, COALESCE(NULLIF(r.title, ''), r.name, '') AS title FROM tagged_people t JOIN voices v ON v.id = t.voice_id \
          LEFT JOIN resources r ON r.id = t.resource_id WHERE v.name = ? COLLATE NOCASE \
          ORDER BY t.created DESC, t.resource_id LIMIT ?",
         &[text(name.trim()), int(limit)],

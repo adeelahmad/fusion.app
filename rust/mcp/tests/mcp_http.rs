@@ -795,6 +795,17 @@ async fn the_tools_answer_over_streamable_http() {
     let r = call(
         port,
         "mcptok",
+        "edit_example",
+        json!({"dataset": "tools", "example": 12, "input": "q2"}),
+    )
+    .await;
+    assert_ne!(
+        r["error"]["code"], -32602,
+        "the id read_examples gives is taken as it is: {r}"
+    );
+    let r = call(
+        port,
+        "mcptok",
         "freeze_dataset_version",
         json!({"dataset": "tools", "version": 2}),
     )

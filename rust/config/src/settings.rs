@@ -74,6 +74,9 @@ pub static PATHS: LazyLock<Paths> = LazyLock::new(|| Paths::from_env(&Env::proce
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     values: Vec<Py>,
+    /// What only this run was asked for, by names that aren't settings (`fill_gaps`): read like the rest, never
+    /// saved or shown.
+    run: Vec<(String, Py)>,
 }
 
 const NONE: Py = Py::None;
@@ -100,7 +103,10 @@ impl Settings {
                     .unwrap_or_else(|| s(&paths.default_db().to_string()))
             })
             .collect();
-        Settings { values }
+        Settings {
+            values,
+            run: Vec::new(),
+        }
     }
 
     /// `Settings(**kwargs)`.
@@ -134,12 +140,24 @@ impl Settings {
     }
 
     pub fn get(&self, name: &str) -> &Py {
-        TABLE.position(name).map_or(&NONE, |i| &self.values[i])
+        match TABLE.position(name) {
+            Some(i) => &self.values[i],
+            None => self
+                .run
+                .iter()
+                .find(|(n, _)| n == name)
+                .map_or(&NONE, |(_, v)| v),
+        }
     }
 
+    /// Sets a setting, or, for a name that isn't one, what this run was asked for: never dropped silently.
     pub fn set(&mut self, name: &str, value: Py) {
         if let Some(i) = TABLE.position(name) {
             self.values[i] = value;
+        } else if let Some(x) = self.run.iter_mut().find(|(n, _)| n == name) {
+            x.1 = value;
+        } else {
+            self.run.push((name.to_string(), value));
         }
     }
 
@@ -1139,6 +1157,19 @@ mod tests {
             },
             dir,
         )
+    }
+
+    /// What a run is asked for by a name that isn't a setting reaches it, and is never saved as one.
+    #[test]
+    fn a_name_that_isnt_a_setting_is_kept_for_the_run() {
+        let (paths, _) = home("run");
+        let mut st = Settings::defaults(&paths);
+        assert!(!st.get("fill_gaps").truthy());
+        st.set("fill_gaps", Py::Bool(true));
+        assert!(st.get("fill_gaps").truthy());
+        assert!(st.to_dict().get_str("fill_gaps").is_none());
+        st.set("fill_gaps", Py::Bool(false));
+        assert!(!st.get("fill_gaps").truthy());
     }
 
     #[test]

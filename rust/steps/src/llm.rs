@@ -678,11 +678,15 @@ pub fn text_of_ids(
             });
         }
     }
-    let rows = match db::all(
-        &st,
-        "SELECT text FROM resource_text WHERE resource_id = ? ORDER BY COALESCE(page, 0), COALESCE(t0, 0), id",
-        &[Py::Int(resource.unwrap_or(0).into())],
-    ) {
+    // what the file says, without the key phrases, names and labels Fusion's own workflows wrote about it; those are
+    // all there is for a picture with no words in it
+    let list = fusion_reads::rag_texts::IS_LIST;
+    let sql = format!(
+        "SELECT t.text FROM resource_text t WHERE t.resource_id = ?1 AND (NOT {list} OR NOT EXISTS (SELECT 1 FROM \
+         resource_text t WHERE t.resource_id = ?1 AND NOT {list})) \
+         ORDER BY COALESCE(t.page, 0), COALESCE(t.t0, 0), t.id"
+    );
+    let rows = match db::all(&st, &sql, &[Py::Int(resource.unwrap_or(0).into())]) {
         Ok(rows) => rows,
         Err(e) if e.message.contains("no such table") => Vec::new(),
         Err(e) => return Err(py_failure(&e)),

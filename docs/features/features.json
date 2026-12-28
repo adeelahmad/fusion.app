@@ -31,9 +31,10 @@
      "status": "d",
      "feature": "Sound read inside Fusion before ffmpeg is there: waveforms, voice samples and the Decode node (rclone and untrunc stay opt-in)",
      "where": "rust/reads/src/decode.rs · rust/steps/src/audio.rs",
-     "gap": "Opus, the noise filters and transcribing the library still fetch ffmpeg. ONNX Runtime sits beside the binary on Mac and Linux, because its built-in copy crashes there; on Windows it is built in.",
+     "gap": "Opus, the noise filters and transcribing the library still fetch ffmpeg. ONNX Runtime sits beside the binary on Mac and Linux, because its built-in copy crashes there; on Windows it is built in. Ran on the Mac 28 Dec with invented files: a new Fusion without ffmpeg took in an MP3, transcribed it and drew its waveform.",
      "journey": "New computer without ffmpeg › add an MP3 › open its page › the waveform is drawn, with nothing downloaded",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -103,9 +104,10 @@
      "status": "d",
      "feature": "Fusion's metadata written into archived copies: ids, lineage, tags, people, homes, collections and the original's SHA-256 as XMP inside JPEG, PNG, MP4/MOV/M4A, WAV, MP3 and PDF (beside as .xmp otherwise), in pure Rust; pictures, videos, sounds and documents now go to the default store too; copies are written again when tags, people, homes or collections change; originals never changed",
      "where": "ADR-120",
-     "gap": "Checked with exiftool and ffmpeg in the cloud, not yet on the Mac.",
+     "gap": "Checked with exiftool and ffmpeg in the cloud. Ran on the Mac 28 Dec with invented files: by hand with a separate reader: seven kinds of file kept Fusion's details in their copies, others got an .xmp beside them, and the originals didn't change. People and homes on the files not tried.",
      "journey": "Settings › Storage › Default store › pick a remote › Save › Fusion copies recordings, pictures, videos, sounds and documents › each copy carries its ids, tags, people, homes and the original's checksum inside › open a copy in any photo or media app (or exiftool) and see it › your originals stay exactly as they were › add a tag or name a person later › the next copier round writes the copy again with it",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -387,9 +389,10 @@
      "status": "d",
      "feature": "Accessible app, website and docs (WCAG 2.2 AA): every control by keyboard with a visible focus ring, Esc closes overlays and focus goes back, focus moves to each new page, 4.5:1 text contrast in light and dark, never colour alone, text size up to Largest (150%), checked on every page by axe (rust/tools/a11y_check.py)",
      "where": "Everywhere; Appearance › Text size; docs/ACCESSIBILITY.md",
-     "gap": "Screen reader wording and order are checked by hand, not by the gate",
+     "gap": "Screen reader wording and order are checked by hand, not by the gate. Ran on the Mac 28 Dec with invented files: a11y_check of the app: 229 checks, no problems. No screen reader used, and the website not checked in this run.",
      "journey": "Put the mouse away › Tab through any page and see where you are › Esc closes what you opened › set text to Largest and nothing overlaps › switch to dark and every word is still easy to read",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -542,9 +545,10 @@
      "status": "d",
      "feature": "Models page (docs/models.md): every built-in model with what it is for, its size, licence and when it is fetched, written from the model registry by rust/tools/models_doc.py; Whisper, AI chat models, the arena and models you train explained",
      "where": "docs/models.md · fusion doctor",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: the page matches Fusion's own list, and the models fetched came when it says.",
      "journey": "Open the site › Models › read what each model does, its size and licence › fusion doctor lists the same with licences",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -599,7 +603,7 @@
      "status": "d",
      "feature": "Docs site on MkDocs Material at /docs: user guides, architecture and flow diagrams, the threat model, security scan, network list, extending guides (build a node, a plugin); docs as pages on the website with a sitemap",
      "where": "PR 147, 159 (fusion.app PR 22)",
-     "gap": "Live on the website; the a11y gate passes; not yet read through by the owner.",
+     "gap": "Live on the website; the a11y gate passes; not yet read through by the owner. Partly run on the Mac 28 Dec with invented files: the site was fetched with its search and guides, not clicked through.",
      "journey": "Open fusion.app.adeelahmad.net › Docs › search a topic › read the guide with its screenshots › Extend › Build a node",
      "verified": false
     },
@@ -632,15 +636,16 @@
      "status": "d",
      "feature": "To review: everything waiting for you in one list (voices to name, homes, kinds, email, possible doubles, approvals, answers to check), answered in place",
      "where": "Home › To review; the same questions on People and Automate (docs/user/to-review.md)",
-     "gap": "Not used by a person on a real computer or phone yet.",
+     "gap": "Not used by a person on a real computer or phone yet. Ran on the Mac 28 Dec with invented files: by hand: voices named, names merged or kept apart and a home chosen, all in the list. Mail and approvals had nothing waiting.",
      "journey": "Home › press the line that says how many things wait › play the voice › Type a name › the next one is on top",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Capture: record with the microphone, add or drop files, paste a link, and see what is being uploaded and read",
      "where": "Capture (docs/user/capture.md)",
-     "gap": "Not used by a person on a real computer or phone yet. Recording was tried in a browser with its stand-in microphone, not a real one.",
+     "gap": "Not used by a person on a real computer or phone yet. Recording was tried in a browser with its stand-in microphone, not a real one. Partly run on the Mac 28 Dec with invented files: a file added and a recording saved with a browser's pretend microphone. A real microphone not tried.",
      "journey": "Capture › Record › talk › Stop › it is in Just in › press it to read what was said",
      "verified": false
     },
@@ -686,9 +691,10 @@
      "status": "d",
      "feature": "Pause and resume: a node, a run, a machine or everything",
      "where": "Pause, beside the search box; a run's page; Settings › Nodes",
-     "gap": "Rewritten in PR 279: pausing stops all background work and frees its memory (in a cloud test, 1,460 MB down to 105 MB in 8 seconds), and it stays paused after a restart. Not yet measured on the Mac. A scheduled backup only checks for a pause when it starts.",
+     "gap": "Rewritten in PR 279: pausing stops all background work and frees its memory (in a cloud test, 1,460 MB down to 105 MB in 8 seconds), and it stays paused after a restart. A scheduled backup only checks for a pause when it starts. Ran on the Mac 28 Dec with invented files: pause_e2e with the real speech model: a workflow stopped in 1 second, a transcription in 20, the memory came back, and it stayed paused after a restart. Pausing one node or one machine by itself not tried.",
      "journey": "Pause beside the search box › finish this file, or stop now › Resume; or a run's page › Pause › Resume",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -883,9 +889,10 @@
      "status": "d",
      "feature": "Shadow runs, A/B variants, scores and the Compare tab",
      "where": "PR 75 (ADR-079)",
-     "gap": "Cloud tests only; not yet used on the Mac.",
+     "gap": "Tested in the cloud too. Ran on the Mac 28 Dec with invented files: a shadow ran by itself on the same files, scores were compared, and two variants shared new files. The Compare page itself not tried.",
      "journey": "Make a variant of a flow or run it as a shadow › a score node grades each result › Automate › Compare workflows shows which variant wins",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -907,7 +914,7 @@
      "status": "d",
      "feature": "AI agent node (agent.run): objective, tools you pick, sandboxed shell, max turns, minutes, tokens, context size, compaction; local model or a frontier endpoint",
      "where": "PR 46 (ADR-064)",
-     "gap": "The model loop works; its shell builds by default on the Mac now but hasn't run there (no model set).",
+     "gap": "The model loop works. Partly run on the Mac 28 Dec with invented files: with Fusion's own small model: the right answer in 85 seconds. Its shell failed on the build tested; it's fixed for the next build.",
      "journey": "Add 'AI agent' › write the objective, pick its tools (searches, graph, folder, shell, web) › set turns, minutes, tokens, context, compaction › it returns tags, items and metadata",
      "verified": false
     },
@@ -915,7 +922,7 @@
      "status": "d",
      "feature": "Ask an AI agent: a built-in workflow ready to run (one agent.run with a sample objective, manual only), and a Set up AI button wherever AI is missing that opens Settings › AI with a model picked",
      "where": "branch claude/project-thread-cw6fbk",
-     "gap": "Not yet run against a real provider here; the shell needs the sandbox, without it the agent runs with its other tools.",
+     "gap": "Not yet run against a real provider here; the shell needs the sandbox, without it the agent runs with its other tools. Partly run on the Mac 28 Dec with invented files: stopped three times waiting for Fusion's own small model on the build tested; a slow reply no longer stops it from the next build.",
      "journey": "Explore the demo › Set up AI › pick the provider (a model is picked) › paste the key › Save › Automate › Workflows › Run… on Ask an AI agent › Run › it returns who takes part, the topics, decisions and follow-ups",
      "verified": false
     },
@@ -957,7 +964,7 @@
      "status": "d",
      "feature": "Conditions and an agent's tools picked from lists on the canvas",
      "where": "web/src/flows/Conditions.tsx, ToolPicker.tsx",
-     "gap": "Tested in the cloud with invented data; not yet used on a real computer.",
+     "gap": "Tested in the cloud with invented data. Partly run on the Mac 28 Dec with invented files: loops_e2e: a step's workflow picked by name. The condition lists and an agent's tools not opened.",
      "journey": "Open a workflow › select a connection › Only when… › pick what to test, how, and the value › on an AI agent, tick the tools it may use",
      "verified": false
     },
@@ -972,7 +979,7 @@
      "status": "d",
      "feature": "Cheap model for bulk work: a second, small model beside the main one (DeepSeek hosted, any OpenAI-compatible server, or free on this computer through Ollama) that cleans up names in the graph, guesses labels, kinds and homes, makes questions and answers and ranks at scale; every call priced, a local one at an editable price per 100,000 tokens",
      "where": "ADR-123",
-     "gap": "Built 14 Dec. Tested with a stand-in server; not yet run against DeepSeek or Ollama on the Mac.",
+     "gap": "Built 14 Dec. Tested with a stand-in server; not yet run against DeepSeek or Ollama. Partly run on the Mac 28 Dec with invented files: switched on with Fusion's own free model and its test answered. DeepSeek and Ollama not tried.",
      "journey": "Settings › Models › Cheap model › Use a cheap model for bulk work › pick DeepSeek and paste a key, or Ollama and a model you pulled › tick what it's for › Test it › Clean up names or Make data now use it › Costs and AI spend show its calls as 'cheap'",
      "verified": false
     }
@@ -1034,7 +1041,7 @@
      "status": "d",
      "feature": "microsandbox VMs for tools (Label Studio, OpenRefine, Run a program, chat shell, agent shell)",
      "where": "PR 3, 10, 35, 43, 68",
-     "gap": "In the default Mac build since PR 68. Verified there: VM boot, Run a program, OpenRefine. Not yet: Label Studio (about 1.5 GB image, disk is tight), chat shell, agent shell.",
+     "gap": "In the default Mac build since PR 68. Verified there: VM boot, Run a program, OpenRefine. Not yet: Label Studio (about 1.5 GB). Partly run on the Mac 28 Dec with invented files: machines ran for functions, the chat's shell and OpenRefine, each seeing only its own files. Label Studio not tried, and the workflow agent's shell is fixed for the next build.",
      "journey": "Start Label Studio, OpenRefine, a chat shell or Run a program › Fusion boots a small VM with only that job's files › no internet unless allowed",
      "verified": false
     },
@@ -1105,15 +1112,16 @@
      "status": "d",
      "feature": "Several models in Ask: Settings › AI is the main one, add Ollama on this computer or a second provider, a fallback when one can't be reached; sources: recordings (words, meaning, graph), folders you allow, the web (your SearXNG, Brave, DuckDuckGo or the model's own)",
      "where": "Ask › Sources and models",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: with a stand-in model server: a second model, an added folder and a fallback. No real second provider, and web search not tried.",
      "journey": "Ask › Sources and models › add a folder › turn on web search › add a second model and a fallback › each question picks one",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "A shell per conversation in a microVM, Fusion's tools as commands; fix tools for transcripts and the graph, each fix a training label",
      "where": "PR 3 (ADR-031)",
-     "gap": "Builds by default on the Mac now; the chat's bash tool not yet tried there.",
+     "gap": "Partly run on the Mac 28 Dec with invented files: with a stand-in model: the chat's shell ran in its own small Linux machine, couldn't see the Mac's folders, and had Fusion's tools. The tools that fix transcripts and the graph not tried.",
      "journey": "In a chat tick Shell › the AI runs Fusion's tools as commands in a VM › tick Fix › it can fix lines and graph names; each fix shows as 'Changed' and teaches Whisper",
      "verified": false
     },
@@ -1121,15 +1129,16 @@
      "status": "d",
      "feature": "Ask searches documents, emails and on-screen text by meaning too, citing pages",
      "where": "PR 67 (ADR-075)",
-     "gap": "Run in the cloud (Linux, 26 Dec) with invented documents and the real embedding model. Not tried on the Mac with real files.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with invented documents and the real embedding model. Not tried with real files. Ran on the Mac 28 Dec with invented files: by meaning, with the real model: a document, the words in a picture of an invoice and two spreadsheets found beside recordings. An AI's answer citing the page not tried.",
      "journey": "Ask about a contract or an email › the answer cites the file and page, like [x12 p.3]",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Search by meaning on Google's EmbeddingGemma 2 (local, the default), an index per embedding model kept side by side: pick which one search uses, add or remove one; MCP search_meaning takes an index",
      "where": "ADR-125",
-     "gap": "Run in the cloud (Linux, 26 Dec) with the real model over recordings, files and emails: new ones are indexed by themselves. Not yet run on the Mac's archive.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with the real model over recordings, files and emails: new ones are indexed by themselves. Not yet run on the Mac's archive. Partly run on the Mac 28 Dec with invented files: two recordings and 11 files indexed and searched. A second index beside it, and switching, not tried.",
      "journey": "Update Fusion › search by meaning downloads EmbeddingGemma 2 once › your recordings and files are indexed again in the background, the old index kept › Settings › Search and Ask › Search by meaning › Indexes › Use for search on either",
      "verified": false
     },
@@ -1145,17 +1154,19 @@
      "status": "d",
      "feature": "Export Ask conversations: one, several or all, as JSON in the OpenAI chat messages shape (system, user, assistant with tool_calls, tool results), JSON Lines dataset rows, Markdown (reports included), HTML or PDF; a file each in a zip or all in one; also `fusion chats export` and the MCP export_chat tool",
      "where": "Ask › Export, Select, Export all; GET /api/ask/export (ADR-116)",
-     "gap": "Built and tested on fixtures; not yet used on the Mac",
+     "gap": "Built and tested on fixtures. Ran on the Mac 28 Dec with invented files: one and all, in five formats; the conversations came from a stand-in model.",
      "journey": "Home › Ask › Select › tick two conversations › Export › JSON (OpenAI messages) › Export › a zip with a file each",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Make a collection from conversations: the recordings, documents and pictures the AI opened through its tools (and, if you like, the recordings its answers cite) in a new collection; also `fusion chats collect`",
      "where": "Ask › Make a collection; POST /api/ask/collection (ADR-116)",
-     "gap": "Built and tested on fixtures; not yet used on the Mac",
+     "gap": "Built and tested on fixtures. Ran on the Mac 28 Dec with invented files: from one conversation and from several; the conversations came from a stand-in model.",
      "journey": "Home › Ask › open a conversation › Make a collection › check the files listed › Create › Open it",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1169,7 +1180,7 @@
      "status": "d",
      "feature": "Assistant on every page: a chat docked at the bottom of every page (⌘I / Ctrl+I) that can do any action in Fusion as a tool call, from one action registry (about 230 named actions, every page and every route of the app's API), each step shown with Undo where it can be undone; shows its plan first (Run it all, Step by step, Don’t do it); its questions also wait on the Approvals page and Telegram",
      "where": "ADR-129",
-     "gap": "Run in the cloud (Linux, 26 Dec) with Fusion's own small model: it picks and runs actions, but often gets their details wrong; use a larger model. Not yet tried with one on the owner's Mac.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with Fusion's own small model: it picks and runs actions, but often gets their details wrong; use a larger model. Not yet tried with one. Partly run on the Mac 28 Dec with invented files: changes made and 125 questions answered through its actions, with a stand-in model. A real model choosing by itself not tried.",
      "journey": "Press ✦ Assistant › ask 'clean my data, remove personal details, then fine-tune a reranking model' › allow the steps it asks about › watch each step › Undo any you don't want",
      "verified": false
     },
@@ -1177,7 +1188,7 @@
      "status": "d",
      "feature": "Do anything in the app by asking in the Ask chat: say it in your own words and Fusion does it, or offers a few actions to pick from; the same three permission modes beside the question box; opens pages; works with Fusion's own small model on this computer",
      "where": "ADR-154",
-     "gap": "Run in the cloud (Linux, 27 Dec) with Fusion's own small model on 48 requests it had never seen: 37 done right at once, 5 more offered in a short list, 6 wrong. Not yet tried with a larger model or on the owner's Mac.",
+     "gap": "Run in the cloud (Linux, 27 Dec) with Fusion's own small model on 48 requests it had never seen: 37 done right at once, 5 more offered in a short list, 6 wrong. Not yet tried with a larger model. Partly run on the Mac 28 Dec with invented files: actions_e2e: 124 of 125 read-only actions answered, and changes made from the chat, with a stand-in model; the one that failed is fixed in a newer build.",
      "journey": "Ask › pick Autopilot › type 'make a collection called Garden and open it' › watch the steps › press the page it opened",
      "verified": false
     },
@@ -1263,17 +1274,19 @@
      "status": "d",
      "feature": "The small player at the bottom shows the sound's shape; click it to go there",
      "where": "ADR-166",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: a recording kept playing after leaving its page, and a click on its shape moved to that moment.",
      "journey": "Play a recording › open another page › the player at the bottom shows where it's loud and quiet › click to go there",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "A two-channel call as text with who said what, taken from the channel, not guessed from the voice",
      "where": "ADR-166",
-     "gap": "When both talk at once, a line goes to the louder side.",
+     "gap": "When both talk at once, a line goes to the louder side. Ran on the Mac 28 Dec with invented files: an invented call came back as two sides with their own lines and times. Nobody talked at once in it.",
      "journey": "Open a call recorded with each side on its own channel › Make a copy › As text, by the two sides of a call › name the sides › Create › read it under Copies",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1288,7 +1301,7 @@
      "status": "d",
      "feature": "Emotion analysis: SenseVoice's estimate of each spoken line's emotion (happy, sad, angry, neutral...) and the sounds around it, as chips on the line and counts on the recording's Mood and sounds tab; a model's estimate, never a verified state; no new node infers emotion",
      "where": "recording page › Mood and sounds; Reprocess › Listen for emotions and sounds",
-     "gap": "",
+     "gap": "Partly run on the Mac 28 Dec with invented files: the real model listened to six lines of computer voices and found nothing to show.",
      "journey": "Open a recording › More › Mood and sounds › Listen (downloads SenseVoice once) › each line gets its emotion and sounds › pick one to play those lines",
      "verified": false
     },
@@ -1296,7 +1309,7 @@
      "status": "d",
      "feature": "Sentiment analysis: each line's tone from its words (VADER for English and translations, a word list for Roman Urdu), charted through the conversation and per speaker; a person's Sentiment tab by month with their warmest and hardest lines; text.sentiment node for documents, email and web pages",
      "where": "recording page › Mood and sounds; person page › Sentiment; text-analysis flow",
-     "gap": "",
+     "gap": "Partly run on the Mac 28 Dec with invented files: a document's tone and a person's average read. The chart on the page and Roman Urdu not tried.",
      "journey": "Open a recording › More › Mood and sounds › see the tone line by line and per speaker · open a person › Sentiment › by month, warmest and hardest lines",
      "verified": false
     },
@@ -1304,7 +1317,7 @@
      "status": "d",
      "feature": "Transcribe the rest: recordings voice rules transcribed in part (only known voices, some voices left out) are marked and filled in; only what no line covers is transcribed and merged in, corrections kept",
      "where": "ADR-133",
-     "gap": "Not yet run on a real long recording: the merge and the muting are unit-tested.",
+     "gap": "Not yet run on a real long recording: the merge and the muting are unit-tested. Partly run on the Mac 28 Dec with invented files: it failed on the build tested: nothing was added and a corrected line was overwritten. Fixed for the next build, with a check of the whole path; to be run on a Mac again.",
      "journey": "Search › notice “N recordings are transcribed in part” › Transcribe the rest of all (or a recording › Transcribe the rest, or pick rows › Transcribe the rest) › Jobs › the badge goes, new lines sit between the old ones",
      "verified": false
     }
@@ -1358,9 +1371,10 @@
      "status": "d",
      "feature": "Picture search finds moments in videos (CLIP on keyframes)",
      "where": "PR 69",
-     "gap": "Run in the cloud (Linux, 26 Dec) with real models on an invented video. Not yet seen on the Mac.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with real models on an invented video. Ran on the Mac 28 Dec with invented files: scenes_e2e with the real model: the right shot by words and by a picture.",
      "journey": "Search 'whiteboard' or 'beach' › results include moments inside videos › click to play from there",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1430,9 +1444,10 @@
      "status": "d",
      "feature": "Small video nodes from the owner's scripts: frames every N seconds, shot cuts, drop repeated frames (Keyframes in 3 parts, Keyframes kept), motion events and still stretches, cut a clip, summary reel, frames to a video or a PDF, objects tracked across frames; built-in flow video-analysis",
      "where": "PR 88 (ADR-087)",
-     "gap": "Tested in the cloud with ffmpeg-made videos; never run on the Mac. Run by hand only.",
+     "gap": "Tested in the cloud with ffmpeg-made videos. Run by hand only. Ran on the Mac 28 Dec with invented files: shot cuts, motion, clips, a reel, repeated frames dropped, a PDF and frames back to a video. Tracking had no real objects to follow.",
      "journey": "Automate › Workflows › 'Video analysis, step by step' › run it on a video › see shot cuts, a short reel, motion events, a PDF of keyframes and tracked objects",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1447,9 +1462,10 @@
      "status": "d",
      "feature": "Video training set (video-dataset): shots scored for looks (LAION aesthetic), watermark and motion, poor ones dropped, clipped, captioned (Florence-2), exported for finetrainers and as a Hugging Face video folder",
      "where": "PR 94 (ADR-089)",
-     "gap": "Merged 8 Dec; real run exported a clip and caption in the cloud. Run by hand. Refine later: parquet, per-shot NSFW, optical-flow motion.",
+     "gap": "Merged 8 Dec; real run exported a clip and caption in the cloud. Run by hand. Refine later: parquet, per-shot NSFW, optical-flow motion. Ran on the Mac 28 Dec with invented files: scenes_e2e with the real models: 19 of 19.",
      "journey": "Automate › Workflows › Video training set › Run on chosen videos › exports/<video>/video-dataset holds videos/, videos.txt, prompts.txt and metadata.jsonl",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1600,9 +1616,10 @@
      "status": "d",
      "feature": "XMP / IPTC metadata and sidecars, Google Takeout JSON (meta.sidecar); tagged names linked to people",
      "where": "PR 51, 53, 65 (ADR-068, ADR-069)",
-     "gap": "Not yet run on a real Takeout export.",
+     "gap": "Not yet run on a real Takeout export. Ran on the Mac 28 Dec with invented files: title, keywords, date, place, rating and tagged names came in from XMP and Google Takeout files, and the person's page counts the pictures.",
      "journey": "Add photos with XMP or a Google Takeout export › titles, keywords and tagged people come in › tagged names link to the person",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1625,7 +1642,7 @@
      "status": "d",
      "feature": "People in this picture: tag a person by their face; person page Faces tab",
      "where": "PR 48 (ADR-066)",
-     "gap": "Fills once recognition is on. Not yet seen on the Mac.",
+     "gap": "Fills once recognition is on. Partly run on the Mac 28 Dec with invented files: a face named and un-named again, with invented face prints. Real pictures not tried.",
      "journey": "Open a picture › 'People in this picture' › type a name under a face › the person's page shows it on their Faces tab",
      "verified": false
     },
@@ -1633,7 +1650,7 @@
      "status": "d",
      "feature": "A person's page suggests 'Looks like them' faces and 'Sounds like them' voices (from recordings and from your workflows), with clips; It's them, Not them, Undo",
      "where": "PR 73",
-     "gap": "In the Mac build; not confirmed used.",
+     "gap": "Partly run on the Mac 28 Dec with invented files: a voice suggested back, refused, brought back and named. Faces not tried.",
      "journey": "Open a person › Voices tab: 'Sounds like them' with Play clip › Faces tab: 'Looks like them' › It's them / Not them / Undo",
      "verified": false
     },
@@ -1658,7 +1675,7 @@
      "status": "d",
      "feature": "OCR in Urdu and other scripts: lines also read by PP-OCRv5 recognisers for Arabic script (Urdu, Shahmukhi Punjabi, Persian, Arabic), Devanagari, Cyrillic, Greek, Korean, Thai, Tamil, Telugu and Chinese/Japanese, local, pinned models of 8 to 17 MB; image.ocr and doc.ocr `scripts` (auto: Arabic script and the file's language)",
      "where": "image.ocr and doc.ocr in the pictures, video-frames and document flows; ADR-132",
-     "gap": "Urdu in Naskh (printed) reads well, with small letter errors; Nastaliq (calligraphic Urdu) is read poorly; Gurmukhi Punjabi has no recogniser yet. Not tried on the Mac with real files.",
+     "gap": "Urdu in Naskh (printed) reads well, with small letter errors; Nastaliq (calligraphic Urdu) is read poorly; Gurmukhi Punjabi has no recogniser yet. Not tried with real files. Partly run on the Mac 28 Dec with invented files: Arabic, Russian, Greek and English lines read without a mistake. Urdu and the other scripts not tried.",
      "journey": "Add a photo or a scanned page in Urdu › its text is read in Urdu script › search finds it by its words",
      "verified": false
     },
@@ -1666,15 +1683,16 @@
      "status": "d",
      "feature": "On a Mac, Apple's own text recognition as a second reader of pictures and scans",
      "where": "ADR-166",
-     "gap": "Checked by the compiler, not yet run on a Mac. The built-in reader stays the default.",
+     "gap": "The built-in reader stays the default. Ran on the Mac 28 Dec with invented files: a note, an invoice, Arabic and Russian lines read without a mistake, from drawn pictures. It doesn't know Greek.",
      "journey": "Automate › open a workflow with Text in the picture › Reader: Apple's › run it on a photo of text",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "AI apps ask who else may be a person, by voice and face, and pass on your yes or no",
      "where": "ADR-166",
-     "gap": "Saying yes or no takes Fusion's own MCP token.",
+     "gap": "Saying yes or no takes Fusion's own MCP token. Partly run on the Mac 28 Dec with invented files: by voice, with a test program as the app. Faces, and a real AI app, not tried.",
      "journey": "Connect an AI app › ask who else sounds like someone › listen › say yes › it's named in Fusion",
      "verified": false
     }
@@ -1705,9 +1723,10 @@
      "status": "d",
      "feature": "Documents, emails and web pages read like transcripts: the resource page shows the text by page with Find, names highlighted and linked, and the people, mentioned, graph, ask, tags, notes, language, datasets and analysis panels (no player); the names they say go into the graph (text.names); Ask and MCP read_document",
      "where": "ADR-121 (branch claude/project-thread-bk8m3n)",
-     "gap": "Run in the cloud (Linux, 26 Dec) with invented documents. Not tried on the Mac with real files.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with invented documents. Not tried with real files. Ran on the Mac 28 Dec with invented files: by hand with a document: its text by part, Find, and the names it says.",
      "journey": "Open Library › Everything › a PDF › read it page by page like a transcript › Find a word › click a highlighted name › its person or topic page opens › ask about the document in the side panel",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1851,15 +1870,16 @@
      "status": "d",
      "feature": "Graph views: the map in 2D or 3D, force, groups and tree layouts (top-down, left-right, radial), list and table, walk through, box and lasso selection, path between two, export PNG, SVG, JSON, GraphML, CSV or Mermaid",
      "where": "Graph",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: every layout, 2D and 3D, list, table, walk through, box and lasso, a path between two people, and seven kinds of export.",
      "journey": "Library › Map › tick 3D and turn the map › Tree with a root and depth › Walk through from a person › box-select some › Path, Export",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Refine the graph with AI: select on the map › Reprocess › Refine their recordings with AI; Groups (Leiden, level by level), Claims read with their own words, Possible duplicates, Ask the graph, History with snapshots",
      "where": "Graph",
-     "gap": "Claims, Ask and refining need an AI model (Settings › AI)",
+     "gap": "Claims, Ask and refining need an AI model (Settings › AI) Partly run on the Mac 28 Dec with invented files: groups, possible duplicates, and a saved copy of the graph and going back to it. The parts that need an AI model not tried.",
      "journey": "Library › Map › box-select people › Reprocess › Refine their recordings with AI › Jobs shows it › Groups › Find groups again › Claims › History › Take a snapshot",
      "verified": false
     },
@@ -1940,7 +1960,7 @@
      "status": "d",
      "feature": "The graph covers every kind of file: people, places, organisations and topics named in documents, emails, web pages and chats, and each one's key phrases",
      "where": "text.names, text.entities, text.keywords in the document, email and web-page flows",
-     "gap": "",
+     "gap": "Partly run on the Mac 28 Dec with invented files: names in a document lead to every file that mentions them. Mail, web pages and chats not tried.",
      "journey": "Open a document › Mentioned lists who and what it names › pick one › its page lists every file that names it",
      "verified": false
     },
@@ -2083,17 +2103,19 @@
      "status": "d",
      "feature": "Speech dataset: tick lines in Search, check their words (fix the transcript if needed), they join Fine-tune › Speech",
      "where": "PR 78 (ADR-038)",
-     "gap": "In the Mac build; not confirmed used.",
+     "gap": "Ran on the Mac 28 Dec with invented files: three spoken lines picked, one put right, and counted for training. The ticking itself was done through the API.",
      "journey": "Search › tick lines › Add to speech dataset › check the words (fix if needed) › Teach › Training runs › Speech lists them",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Eval sets and base-vs-tuned compare (eval.set, eval.compare, flow dataset-eval)",
      "where": "PR 72",
-     "gap": "Tested with stand-in models only; there's no tuned chat model yet to compare.",
+     "gap": "Tested with stand-in models only; there's no tuned chat model yet to compare. Ran on the Mac 28 Dec with invented files: a test set made and two models asked and scored side by side, with two questions and the same model on both sides.",
      "journey": "Teach › Datasets › Evals › build an eval set from a frozen version › test rows never go to training › compare base and tuned",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2115,15 +2137,16 @@
      "status": "d",
      "feature": "Refine a dataset in OpenRefine (in a VM) or with Python, back as a new draft, re-masked",
      "where": "PR 35, 68 (RF, ADR-056)",
-     "gap": "OpenRefine now works on the Mac in the default build; the full round trip on a real dataset not yet.",
+     "gap": "OpenRefine now works on the Mac in the default build; the full round trip on a real dataset not yet. Ran on the Mac 28 Dec with invented files: a dataset changed in OpenRefine inside Fusion's sandbox and brought back, with a known name hidden again.",
      "journey": "Teach › Datasets › Refine › open a version in OpenRefine (in a VM) or write a Python fix › bring it back as a new draft, masked again",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Make data from documents: split into chunks (by headings, paragraphs, size or code; fix cuts by hand on Make data › Chunks), domain label tree and tagging, questions in a style you pick, answers with reasoning and an improve pass, multi-turn conversations; flows dataset-doc-qa and dataset-doc-dialogue, run by hand",
      "where": "PR 95 (ADR-090)",
-     "gap": "Run in the cloud (Linux, 26 Dec) with Fusion's own small model: a document became four right question-and-answer pairs, waiting for review. Not yet on the Mac. A person is masked only when the graph knows them as a person.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with Fusion's own small model: a document became four right question-and-answer pairs, waiting for review. A person is masked only when the graph knows them as a person. Partly run on the Mac 28 Dec with invented files: a document cut four ways and by hand, and ten right questions and answers made. Splitting by headings missed a Markdown file's; it's fixed for the next build.",
      "journey": "Make data › Chunks › pick a document › Preview › cut or merge by hand › Keep my cuts › Flows › 'Questions and answers from documents' › Run › review the rows › Freeze › Export JSON Lines",
      "verified": false
     },
@@ -2139,7 +2162,7 @@
      "status": "d",
      "feature": "Eval questions (true/false, single choice, multiple choice, short answer, open) from documents, each scored by its own rule in Compare models; a Leaderboard (Elo) from your blind picks on Better answer?; a Playground that asks up to three models side by side",
      "where": "PR 95 (ADR-090)",
-     "gap": "Merged 8 Dec; not yet on the Mac.",
+     "gap": "Partly run on the Mac 28 Dec with invented files: a right answer from Fusion's own small model. Test questions, scoring and the leaderboard not seen.",
      "journey": "Playground › tick up to three models › type a question › Ask › compare replies, time and tokens › keep chatting · Better answer? › Leaderboard shows which model wins your picks",
      "verified": false
     },
@@ -2147,7 +2170,7 @@
      "status": "d",
      "feature": "Genre and audience pairs per document, and every dataset prompt editable for the home (Make data › Prompts); tokens and cost per model, day and source on the AI spend page",
      "where": "PR 95 (ADR-090)",
-     "gap": "Merged 8 Dec; not yet on the Mac. No latency per model on the spend page yet.",
+     "gap": "No latency per model on the spend page yet. Partly run on the Mac 28 Dec with invented files: a prompt changed, kept and put back. Pairs not made.",
      "journey": "Make data › Prompts › edit 'Questions from a chunk' › Keep › every flow uses it (a node's own prompt still wins) › Reset puts the built-in text back › Settings › Costs shows what each run used",
      "verified": false
     },
@@ -2181,15 +2204,16 @@
      "status": "d",
      "feature": "New examples written in the style of the ones you kept, each one yours to keep or throw out; test examples are never shown to the model",
      "where": "Datasets › Make more › More like the ones I kept",
-     "gap": "Needs a model in Settings › AI; tried with a stand-in.",
+     "gap": "Needs a model in Settings › AI; tried with a stand-in. Ran on the Mac 28 Dec with invented files: three new examples in the same style by Fusion's own small model. That test examples are never shown to it not checked.",
      "journey": "Keep at least 3 examples › Make more › More like the ones I kept › Make 10 › keep the good ones",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "A Refine button on each version: clean its words in OpenRefine or with ready fixes, and it comes back as a new draft",
      "where": "Datasets › a version › Finish and use › Advanced (ADR-054)",
-     "gap": "",
+     "gap": "Partly run on the Mac 28 Dec with invented files: a version changed in OpenRefine and brought back. The button and the ready fixes not clicked.",
      "journey": "Open a finished version › Advanced › Refine › fix values › it comes back as a new draft",
      "verified": false
     },
@@ -2197,17 +2221,19 @@
      "status": "d",
      "feature": "People written several ways in a dataset become one name, matched to the people you know",
      "where": "Teach › Datasets › Finish and use",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: a misspelt name matched to the known person and put right with one yes.",
      "journey": "Teach › Datasets › open one that's being made › Finish and use › People written several ways › Use this name",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Similarity sets from Search: tick lines (or pick recordings) › Build similarity set › each passage you chose beside its nearest passage on Same or not? › Passages; not similar brings the next nearest, similar closes it; answers train search by meaning and are saved as the similar-passages dataset (sentence1, sentence2, label), every answer kept in an audit trail",
      "where": "Search › Build similarity set; /same?kind=passage&set=<id>; /api/tune/sets…; ADR-117",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: with the real model: the nearest passages judged and saved as a dataset. Training on them not tried.",
      "journey": "Search › tick three lines › Build similarity set › a line and its nearest passage side by side › Not similar (←) shows the next nearest › Similar (→) moves to the next line › Save as dataset › Similar passages",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2222,23 +2248,25 @@
      "status": "d",
      "feature": "Which passage answers? (reranking): a question with the passages search by meaning found for it stacked, its own passage among them unmarked; pick the best (1 to 5) or none (0); picks saved as the reranking dataset (query, pos, neg), every pick kept",
      "where": "Teach › Which passage answers? (/rank); Rank passages on a question; /api/facts/ranks…; ADR-119",
-     "gap": "Needs search by meaning built for the other passages",
+     "gap": "Needs search by meaning built for the other passages Ran on the Mac 28 Dec with invented files: with the real search model: three questions, picks and best passages saved as a dataset. Picked through the API, not on the page.",
      "journey": "Open a recording › Questions › Rank passages › five passages stacked › press 2 › Save as dataset › Reranking",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Build Q&A: chosen recordings and files read by the local question writer and reader, every question they answer (with the owner's changes) saved as the grounded-qa dataset with its answer, passage and answer_start (SQuAD)",
      "where": "Search › tick recordings › Build Q&A; Add to Q&A dataset in a Questions tab; POST /api/facts/dataset (background job); ADR-119",
-     "gap": "English text only",
+     "gap": "English text only Ran on the Mac 28 Dec with invented files: ten questions from a document, a recording and a spreadsheet, each answer exactly where it says.",
      "journey": "Search › tick 10 recordings › Build Q&A › Jobs shows the progress › Grounded Q&A has a row per question",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "AI apps make datasets over MCP: list, open and read datasets; with the fusion.datasets scope (the MCP token, or an OAuth app you allow for it) create a dataset, add and change examples, start, freeze and export versions; every example an app writes waits for your review",
      "where": "PR 208 (ADR-127)",
-     "gap": "Tried end to end with a stand-in app API, not yet from ChatGPT or Claude.",
+     "gap": "Tried end to end with a stand-in app API, not yet from ChatGPT or Claude. Partly run on the Mac 28 Dec with invented files: a script as the app made a dataset, and it couldn't be finished until the owner had reviewed the examples. No real AI app connected.",
      "journey": "Connect an AI app over MCP (allow making datasets) › ask it to build a dataset from your recordings › Teach › Datasets › Review: keep or drop what it wrote › Freeze › Export or fine-tune",
      "verified": false
     },
@@ -2268,7 +2296,7 @@
      "status": "d",
      "feature": "Same or not? page: judge face, voice and picture pairs; trains an adapter, judged on held-out answers; Use it switches faces, voices and pictures to it",
      "where": "PR 83 (ADR-082)",
-     "gap": "In the Mac build; not confirmed used. It needs faces and voices indexed first.",
+     "gap": "It needs faces and voices indexed first. Partly run on the Mac 28 Dec with invented files: voice and picture pairs judged and saved. Faces, and training on the answers, not tried.",
      "journey": "Open Same or not? › answer pairs of faces, voices or pictures › Train › see how it scores on held-out answers › Use it",
      "verified": false
     },
@@ -2362,7 +2390,7 @@
      "status": "d",
      "feature": "The learning loop for every model Fusion trains, running by itself: your corrections (Same or not? answers for faces, voices and pictures; passage answers and similarity sets for search by meaning; Which passage answers? picks for reranking; corrected lines for the speech model; Better answer? picks for the cheap model) become a frozen dataset version, a model is trained and judged on held-out corrections against the one in use, and is used only when it is better (after your OK, or by itself if you say so); roll back in one click; a daily budget of runs; on by itself every 20 new corrections or weekly (the cheap model only when you turn it on); Learning page, seven learning-* workflows, learning_status MCP tool, a demo world",
      "where": "PR (unit LL, ADR-103, ADR-126)",
-     "gap": "Speech and cheap-model turns tested with their training stubbed; a real Whisper or fine-tune turn not yet run end to end.",
+     "gap": "Speech and cheap-model turns tested with their training stubbed; a real Whisper or fine-tune turn not yet run end to end. Partly run on the Mac 28 Dec with invented files: on the demo's invented faces: trained, compared, switched on and rolled back. The other kinds not trained.",
      "journey": "Teach › Models in use › Faces › answer pairs in Same or not? › Run now › a new dataset version, its score against the model in use › Use it › faces regrouped › answer more › next turn › Roll back if it got worse",
      "verified": false
     }
@@ -2375,9 +2403,10 @@
      "status": "d",
      "feature": "Make page: write a summary, letter, post or anything you describe from files you pick or everything new from the last days",
      "where": "Home › Make, make.text (ADR-167)",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: a summary written by Fusion's own small model, with the right people, price and dates. Everything new from the last days not tried.",
      "journey": "Home › Make › Write › pick the files › Make it › read it on the right › Email it to me",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2408,15 +2437,16 @@
      "status": "d",
      "feature": "Podcast episodes from your files: a script for two or a bulletin for one, read aloud, and a private feed any podcast app can follow",
      "where": "Home › Make (ADR-167)",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: with Fusion's own small model and voices: one voice and two, and the private feed gave the sound. The small model made up a date in the two-voice script.",
      "journey": "Home › Make › Podcast episode › pick files or the last week › Make it › listen › turn on Your episodes as a podcast › paste the address in your podcast app",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
      "feature": "Translate a text or a file into another language with your own model",
      "where": "Home › Make, make.translate (ADR-167)",
-     "gap": "",
+     "gap": "Partly run on the Mac 28 Dec with invented files: a short text put into French, with one key word wrong by the small model. A file, and a larger model, not tried.",
      "journey": "Home › Make › Translate › find the file › type the language › Make it",
      "verified": false
     },
@@ -2480,7 +2510,7 @@
      "status": "d",
      "feature": "Locked default store: copies leave this computer locked in rclone's crypt format, names and contents, and a new computer opens them with the passphrase or the recovery key",
      "where": "Settings › Storage, fusion store lock and open, /api/storage/stores/lock (ADR-150)",
-     "gap": "Readable copies sent before stay where they were, counted but not deleted. Not yet tried with a real cloud drive.",
+     "gap": "Readable copies sent before stay where they were, counted but not deleted. Not yet tried with a real cloud drive. Partly run on the Mac 28 Dec with invented files: locked from the command line, unreadable without the passphrase and read back with it on a new home. The button in Settings failed on the build tested; it's fixed for the next build. The recovery key and a cloud store not tried.",
      "journey": "Settings › Backups › Back up here › Settings › Storage › Default store › choose a remote and a folder › Lock what goes there › Save › look in the drive: no name can be read",
      "verified": false
     },

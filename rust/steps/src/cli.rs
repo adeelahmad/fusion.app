@@ -264,6 +264,12 @@ fn plan_for(
     )
 }
 
+/// A folder's name from a digest, the hex alone: a VM refuses a folder whose path holds ':' (the digest's "json:").
+pub(crate) fn folder_name(digest: &str) -> &str {
+    let hex = digest.rsplit(':').next().unwrap_or(digest);
+    hex.get(..16).unwrap_or(hex)
+}
+
 fn folder(p: &PathBuf) -> Result<(), StepError> {
     std::fs::create_dir_all(p).map_err(|e| StepError::transient(format!("{}: {e}", p.display())))
 }
@@ -327,12 +333,10 @@ impl Step for Cli {
         let app = app_of(ctx.env).ok_or_else(|| StepError::crash("the step has no app"))?;
         let digest =
             fusion_flow::memo::value_digest(&json!({"params": ctx.params, "inputs": inputs}));
-        // the hex alone: the VM refuses a folder whose path holds ':' (the digest's "json:")
-        let hex = digest.rsplit(':').next().unwrap_or(&digest);
         let base = fusion_reads::api::home(&app.api)
             .join("cli")
             .join(ctx.resource.id.to_string())
-            .join(&hex[..16.min(hex.len())]);
+            .join(folder_name(&digest));
         let out_dir = base.join("out");
         let bridge = base.join("bridge");
         folder(&out_dir)?;
@@ -394,6 +398,17 @@ impl Step for Cli {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_work_folder_a_vm_takes() {
+        let d = fusion_flow::memo::value_digest(&json!({"run": 1}));
+        let n = folder_name(&d);
+        assert!(
+            n.len() == 16 && n.chars().all(|c| c.is_ascii_hexdigit()),
+            "{n}"
+        );
+        assert_eq!(folder_name("short"), "short");
+    }
 
     fn named(name: &str) -> Option<String> {
         match name {

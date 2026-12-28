@@ -404,7 +404,7 @@ impl Step for Agent {
         let work = home
             .join("agent")
             .join(ctx.resource.id.to_string())
-            .join(&digest[..16.min(digest.len())]);
+            .join(crate::cli::folder_name(&digest));
         let task = Task {
             objective: message,
             instructions: text(ctx.params, "instructions"),

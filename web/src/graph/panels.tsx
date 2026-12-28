@@ -442,7 +442,9 @@ export function SelectionBox({points, onSelect, tool}: {
     let additive = e.shiftKey || e.metaKey || e.ctrlKey;
     setPath(null);
     let pts = points();
-    if (Math.hypot(end.x - start.x, end.y - start.y) < DRAG_PX) {
+    // the furthest the pointer got: a loop ends where it began, and isn't a click
+    let far = Math.max(...(lasso ? [...path, end] : [end]).map(p => Math.hypot(p.x - start.x, p.y - start.y)));
+    if (far < DRAG_PX) {
       let hit = pts.filter(p => Math.hypot(p.x - end.x, p.y - end.y) <= p.r + 4)
         .sort((a, b) => Math.hypot(a.x - end.x, a.y - end.y) - Math.hypot(b.x - end.x, b.y - end.y))[0];
       onSelect(hit ? [hit.i] : [], additive);

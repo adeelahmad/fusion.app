@@ -138,7 +138,8 @@ impl Role {
             Role::Derive => &[Facts, Derivatives, Children],
             Role::Extract => &[Facts, Derivatives, Texts],
             Role::Make => &[Facts, Derivatives, Made],
-            Role::Dataset => &[Facts],
+            // (a row's picture is kept beside it: `data.image_qa`)
+            Role::Dataset => &[Facts, Derivatives],
             Role::Output | Role::Control | Role::Query => &[],
         }
     }

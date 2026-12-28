@@ -78,9 +78,9 @@ Everything you read and write, searchable in one place.
 - **Searchable PDFs** (Tested on a Mac): Turn scans into archival PDF/A files with selectable text.
 - **Search by meaning** (Developed, not yet tested for real): Find documents, emails and on-screen text by what they mean with Google's EmbeddingGemma 2 on your computer. Each model keeps its own index: pick which one search uses.
 - **Your mailboxes** (Developed, not yet tested for real): Watch email accounts over IMAP. Mail worth keeping arrives like any file, with its people and text found.
-- **An Inbox that keeps out junk** (Developed, not yet tested for real): Only mail with a PDF, a document, a recording or a video attached, or someone or something you know in it, comes in. The rest waits, dimmed, until you take it in.
+- **An Inbox that keeps out junk** (Tested on a Mac): Only mail with a PDF, a document, a recording or a video attached, or someone or something you know in it, comes in. The rest waits, dimmed, until you take it in.
 - **Files about people** (Developed, not yet tested for real): Assign a document or an email to one or more people, and it's listed on their page beside the recordings they speak in.
-- **Every email archived** (Developed, not yet tested for real): Every message goes into your backups, with Fusion's details written into its headers.
+- **Every email archived** (Tested on a Mac): Every message goes into your backups, with Fusion's details written into its headers.
 - **Per-folder rules** (Developed and tested): Choose which kinds of file each folder or mailbox takes and what happens to them.
 - **Old mail and whole conversations** (Tested on a Mac): Bring in years of mail from Gmail, Apple Mail or Thunderbird, and read each conversation in one place.
 - **Sign in to email with Google or Microsoft** (Developed, not yet tested for real): No app password, with an app you register there once.

@@ -720,6 +720,16 @@ Content-Disposition: attachment; filename=\"confirmation.pdf\"\r\n\r\n%PDF-1.4 i
         ["with Sam Coach (people you know)"]
     );
 
+    // from someone you know by name, at an address not linked to them yet
+    known.people.insert("john foo".into());
+    let first = read(
+        "From: John Foo <john@example.net>\r\nTo: me@example.com\r\nSubject: Saturday\r\n\r\nSee you.\r\n",
+    );
+    assert_eq!(
+        judge(&first, &known, "me@example.com").reasons,
+        ["with John Foo (by name: link the address to them)"]
+    );
+
     // the account's own address doesn't count as someone you know
     let mut mine = known.clone();
     mine.addresses.insert("me@example.com".into(), "Me".into());

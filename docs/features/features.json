@@ -554,9 +554,10 @@
      "status": "d",
      "feature": "Work spread over nodes: watched recordings are shared, each claimed once; a slower node waits node_defer_minutes for a faster free one (weight: GPU 10, Apple silicon 5, CPU 1, or node_weight); Send to sends a folder's recordings to a node",
      "where": "Settings › Nodes, Watched folders › Send to",
-     "gap": "",
+     "gap": "Ran on the Mac 28 Dec with invented files: two paired Fusions on one Mac watched a folder: each new note was transcribed once and its text reached the other in 12 seconds. When both looked in the same second, both did the work. A faster GPU node not tried.",
      "journey": "Add a GPU node › both watch the same recordings › the GPU node takes them first › a busy node is skipped › each is transcribed once",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1750,7 +1751,7 @@
      "status": "d",
      "feature": "Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Capture › Email accounts",
      "where": "PR 40 (P14 part 1, ADR-058)",
-     "gap": "Run in the cloud (Linux, 26 Dec) with a real mail server (Dovecot) and invented mail, the mail already there included after a fix. Never tried with a real mailbox.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with a real mail server (Dovecot) and invented mail, the mail already there included after a fix. Never tried with a real mailbox. Partly run on the Mac 28 Dec with invented files: a wrong password refused; mail and its PDF came in once each and were found by search, from an invented mail server. No real mailbox.",
      "journey": "Capture › Email accounts › add an address and app password › new mail arrives like a watched folder › people and text found, searchable",
      "verified": false
     },
@@ -1766,9 +1767,10 @@
      "status": "d",
      "feature": "Email Inbox: only relevant mail comes in (a PDF, document, recording, video or photo attached, someone you know, or a name from your graph); newsletters and everyday mail held back, dimmed, readable and taken in by hand",
      "where": "ADR-122",
-     "gap": "Run in the cloud (Linux, 26 Dec) with a real mail server (Dovecot) and invented mail: 2 of 4 taken in, 2 held back, as they should be. Not yet on the owner's own mailbox.",
+     "gap": "Run in the cloud (Linux, 26 Dec) with a real mail server (Dovecot) and invented mail: 2 of 4 taken in, 2 held back, as they should be. Not yet on the owner's own mailbox. Ran on the Mac 28 Dec with invented files: eight invented emails from a small mail server: what matters came in with the reason, a newsletter was held back and one was taken in by hand. No real mailbox.",
      "journey": "Capture › Email › relevant mail listed with why it came in › All shows the held-back mail dimmed › open one › Take it in",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -1791,9 +1793,10 @@
      "status": "d",
      "feature": "Every email backed up, held back or not, its archived copy carrying Fusion's details as X-Fusion headers (resource id, status, why, people)",
      "where": "ADR-122",
-     "gap": "XMP metadata in other archived files is a separate unit.",
+     "gap": "XMP metadata in other archived files is a separate unit. Ran on the Mac 28 Dec with invented files: six emails backed up and restored, held-back ones too, each with Fusion's details. Not opened in a mail program.",
      "journey": "Backups › Back up now › every message of every account is in it › any mail program opens the copy and shows who it's about",
-     "verified": false
+     "verified": false,
+     "ran": "2026-12-28"
     },
     {
      "status": "d",
@@ -2129,7 +2132,7 @@
      "status": "d",
      "feature": "Better answer? page (hot or not for answers): pick a topic, several models write questions grounded in your archive and answer them; pick best and worst blind; each pick is an SFT row (prefer-sft) and a DPO row (prefer-dpo) at once; inline edit; feedback sends the worst back to be rewritten; Leaderboard; a Fill Better answer? node and a daily workflow (off until you turn it on) keep the queue topped up",
      "where": "PR 86, 95 (ADR-084)",
-     "gap": "In the Mac's checkout (PR 91) but not confirmed used; not tried with real models.",
+     "gap": "Partly run on the Mac 28 Dec with invented files: questions, picks, undo, rewrites, the leaderboard and the files to train with all worked, with stand-in models. No real model.",
      "journey": "Open Better answer? › type or pick a topic › tick models › Write about it › pick the best (← / →) and the worst › edit the best (E) or say what's wrong with the worst › rows land in prefer-sft and prefer-dpo › freeze and fine-tune › or turn on Better answer?: new questions every day on Automate › Workflows › new questions wait each morning",
      "verified": false
     },
@@ -2154,7 +2157,7 @@
      "status": "d",
      "feature": "Picture questions and answers (pictures, or a PDF's pages as pictures) and distilling a topic with no documents (topic tree, questions per area, answers with reasoning); flows dataset-image-qa, dataset-pdf-qa, dataset-distill",
      "where": "PR 95 (ADR-090)",
-     "gap": "Merged 8 Dec; needs a vision model in Settings › AI for pictures. Pictures from a ZIP: import the ZIP first. Not yet on the Mac.",
+     "gap": "Merged 8 Dec; needs a vision model in Settings › AI for pictures. Pictures from a ZIP: import the ZIP first. Partly run on the Mac 28 Dec with invented files: a topic distilled into a dataset with a stand-in model. Questions about pictures failed on the build tested; that's fixed for the next build, to be run on a Mac again.",
      "journey": "Automate › Workflows › 'Distil a topic' › type the topic, depth and breadth › Run › a label tree and answered questions land in 'distilled' › or run 'Picture questions' on pictures or a PDF › review › freeze",
      "verified": false
     },
@@ -2382,7 +2385,7 @@
      "status": "d",
      "feature": "Scores of fine-tuned models on Workflows › Compare: the evaluation keeps the model's word overlap with the right answers",
      "where": "Automate › Workflows › Compare, eval.compare",
-     "gap": "",
+     "gap": "Partly run on the Mac 28 Dec with invented files: two copies compared side by side, with stand-in models.",
      "journey": "Run “Evaluate: fine-tuned vs base model” for each model on its own copy of the workflow › Compare › pick the two",
      "verified": false
     },
@@ -2577,7 +2580,7 @@
      "status": "d",
      "feature": "Email to yourself: anything you made, or a workflow's result, sent to your own address and nowhere else",
      "where": "Home › Make, out.email (ADR-167)",
-     "gap": "Tested against a stand-in mail server.",
+     "gap": "Tested against a stand-in mail server. Partly run on the Mac 28 Dec with invented files: an email with a PDF went to the account's own address and to no one else, through an invented mail server. No real mailbox.",
      "journey": "Add an email account › Home › Make › open something you made › Email it to me › or put Email to yourself at the end of a workflow",
      "verified": false
     },

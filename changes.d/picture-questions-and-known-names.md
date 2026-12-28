@@ -1,0 +1,2 @@
+- **Questions about pictures** are written again: Fusion refused the model's answers because the picture kept beside each one wasn't expected. Email from someone you know by name is taken in even before their address is linked to them. On Better answer?, the arrow keys, Z and Space work as soon as the page opens.
+- Loudness of a recording works when it has loud parts: Fusion refused the list of them.

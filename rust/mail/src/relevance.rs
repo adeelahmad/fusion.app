@@ -256,6 +256,27 @@ pub fn judge(email: &Email, known: &Known, own: &str) -> Verdict {
         reasons.push(format!("with {} (people you know)", list(&who)));
     }
     if !email.bulk {
+        // someone known whose address isn't linked yet: their whole name, as the email writes it
+        let mut named: Vec<String> = Vec::new();
+        for (_, w) in email.everyone() {
+            let name = fold(w.name.as_deref().unwrap_or_default());
+            if w.address != own
+                && known.people.contains(&name)
+                && !who.iter().any(|x| fold(x) == name)
+            {
+                let name = title_case(&name);
+                if !named.contains(&name) {
+                    named.push(name);
+                }
+            }
+        }
+        if !named.is_empty() {
+            reasons.push(format!(
+                "with {} (by name: link the address to them)",
+                list(&named)
+            ));
+            who.extend(named);
+        }
         let body: String = email.body.chars().take(BODY_CHARS).collect();
         let text = format!("{}\n{}", email.subject.as_deref().unwrap_or_default(), body);
         let mut people = Vec::new();

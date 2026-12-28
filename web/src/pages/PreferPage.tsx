@@ -94,7 +94,7 @@ function Generate({status, reload}: {status: Status; reload: () => void}) {
       )}
       <div style={{display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start'}}>
         <div style={{flex: '2 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8}}>
-          <SearchField label="Topic" autoFocus value={q} onChange={setQ} placeholder="A thing, a place, an event… or your own words"
+          <SearchField label="Topic" value={q} onChange={setQ} placeholder="A thing, a place, an event… or your own words"
             onSubmit={() => (topic ? go(topic.ref) : typed && go(`w:${typed}`))} />
           <div role="group" aria-label="Topics" style={{display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 200, overflow: 'auto'}}>
             {(topics || []).map(t => (

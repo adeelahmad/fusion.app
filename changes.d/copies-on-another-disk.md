@@ -1,0 +1,1 @@
+- When the copies saved before an update are kept on another disk, Fusion checks that disk for room, and says which one needs space.

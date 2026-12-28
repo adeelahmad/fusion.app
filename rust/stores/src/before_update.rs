@@ -264,8 +264,8 @@ impl Copies {
         }
     }
 
-    /// Room for `need` bytes, older copies removed for it if they must go (never the newest, nor `but`).
-    fn room(&self, need: u64, but: &str, free: Free) -> Result<()> {
+    /// Room for `need` bytes on `place`'s disk (the copies' folder may be a link to another disk), older copies removed for it if they must go (never the newest, nor `but`).
+    fn room(&self, place: &Path, need: u64, but: &str, free: Free) -> Result<()> {
         let want = need + SPARE;
         let mut older: Vec<String> = self
             .list()
@@ -276,13 +276,20 @@ impl Copies {
             .collect();
         loop {
             // (a disk that can't say is tried: a copy that doesn't fit fails and is removed)
-            let there = free(&self.home).unwrap_or(u64::MAX);
+            let there = free(place).unwrap_or(u64::MAX);
             if there >= want {
                 return Ok(());
             }
             let Some(oldest) = older.pop() else {
+                let real = std::fs::canonicalize(place).unwrap_or_else(|_| place.to_path_buf());
+                let home = std::fs::canonicalize(&self.home).unwrap_or_else(|_| self.home.clone());
+                let disk = if real.starts_with(&home) {
+                    "this disk".to_string()
+                } else {
+                    format!("the disk your copies are kept on ({})", real.display())
+                };
                 return Err(err(format!(
-                    "it needs {} free on this disk and there is {}. Free {} and open Fusion again",
+                    "it needs {} free on {disk} and there is {}. Free {} and open Fusion again",
                     size(want),
                     size(there),
                     size(want - there)
@@ -296,7 +303,7 @@ impl Copies {
     fn make(&self, why: &str, program: &str, but: &str, free: Free) -> Result<String> {
         self.clear_parts();
         let items = self.items();
-        self.room(items.iter().map(|i| i.bytes).sum(), but, free)?;
+        self.room(&self.dir(), items.iter().map(|i| i.bytes).sum(), but, free)?;
         let stamp = stamp_name(clock::time());
         let mut id = stamp.clone();
         let mut n = 2;
@@ -477,7 +484,7 @@ impl Copies {
             Some(s) => s.to_string(),
             None => {
                 let now: u64 = self.items().iter().map(|i| i.bytes).sum();
-                self.room(need + now, id, free)?;
+                self.room(&self.home, need + now, id, free)?;
                 self.make("going back", program, id, free)?
             }
         };
@@ -845,6 +852,31 @@ mod tests {
         };
         c.before_update("p9", &grows)?;
         assert_eq!(c.list().len(), 3, "one went to make room, one was made");
+        std::fs::remove_dir_all(home).map_err(os_)
+    }
+
+    /// The copies' folder a link to another disk: that disk's room counts, and the message names it.
+    #[cfg(unix)]
+    #[test]
+    fn copies_kept_on_another_disk_need_room_there() -> Result<()> {
+        let (home, c) = home("linked")?;
+        let other = home.with_extension("other-disk");
+        let _ = std::fs::remove_dir_all(&other);
+        std::fs::create_dir_all(&other).map_err(os_)?;
+        std::os::unix::fs::symlink(&other, home.join(DIR)).map_err(os_)?;
+        let full = |p: &Path| Some(if p.ends_with(DIR) { 1 << 20 } else { 1 << 40 });
+        let said = c.before_update("one", &full).err().map(|e| e.message);
+        let real = std::fs::canonicalize(&other).map_err(os_)?;
+        assert!(
+            said.as_ref()
+                .is_some_and(|m| m.contains(&real.display().to_string())),
+            "{said:?}"
+        );
+        // no room on the home's own disk is no matter then
+        let fits = |p: &Path| Some(if p.ends_with(DIR) { 1 << 40 } else { 1 << 20 });
+        c.before_update("one", &fits)?;
+        assert_eq!(c.list().len(), 1);
+        std::fs::remove_dir_all(other).map_err(os_)?;
         std::fs::remove_dir_all(home).map_err(os_)
     }
 

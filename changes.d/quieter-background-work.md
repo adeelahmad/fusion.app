@@ -1,0 +1,1 @@
+- **Fusion leaves more of the processor to your other programs while it works in the background.** Its models used to keep processor cores busy just waiting for their next piece of work. On a busy computer, the models themselves run faster too.

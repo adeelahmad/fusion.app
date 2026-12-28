@@ -301,6 +301,10 @@ fn build(model: &Model<'_>, threads: usize, plain: bool) -> Result<Session> {
     let mut b = Session::builder(env)?
         .with_intra_threads(threads.max(1))
         .map_err(|e| err(&e))?
+        // ONNX Runtime's threads spin while they wait for the next piece of work. That costs a core or two all through
+        // background indexing, and on a busy computer it takes the time the work itself needs.
+        .with_intra_op_spinning(false)
+        .map_err(|e| err(&e))?
         .with_inter_threads(1)
         .map_err(|e| err(&e))?;
     if plain {

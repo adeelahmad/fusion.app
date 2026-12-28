@@ -59,7 +59,8 @@ def main():
     serve = subprocess.Popen([str(base.RUST), "serve", "--port", str(port), "--api-port", str(app.port), "--watch"], env=env, cwd=str(WORK),
                              stdout=open(WORK / "app.log", "a"), stderr=subprocess.STDOUT)
     site = f"http://127.0.0.1:{port}"
-    chrome = next((c for c in ("/usr/bin/google-chrome", "/opt/pw-browsers/chromium") if Path(c).exists()), None)
+    chrome = next((c for c in ("/usr/bin/google-chrome", "/opt/pw-browsers/chromium",
+                               "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome") if Path(c).exists()), None)
     get = lambda path: app.api("GET", path)[1]  # noqa: E731
     try:
         until("the token", lambda: (home / "web.token").is_file(), bool, 60)

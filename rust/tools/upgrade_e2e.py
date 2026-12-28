@@ -122,6 +122,22 @@ def run(program, env, wait):
     return app, bad
 
 
+def settled():
+    """No workflow has a job left to do, on a slow or busy computer too (four minutes at most)."""
+    path = HOME / "flows.db"
+
+    def left():
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=30)
+        try:
+            return con.execute("SELECT COUNT(*) FROM items WHERE state IN ('ready', 'retry', 'running')").fetchone()[0]
+        finally:
+            con.close()
+    for _ in range(120):
+        if not path.is_file() or not left():
+            return
+        time.sleep(2)
+
+
 def compare(before, written=()):
     """What of `before` is changed or gone; `written`: the (table, column) this test wrote to itself."""
     lost = []
@@ -168,7 +184,8 @@ def main():
     app, bad = run(OLD, env, 5)
     app.stop()
     invent()
-    app, _ = run(OLD, env, WAIT // 2)  # settled: what the older program does by itself is done
+    app, _ = run(OLD, env, WAIT // 2)  # what the older program does by itself
+    settled()
     app.stop()
     before = {p: note(p) for p in dbs()}
     fe.check(sum(len(r) for t in before.values() for _, r in t.values()) > 500,

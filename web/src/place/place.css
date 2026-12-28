@@ -19,9 +19,10 @@
 .fu-placeempty { padding: 24px 0; border-top: 1px solid var(--fu-line); color: var(--fu-ink-2); line-height: 1.5; }
 .fu-placeempty p { margin: 0 0 12px; max-width: 60ch; }
 
-.fu-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 68px; margin: 0 -12px; padding: 10px 12px; border-top: 1px solid var(--fu-line); }
-.fu-row[data-current] { background: var(--fu-accent-tint); border-radius: 14px; border-top-color: transparent; }
-.fu-row[data-current] + .fu-row { border-top-color: transparent; }
+/* `li`: a plain .fu-row is a row of buttons (ui/fusion.css) */
+li.fu-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 68px; margin: 0 -12px; padding: 10px 12px; border-top: 1px solid var(--fu-line); }
+li.fu-row[data-current] { background: var(--fu-accent-tint); border-radius: 14px; border-top-color: transparent; }
+li.fu-row[data-current] + li.fu-row { border-top-color: transparent; }
 .fu-rowlead:empty { display: none; }
 .fu-rowlead:empty + .fu-rowbody { grid-column: 1 / 3; }
 .fu-rowbody { min-width: 0; overflow-wrap: anywhere; }
@@ -37,9 +38,9 @@
 .fu-state { font-weight: 700; white-space: nowrap; color: var(--fu-ink-2); }
 .fu-state[data-tone="good"] { color: var(--fu-positive); } .fu-state[data-tone="wait"] { color: var(--fu-notice); } .fu-state[data-tone="bad"] { color: var(--fu-negative); }
 /* (on the picked row's tint the same colours need a little more ink to stay readable) */
-.fu-row[data-current] .fu-state[data-tone="good"] { color: color-mix(in srgb, var(--fu-positive) 78%, var(--fu-ink)); }
-.fu-row[data-current] .fu-state[data-tone="wait"] { color: color-mix(in srgb, var(--fu-notice) 78%, var(--fu-ink)); }
-.fu-row[data-current] .fu-state[data-tone="bad"] { color: color-mix(in srgb, var(--fu-negative) 78%, var(--fu-ink)); }
+li.fu-row[data-current] .fu-state[data-tone="good"] { color: color-mix(in srgb, var(--fu-positive) 78%, var(--fu-ink)); }
+li.fu-row[data-current] .fu-state[data-tone="wait"] { color: color-mix(in srgb, var(--fu-notice) 78%, var(--fu-ink)); }
+li.fu-row[data-current] .fu-state[data-tone="bad"] { color: color-mix(in srgb, var(--fu-negative) 78%, var(--fu-ink)); }
 .fu-place .fu-details .fu-detacts .fu-btn:disabled { opacity: .55; cursor: default; }
 .fu-placesteps { margin: 0; padding: 0 0 0 1.4em; line-height: 1.5; } .fu-placesteps li + li { margin-top: 6px; }
 

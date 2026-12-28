@@ -230,7 +230,7 @@ def everything_box(page, base):
     page.goto(base + "/more", wait_until="networkidle", timeout=45000)
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
-        page.keyboard.press("Control+k")
+        page.keyboard.press("ControlOrMeta+k")
         box = page.get_by_role("combobox", name="Find anything")
         box.fill("settings")
         page.get_by_role("option").first.wait_for(timeout=10000)

@@ -3,6 +3,8 @@
 Open a recording and press **Make a copy**. Each choice makes a new file beside the recording. Your original is never changed.
 Everything runs on this computer.
 
+![A video's Make a copy menu](../screenshots/brochure/makecopy.jpg)
+
 | Choice | What you get |
 |---|---|
 | **With subtitles** | The words in the picture, seen in every player, or as a track to switch on. Use the transcript, its translation, both, or **My own text**: paste a script or a corrected transcript, and Fusion finds when each line is said. |

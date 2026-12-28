@@ -3,6 +3,8 @@
 Type words, or use the operators you know from Google. They work on recordings, videos, pictures, documents, email and
 web pages alike.
 
+![An AI answer above the results, with the recording and the second it came from](../screenshots/brochure/answers.jpg)
+
 Type in the box on **Home**, or in the one on top of every page. Press the microphone to say it instead. Suggestions
 come from your own files, people and collections as you type.
 
@@ -15,9 +17,9 @@ To jump to a page, a person or a setting, or to do something, press **Cmd+K** in
 |---|---|
 | `"annual report"` | These words together |
 | `budget -draft` | Without a word. It works on any operator too: `-type:email` |
-| `lahore OR karachi` | Either word. Use brackets to group |
+| `london OR paris` | Either word. Use brackets to group |
 | `"the * of rent"` | Up to five words in the gap |
-| `rent AROUND(3) lahore` | Two words at most 3 words apart |
+| `rent AROUND(3) london` | Two words at most 3 words apart |
 | `intitle:budget`, `allintitle: annual budget` | Words in the title or the file's name |
 | `intext:invoice`, `allintext: paid invoice` | Words in what was said or written |
 | `inurl:2024` | In the file's path or the page's address |

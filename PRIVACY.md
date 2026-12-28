@@ -2,7 +2,7 @@
 
 Fusion is software you run on your own computer. There is no Fusion account, no Fusion server and no Fusion
 company that receives your data. This page says what Fusion keeps, where, what can leave your computer, and what
-you control. It describes version 0.1.0, a public alpha.
+you control. It describes version 0.6.0, a public alpha.
 
 ## What Fusion keeps, and where
 
@@ -13,12 +13,16 @@ Everything is in Fusion's home folder on your computer (`~/.config/fusion` on a 
 - what models found: faces and their embeddings, voiceprints, picture and text embeddings, OCR text;
 - datasets you make, their versions, and models or adapters you train;
 - settings (in the OS's own place: a plist on macOS, the registry on Windows, XDG on Linux);
-- secrets (AI keys, tokens, passwords) in the OS keychain (Keychain, Credential Manager, Secret Service), never in
-  Fusion's files.
+- secrets (AI keys, tokens, passwords) in the OS keychain (Keychain, Credential Manager, Secret Service) when it answers,
+  else in files only you can read;
+- if you turn them on: what you copy (clipboard history), what your screen showed, and what cameras and microphones you
+  chose recorded;
+- documents you filed under people, with their numbers hidden until you ask to see one, and how people are related.
 
-The catalogue is **not encrypted by Fusion** on your disk: it relies on your disk encryption (FileVault, BitLocker,
-LUKS), which we recommend you turn on. Backups Fusion makes are encrypted (AES-256-GCM, the key locked by your
-passphrase and a recovery key).
+You can **lock** the databases, the files Fusion makes from yours, the default store and a vault for private files, with a key
+that only this computer and you have ([how](docs/user/encryption.md)). It's off until you turn it on, and some files stay
+readable, so we also recommend your system's disk encryption (FileVault, BitLocker, LUKS). Backups are always encrypted
+(restic's format, opened by your recovery key or passphrase). A paired phone's calls are locked end to end.
 
 ## What can leave your computer
 
@@ -52,7 +56,11 @@ computer.
 |---|---|---|
 | Face recognition (matching faces to people) | **Off** | Faces can be found in pictures, but they are only matched to people once you turn recognition on. Local models only. |
 | Voiceprints (who is speaking) | On for transcription | Local model; voiceprints stay in the catalogue. You name people; Fusion suggests, you confirm. |
-| Screen recording | **Off** | Pauses for password managers and private browser windows by default; old captures are deleted after the days you set. |
+| Letting an AI act in Fusion | Ask and the assistant make changes that can be undone, and ask before they touch your files, delete, send or pay | You pick the mode. Keys, budgets, sign-in, your clipboard history, cameras and hidden numbers are out of its reach in every mode. |
+| Clipboard history | **Off** | Passwords and apps you name are left out. No AI reads it. |
+| Cameras, microphones and screens recorded together | **Off** | Only a press at the computer starts it, and every page says it's on. |
+| Sync between your devices | **Off** | Sealed with your passphrase before it reaches the shared folder. |
+| Screen recording | **Off** | Password managers and private browser windows are left out by default (cut out of the picture on macOS 15 and later, a pause elsewhere); old captures are deleted after the days you set. |
 | Microphone in screen recording | **Off** | A separate switch. |
 | Inferring emotion, age, gender or other personal traits from faces or voices | **Never** | Fusion has no node for it and won't add one. |
 | Cloud AI, Telegram, the tunnel for AI apps and for opening Fusion from anywhere, remote training, email accounts, storage remotes | **Off** | Each needs you to add it. |
@@ -68,9 +76,9 @@ itself are deleted after their keep-days). To remove everything, quit Fusion and
 its Keychain items (they are named Fusion or pytts). Backups and anything you sent to a cloud service follow that
 service's rules.
 
-*Verification status:* deletion, backup and restore are covered by automated tests (including byte-for-byte
-parity with the original app's backup format), but a full restore of a real archive onto a new computer has not yet
-been rehearsed for 0.1.0. See the [threat model](docs/threat-model.md) for what is and isn't verified.
+*Verification status:* deletion, backup and restore are covered by automated tests (restic itself checks and restores
+the backups), but a full restore of a real archive onto a new computer has not yet
+been rehearsed. See the [threat model](docs/threat-model.md) for what is and isn't verified.
 
 ## Questions and problems
 

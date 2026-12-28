@@ -4,6 +4,8 @@
 alone. You booked a trip in an email, and promised on the phone to drive someone to hospital: only the two side by side
 say that they're on the same day.
 
+![A guest's allergy from one call beside the cake recipe from another, each with where it was said](../screenshots/brochure/noticed.jpg)
+
 It's free. Fusion finds it with rules, on your computer, with no AI service. Nothing is sent, booked or changed for you.
 
 ## What it finds

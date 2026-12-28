@@ -20,7 +20,7 @@ took some of them for places. Now names are cleaned up in three steps, cheapest 
    (your local model by default; a remote one if you set it), or to the [cheap model](cheap-model.md) when it's on
    for cleaning up names, 40 to a call, each with two of the lines it came from.
    The model says whether each is a name, its type (person, place, organisation, project, occasion, product, idea,
-   date), its usual spelling ("karachi" → "Karachi"), and whether it is someone or something you already have (then
+   date), its usual spelling ("london" → "London"), and whether it is someone or something you already have (then
    it is merged into that one, so one person keeps all their names). Each name is asked about **once**: rebuilding a
    recording asks nothing again. Every call is counted in AI spend and stops at your budgets (Settings › AI budgets).
 4. **Duplicates.** Names that look like one person or thing under two spellings (the pairs on the graph's

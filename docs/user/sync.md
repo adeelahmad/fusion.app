@@ -2,6 +2,8 @@
 
 **Keep your dictionary, clipboard history and search index the same on your computers, through iCloud Drive.**
 
+![Settings › Sync between devices: what goes, and the passphrase](../screenshots/brochure/sync.jpg)
+
 You choose what goes, and everything is off until you do. It's locked with your passphrase before it leaves your
 computer, so Apple keeps files it can't read. It works with a free Apple account, and with any other folder that an
 app keeps the same on your devices.

@@ -13,7 +13,9 @@ get a reply within a week.
 - The `fusion` server, its web app and API, the MCP server and its OAuth sign-in
 - The sandbox (microVMs) and the WebAssembly plugin host
 - Secrets handling (the OS keychain), backups, the mesh (Nebula) and the Cloudflare tunnel
-- The desktop app
+- The desktop app, and the iPhone, iPad and Watch app
+- What Ask and the assistant may do, and what they must never reach
+- Encryption of databases, stores and phone calls
 
 Keys, tokens and private keys in tests are invented for the tests and grant nothing.
 
@@ -25,4 +27,4 @@ Keys, tokens and private keys in tests are invented for the tests and grant noth
 - [docs/security/scan.md](docs/security/scan.md): the latest secret, advisory and licence scan (`scripts/scan.sh`;
   CI runs it weekly and on every pull request).
 
-Fusion 0.1.0 is a public alpha and has had no external security audit.
+Fusion 0.6.0 is a public alpha and has had no external security audit.

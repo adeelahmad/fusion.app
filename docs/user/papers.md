@@ -3,6 +3,8 @@
 Fusion can keep the papers of everyone you look after, such as passports, school reports, leases and vaccination records, under the
 person they belong to. It reads each one, says what it is, whose, and when it runs out. You say yes.
 
+![People › Family: a family tree, and a question to answer with Yes or No](../screenshots/brochure/family.jpg)
+
 It's free. Rules on your computer do the reading. There's no account, no AI service and nothing to pay.
 
 ## Add documents

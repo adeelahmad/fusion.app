@@ -78,7 +78,7 @@ function draw(){
   const hw=26,hh=17;Object.assign(hl.style,{left:Math.min(100-hw,Math.max(0,ox-hw/2))+'%',top:Math.min(100-hh,Math.max(0,oy-hh/2))+'%',width:hw+'%',height:hh+'%'});
   // 3. the ending: every screen tiles the display
   const g=sm((u-UE)/.8);mosaic.style.opacity=g.toFixed(3);
-  shots.forEach((s,i)=>{const k=sm((u-UE-.1-i*.025)/.5);s.m.style.opacity=k.toFixed(3);s.m.style.transform=`scale(${mix(.6,1,k).toFixed(3)})`});
+  shots.forEach((s,i)=>{const k=sm((u-UE-.1-i*.8/N)/.5);s.m.style.opacity=k.toFixed(3);s.m.style.transform=`scale(${mix(.6,1,k).toFixed(3)})`});
   let c=seg.findIndex(([p,q])=>u>=p&&u<q);if(c<0)c=chs.length-1;
   if(u<A*.6)c=-1;
   chs.forEach((el,i)=>el.classList.toggle('on',i===c));

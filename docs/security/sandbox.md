@@ -113,9 +113,9 @@ sandboxes for others only while *Run sandboxes for other Fusions* is on; with it
 |---|---|---|
 | macOS, Apple silicon (DMG, `make`) | ✅ | ✅ built with the `sandbox` feature; boots on the owner's Mac, `exec.cli` and OpenRefine ran there |
 | macOS, Intel | ✅ | 💡 microsandbox can't run there |
-| Linux tarball | ✅ | ⚙️ built without the sandbox: those tools say they can't run |
+| Linux tarball | ✅ | ✅ with KVM (`/dev/kvm`); the runtime downloads on first use |
 | Linux from source with KVM | ✅ | ✅ `make FEATURES=sandbox` ([setup steps](../setup-steps.md)) |
-| Windows | ✅ in code | 💡 not shipped; microsandbox needs WHP (preview) |
+| Windows | ✅ | 💡 none; microsandbox needs WHP (preview) |
 
 Check a build with `fusion sandbox check` (or `make sandbox`): it boots Alpine once and prints *The sandbox works*,
 or says why it can't.

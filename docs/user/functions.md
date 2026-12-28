@@ -5,6 +5,8 @@ a sandbox (a small Linux VM) made from **AWS's own Lambda image** for its runtim
 Emulator in front of it, so your handler gets the same event, context, environment variables and error shape it gets
 on Lambda. Nothing else needs installing: the image downloads the first time (a few hundred MB, pinned by digest).
 
+![Automate › Functions: a function and its settings](../screenshots/brochure/functions.jpg)
+
 Functions are part of the serverless track (ADR-106): they never touch your recordings, people or other data unless
 a flow of yours hands it to them.
 

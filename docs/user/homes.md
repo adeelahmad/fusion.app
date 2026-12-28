@@ -3,6 +3,8 @@
 Homes say where things belong for you. Fusion borrows the PARA way of organising (projects, areas, resources,
 archive) and keeps it small: organise just enough to keep things easier.
 
+![Library › Homes: projects and areas, with what belongs to each](../screenshots/brochure/homes.jpg)
+
 Open it from the **Library** menu: **Homes**.
 
 ## The three kinds of home

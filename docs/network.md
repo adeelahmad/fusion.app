@@ -4,7 +4,7 @@ Fusion is local first. With a fresh install and nothing turned on, it talks to t
 pinned models and tools the first time a feature needs them**. Everything else below is off until you set it up, including anonymous usage
 statistics, which are opt-in ([usage-stats.md](usage-stats.md)). Fusion has no crash reporting or update check.
 
-This list was made from the source (every outgoing URL in `rust/`) on 13 December 2026. If you find a connection that
+This list was made from the source (every outgoing URL in `rust/`) on 13 December 2026, and gone over again on 28 December. If you find a connection that
 isn't here, that is a bug: please [report it](../SECURITY.md).
 
 ## What can leave your computer
@@ -20,12 +20,20 @@ isn't here, that is a bug: please [report it](../SECURITY.md).
 | Ask uses the web (a chat with *Web* ticked) | Your SearXNG, `api.search.brave.com`, `html.duckduckgo.com`, then the pages it reads | The search words and page requests | No (*Web* is off in a new chat) | Leave *Web* unticked |
 | Web results beside a search (off until turned on, ADR-141) | The SearXNG server whose address you gave, and nowhere else | The words you typed and the web's own operators; people, folders, tags and collections are left out, and so is everything found. Whoever runs the server can see the words | No | Turn web results off, or remove the address |
 | Telegram bot | `api.telegram.org` | Alerts, approval buttons, your questions and Fusion's answers | No | In Settings, find *Telegram* and remove the token |
-| MCP tunnel for ChatGPT or another app | Cloudflare (`*.trycloudflare.com`) | Requests from the app you connected to Fusion's read-only MCP tools, and their answers | No | In Settings, find *MCP* and stop the tunnel |
+| MCP tunnel for ChatGPT or another app | Cloudflare (`*.trycloudflare.com`) | Requests from the app you connected to Fusion's MCP tools, and their answers; with your OK for that app, datasets it makes | No | In Settings, find *MCP* and stop the tunnel |
 | Opening Fusion from anywhere (Settings › MCP and remote access, ADR-140) | Cloudflare, which passes it on (`*.trycloudflare.com` or your own hostname); the browser you signed in with; the sign-in provider you chose (`accounts.google.com`, `github.com` and `api.github.com`, or yours) | What you open in the app; the provider gets a sign-in request, Fusion gets the account's id and e-mail address | No | Turn off *Open Fusion to the internet* there |
 | A paired iPhone or iPad (Capture › Phone, ADR-139) | Your own device, through your Cloudflare tunnel (Cloudflare passes it on, locked end to end: it can't read it) or the mesh | Your dictionary and snippets both ways; the words you search for on it, and the lines of your archive that match; the files, pictures, text and names you open in its app, when **Library** is on; what you say when you talk with Fusion in a language it doesn't hear by itself, and its first seconds to tell the language, when **Library** is on; what you record or add on it, when **Add and change** is on; your clipboard history only for a device you turned it on for. An Apple Watch asks through its iPhone. Siri speaks what you ask it for (Apple hears the words said to Siri). Another app on the device gets an answer only after you allow it. A web page you add on the device is fetched by the device | No | Capture › Phone: unpair the device |
 | Sync between devices (Settings › Sync between devices, ADR-143) | The folder you chose: iCloud Drive, so Apple, or another synced folder. Fusion only writes files there; iCloud sends them | What you turned on, of your dictionary and snippets, clipboard history, and your files' words, names, places, dates and people, locked with your passphrase first. Readable without it: how many devices and parts, their sizes and times | No | Settings › Sync between devices: **Turn off and remove this computer's files** |
 | Talking with Fusion on a Mac, in a language Apple's speech recognition has (ADR-155) | Apple, asked by macOS, not by Fusion | macOS downloads that language's speech model. What you say stays on the Mac | Yes, the first time you talk in a language | Settings › Voice › Who hears you: **Always Fusion’s own model** |
 | Email | Your IMAP server | Your sign-in; messages are downloaded | No | Remove the account |
+| Signing in to email with Google or Microsoft (ADR-167) | `accounts.google.com`, `oauth2.googleapis.com`, `login.microsoftonline.com` | A sign-in for the app you registered there | No | Remove the account, or take the app's access away there |
+| *Email it to me* (ADR-167) | Your account's own mail server | What you sent, to that account's own address only | No | Don't use it |
+| Websites and podcasts you follow (Capture, ADR-160) | Each site you added | A request for its feed, its new pages and episodes, every hour unless you set it otherwise | No | Turn the site off or stop following it |
+| Marketplace (Automate › Marketplace, ADR-124) | `api.github.com` and `codeload.github.com`, for the official registry and any you add | A request for the registry's files when you open the page. Publishing sends the workflow you chose as a pull request, with your GitHub token | Only when you open the page | Remove the registry, or don't open the page |
+| Python packages you add for the Python node (ADR-161) | `pypi.org`, `files.pythonhosted.org` | A download request for that package | No | Don't add one |
+| Rented machines (ADR-109) | Your cloud account's API (AWS or Lambda), then the machine over Noise | What starts, lists and stops machines; the files of the sandbox or step it runs | No: a pool, a grant and a budget first | Remove the pool; remove the key |
+| AWS steps in a workflow (ADR-108) | The AWS services that step names, in your account | What the step sends | No | Edit the workflow; remove the key |
+| *Make a picture* (ADR-167) | A ComfyUI you run: this computer, unless you allowed another address | The words you typed | No | Don't use it |
 | Storage remotes, offload and backups | The remote you configured through rclone (S3, Drive, SFTP...) and `downloads.rclone.org` for rclone itself | Your files. Backups are encrypted by Fusion. So are catalogue snapshots once backups are set up. Copies in the default store and offloaded files are not: the service can read them unless the remote is a secure store | No | Remove the remote |
 | Remote training (RunPod, AWS, Lambda, Azure, an OpenAI-compatible fine-tune API) | That provider's API | The dataset version you chose to train on, and the job | No | Don't start a remote run; remove the key |
 | Publish an adapter | `huggingface.co` | The adapter's weights and numbers about it, never your text; the repository is private unless you say otherwise | No | Don't publish |
@@ -49,7 +57,9 @@ passwords) stay in the OS keychain and are only sent to the service they belong 
 The web app and API listen on `127.0.0.1:8765` only. Every request needs the token Fusion keeps in its home folder,
 requests must name this machine as their host (no DNS rebinding), and changes need the `X-Fusion` header (no
 cross-site forms). Setting `web_host` to `0.0.0.0` opens it to your network; the token is still required. Webhooks
-(`/hooks/<id>`) answer only to their own secret.
+(`/hooks/<id>`) answer only to their own secret. So do a paired phone's calls (`/phone/v1/`), the functions' invoke address
+(off with no invoke keys, and never through a tunnel), a waiting state machine's task calls, and a podcast's address (off until
+you ask for one).
 
 While a phone link from Settings › Mesh › **Add a phone** is live, Fusion also listens on a random TCP port on all
 network interfaces. That listener answers only `/join/<token>` (a 128-bit random token), serves the file once, and

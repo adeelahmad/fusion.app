@@ -4,6 +4,8 @@ Kinds say what each thing in your graph is: a person, an organisation, a place, 
 own. Homes say where a thing belongs for you; kinds say what it is. Together they are how Fusion organises your
 data, just enough to keep things easier.
 
+![Library › Kinds: people, places, things and ideas, each a kind of its own](../screenshots/brochure/kinds.jpg)
+
 Open it from the **Library** menu: **Kinds**.
 
 ## Starting

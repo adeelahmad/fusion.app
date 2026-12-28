@@ -43,9 +43,14 @@ flowchart LR
 | Hugging Face token | `secrets.yml` (`hf_token`), `tune/hub.json` | You | ✅ |
 | Label Studio token | `tune/label-studio.json` | Fusion or you | ✅ |
 | Ask's keys (for example a Brave Search key) | `ask-secrets.json` | You | ✅ |
-| Email passwords and tokens | `mail-secrets.json` | You | ✅ |
+| Email passwords, and the refresh token of a Google or Microsoft sign-in | `mail-secrets.json` | You | ✅ |
 | Webhook tokens (`fh_` plus 256 random bits) | `hook-secrets.json` | Fusion, per hook | ✅ |
-| Plugins' secret settings (RunPod's and AWS's keys) | `plugin-secrets.json` | You, in Automate › Plugins | ✅ |
+| Plugins' secret settings (RunPod's and AWS's keys), and the marketplace's GitHub token | `plugin-secrets.json` | You, in Automate › Plugins and Marketplace | ✅ |
+| The passphrase your devices' shared folder is sealed with | `sync-secret.json` | You, at least 12 characters | ✅ |
+| What locks work this machine keeps for your other machines | `node-task-key.json` | Fusion | ✅ |
+| Functions' invoke keys (`FKIA…` and a secret) | `functions/.keys.json`, an owner-only file, not in the store | Fusion, when you add one | ✅ |
+| The podcast address's key (256 random bits) | `podcast.json`, not in the store | Fusion, when you turn the podcast on | ✅ |
+| Plugins' tokens (`fpl_`) | Only their SHA-256 hashes, in `plugin-tokens.json` | Fusion, or you by hand | ✅ |
 | Storage remotes' passwords | `storage-keys.json`; rclone's own config encrypted with `rclone-pass` (24 random bytes, Fusion's) when the home uses the store. `rclone-pass-before` is the one it replaced, when 0.1.0 to 0.5.0 made that one | You | ✅ |
 | Backup key, and from it the key of the [locked databases](../user/encryption.md) | `backup-key.json`, locked by your passphrase (scrypt) and a recovery key; the same locked copy in `databases-locked.json` once the databases are locked | Fusion | ✅ |
 | Datasets' install key (pseudonyms) | `datasets.key`, 32 random bytes | Fusion, the first time a dataset is masked | ✅ |

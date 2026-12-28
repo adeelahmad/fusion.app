@@ -111,7 +111,7 @@ examples. **Download** (top right) gives the kept examples of the version shown 
 While it's being made, **People written several ways** shows names in it that are other names of people you know, or a
 letter or two away. **Use this name** writes each as that person's own name in every example.
 
-![Finish and use, with Open in OpenRefine and Open in Label Studio](../screenshots/brochure/refine.jpg)
+![Finish and use: a finished version, how many examples are kept and thrown out, and where to send it](../screenshots/brochure/refine.jpg)
 
 ![A dataset with Open in Label Studio at the top (invented example rows)](../screenshots/brochure/lsbutton.jpg)
 

@@ -41,7 +41,7 @@ const OPERATORS: [(&str, &str, &str, &str); 29] = [
     ),
     (
         "OR",
-        "lahore OR karachi",
+        "london OR paris",
         "Either word; use brackets to group",
         "words",
     ),
@@ -53,7 +53,7 @@ const OPERATORS: [(&str, &str, &str, &str); 29] = [
     ),
     (
         "AROUND",
-        "rent AROUND(3) lahore",
+        "rent AROUND(3) london",
         "Two words at most this many words apart",
         "words",
     ),
@@ -219,7 +219,7 @@ pub fn describe() -> Value {
             {"param": "folder", "label": "Folder", "complete": "folder:"},
         ],
         "advanced": [
-            {"param": "all", "label": "All these words", "example": "budget lahore"},
+            {"param": "all", "label": "All these words", "example": "budget london"},
             {"param": "phrase", "label": "This exact word or phrase", "example": "annual budget"},
             {"param": "any", "label": "Any of these words", "example": "rent lease"},
             {"param": "none", "label": "None of these words", "example": "draft"},
@@ -392,7 +392,7 @@ mod tests {
         assert_eq!(form(&[]), "");
         assert_eq!(
             form(&[
-                ("all", "budget lahore"),
+                ("all", "budget london"),
                 ("phrase", "annual report"),
                 ("any", "rent lease"),
                 ("none", "draft"),
@@ -402,7 +402,7 @@ mod tests {
                 ("type", "document"),
                 ("min", "5"),
             ]),
-            "budget lahore \"annual report\" (rent OR lease) -draft date:2019..2023 person:\"Ali Khan\" type:document \
+            "budget london \"annual report\" (rent OR lease) -draft date:2019..2023 person:\"Ali Khan\" type:document \
              duration>=5m"
         );
         assert_eq!(

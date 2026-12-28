@@ -2,6 +2,8 @@
 
 **Capture** has five ways to add something now:
 
+![Capture: record, screen, cameras, add files, paste a link](../screenshots/brochure/capture.jpg)
+
 - **Record** a talk or a meeting with the microphone. A bar stays at the bottom while it records, on every page. Press
   **Stop and save** and Fusion writes it down. The browser asks once for the microphone.
 - **Cameras and screens** records several cameras, microphones, screens and windows at once, each on its own track. See

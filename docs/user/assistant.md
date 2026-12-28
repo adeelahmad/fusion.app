@@ -4,6 +4,8 @@ Press **✦ Assistant** at the bottom right of any page (or ⌘I on a Mac, Ctrl+
 done. It works the way you would: it looks first, then calls Fusion's own actions one at a time, and shows each step
 in the chat. You don't need to know how models are trained: ask for the result.
 
+![The assistant open beside a page, with things to try](../screenshots/brochure/assistant.jpg)
+
 Things to ask:
 
 - "Find the meetings where we talked about the budget and put them in a collection."

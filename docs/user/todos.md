@@ -2,6 +2,8 @@
 
 What there is to do, a line each, in one of your [projects or areas](homes.md) or on its own. Open **Library › To-dos**.
 
+![Library › To-dos: what was said you'd do, with the home each belongs to](../screenshots/brochure/todos.jpg)
+
 ## Add one
 
 - **On the computer:** type it in **What is there to do?**, pick a project or area if it has one, and press Enter. A

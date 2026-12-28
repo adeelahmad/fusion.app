@@ -494,8 +494,8 @@ function SaveSearch({query, disabled}: {query: Record<string, string[]>; disable
 }
 
 const EXAMPLES: [string, string][] = [
-  ['budget lahore', 'both words, anywhere in a recording: lines, translation, title, notes, your fields, AI notes'],
-  ['"twelve lakh"', 'the exact phrase'],
+  ['budget london', 'both words, anywhere in a recording: lines, translation, title, notes, your fields, AI notes'],
+  ['"twelve thousand"', 'the exact phrase'],
   ['budget OR invoice', 'either (also |)'],
   ['budget -draft', 'leave out (also NOT, !)'],
   ['budget (kitchen OR bathroom)', 'group with brackets'],

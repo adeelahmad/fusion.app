@@ -319,7 +319,7 @@ description. The best matches come first and their lines are shown with the word
 
 | You write | It finds |
 |---|---|
-| `budget lahore` | both words, anywhere in a recording |
+| `budget london` | both words, anywhere in a recording |
 | `"twelve lakh"` | the phrase |
 | `budget OR invoice` (or `\|`) | either |
 | `budget -draft` (or `NOT`, `!`) | without the word |

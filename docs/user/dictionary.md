@@ -4,6 +4,8 @@ Your **dictionary** holds the words Fusion should know (names, places, terms) an
 type again and again, such as an address or a reply. Fusion types them for you in any app, with Quick Search or
 with its own keyboard.
 
+![Capture › Dictionary: words, and snippets with their shortcuts](../screenshots/brochure/dictionary.jpg)
+
 ## Add words and snippets
 
 **Capture › Dictionary › New entry**. Choose **Word** or **Snippet**, write the text, and give it a **Shortcut** if

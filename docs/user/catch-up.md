@@ -3,6 +3,8 @@
 **People › Catch up** is for the minute before you see or call someone. It shows what you said you'd do for them, what
 they said they'd do for you, what to ask about, and who you haven't talked to in a while.
 
+![Catch up with Ruth: what you said you'd do, what to ask about, and what they said they'd do](../screenshots/brochure/catchup.jpg)
+
 It's free. Fusion finds all of it with rules, on your computer. There's no account, no AI service and nothing to pay,
 and an ordinary computer is enough. Nothing is sent to anyone, and Fusion never writes a message for you.
 

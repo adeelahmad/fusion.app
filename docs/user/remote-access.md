@@ -7,6 +7,8 @@ Two ways to reach Fusion from elsewhere, both in **Settings**.
 The whole app on your phone or another computer, at an https address, behind a sign-in page. Off until you turn it
 on, and it can't be turned on without a way to sign in.
 
+![Fusion in a phone's browser: home, search and capture](../screenshots/brochure/phoneweb.jpg)
+
 **The quick way, about a minute.** In **Settings › MCP and remote access**, under **Open Fusion from anywhere**:
 
 1. Turn on **Open Fusion to the internet, with a sign-in**.

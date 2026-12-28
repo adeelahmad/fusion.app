@@ -78,10 +78,20 @@ hero=f'''<section class="band hero" aria-label="About Fusion">
 <div class="pillars">{pills}</div>
 </section>
 '''
-shots=[("player","Recording player","Waveform with who spoke when, chapters, a summary and action items, and Ask beside it."),
+shots=[("home","Home","One box to search or ask, and what's waiting for you underneath."),
+("review","To review","Everything waiting for your word in one list: names, approvals, homes and answers to check."),
+("noticed","Worth knowing","Things no single file says: a guest's allergy in one call and a cake recipe in another, side by side with where each came from."),
+("player","Recording player","Waveform with who spoke when, chapters, a summary and action items, and Ask beside it."),
 ("filetall","A recording's page","Chapters on the left, the player and transcript in the middle, summary, speakers and mentions on the right."),
 ("filemore","Everything about a file","More on the right: notes, similar, chat, graph, tags, page, fields, history, files, faces, datasets, metadata."),
 ("mood","Mood and sounds","The tone of each line from its words, and SenseVoice's tags on each line's audio (an estimate, not a verified feeling)."),
+("library","Library","Recordings, videos, pictures, documents and web pages together, in the order they happened."),
+("videoplayer","Video player","Any video with its frames, transcript and what's in it, played in the app."),
+("scenes","Scene search","Say what you'd see, such as a clock tower in a city, and get the shots that show it."),
+("makecopy","Make a copy","With subtitles, with faces blurred, in parts, smaller or sharper: the original never changes."),
+("capture","Capture","Record a talk, a screen or several cameras, add files or paste a link, and see what comes in by itself."),
+("inbox","Email inbox","The mail that matters, each with the people it's about and what's attached."),
+("timeline","Timeline","Everything you have, day by day."),
 ("notes","Knowledge editor","A BlockSuite page on any recording, person or topic: / for blocks, @ for people, # for recordings."),
 ("notescanvas","Whiteboard","The same page as an endless canvas, to arrange your thinking in space."),
 ("persontone","Notes on a person","A person's page with your own notes in the middle, beside what Fusion found."),
@@ -91,11 +101,25 @@ shots=[("player","Recording player","Waveform with who spoke when, chapters, a s
 ("graphgroups","Groups","People, things and recordings that hang together, found level by level."),
 ("graphrefine","Refine with AI","Box-select on the map, then have AI read their recordings again."),
 ("person","Person page","Everything about one person: who they talk with, places, where they come up, every quote."),
+("catchup","Catch up","What you and a person said you'd do for each other, and what to ask them about, each with the moment it was said."),
+("family","Family","Who is what to whom. Say it once, or answer the question, and it reads both ways."),
+("papers","Family documents","Passports, school letters and leases filed under the person they belong to, with what runs out soon."),
 ("search","Search","Words, meaning and speakers across everything, each hit opening at the moment it was said."),
+("advanced","Advanced search","Every way to narrow a search, as a form, for when you don't remember the operators."),
+("answers","AI answers","An answer above the results, made on your own computer, with the recording and second it came from."),
+("spotlight","Search from anywhere","Press Ctrl+K, or Cmd+K on a Mac, on any page and type."),
 ("askmodes","Ask: quick or deep research","Pick quick answers or deep research with its steps and minutes, or build a collection."),
 ("asksources","Ask: sources and models","Folders you allow, web search (your SearXNG, Brave, DuckDuckGo) and several models with a fallback."),
-("workflows","Workflows","Built-in flows for audio, video, pictures and datasets; copy one or make your own."),
+("assistant","Assistant","Beside every page: say what you want done, and it does it in Fusion, asking first as often as you like."),
+("makeout","Make something new","A letter, a summary or a page written from your own files by Fusion's own model."),
+("homes","Homes","Projects and areas of your life, with the recordings, people and to-dos that belong to them."),
+("todos","To-dos","What was said you'd do, from every recording, in one list."),
+("dictionary","Dictionary and snippets","Names and words to spell your way, and short codes that become longer text."),
+("clipboard","Clipboard history","What you copied, searchable, kept only on your computer."),
+("workflows","Workflows","What waits for you, your own workflows step by step, and the built-in ones for audio, video, pictures and documents."),
 ("canvas","Workflow canvas","Steps connected on a canvas: what runs on every new file."),
+("approvals","Approvals","A workflow can stop and ask you first, here or in Telegram."),
+("functions","Functions","AWS Lambda functions run in a sandbox on your own machine."),
 ("sandboxes","Sandboxes","The microVMs Fusion runs tools in: the chat's shell, OpenRefine, Label Studio, training."),
 ("nodes","Nodes","Other machines of yours running Fusion, with their own workers and schedules."),
 ("dashboard","Dashboard","What's in your archive, how much is transcribed, and how it's used over time."),
@@ -115,6 +139,14 @@ shots=[("player","Recording player","Waveform with who spoke when, chapters, a s
 ("aws","AWS steps","S3, Lambda, SQS, SNS, Step Functions, DynamoDB, Batch, ECS and SageMaker as steps on the canvas, run against your own AWS account."),
 ("states","State machine","AWS Step Functions definitions run as one node: Choice, Wait, Parallel, Map, Retry and Catch, with Fusion steps and workflows as Tasks."),
 ("privacy","Privacy","Anonymous usage statistics stay off unless you say yes, and the card shows exactly what the next send would be."),
+("backups","Backups","Encrypted copies, checked after each run, with what was saved and when."),
+("sync","Sync between devices","Clipboard, dictionary and search shared through a folder your devices already sync, sealed with your passphrase."),
+("share","Share","A package of only the files you allow, with phone numbers, addresses and names covered in the words if you like."),
+("settings","Settings","Every setting by subject, with a search box."),
+("try","Try everything","A guided tour on an invented family: each step runs for real and is marked as working or not."),
+("phoneweb","On a phone","The whole app in a phone's browser: home, search and capture."),
+("tabletweb","On a tablet","A recording's page on a tablet."),
+("linux","On Linux, and from the command line","The same program on Linux: search, speakers and totals in a terminal."),
 ("costs","Costs","Everything that costs money is estimated first and checked against your budgets. Rented machines and training wait for your OK."),
 ("pools","Rented machines","A pool rents machines from your cloud account when work waits, and stops them when they have nothing to do.")]
 import hashlib
@@ -128,50 +160,50 @@ LOGO={k:'data:image/svg+xml;base64,'+__import__('base64').b64encode(open(f'docs/
 TOUR=[("capture","1 · Capture","Everything comes in by itself.",
   "Point Fusion at folders, email accounts and recordings. Built-in workflows pick up audio, video, pictures and documents as they arrive, and Home › Dashboard shows what is in your archive.",
   ["Watched folders, local or remote","Email accounts over IMAP","Built-in flows for audio, video, pictures and documents"],
-  [("workflows",30,40,1.5),("dashboard",30,37,1.5)],[]),
+  [("workflows",55,31,1.5),("dashboard",55,42,1.5)],[]),
  ("understand","2 · Understand","Every file becomes something you can read.",
   "Local models transcribe with speakers named, estimate the emotion in each spoken line and read the tone of its words. A recording's page has chapters on the left, the player and transcript in the middle, and on the right its summary, speakers, mentions, look-alikes, chat, notes, history, files and more.",
   ["Transcription with speakers named","Emotion estimates from the voice, sentiment from the words","Every file's own tools, one click away"],
-  [("player",30,70,1.7),("filetall",70,40,1.6),("filemore",62,30,1.7),("mood",75,40,1.6)],[]),
+  [("player",30,60,1.6),("filetall",80,45,1.6),("filemore",88,65,1.7),("mood",83,55,1.7)],[]),
  ("connect","3 · Connect","People are the hub.",
   "Voices, faces, names and mentions point to one person. The graph links people, places and things across your files, and a person's page shows who they talk with and every quote.",
-  ["One page per person, with voices and faces","A knowledge graph of people, places and things","Quotes highlighted in the transcript"],
-  [("graph",50,70,1.6),("person",75,40,1.6)],[]),
+  ["One page per person, with voices and faces","A knowledge graph of people, places and things","What you promised each other, and what to ask next time"],
+  [("graph",52,65,1.6),("person",48,45,1.5),("catchup",47,55,1.5),("family",58,65,1.5)],[]),
  ("write","4 · Write","A knowledge workspace beside everything Fusion found.",
   "Every recording, person, topic and collection has a page you write on, in the editor AFFiNE is built on (BlockSuite). Switch it to a whiteboard to arrange ideas in space. Type @ for a person and # for a recording, and each page lists the pages that link to it.",
   ["A rich editor on everything","Whiteboards for spatial thinking","Connected notes with backlinks"],
-  [("notes",45,40,1.5),("notescanvas",50,60,1.5),("persontone",50,40,1.5)],[]),
+  [("notes",45,52,1.5),("notescanvas",47,84,1.5),("persontone",48,60,1.6)],[]),
  ("graph","5 · Explore","Turn the graph, walk it, refine it.",
   "See the graph in 3D, as groups, as a tree from one person, or as a list and table. Box or lasso a selection, find the path between two, and have AI read their recordings again to refine it.",
   ["3D, force, groups and tree layouts","Groups, claims, possible duplicates and snapshots","Refine a selection with AI"],
-  [("graph3d",50,62,1.6),("graphtree",45,72,1.6),("graphgroups",45,45,1.6),("graphrefine",82,78,1.8)],[]),
+  [("graph3d",52,68,1.6),("graphtree",52,68,1.6),("graphgroups",45,57,1.5),("graphrefine",85,68,1.7)],[]),
  ("find","6 · Find and ask","Find it, then ask about it.",
   "Search everything at once by words, meaning or speaker. Ask answers with citations, does deep research over many steps and writes a report, with the models and sources you pick.",
-  ["Words, meaning, pictures and sounds","Quick answers or deep research, with a report","Several models, folders you allow, web search"],
-  [("search",80,70,1.7),("askmodes",60,30,1.9),("asksources",50,40,1.6)],[]),
+  ["Words, meaning, pictures and sounds","Quick answers or deep research, with a report","Shots of your videos, found by what you'd see"],
+  [("search",36,60,1.7),("askmodes",60,45,1.7),("asksources",48,55,1.5),("answers",33,42,1.7),("scenes",45,70,1.5),("noticed",30,55,1.5)],[]),
  ("automate","7 · Automate","Compose what happens, safely.",
   "Every workflow is steps connected on a canvas, with loops, approvals, budgets and AI steps. Tools run in microVM sandboxes, on this computer or another of yours.",
   ["No code needed","Sandboxed tools and agents","Run on your other machines"],
-  [("canvas",33,62,1.6),("aws",45,55,1.5),("states",50,45,1.5),("costs",62,42,1.5),("sandboxes",40,40,1.5),("nodes",35,45,1.6)],[]),
+  [("canvas",42,65,1.6),("approvals",62,47,1.7),("aws",52,63,1.7),("states",58,63,1.7),("costs",55,63,1.5),("sandboxes",62,53,1.6),("nodes",62,48,1.5)],[]),
  ("curate","8 · Curate","Turn what you know into datasets.",
   "Pick topics from your library and generate examples from them. Read each one as a plain sentence: keep it, fix it or throw it out. Clean it further in OpenRefine or label it in Label Studio: Fusion starts them for you and brings the changes back.",
   ["Examples you can read and fix","OpenRefine and Label Studio, set up for you","Versions you can export"],
-  [("topics",34,60,1.6),("datasets",33,66,1.6),("refine",40,80,1.7),("labelstudio",50,40,1.5)],
+  [("topics",62,72,1.6),("datasets",62,85,1.6),("refine",62,78,1.6),("labelstudio",50,42,1.5)],
   [("openrefine","OpenRefine"),("label-studio","Label Studio")]),
  ("compare","9 · Compare","Your questions decide which model is best.",
   "Ask several models the same thing in the Playground. On Better answer? they answer questions about your own archive and you pick the best and the worst without seeing who wrote which. The leaderboard ranks them by your picks, and every pick is a fine-tuning row. Every model Fusion runs, with its purpose, size and licence, is listed under Models at the top of this page.",
   ["Local and remote models side by side","Blind picks, ranked by Elo","Each pick becomes SFT and DPO rows"],
-  [("playground",45,30,1.5),("prefer",55,45,1.5),("leaderboard",50,80,1.6)],[]),
+  [("playground",50,82,1.5),("prefer",64,60,1.5),("leaderboard",62,82,1.7)],[]),
  ("learn","10 · Learn","Your answers train a better model.",
   "Answer Same or not? for faces, voices and pictures. Fusion trains a small model on your answers, scores it on held-out answers against the one in use, and uses it only with your OK. In the demo: 0.889 to 1.000.",
   ["Blind judging with one key","Scored on answers it never saw","Your OK to switch, one click to roll back"],
-  [("samevoice",50,45,1.6),("learning",45,78,1.8),("makedata",28,47,1.5)],[]),
+  [("samevoice",63,60,1.6),("learning",60,75,1.6),("makedata",62,45,1.5)],[]),
  ("reach","11 · Scale and reach","One application, multiple machines.",
   "Spread the work over machines you own: for example, a NAS takes recordings in, your Mac runs the models, a GPU server transcribes and trains. They talk over the Nebula network Fusion runs itself. A Cloudflare tunnel lets AI assistants reach the MCP server, and lets you open the whole app behind a sign-in.",
   ["Distributed computing over your own machines (works today)","A private Nebula mesh Fusion runs itself (works today)","A queue shared over your machines, with more started as it grows (built)"],
-  [("nodes",35,45,1.6),("mesh",50,40,1.6),("phone",50,55,1.6),("pools",45,50,1.5),("remote",50,40,1.6)],[])]
+  [("nodes",62,48,1.5),("mesh",60,50,1.5),("phone",30,74,1.7),("pools",45,75,1.5),("remote",62,45,1.5),("phoneweb",50,50,1.2),("linux",40,30,1.5)],[])]
 # the parts of a screen that come together at the start of the tour, as [x, y, w, h] in % of the picture
-TILES={"workflows":[[0,0,100,7.1],[4,10,66,15],[3,26,57,12.5],[4.4,41,91.2,13.4],[4.4,55.6,91.2,12.1],[4.4,69,91.2,15.2],[4.4,85.4,91.2,12]]}
+TILES={"workflows":[[0,0,7.3,100],[8,0,92,7],[8.5,9,19.5,67],[29,9,69.5,8],[29,19,69.5,16.5],[29,37.8,69.5,4.6],[28,44.6,71.5,41.8]]}
 def logos_html(lg):
     """Logos of tools Fusion works with: whole, on a light chip, beside their names (docs/logos/README.md)."""
     if not lg: return ''
@@ -218,11 +250,11 @@ ARCH_SVG='''<svg viewBox="0 0 960 360" role="img" aria-labelledby="arch-t"><titl
 <rect x="640" y="165" width="140" height="70" rx="14" fill="#fff4e8" stroke="#f38020"/><text x="710" y="195" text-anchor="middle" font-weight="700">Cloudflare</text><text x="710" y="215" text-anchor="middle" font-size="13">tunnel, HTTPS</text>
 <text x="500" y="190" text-anchor="middle" font-size="13">MCP only, OAuth 2.1</text>
 <g color="#137333"><line x1="780" y1="200" x2="820" y2="200" stroke="#137333" stroke-width="2.5" marker-end="url(#ah)"/></g>
-<rect x="820" y="140" width="130" height="120" rx="14" fill="#e6f4ea" stroke="#137333"/><text x="885" y="178" text-anchor="middle" font-weight="700">AI assistants</text><text x="885" y="202" text-anchor="middle" font-size="13">ChatGPT, Claude,</text><text x="885" y="220" text-anchor="middle" font-size="13">Cursor, your own</text><text x="885" y="242" text-anchor="middle" font-size="13">31 read-only tools</text>
+<rect x="820" y="140" width="130" height="120" rx="14" fill="#e6f4ea" stroke="#137333"/><text x="885" y="178" text-anchor="middle" font-weight="700">AI assistants</text><text x="885" y="202" text-anchor="middle" font-size="13">ChatGPT, Claude,</text><text x="885" y="220" text-anchor="middle" font-size="13">Cursor, your own</text><text x="885" y="242" text-anchor="middle" font-size="13">48 tools that read</text>
 </g></svg>'''
 LAYERS=[("🕸️","Self-managed Nebula mesh","Private access and distributed computing across your own devices. Fusion is the certificate authority, adds machines and phones by QR and relays between them."),
 ("🌐","Built-in Cloudflare tunnel","Remote HTTPS access with no inbound ports opened: a quick tunnel with nothing to sign up for, or your own domain. AI assistants reach the MCP server through it; you reach the whole app, behind a sign-in."),
-("🔌","Built-in MCP server","Connect ChatGPT, Claude and other assistants to your knowledge, recordings and search with 31 read-only tools and OAuth 2.1 sign-in.")]
+("🔌","Built-in MCP server","Connect ChatGPT, Claude and other assistants to your knowledge, recordings and search with 48 tools that read, 6 that make datasets for you to review, and OAuth 2.1 sign-in.")]
 arch=f'''<section class="band arch" id="architecture" aria-labelledby="arch-h"><p class="kicker">A self-hosted personal AI cloud</p><h2 id="arch-h">Your machines, one private network, any assistant.</h2>
 <p class="sub">Fusion connects the computers you own over a private network it runs itself, and opens one narrow, signed-in door for the AI assistants you choose.</p>
 <figure class="arch-fig">{ARCH_SVG}</figure>
@@ -230,18 +262,25 @@ arch=f'''<section class="band arch" id="architecture" aria-labelledby="arch-h"><
 <p class="sub"><a href="mcp.html">What assistants can do with Fusion's MCP server →</a></p></section>'''
 # the MCP page: the tools as the code has them (rust/mcp/src/tools.rs and the recordings' tools from Ask)
 MCP_TOOLS=[("Knowledge graph",["graph_ask","graph_find","graph_walk"],"Ask the graph a question, find people, places and things, and walk how they connect."),
-("Search by words and meaning",["search_words","search_meaning","search_results"],"Every word said, what was meant, and what Fusion's nodes found in every file: labels, faces, text."),
+("Search by words and meaning",["search_words","search_meaning","search_results","search_everything"],"Every word said, what was meant, what Fusion's nodes found in every file, and everything at once."),
 ("Pictures and video",["search_faces","search_pictures","similar_pictures","nearby_pictures","video_frames","search_scenes"],"Faces, photos by what they show, look-alikes, what was taken nearby, what was on screen and the shots of videos."),
 ("Sound and voices",["search_sounds","list_speakers"],"Moments by how they sound (applause, rain) and the named voices."),
-("People and days",["get_person","get_dossier","get_day"],"A person, a topic or place as its page shows it, and everything from one day."),
-("Recordings",["list_recordings","read_recording","recording_info","find_duplicates"],"List, read and open recordings, with every quote cited to its moment."),
-("How things are organised",["list_collections","list_namespaces","list_kinds","get_kind","list_homes","get_home","resource_info"],"Collections, namespaces (Work, Home), kinds of things, homes and any file's page."),
+("People and days",["get_person","person_suggestions","get_dossier","get_day","catch_up","list_documents","list_family"],"A person, a topic or place as its page shows it, one day, what was promised, family papers and how people are related."),
+("Recordings",["list_recordings","read_recording","recording_info","find_duplicates","partial_recordings"],"List, read and open recordings, with every quote cited to its moment."),
+("Documents, email and files",["read_document","read_conversation","list_files","list_languages"],"A file's text page by page, a whole email conversation, and files by kind or language."),
+("Decisions",["decide"],"One of the answers you give, a yes or no, or a score about a text, by a small model on your computer."),
+("How things are organised",["tags","list_collections","list_namespaces","list_kinds","get_kind","list_homes","get_home","resource_info"],"Tags, collections, namespaces (Work, Home), kinds of things, homes and any file's page."),
+("Your Ask conversations",["list_chats","export_chat"],"What you asked Fusion before, as chat messages or Markdown."),
+("Datasets",["list_datasets","get_dataset","read_examples"],"Your datasets, their versions and examples."),
 ("Infrastructure and learning",["mesh_status","job_status","learning_status"],"Your private network, background jobs and whether a better model is waiting for your OK.")]
+# the tools that change something: datasets' (with a scope of their own) and those only Fusion's own token gets
+MCP_MAKES=["create_dataset","add_examples","edit_example","new_dataset_version","freeze_dataset_version","export_dataset_version"]
+MCP_OWNER=["transcribe_rest","tag_files","confirm_person_suggestions","reject_person_suggestions"]
 PROMPTS=["What did John and I decide about the London trip? Quote the moment.","Who do I talk with most about launches, and what do they usually say?",
 "Find the meeting where a whiteboard was on screen and show me the frames.","What happened on 2 March 2024? Recordings, files and who was there.",
 "Find photos of receipts from last month and anything taken near them.","Is my GPU machine online on the mesh, and is the faces model waiting for my OK?"]
 MCP_TITLE="Fusion for AI assistants: an MCP server over your own knowledge"
-MCP_DESC="Fusion's built-in MCP server gives ChatGPT, Claude and other assistants 31 read-only tools over your recordings, people, graph, pictures, video, sounds and machines, signed in with OAuth 2.1."
+MCP_DESC="Fusion's built-in MCP server gives ChatGPT, Claude and other assistants 48 tools to search and read your recordings, people, graph, pictures, video, sounds and documents, signed in with OAuth 2.1."
 # the builder's own use: totals only, never names, content or screens of that archive
 USE=[("36,116","recordings"),("2,016","hours of audio"),("1,387","hours transcribed"),("111,999","transcript lines"),("268","AI notes, summaries and reports")]
 usage=f'''<section class="band usage" id="in-use" aria-labelledby="use-h"><p class="kicker">In daily use</p><h2 id="use-h">Used every day by its builder.</h2>
@@ -593,9 +632,9 @@ mcp_page=f'''<!DOCTYPE html>
 {nav}
 <main>
 <section class="band hero mcp-hero"><p class="eyebrow"><a href="./">Fusion</a> · for AI assistants</p><h1 class="headline">Your knowledge, in the assistant you already use.</h1>
-<p class="what">Fusion has a built-in MCP server. Connect ChatGPT, Claude, Cursor or any MCP client and it can search and read what Fusion knows about your life: conversations, people, the graph, pictures, video frames, sounds, and your own machines. <b>{n_tools} tools, every one read-only</b>: an assistant can look, never change, delete or send.</p></section>
+<p class="what">Fusion has a built-in MCP server. Connect ChatGPT, Claude, Cursor or any MCP client and it can search and read what Fusion knows about your life: conversations, people, the graph, pictures, video frames, sounds, and your own machines. <b>{n_tools} tools only read.</b> If you allow it when you sign the assistant in, {len(MCP_MAKES)} more make datasets, and what they add waits for your review. None deletes a file or sends anything.</p></section>
 <section class="band"><h2>The tools</h2><p class="sub">As the code has them today. With several namespaces (Work, Home), the recordings' tools take a namespace or "all". Answers cite recordings as [#id @ hh:mm:ss] and files as [x12 p.3].</p>
-<div class="caps mcp-caps">{''.join(f'<div class="cap"><b>{e(t)}</b><p>{e(d)}</p><p class="tools">{"".join(f"<code>{x}</code>" for x in ts)}</p></div>' for t,ts,d in MCP_TOOLS)}</div></section>
+<div class="caps mcp-caps">{''.join(f'<div class="cap"><b>{e(t)}</b><p>{e(d)}</p><p class="tools">{"".join(f"<code>{x}</code>" for x in ts)}</p></div>' for t,ts,d in MCP_TOOLS+[('Make datasets, if you allow it',MCP_MAKES,'New datasets and examples from what it finds. Each waits for your review.'),("With Fusion\'s own token only",MCP_OWNER,'Transcribe the parts left out, tag files, and say yes or no to who someone is.')])}</div></section>
 <section class="band"><h2>Connect an assistant</h2><ol class="steps">
 <li><b>Turn it on.</b> In Fusion, open Settings › MCP and remote access and turn on the MCP server. On this computer (Claude Code, Claude Desktop, Cursor, VS Code), copy the client setup shown there, with its token.</li>
 <li><b>For assistants on the web</b> (ChatGPT, Claude's custom connectors), turn on Remote access: a Cloudflare quick tunnel or your own domain. Fusion itself goes through it only if you open it, behind a sign-in.</li>
@@ -603,7 +642,7 @@ mcp_page=f'''<!DOCTYPE html>
 <li><b>Disconnect any time</b> from the same settings: its tokens stop working at once.</li></ol>
 <p class="sub">Full steps and the endpoints for developers: <a href="docs/user/mcp-oauth.html">OAuth setup</a> · <a href="docs/user/mcp.html">the MCP page in the docs</a>.</p></section>
 <section class="band"><h2>Things to ask</h2><ul class="prompts">{''.join(f"<li>“{e(x)}”</li>" for x in PROMPTS)}</ul>
-<p class="sub">Not yet: write tools (adding a note, naming a voice, starting a workflow). Everything is read-only today.</p></section>
+<p class="sub">Not yet: adding a note or starting a workflow from another assistant. Fusion\'s own assistant does both.</p></section>
 </main>
 </body></html>'''
 outputs={'site/mcp.html':mcp_page,'site/index.html':page,'site/catalogue.html':catalogue,'site/llms-full.txt':"\n".join(full).rstrip()+"\n",'site/sitemap.xml':sitemap()}

@@ -44,7 +44,7 @@
 .tour-cam{position:absolute;inset:0;will-change:transform}
 .tour-cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;display:block;opacity:0;will-change:opacity,transform}
 .tour-hl{position:absolute;border:2.5px solid var(--tacc);border-radius:12px;box-shadow:0 0 0 9999px rgba(11,13,18,.22),0 0 28px rgba(91,130,255,.55);opacity:0;pointer-events:none}
-.tour-mosaic{position:absolute;inset:0;display:grid;grid-template-columns:repeat(6,1fr);gap:1.2%;padding:2%;background:#0b0d12;opacity:0;align-content:center}
+.tour-mosaic{position:absolute;inset:0;display:grid;grid-template-columns:repeat(7,1fr);gap:1%;padding:2%;background:#0b0d12;opacity:0;align-content:center}
 .tour-mosaic img{width:100%;aspect-ratio:1480/1125;object-fit:cover;border-radius:3px;display:block;will-change:transform,opacity}
 .tour-base{position:relative;height:clamp(8px,1.4vw,16px);margin:2.8% -7% 0;border-radius:0 0 14px 14px;background:linear-gradient(#3a3c42,#1c1d21);opacity:0}
 .tour-base:before{content:"";position:absolute;left:42%;right:42%;top:0;height:40%;border-radius:0 0 8px 8px;background:#121316}
@@ -74,7 +74,7 @@
  .tour.live .tc-intro .tc-verbs{justify-content:center;font-size:16px}
  .tour-dots{right:50%;top:auto;bottom:12px;transform:translateX(50%);flex-direction:row;gap:0}
  .tour-intro{top:5%}
- .tour-mosaic{grid-template-columns:repeat(5,1fr)}
+ .tour-mosaic{grid-template-columns:repeat(7,1fr)}
 }
 @media print{.tour{background:none;color:inherit}.tour-skip{display:none}.tc{break-inside:avoid}.tc p,.tc ul{color:inherit}}
 .tc-logos{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px;font-size:13px;color:var(--tmute)}

@@ -1,9 +1,10 @@
 # Trust boundaries
 
-**Trust changes at eight edges; each has one check, and this page names it and the file it lives in.**
+**Trust changes at ten edges; each has one check, and this page names it and the file it lives in.**
 
 **What:** Where data crosses from something Fusion trusts to something it doesn't, or back: the browser, the local
-machine, the sandbox VM, plugins, remote AI providers, the tunnel, mesh nodes and the phone.
+machine, the sandbox VM, plugins, remote AI providers, the tunnel, mesh nodes, the phone, an AI that acts, and what is
+stored.
 
 **Where:** Section 2 of the [threat model](../threat-model.md). Every check named here is in `rust/` (or `desktop/`).
 
@@ -43,25 +44,28 @@ flowchart TB
   CORE -- "(4) own folders, declared hosts" --> PL
   CORE -- "(4) allowed only" --> PROG
   CORE -- "(5) prompt only" --> AI
-  CF -- "(6) OAuth, read-only" --> GATE
+  CF -- "(6) OAuth, by scope" --> GATE
   GATE --> CORE
   TG -- "(6) owner only" --> CORE
   NODE -- "(7) Noise keys" --> CORE
   PHONE -- "(8) certificate, then token" --> G
 ```
 
-*Numbers match the sections below; boundary 2 is the computer itself, between Fusion and the other programs you run.*
+*Numbers match the sections below. Boundary 2 is the computer itself, between Fusion and the other programs you run; 9 is
+inside the process, between a model and the app's actions; 10 is the disk and the services that keep copies.*
 
 | # | Boundary | The check | Code | Status |
 |---|---|---|---|---|
 | 1 | Browser to Fusion | Bound to `127.0.0.1`; token; Host; `X-Fusion` | `rust/app/src/guard.rs`, `rust/app/src/ui.rs` | ✅ |
 | 2 | Fusion and the local machine | Owner-only files, OS secret store, Ask never reads secrets | `rust/config/src/vault.rs`, `rust/ask/src/folders.rs` | ✅ |
-| 3 | Fusion to a sandbox VM | Only the folders a tool needs; no network unless the tool needs it | `rust/sandbox` | ⚙️ builds with the `sandbox` feature |
-| 4 | Fusion to plugins | WASI folders, declared hosts, approvals | `rust/plugins` | ✅; programs have no OS sandbox |
+| 3 | Fusion to a sandbox VM | Only the folders a tool needs; no network unless the tool needs it | `rust/sandbox` | ⚙️ Mac and Linux; not Windows |
+| 4 | Fusion to plugins | WASI folders, declared hosts, approvals | `rust/plugins` | ✅; programs have the system's sandbox on Linux and macOS, none on Windows |
 | 5 | Fusion to remote AI providers | Off until added; budgets; only the prompt a task needs | `rust/reads/src/llm.rs`, `rust/ask`, `rust/spend` | ✅ |
 | 6 | Internet to Fusion (tunnel, webhooks, bot) | MCP gate and OAuth; hook tokens; one Telegram owner | `rust/mcp`, `rust/steps/src/hooks.rs`, `rust/telegram` | ✅ |
 | 7 | Fusion to mesh nodes | Noise XX with pinned keys; private routes only | `rust/nodes`, `rust/sandbox/src/route.rs` | ✅; not run on two physical machines |
-| 8 | Phone or laptop to Fusion | A Nebula certificate Fusion signed, then the token | `rust/mesh` | ✅ |
+| 8 | Phone or laptop to Fusion | A Nebula certificate Fusion signed, then the token; a paired phone's own token inside locked calls | `rust/mesh`, `rust/app/src/phones.rs` | ✅ |
+| 9 | A model to the app's actions | The mode you picked; what no AI may call | `rust/actions` | ✅ |
+| 10 | Fusion to the disk and to stores | One key, when you lock them; backups always | `rust/db`, `rust/crypt`, `rust/stores` | ✅ (off until turned on) |
 
 ## 1. The browser
 
@@ -91,7 +95,8 @@ sequenceDiagram
 - **Token.** Every request carries the token from `web.token`, as `Authorization: Bearer` or the sign-in cookie
   (`pytts_token`; `fusion_token` is taken too). The cookie is `HttpOnly; SameSite=Strict`. Compared in constant
   time; a wrong sign-in at `/api/login` waits half a second.
-- **Exceptions.** `POST /hooks/<id>` (its own token); GET and HEAD of `/iiif/...` and `/public/...` (only recordings
+- **Exceptions.** `POST /hooks/<id>` (its own token); `/phone/v1/` (the device's token); the functions' invoke address (its
+  own keys, private addresses only); `POST /api/states` and its task calls (the task's token); GET and HEAD of `/iiif/...` and `/public/...` (only recordings
   you marked public answer, with `Access-Control-Allow-Origin: *`); `/api/login`.
 - **The desktop window** is Tauri 2 with a content security policy (`desktop/src-tauri/tauri.conf.json`); it may
   show only the app's own pages (`desktop/src-tauri/src/guard.rs`), and signs in by passing the token as a header.
@@ -129,7 +134,8 @@ flowchart LR
 
 WebAssembly modules and Python code run in wasmtime with WASI preview 1: no sockets, no environment, time, memory
 and CPU caps. Calls out go through the host, to hosts in `permissions.network` (a plugin) or the sites the node names (Python) only. An outside program (`exec`) runs
-only once you allow that plugin, with an emptied environment, as you, and with no OS sandbox. Detail:
+only once you allow that plugin, with an emptied environment, in the system's sandbox on Linux and macOS and as you on
+Windows. A plugin's screen is a frame that loads nothing and calls only what you allowed. Detail:
 [sandbox](sandbox.md).
 
 ## 5. Remote AI providers
@@ -138,7 +144,8 @@ Nothing goes to a cloud model until you add a provider in Settings › AI. Then 
 needs: your question and the passages picked to answer it, or what a workflow node sends. Every call goes through the
 spend guard in the LLM clients (`fusion_reads::llm::Client::chat`, `fusion_ask`'s client), priced before it is sent
 and refused when a budget would be crossed. A model's answer is untrusted text: it can't run code or change data
-except through tools the task gave it, and archive tools only read.
+except through tools the task gave it. In Ask and the assistant those are the app's actions, under your mode (9). Numbers
+you hide on documents are masked before a remote model sees the text.
 
 ## 6. The tunnel, webhooks and the bot
 
@@ -156,7 +163,7 @@ sequenceDiagram
   O-->>M: Allow
   M-->>App: code, then tokens
   App->>M: /mcp with access token
-  M-->>App: read-only tool answers
+  M-->>App: answers, by its scope
 ```
 
 *An AI app through the tunnel: it reaches the MCP server, and the owner allows it once.*
@@ -189,13 +196,50 @@ have added a node. Sandboxes go to a node only at a mesh or private address (`ru
 answers DBpedia questions only from its own network and never forwards them to a public address. On the mesh, Fusion
 signs only machines already linked in Nodes, as kind *fusion*.
 
+A task handed to a node goes on while this computer is away (ADR-156): the node starts nothing else, never spends, sends or
+writes to the archive, and refuses a computer that was replaced. A rented machine (ADR-109) gets a key made for it alone, may
+only say hello, join the mesh and run sandboxes, and is revoked when it stops.
+
 ## 8. The phone (and laptops)
+
+The iPhone and iPad app is paired by a code from Settings (10 minutes, once) and calls Fusion with a token of its own; what
+it may read and change has a switch for each device, and never includes settings, sign-in, workflows or plugins
+(`PASSED` in `rust/app/src/phones.rs`). *Unpair* ends it.
 
 A phone joins the mesh with Mobile Nebula and a certificate Fusion signed for its public key; Fusion never sees a
 private key it didn't make, and shows one it made only once. Revoking puts every certificate the device had on the
 blocklist that every config carries. A packet whose source isn't its device's certificate address is dropped. A
 device on the mesh then reaches the web app, API and node ports at 10.73.0.1 and still needs the token: it is
 trusted like a browser on this machine, so add only your own devices.
+
+## 9. An AI that acts
+
+```mermaid
+flowchart LR
+  TEXT["Files, email, pages"] -- "may steer" --> MODEL["Model"]
+  MODEL -- "asks for an action" --> MODE{"Your mode"}
+  MODE -- "allowed" --> APP["The app, with its guard and budgets"]
+  MODE -- "not by itself" --> YOU["A question for you"]
+  YOU -- "yes" --> APP
+  MODEL -. "never" .-> KEYS["Keys, sign-in, budgets, approvals"]
+```
+
+*A model asks; the mode, or you, decides; some things it can't ask for at all.*
+
+Ask and the assistant can do what the app can (ADR-129, ADR-154). Each action is a read, a change, a change to files on this
+computer, a delete or a paid step, and the mode says which of them run without asking. What no mode allows is a fixed list
+in code, not a setting (`never()` in `rust/actions/src/lib.rs`): permissions and approvals, budgets and prices, letting code
+run, sign-in, tokens, keys and the recovery key, encryption, sync, phones, who may reach Fusion from outside, the clipboard
+history, cameras, microphones and screens, numbers hidden on documents, and the mode itself. An action's body that carries a
+secret is refused too. AI apps over MCP don't get these actions.
+
+## 10. What is stored
+
+One key locks the databases, the files Fusion makes from yours, the vault and the default store, once you turn each on
+(ADR-150). It is in the OS secret store, and in a copy that only your recovery key, passphrase or GPG key opens. Locked files
+leave this computer with their names locked too. Work that waits on another of your machines is locked with a key only that
+machine has. A phone keeps answers it was given in its own app's space. What stays readable is listed in
+[not provided](threat-model/not-provided.md); [encryption](../user/encryption.md) has the steps.
 
 ## See also
 

@@ -10,6 +10,8 @@ description = "Fusion's default store, snapshots of the catalogue and its indexe
 [dependencies]
 # files Fusion keeps locked (ADR-150)
 fusion-crypt = { path = "../crypt" }
+# the clipboard history's files are locked with the ones Fusion makes (ADR-150)
+fusion-clips = { path = "../clips" }
 fusion-resources = { path = "../resources" }
 pycompat = { path = "../pycompat" }
 fusion-config = { path = "../config" }

@@ -13,3 +13,23 @@
 /* To-dos (ADR-163), on their page and on a home's. */
 .fu-todo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--fu-line, #8882); }
 .fu-todo input[type="date"] { font: inherit; color: inherit; background: transparent; border: 1px solid var(--fu-line, #8886); border-radius: 8px; padding: 4px 8px; color-scheme: light dark; }
+.fu-todosrc { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; color: var(--fu-ink-2); }
+.fu-todosrc a { color: var(--fu-link); min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+.fu-todosrc a:hover { text-decoration: underline; }
+/* a line of the whole list: from notes, a call or an email, or suggested */
+.fu-found { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; padding: 12px 0; border-bottom: 1px solid var(--fu-line); }
+.fu-foundicon { width: 26px; margin-right: 9px; display: grid; justify-items: center; padding-top: 2px; color: var(--fu-ink-2); }
+.fu-found:has(.fu-todosrc a):not(:has(.fu-foundacts)) { padding-bottom: 2px; }
+.fu-found > div { min-width: 0; overflow-wrap: anywhere; }
+.fu-found p { margin: 0; line-height: 1.45; color: var(--fu-ink); }
+.fu-found .fu-foundquote { color: var(--fu-ink-2); }
+.fu-found[data-done] .fu-foundtext { text-decoration: line-through; color: var(--fu-ink-2); }
+.fu-foundacts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+/* Home: a few lines under the box, no more */
+.fu-hometodos { width: 100%; max-width: 640px; margin-top: 44px; text-align: left; }
+.fu-hometodos h2 { margin: 0 0 4px; font: 800 1.1875rem/1.3 var(--fu-font); letter-spacing: -.01em; }
+.fu-hometodos h3 { margin: 18px 0 0; font: 600 1rem/1.4 var(--fu-font); color: var(--fu-ink-2); }
+.fu-hometodos ul { margin: 0; padding: 0; list-style: none; }
+.fu-hometodos b[data-late] { color: var(--fu-negative); }
+.fu-homemore { display: inline-flex; align-items: center; min-height: 44px; color: var(--fu-link); font: 600 1rem/1.2 var(--fu-font); text-decoration: none; }
+.fu-homemore:hover { text-decoration: underline; }

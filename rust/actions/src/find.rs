@@ -32,7 +32,7 @@ fn same_as(w: &str) -> &str {
         "movie" | "film" | "clip" => "video",
         "pdf" | "doc" | "paper" => "document",
         "show" | "list" | "display" | "see" | "view" => "show",
-        "delete" | "erase" | "trash" | "bin" | "discard" | "rid" | "throw" => "delete",
+        "delete" | "drop" | "erase" | "trash" | "bin" | "discard" | "rid" | "throw" => "delete",
         "remove" | "take" => "remove",
         "make" | "create" | "new" | "build" => "make",
         "begin" | "start" | "launch" => "start",

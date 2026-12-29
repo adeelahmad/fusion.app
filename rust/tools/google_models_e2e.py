@@ -61,10 +61,10 @@ def run(app, flow, rid, seconds=600):
         st, its = app.api("GET", f"/api/flows/runs/{n}/items?limit=100")
         return {i["node"]: i for i in (its or {}).get("items", [])} if st == 200 else {}
 
-    ended = ("done", "failed", "skipped", "blocked", "cancelled")
+    ended = ("done", "cached", "failed", "skipped", "blocked", "cancelled")
     got = until(f"{flow} on x{rid} ended", items, lambda i: i and all(v["state"] in ended for v in i.values()), seconds)
     for node, i in sorted((got or {}).items()):
-        check(i["state"] == "done", f"{flow}: {node} is {i['state']} {str(i.get('error') or '')[:300]}")
+        check(i["state"] in ("done", "cached"), f"{flow}: {node} is {i['state']} {str(i.get('error') or '')[:300]}")
     return got or {}
 
 

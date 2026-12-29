@@ -4,6 +4,9 @@
 //! A transformer reads the voice (kept as what it leaves in the transformer's memory) and the text, and makes one
 //! short row of numbers for each 80 ms of speech; a small network turns noise into each row; a decoder (Kyutai's Mimi)
 //! turns the rows into sound.
+//!
+//! Phonon (Gradium, Apache-2.0) grew out of it, for English: a transformer half as wide that hears the voice as rows
+//! of its own, and is told how many people speak. It is read here too, from the file Google's MediaPipe reads.
 
 use std::collections::HashMap;
 
@@ -17,8 +20,9 @@ pub const RATE: usize = 24_000;
 /// The most word pieces said in one go: it skips words in longer ones.
 pub const MOST_PIECES: usize = 50;
 
+/// Pocket TTS's width; Phonon's is half that. Both split it in heads of [`HEAD`].
 const WIDTH: usize = 1024;
-const HEADS: usize = 16;
+const HEAD: usize = 64;
 const LAYERS: usize = 6;
 /// The numbers in a row.
 const ROW: usize = 32;
@@ -30,11 +34,39 @@ const MIMI_HEADS: usize = 8;
 const MIMI_BACK: usize = 250;
 /// The decoder's steps in a row.
 const STEPS: usize = 16;
-/// How much the voice varies from one reading to the next (Kyutai's own setting).
-const WARMTH: f64 = 0.3;
-const ENDED: f32 = -4.0;
-/// The first rows can look like an ending before anything is said.
-const LEAST_ROWS: usize = 6;
+
+/// Which of the two a file is, and what goes with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Pocket,
+    Phonon,
+}
+
+impl Kind {
+    /// How much the voice varies from one reading to the next (each maker's own setting).
+    fn warmth(self) -> f64 {
+        match self {
+            Kind::Pocket => 0.3,
+            Kind::Phonon => 0.8,
+        }
+    }
+
+    /// How sure of having ended is an ending.
+    fn ended(self) -> f32 {
+        match self {
+            Kind::Pocket => -4.0,
+            Kind::Phonon => 4.0,
+        }
+    }
+
+    /// The first rows can look like an ending before anything is said.
+    fn least_rows(self) -> usize {
+        match self {
+            Kind::Pocket => 6,
+            Kind::Phonon => 1,
+        }
+    }
+}
 
 fn odd(what: &str) -> Error {
     Error(format!("the voice model's file can't be read ({what})"))
@@ -71,14 +103,28 @@ fn halves(b: &[u8]) -> Vec<f32> {
 /// A part's weights by name, as one long row each (the file doesn't say their shapes).
 struct Weights {
     by_name: HashMap<String, Vec<f32>>,
+    kind: Kind,
     device: Device,
 }
 
+fn floats(b: &[u8]) -> Vec<f32> {
+    b.as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+        .collect()
+}
+
 impl Weights {
-    /// The named weights of `file`: a whole part (`PKTW`), or only the weights at its end.
+    /// The named weights of `file`: a whole part (`PKTW`, or `PHNW`: Phonon's), or only the weights at its end.
     fn read(file: &[u8], device: &Device) -> Result<Weights> {
         let mut r = Reader(file);
-        if file.starts_with(b"PKTW") {
+        let kind = if file.starts_with(b"PHNW") {
+            Kind::Phonon
+        } else {
+            Kind::Pocket
+        };
+        if kind == Kind::Phonon || file.starts_with(b"PKTW") {
             r.take(8)?;
         }
         let mut by_name = HashMap::new();
@@ -88,19 +134,14 @@ impl Weights {
                 .map_err(|_| odd("a name"))?
                 .to_string();
             let values = match (r.number()?, r.number()?) {
+                (0, count) => floats(r.take(count * 4)?),
                 (1, count) => halves(r.take(count * 2)?),
                 (2, count) => {
                     let rows = r.number()?;
                     if rows == 0 || count % rows != 0 {
                         return Err(odd(&name));
                     }
-                    let scales: Vec<f32> = r
-                        .take(rows * 4)?
-                        .as_chunks::<4>()
-                        .0
-                        .iter()
-                        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                        .collect();
+                    let scales = floats(r.take(rows * 4)?);
                     r.take(count)?
                         .chunks_exact(count / rows)
                         .zip(scales)
@@ -116,6 +157,7 @@ impl Weights {
         }
         Ok(Weights {
             by_name,
+            kind,
             device: device.clone(),
         })
     }
@@ -219,6 +261,8 @@ struct Layer {
     down: Linear,
     scales: Option<(Tensor, Tensor)>,
     heads: usize,
+    /// The bend between the two linear steps worked out exactly, not nearly.
+    exact: bool,
 }
 
 /// What a layer remembers: keys and values, (1, heads, time, size) each.
@@ -242,6 +286,7 @@ impl Layer {
                 None
             },
             heads,
+            exact: w.kind == Kind::Phonon,
         })
     }
 
@@ -259,7 +304,8 @@ impl Layer {
             None => Ok(t),
         };
         let x = (x + scale(self.looked.on(&merge_heads(seen)?)?, true)?)?;
-        let y = self.up.on(&self.norm2.forward(&x)?)?.gelu()?;
+        let y = self.up.on(&self.norm2.forward(&x)?)?;
+        let y = if self.exact { y.gelu_erf() } else { y.gelu() }?;
         &x + scale(self.down.on(&y)?, false)?
     }
 
@@ -315,7 +361,7 @@ struct FlowBlock {
 }
 
 impl Flow {
-    fn load(w: &mut Weights) -> Result<Flow> {
+    fn load(w: &mut Weights, width: usize) -> Result<Flow> {
         let at = "flow_lm.flow_net";
         let mut times = Tensor::zeros(FLOW, DType::F32, &w.device)?;
         for (i, time) in [0f64, 1.0].into_iter().enumerate() {
@@ -331,7 +377,11 @@ impl Flow {
                 .on(&x)?
                 .squeeze(0)?;
             let alpha = w.get(&format!("{at}.3.alpha"), FLOW)?;
-            let spread = f64::from(x.var(0)?.to_scalar::<f32>()?) + 1e-5;
+            let spread = match w.kind {
+                Kind::Pocket => x.var(0)?,
+                Kind::Phonon => x.sqr()?.mean(0)?,
+            };
+            let spread = f64::from(spread.to_scalar::<f32>()?) + 1e-5;
             times = (times + ((x * alpha)? * (0.5 / spread.sqrt()))?)?;
         }
         let blocks = (0..FLOW_BLOCKS)
@@ -346,7 +396,7 @@ impl Flow {
             })
             .collect::<Result<_>>()?;
         Ok(Flow {
-            said: w.linear(&format!("{at}.cond_embed"), WIDTH, FLOW, true)?,
+            said: w.linear(&format!("{at}.cond_embed"), width, FLOW, true)?,
             noise: w.linear(&format!("{at}.input_proj"), ROW, FLOW, true)?,
             times,
             blocks,
@@ -533,7 +583,12 @@ impl Voice {
             Ok(Tensor::from_vec(all, (1, t, WIDTH), device)?)
         };
         (0..LAYERS)
-            .map(|_| Ok((split_heads(&part()?, HEADS)?, split_heads(&part()?, HEADS)?)))
+            .map(|_| {
+                Ok((
+                    split_heads(&part()?, WIDTH / HEAD)?,
+                    split_heads(&part()?, WIDTH / HEAD)?,
+                ))
+            })
             .collect::<Result<_>>()
             .map(Voice)
     }
@@ -541,6 +596,10 @@ impl Voice {
 
 /// One language's model.
 pub struct Pocket {
+    kind: Kind,
+    width: usize,
+    /// What Phonon adds to every row: one person speaks, at the usual length.
+    told: Option<Tensor>,
     words: Tensor,
     layers: Vec<Layer>,
     norm: LayerNorm,
@@ -555,27 +614,79 @@ pub struct Pocket {
 impl Pocket {
     pub fn load(file: &[u8], device: &Device) -> Result<Pocket> {
         let mut w = Weights::read(file, device)?;
-        let w = &mut w;
-        let long = w
+        let words = w
             .by_name
-            .get("flow_lm.conditioner.embed.weight")
-            .map_or(0, |v| v.len() / WIDTH);
+            .remove("flow_lm.conditioner.embed.weight")
+            .ok_or_else(|| odd("the words"))?;
+        Pocket::of(w, words, WIDTH, None)
+    }
+
+    /// Phonon, whose table of words is a part of its own: rows of plain numbers.
+    pub fn phonon(file: &[u8], words: &[u8], device: &Device) -> Result<Pocket> {
+        let mut w = Weights::read(file, device)?;
+        if w.kind != Kind::Phonon {
+            return Err(odd("it isn't Phonon"));
+        }
+        let width = WIDTH / 2;
+        let at = "flow_lm.condition_provider.conditioners";
+        // one speaker is the second of its rows
+        let people = w
+            .get(&format!("{at}.num_speakers.embed.weight"), (32, 16))?
+            .narrow(0, 1, 1)?;
+        let people = w
+            .linear(&format!("{at}.num_speakers.output_proj"), 16, width, false)?
+            .on(&people)?;
+        // (no longer or shorter than usual: the cosines of nothing are one, its sines nothing)
+        let usual: Vec<f32> = (0..128).map(|i| f32::from(i < 64)).collect();
+        let length = w
+            .linear(
+                &format!("{at}.duration_delta.output_proj"),
+                128,
+                width,
+                false,
+            )?
+            .on(&Tensor::from_vec(usual, (1, 128), device)?)?;
+        Pocket::of(w, floats(words), width, Some((people + length)?))
+    }
+
+    fn of(mut w: Weights, words: Vec<f32>, width: usize, told: Option<Tensor>) -> Result<Pocket> {
+        let w = &mut w;
+        let long = words.len() / width;
         Ok(Pocket {
-            words: w.get("flow_lm.conditioner.embed.weight", (long, WIDTH))?,
+            kind: w.kind,
+            width,
+            told,
+            words: Tensor::from_vec(words, (long, width), &w.device)?,
             layers: (0..LAYERS)
                 .map(|i| {
                     let at = format!("flow_lm.transformer.layers.{i}");
-                    Layer::load(w, &at, WIDTH, HEADS, false)
+                    Layer::load(w, &at, width, width / HEAD, false)
                 })
                 .collect::<Result<_>>()?,
-            norm: w.norm("flow_lm.out_norm", WIDTH, 1e-5)?,
-            ended: w.linear("flow_lm.out_eos", WIDTH, 1, true)?,
-            row_in: w.linear("flow_lm.input_linear", ROW, WIDTH, false)?,
+            norm: w.norm("flow_lm.out_norm", width, 1e-5)?,
+            ended: w.linear("flow_lm.out_eos", width, 1, true)?,
+            row_in: w.linear("flow_lm.input_linear", ROW, width, false)?,
             start: w.get("flow_lm.bos_emb", (1, ROW))?,
             mean: w.get("flow_lm.emb_mean", (1, ROW))?,
             spread: w.get("flow_lm.emb_std", (1, ROW))?,
-            flow: Flow::load(w)?,
+            flow: Flow::load(w, width)?,
         })
+    }
+
+    /// Phonon's voice: rows as wide as the model, which it hears before the text.
+    pub fn hear(&self, rows: &[u8]) -> Result<Voice> {
+        let rows = floats(rows);
+        if rows.is_empty() || !rows.len().is_multiple_of(self.width) {
+            return Err(odd("a voice"));
+        }
+        let device = self.words.device();
+        let shape = (rows.len() / self.width, self.width);
+        let rows = Tensor::from_vec(rows, shape, device)?;
+        let heads = self.width / HEAD;
+        let none = Tensor::zeros((1, heads, 0, HEAD), DType::F32, device)?;
+        let mut memory = vec![(none.clone(), none); self.layers.len()];
+        self.think(&rows, &mut memory)?;
+        Ok(Voice(memory))
     }
 
     fn think(&self, x: &Tensor, memory: &mut [Memory]) -> Result<Tensor> {
@@ -606,6 +717,7 @@ impl Pocket {
         self.think(&words, &mut memory)?;
         let most = ((pieces.len() as f64 / 3.0 + 2.0) * 12.5).ceil() as usize;
         let mut noise = Noise::of(pieces);
+        let warmth = self.kind.warmth().sqrt();
         let mut row = self.start.clone();
         let mut rows = Vec::new();
         let mut end = None;
@@ -613,17 +725,22 @@ impl Pocket {
             if stop() {
                 break;
             }
-            let said = self.think(&self.row_in.on(&row)?, &mut memory)?;
+            let mut next = self.row_in.on(&row)?;
+            if let Some(t) = &self.told {
+                next = (next + t)?;
+            }
+            let said = self.think(&next, &mut memory)?;
             let ended = self.ended.on(&said)?.flatten_all()?.to_vec1::<f32>()?;
-            if end.is_none() && at >= LEAST_ROWS && ended.first().is_some_and(|e| *e > ENDED) {
+            if end.is_none()
+                && at >= self.kind.least_rows()
+                && ended.first().is_some_and(|e| *e > self.kind.ended())
+            {
                 end = Some(at);
             }
             if end.is_some_and(|e| at >= e + after) {
                 break;
             }
-            let n: Vec<f32> = (0..ROW)
-                .map(|_| (noise.next() * WARMTH.sqrt()) as f32)
-                .collect();
+            let n: Vec<f32> = (0..ROW).map(|_| (noise.next() * warmth) as f32).collect();
             row = self
                 .flow
                 .row(&said, &Tensor::from_vec(n, (1, ROW), device)?)?;

@@ -190,8 +190,7 @@ async fn list(State(s): State<AskState>, m: Method, h: HeaderMap) -> Response {
             .iter()
             .map(|s| json!({"id": s.0, "name": s.1}))
             .collect();
-        let voices: Vec<Value> = fusion_ml::speech::VOICES
-            .iter()
+        let voices: Vec<Value> = fusion_ml::speech::Voice::here()
             .map(|v| json!({"id": v.id, "name": v.name(), "language": v.language}))
             .collect();
         Ok(json!({"made": made, "styles": styles, "voices": voices}))

@@ -1,5 +1,6 @@
 // /capture - everything that brings files in: record, add files or a link by hand, what's being read now, and the
 // sources that bring things in by themselves, each with its own card.
+import {pausedUntil, pauseClips, resumeClips} from './clips';
 import {ReactNode, useEffect, useRef, useState} from 'react';
 import {FeedCard, FollowDialog, Followed} from './feeds';
 import {Button} from '@react-spectrum/s2/Button';
@@ -247,12 +248,15 @@ export default function CapturePage() {
   ];
   if (clips.data) {
     let s = clips.data.settings;
-    sources.push({key: 'clips', icon: 'clipboard', title: 'Clipboard', meta: s.on ? `What you copy, kept ${s.days ? plural(s.days, 'day') : 'for good'}` : 'What you copy', tone: s.on ? 'good' : 'off', state: s.on ? 'On' : 'Off',
+    sources.push({key: 'clips', icon: 'clipboard', title: 'Clipboard', meta: s.on ? `What you copy, kept ${s.days ? plural(s.days, 'day') : 'for good'}` : 'What you copy', tone: clips.data.paused ? 'wait' : s.on ? 'good' : 'off', state: clips.data.paused ? 'Paused' : s.on ? 'On' : 'Off',
       card: () => (
         <>
-          <CardHead type="Clipboard" title="What you copy" meta={s.on ? `${plural(clips.data.size.clips, 'thing')} kept, ${size(clips.data.size.bytes)}` : 'Off: nothing you copy is kept'}>
+          <CardHead type="Clipboard" title="What you copy" meta={clips.data.paused ? pausedUntil(s.until) : s.on ? `${plural(clips.data.size.clips, 'thing')} kept, ${size(clips.data.size.bytes)}` : 'Off: nothing you copy is kept'}>
             {s.on ? <Act main icon="clipboard" href="/clipboard">See them</Act> : <Act main icon="play" onPress={() => put('/api/clips/settings', {on: true}).then(clips.reload, oops)}>Turn on</Act>}
-            {s.on ? <Act icon="pause" onPress={() => put('/api/clips/settings', {on: false}).then(clips.reload, oops)}>Turn off</Act> : <Act icon="settings" href="/clipboard">Settings</Act>}
+            {s.on && (clips.data.paused
+              ? <Act icon="play" onPress={() => resumeClips().then(clips.reload, oops)}>Resume</Act>
+              : <Act icon="pause" onPress={() => pauseClips(60).then(clips.reload, oops)}>Pause for an hour</Act>)}
+            {s.on ? <Act icon="close" onPress={() => put('/api/clips/settings', {on: false}).then(clips.reload, oops)}>Turn off</Act> : <Act icon="settings" href="/clipboard">Settings</Act>}
           </CardHead>
           <Facts rows={[['Kept for', s.days ? plural(s.days, 'day') : 'Always'], ['Pictures', s.pictures ? 'Kept too' : 'Not kept'], ['Passwords', s.skip_secrets ? 'Left out' : 'Kept'], ['Never from', s.forbidden.map((a: any) => a.name).join(', ')]]} />
         </>

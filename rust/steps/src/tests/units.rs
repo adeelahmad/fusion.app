@@ -151,6 +151,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "make.text",
             "make.translate",
             "math.expr",
+            "media.ask",
             "media.embed",
             "media.parts",
             "media.split",

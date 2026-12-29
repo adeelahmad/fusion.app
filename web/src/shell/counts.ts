@@ -26,7 +26,7 @@ const LOAD: Record<string, () => Promise<Counts>[]> = {
     from('/api/search/all?every=1&per=1&quiet=1&type=document', d => ({'/resources?tab=all&kind=document': d.total})),
     from('/api/search/all?every=1&per=1&quiet=1&type=page', d => ({'/resources?tab=all&kind=webpage': d.total})),
     from('/api/homes', d => ({'/homes': d.homes.filter((h: any) => !h.archived).length})),
-    from('/api/todos', d => ({'/todos': d.open})),
+    from('/api/todos/all', d => ({'/todos': d.open})),
     from('/api/collections', d => ({'/collections': (Array.isArray(d) ? d : d.collections || []).length})),
     from('/api/kinds', d => ({'/kinds': (d.classes || []).filter((c: any) => c.things > 0).length}))
   ],
@@ -39,7 +39,7 @@ const LOAD: Record<string, () => Promise<Counts>[]> = {
     from('/api/mail', d => ({'/capture/email': d.accounts.length})),
     from('/api/mail/inbox?show=waiting&limit=1', d => ({'/inbox': d.total})),
     from('/api/phones', d => ({'/capture/phone': d.phones.length})),
-    from('/api/clips/settings', d => ({'/clipboard': d.settings.on ? 'On' : 'Off'})),
+    from('/api/clips/settings', d => ({'/clipboard': d.paused ? 'Paused' : d.settings.on ? 'On' : 'Off'})),
     from('/api/capture', d => ({'/capture/screen': d.settings.on ? 'On' : 'Off'})),
     from('/api/dictionary?limit=1', d => ({'/dictionary': d.total}))
   ],

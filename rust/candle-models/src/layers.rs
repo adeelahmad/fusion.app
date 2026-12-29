@@ -67,3 +67,15 @@ pub(crate) fn merge_heads(x: &Tensor) -> Result<Tensor> {
     let (b, h, t, s) = x.dims4()?;
     x.transpose(1, 2)?.contiguous()?.reshape((b, t, h * s))
 }
+
+/// [`attend`] with `hidden` (query time, key time) added to the scores: minus infinity for what mustn't be seen.
+pub(crate) fn attend_to(
+    q: &Tensor,
+    k: &Tensor,
+    v: &Tensor,
+    scale: f64,
+    hidden: &Tensor,
+) -> Result<Tensor> {
+    let scores = (q.matmul(&k.t()?)? * scale)?.broadcast_add(hidden)?;
+    candle_nn::ops::softmax_last_dim(&scores)?.matmul(v)
+}

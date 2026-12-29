@@ -380,6 +380,8 @@ pub fn do_what_was_asked(
         Some("open") => false,
         _ => return,
     };
+    // (nothing copied while Fusion was closed is written meanwhile)
+    let _alone = fusion_db::turn(&h.home, true, std::time::Duration::from_secs(30));
     let done = change_over(&h, lock, &fusion_reads::storage::disk_free, log);
     asked["error"] = Value::Null;
     match done {
@@ -535,15 +537,23 @@ static OF: AtomicUsize = AtomicUsize::new(0);
 /// readable). One after the other, each read back before it takes the old one's place, so it can stop anywhere and go
 /// on later. How many were changed.
 pub fn settle_files(h: &Here) -> Result<usize> {
-    let lock = match read(h, ASKED).unwrap_or(Value::Null)["files"].as_str() {
-        Some("lock") => true,
-        Some("open") => false,
+    let asked = read(h, ASKED).unwrap_or(Value::Null);
+    let (lock, all) = match asked["files"].as_str() {
+        Some("lock") => (true, true),
+        Some("open") => (false, true),
+        // (locked by a Fusion that left the clipboard history's files as they were)
+        Some("locked") if asked["clips"] != true => (true, false),
         _ => return Ok(0),
     };
     if !door::has_key() || lock != door::locking() {
         return Err(err("the key for Fusion's files isn't on this computer"));
     }
-    let all = fusion_resources::DerivedStore::for_home(&h.home, &h.env).files();
+    let mut all = match all {
+        true => fusion_resources::DerivedStore::for_home(&h.home, &h.env).files(),
+        false => vec![],
+    };
+    // (the clipboard history's pictures and long texts)
+    all.extend(fusion_clips::files(&h.home));
     LOOKED.store(0, Ordering::Relaxed);
     OF.store(all.len(), Ordering::Relaxed);
     let (mut changed, mut failed) = (0, None);
@@ -566,8 +576,10 @@ pub fn settle_files(h: &Here) -> Result<usize> {
     // (read again: something else may have been asked for meanwhile)
     let mut asked = read(h, ASKED).unwrap_or_else(|| json!({}));
     asked["files_error"] = json!(failed);
-    if failed.is_none() && asked["files"] == if lock { "lock" } else { "open" } {
+    let now = asked["files"].as_str().unwrap_or_default();
+    if failed.is_none() && (lock && matches!(now, "lock" | "locked") || !lock && now == "open") {
         asked["files"] = json!(if lock { "locked" } else { "opened" });
+        asked["clips"] = json!(lock);
     }
     write(h, ASKED, &asked)?;
     failed.map_or(Ok(changed), |e| Err(err(e)))
@@ -858,6 +870,21 @@ pub(crate) mod tests {
         assert_eq!(settle_files(&h)?, 1);
         assert_eq!(settle_files(&h)?, 0);
         assert_eq!(status(&h)?["files"]["state"], "locked");
+        // a Fusion from before left the clipboard history's files readable: they're locked too, once
+        let clip = h
+            .home
+            .join("clips")
+            .join("ab")
+            .join(format!("{}.txt", "ab".repeat(32)));
+        std::fs::create_dir_all(clip.parent().unwrap_or(&root)).map_err(|e| os(&e, &clip))?;
+        std::fs::write(&clip, WORDS).map_err(|e| os(&e, &clip))?;
+        assert_eq!(settle_files(&h)?, 0, "it looked already");
+        let mut asked = read(&h, ASKED).unwrap_or_default();
+        asked["clips"] = Value::Null;
+        write(&h, ASKED, &asked)?;
+        assert_eq!(settle_files(&h)?, 1);
+        assert!(door::is_ours(&clip));
+        assert_eq!(status(&h)?["files"]["state"], "locked");
         assert_eq!(telling(&h.home), Vec::<String>::new());
         // one from this archive on a computer with another key, and on one with none
         for (name, passphrase) in [("second", "a third passphrase"), ("third", "")] {
@@ -886,8 +913,8 @@ pub(crate) mod tests {
         door::forget_key();
         take_key(&env, None, None);
         assert_eq!(door::read(&page.path).ok(), Some(WORDS.into()));
-        assert_eq!(settle_files(&h)?, 2);
-        for p in [&page.path, &sound.path] {
+        assert_eq!(settle_files(&h)?, 3);
+        for p in [&page.path, &sound.path, &clip] {
             assert_eq!(std::fs::read(p).ok(), Some(WORDS.into()));
         }
         for p in &all[..5] {

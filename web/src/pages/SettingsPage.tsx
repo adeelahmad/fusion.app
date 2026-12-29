@@ -107,6 +107,8 @@ const AI_MODELS: Record<string, string> = {
   openrouter: 'openai/gpt-5-mini',
   ollama: 'qwen3:8b'
 };
+// (rust/ml's gemma4::MODEL)
+const GEMMA = 'gemma-4-e2b-it';
 const anchor = (group: string) => 'settings-' + group.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 function show(v: any): string {
@@ -259,7 +261,7 @@ export default function SettingsPage({topic: at}: {topic?: string}) {
   let showPhones = card(PHONES_ID) && !onlyChanged && (!words.length || words.every(w => 'iphone ipad ios phone app keyboard pair qr clipboard dictionary archive search'.includes(w)));
   let showSync = card(SYNC_ID) && !onlyChanged && (!words.length || words.every(w => 'sync between devices icloud drive folder clipboard dictionary search index passphrase mac computers'.includes(w)));
   let showMail = card(MAIL_ID) && !onlyChanged && (!words.length || words.every(w => 'email mail imap inbox account gmail outlook icloud attachments sender password'.includes(w)));
-  let showVoice = card(VOICE_ID) && !onlyChanged && (!words.length || words.every(w => 'voice speak speech talk microphone mic hands-free push to talk say read aloud answers pace'.includes(w)));
+  let showVoice = card(VOICE_ID) && !onlyChanged && (!words.length || words.every(w => 'voice speak speech talk microphone mic hands-free push to talk say read aloud answers pace my own copy punjabi urdu'.includes(w)));
   let jump = (id: string) => {  // the page scrolls: the section's top just under the header
     let el = document.getElementById(id);
     if (el) {
@@ -344,6 +346,12 @@ export default function SettingsPage({topic: at}: {topic?: string}) {
                 <p className={style({font: 'body-sm', color: 'neutral-subdued', marginY: 4})}>
                   AI is free here: Fusion’s own model runs on this computer, with no account and no key. If your computer can run a
                   larger model, Ollama and LM Studio are free too. A paid provider is optional.
+                  {' '}{s.ai_model === GEMMA
+                    ? 'Gemma 4 is picked: it also reads the pictures and sounds you give it. It downloads once (3.4 GB) and needs about 5 GB of free memory.'
+                    : 'Gemma 4, by Google, writes better and also reads pictures and sounds. It downloads once (3.4 GB) and needs about 5 GB of free memory.'}
+                  {' '}<ActionButton size="S" onPress={() => set('ai_model')(s.ai_model === GEMMA ? '' : GEMMA)}>
+                    {s.ai_model === GEMMA ? 'Go back to the small model' : 'Use Gemma 4'}
+                  </ActionButton>
                 </p>
               )}
               {g === 'Search' && <StopWords />}

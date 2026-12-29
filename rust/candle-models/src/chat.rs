@@ -335,7 +335,6 @@ impl ChatModel {
                 ids.len()
             )));
         }
-        let room = (CONTEXT - ids.len()).min(sample.max_tokens.max(1));
         let sampling = if sample.temperature <= 0.0 {
             Sampling::ArgMax
         } else {
@@ -344,65 +343,101 @@ impl ChatModel {
                 temperature: sample.temperature,
             }
         };
-        let mut logits_processor = LogitsProcessor::from_sampling(sample.seed, sampling);
         self.model.clear();
-        let mut out: Vec<u32> = Vec::new();
-        let mut shown = 0usize;
-        let mut text = String::new();
-        let mut finish = Finish::Length;
-        let mut next_input = ids.clone();
-        let mut pos = 0usize;
-        for _ in 0..room {
-            let input = Tensor::new(next_input.as_slice(), &self.device)?.unsqueeze(0)?;
-            let logits = self.model.forward(&input, pos)?;
-            pos += next_input.len();
-            let logits = logits.squeeze(0)?;
-            let logits = if out.is_empty() {
-                logits
-            } else {
-                let from = out.len().saturating_sub(64);
-                candle_transformers::utils::apply_repeat_penalty(&logits, 1.1, &out[from..])?
-            };
-            let next = logits_processor.sample(&logits)?;
-            if self.stops.contains(&next) {
-                finish = Finish::Stop;
+        let (model, tokenizer, device) = (&mut self.model, &self.tokenizer, &self.device);
+        let mut read =
+            |ids: &[u32], pos: usize| model.forward(&Tensor::new(ids, device)?.unsqueeze(0)?, pos);
+        let decode = |out: &[u32]| {
+            tokenizer
+                .decode(out, true)
+                .map_err(|e| Error(format!("the reply didn't decode: {e}")))
+        };
+        let reply = write(
+            &mut read,
+            &decode,
+            ids,
+            CONTEXT,
+            &self.stops,
+            sampling,
+            1.1,
+            sample,
+            piece,
+        );
+        self.model.clear();
+        reply
+    }
+}
+
+/// A reply written token by token: `read` gives the scores of the token after those it's given (which come at the
+/// place given), `decode` the words of the tokens so far. `again` makes a token of the last 64 less likely to come
+/// again (1: no less).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each is one plain part of the loop both models share"
+)]
+pub(crate) fn write(
+    read: &mut dyn FnMut(&[u32], usize) -> Result<Tensor>,
+    decode: &dyn Fn(&[u32]) -> Result<String>,
+    ids: Vec<u32>,
+    context: usize,
+    stops: &[u32],
+    sampling: Sampling,
+    again: f32,
+    sample: &Sample,
+    piece: &mut dyn FnMut(&str) -> bool,
+) -> Result<Reply> {
+    let room = context
+        .saturating_sub(ids.len())
+        .min(sample.max_tokens.max(1));
+    let mut pick = LogitsProcessor::from_sampling(sample.seed, sampling);
+    let prompt_tokens = ids.len();
+    let mut out: Vec<u32> = Vec::new();
+    let mut shown = 0usize;
+    let mut text = String::new();
+    let mut finish = Finish::Length;
+    let mut next_input = ids;
+    let mut pos = 0usize;
+    for _ in 0..room {
+        let logits = read(&next_input, pos)?.squeeze(0)?;
+        pos += next_input.len();
+        let logits = if out.is_empty() || again == 1.0 {
+            logits
+        } else {
+            let from = out.len().saturating_sub(64);
+            candle_transformers::utils::apply_repeat_penalty(&logits, again, &out[from..])?
+        };
+        let next = pick.sample(&logits)?;
+        if stops.contains(&next) {
+            finish = Finish::Stop;
+            break;
+        }
+        out.push(next);
+        next_input = vec![next];
+        // whole characters only: a token can end in the middle of one
+        let all = decode(&out)?;
+        if all.len() > shown && !all.ends_with('\u{fffd}') {
+            let new = all[shown..].to_string();
+            shown = all.len();
+            text = all;
+            if !piece(&new) {
+                finish = Finish::Cancelled;
                 break;
             }
-            out.push(next);
-            next_input = vec![next];
-            // whole characters only: a token can end in the middle of one
-            let all = self
-                .tokenizer
-                .decode(&out, true)
-                .map_err(|e| Error(format!("the reply didn't decode: {e}")))?;
-            if all.len() > shown && !all.ends_with('\u{fffd}') {
-                let new = all[shown..].to_string();
-                shown = all.len();
-                text = all;
-                if !piece(&new) {
-                    finish = Finish::Cancelled;
-                    break;
-                }
-            }
         }
-        let all = self
-            .tokenizer
-            .decode(&out, true)
-            .map_err(|e| Error(format!("the reply didn't decode: {e}")))?;
-        if all.len() > shown && finish != Finish::Cancelled {
-            piece(&all[shown..]);
-        }
-        if all.len() >= text.len() {
-            text = all;
-        }
-        self.model.clear();
-        Ok(Reply {
-            text,
-            prompt_tokens: ids.len(),
-            completion_tokens: out.len(),
-            finish,
-        })
     }
+    let all = decode(&out)?;
+    if all.len() > shown && finish != Finish::Cancelled {
+        piece(&all[shown..]);
+    }
+    if all.len() >= text.len() {
+        text = all;
+    }
+    Ok(Reply {
+        text,
+        prompt_tokens,
+        completion_tokens: out.len(),
+        finish,
+    })
 }
 
 #[cfg(test)]

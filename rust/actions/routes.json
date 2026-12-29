@@ -737,6 +737,18 @@
    "body": []
   },
   {
+   "method": "POST",
+   "path": "/api/clips/pause",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/clips/resume",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "GET",
    "path": "/api/clips/settings",
    "query": [],
@@ -3480,6 +3492,16 @@
   },
   {
    "method": "POST",
+   "path": "/api/live",
+   "query": [],
+   "body": [
+    "body",
+    "method",
+    "signal"
+   ]
+  },
+  {
+   "method": "POST",
    "path": "/api/login",
    "query": [],
    "body": [
@@ -4148,7 +4170,7 @@
   },
   {
    "method": "PATCH",
-   "path": "/api/notes/{id}",
+   "path": "/api/notes/{n}",
    "query": [],
    "body": [
     "text"
@@ -5152,6 +5174,54 @@
    ]
   },
   {
+   "method": "DELETE",
+   "path": "/api/resource-comments/{n}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/resource-comments/{n}",
+   "query": [],
+   "body": [
+    "text"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/resource-highlights/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/resource-highlights/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/resource-highlights/{id}",
+   "query": [],
+   "body": [
+    "color"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/resource-highlights/{id}/comments",
+   "query": [],
+   "body": [
+    "text"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/resource-highlights/{id}/image",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "GET",
    "path": "/api/resources",
    "query": [],
@@ -5213,6 +5283,12 @@
   },
   {
    "method": "GET",
+   "path": "/api/resources/{id}/annotated",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/resources/{id}/derivatives",
    "query": [],
    "body": []
@@ -5243,6 +5319,12 @@
   },
   {
    "method": "GET",
+   "path": "/api/resources/{id}/highlights",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/resources/{id}/parts",
    "query": [],
    "body": []
@@ -5252,6 +5334,14 @@
    "path": "/api/resources/{id}/people",
    "query": [],
    "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/resources/{ref}/highlights",
+   "query": [],
+   "body": [
+    "color"
+   ]
   },
   {
    "method": "GET",
@@ -6364,6 +6454,24 @@
    ]
   },
   {
+   "method": "GET",
+   "path": "/api/todos/all",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/todos/found/{ref}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/todos/look",
+   "query": [],
+   "body": []
+  },
+  {
    "method": "DELETE",
    "path": "/api/todos/{id}",
    "query": [],
@@ -6847,6 +6955,30 @@
   {
    "method": "POST",
    "path": "/api/voice/language",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/voice/mine",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/voice/mine",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/voice/mine",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/voice/mine/agree",
    "query": [],
    "body": []
   },

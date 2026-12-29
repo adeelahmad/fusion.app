@@ -7,9 +7,12 @@
 //!   one text or picture. The shape is MediaPipe Decision Maker's (`state` works for `text`), and `schema` takes the
 //!   properties of an OpenAI `json_schema` instead (enum, boolean, integer with a minimum and maximum).
 //!
-//! Two models answer. Laya (`fusion_ml::laya`) reads the question and the text together, and is the one for text.
+//! Four models answer. Laya (`fusion_ml::laya`) reads the question and the text together, and is the one for text.
 //! EmbeddingGemma 2 compares meanings: it takes pictures and sounds too, and it learns from examples: with a few for
-//! every answer, a small classifier is fitted on their vectors, there and then, and kept while Fusion runs.
+//! every answer, a small classifier is fitted on their vectors, there and then, and kept while Fusion runs. A request
+//! with `"export": true` gets those classifiers as JSON (`taught`), and a question that brings one in its `taught`
+//! needs no examples. GLiNER2.5-Decide (`fusion_ml::gliner`) reads English text, several questions in one look.
+//! Gemma 4 (`fusion_ml::gemma4`) reads text, looks and listens, and knows most about the world; it is the slowest.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -22,7 +25,7 @@ use fusion_flow::step::{
 use fusion_flow::{Port, PortType, ResourceView, Role, StepError};
 use fusion_images::image::DynamicImage;
 use fusion_ml::textembed::GEMMA;
-use fusion_ml::{MlError, gemma, laya, textembed};
+use fusion_ml::{MlError, gemma, gemma4, gliner, laya, textembed};
 use fusion_reads::api::{Api, Reply, Request};
 use fusion_resources::model::{json_text, py_of_json};
 use pycompat::Py;
@@ -42,6 +45,8 @@ pub enum By {
     Auto,
     Laya,
     Gemma,
+    Gliner,
+    Gemma4,
 }
 
 impl By {
@@ -49,6 +54,8 @@ impl By {
         match s {
             "laya" => By::Laya,
             "embeddinggemma" => By::Gemma,
+            "gliner" => By::Gliner,
+            "gemma4" => By::Gemma4,
             _ => By::Auto,
         }
     }
@@ -75,6 +82,8 @@ pub struct Question {
     pub even: bool,
     /// How sure of yes a yes is.
     pub threshold: f64,
+    /// What it learnt from examples earlier, brought along instead of them.
+    pub lesson: Option<Arc<Lesson>>,
 }
 
 /// What a decision is about.
@@ -129,7 +138,7 @@ impl Decided {
 
 impl Question {
     fn taught(&self) -> bool {
-        self.answers.iter().any(|a| !a.examples.is_empty())
+        self.lesson.is_some() || self.answers.iter().any(|a| !a.examples.is_empty())
     }
 
     /// Why it can't be asked, in words.
@@ -148,6 +157,14 @@ impl Question {
         }
         if self.kind == laya::Kind::YesNo && self.ask.is_empty() && !self.taught() {
             return Some("Say what has to be true, or give examples of yes and of no.".into());
+        }
+        if let Some(l) = &self.lesson {
+            return (l.weights.len() != n).then(|| {
+                format!(
+                    "What it was taught has {} answers, and the question has {n}.",
+                    l.weights.len()
+                )
+            });
         }
         if self.taught() {
             if self.kind == laya::Kind::Score {
@@ -170,29 +187,41 @@ pub fn decide(cache: &Path, about: &About, asked: &[Question], by: By) -> MlResu
         return Err(MlError(w));
     }
     let mut out: Vec<Option<Decided>> = vec![None; asked.len()];
-    // Laya's questions together, so the text is cut once
     let text = match about {
-        About::Text(t) => Some(t),
-        _ if by == By::Laya => {
-            return Err(MlError(
-                "Laya reads text only: pick EmbeddingGemma 2 for a picture or a sound".into(),
-            ));
-        }
+        About::Text(t) => Some(t.as_str()),
         _ => None,
     };
-    let laya_does = |q: &Question| text.is_some() && by != By::Gemma && !q.taught();
-    if let Some(text) = text {
-        let mine: Vec<usize> = (0..asked.len()).filter(|i| laya_does(&asked[*i])).collect();
+    if text.is_none() && matches!(by, By::Laya | By::Gliner) {
+        return Err(MlError(
+            "Laya and GLiNER read text only: pick EmbeddingGemma 2 or Gemma 4 for a picture or a sound"
+                .into(),
+        ));
+    }
+    if by == By::Gemma4 {
+        for (q, slot) in asked.iter().zip(&mut out) {
+            if q.lesson.is_none() {
+                *slot = Some(by_gemma4(cache, about, q)?);
+            }
+        }
+    }
+    // the questions one reading model answers go to it together, so the text is cut once
+    let reader = if by == By::Gliner {
+        Reader::Gliner
+    } else {
+        Reader::Laya
+    };
+    if let Some(text) = text.filter(|_| matches!(by, By::Auto | By::Laya | By::Gliner)) {
+        let mine: Vec<usize> = (0..asked.len()).filter(|i| !asked[*i].taught()).collect();
         if !mine.is_empty() {
-            let q: Vec<laya::Question> = mine.iter().map(|i| for_laya(&asked[*i])).collect();
-            let p = laya::decide(text, &q)?;
+            let q: Vec<laya::Question> = mine.iter().map(|i| reader.write(&asked[*i])).collect();
+            let p = reader.decide(text, &q)?;
             for ((i, mut p), q) in mine.into_iter().zip(p).zip(&q) {
                 if asked[i].even {
-                    level(&mut p, &blank(q)?);
+                    level(&mut p, &blank(reader, q)?);
                 }
                 out[i] = Some(Decided {
                     p,
-                    by: laya::MODEL_NAME,
+                    by: reader.name(),
                 });
             }
         }
@@ -213,6 +242,91 @@ pub fn decide(cache: &Path, about: &About, asked: &[Question], by: By) -> MlResu
         }
     }
     Ok(out.into_iter().flatten().collect())
+}
+
+/// A model that reads the question and the text together.
+#[derive(Debug, Clone, Copy)]
+enum Reader {
+    Laya,
+    Gliner,
+}
+
+impl Reader {
+    fn name(self) -> &'static str {
+        match self {
+            Reader::Laya => laya::MODEL_NAME,
+            Reader::Gliner => gliner::MODEL_NAME,
+        }
+    }
+
+    /// The question as the model was taught to read one.
+    fn write(self, q: &Question) -> laya::Question {
+        match self {
+            Reader::Laya => for_laya(q),
+            Reader::Gliner => {
+                gliner::question(q.kind, &q.ask, q.answers.iter().map(described).collect())
+            }
+        }
+    }
+
+    fn decide(self, text: &str, q: &[laya::Question]) -> MlResult<Vec<Vec<f64>>> {
+        match self {
+            Reader::Laya => laya::decide(text, q),
+            Reader::Gliner => gliner::decide(text, q),
+        }
+    }
+}
+
+/// The most letters of a text Gemma 4 reads: the beginning and the end of a longer one.
+const GEMMA_READS: usize = 12_000;
+
+fn by_gemma4(cache: &Path, about: &About, q: &Question) -> MlResult<Decided> {
+    let (text, things) = match about {
+        About::Text(t) => (ends(t, GEMMA_READS), Vec::new()),
+        About::Picture(img) => (String::new(), vec![crate::gemma4::picture(img, 1)]),
+        About::Sound(x) => (String::new(), vec![gemma4::Thing::Sound(x.clone())]),
+    };
+    let (ask, options) = for_gemma4(q);
+    let mut p = gemma4::choose(cache, &text, &things, &ask, &options)?;
+    if q.even {
+        level(&mut p, &gemma4::choose(cache, "", &[], &ask, &options)?);
+    }
+    Ok(Decided {
+        p,
+        by: gemma4::MODEL,
+    })
+}
+
+/// The first two thirds and the last third of what fits, when `text` is longer.
+pub(crate) fn ends(text: &str, most: usize) -> String {
+    let n = text.chars().count();
+    if n <= most {
+        return text.to_string();
+    }
+    let first: String = text.chars().take(most * 2 / 3).collect();
+    let last: String = text.chars().skip(n - most / 3).collect();
+    format!("{first}\n[...]\n{last}")
+}
+
+/// The question in words, its examples among them, and its options.
+fn for_gemma4(q: &Question) -> (String, Vec<String>) {
+    let mut ask = match (q.kind, q.ask.as_str()) {
+        (laya::Kind::YesNo, "") => "Is it a yes, going by the examples?".to_string(),
+        (laya::Kind::YesNo, a) => format!("Is this statement true? {a}"),
+        (laya::Kind::Score, "") => "Which level fits best?".into(),
+        (_, "") => "Which of these fits best?".into(),
+        (_, a) => a.to_string(),
+    };
+    if q.taught() {
+        ask.push_str("\n\nExamples:");
+        for a in &q.answers {
+            for e in a.examples.iter().take(8) {
+                let e: String = e.chars().take(400).collect();
+                ask.push_str(&format!("\n- \"{e}\" is {}", a.key));
+            }
+        }
+    }
+    (ask, q.answers.iter().map(described).collect())
 }
 
 fn for_laya(q: &Question) -> laya::Question {
@@ -253,11 +367,11 @@ fn described(a: &Answer) -> String {
     }
 }
 
-/// What Laya says to a question about nothing (kept while Fusion runs).
-fn blank(q: &laya::Question) -> MlResult<Vec<f64>> {
+/// What a model says to a question about nothing (kept while Fusion runs).
+fn blank(reader: Reader, q: &laya::Question) -> MlResult<Vec<f64>> {
     static B: OnceLock<Mutex<HashMap<String, Vec<f64>>>> = OnceLock::new();
     let kept = B.get_or_init(Mutex::default);
-    let key = format!("{q:?}");
+    let key = format!("{reader:?} {q:?}");
     let get = || {
         kept.lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -267,7 +381,8 @@ fn blank(q: &laya::Question) -> MlResult<Vec<f64>> {
     if let Some(p) = get() {
         return Ok(p);
     }
-    let p = laya::decide("", std::slice::from_ref(q))?
+    let p = reader
+        .decide("", std::slice::from_ref(q))?
         .into_iter()
         .next()
         .unwrap_or_default();
@@ -446,12 +561,57 @@ pub struct Lesson {
     bias: Vec<f32>,
 }
 
+/// Whose vectors a [`Lesson`] is about, and how long they are.
+const LESSONS: &str = "embeddinggemma-2";
+const LESSON_WIDTH: usize = 768;
+
 /// How far training goes, and how much it is held back (so a handful of examples isn't learnt by heart).
 const ROUNDS: usize = 300;
 const HOLD: f32 = 2e-3;
 const PACE: f32 = 4.0;
 
 impl Lesson {
+    /// As JSON, to keep or to give away: it holds no example, only what tells the answers apart.
+    pub fn json(&self, answers: &[Answer]) -> Value {
+        let keys: Vec<&str> = answers.iter().map(|a| a.key.as_str()).collect();
+        json!({"model": LESSONS, "answers": keys, "mean": self.mean, "weights": self.weights, "bias": self.bias})
+    }
+
+    /// Read back, with its answers' names.
+    pub fn from_json(v: &Value) -> Result<(Lesson, Vec<String>), String> {
+        if v["model"] != LESSONS {
+            return Err(format!("what was taught isn't {LESSONS}'s"));
+        }
+        let row = |v: &Value| -> Vec<f32> {
+            v.as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_f64)
+                .map(|x| x as f32)
+                .collect()
+        };
+        let l = Lesson {
+            mean: row(&v["mean"]),
+            weights: v["weights"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(row)
+                .collect(),
+            bias: row(&v["bias"]),
+        };
+        let answers = texts_of(&v["answers"]);
+        let whole = l.mean.len() == LESSON_WIDTH
+            && l.weights.len() >= 2
+            && l.weights.iter().all(|w| w.len() == LESSON_WIDTH)
+            && [l.bias.len(), answers.len()] == [l.weights.len(); 2];
+        if whole {
+            Ok((l, answers))
+        } else {
+            Err("what was taught is damaged: export it again".into())
+        }
+    }
+
     /// Fitted to `x`, whose answers are `y` (0 to `k` - 1). Every answer counts the same, however many examples.
     pub fn fit(x: &[Vec<f32>], y: &[usize], k: usize) -> Lesson {
         let width = x.first().map_or(0, Vec::len);
@@ -516,6 +676,9 @@ fn said(weights: &[Vec<f32>], bias: &[f32], row: &[f32]) -> Vec<f64> {
 
 /// The question's classifier, fitted the first time it's asked.
 fn lesson(cache: &Path, q: &Question) -> MlResult<Arc<Lesson>> {
+    if let Some(l) = &q.lesson {
+        return Ok(l.clone());
+    }
     static L: OnceLock<Mutex<HashMap<String, Arc<Lesson>>>> = OnceLock::new();
     let kept = L.get_or_init(Mutex::default);
     let all: Vec<&Vec<String>> = q.answers.iter().map(|a| &a.examples).collect();
@@ -624,6 +787,7 @@ pub fn question_of(name: &str, v: &Value) -> Result<Question, String> {
         answers: Vec::new(),
         even: v["normalize_prior"].as_bool().unwrap_or(false),
         threshold: v["threshold"].as_f64().unwrap_or(0.5),
+        lesson: None,
     };
     match v["type"].as_str().unwrap_or("choice") {
         "choice" | "string" => {
@@ -690,6 +854,28 @@ pub fn question_of(name: &str, v: &Value) -> Result<Question, String> {
             ));
         }
     }
+    if v["taught"].is_object() {
+        let (l, keys) = Lesson::from_json(&v["taught"]).map_err(|e| format!("{name}: {e}"))?;
+        if q.answers.is_empty() {
+            q.answers = keys
+                .iter()
+                .map(|key| Answer {
+                    key: key.clone(),
+                    ..Default::default()
+                })
+                .collect();
+        }
+        // its answers are in the order they were taught in
+        q.answers
+            .sort_by_key(|a| keys.iter().position(|k| *k == a.key));
+        if q.answers.iter().map(|a| &a.key).ne(&keys) {
+            return Err(format!(
+                "{name}: it was taught other answers ({})",
+                keys.join(", ")
+            ));
+        }
+        q.lesson = Some(Arc::new(l));
+    }
     match q.wrong() {
         Some(w) => Err(format!("{name}: {w}")),
         None => Ok(q),
@@ -738,7 +924,7 @@ pub fn route(api: &Arc<Api>, route: &str, req: &Request) -> Option<fusion_config
     (route == ROUTE).then(|| answer(api, req))
 }
 
-fn cache_of(api: &Api) -> PathBuf {
+pub(crate) fn cache_of(api: &Api) -> PathBuf {
     fusion_reads::api::home(api)
         .join("models")
         .join("fastembed")
@@ -783,14 +969,24 @@ fn answer(api: &Arc<Api>, req: &Request) -> fusion_config::Result<Reply> {
         About::Picture(Box::new(img))
     };
     let by = By::of(body["model"].as_str().unwrap_or_default());
-    let decided = decide(&cache_of(api), &about, &questions, by)
-        .map_err(|e| PyError::new("RuntimeError", e.0))?;
+    let cache = cache_of(api);
+    let failed = |e: MlError| PyError::new("RuntimeError", e.0);
+    let decided = decide(&cache, &about, &questions, by).map_err(failed)?;
     let answers: Map<String, Value> = asked
         .keys()
         .zip(questions.iter().zip(&decided))
         .map(|(name, (q, d))| (name.clone(), view(q, d)))
         .collect();
-    Ok(Reply::ok(py_of_json(&json!({"answers": answers}))))
+    let mut out = json!({"answers": answers});
+    if body["export"] == true {
+        let mut taught = Map::new();
+        for (name, q) in asked.keys().zip(&questions).filter(|(_, q)| q.taught()) {
+            let l = lesson(&cache, q).map_err(failed)?;
+            taught.insert(name.clone(), l.json(&q.answers));
+        }
+        out["taught"] = Value::Object(taught);
+    }
+    Ok(Reply::ok(py_of_json(&out)))
 }
 
 // ------------------------------------------------------------------------------------------------ the nodes
@@ -821,9 +1017,11 @@ const HOW: &str = "It runs on this computer and writes nothing, so the answer is
 
 fn spec(kind: laya::Kind) -> StepSpec {
     let lines = |title: &str, about: &str| json!({"type": "string", "format": "textarea", "default": "", "title": title, "description": about});
-    let model = json!({"type": "string", "enum": ["auto", "laya", "embeddinggemma"], "default": "auto", "title": "Model",
-        "x-names": {"auto": "The best one for what comes in", "laya": "Laya (text)",
-                    "embeddinggemma": "EmbeddingGemma 2 (quicker, by meaning)"}});
+    let model = json!({"type": "string", "enum": ["auto", "laya", "embeddinggemma", "gliner", "gemma4"], "default": "auto", "title": "Model",
+        "x-names": {"auto": "The best one for what comes in", "laya": "Laya (text, many languages)",
+                    "embeddinggemma": "EmbeddingGemma 2 (quicker, by meaning)",
+                    "gliner": "GLiNER2.5-Decide (English text; 981 MB)",
+                    "gemma4": "Gemma 4 (text, pictures and sounds; slower, 3.4 GB)"}});
     let even = json!({"type": "boolean", "default": false, "title": "Don't favour broad answers",
         "description": "Turn on when one answer is much broader than the others, such as \"other\""});
     let (id, title, doc) = match kind {
@@ -933,6 +1131,7 @@ impl Decide {
             answers: Vec::new(),
             even: p["even"].as_bool().unwrap_or(false),
             threshold: p["threshold"].as_f64().unwrap_or(0.5),
+            lesson: None,
         };
         match self.kind {
             laya::Kind::Choice => {
@@ -986,6 +1185,43 @@ fn by_the_file(inputs: &Values) -> bool {
     !picture_made(inputs) && !["text", "audio"].iter().any(|p| given(inputs, p))
 }
 
+/// What a node is about: the text, picture or sound connected to it, or else the file itself.
+pub(crate) async fn about(ctx: &StepCtx<'_>, inputs: &Inputs) -> Result<About, StepError> {
+    let itself = by_the_file(inputs) && ctx.resource.kind == "image";
+    Ok(if picture_made(inputs) || itself {
+        let path = picture(ctx, inputs)?;
+        About::Picture(Box::new(first_frame(ctx, path).await?))
+    } else if given(inputs, "audio") {
+        let pcm = crate::audio::read_pcm(ctx, inputs)?;
+        blocking(ctx, move || {
+            let (x, sr) = fusion_pipeline::work::read_mono(&pcm.file)
+                .map_err(|e| StepError::permanent(format!("the audio: {}", e.message)))?;
+            fusion_audio::resample::resample(&x, sr.max(1), gemma::RATE)
+                .map(About::Sound)
+                .map_err(|e| StepError::permanent(format!("resampling: {}", e.message)))
+        })
+        .await?
+    } else {
+        let text = the_text(ctx, inputs)?;
+        if text.trim().is_empty() {
+            return Err(StepError::permanent(
+                "There is no text to read. Connect a text, a picture or a sound.",
+            )
+            .with_kind("no text"));
+        }
+        About::Text(text)
+    })
+}
+
+/// What an answer depends on when nothing is connected: the text found in the file.
+pub(crate) fn text_read(r: &ResourceView, inputs: &Values, env: &StepEnv) -> Option<Value> {
+    if !by_the_file(inputs) {
+        return None;
+    }
+    let found = llm::resource_text(app_of(env)?, r).ok()?;
+    Some(json!({"text": fusion_flow::memo::sha256_hex(found.text().as_bytes())}))
+}
+
 #[async_trait::async_trait]
 impl Step for Decide {
     fn spec(&self) -> &StepSpec {
@@ -999,11 +1235,7 @@ impl Step for Decide {
         inputs: &Values,
         env: &StepEnv,
     ) -> Option<Value> {
-        if !by_the_file(inputs) {
-            return None;
-        }
-        let found = llm::resource_text(app_of(env)?, resource).ok()?;
-        Some(json!({"text": fusion_flow::memo::sha256_hex(found.text().as_bytes())}))
+        text_read(resource, inputs, env)
     }
 
     async fn run(&self, ctx: StepCtx<'_>, inputs: Inputs) -> Result<StepOutputs, StepError> {
@@ -1013,30 +1245,7 @@ impl Step for Decide {
             .map_err(|m| StepError::permanent(m).with_kind("params"))?;
         let cache = cache_of(&app.api);
         let by = By::of(ctx.params["model"].as_str().unwrap_or_default());
-        let itself = by_the_file(&inputs) && ctx.resource.kind == "image";
-        let about = if picture_made(&inputs) || itself {
-            let path = picture(&ctx, &inputs)?;
-            About::Picture(Box::new(first_frame(&ctx, path).await?))
-        } else if given(&inputs, "audio") {
-            let pcm = crate::audio::read_pcm(&ctx, &inputs)?;
-            blocking(&ctx, move || {
-                let (x, sr) = fusion_pipeline::work::read_mono(&pcm.file)
-                    .map_err(|e| StepError::permanent(format!("the audio: {}", e.message)))?;
-                fusion_audio::resample::resample(&x, sr.max(1), gemma::RATE)
-                    .map(About::Sound)
-                    .map_err(|e| StepError::permanent(format!("resampling: {}", e.message)))
-            })
-            .await?
-        } else {
-            let text = the_text(&ctx, &inputs)?;
-            if text.trim().is_empty() {
-                return Err(StepError::permanent(
-                    "There is no text to decide about. Connect a text, a picture or a sound.",
-                )
-                .with_kind("no text"));
-            }
-            About::Text(text)
-        };
+        let about = about(&ctx, &inputs).await?;
         let (q, d) = blocking(&ctx, move || {
             let d = decide(&cache, &about, std::slice::from_ref(&q), by)
                 .map_err(|e| StepError::transient(e.0).with_kind("model"))?
@@ -1111,7 +1320,39 @@ mod tests {
                 .collect(),
             even: false,
             threshold: 0.5,
+            lesson: None,
         }
+    }
+
+    #[test]
+    fn what_was_taught_travels() {
+        let mut one = vec![0f32; LESSON_WIDTH];
+        one[0] = 1.0;
+        let mut two = vec![0f32; LESSON_WIDTH];
+        two[1] = 1.0;
+        let l = Lesson::fit(&[one.clone(), two], &[0, 1], 2);
+        let q = choice(&[("billing", ""), ("jobs", "")]);
+        let v: Value = serde_json::from_str(&l.json(&q.answers).to_string()).unwrap();
+        let back = question_of("team", &json!({"type": "choice", "taught": v})).unwrap();
+        assert_eq!(back.answers[1].key, "jobs");
+        let same = back.lesson.as_ref().unwrap().of(std::slice::from_ref(&one));
+        assert!((same[0] - l.of(&[one])[0]).abs() < 1e-6, "{same:?}");
+        // the answers written another way round are the same ones; other answers aren't
+        let turned = json!({"criteria": {"jobs": null, "billing": null}, "taught": v});
+        assert_eq!(question_of("t", &turned).unwrap().answers[0].key, "billing");
+        assert!(question_of("t", &json!({"enum": ["a", "b"], "taught": v})).is_err());
+        assert!(question_of("t", &json!({"taught": {"model": "other"}})).is_err());
+    }
+
+    #[test]
+    fn a_question_for_gemma() {
+        let mut q = choice(&[("billing", "invoices"), ("jobs", "")]);
+        q.answers[0].examples = vec!["Charged twice".into()];
+        let (ask, o) = for_gemma4(&q);
+        assert!(ask.contains("\"Charged twice\" is billing"), "{ask}");
+        assert_eq!(o, ["billing: invoices", "jobs"]);
+        assert_eq!(ends("abcdefghi", 6), "abcd\n[...]\nhi");
+        assert_eq!(ends("abc", 6), "abc");
     }
 
     #[test]
@@ -1239,15 +1480,17 @@ mod tests {
         );
     }
 
-    /// With `FUSION_MEDIAPIPE_DIR` and `EMBEDDINGGEMMA_CACHE`: both models on a few everyday questions.
+    /// With `FUSION_MEDIAPIPE_DIR` and `EMBEDDINGGEMMA_CACHE`: the models on a few everyday questions, Gemma 4 too
+    /// with `GEMMA4_CACHE`.
     #[test]
-    fn both_models_decide() {
+    fn the_models_decide() {
         let (Some(dir), Some(cache)) = (
             std::env::var_os("FUSION_MEDIAPIPE_DIR"),
             std::env::var_os("EMBEDDINGGEMMA_CACHE"),
         ) else {
             return;
         };
+        let pic = Path::new(&dir).join("pics/cats_and_dogs.jpg");
         fusion_ml::vision::set_models_dir(dir.into());
         let cache = PathBuf::from(cache);
         let route = choice(&[
@@ -1294,10 +1537,17 @@ mod tests {
             ),
         ];
         let (mut wrong, mut yes) = (Vec::new(), Vec::new());
-        for by in [By::Auto, By::Gemma] {
+        let g4 = std::env::var_os("GEMMA4_CACHE").map(PathBuf::from);
+        let all_of_them = [By::Auto, By::Gemma, By::Gliner, By::Gemma4];
+        for by in all_of_them {
+            let cache = match (by, &g4) {
+                (By::Gemma4, None) => continue,
+                (By::Gemma4, Some(c)) => c,
+                _ => &cache,
+            };
             for (t, r, m, l) in &texts {
                 let started = std::time::Instant::now();
-                let d = decide(&cache, &About::Text((*t).into()), &all, by).unwrap();
+                let d = decide(cache, &About::Text((*t).into()), &all, by).unwrap();
                 println!("{by:?} {:?} {t}", started.elapsed());
                 for (q, d) in all.iter().zip(&d) {
                     println!("   {}", view(q, d));
@@ -1314,6 +1564,28 @@ mod tests {
                 if !l.is_empty() && all[3].answers[d[3].best()].key != *l {
                     wrong.push(format!("{by:?} taught {t}"));
                 }
+            }
+        }
+        if let Some(c) = g4 {
+            let img = fusion_images::image::open(pic).unwrap();
+            let about = About::Picture(Box::new(img));
+            let q = [
+                choice(&[("animals", ""), ("food", ""), ("a building", "")]),
+                question_of(
+                    "x",
+                    &json!({"type": "noul", "condition": "There is a dog in the picture."}),
+                )
+                .unwrap(),
+                question_of(
+                    "x",
+                    &json!({"type": "noul", "condition": "There is a car in the picture."}),
+                )
+                .unwrap(),
+            ];
+            let d = decide(&c, &about, &q, By::Gemma4).unwrap();
+            println!("{d:?}");
+            if [d[0].best(), d[1].best(), d[2].best()] != [0, 1, 0] {
+                wrong.push(format!("the picture: {d:?}"));
             }
         }
         if yes[1..].iter().any(|p| *p >= yes[0]) {

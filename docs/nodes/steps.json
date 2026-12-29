@@ -513,6 +513,14 @@
    "doc": "Checks whether a statement is true of what comes in, such as \"The sender asks for a refund\", and passes the value on `then` when it is, else on `else`, as If / else does. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2. Say one thing, and say it as true: \"The user wants the newsletter\", not \"The user does not want to leave\"."
   },
   {
+   "kind": "media.ask",
+   "version": 1,
+   "title": "Ask Gemma",
+   "group": "decide",
+   "role": "extract",
+   "doc": "Reads, looks or listens, and answers in words: what is written on this sign, what are they doing, write down what is said, translate this into French, list the dates. Google's Gemma 4 (E2B) on this computer, with no AI provider set up: 3.4 GB, downloaded once, and it needs about 3 GB of memory while it works. Expect several words a second. It can be wrong: check names and numbers. Of a very long text it reads the beginning and the end. Decide does better when the answer is one of a few."
+  },
+  {
    "kind": "http.request",
    "version": 1,
    "title": "HTTP request",
@@ -601,6 +609,46 @@
    "doc": "How likely a picture carries a watermark, a logo or text laid over it, 0 to 1 (CLIP zero-shot: no model of its own, so a guess to filter by, not a detector). Given a video's frames, scores each; given shots too, each shot."
   },
   {
+   "kind": "make.clip",
+   "version": 1,
+   "title": "Make a video",
+   "group": "make",
+   "role": "make",
+   "doc": "Puts your pictures and moments of your videos one after another as a short video, with your words read aloud over it if you give any. With words only, it looks in your own pictures for the ones that fit each part of the text."
+  },
+  {
+   "kind": "make.image",
+   "version": 1,
+   "title": "Draw it",
+   "group": "make",
+   "role": "make",
+   "doc": "A picture from words, made by your own ComfyUI: start it, and Fusion finds it on this computer. Without a workflow of yours it uses ComfyUI's first model in a plain one. To use your own, export it from ComfyUI (Workflow › Export (API)), put {prompt} where the words go, and paste it. A ComfyUI on another computer also needs its address in Automate › Engine settings › Addresses workflows may call."
+  },
+  {
+   "kind": "make.speech",
+   "version": 1,
+   "title": "Read it aloud",
+   "group": "make",
+   "role": "make",
+   "doc": "Reads a text aloud into one recording, made on this computer. A script whose lines start with two names, as Write it makes for a conversation, is read by two voices. The voices are the ones of the Read aloud node, or your own once you've recorded it; the file says it was made by AI. The voice studio gives it lines instead, each with its own voice, pace and pause."
+  },
+  {
+   "kind": "make.text",
+   "version": 1,
+   "title": "Write it",
+   "group": "make",
+   "role": "make",
+   "doc": "Writes a bulletin, a two-person script, a summary, a letter or an article from the text that comes in, from files you name, from the newest files, or from an idea alone. It keeps to what the files say. The text is kept as a file of its own, with the files it was made from."
+  },
+  {
+   "kind": "make.translate",
+   "version": 1,
+   "title": "Translate it",
+   "group": "make",
+   "role": "make",
+   "doc": "Puts a text into another language with the model in Settings › AI, part by part, keeping its lines. The translation is kept as a file of its own. Name the language as you'd say it: Urdu, Roman Urdu, French."
+  },
+  {
    "kind": "doc.to_pdf",
    "version": 1,
    "title": "Make a PDF",
@@ -687,6 +735,14 @@
    "group": "outputs",
    "role": "output",
    "doc": "The copier: when the watcher finishes a run it is asked to look, and it copies new recordings and their transcripts to the archive store (Settings › Storage). As a node it asks the copier to look now."
+  },
+  {
+   "kind": "out.email",
+   "version": 1,
+   "title": "Email it to me",
+   "group": "outputs",
+   "role": "output",
+   "doc": "Emails what comes in to your own address, from one of the accounts in Settings › Email accounts. It can't write to anyone else. The subject and the words around it are templates: {input}, {resource.title}, {resource.name}."
   },
   {
    "kind": "out.notify",
@@ -961,6 +1017,22 @@
    "doc": "Who speaks when: CAM++ voiceprints over the speech, clustered into speakers (S1, S2, ...), on the recording's clock."
   },
   {
+   "kind": "archive.split",
+   "version": 1,
+   "title": "Open an archive",
+   "group": "take-in/document",
+   "role": "derive",
+   "doc": "Takes the files out of a zip, tar or gz: each becomes an item of its own, read by the flows of its kind. The archive stays as it is."
+  },
+  {
+   "kind": "doc.embedded",
+   "version": 1,
+   "title": "Files inside a PDF",
+   "group": "take-in/document",
+   "role": "derive",
+   "doc": "Takes out the files kept inside a PDF, such as an invoice's data or a portfolio's documents: each becomes an item of its own."
+  },
+  {
    "kind": "doc.fields",
    "version": 1,
    "title": "Fields (keys and values)",
@@ -999,6 +1071,14 @@
    "group": "take-in/document",
    "role": "derive",
    "doc": "Puts what Page layout found in the order one reads it: columns one after another, a table or picture where it stands, page headers and footers left out. Gives the document as Markdown (headings, lists, tables) and as blocks, ready for models, datasets and splitting."
+  },
+  {
+   "kind": "doc.records",
+   "version": 1,
+   "title": "Rows as records",
+   "group": "take-in/document",
+   "role": "derive",
+   "doc": "Reads a spreadsheet, CSV or JSON file as records: each row with its columns' names. Kept as a JSON Lines file, for datasets, models and exports."
   },
   {
    "kind": "doc.render",
@@ -1041,12 +1121,28 @@
    "doc": "Reads an email: who sent it, to whom, when, its subject and the thread it's in become its facts, and each attachment becomes a resource of its own (a recording, a picture, a document, another email) that goes on to its own flows. An account set to take only some kinds of file (Settings › Email) leaves the other attachments out, and says which."
   },
   {
+   "kind": "email.split",
+   "version": 1,
+   "title": "Take the emails out of a mailbox",
+   "group": "take-in/email",
+   "role": "derive",
+   "doc": "Reads a mailbox file (.mbox: Gmail's Takeout, a Thunderbird or Apple Mail export) and puts each email in the Inbox, as a watched account does: the ones worth keeping become emails of their own in your library, the rest are held back there to read. Spam and binned mail is left out, and so is anything already here, so the same file can be run again after it grew."
+  },
+  {
    "kind": "email.text",
    "version": 1,
    "title": "Email text",
    "group": "take-in/email",
    "role": "extract",
    "doc": "The subject and the body of an email (an HTML body as plain text), kept for search by words; Index text by meaning (text.embed, next in the email flow) makes it searchable by meaning."
+  },
+  {
+   "kind": "email.thread",
+   "version": 1,
+   "title": "The whole conversation",
+   "group": "take-in/email",
+   "role": "extract",
+   "doc": "The conversation an email is in, oldest message first, held-back ones too: who wrote what and when, each without the older messages it quotes. As text it goes to an AI node (summarise it, draft an answer); as a list, one entry a message."
   },
   {
    "kind": "files.inspect",
@@ -1534,7 +1630,7 @@
    "title": "Tone of the text",
    "group": "take-in/text",
    "role": "extract",
-   "doc": "How positive or negative a document, email or web page reads, from its words alone (VADER's lexicon, English, built in; or a small local model, MobileBERT): -1 to 1 with positive, negative or neutral, and the most positive and negative sentences. It never reads a face or a voice."
+   "doc": "How positive or negative a document, email or web page reads, from its words alone (VADER's lexicon, English, built in; or one of two small local models): -1 to 1 with positive, negative or neutral, and the most positive and negative sentences. It never reads a face or a voice."
   },
   {
    "kind": "text.speak",
@@ -1542,7 +1638,7 @@
    "title": "Read aloud",
    "group": "take-in/text",
    "role": "make",
-   "doc": "Reads text aloud in one of 59 voices, made on this computer: English, Chinese, Hindi and Japanese by Kokoro (157 MB, downloaded once), and French, German, Spanish, Italian, Portuguese and Dutch by Pocket TTS (about 125 MB for each language). Pick a voice that speaks the text's own language. The recording is kept beside the file as a WAV. Connect Summarise to hear a long document in a minute. Kokoro's voices are made up; Pocket TTS's (Kyutai, CC BY 4.0) were made from openly licensed recordings."
+   "doc": "Reads text aloud in one of 68 voices, or your own, made on this computer: English, Chinese, Hindi and Japanese by Kokoro (157 MB, downloaded once), French, German, Spanish, Italian, Portuguese and Dutch by Pocket TTS (about 125 MB for each language), five more English voices by Phonon (86 MB), Punjabi (both alphabets) and Urdu by ZONOS3-Mini (1.1 GB). My voice is a copy of your own, once you've recorded it in Settings › Languages and speech. Pick a voice that speaks the text's own language. The recording is kept beside the file as a WAV, with captions that say when each word is said. Connect Summarise to hear a long document in a minute. Kokoro's voices are made up; Pocket TTS's (Kyutai, CC BY 4.0) were made from openly licensed recordings. The file says it was made by AI."
   },
   {
    "kind": "text.summarise",
@@ -1759,94 +1855,6 @@
    "group": "take-in/video",
    "role": "derive",
    "doc": "Makes a copy of the video that plays everywhere (H.264 and AAC in an MP4): at its own size or smaller, at the quality you pick, or made to fit under a size in megabytes (for an email). Or only its sound, as an M4A. Your original isn't changed."
-  },
-  {
-   "kind": "archive.split",
-   "version": 1,
-   "title": "Open an archive",
-   "group": "take-in/document",
-   "role": "derive",
-   "doc": "Takes the files out of a zip, tar or gz: each becomes an item of its own, read by the flows of its kind. The archive stays as it is."
-  },
-  {
-   "kind": "doc.embedded",
-   "version": 1,
-   "title": "Files inside a PDF",
-   "group": "take-in/document",
-   "role": "derive",
-   "doc": "Takes out the files kept inside a PDF, such as an invoice's data or a portfolio's documents: each becomes an item of its own."
-  },
-  {
-   "kind": "doc.records",
-   "version": 1,
-   "title": "Rows as records",
-   "group": "take-in/document",
-   "role": "derive",
-   "doc": "Reads a spreadsheet, CSV or JSON file as records: each row with its columns' names. Kept as a JSON Lines file, for datasets, models and exports."
-  },
-  {
-   "kind": "email.split",
-   "version": 1,
-   "title": "Take the emails out of a mailbox",
-   "group": "take-in/email",
-   "role": "derive",
-   "doc": "Reads a mailbox file (.mbox: Gmail's Takeout, a Thunderbird or Apple Mail export) and puts each email in the Inbox, as a watched account does: the ones worth keeping become emails of their own in your library, the rest are held back there to read. Spam and binned mail is left out, and so is anything already here, so the same file can be run again after it grew."
-  },
-  {
-   "kind": "email.thread",
-   "version": 1,
-   "title": "The whole conversation",
-   "group": "take-in/email",
-   "role": "extract",
-   "doc": "The conversation an email is in, oldest message first, held-back ones too: who wrote what and when, each without the older messages it quotes. As text it goes to an AI node (summarise it, draft an answer); as a list, one entry a message."
-  },
-  {
-   "kind": "make.image",
-   "version": 1,
-   "title": "Draw it",
-   "group": "make",
-   "role": "make",
-   "doc": "A picture from words, made by your own ComfyUI: start it, and Fusion finds it on this computer. Without a workflow of yours it uses ComfyUI's first model in a plain one. To use your own, export it from ComfyUI (Workflow › Export (API)), put {prompt} where the words go, and paste it. A ComfyUI on another computer also needs its address in Automate › Engine settings › Addresses workflows may call."
-  },
-  {
-   "kind": "make.speech",
-   "version": 1,
-   "title": "Read it aloud",
-   "group": "make",
-   "role": "make",
-   "doc": "Reads a text aloud into one recording, made on this computer. A script whose lines start with two names, as Write it makes for a conversation, is read by two voices. The voices are the ones of the Read aloud node; none of them is a real person you know. The voice studio gives it lines instead, each with its own voice, pace and pause."
-  },
-  {
-   "kind": "make.text",
-   "version": 1,
-   "title": "Write it",
-   "group": "make",
-   "role": "make",
-   "doc": "Writes a bulletin, a two-person script, a summary, a letter or an article from the text that comes in, from files you name, from the newest files, or from an idea alone. It keeps to what the files say. The text is kept as a file of its own, with the files it was made from."
-  },
-  {
-   "kind": "make.translate",
-   "version": 1,
-   "title": "Translate it",
-   "group": "make",
-   "role": "make",
-   "doc": "Puts a text into another language with the model in Settings › AI, part by part, keeping its lines. The translation is kept as a file of its own. Name the language as you'd say it: Urdu, Roman Urdu, French."
-  },
-  {
-   "kind": "out.email",
-   "version": 1,
-   "title": "Email it to me",
-   "group": "outputs",
-   "role": "output",
-   "doc": "Emails what comes in to your own address, from one of the accounts in Settings › Email accounts. It can't write to anyone else. The subject and the words around it are templates: {input}, {resource.title}, {resource.name}."
-  },
-  {
-   "kind": "make.clip",
-   "version": 1,
-   "title": "Make a video",
-   "group": "make",
-   "role": "make",
-   "doc": "Puts your pictures and moments of your videos one after another as a short video, with your words read aloud over it if you give any. With words only, it looks in your own pictures for the ones that fit each part of the text."
   }
  ]
 }

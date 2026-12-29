@@ -2,8 +2,9 @@
 // recording's chapters), its text in the middle with the names it says marked (each one a link to the person's or the
 // thing's page) and Find, and the same panels beside it as a recording's: people, what it mentions, a graph of the
 // names said together, Ask, tags, notes, datasets, what the nodes found, language and details. No player on top.
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {Suspense, lazy, useEffect, useMemo, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
+import {SegmentedControl, SegmentedControlItem} from '@react-spectrum/s2/SegmentedControl';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {SearchField} from '@react-spectrum/s2/SearchField';
 import {ToggleButton} from '@react-spectrum/s2/ToggleButton';
@@ -24,7 +25,14 @@ import {TagsEditor} from '../resources/Tags';
 import {AnalysisView} from '../resources/AnalysisView';
 import {DatasetsPanel} from './file/UsedBy';
 import {thingHref} from '../thing/ThingPage';
+import {keep, kept} from '../kept';
+import {isPdf, usePdfHighlights} from '../pdf/model';
+import type {PdfHandle} from '../pdf/PdfView';
 import '../resources/document.css';
+
+// (pdf.js comes with them, so they're fetched when a PDF is opened)
+const PdfView = lazy(() => import('../pdf/PdfView').then(m => ({default: m.PdfView})));
+const PdfHighlightList = lazy(() => import('../pdf/PdfView').then(m => ({default: m.PdfHighlightList})));
 
 export interface ReaderMark {a: number; b: number; key: string; type: string; quote: string}
 export interface ReaderBlock {id: number; kind: string; page: number | null; t0: number | null; text: string; lang: string | null; marks: ReaderMark[]}
@@ -40,6 +48,9 @@ const PANELS: PanelTab[] = [['people', 'People'], ['mentioned', 'Mentioned'], ['
   ['notes', 'Notes'], ['language', 'Language'], ['datasets', 'Datasets'], ['analysis', 'What the nodes found'], ['details', 'Details']]
   .map(([key, label]) => ({key, label}));
 const FIRST_PANELS = ['people', 'mentioned', 'chat', 'notes'];
+/** A PDF has its highlights beside it too, first, with the notes. */
+const PDF_PANELS: PanelTab[] = [{key: 'highlights', label: 'Highlights'}, ...PANELS];
+const FIRST_PDF_PANELS = ['highlights', 'notes', 'people', 'chat'];
 
 function go(href: string) {
   return (e: React.MouseEvent) => {
@@ -121,6 +132,27 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
     return () => window.removeEventListener('resize', on);
   }, []);
   let d = r.data;
+  // a PDF opens as it looks; as text when that was picked last, or when it's opened at words that were searched for
+  let pdf = !!d && isPdf(d);
+  let at = Number(params.get('highlight')) || null;
+  let [mode, setMode] = useState<'pdf' | 'text'>(() => (!at && (params.get('q') || kept('document.view') === 'text') ? 'text' : 'pdf'));
+  useEffect(() => {
+    if (at) {
+      setMode('pdf');
+    }
+  }, [at]);
+  let asPdf = pdf && mode === 'pdf';
+  let marked = usePdfHighlights(pdf ? d!.ref : null);
+  let viewer = useRef<PdfHandle | null>(null);
+  let later = useRef<((v: PdfHandle) => void) | null>(null);
+  let inPdf = (go: (v: PdfHandle) => void) => {
+    if (viewer.current) {
+      go(viewer.current);
+    } else {
+      setMode('pdf');
+      later.current = go;
+    }
+  };
   let plugged = usePluginPanels(d?.kind || 'document', target);
   let names = useMemo(() => new Map((d?.names || []).map(n => [n.key, n])), [d]);
   let needle = find.trim().toLowerCase();
@@ -133,11 +165,11 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
     document.getElementById(`doc-piece-${id}`)?.scrollIntoView({block: 'center', behavior: 'smooth'});
   }, [findAt, found.join(',')]);
   let pages = useMemo(() => {
-    let out: {label: string; id: number; preview: string}[] = [];
+    let out: {label: string; id: number; page: number | null; preview: string}[] = [];
     for (let b of d?.blocks || []) {
       let label = pageLabel(b);
       if (!out.length || out[out.length - 1].label !== label) {
-        out.push({label, id: b.id, preview: b.text.slice(0, 80)});
+        out.push({label, id: b.id, page: b.page, preview: b.text.slice(0, 80)});
       }
     }
     return out;
@@ -176,7 +208,23 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
   mentioned.forEach(n => byType.set(n.type, [...(byType.get(n.type) || []), n]));
   let docLang = d.language || undefined;
   let title = d.title || d.name || d.ref;
-  let jump = (id: number) => document.getElementById(`doc-piece-${id}`)?.scrollIntoView({block: 'start', behavior: 'smooth'});
+  let jump = (id: number) => {
+    let page = asPdf ? d!.blocks.find(b => b.id === id)?.page : null;
+    if (page && viewer.current) {
+      viewer.current.page(page);
+    } else {
+      document.getElementById(`doc-piece-${id}`)?.scrollIntoView({block: 'start', behavior: 'smooth'});
+    }
+  };
+  let modes = pdf && (
+    <SegmentedControl aria-label="Show it as" selectedKey={mode} onSelectionChange={k => {
+      setMode(k as 'pdf' | 'text');
+      keep('document.view', String(k));
+    }}>
+      <SegmentedControlItem id="pdf">PDF</SegmentedControlItem>
+      <SegmentedControlItem id="text">Text</SegmentedControlItem>
+    </SegmentedControl>
+  );
   let nameList = (list: ReaderName[], empty: string) => list.length ? (
     <ul className="fu-doc-names">
       {list.map(n => (
@@ -190,6 +238,12 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
   ) : <p className="fu-muted">{empty}</p>;
   let panel = (key: string): ReactNode => {
     switch (key) {
+      case 'highlights':
+        return marked.error ? <ErrorNote error={marked.error} onRetry={marked.reload} /> : (
+          <Suspense fallback={<Loading />}>
+            <PdfHighlightList all={marked.all} onShow={id => inPdf(v => v.show(id))} onOpen={(id, comment) => inPdf(v => v.open(id, comment))} />
+          </Suspense>
+        );
       case 'people':
         return nameList(people, 'No people found in it yet. Names are read as the document is taken in, or a few minutes after Fusion starts.');
       case 'mentioned':
@@ -241,7 +295,7 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
     plural(d.names.length, 'name')].filter(Boolean).join(' · ');
   return (
     <div className="fu-doc" data-wide={wide || undefined}>
-      {wide && pages.length > 1 && (
+      {wide && !asPdf && pages.length > 1 && (
         <nav className="fu-doc-pages" aria-label="Pages">
           <h2 className="fu-doc-h3">Pages</h2>
           <ol>
@@ -251,9 +305,14 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
           </ol>
         </nav>
       )}
-      <section className="fu-section fu-doc-read" data-attn="medium" aria-label="The text">
+      {asPdf && (
+        <Suspense fallback={<Loading />}>
+          <PdfView key={d.ref} target={d.ref} name={d.name || title} all={marked.all} reload={marked.reload} handle={viewer} first={at} modes={modes} />
+        </Suspense>
+      )}
+      {!asPdf && <section className="fu-section fu-doc-read" data-attn="medium" aria-label="The text">
         <div className={style({display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingBottom: 8})}>
-          <span className={style({font: 'title'})}>Text</span>
+          {modes || <span className={style({font: 'title'})}>Text</span>}
           <span className={style({font: 'ui-sm', color: 'neutral-subdued'})}>{meta}</span>
           <span className={style({flexGrow: 1})} />
           <SearchField aria-label="Find in the document" placeholder="Find" value={find} size="S" styles={style({width: 200})}
@@ -293,10 +352,10 @@ export function DocumentReader({target, about}: {target: string; about: ReactNod
             {d.total > d.blocks.length && <p className="fu-muted">{`The first ${d.blocks.length} of ${d.total} parts. Open the file for the rest.`}</p>}
           </div>
         )}
-      </section>
+      </section>}
       <div className="fu-doc-side">
-        <PanelDeck key={plugged.tabs.length} tabs={[...PANELS, ...plugged.tabs]} render={k => panel(k) ?? plugged.panel(k)} columns={1} slots={wide ? 2 : 2} defaults={FIRST_PANELS} want={want}
-          storageKey="fusion.document.panels" label="About this document" />
+        <PanelDeck key={plugged.tabs.length} tabs={[...(pdf ? PDF_PANELS : PANELS), ...plugged.tabs]} render={k => panel(k) ?? plugged.panel(k)} columns={1} slots={wide ? 2 : 2} defaults={pdf ? FIRST_PDF_PANELS : FIRST_PANELS} want={want}
+          storageKey={pdf ? 'fusion.pdf.panels' : 'fusion.document.panels'} label="About this document" />
       </div>
       <button type="button" className="fu-doc-ask" onClick={() => setWant({key: 'chat', n: Date.now()})}><Chat /> Ask</button>
     </div>

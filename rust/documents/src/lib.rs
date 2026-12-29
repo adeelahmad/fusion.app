@@ -9,6 +9,7 @@
 //!   [`archives`] opens zip, tar and gz (`archive.split`).
 //! - [`pages`] reads XPS and Visio; [`records`] a table's rows (`doc.records`) and a PDF's own files (`doc.embedded`);
 //!   [`webpages`] pages saved by Chrome and Safari.
+//! - [`excerpt`] draws a highlighted part of a PDF; [`annotated`] makes a copy of a PDF with its highlights in it.
 //! - [`split`] cuts a document into pages, sections or chunks of a size.
 //! - [`topdf`] makes any document (or a scanned PDF with its OCR) into a searchable PDF/A-3a with anytopdf-pdf.
 //! - [`steps`] holds the nodes `doc.meta`, `doc.text`, `doc.render`, `doc.ocr`, `doc.split`, `doc.to_pdf`;
@@ -26,9 +27,11 @@
     )
 )]
 
+pub mod annotated;
 pub mod archives;
 pub mod chats;
 pub mod epub;
+pub mod excerpt;
 pub mod flows;
 pub mod markup;
 pub mod office;

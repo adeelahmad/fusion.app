@@ -427,7 +427,7 @@ impl Ledger {
             files.push(w);
         }
         if !shared.is_empty() {
-            send_shared(session, &self.home, there, &row.run, &shared).await?;
+            send_shared(session, there, &shared).await?;
         }
         let order = WireOrder {
             kind: task.kind.clone(),

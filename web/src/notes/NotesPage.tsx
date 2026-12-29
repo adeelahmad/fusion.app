@@ -4,6 +4,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {get} from '../api';
+import {useEvents} from '../events';
 import {navigate} from '../router';
 import {Pills, Chip} from '../ui/fusion';
 import type {Mounted, PageState} from './editor';
@@ -49,6 +50,13 @@ export function NotesPage({target, title, height = 620, compact = false}: {targe
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
+
+  // a box ticked from To-dos or Home: the open page takes it in, beside whatever is being typed
+  useEvents(ev => {
+    if (ev?.type === 'page' && ev.target === target && mounted.current) {
+      get<Page>(`/api/pages/${target}`).then(p => p.state && mounted.current?.merge(p.state), () => {});
+    }
+  });
 
   return (
     <div className={style({display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0})}>

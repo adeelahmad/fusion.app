@@ -79,7 +79,13 @@ pub fn name(language: &str) -> &'static str {
     }
 }
 
+/// The language of a voice that reads whatever Fusion's Punjabi and Urdu model can (your own voice): its letters.
+pub const ANY: &str = "mul";
+
 fn reads(v: &Voice, language: &str) -> bool {
+    if v.language == ANY {
+        return ["pa", "ur", "hi"].contains(&language);
+    }
     v.language
         .split(['-', '_'])
         .next()
@@ -92,7 +98,12 @@ pub fn voice(text: &str, voice: &str, voices: &[Voice]) -> Result<String, &'stat
     let Some(want) = letters(text) else {
         return Ok(voice.to_string());
     };
-    if voices.iter().any(|v| v.id == voice && reads(v, want)) {
+    // (Punjabi is written in Urdu's letters too: a Punjabi voice picked for them reads them)
+    let punjabi = |v: &Voice| want == "ur" && reads(v, "pa");
+    if voices
+        .iter()
+        .any(|v| v.id == voice && (reads(v, want) || punjabi(v)))
+    {
         return Ok(voice.to_string());
     }
     let rank = |v: &&Voice| match v.quality.as_str() {
@@ -102,7 +113,7 @@ pub fn voice(text: &str, voice: &str, voices: &[Voice]) -> Result<String, &'stat
     };
     voices
         .iter()
-        .filter(|v| reads(v, want))
+        .filter(|v| reads(v, want) && v.language != ANY)
         .min_by_key(rank)
         .map(|v| v.id.clone())
         .ok_or(want)
@@ -136,6 +147,23 @@ mod tests {
         assert_eq!(voice("आपका पत्र आया", "daniel", &all), Ok("neel".into()));
         assert_eq!(voice("आपका पत्र आया", "lekha", &all), Ok("lekha".into()));
         assert_eq!(voice("آپ کا خط پیر کو آیا تھا۔", "daniel", &all), Err("ur"));
+    }
+
+    #[test]
+    fn a_picked_voice_reads_every_alphabet_of_its_language() {
+        let all = [
+            v("pa_arjun", "pa", "default"),
+            v("ur_arjun", "ur", "default"),
+            v("mine", ANY, "default"),
+        ];
+        let urdu = "یہ خط کس نے بھیجا ہے؟";
+        assert_eq!(voice(urdu, "pa_arjun", &all), Ok("pa_arjun".into()));
+        assert_eq!(voice(urdu, "", &all), Ok("ur_arjun".into()));
+        assert_eq!(voice("ਚਿੱਠੀ ਆ ਗਈ", "ur_arjun", &all), Ok("pa_arjun".into()));
+        assert_eq!(voice("ਚਿੱਠੀ ਆ ਗਈ", "mine", &all), Ok("mine".into()));
+        // your own voice speaks only when you picked it
+        assert_eq!(voice(urdu, "", &all[2..]), Err("ur"));
+        assert_eq!(voice("您的信到了", "mine", &all), Err("zh"));
     }
 
     #[test]

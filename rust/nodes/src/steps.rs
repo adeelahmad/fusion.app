@@ -40,8 +40,8 @@ use crate::kept::Kept;
 use crate::nodes_api::NodesApi;
 use crate::peer::{self, Session};
 use crate::sandboxes::{
-    Outgoing, allowed, bad, cache_dir, d, have, hex_id, lock, new_id, number, outgoing, peer_name,
-    put, send_folder, serves_others, text, touch,
+    Held, Outgoing, allowed, bad, cache_dir, d, have, hex_id, lock, new_id, number, outgoing,
+    peer_name, put, send_folder, serves_others, text, touch,
 };
 
 /// How long the node holds one `step.wait`.
@@ -207,7 +207,7 @@ pub async fn run_on(
         let (api, home, id) = (api.clone(), home2.clone(), id.clone());
         async move { crate::sandboxes::connect(&api, &home, &id).await }
     };
-    drive(dial, home, &there, task).await
+    drive(dial, &there, task).await
 }
 
 /// The machine a task goes to.
@@ -311,12 +311,11 @@ pub(crate) async fn greet(
     Ok(hello.get_str("keeps").is_some_and(Py::truthy))
 }
 
-/// The files a machine keeps for every task that needs them (a model), sent unless they're there.
+/// The files a machine keeps for every task that needs them (a model), sent unless they're there; one that was cut
+/// off goes on from where it stopped.
 pub(crate) async fn send_shared(
     session: &Session,
-    home: &Path,
     there: &There,
-    run: &str,
     files: &[(WireFile, Outgoing)],
 ) -> std::result::Result<(), TaskError> {
     let name = there.name.as_str();
@@ -327,12 +326,9 @@ pub(crate) async fn send_shared(
         .request(d(vec![("t", s("step.have")), ("fps", Py::List(fps))]), 60.0)
         .await
         .map_err(|e| stopped(name, &e))?;
-    let held: Vec<String> = match faulted(held, name)?.get_str("have") {
-        Some(Py::List(l)) => l.iter().map(Py::to_str).collect(),
-        _ => Vec::new(),
-    };
-    for (w, o) in files.iter().filter(|(w, _)| !held.contains(&w.fp)) {
-        send_folder(session, home, run, o, "step.put")
+    let held = Held::of(&faulted(held, name)?);
+    for (w, o) in files.iter().filter(|(w, _)| !held.has(&w.fp)) {
+        send_folder(session, o, "step.put", held.part(&w.fp))
             .await
             .map_err(|e| {
                 TaskError::away(format!("the {} couldn't be sent to {name}: {e}", w.name))
@@ -370,12 +366,7 @@ pub(crate) fn wire_file(
     Ok((w, o))
 }
 
-async fn drive<F, Fut>(
-    dial: F,
-    home: &Path,
-    there: &There,
-    task: &Task,
-) -> std::result::Result<Value, TaskError>
+async fn drive<F, Fut>(dial: F, there: &There, task: &Task) -> std::result::Result<Value, TaskError>
 where
     F: Fn() -> Fut,
     Fut: Future<Output = std::result::Result<Arc<Session>, String>>,
@@ -407,7 +398,7 @@ where
         }
         files.push((w, o));
     }
-    send_shared(&session, home, there, &run, &files).await?;
+    send_shared(&session, there, &files).await?;
 
     let order = WireOrder {
         kind: task.kind.clone(),
@@ -833,6 +824,118 @@ mod tests {
         panic!("never happened: {what}");
     }
 
+    /// A big file whose link breaks half-way isn't sent again from the start, and sending it writes nothing here.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_model_cut_off_goes_on_from_where_it_stopped() {
+        const MIB: usize = 1024 * 1024;
+        let base = std::env::temp_dir().join(format!("fusion-steps-cut-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (hub, node, files) = (base.join("hub"), base.join("node"), base.join("files"));
+        for f in [&hub, &node, &files] {
+            std::fs::create_dir_all(f).unwrap();
+        }
+        let model: Vec<u8> = (0..6 * MIB as u32).map(|i| (i / 7 % 251) as u8).collect();
+        std::fs::write(files.join("big.bin"), &model).unwrap();
+        let file = native::TaskFile {
+            name: "model".into(),
+            path: files.join("big.bin"),
+            keep: true,
+        };
+        let one = [wire_file(&file).unwrap()];
+        let fp = one[0].0.fp.clone();
+        let there = There {
+            id: "NODE".into(),
+            name: "gpu box".into(),
+            rented: false,
+        };
+
+        // what each piece said, and after how many the link breaks
+        let pieces: Arc<Mutex<Vec<(i64, usize)>>> = Arc::default();
+        let cut_after = Arc::new(AtomicU32::new(3));
+        let a = Arc::new(Identity::load(&hub).unwrap());
+        let b = Arc::new(Identity::load(&node).unwrap());
+        let (home, pieces2, cut2) = (node.clone(), pieces.clone(), cut_after.clone());
+        let on: Handler = Arc::new(move |m: Dict| {
+            let (home, pieces, cut) = (home.clone(), pieces2.clone(), cut2.clone());
+            Box::pin(async move {
+                if text(&m, "t") == "step.have" {
+                    return Ok(have(&home, &m));
+                }
+                let n = {
+                    let mut all = lock(&pieces);
+                    all.push((number(&m, "offset"), text(&m, "data").len()));
+                    all.len() as u32
+                };
+                let out = put(&home, &m).await;
+                if n == cut.load(Ordering::SeqCst) {
+                    return Err(bad("the link broke"));
+                }
+                out
+            })
+        });
+        let server = serve(
+            "127.0.0.1",
+            0,
+            b.clone(),
+            Arc::new(|_| Box::pin(async { true })),
+            Arc::new(move |ch| {
+                let s = Session::new(ch, on.clone()).start();
+                Box::pin(async move { s.closed.wait().await })
+            }),
+        )
+        .await
+        .unwrap();
+        let at = format!("127.0.0.1:{}", server.port);
+        let nothing: Handler = Arc::new(|_| Box::pin(async { Ok(Dict::new()) }));
+        let send = async || {
+            let ch = connect(&at, &a, 8.0).await.unwrap();
+            let s = Session::new(Arc::new(ch), nothing.clone()).start();
+            let out = send_shared(&s, &there, &one).await;
+            s.close().await;
+            out
+        };
+        let part = cache_dir(&node, &fp).with_extension("part");
+
+        // broken after three pieces, which stay there
+        assert_eq!(send().await.unwrap_err().fault, Fault::Away);
+        assert_eq!(std::fs::metadata(&part).unwrap().len(), 3 * MIB as u64);
+        // the rest, and only the rest: 6 MiB and the tar's own few bytes are 7 pieces in all
+        send().await.unwrap();
+        let said: Vec<i64> = lock(&pieces).iter().map(|p| p.0 / MIB as i64).collect();
+        assert_eq!(said, (0..7).collect::<Vec<_>>());
+        let got = cache_dir(&node, &fp).join("big.bin");
+        assert!(std::fs::read(&got).unwrap() == model);
+        assert!(!part.exists());
+        // it's there now
+        send().await.unwrap();
+        assert_eq!(lock(&pieces).len(), 7);
+
+        // what arrived was damaged meanwhile: noticed, and sent again from the start
+        std::fs::remove_dir_all(cache_dir(&node, &fp)).unwrap();
+        std::fs::write(&part, vec![9; 2 * MIB]).unwrap();
+        let e = send().await.unwrap_err();
+        assert!(e.message.contains("SHA-256"), "{e}");
+        assert!(!part.exists());
+        send().await.unwrap();
+        assert!(std::fs::read(&got).unwrap() == model);
+        // all of it had arrived, and only the end was missed
+        std::fs::remove_dir_all(cache_dir(&node, &fp)).unwrap();
+        let whole = fusion_sandbox::sync::pack(&files, [&"big.bin".to_string()], Vec::new());
+        std::fs::write(&part, whole.unwrap()).unwrap();
+        let before = lock(&pieces).len();
+        send().await.unwrap();
+        assert_eq!(
+            lock(&pieces)[before..].iter().map(|p| p.1).sum::<usize>(),
+            0
+        );
+        assert!(std::fs::read(&got).unwrap() == model);
+
+        // nothing was written on the side that sent
+        assert!(!crate::sandboxes::root(&hub).exists());
+        server.close();
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     // one test: the process has one worker
     #[tokio::test(flavor = "multi_thread")]
     async fn a_step_runs_on_the_other_machine_over_the_link() {
@@ -891,7 +994,7 @@ mod tests {
         let files = base.join("files");
 
         // there and back; the model stays there, the audio doesn't
-        let out = drive(&dial, &hub, &there, &task(&files, json!({})))
+        let out = drive(&dial, &there, &task(&files, json!({})))
             .await
             .unwrap();
         assert_eq!(out, json!({"heard": "hello there", "with": "a model"}));
@@ -900,13 +1003,13 @@ mod tests {
         until("the audio deleted", || cached(&node) == 1).await;
 
         // the second time only the audio is sent
-        drive(&dial, &hub, &there, &task(&files, json!({})))
+        drive(&dial, &there, &task(&files, json!({})))
             .await
             .unwrap();
         assert_eq!(puts.load(Ordering::SeqCst), 3);
 
         // the work's own failure comes back as one
-        let e = drive(&dial, &hub, &there, &task(&files, json!({"fail": true})))
+        let e = drive(&dial, &there, &task(&files, json!({"fail": true})))
             .await
             .unwrap_err();
         assert_eq!(e.fault, Fault::Failed);
@@ -915,24 +1018,20 @@ mod tests {
         // a step the other Fusion doesn't have
         let mut t = task(&files, json!({}));
         t.version = 2;
-        let e = drive(&dial, &hub, &there, &t).await.unwrap_err();
+        let e = drive(&dial, &there, &t).await.unwrap_err();
         assert_eq!(e.fault, Fault::Cant);
 
         // the link breaks while it runs: the answer still comes, over a new one
         let ran = fake.ran.load(Ordering::SeqCst);
         let slow = tokio::spawn({
-            let (dial, hub, t) = (
-                dial.clone(),
-                hub.clone(),
-                task(&files, json!({"wait": true})),
-            );
+            let (dial, t) = (dial.clone(), task(&files, json!({"wait": true})));
             async move {
                 let there = There {
                     id: "NODE".into(),
                     name: "gpu box".into(),
                     rented: false,
                 };
-                drive(&dial, &hub, &there, &t).await
+                drive(&dial, &there, &t).await
             }
         });
         until("it runs", || fake.ran.load(Ordering::SeqCst) > ran).await;
@@ -954,7 +1053,7 @@ mod tests {
 
         // turned off for other nodes
         std::fs::write(node.join("sandboxes.json"), r#"{"serve_nodes": false}"#).unwrap();
-        let e = drive(&dial, &hub, &there, &task(&files, json!({})))
+        let e = drive(&dial, &there, &task(&files, json!({})))
             .await
             .unwrap_err();
         assert_eq!(e.fault, Fault::Cant);

@@ -5200,6 +5200,22 @@ Paste's one database), as much of it in Rust as possible, and no paid Apple acco
 **Consequences:** the keyboard uses the last Latin layout; other scripts go through Quick Search. macOS asks for
 Accessibility once, and again after a rebuild signed ad-hoc (`make signing` avoids that).
 
+**Amended 2026-12-28 (the owner: "we do need it to capture regardless").**
+6. **A pause of its own.** `clips.json` gains `until` (0: not paused, -1: until resumed, else the time it ends) and `since`:
+   nothing copied before `since` is kept. A pause that ends, a resume and turning the history on move it, so what was
+   copied meanwhile stays out even when it's still on the clipboard. The watcher says when it looked at each copy.
+7. **While Fusion is closed**, the same Fusion.app with `--clipboard` watches: no window, no server, no models. A
+   LaunchAgent, `local.fusion.clipboard`, starts it at login, and it's there only while the history is on and `closed` is
+   (`clips.json`, on by default). It removes itself when either is off or the app is gone. One lock (`clips.watching`) says
+   who watches, so nothing is saved twice; Fusion.app has it while it's open. `clips.helper` says that the part runs.
+8. **It keeps nothing itself.** Each copy goes to `fusion clips take` by a pipe, which has the same rules and the key of a
+   locked archive, and ends. It takes a turn on `databases.turn`, which locking the databases and going back to an older
+   copy take alone. Pictures copied meanwhile are listed in `clips/to-read` until Fusion has read their words.
+9. Pictures and long texts are written through `fusion_crypt::door` (ADR-150, 10).
+
+**One-way doors (added):** `clips.json`'s `closed`, `until` and `since`; `local.fusion.clipboard`; `clips.watching`,
+`clips.helper`, `databases.turn`. An older Fusion passes over the new fields and keeps no pause.
+
 ## ADR-139: Fusion on iPhone and iPad: an app and a keyboard in Rust, paired phones, `/phone/v1`
 
 **Date:** 2026-12-26. **Status:** accepted (the owner asked for iPad and iPhone apps "with Custom Keyboards" that use the
@@ -5715,6 +5731,9 @@ Signal Desktop does it, with SQLCipher and rclone's crypt. Measurements and trap
     before are locked when the person deletes the readable databases, since until then "go back" is one press; going
     back unlocks them all, while Fusion runs. What the person had made (`made`) stays readable: they open it themselves.
     These files aren't in backups and can be made again, so a lost key costs time, not data.
+    (2026-12-28: the clipboard history's pictures and long texts too, `clips/<2 hex>/`. An archive locked before that has them
+    locked at the next start; `databases-asked.json` says so with `clips`. They can't be made again, but the history was
+    never in backups.)
 11. **The vault (2026-12-27).** A file of the person's own goes in only when they ask for that file, and only once the
     databases are locked. It becomes `<home>/vault/<16 hex>/file.<ending>`, the transcripts beside it `1.<ending>`, …, and
     `about.json` (`{format: 1, id, name, at, files: [{file, was, size, sha256}]}`), each locked with the contents key of
@@ -6462,3 +6481,119 @@ and the web app through the tunnel are as they were: whoever runs the tunnel can
 
 **Consequences:** a Fusion from before this can't read a newer pairing's calls: going back to one needs the phone paired
 again. A video played this way can't be sent to a TV with AirPlay from the player.
+
+## ADR-179: Gemma 4 and GLiNER2.5-Decide join the models on this computer, and a page looks as it happens
+
+**Date:** 2026-12-28. **Status:** accepted (the owner: "We need all of these features", and again on 28 Dec). Builds on
+ADR-105, ADR-135, ADR-136 and ADR-137.
+
+**Context.** Going through Google's MediaPipe and EmbeddingGemma 2 pages line by line again showed what Fusion had left out: a live
+camera and microphone, Phonon's voices, the average-word tone classifier, the other decision models, keeping what a
+decision learnt, and one search from words, a picture and a sound at once. Google's own small model that sees and hears
+(Gemma 4 E2B) was missing too.
+
+**Decision.**
+1. **Gemma 4 E2B is a choice, not the default.** Google's 4-bit weights run on candle next to Fusion's own chat model, behind
+   the same loopback server, as the model `gemma-4-e2b-it`. What sees and hears runs on ONNX Runtime. The small model stays
+   the default: Gemma needs about 5 GB of free memory, which an ordinary computer may not have (ADR-145).
+2. **`media.ask`** answers a question about a text, picture or sound in words. The decision nodes' *Model* gains `gemma4`
+   and `gliner`; `auto` is as it was.
+3. **What a decision learnt travels as JSON** (`taught`): the head's numbers and the name of the vectors it reads
+   (`embeddinggemma-2`). Another name is refused, so an old one never decides quietly wrong.
+4. **`POST /api/live`** runs one look on one frame or up to ten seconds of sound, in memory, and keeps nothing. It answers for
+   steps that find shapes, objects and kinds of sound, never for one that knows a person. The page sends a frame only once the last is
+   answered, so a slow computer skips frames instead of falling behind.
+5. **Words' times in a spoken text** are worked out from the sound's pauses and the words' lengths for every voice, kept as `speech_words`.
+
+**Left out, and why.** Google's own runtimes, hardware switches and per-platform packages: Fusion has one engine per system.
+More detectors of the same 80 kinds (EfficientDet-Lite2, SSD): RF-DETR and YOLOX find more. MedGemma, TranslateGemma and the like:
+other subjects.
+
+**One-way doors:** the step `media.ask`, the kinds `answer` and `speech_words`, the option names `gliner`, `gemma4` and `average`,
+the model name `gemma-4-e2b-it`, the voices `freya`, `claire`, `lukas`, `sofia` and `lucas`, and the shape of `taught`.
+
+## ADR-177: Highlights and comments on a PDF stay beside it, and go out as the PDF's own annotations
+
+2026-12-28. The owner asked for PDF annotation as in Logseq, notes linking to a highlight, and printing and exporting
+with annotations and without; saving them in Fusion's own database was picked on a card.
+
+**Decision.**
+1. **The file is never written.** Highlights and comments are rows: `resource_highlights` and `resource_comments`
+   (fusion-resources, schema step 9). A PDF that's read-only, on a store or in the vault can be highlighted like any other.
+2. **Where one is, is what a PDF would say:** the page from 1, and rectangles `[x0, y0, x1, y1]` in the page's user space
+   (points, before the page is turned). Any viewer can show it, and a PDF annotation's QuadPoints are the same numbers.
+   The words are kept too, in `quote`. An area (a figure, a scan) is one rectangle and has no words.
+3. **An area's picture isn't kept.** `GET /api/resource-highlights/{id}/image` draws it from the PDF each time.
+4. **A comment is found by search:** it's also a piece of the file's text, kind `comment`.
+5. **A link to a highlight** is `/resource/x12?highlight=7#ref=x12`. Its number is never used again, so an old link says
+   the highlight was removed and never opens another.
+6. **Out, two ways each.** Export and Print both ask: with highlights and comments, or without. With: a copy whose
+   highlights are the PDF format's own `Highlight` and `Square` annotations, appended after the file's own bytes
+   (an incremental update), so other PDF apps show them and can change them. Without: the file itself.
+7. **pdf.js shows the pages** (Mozilla, Apache-2.0), with its fonts and character maps in the app. A PDF's own scripts are
+   never run. Nothing of Logseq's code is used: its licence (AGPL) isn't Fusion's.
+
+**What it doesn't do:** annotations already in a PDF are shown, not turned into Fusion's. A locked PDF opens with its
+password and can be highlighted and printed, but no annotated copy of it is made.
+
+**One-way doors:** the two tables and how a place is written, the kind `comment`, and the link's form.
+
+## ADR-180: What there is to do is collected, not copied
+
+2026-12-28. The owner's ask ("collect todos and show on home for the namespace"). Builds on ADR-163 (to-dos), ADR-144
+(Catch up), ADR-122 (email) and ADR-076 (namespaces).
+
+**Context.** What there is to do is written in four places: the to-do list, checkboxes in pages of notes, promises in
+calls, and email. A second table of all of them would soon say something else than the places they came from.
+
+**Decision.**
+1. **A line stays where it's written.** `rust/todos` reads the places as the list is asked for, and ticks a line off
+   there. `GET /api/todos/all` gives them all, each with a `ref`: `list:<uid>`, `notes:<page>:<block>`, `talk:<item>`,
+   `email:<item>`. `/api/todos` (phones, Watch, Siri) is as it was.
+2. **What a person wrote is on the list; what Fusion found is suggested.** Checkboxes and to-dos are on it. A promise or
+   an email's ask is on it once the owner presses Add. "Not a to-do" lasts.
+3. **Notes are read and ticked in Rust** (`yrs`, MIT): the page's own Yjs state gets the edit the editor would make. An
+   open page is told (`{type: "page"}`) and merges it, so nothing typed is lost.
+4. **Email asks are found by Catch up's rules**, never a model, once a letter: in letters from someone linked in People,
+   or by the owner, to at most four people, of the last 45 days. Kept in `todo_mail` (extension `fusion_todo_mail`).
+5. **A namespace's list is its own**, as each has its own catalogue.
+6. **Home shows at most five, and two suggestions.** Nothing shows when there's nothing.
+
+**One-way doors:** the tables `todo_mail` and `todo_mail_reads`, the four `ref` forms.
+
+**Consequences.** A checkbox has no day and no project, as the editor has neither. Phones don't show collected lines
+yet: their to-dos have number ids. An older Fusion ignores the new tables.
+
+## ADR-181: Fusion speaks Punjabi and Urdu, and in the person's own voice after a yes said aloud
+
+**Date:** 2026-12-29. **Status:** accepted (the owner, told Fusion couldn't do either: "we need that"; model and names picked
+by the thread). Adds to ADR-137 and ADR-171, and changes ADR-171's "the studio's voices are ready-made ones".
+
+**Context.** Neither Kokoro nor Pocket TTS reads Punjabi or Urdu, and Pocket TTS's makers give out the part that copies a
+voice only on request. ZONOS3-Mini reads both languages, copies a voice from 192 numbers, and comes in a quantized form that
+fits an ordinary computer.
+
+**Decision.**
+1. **ZONOS3-Mini in Rust** (`rust/candle-models/src/zonos`), on candle, pinned by checksum, 1.1 GB on first use. It was
+   compared with the original at each stage: the talker's scores, the sound and the voice numbers.
+2. **Four made voices:** `pa_ananya`, `pa_arjun`, `ur_ananya`, `ur_arjun`. A Punjabi voice reads Gurmukhi and Shahmukhi; an
+   Urdu one reads Urdu letters and Roman Urdu.
+3. **`mine` is the person's own voice,** and the only one Fusion copies. There's no way to give it a file: the page records.
+   The person reads a sentence that says yes, with four of twenty words picked at random and good for 15 minutes, then a
+   passage. Fusion hears the words, and compares the voices of the yes, the passage and each half of it (at least 0.55 alike.
+   On 15 people in five languages, one person's halves were 0.70 to 0.95 and two people at most 0.46).
+4. **The archive has a say.** A voice that best matches somebody else named in it is refused, and so is one far from the
+   owner's own prints.
+5. **What's kept:** the 192 numbers, the language, the date and the yes's words, in `my-voice.json` with the other secrets.
+   No recording is written. Deleting it is one press.
+6. **Everything Fusion makes this way says so** in the file's comment: "Made by AI with Fusion", and "in a copied voice".
+
+**What it doesn't stop.** Someone at this computer could play a recording made to say the four words, a close relative may
+pass the comparison, and a comment can be taken out of a file. With no named voices in the archive, only the yes stands
+between Fusion and another person's voice. Whoever controls the computer controls the check.
+
+**One-way doors:** the voice names `pa_ananya`, `pa_arjun`, `ur_ananya`, `ur_arjun` and `mine`, which saved flows carry, and
+`my-voice.json`.
+
+**Consequences:** a voice recorded only in English reads Punjabi and Urdu badly (the original model does too), so the page
+asks for the language Fusion will read. The model needs about 2 GB of memory while it speaks.

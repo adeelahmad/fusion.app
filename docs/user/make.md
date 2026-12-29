@@ -34,7 +34,9 @@ to all of it** plays them in order. To start from a script you have, paste it al
 lines**: names at the start of lines, such as `Sam:`, get a voice each. What you're working on stays in your browser
 until you press **Start again**. A recording made here opens again with **Change it in the studio**.
 
-The 59 voices are ready-made, and none is a person you know. Fusion doesn't copy anyone's voice.
+The 68 voices are ready-made, and none is a person you know. Punjabi (in Gurmukhi and Shahmukhi) and Urdu (in Urdu letters or
+Roman Urdu) are among them. The only voice Fusion copies is your own, once you've said yes aloud:
+[Read in my voice](voice.md#my-voice).
 
 ## A video
 

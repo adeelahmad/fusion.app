@@ -179,8 +179,33 @@ const V8: &str = r#"
 CREATE INDEX IF NOT EXISTS resources_language ON resources(language);
 "#;
 
+/// v9 (ADR-177): highlights on a PDF, kept beside it, and the comments on them. AUTOINCREMENT: a note holds a highlight's
+/// number, so it's never used again.
+const V9: &str = r#"
+CREATE TABLE IF NOT EXISTS resource_highlights (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,        -- text | area
+  page INTEGER NOT NULL,     -- from 1
+  rects TEXT NOT NULL,       -- JSON [[x0, y0, x1, y1], ...] in the page's own user space (PDF points)
+  quote TEXT,                -- the words (text)
+  color TEXT NOT NULL,       -- yellow | green | blue | pink | purple
+  created REAL NOT NULL, updated REAL);
+CREATE INDEX IF NOT EXISTS resource_highlights_resource ON resource_highlights(resource_id, page);
+CREATE TABLE IF NOT EXISTS resource_comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  highlight_id INTEGER NOT NULL REFERENCES resource_highlights(id) ON DELETE CASCADE,
+  text_id INTEGER,           -- its piece of resource_text (kind 'comment'), so search finds it
+  text TEXT NOT NULL,
+  created REAL NOT NULL, updated REAL);
+CREATE INDEX IF NOT EXISTS resource_comments_highlight ON resource_comments(highlight_id);
+"#;
+
 /// The step that brought languages (a constant: the step numbers of threads working at once are settled at merge).
 pub const LANGUAGE_STEP: i64 = 8;
+
+/// The step that brought highlights on PDFs.
+pub const HIGHLIGHTS_STEP: i64 = 9;
 
 pub const STEPS: &[Step] = &[
     Step {
@@ -223,6 +248,11 @@ pub const STEPS: &[Step] = &[
         sql: V8,
         tolerate: false,
     },
+    Step {
+        version: HIGHLIGHTS_STEP,
+        sql: V9,
+        tolerate: false,
+    },
 ];
 
 /// Columns added to these tables later: (version, table, column, declaration).
@@ -236,7 +266,7 @@ pub const SCHEMA: Schema = Schema {
 
 /// The tables and views the extension makes, in the order its steps make them (SQLite adds `sqlite_sequence` for
 /// the AUTOINCREMENT ids, and resource_fts's own shadow tables).
-pub const OBJECTS: [&str; 12] = [
+pub const OBJECTS: [&str; 14] = [
     "resources",
     "resource_facts",
     "derivatives",
@@ -249,6 +279,8 @@ pub const OBJECTS: [&str; 12] = [
     "kg_resource_evidence",
     "flow_commits",
     "resource_people",
+    "resource_highlights",
+    "resource_comments",
 ];
 
 /// The extension as salvage knows it (`fusion_catalogue::extend::register`).

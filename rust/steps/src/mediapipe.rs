@@ -42,8 +42,8 @@ use crate::objects::{
     at_frame, certainty, each_frame, frames_in, frames_of, key_of, model_error, pictures_and_videos,
 };
 
-pub fn steps() -> Vec<Arc<dyn Step>> {
-    let mut out: Vec<Arc<dyn Step>> = [
+fn readers() -> [Reader; 8] {
+    [
         hands_node(),
         face_boxes(),
         face_mesh(),
@@ -53,9 +53,21 @@ pub fn steps() -> Vec<Arc<dyn Step>> {
         cutout(),
         touch(),
     ]
-    .into_iter()
-    .map(|n| Arc::new(n) as Arc<dyn Step>)
-    .collect();
+}
+
+/// What the step `id` does to one picture with these settings, and its model's name; None when it isn't one of these.
+pub(crate) fn look_of(id: &str, params: &Value) -> Option<Result<(&'static str, Look), StepError>> {
+    readers()
+        .into_iter()
+        .find(|r| r.spec.kind == id)
+        .map(|r| (r.look)(params))
+}
+
+pub fn steps() -> Vec<Arc<dyn Step>> {
+    let mut out: Vec<Arc<dyn Step>> = readers()
+        .into_iter()
+        .map(|n| Arc::new(n) as Arc<dyn Step>)
+        .collect();
     out.push(Arc::new(LookStep::new()));
     out.push(Arc::new(Background::new()));
     out.push(Arc::new(Follow::new()));
@@ -98,6 +110,41 @@ fn sure(default: f32) -> Value {
     json!({"type": "number", "minimum": 0.01, "maximum": 1, "default": default, "title": "At least this sure"})
 }
 
+/// The part of the picture a node looks at.
+fn region() -> Value {
+    json!({"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "title": "Only this part",
+           "description": "Left, top, width and height, each from 0 to 1. Empty: the whole picture"})
+}
+
+/// The picture, or the part of it the settings name.
+fn part<'a>(
+    img: &'a DynamicImage,
+    params: &Value,
+) -> Result<std::borrow::Cow<'a, DynamicImage>, StepError> {
+    let v: Vec<f64> = params["region"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_f64)
+        .collect();
+    let (w, h) = (f64::from(img.width()), f64::from(img.height()));
+    match v[..] {
+        [] => Ok(std::borrow::Cow::Borrowed(img)),
+        [x, y, pw, ph] if x >= 0.0 && y >= 0.0 && x + pw <= 1.001 && y + ph <= 1.001 && pw * w >= 1.0 && ph * h >= 1.0 => {
+            Ok(std::borrow::Cow::Owned(img.crop_imm(
+                (x * w) as u32,
+                (y * h) as u32,
+                (pw * w).round() as u32,
+                (ph * h).round() as u32,
+            )))
+        }
+        _ => Err(StepError::permanent(
+            "The part to look at is four numbers from 0 to 1 that fit in the picture: left, top, width, height.",
+        )
+        .with_kind("params")),
+    }
+}
+
 fn at_most(default: u64, title: &str) -> Value {
     json!({"type": "integer", "minimum": 1, "maximum": 100, "default": default, "title": title})
 }
@@ -130,6 +177,11 @@ fn hands_node() -> Reader {
             "[{label: hand, confidence, box, side, gesture, points: {name: [x, y, z]}, points_metres}]",
             json!({
                 "gestures": {"type": "boolean", "default": true, "title": "Name the gestures"},
+                "only": {"type": "array", "items": {"type": "string"}, "default": [], "title": "Only these gestures",
+                         "description": "Such as thumb up, victory. Empty: all of them"},
+                "never": {"type": "array", "items": {"type": "string"}, "default": [], "title": "Never these gestures"},
+                "gesture_confidence": {"type": "number", "minimum": 0, "maximum": 1, "default": 0,
+                                       "title": "At least this sure of a gesture"},
                 "min_confidence": sure(0.5),
                 "max": at_most(10, "At most this many hands")
             }),
@@ -138,8 +190,15 @@ fn hands_node() -> Reader {
         look: |params| {
             let (at, n) = (certainty(params, 0.5), most(params, 10));
             let gestures = yes(params, "gestures", true);
+            let (only, never) = (names(params, "only"), names(params, "never"));
+            let sure = params["gesture_confidence"].as_f64().unwrap_or(0.0) as f32;
             let look = Arc::new(move |img: &DynamicImage, _: &str| {
-                let found = hands::detect(img, at, n, gestures).map_err(model_error)?;
+                let mut found = hands::detect(img, at, n, gestures).map_err(model_error)?;
+                for h in &mut found {
+                    h.gesture = h
+                        .gesture
+                        .filter(|g| g.1 >= sure && wanted(hands::GESTURES[g.0], &only, &never));
+                }
                 let items = found
                     .iter()
                     .map(|h| h.item(img.width(), img.height()))
@@ -351,7 +410,8 @@ fn classify() -> Reader {
                 "max": at_most(3, "At most this many kinds"),
                 "only": {"type": "array", "items": {"type": "string"}, "default": [], "title": "Only these kinds",
                          "description": "Empty: all of them"},
-                "never": {"type": "array", "items": {"type": "string"}, "default": [], "title": "Never these kinds"}
+                "never": {"type": "array", "items": {"type": "string"}, "default": [], "title": "Never these kinds"},
+                "region": region()
             }),
         ),
         kind: "classes",
@@ -359,8 +419,10 @@ fn classify() -> Reader {
             let model = Classifier::named(text(params, "model"));
             let (at, n) = (certainty(params, 0.2), most(params, 3));
             let (only, never) = (names(params, "only"), names(params, "never"));
+            let params = params.clone();
             let look = Arc::new(move |img: &DynamicImage, _: &str| {
-                let mut found = classes::classify(img, model, at, 1000).map_err(model_error)?;
+                let img = part(img, &params)?;
+                let mut found = classes::classify(&img, model, at, 1000).map_err(model_error)?;
                 found.retain(|(l, _)| wanted(l, &only, &never));
                 found.truncate(n);
                 let items = found
@@ -431,7 +493,8 @@ impl LookStep {
                     "type": "object",
                     "properties": {
                         "model": {"type": "string", "enum": ["small", "large"], "default": "small", "title": "Model",
-                                  "x-names": {"small": "Small (quickest, 4 MB)", "large": "Large (surer, 11 MB)"}}
+                                  "x-names": {"small": "Small (quickest, 4 MB)", "large": "Large (surer, 11 MB)"}},
+                        "region": region()
                     }
                 }))
                 .accepts(images()),
@@ -449,8 +512,9 @@ impl Step for LookStep {
         let model = Embedder::named(text(ctx.params, "model"));
         let path = picture(&ctx, &inputs)?;
         let img = first_frame(&ctx, path).await?;
+        let params = ctx.params.clone();
         let v = blocking(&ctx, move || {
-            classes::embed(&img, model).map_err(model_error)
+            classes::embed(part(&img, &params)?.as_ref(), model).map_err(model_error)
         })
         .await?;
         let with: Vec<f32> = inputs

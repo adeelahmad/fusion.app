@@ -337,3 +337,34 @@ fn clips_go_to_another_device_and_take_their_place_there() {
     };
     assert!(to.take_in(&odd, None).is_err());
 }
+
+#[test]
+fn nothing_copied_during_a_pause_is_kept_not_even_after_it() {
+    const MIN: i64 = 60_000;
+    let mut s = Settings {
+        on: true,
+        ..Settings::default()
+    };
+    assert_eq!(s.too_early(10 * MIN, Some(10 * MIN)), None);
+    // a quarter of an hour
+    s.pause(10 * MIN, Some(15));
+    assert!(s.paused(10 * MIN) && s.paused(25 * MIN - 1) && !s.paused(25 * MIN));
+    assert!(s.too_early(11 * MIN, Some(11 * MIN)).is_some());
+    // it ran out: what may have been copied before then stays out, what came later is kept
+    assert!(s.too_early(30 * MIN, Some(24 * MIN)).is_some());
+    assert!(s.too_early(30 * MIN, Some(25 * MIN)).is_none());
+    // paused again before anybody wrote that down: it still counts
+    s.pause(40 * MIN, None);
+    assert_eq!((s.since, s.until), (25 * MIN, FOR_GOOD));
+    assert!(s.paused(i64::MAX));
+    s.resume(90 * MIN);
+    assert_eq!((s.since, s.until), (90 * MIN, 0));
+    assert!(s.too_early(91 * MIN, Some(89 * MIN)).is_some());
+    assert!(s.too_early(91 * MIN, Some(90 * MIN)).is_none());
+    // Resume when nothing is paused takes nothing away
+    s.resume(95 * MIN);
+    assert_eq!(s.since, 90 * MIN);
+    // settings from before there were pauses
+    let old: Settings = serde_json::from_str(r#"{"on": true}"#).unwrap();
+    assert!(old.closed && !old.paused(0) && old.too_early(5, Some(0)).is_none());
+}

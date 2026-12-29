@@ -269,3 +269,25 @@ fn said_twice_is_once_and_done_is_a_hint() {
         "send you the photos"
     ));
 }
+
+#[test]
+fn letters() {
+    let day = Day::parse("2026-12-16");
+    let texts = |t: &str, mine: bool| -> Vec<(String, Option<String>)> {
+        crate::cues::in_letter(t, mine, day)
+            .into_iter()
+            .map(|f| (f.quote, f.due.map(Day::text)))
+            .collect()
+    };
+    // a long line broken by the program that sent it is one sentence, and nothing under the signature counts
+    let letter = "Hi Alex,\n\nIt was lovely to see you both on Sunday. Could you send me the\nnumber of the plumber by Friday?\n\n--\nMaya\nCould you call me back?";
+    assert_eq!(
+        texts(letter, false),
+        [(
+            "Could you send me the number of the plumber by Friday?".to_string(),
+            Some("2026-12-18".to_string())
+        )]
+    );
+    assert!(texts(letter, true).is_empty(), "the owner promised nothing");
+    assert_eq!(texts("I'll bring the tent tomorrow.", true).len(), 1);
+}

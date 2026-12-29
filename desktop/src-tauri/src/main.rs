@@ -4,6 +4,7 @@
 //!
 //! ```text
 //! my-app                          open the window
+//! my-app --clipboard              keep what's copied while the app is closed (macOS starts it at login)
 //! my-app --worker                 run the backend process (feature ipc-worker)
 //! my-app --mcp                    serve MCP over stdio (feature mcp)
 //! my-app --self-test [out.json]   index and search a sample, print a JSON report
@@ -21,6 +22,12 @@
 // GPU and utility processes (`--type=...`); this sends those to CEF before anything else runs.
 #[cfg_attr(cef, tauri_runtime_cef::cef_entry_point)]
 fn main() {
+    // `--clipboard`: the background part that keeps what you copy while Fusion is closed (started by macOS at login,
+    // clipboard.rs). Before anything else, so it stays small.
+    #[cfg(feature = "web-wrapper")]
+    if std::env::args().nth(1).as_deref() == Some(desktop_core::clips::ARG) {
+        std::process::exit(app_lib::clipboard::helper());
+    }
     // Fusion's access token into the environment, before any thread starts: the window sends it
     // with every request to Fusion on this computer (src-tauri/src/fusion.rs).
     #[cfg(feature = "web-wrapper")]

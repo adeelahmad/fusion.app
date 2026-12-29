@@ -485,9 +485,11 @@ pub async fn handle(route: &str, params: HashMap<String, String>, req: Request) 
         // something copied, for the clipboard history
         "POST /api/clips" => fusion_clips::MAX_BYTES + 1,
         // a spoken question (16 kHz mono WAV, up to 8 minutes)
-        "POST /api/voice/transcribe" | "POST /api/voice/hear" | "POST /api/voice/language" => {
-            crate::voice::MAX_BODY + 1
-        }
+        "POST /api/voice/transcribe"
+        | "POST /api/voice/hear"
+        | "POST /api/voice/language"
+        | "POST /api/voice/mine/agree"
+        | "POST /api/voice/mine" => crate::voice::MAX_BODY + 1,
         // a function's or a layer's .zip (Lambda takes 50 MB zipped; room for more), an invocation's event (6 MB)
         "PUT /api/functions/{name}/code" | "PUT /api/function-layers/{name}/content" => {
             256 * 1024 * 1024 + 1

@@ -341,6 +341,7 @@ function HomeView({id, homes, onChanged}: {id: number; homes: Home[]; onChanged:
   let [name, setName] = useState('');
   let [aliases, setAliases] = useState('');
   let [note, setNote] = useState('');
+  let [doneToo, setDoneToo] = useState(false);
   let h = res.data?.home;
   useEffect(() => {
     if (h) {
@@ -412,7 +413,7 @@ function HomeView({id, homes, onChanged}: {id: number; homes: Home[]; onChanged:
 
       <section className={card}>
         <h3 className={style({font: 'title', margin: 0})}>To-dos</h3>
-        <TodoList home={id} homes={homes} />
+        <TodoList home={id} homes={homes} done={doneToo} onDone={setDoneToo} />
       </section>
 
       <section className={card}>

@@ -83,6 +83,13 @@ export const HANDS: TryPart = {id: 'hands', title: 'With your own hands', about:
     href: '/ask', open: 'Open Ask'
   },
   {
+    id: 'my-voice', title: 'Fusion in your own voice', minutes: 4, needs: 'a microphone and a quiet room. The voice downloads once (1.1 GB)',
+    why: 'A message or a story in the voice your family knows. Only yours: you say yes aloud first.',
+    todo: ['In Settings › Languages and speech, under My voice, press Record my voice, and read the sentence with its four words.', 'Pick a language you speak, and read the passage as you normally talk.', 'Press Listen.', 'Record it again, and have somebody else read the passage.'],
+    see: 'A voice that’s recognisably yours. Somebody else’s reading is refused, and says why. Delete my voice takes it away.',
+    href: '/settings/speech#my-voice', open: 'Open Languages and speech'
+  },
+  {
     id: 'screen', title: 'Record your screen, but not all of it', minutes: 3, needs: 'a Mac. Allow Screen & System Audio Recording when asked',
     why: 'What you did is searchable, and what’s private isn’t there.',
     todo: ['Open a private window in your browser, and leave it in view.', 'In Capture › Screen, press Start recording, and stop after a minute.', 'Open the video once it’s read.'],
@@ -115,10 +122,10 @@ export const HANDS: TryPart = {id: 'hands', title: 'With your own hands', about:
     href: '/capture/record', open: 'Open Cameras and screens'
   },
   {
-    id: 'clipboard', title: 'What you copied', minutes: 2, needs: MAC,
+    id: 'clipboard', title: 'What you copied', minutes: 3, needs: MAC,
     why: 'The thing you copied an hour ago.',
-    todo: ['Open Clipboard and turn it on.', 'Copy a line in Notes, and one in Passwords.', 'Look here, then turn it off again if you don’t want it.'],
-    see: 'The line from Notes, with the app’s name. The one from Passwords isn’t there.',
+    todo: ['Open Clipboard and turn it on.', 'Copy a line in Notes, and one in Passwords.', 'Click Fusion’s menu bar icon, pause the clipboard for 15 minutes, copy another line, and resume.', 'Quit Fusion, copy one more, and open Fusion again.', 'Look here, then turn it off again if you don’t want it.'],
+    see: 'The line from Notes, with the app’s name, and the one you copied while Fusion was closed. The one from Passwords and the one from the pause aren’t there.',
     href: '/clipboard', open: 'Open Clipboard'
   },
   {
@@ -152,6 +159,13 @@ export const HANDS: TryPart = {id: 'hands', title: 'With your own hands', about:
     todo: ['Type: move the Lisbon trip, and press Enter.', 'Tick it off.', 'On a Mac, tell Siri: Add a to-do to Fusion.'],
     see: 'Each to-do is on the list once, however you added it.',
     href: '/todos', open: 'Open To-dos'
+  },
+  {
+    id: 'todo-home', title: 'One list, wherever it was written', minutes: 2,
+    why: 'What you have to do is in your notes, your calls and your email, not only on a list.',
+    todo: ['Open the notes of Ruth. Type [] and a space, then: buy a card, and press Enter.', 'Open Home, and find it under To do.', 'Tick it off there, and look at the notes again.', 'Press Add beside a promise Fusion found in a call.'],
+    see: 'The box is ticked in the notes too, and the promise is on your list with the call it’s from.',
+    href: '/', open: 'Open Home'
   },
   {
     id: 'pause', title: 'Give me my computer back', minutes: 2,

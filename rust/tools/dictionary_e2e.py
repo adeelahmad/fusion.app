@@ -1,5 +1,6 @@
 """The dictionary and the clipboard history (ADR-138) on the real binary: entries made, found, used, edited, deleted
-and synced as the keyboards do; lines and ideas from the archive; clips kept, left out, found and cleared.
+and synced as the keyboards do; lines and ideas from the archive; clips kept, left out, found and cleared;
+pausing them; and what's copied while Fusion is closed.
 
 On a copy of the HTTP fixture (invented people; never real data), with an invented line said in three documents.
 
@@ -10,7 +11,9 @@ import os
 import shutil
 import sqlite3
 import struct
+import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -124,6 +127,78 @@ def clipboard(app, home):
     check(li["items"] == [], "all cleared")
 
 
+def ms():
+    return int(time.time() * 1000)
+
+
+def pausing(app):
+    def new(text, looked):
+        return copy(app, text.encode(), kind="text", app="com.example.editor", app_name="Editor", looked=looked)[1]
+    looked = ms()
+    check(new("before the pause", looked)["kept"], "kept before a pause")
+    st, p = app.api("POST", "/api/clips/pause", {"minutes": 15})
+    check(st == 200 and p["paused"] and 14 * 60_000 < p["until"] - ms() <= 15 * 60_000, f"paused for 15 minutes ({st} {p})")
+    during = ms()
+    k = new("said in confidence", during)
+    check(not k["kept"] and "paused" in k["why"], f"nothing is kept meanwhile ({k})")
+    st, s = app.api("PUT", "/api/clips/settings", {"pictures": True, "since": 0, "until": 0})
+    check(s["paused"], "changing another setting doesn't end the pause")
+    st, p = app.api("POST", "/api/clips/pause", {"minutes": 0})
+    check(st == 400, f"a pause of nothing is refused ({st} {p})")
+    st, p = app.api("POST", "/api/clips/pause", {})
+    check(p["paused"] and p["until"] is None, f"or until it's resumed ({p})")
+    st, p = app.api("POST", "/api/clips/resume", {})
+    check(st == 200 and not p["paused"], f"resumed ({st} {p})")
+    k = new("said in confidence", during)
+    check(not k["kept"], f"what was copied during the pause isn't kept after it either ({k})")
+    time.sleep(0.01)
+    check(new("after the pause", ms())["kept"], "what's copied from then on is")
+    # off and on again is the same
+    app.api("PUT", "/api/clips/settings", {"on": False})
+    st, p = app.api("POST", "/api/clips/pause", {})
+    check(st == 409, f"there's nothing to pause while it's off ({st} {p})")
+    off = ms()
+    app.api("PUT", "/api/clips/settings", {"on": True})
+    check(not new("copied while it was off", off)["kept"], "what was copied while it was off isn't kept")
+    st, li = app.api("GET", "/api/clips")
+    texts = [c["text"] for c in li["items"]]
+    check(texts == ["after the pause", "before the pause"], f"so the history has just those ({texts})")
+
+
+def closed(env, home):
+    """What Fusion.app's background part does with what's copied while Fusion is closed."""
+    def fusion(*words, body=b""):
+        t = time.time()
+        p = subprocess.run([str(base.RUST), "clips", *words], input=body, env=env, capture_output=True, timeout=60)
+        out = p.stdout.decode()
+        return p.returncode, (base.json.loads(out) if out.startswith("{") else out + p.stderr.decode()), time.time() - t
+
+    def take(body, kind="text", mime="text/plain", looked=None, app="com.example.editor"):
+        return fusion("take", kind, mime, str(looked or ms()), app, "Editor", body=body)
+
+    saved = sorted(p.name for p in (home / "before-updates").glob("*"))
+    code, r, took = take(b"copied while Fusion is closed")
+    check(code == 0 and r["kept"], f"kept without Fusion running, in {took:.2f} s ({r})")
+    check(take(b"balance 13", app="com.example.bank")[1]["kept"] is False, "nothing from a forbidden app")
+    check(take(b"AKIA" + b"IOSFODNN7EXAMPLE")[1]["kept"] is False, "nor what looks like a key")
+    check(take(png(), "picture", "image/png")[1]["kept"], "a picture too")
+    during = ms()
+    code, said, _ = fusion("pause", "60")
+    check(code == 0 and "paused for" in said, f"paused from the command line ({said.strip()})")
+    check(take(b"said in confidence", looked=during)[1]["kept"] is False, "nothing is kept during a pause")
+    code, said, _ = fusion("resume")
+    check(code == 0 and "is on" in said, f"and resumed ({said.strip()})")
+    check(take(b"said in confidence", looked=during)[1]["kept"] is False, "nor what was copied during it")
+    # both at once: a writer beside another
+    many = [subprocess.Popen([str(base.RUST), "clips", "take", "text", "text/plain", str(ms()), "com.example.editor", "Editor"], env=env,
+                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(6)]
+    for n, p in enumerate(many):
+        p.stdin.write(f"one of many {n}".encode())
+        p.stdin.close()
+    check([p.wait(60) for p in many] == [0] * 6, "six at the same time all go in")
+    check(sorted(p.name for p in (home / "before-updates").glob("*")) == saved, "and no copy of the databases was made for it")
+
+
 def main():
     if not base.RUST.is_file():
         raise SystemExit(f"build the app first: {base.RUST}")
@@ -152,6 +227,21 @@ def main():
         con.close()
         dictionary(app, home, max((w.strip(".,?!") for w in words), key=len))
         clipboard(app, home)
+        pausing(app)
+        app.stop()
+        closed(env, home)
+        app.start()
+        st, li = app.api("GET", "/api/clips?limit=100")
+        texts = [c["text"] for c in li["items"] if c["kind"] != "picture"]
+        check(len(texts) == 9 and len(li["items"]) == 10 and "copied while Fusion is closed" in texts and "said in confidence" not in texts,
+              f"Fusion shows all of it once it's open ({sorted(texts)})")
+        check(not (home / "clips" / "to-read").exists(), "and takes the pictures copied meanwhile to read their words")
+        # not while it's closed, when that's turned off
+        app.api("PUT", "/api/clips/settings", {"closed": False})
+        app.stop()
+        p = subprocess.run([str(base.RUST), "clips", "take", "text", "text/plain", str(ms()), "x", "x"], input=b"not this", env=env,
+                           capture_output=True, timeout=60)
+        check(base.json.loads(p.stdout)["kept"] is False, "with that switch off, nothing is kept while Fusion is closed")
     finally:
         app.stop()
     print(f"\n{len(base.PASSED)} passed, {len(base.FAILS)} failed")

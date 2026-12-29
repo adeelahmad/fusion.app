@@ -42,7 +42,7 @@ const CHUNK: usize = 256;
 const GROW: usize = 1024;
 
 /// The table of words, left in the model's file.
-struct Words {
+pub(crate) struct Words {
     file: std::fs::File,
     /// Where its first row starts, a row's bytes, its numbers, and how they're written.
     start: u64,
@@ -52,11 +52,16 @@ struct Words {
 }
 
 impl Words {
-    fn of(ct: &gguf_file::Content, file: std::fs::File, width: usize) -> Result<Words> {
+    pub(crate) fn of(
+        ct: &gguf_file::Content,
+        file: std::fs::File,
+        name: &str,
+        width: usize,
+    ) -> Result<Words> {
         let t = ct
             .tensor_infos
-            .get("token_embd.weight")
-            .ok_or_else(|| Error("the chat model's file has no token_embd.weight".into()))?;
+            .get(name)
+            .ok_or_else(|| Error(format!("the chat model's file has no {name}")))?;
         let dtype = t.ggml_dtype;
         Ok(Words {
             file,
@@ -67,7 +72,7 @@ impl Words {
         })
     }
 
-    fn rows(&mut self, ids: &[u32], device: &Device) -> Result<Tensor> {
+    pub(crate) fn rows(&mut self, ids: &[u32], device: &Device) -> Result<Tensor> {
         use std::io::{Read, Seek, SeekFrom};
         let mut raw = vec![0u8; self.bytes * ids.len()];
         for (id, row) in ids.iter().zip(raw.chunks_exact_mut(self.bytes)) {
@@ -342,7 +347,7 @@ impl Qwen {
         let (cos, sin) = rotary(&sizes, context.min(sizes.context), device)?;
         Ok(Qwen {
             kept: vec![KvCache::new(2, GROW); layers.len()],
-            words: Words::of(&ct, file, sizes.hidden)?,
+            words: Words::of(&ct, file, "token_embd.weight", sizes.hidden)?,
             sizes,
             layers,
             norm,

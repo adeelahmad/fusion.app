@@ -317,8 +317,8 @@ export class Reader {
           try {
             got = await blob;
           } catch (e: any) {
-            if (e?.status === 422) {
-              // no voice here reads this language: the words are on the screen
+            if (e?.status === 422 || e?.status === 409) {
+              // no voice here reads this language, or it's still downloading: the words are on the screen
               problem(e.message);
               return;
             }

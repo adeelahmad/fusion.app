@@ -244,5 +244,38 @@ pub fn copy(from: &Path, to: &Path) -> Result<()> {
     Backup::new(&src, &mut dest)?.run_to_completion(4096, pause, None)
 }
 
+/// The file two programs of one home settle whose turn it is with ([`turn`]).
+const TURN: &str = "databases.turn";
+
+/// A turn with the databases of `home`, until the file is dropped. `alone`: a program that puts other files in their
+/// place (locking them, going back to a copy); otherwise one that writes to them beside a running Fusion (what you copy
+/// while it's closed). An error after `wait`: somebody else still has it.
+pub fn turn(
+    home: &std::path::Path,
+    alone: bool,
+    wait: std::time::Duration,
+) -> std::io::Result<std::fs::File> {
+    let f = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(home.join(TURN))?;
+    let until = std::time::Instant::now() + wait;
+    loop {
+        let got = if alone {
+            f.try_lock()
+        } else {
+            f.try_lock_shared()
+        };
+        match got {
+            Ok(()) => return Ok(f),
+            Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < until => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

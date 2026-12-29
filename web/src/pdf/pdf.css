@@ -1,0 +1,76 @@
+/* A PDF's own look (ADR-177): its bar, its pages, and Fusion's marks on them. */
+.fu-pdf { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.fu-pdf-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.fu-pdf-group { display: inline-flex; align-items: center; gap: 2px; font-size: .8125rem; }
+.fu-pdf-group input[inputmode] { width: 5ch; text-align: right; font: inherit; color: inherit; background: transparent; border: 1px solid var(--fu-line, #8888);
+  border-radius: 6px; padding: 3px 6px; }
+.fu-pdf-group input:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: 1px; }
+.fu-pdf-group .fu-muted { padding: 0 4px; white-space: nowrap; }
+.fu-pdf-space { flex-grow: 1; }
+.fu-pdf-hint { margin: 0; font-size: .8125rem; color: var(--fu-ink-2); }
+.fu-pdf-hint button { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.fu-pdf-frame { position: relative; display: flex; height: calc(100vh - 210px); min-height: 420px; border: 1px solid var(--fu-line, #8884); border-radius: 8px;
+  overflow: hidden; background: #e4e4e7; }
+.fu-pdf[data-look="warm"] .fu-pdf-frame { background: #ddd3bf; }
+.fu-pdf[data-look="dark"] .fu-pdf-frame { background: #18181b; }
+/* (pdf.js needs its box to be placed absolutely; the outline takes its room from it) */
+.fu-pdf-box { position: absolute; inset: 0; overflow: auto; scrollbar-gutter: stable; }
+.fu-pdf-outline + .fu-pdf-box { inset-inline-start: 240px; }
+.fu-pdf-box:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: -2px; }
+.fu-pdf-box[data-area] { cursor: crosshair; touch-action: none; }
+.fu-pdf-box[data-area] .textLayer, .fu-pdf-box[data-area] .annotationLayer { pointer-events: none; }
+.fu-pdf-box[data-on-mark] .textLayer, .fu-pdf-box[data-on-mark] .textLayer span { cursor: pointer; }
+.fu-pdf-box .pdfViewer .page { margin: 0 auto 10px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.fu-pdf[data-look="warm"] .page canvas { filter: sepia(.45) brightness(.97); }
+.fu-pdf[data-look="dark"] .page canvas { filter: invert(.88) hue-rotate(180deg); }
+.fu-pdf[data-look="dark"] .page { background-color: #1f1f1f !important; }
+.fu-pdf-marks, .fu-pdf-keys { position: absolute; inset: 0; pointer-events: none; }
+.fu-pdf-marks { mix-blend-mode: multiply; }
+.fu-pdf[data-look="dark"] .fu-pdf-marks { mix-blend-mode: normal; }
+.fu-pdf-marks > div { position: absolute; border-radius: 2px; }
+.fu-pdf-flash { animation: fu-pdf-flash 1.1s ease-in-out 2; outline: 2px solid var(--fu-accent); outline-offset: 2px; }
+@keyframes fu-pdf-flash { 50% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .fu-pdf-flash { animation: none; } }
+.fu-pdf-keys { z-index: 3; }
+.fu-pdf-keys button { position: absolute; background: none; border: 0; padding: 0; border-radius: 2px; }
+.fu-pdf-keys button:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; box-shadow: 0 0 0 2px #fff; }
+.fu-pdf-keys span { position: absolute; right: -6px; top: -10px; min-width: 16px; height: 16px; box-sizing: border-box; border-radius: 8px; border: 2px solid; background: #fff;
+  color: #131313; font: 600 10px/12px system-ui, sans-serif; text-align: center; padding: 0 2px; }
+.fu-pdf-band { position: absolute; z-index: 4; border: 2px dashed #1d4ed8; background: rgba(29, 78, 216, .12); pointer-events: none; box-sizing: border-box; }
+.fu-pdf-outline { position: relative; width: 240px; flex: none; box-sizing: border-box; overflow: auto; padding: 8px; background: var(--fu-surface, Canvas); font-size: .8125rem;
+  border-inline-end: 1px solid var(--fu-line, #8884); }
+.fu-pdf-outline ul { list-style: none; margin: 0; padding: 0; }
+.fu-pdf-outline ul ul { padding-inline-start: 12px; }
+.fu-pdf-outline button { display: block; width: 100%; text-align: start; background: none; border: 0; border-radius: 6px; padding: 5px 6px; color: inherit; font: inherit; cursor: pointer; }
+.fu-pdf-outline button:hover { background: var(--fu-surface-2, rgba(128,128,128,.12)); }
+.fu-pdf-outline button:focus-visible, .fu-pdf-go:focus-visible { outline: 2px solid var(--fu-accent); outline-offset: 1px; }
+.fu-pdf-note { position: absolute; inset: 0; margin: auto; width: min(420px, 90%); height: fit-content; padding: 20px; box-sizing: border-box; border-radius: 12px;
+  background: var(--fu-surface, Canvas); display: flex; flex-direction: column; gap: 12px; align-items: start; }
+.fu-pdf-note p { margin: 0; }
+.fu-pdf-cut { display: block; max-width: 100%; max-height: 320px; object-fit: contain; background: #fff; border-radius: 4px; align-self: start; }
+.fu-pdf-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: .875rem; }
+.fu-pdf-list li { border-inline-start: 4px solid; border-radius: 6px; padding: 6px 10px; background: var(--fu-surface-2, rgba(128,128,128,.1)); display: flex; flex-direction: column; gap: 4px; }
+.fu-pdf-list p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fu-pdf-go { display: flex; flex-direction: column; gap: 4px; align-items: start; text-align: start; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.fu-pdf-go b { font-size: .75rem; color: var(--fu-ink-2); }
+.fu-pdf-go span { overflow-wrap: anywhere; }
+.fu-pdf-go img { max-width: 100%; max-height: 160px; background: #fff; border-radius: 4px; }
+.fu-pdf-acts { display: flex; gap: 4px; margin-inline-start: -6px; }
+@media (max-width: 640px) { .fu-pdf-outline { position: absolute; inset: 0; width: 100%; z-index: 5; } .fu-pdf-outline + .fu-pdf-box { inset-inline-start: 0; } }
+
+/* printing: only the sheets print.ts made */
+#fu-pdf-print { display: none; }
+@media print {
+  .fu-pdf-printing, .fu-pdf-printing body { background: #fff !important; margin: 0 !important; padding: 0 !important; height: auto !important; overflow: visible !important; }
+  .fu-pdf-printing body > :not(#fu-pdf-print) { display: none !important; }
+  .fu-pdf-printing #fu-pdf-print { display: block; }
+  .fu-pdf-sheet { break-after: page; break-inside: avoid; }
+  .fu-pdf-sheet:last-child { break-after: auto; }
+  .fu-pdf-sheet img { display: block; width: 100%; height: auto; max-height: 100vh; object-fit: contain; }
+  .fu-pdf-said { page: fusaid; color: #111; font: 11pt/1.45 system-ui, sans-serif; }
+  .fu-pdf-said h1 { font-size: 16pt; margin: 0 0 12pt; }
+  .fu-pdf-said ol { padding-inline-start: 24pt; }
+  .fu-pdf-said li { break-inside: avoid; margin: 0 0 10pt; padding-inline-start: 8pt; border-inline-start: 3pt solid; }
+  .fu-pdf-said q { display: block; font-style: italic; }
+  .fu-pdf-said p { margin: 3pt 0 0; white-space: pre-wrap; }
+}

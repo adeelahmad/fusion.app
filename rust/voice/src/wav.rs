@@ -80,6 +80,31 @@ pub fn encode(samples: &[f32], rate: u32) -> Vec<u8> {
     out
 }
 
+/// What's written into the file of speech a model made; `own`: in a copy of the person's own voice.
+pub fn made_by(own: bool) -> &'static str {
+    if own {
+        "Made by AI with Fusion, in a copied voice"
+    } else {
+        "Made by AI with Fusion"
+    }
+}
+
+/// [`encode`] for speech a model made: the file says so ([`made_by`], a comment any player shows).
+pub fn encode_made(samples: &[f32], rate: u32, own: bool) -> Vec<u8> {
+    let mut out = encode(samples, rate);
+    let mut note = made_by(own).as_bytes().to_vec();
+    // (it ends with a zero, and is an even length)
+    note.resize(note.len() + 2 - note.len() % 2, 0);
+    out.extend_from_slice(b"LIST");
+    out.extend_from_slice(&(12 + note.len() as u32).to_le_bytes());
+    out.extend_from_slice(b"INFOICMT");
+    out.extend_from_slice(&(note.len() as u32).to_le_bytes());
+    out.extend_from_slice(&note);
+    let whole = out.len() as u32 - 8;
+    out[4..8].copy_from_slice(&whole.to_le_bytes());
+    out
+}
+
 /// Plain linear resampling: enough for speech going to whisper (which hears 16 kHz) when a browser couldn't
 /// record at 16 kHz itself.
 pub fn resample(x: &[f32], from: u32, to: u32) -> Vec<f32> {
@@ -103,6 +128,19 @@ pub fn resample(x: &[f32], from: u32, to: u32) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn made_speech_says_so() {
+        let w = encode_made(&[0.5, -0.5, 0.25], 24_000, true);
+        assert_eq!(decode(&w).map(|(x, r)| (x.len(), r)), Ok((3, 24_000)));
+        assert_eq!(
+            u32::from_le_bytes([w[4], w[5], w[6], w[7]]) as usize,
+            w.len() - 8
+        );
+        let said = made_by(true).as_bytes();
+        assert!(w.windows(said.len()).any(|x| x == said));
+        assert!(w.len().is_multiple_of(2));
+    }
 
     #[test]
     fn a_wav_reads_back_as_it_was_written() {

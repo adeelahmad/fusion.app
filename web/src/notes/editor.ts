@@ -181,6 +181,8 @@ function linkMenus(onPick?: (ref: Ref) => void) {
 export interface Mounted {
   editor: AffineEditorContainer;
   setMode: (mode: 'page' | 'edgeless') => void;
+  /** Takes in the page's state (base64) as it's kept now: a box ticked elsewhere (To-dos, Home). */
+  merge: (state: string) => void;
   flush: () => Promise<void>;
   destroy: () => void;
 }
@@ -271,6 +273,9 @@ export function mount(host: HTMLElement, page: PageState, defaultTitle: string,
   }
   return {
     editor,
+    merge(state) {
+      Y.applyUpdate(doc.spaceDoc, b64.from(state));
+    },
     setMode(m) {
       mode = m;
       editor.mode = m;

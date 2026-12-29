@@ -3,8 +3,10 @@
 //!
 //! On the wire (requests on one session; the node answers on the same one):
 //! - `sandbox.hello`: whether the node runs sandboxes for other nodes.
-//! - `sandbox.have {fps}` → the folder fingerprints it already holds; `sandbox.put {fp, offset, data, last}`: a
-//!   folder's tar in 1 MiB pieces, unpacked into `<home>/sandbox-remote/cache/<fp>` once whole.
+//! - `sandbox.have {fps}` → the folder fingerprints it already holds (`have`), and how much of the others arrived
+//!   before a link broke (`parts`, bytes by fingerprint); `sandbox.put {fp, offset, data, last, sha256}`: a folder's
+//!   tar in 1 MiB pieces, from where it stopped, unpacked into `<home>/sandbox-remote/cache/<fp>` once whole and,
+//!   when the last piece says the whole tar's SHA-256, checked. A sender that knows no `parts` starts at 0.
 //! - `sandbox.run {run, plan}`: runs it (writable folders copied into `runs/<run>`, folders that stay in
 //!   `keep/<name>`). While it runs the node asks back: `sandbox.rpc {run, id, data}` (a request the VM's `fusion`
 //!   command made in the bridge, answered by this machine's chat) and `sandbox.ports {run, ports}` (the loopback
@@ -28,7 +30,9 @@ use fusion_sandbox::{
 };
 use pycompat::{Dict, Py};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use crate::nodes::{self, NodeService};
@@ -415,6 +419,8 @@ pub(crate) async fn connect(
     home: &Path,
     node: &str,
 ) -> std::result::Result<Arc<Session>, String> {
+    // Fusion used to write what it sent here first, and one that was stopped meanwhile left it behind
+    let _ = std::fs::remove_dir_all(root(home).join("out"));
     let svc = api.ready().await.map_err(|e| e.message)?;
     let peers = api.peers_now().map_err(|e| e.message)?;
     let p = peers
@@ -500,63 +506,134 @@ pub(crate) fn outgoing(dir: &Path, only: &[String], skip: &[&str]) -> Outgoing {
     }
 }
 
-/// Sends a folder in pieces, each as a request `t` (`sandbox.put`, `step.put`).
-pub(crate) async fn send_folder(
-    session: &Session,
-    home: &Path,
-    run: &str,
-    f: &Outgoing,
-    t: &str,
-) -> std::result::Result<(), String> {
-    let out = root(home).join("out");
-    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let tar = out.join(format!("{run}-{}.tar", f.fp));
-    let (dir, files, tar2) = (
-        f.dir.clone(),
-        f.manifest.keys().cloned().collect::<Vec<_>>(),
-        tar.clone(),
-    );
-    tokio::task::spawn_blocking(move || {
-        let file = std::fs::File::create(&tar2).map_err(|e| format!("{}: {e}", tar2.display()))?;
-        sb::sync::pack(&dir, files.iter(), std::io::BufWriter::new(file))?
-            .flush()
-            .map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    let sent = send_file(session, &tar, t, vec![("fp", s(&f.fp))]).await;
-    let _ = std::fs::remove_file(&tar);
-    sent
+/// What a machine says it holds of the folders asked about: whole ones, and the bytes that arrived of others.
+#[derive(Default)]
+pub(crate) struct Held {
+    whole: Vec<String>,
+    parts: HashMap<String, u64>,
 }
 
-async fn send_file(
+impl Held {
+    pub fn of(m: &Dict) -> Held {
+        let whole = match m.get_str("have") {
+            Some(Py::List(l)) => l.iter().map(Py::to_str).collect(),
+            _ => Vec::new(),
+        };
+        let parts = match m.get_str("parts") {
+            Some(Py::Dict(p)) => p
+                .iter()
+                .filter_map(|(k, v)| Some((k.to_str(), u64::try_from(py_int(v).ok()?).ok()?)))
+                .collect(),
+            _ => HashMap::new(),
+        };
+        Held { whole, parts }
+    }
+
+    pub fn has(&self, fp: &str) -> bool {
+        self.whole.iter().any(|f| f == fp)
+    }
+
+    /// How much of it is there already.
+    pub fn part(&self, fp: &str) -> u64 {
+        self.parts.get(fp).copied().unwrap_or(0)
+    }
+}
+
+/// A tar cut into pieces for the wire as it's made, so nothing is written to this machine's disk. The first `skip`
+/// bytes are there already: they're only read, for the whole tar's SHA-256.
+struct Pieces {
+    skip: u64,
+    buf: Vec<u8>,
+    sum: Sha256,
+    out: mpsc::Sender<Vec<u8>>,
+}
+
+impl Pieces {
+    fn give(&mut self) -> std::io::Result<()> {
+        let piece = std::mem::replace(&mut self.buf, Vec::with_capacity(CHUNK));
+        self.out
+            .blocking_send(piece)
+            .map_err(|_| std::io::Error::from(std::io::ErrorKind::BrokenPipe))
+    }
+}
+
+impl Write for Pieces {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        if self.skip > 0 {
+            if self.out.is_closed() {
+                return Err(std::io::ErrorKind::BrokenPipe.into());
+            }
+            let n = usize::try_from(self.skip).map_or(b.len(), |s| s.min(b.len()));
+            self.sum.update(&b[..n]);
+            self.skip -= n as u64;
+            return Ok(n);
+        }
+        let n = b.len().min(CHUNK - self.buf.len());
+        self.sum.update(&b[..n]);
+        self.buf.extend_from_slice(&b[..n]);
+        if self.buf.len() == CHUNK {
+            self.give()?;
+        }
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Sends a folder in pieces, each as a request `t` (`sandbox.put`, `step.put`), after the `there` bytes of it that
+/// arrived before.
+pub(crate) async fn send_folder(
     session: &Session,
-    path: &Path,
+    f: &Outgoing,
     t: &str,
-    extra: Vec<(&str, Py)>,
+    there: u64,
 ) -> std::result::Result<(), String> {
-    let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let size = file.metadata().map(|m| m.len()).unwrap_or(0);
-    let mut offset = 0u64;
-    let mut buf = vec![0u8; CHUNK];
-    loop {
-        let n = file.read(&mut buf).map_err(|e| e.to_string())?;
-        let last = offset + n as u64 >= size;
+    let (tx, mut rx) = mpsc::channel(2);
+    let (dir, files) = (
+        f.dir.clone(),
+        f.manifest.keys().cloned().collect::<Vec<_>>(),
+    );
+    let making = tokio::task::spawn_blocking(move || {
+        let out = Pieces {
+            skip: there,
+            buf: Vec::with_capacity(CHUNK),
+            sum: Sha256::new(),
+            out: tx,
+        };
+        let mut out = sb::sync::pack(&dir, files.iter(), out)?;
+        // (more there than the folder has isn't this folder: the sum says so, and it's sent again from the start)
+        if !out.buf.is_empty() {
+            out.give().map_err(|e| e.to_string())?;
+        }
+        Ok::<_, String>(peer::hex(&out.sum.finalize()))
+    });
+    let mut offset = there;
+    let mut put = async |data: Vec<u8>, sum: Option<String>| -> std::result::Result<(), String> {
         let mut msg = d(vec![
             ("t", s(t)),
+            ("fp", s(&f.fp)),
             ("offset", int(offset as i64)),
-            ("data", b64(&buf[..n])),
-            ("last", Py::Bool(last)),
+            ("data", b64(&data)),
+            ("last", Py::Bool(sum.is_some())),
         ]);
-        for (k, v) in &extra {
-            msg.insert(s(*k), v.clone());
+        if let Some(sum) = sum {
+            msg.insert(s("sha256"), s(sum));
         }
-        session.request(msg, 300.0).await.map_err(|e| e.message)?;
-        offset += n as u64;
-        if last {
-            return Ok(());
+        offset += data.len() as u64;
+        let sent = session.request(msg, 300.0).await;
+        sent.map(|_| ()).map_err(|e| e.message)
+    };
+    // one is held back: the last one says it's the last
+    let mut next = None;
+    while let Some(piece) = rx.recv().await {
+        if let Some(ready) = next.replace(piece) {
+            put(ready, None).await?;
         }
     }
+    let sum = making.await.map_err(|e| e.to_string())??;
+    put(next.unwrap_or_default(), Some(sum)).await
 }
 
 impl Exec for RemoteExec {
@@ -602,16 +679,13 @@ impl Exec for RemoteExec {
                 )
                 .await
                 .map_err(|e| e.message)?;
-            let have: Vec<String> = match have.get_str("have") {
-                Some(Py::List(l)) => l.iter().map(Py::to_str).collect(),
-                _ => Vec::new(),
-            };
+            let have = Held::of(&have);
             let mut sent = Vec::new();
             for o in &all {
-                if have.contains(&o.fp) || sent.contains(&o.fp) {
+                if have.has(&o.fp) || sent.contains(&o.fp) {
                     continue;
                 }
-                send_folder(&session, &self.home, &run, o, "sandbox.put").await?;
+                send_folder(&session, o, "sandbox.put", have.part(&o.fp)).await?;
                 sent.push(o.fp.clone());
             }
             let wire = WirePlan {
@@ -1012,19 +1086,34 @@ pub(crate) fn drop_old_cache(home: &Path) {
     }
 }
 
-/// Which of these folders this node already holds.
+/// Where a folder's tar grows until it's whole.
+fn part_of(home: &Path, fp: &str) -> PathBuf {
+    root(home).join("cache").join(format!("{fp}.part"))
+}
+
+/// Which of these folders this node already holds, and how much of the others.
 pub(crate) fn have(home: &Path, msg: &Dict) -> Dict {
     drop_old_cache(home);
     let fps: Vec<String> = match msg.get_str("fps") {
         Some(Py::List(l)) => l.iter().map(Py::to_str).collect(),
         _ => Vec::new(),
     };
-    let have: Vec<Py> = fps
+    let (have, not): (Vec<String>, Vec<String>) = fps
         .into_iter()
-        .filter(|fp| hex_id(fp, 32) && cache_dir(home, fp).join(".fusion-ok").is_file())
-        .map(s)
-        .collect();
-    d(vec![("have", Py::List(have))])
+        .filter(|fp| hex_id(fp, 32))
+        .partition(|fp| cache_dir(home, fp).join(".fusion-ok").is_file());
+    let mut parts = Dict::new();
+    for fp in not {
+        if let Ok(m) = std::fs::metadata(part_of(home, &fp))
+            && m.len() > 0
+        {
+            parts.insert(s(fp), int(m.len() as i64));
+        }
+    }
+    d(vec![
+        ("have", Py::List(have.into_iter().map(s).collect())),
+        ("parts", Py::Dict(parts)),
+    ])
 }
 
 /// A piece of a folder; whole, it's unpacked into the cache.
@@ -1037,7 +1126,7 @@ pub(crate) async fn put(home: &Path, msg: &Dict) -> Result<Dict> {
     let offset = number(msg, "offset").max(0) as u64;
     let cache = root(home).join("cache");
     std::fs::create_dir_all(&cache).map_err(|e| bad(e.to_string()))?;
-    let part = cache.join(format!("{fp}.part"));
+    let part = part_of(home, &fp);
     let mut f = std::fs::OpenOptions::new()
         .create(true)
         .write(true)
@@ -1056,10 +1145,24 @@ pub(crate) async fn put(home: &Path, msg: &Dict) -> Result<Dict> {
     if msg.get_str("last").is_some_and(Py::truthy) {
         let dir = cache_dir(home, &fp);
         let tmp = cache.join(format!("{fp}.unpacking"));
+        let sum = text(msg, "sha256");
         blocking(move || {
             let _ = std::fs::remove_dir_all(&tmp);
+            // it may have come over several links, and this machine may have stopped in between
+            if !sum.is_empty()
+                && crate::sends::sha256_file(&part).map_err(|e| bad(e.to_string()))? != sum
+            {
+                let _ = std::fs::remove_file(&part);
+                return Err(bad(
+                    "what arrived isn't what was sent (SHA-256), so it's sent again from the start",
+                ));
+            }
             let file = std::fs::File::open(&part).map_err(|e| bad(e.to_string()))?;
-            sb::sync::unpack(std::io::BufReader::new(file), &tmp).map_err(bad)?;
+            if let Err(e) = sb::sync::unpack(std::io::BufReader::new(file), &tmp) {
+                // no room, say: what arrived stays, and only this is tried again
+                let _ = std::fs::remove_dir_all(&tmp);
+                return Err(bad(e));
+            }
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::rename(&tmp, &dir).map_err(|e| bad(e.to_string()))?;
             std::fs::write(dir.join(".fusion-ok"), "").map_err(|e| bad(e.to_string()))?;

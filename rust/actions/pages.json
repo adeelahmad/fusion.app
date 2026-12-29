@@ -44,6 +44,13 @@
    "words": ""
   },
   {
+   "href": "/capture/live",
+   "label": "Live",
+   "also": "",
+   "about": "What this computer sees and hears right now, without keeping any of it",
+   "words": "Hands, gestures and body pose as you move, Objects in front of the camera, Blur or clear the background, Name the sounds around you, Try it on a video file"
+  },
+  {
    "href": "/capture/new",
    "label": "Just in",
    "also": "",
@@ -412,7 +419,7 @@
    "label": "Documents",
    "also": "",
    "about": "",
-   "words": ""
+   "words": "Highlight and comment on a PDF, Export or print it with your annotations or without"
   },
   {
    "href": "/resources?tab=all&kind=email",
@@ -615,7 +622,7 @@
    "label": "Languages and speech",
    "also": "",
    "about": "How recordings are written down, and voice chat",
-   "words": "whisper transcription microphone speak"
+   "words": "whisper transcription microphone speak my voice punjabi urdu"
   },
   {
    "href": "/settings/sync",
@@ -678,7 +685,7 @@
    "label": "To-dos",
    "also": "",
    "about": "What there is to do, in your projects and areas",
-   "words": "Add one by Siri, phone or Apple Watch, Tick off, with a due day"
+   "words": "Checkboxes from your notes, promises from calls and asks from email, in one list, Add one by Siri, phone or Apple Watch, Tick off, with a due day"
   },
   {
    "href": "/try",

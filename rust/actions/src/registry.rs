@@ -613,9 +613,9 @@ pub static ACTIONS: &[Action] = &[
         "/api/todos",
         "home:integer done",
         Read,
-        "The to-dos still open, all or in one home (done=1: the ones ticked off too).",
+        "The to-dos on the to-do list itself, all or in one home (done=1: the ones ticked off too).",
     )
-    .say("what is on my to-do list | show my to-dos | what do I have to do")
+    .say("show the to-dos of a project")
     .named("home=homes"),
     act(
         "todo_add",

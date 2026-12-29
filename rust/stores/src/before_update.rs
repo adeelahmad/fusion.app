@@ -666,6 +666,9 @@ pub fn go_back_if_asked(
     let Ok(copies) = Copies::of(env, config, db) else {
         return Ok(None);
     };
+    let _alone = copies
+        .waiting()
+        .map(|_| fusion_db::turn(&copies.here.home, true, std::time::Duration::from_secs(30)));
     match copies.go_back(&this_program(), &fusion_reads::storage::disk_free) {
         Ok(said) => Ok(said),
         Err(e) if copies.waiting().is_some() => Err(format!(

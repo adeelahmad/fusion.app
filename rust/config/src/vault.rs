@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 /// The service the items are kept under.
 pub const SERVICE: &str = "Fusion";
 /// The files (under the home) that hold secrets and move to the store.
-pub const FILES: [&str; 18] = [
+pub const FILES: [&str; 19] = [
     "secrets.yml",
     "ask-secrets.json",
     "tune/hub.json",
@@ -57,6 +57,8 @@ pub const FILES: [&str; 18] = [
     "sync-secret.json",
     // what locks the work this machine keeps for the owner's other machines (fusion-nodes' sealed, ADR-156)
     "node-task-key.json",
+    // the numbers your own voice is copied from, and your yes to it (ADR-181)
+    "my-voice.json",
     // the key your phones lock their calls for (ADR-170)
     "phones.key",
 ];

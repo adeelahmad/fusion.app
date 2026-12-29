@@ -13,7 +13,7 @@ interface Stroke {
   on: boolean;
   places: Place[];
 }
-interface Mask {
+export interface Mask {
   size: [number, number];
   counts: number[];
 }
@@ -25,7 +25,7 @@ const ON = '#16a34a';
 const OFF = '#dc2626';
 
 /** The outline as a picture of its own: `paint` where the thing is, nothing elsewhere. */
-function maskCanvas(mask: Mask, [r, g, b, a]: [number, number, number, number]): HTMLCanvasElement {
+export function maskCanvas(mask: Mask, [r, g, b, a]: [number, number, number, number]): HTMLCanvasElement {
   let [h, w] = mask.size;
   let canvas = document.createElement('canvas');
   canvas.width = w;

@@ -7,6 +7,8 @@
 [page plumbing: a page sends or loads it as you look, there is nothing to ask for]
 GET /api/datasets/{slug}/versions/{version}/card
 POST /api/mail/accounts/{id}/folders
+POST /api/resources/{id}/highlights
+GET /api/resource-highlights/{id}/image
 GET /api/ask/chats/{id}/changes
 GET /api/plugins/theme
 GET /api/plugins/{id}/ui/{screen}
@@ -91,6 +93,7 @@ GET /api/mine/{id}/file
 GET /api/nothing-here
 GET /api/notifications/popups
 POST /api/notifications/test
+POST /api/live
 GET /api/page-blobs
 DELETE /api/page-blobs/k1
 GET /api/page-blobs/k1
@@ -110,6 +113,7 @@ GET /api/resources/collections/{id}
 GET /api/resources/frames
 GET /api/resources/{id}/derivatives
 GET /api/resources/{id}/derivatives/{did}/file
+GET /api/resources/{id}/annotated
 GET /api/resources/{id}/file
 GET /api/resources/{id}/frames
 GET /api/resources/{id}/parts
@@ -144,6 +148,8 @@ PUT /api/function-layers/{name}
 PUT /api/function-layers/{name}/content
 PUT /api/functions/{name}/code
 POST /api/storage/upload
+POST /api/voice/mine
+POST /api/voice/mine/agree
 POST /api/watch/add
 GET /api/watch/filters
 POST /api/watch/filters/test

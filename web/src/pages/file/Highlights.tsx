@@ -2,7 +2,7 @@
 // click a mark to read its comments, add one, change its colour or take it away. They go out with the recording's
 // IIIF manifest as highlighting annotations, comments as their bodies.
 import {useEffect, useState} from 'react';
-import type {RefObject} from 'react';
+import type {ReactNode, RefObject} from 'react';
 import {Dialog} from '@react-spectrum/s2/Dialog';
 import {Heading} from '@react-spectrum/s2/Heading';
 import {Content} from '@react-spectrum/s2/Content';
@@ -185,13 +185,32 @@ export function useTranscriptSelection(box: RefObject<HTMLElement | null>) {
   }};
 }
 
-export function HighlightToolbar({sel, onColor, onComment}: {sel: Selected; onColor: (c: HLColor) => void; onComment: () => void}) {
-  let width = 236;
+/** What the toolbar and the dialog need of a highlight, whatever it's on: a transcript's words, a PDF's page. */
+export interface AnyHighlight {
+  id: number;
+  quote: string | null;
+  color: HLColor;
+  t0?: number | null;
+  stale?: boolean;
+  notes: HighlightNote[];
+}
+/** The changes the dialog makes. A recording's are the ones it has unless it's given others. */
+export interface HighlightCalls {
+  recolor: (color: HLColor) => Promise<unknown>;
+  remove: () => Promise<unknown>;
+  add: (text: string) => Promise<unknown>;
+  edit: (comment: number, text: string) => Promise<unknown>;
+  drop: (comment: number) => Promise<unknown>;
+}
+
+export function HighlightToolbar({sel, onColor, onComment, label = 'Highlight the selected words'}: {
+  sel: {rect: {top: number; bottom: number; left: number; width: number}}; label?: string; onColor: (c: HLColor) => void; onComment: () => void}) {
+  let width = 296;
   let top = sel.rect.top > 56 ? sel.rect.top - 48 : sel.rect.bottom + 8;
   let left = Math.min(Math.max(8, sel.rect.left + sel.rect.width / 2 - width / 2), window.innerWidth - width - 8);
   let keep = (e: React.MouseEvent) => e.preventDefault();  // keep the selection while pressing
   return (
-    <div data-hl-toolbar="" role="toolbar" aria-label="Highlight the selected words" className={toolbar} style={{top, left, width}}>
+    <div data-hl-toolbar="" role="toolbar" aria-label={label} className={toolbar} style={{top, left, width}}>
       {HL_COLORS.map(c => (
         <button key={c} type="button" className={swatch} style={{backgroundColor: HL_SOLID[c]}} onMouseDown={keep}
           onClick={() => onColor(c)} aria-label={`Highlight in ${c}`} title={`Highlight in ${c}`} />
@@ -202,9 +221,17 @@ export function HighlightToolbar({sel, onColor, onComment}: {sel: Selected; onCo
   );
 }
 
-export function HighlightDialog({fileId, h, startComment, onChanged, onSeek}: {
-  fileId: number; h: Highlight; startComment: boolean; onChanged: () => void; onSeek: (t: number) => void;
+export function HighlightDialog({fileId, h, startComment, onChanged, onSeek, calls, picture, more}: {
+  fileId?: number; h: AnyHighlight; startComment: boolean; onChanged: () => void; onSeek?: (t: number) => void;
+  calls?: HighlightCalls; picture?: ReactNode; more?: ReactNode;
 }) {
+  let to: HighlightCalls = calls || {
+    recolor: color => patch(`/api/highlights/${h.id}`, {color}),
+    remove: () => del(`/api/highlights/${h.id}`),
+    add: text => post(`/api/files/${fileId}/notes`, {text, highlight_id: h.id}),
+    edit: (n, text) => patch(`/api/notes/${n}`, {text}),
+    drop: n => del(`/api/notes/${n}`)
+  };
   let [text, setText] = useState('');
   let [editing, setEditing] = useState<number | null>(null);
   let [edit, setEdit] = useState('');
@@ -223,17 +250,21 @@ export function HighlightDialog({fileId, h, startComment, onChanged, onSeek}: {
           <Heading slot="title">{h.notes.length ? `Highlight · ${h.notes.length} comment${h.notes.length === 1 ? '' : 's'}` : 'Highlight'}</Heading>
           <Content>
             <div className={style({display: 'flex', flexDirection: 'column', gap: 16})}>
-              <blockquote className={quote} style={{borderInlineStartColor: HL_SOLID[h.color], backgroundColor: HL_FILL[h.color]}}>
-                {h.quote}
-              </blockquote>
+              {picture}
+              {h.quote && (
+                <blockquote className={quote} style={{borderInlineStartColor: HL_SOLID[h.color], backgroundColor: HL_FILL[h.color]}}>
+                  {h.quote}
+                </blockquote>
+              )}
               {h.stale && <p className={muted}>The words changed since this was highlighted; it keeps the text it had.</p>}
               <div role="radiogroup" aria-label="Colour" className={style({display: 'flex', gap: 8, alignItems: 'center'})}>
                 {HL_COLORS.map(c => (
                   <button key={c} type="button" role="radio" aria-checked={c === h.color} aria-label={c}
                     className={swatchPick({isOn: c === h.color})} style={{backgroundColor: HL_SOLID[c]}}
-                    onClick={() => c !== h.color && act(() => patch(`/api/highlights/${h.id}`, {color: c}))} />
+                    onClick={() => c !== h.color && act(() => to.recolor(c))} />
                 ))}
-                {h.t0 != null && <ActionButton size="S" isQuiet onPress={() => onSeek(h.t0!)}><Text>{`Play from ${clock(h.t0)}`}</Text></ActionButton>}
+                {h.t0 != null && onSeek && <ActionButton size="S" isQuiet onPress={() => onSeek(h.t0!)}><Text>{`Play from ${clock(h.t0)}`}</Text></ActionButton>}
+                {more}
               </div>
               {h.notes.map(n => (
                 <div key={n.id} className={comment}>
@@ -241,7 +272,7 @@ export function HighlightDialog({fileId, h, startComment, onChanged, onSeek}: {
                     <div className={style({display: 'flex', gap: 8, alignItems: 'end'})}>
                       <TextField aria-label="Comment" value={edit} onChange={setEdit} autoFocus styles={style({flexGrow: 1})} />
                       <Button size="S" variant="secondary" isDisabled={!edit.trim()} onPress={() => act(async () => {
-                        await patch(`/api/notes/${n.id}`, {text: edit});
+                        await to.edit(n.id, edit);
                         setEditing(null);
                       })}>Save</Button>
                     </div>
@@ -253,7 +284,7 @@ export function HighlightDialog({fileId, h, startComment, onChanged, onSeek}: {
                         setEditing(n.id);
                         setEdit(n.text);
                       }}><Edit /></ActionButton>
-                      <ActionButton size="XS" isQuiet aria-label="Delete comment" onPress={() => act(() => del(`/api/notes/${n.id}`))}><Delete /></ActionButton>
+                      <ActionButton size="XS" isQuiet aria-label="Delete comment" onPress={() => act(() => to.drop(n.id))}><Delete /></ActionButton>
                     </div>
                   )}
                 </div>
@@ -264,12 +295,12 @@ export function HighlightDialog({fileId, h, startComment, onChanged, onSeek}: {
           </Content>
           <ButtonGroup>
             <Button variant="negative" fillStyle="outline" onPress={() => act(async () => {
-              await del(`/api/highlights/${h.id}`);
+              await to.remove();
               close();
             })}>Remove highlight</Button>
             <Button variant="secondary" onPress={close}>Done</Button>
             <Button variant="accent" isDisabled={!text.trim()} onPress={() => act(async () => {
-              await post(`/api/files/${fileId}/notes`, {text, highlight_id: h.id});
+              await to.add(text);
               setText('');
             })}>Add comment</Button>
           </ButtonGroup>
@@ -319,6 +350,7 @@ const toolbar = style({
 });
 const swatch = style({
   size: 24,
+  flexShrink: 0,
   borderRadius: 'full',
   borderWidth: 2,
   borderStyle: 'solid',

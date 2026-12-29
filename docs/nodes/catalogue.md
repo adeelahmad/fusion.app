@@ -1,8 +1,8 @@
 # Every workflow step
 
-All 231 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
+All 232 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
 
-## The 48 built-in workflows
+## The 54 built-in workflows
 
 Ready-made workflows (Workflows page): copy one to change it.
 
@@ -56,6 +56,12 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Video: subtitles from your own text | `video-script-subtitles` | 2 | manual |
 | Call: who said what, by its two sides | `call-sides` | 1 | manual |
 | Recording: how loud it is | `loudness` | 1 | manual |
+| Make a text | `make-text` | 2 | manual |
+| Make a podcast episode | `make-episode` | 3 | manual |
+| Read a text aloud | `make-speech` | 2 | manual |
+| Translate a text | `make-translation` | 2 | manual |
+| Make a picture | `make-picture` | 2 | manual |
+| Make a video | `make-clip` | 2 | manual |
 
 
 ## general
@@ -221,6 +227,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Choose one** `decide.choice` | Picks which of your answers fits best, and says how likely each is: what an email is about, who should see it, what a photo is for. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2. With a few examples for every answer it learns yours instead: 4 to 8 each do better than a description. Send the choice to Switch to do something different for each. |
 | **Score** `decide.score` | Places what comes in on a scale you describe, from the lowest level to the highest, such as how urgent a message is. The score lies between levels when the model is between them. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2. |
 | **Yes or no** `decide.yes_no` | Checks whether a statement is true of what comes in, such as "The sender asks for a refund", and passes the value on `then` when it is, else on `else`, as If / else does. It runs on this computer and writes nothing, so the answer is always one you offered. Text is read by Laya (many languages; 678 MB, downloaded once), a long one in parts. Pictures and sounds are read by EmbeddingGemma 2. Say one thing, and say it as true: "The user wants the newsletter", not "The user does not want to leave". |
+| **Ask Gemma** `media.ask` | Reads, looks or listens, and answers in words: what is written on this sign, what are they doing, write down what is said, translate this into French, list the dates. Google's Gemma 4 (E2B) on this computer, with no AI provider set up: 3.4 GB, downloaded once, and it needs about 3 GB of memory while it works. Expect several words a second. It can be wrong: check names and numbers. Of a very long text it reads the beginning and the end. Decide does better when the answer is one of a few. |
 
 ## external/http
 
@@ -252,6 +259,16 @@ Ready-made workflows (Workflows page): copy one to change it.
 |---|---|
 | **How good it looks** `image.aesthetic` | Scores how good a picture looks, about 1 to 10 (5 is ordinary), with LAION's aesthetic predictor (a small layer over CLIP, MIT; nothing else to download). Given a video's frames, scores each; given shots too, each shot (its frames' mean), to keep only the good-looking ones in a training set. |
 | **Watermark or logo** `image.watermark` | How likely a picture carries a watermark, a logo or text laid over it, 0 to 1 (CLIP zero-shot: no model of its own, so a guess to filter by, not a detector). Given a video's frames, scores each; given shots too, each shot. |
+
+## make
+
+| Step | What it does |
+|---|---|
+| **Make a video** `make.clip` | Puts your pictures and moments of your videos one after another as a short video, with your words read aloud over it if you give any. With words only, it looks in your own pictures for the ones that fit each part of the text. |
+| **Draw it** `make.image` | A picture from words, made by your own ComfyUI: start it, and Fusion finds it on this computer. Without a workflow of yours it uses ComfyUI's first model in a plain one. To use your own, export it from ComfyUI (Workflow › Export (API)), put {prompt} where the words go, and paste it. A ComfyUI on another computer also needs its address in Automate › Engine settings › Addresses workflows may call. |
+| **Read it aloud** `make.speech` | Reads a text aloud into one recording, made on this computer. A script whose lines start with two names, as Write it makes for a conversation, is read by two voices. The voices are the ones of the Read aloud node, or your own once you've recorded it; the file says it was made by AI. The voice studio gives it lines instead, each with its own voice, pace and pause. |
+| **Write it** `make.text` | Writes a bulletin, a two-person script, a summary, a letter or an article from the text that comes in, from files you name, from the newest files, or from an idea alone. It keeps to what the files say. The text is kept as a file of its own, with the files it was made from. |
+| **Translate it** `make.translate` | Puts a text into another language with the model in Settings › AI, part by part, keeping its lines. The translation is kept as a file of its own. Name the language as you'd say it: Urdu, Roman Urdu, French. |
 
 ## make/document
 
@@ -288,6 +305,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Step | What it does |
 |---|---|
 | **Archive store** `out.archive_store` | The copier: when the watcher finishes a run it is asked to look, and it copies new recordings and their transcripts to the archive store (Settings › Storage). As a node it asks the copier to look now. |
+| **Email it to me** `out.email` | Emails what comes in to your own address, from one of the accounts in Settings › Email accounts. It can't write to anyone else. The subject and the words around it are templates: {input}, {resource.title}, {resource.name}. |
 | **Notifications** `out.notify` | The notifier tells of finished and failed recordings by itself (and Telegram, when it's set up). As a node it has nothing to add. |
 
 ## search
@@ -337,11 +355,14 @@ Ready-made workflows (Workflows page): copy one to change it.
 
 | Step | What it does |
 |---|---|
+| **Open an archive** `archive.split` | Takes the files out of a zip, tar or gz: each becomes an item of its own, read by the flows of its kind. The archive stays as it is. |
+| **Files inside a PDF** `doc.embedded` | Takes out the files kept inside a PDF, such as an invoice's data or a portfolio's documents: each becomes an item of its own. |
 | **Fields (keys and values)** `doc.fields` | A form's or a letter's fields: keys and their values (Invoice date: 3 March 2026, Name, Account number), ticked and empty boxes, and the pairs the layout model linked. Read from Page layout and, for a scan, Read scanned pages' lines. Kept as the document's facts (fields) and findable in Search › Results (kind:fields). |
 | **Page layout** `doc.layout` | Finds what is where on each page of a PDF, on this computer: the title, headings, paragraphs, lists, tables, pictures and their captions, page headers and footers, formulas, check boxes and forms (docling's layout model). Tables are read into rows and columns (TableFormer) and scanned pages are read by OCR. Reading order, Tables and Fields take what it finds. The models (about 310 MB) download the first time. |
 | **Document details** `doc.meta` | A document's own details: its title, author, subject and keywords, when it was made and last changed, its language, how many pages (slides, sheets, chapters) and words it has. Read from the file itself (a PDF's info, a Word or PowerPoint file's properties, an EPUB's package, a Markdown file's front matter, a web page's <meta>). |
 | **Read scanned pages (OCR)** `doc.ocr` | Reads the text of a PDF's pages that have none of their own (a scan, a photographed page, a fax) on this computer, with the same reader as Read text (OCR). Pages that have text are left alone unless you ask for every page. Each line is kept with where it is on the page, and the text is searchable by page. |
 | **Reading order** `doc.reading_order` | Puts what Page layout found in the order one reads it: columns one after another, a table or picture where it stands, page headers and footers left out. Gives the document as Markdown (headings, lists, tables) and as blocks, ready for models, datasets and splitting. |
+| **Rows as records** `doc.records` | Reads a spreadsheet, CSV or JSON file as records: each row with its columns' names. Kept as a JSON Lines file, for datasets, models and exports. |
 | **Draw pages** `doc.render` | Draws a document's pages as pictures on this computer, for the picture nodes (faces, objects, captions) and to look at. A PDF is drawn as it is; any other document is made into a PDF first (its text laid out on plain pages: Word's own layout would need Microsoft Office or LibreOffice). |
 | **Split into parts** `doc.split` | Cuts a document into pieces for models, search by meaning and datasets: its pages (slides, sheets, chapters), its sections (by heading), or chunks of about a size cut at paragraph and sentence ends. Each piece knows the page and heading it came from. Pages read by OCR are used when they're given. |
 | **Tables** `doc.tables` | Each table Page layout found, as rows and columns: kept with the document as CSV and Markdown, findable in Search › Results (kind:table) and ready for datasets and spreadsheets. |
@@ -352,7 +373,9 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Step | What it does |
 |---|---|
 | **Read the email** `email.parse` | Reads an email: who sent it, to whom, when, its subject and the thread it's in become its facts, and each attachment becomes a resource of its own (a recording, a picture, a document, another email) that goes on to its own flows. An account set to take only some kinds of file (Settings › Email) leaves the other attachments out, and says which. |
+| **Take the emails out of a mailbox** `email.split` | Reads a mailbox file (.mbox: Gmail's Takeout, a Thunderbird or Apple Mail export) and puts each email in the Inbox, as a watched account does: the ones worth keeping become emails of their own in your library, the rest are held back there to read. Spam and binned mail is left out, and so is anything already here, so the same file can be run again after it grew. |
 | **Email text** `email.text` | The subject and the body of an email (an HTML body as plain text), kept for search by words; Index text by meaning (text.embed, next in the email flow) makes it searchable by meaning. |
+| **The whole conversation** `email.thread` | The conversation an email is in, oldest message first, held-back ones too: who wrote what and when, each without the older messages it quotes. As text it goes to an AI node (summarise it, draft an answer); as a list, one entry a message. |
 
 ## take-in/files
 
@@ -458,8 +481,8 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Proofread** `text.proofread` | Puts English spelling and grammar right with a small model on this computer (Google's, 118 MB, downloaded once), and lists every change. The file itself isn't touched: the corrected text comes out for the next node. English only; text in another language comes out as it was, and Note says so. |
 | **Remove personal details** `text.redact` | Masks every personal detail and secret in a text the way dataset masking does: names, emails and phones become steady pseudonyms (the same person reads the same everywhere), the rest become [TYPE]. Set how to redact to replace everything with [TYPE]. |
 | **Find secrets** `text.secrets` | Finds API keys, access tokens, private keys and passwords in a text (code, logs, notes, chats), each with its place and kind, never the secret itself. Local rules only. |
-| **Tone of the text** `text.sentiment` | How positive or negative a document, email or web page reads, from its words alone (VADER's lexicon, English, built in; or a small local model, MobileBERT): -1 to 1 with positive, negative or neutral, and the most positive and negative sentences. It never reads a face or a voice. |
-| **Read aloud** `text.speak` | Reads text aloud in one of 59 voices, made on this computer: English, Chinese, Hindi and Japanese by Kokoro (157 MB, downloaded once), and French, German, Spanish, Italian, Portuguese and Dutch by Pocket TTS (about 125 MB for each language). Pick a voice that speaks the text's own language. The recording is kept beside the file as a WAV. Connect Summarise to hear a long document in a minute. Kokoro's voices are made up; Pocket TTS's (Kyutai, CC BY 4.0) were made from openly licensed recordings. |
+| **Tone of the text** `text.sentiment` | How positive or negative a document, email or web page reads, from its words alone (VADER's lexicon, English, built in; or one of two small local models): -1 to 1 with positive, negative or neutral, and the most positive and negative sentences. It never reads a face or a voice. |
+| **Read aloud** `text.speak` | Reads text aloud in one of 68 voices, or your own, made on this computer: English, Chinese, Hindi and Japanese by Kokoro (157 MB, downloaded once), French, German, Spanish, Italian, Portuguese and Dutch by Pocket TTS (about 125 MB for each language), five more English voices by Phonon (86 MB), Punjabi (both alphabets) and Urdu by ZONOS3-Mini (1.1 GB). My voice is a copy of your own, once you've recorded it in Settings › Languages and speech. Pick a voice that speaks the text's own language. The recording is kept beside the file as a WAV, with captions that say when each word is said. Connect Summarise to hear a long document in a minute. Kokoro's voices are made up; Pocket TTS's (Kyutai, CC BY 4.0) were made from openly licensed recordings. The file says it was made by AI. |
 | **Summarise** `text.summarise` | Says what an English text is about, in a sentence or two or as key points, with a small model on this computer (Google's, 118 MB, downloaded once): no AI provider needed. The summary shows on the file's page and is found by search. A long text is read in parts and their summaries summarised. For other languages or your own instructions, use Prompt with a model from Settings › AI. A small model can get a detail wrong: check names and numbers against the text. |
 
 ## take-in/video
@@ -492,39 +515,3 @@ Ready-made workflows (Workflows page): copy one to change it.
 | **Subtitles it came with** `video.subtitles` | Reads the subtitles a video came with: the tracks inside the file, and .srt or .vtt files beside it with the same name that somebody else wrote (never the ones Fusion writes). Their words can then be searched, and Subtitles on the video can put them back on. Picture subtitles (from a DVD or Blu-ray) aren't read. |
 | **Summary reel** `video.summary` | A short video of each scene's first seconds back to back (from Scenes or Shot cuts), kept with the video: skim an hour in a minute. |
 | **Convert** `video.transcode` | Makes a copy of the video that plays everywhere (H.264 and AAC in an MP4): at its own size or smaller, at the quality you pick, or made to fit under a size in megabytes (for an email). Or only its sound, as an M4A. Your original isn't changed. |
-
-## take-in/document
-
-| Step | What it does |
-|---|---|
-| **Open an archive** `archive.split` | Takes the files out of a zip, tar or gz: each becomes an item of its own, read by the flows of its kind. The archive stays as it is. |
-| **Files inside a PDF** `doc.embedded` | Takes out the files kept inside a PDF, such as an invoice's data or a portfolio's documents: each becomes an item of its own. |
-| **Rows as records** `doc.records` | Reads a spreadsheet, CSV or JSON file as records: each row with its columns' names. Kept as a JSON Lines file, for datasets, models and exports. |
-
-## take-in/email
-
-| Step | What it does |
-|---|---|
-| **Take the emails out of a mailbox** `email.split` | Reads a mailbox file (.mbox: Gmail's Takeout, a Thunderbird or Apple Mail export) and puts each email in the Inbox, as a watched account does: the ones worth keeping become emails of their own in your library, the rest are held back there to read. Spam and binned mail is left out, and so is anything already here, so the same file can be run again after it grew. |
-| **The whole conversation** `email.thread` | The conversation an email is in, oldest message first, held-back ones too: who wrote what and when, each without the older messages it quotes. As text it goes to an AI node (summarise it, draft an answer); as a list, one entry a message. |
-
-## make
-
-| Step | What it does |
-|---|---|
-| **Draw it** `make.image` | A picture from words, made by your own ComfyUI: start it, and Fusion finds it on this computer. Without a workflow of yours it uses ComfyUI's first model in a plain one. To use your own, export it from ComfyUI (Workflow › Export (API)), put {prompt} where the words go, and paste it. A ComfyUI on another computer also needs its address in Automate › Engine settings › Addresses workflows may call. |
-| **Read it aloud** `make.speech` | Reads a text aloud into one recording, made on this computer. A script whose lines start with two names, as Write it makes for a conversation, is read by two voices. The voices are the ones of the Read aloud node; none of them is a real person you know. The voice studio gives it lines instead, each with its own voice, pace and pause. |
-| **Write it** `make.text` | Writes a bulletin, a two-person script, a summary, a letter or an article from the text that comes in, from files you name, from the newest files, or from an idea alone. It keeps to what the files say. The text is kept as a file of its own, with the files it was made from. |
-| **Translate it** `make.translate` | Puts a text into another language with the model in Settings › AI, part by part, keeping its lines. The translation is kept as a file of its own. Name the language as you'd say it: Urdu, Roman Urdu, French. |
-
-## outputs
-
-| Step | What it does |
-|---|---|
-| **Email it to me** `out.email` | Emails what comes in to your own address, from one of the accounts in Settings › Email accounts. It can't write to anyone else. The subject and the words around it are templates: {input}, {resource.title}, {resource.name}. |
-
-## make
-
-| Step | What it does |
-|---|---|
-| **Make a video** `make.clip` | Puts your pictures and moments of your videos one after another as a short video, with your words read aloud over it if you give any. With words only, it looks in your own pictures for the ones that fit each part of the text. |

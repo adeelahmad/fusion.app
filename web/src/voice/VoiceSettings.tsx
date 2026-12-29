@@ -11,6 +11,7 @@ import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {get} from '../api';
+import {MyVoice} from './MyVoice';
 import {SystemVoice, VoiceSettings, VoiceState, loadVoice, saveVoice, speakReply, stopSpeaking, useSpeaking, useVoiceState} from './voice';
 
 export const VOICE_ID = 'voice';
@@ -59,10 +60,12 @@ export function VoiceSettingsCard() {
   let [language, setLanguage] = useState<string | null>(null);
   let browser = useBrowserVoices();
 
+  let loadOwn = () => get<SystemVoice[]>('/api/voice/voices?from=kokoro').then(setOwn, () => setOwn([]));
+
   useEffect(() => {
     loadVoice(true).catch(e => ToastQueue.negative(e?.message || 'The voice settings couldn’t be read.', {timeout: 6000}));
     get<SystemVoice[]>('/api/voice/voices').then(setSystem, () => setSystem([]));
-    get<SystemVoice[]>('/api/voice/voices?from=kokoro').then(setOwn, () => setOwn([]));
+    loadOwn();
   }, []);
 
   let s = v?.settings;
@@ -114,17 +117,17 @@ export function VoiceSettingsCard() {
         </RadioGroup>
         <Switch isSelected={s.speak_replies} onChange={on => change({speak_replies: on})}>Speak answers to questions asked by voice</Switch>
         <RadioGroup label="Voices from" value={engine} onChange={e => change({engine: e as VoiceSettings['engine'], voice: ''})}>
-          <Radio value="kokoro">Fusion’s own voices, made on the computer Fusion runs on (125 to 160 MB for a language, downloaded once)</Radio>
+          <Radio value="kokoro">Fusion’s own voices, made on the computer Fusion runs on (125 to 160 MB for a language, 1.1 GB for Punjabi and Urdu; downloaded once)</Radio>
           <Radio value="fusion" isDisabled={!v.system_voice}>This computer’s system voices, through Fusion</Radio>
           <Radio value="browser">The browser’s voices</Radio>
         </RadioGroup>
-        {!v.system_voice && <span className="fu-muted">The system’s voices work on macOS only. Fusion’s own voices speak English, Chinese, Hindi, Japanese, French, German, Spanish, Italian, Portuguese and Dutch.</span>}
+        {!v.system_voice && <span className="fu-muted">The system’s voices work on macOS only. Fusion’s own voices speak English, Chinese, Hindi, Japanese, French, German, Spanish, Italian, Portuguese, Dutch, Punjabi and Urdu.</span>}
         <Picker label="Voice" placeholder={engine === 'kokoro' ? 'Heart' : 'The system’s default'} selectedKey={s.voice || null} onSelectionChange={k => change({voice: String(k ?? '')})}
           description={engine === 'fusion' ? 'More voices, and better ones, in System Settings › Accessibility › Spoken Content › System voice › Manage Voices.' : undefined}
           isDisabled={!groups.length} styles={style({width: 'full'})}>
           {groups.map(([lang, items]) => (
             <PickerSection key={lang}>
-              <Header><Heading>{lang}</Heading></Header>
+              <Header><Heading>{lang === 'mul' ? 'Your own' : lang}</Heading></Header>
               {items.map(i => <PickerItem key={i.id} id={i.id} textValue={i.name}>{i.name}</PickerItem>)}
             </PickerSection>
           ))}
@@ -138,6 +141,12 @@ export function VoiceSettingsCard() {
             ? <Button variant="secondary" onPress={() => stopSpeaking()}>Stop</Button>
             : <Button variant="secondary" onPress={() => speakReply(SAMPLE)}>Try the voice</Button>}
         </div>
+        <MyVoice onChange={have => {
+          loadOwn();
+          if (!have && s.voice === 'mine') {
+            change({voice: ''});
+          }
+        }} />
       </div>
     </section>
   );

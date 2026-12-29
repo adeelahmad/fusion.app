@@ -8,7 +8,7 @@
 //! - `POST /api/catch-up/person/{name}/closer`: an AI model reads their latest conversations too: a job.
 //! - `POST /api/catch-up/read`: conversations not read yet are, by rules on this computer: a job (`{wait}`: at once).
 //! - `POST /api/catch-up/items` (`{person, kind, side, text, due}`): a promise or note the owner writes.
-//! - `PATCH /api/catch-up/items/{id}` (`{state, text, due}`); `DELETE …` (one the owner wrote).
+//! - `PATCH /api/catch-up/items/{id}` (`{state, text, due, keep}`; keep: on the owner's to-do list); `DELETE …` (one the owner wrote).
 
 use std::sync::Arc;
 
@@ -213,6 +213,7 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
                 } else {
                     None
                 },
+                keep: b.get("keep").and_then(Value::as_bool),
             };
             let id = req.int_param("id")?;
             store::change(&*api.store()?, id, &c)?;

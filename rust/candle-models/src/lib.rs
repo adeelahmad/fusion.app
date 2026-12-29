@@ -14,6 +14,7 @@
 //! - [`blip`]: Salesforce's BLIP-large picture captioner (BSD-3-Clause), quantized, on candle-transformers' model
 //!   code: the built-in captioner behind fusion-images' `describe` (ADR-070).
 //! - [`pocket`]: Kyutai's Pocket TTS (CC BY 4.0), text read aloud in seven languages (ADR-137).
+//! - [`zonos`]: Zyphra's ZONOS3-Mini (Apache-2.0), text read aloud in Punjabi and Urdu, and in a copied voice (ADR-181).
 //!
 //! - [`qwen`] and [`teach`]: the chat model's layers, and teaching it from the owner's examples (ADR-146).
 //!
@@ -24,6 +25,7 @@
 pub mod blip;
 pub mod chat;
 pub mod fetch;
+pub mod gemma;
 pub mod inavamos;
 pub mod pocket;
 pub mod pystr;
@@ -33,10 +35,11 @@ pub mod teach;
 pub mod translator;
 pub mod urdu;
 pub mod viterbi;
+pub mod zonos;
 
 mod layers;
 
-pub use candle_core::Device;
+pub use candle_core::{Device, Tensor as CandleTensor};
 
 /// Why a model can't load or run, worded for the person reading the run's log.
 #[derive(Debug, Clone, PartialEq)]

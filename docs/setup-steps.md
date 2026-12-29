@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 302 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 4 are planned and not built yet).
+- 307 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 4 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 15 and 13). Fewest: 4 and 4. Most: 26 and 26 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -111,6 +111,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Whisper on another machine's GPU | 24 (4+20) ? | 24 (4+20) ? | Blocks: A watched folder, Compute plugins (built in). files of your own; about 4 GB free for models; none: they come built into the release and show in Automate › Plugins. | Own steps: Press Cmd+, (Ctrl+,); Open **Plugins › Lambda**; Paste the API key; Type the SSH key name; Turn on **Let the instance end itself**; Type the firewall ruleset id (?); Save; Open **Sandboxes › Rented machines**; Click **Add a pool**; Pick **lambda** as the plugin; Paste the build address and its SHA-256 (?); Click **Save**; Open a flow and its **Transcribe (whisper)** node; Set **Run on** to the pool; Click **Run**; Approve the start (?). With a GPU node of your own: only the last four, without the approval. Making the CUDA build (make linux-gpu), putting it online and the firewall ruleset are more steps. Tried with pretend machines only. |
 | Namespaces (Work, Home and more) | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Open the namespace switcher; Click **New**; Type a name; Click **Create**.  |
 | Homes, the PARA way | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Library › Homes**; Open **Needs a home**; Pick a home for one.  |
+| Everything there is to do, collected for the open namespace and shown on Home and To-dos | 8 (4+4) ? | 8 (4+4) ? | Blocks: Demo data. | Own steps: Open **Home**; Press **Add** beside a suggestion under **To do**. Checkboxes in your notes are there by themselves. Calls and email need Catch up to know which voice is yours. |
 | To-dos in your projects and areas | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **Library › To-dos**; Type what there is to do; Press Enter.  |
 | Kinds of things (the ontology) | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Open **Library › Kinds**; Open **Needs a kind**; Pick a kind for one.  |
 | AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed… | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data, An AI model (Fusion's own, or Settings › AI). none for Fusion's own small model; a larger one is Settings › AI (6 steps and a provider's key, or Ollama). | Own steps: Open **Library › Homes**; Click **Ask AI to guess**; Wait; Press **File** on a guess.  |
@@ -161,6 +162,8 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Run a program (exec.cli) | 14 (4+10) ? | 16 (4+12) ? | Blocks: Demo data, The sandbox (microVM). Mac: Apple silicon. Linux: KVM (most PCs have it; most cloud VMs don't). | Own steps: Open **Workflows**; Copy a workflow; Drag in **Run a command**; Type the command; Connect it; Save; Click **Run**.  |
 | More small nodes (PR 88) | 12 (4+8) ? | 12 (4+8) ? | Blocks: Demo data. | Own steps: Open **Workflows**; Copy a workflow; Drag in the node; Connect it; Save; Click **Run**.  |
 | Body pose (ViTPose), where people look (MobileGaze), Segment Anything cut-outs (SlimSAM) | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Open `bodies-and-gaze`; Click **Run**. Folder of pictures; models (vitpose, gaze, slimsam) download in the wait. |
+| Live | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **Capture › Live**; Pick what to look for; Click **Turn on the camera**. The browser asks for the camera once; each model (4 to 40 MB) downloads the first time. |
+| Gemma 4 on this computer | 7 (4+3) ? | 7 (4+3) ? | None. | Own steps: Open **Settings › AI**; Click **Use Gemma 4**; Save. 3.4 GB, downloaded once with the first answer; about 5 GB of free memory. |
 | Hands, face mesh, 3D bodies and 521 sounds (MediaPipe) on this computer | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Open `picture-detail`; Click **Run**. Folder of pictures; Google's small models download in the wait. |
 | Cut-outs | 12 (4+8) ? | 12 (4+8) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a picture; Click **Cut out**; Draw over the thing; Click **Save as PNG**. Its model (31 MB) downloads the first time. |
 | Proofread and Summarise with no AI set up (Google's 200M models, English), and MobileBERT… | 14 (4+10) ? | 14 (4+10) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Workflows**; Copy a workflow; Drag in **Proofread** or **Summarise**; Connect it; Save; Click **Run**. English; 118 MB each, downloaded on first use. |
@@ -301,6 +304,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Document nodes | 9 (4+5) ? | 9 (4+5) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a document. A folder with documents. |
 | Search by meaning over documents, emails and OCR text (text.embed in the document, email… | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Search; Pick **By meaning**. EmbeddingGemma 2 (350 MB) downloads on first use. |
 | Documents, emails and web pages read like transcripts | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Library › Everything**; Open a document. A folder with documents. |
+| Highlight and comment on PDFs, as in Logseq | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open a PDF; Select words; Pick a colour. A folder with a PDF in it. |
 | Page layout of PDFs on your computer (docling.rs: heron layout model, TableFormer,… | 10 (4+6) ? | 10 (4+6) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Library › Everything**; Open a PDF. The layout models (310 MB) download the first time a PDF comes in. |
 | A language on every file and recording (BCP-47: en, ur, ur-Latn for Roman Urdu,… | 11 (4+7) ? | 11 (4+7) ? | Blocks: A watched folder. files of your own; about 4 GB free for models. | Own steps: Open **Library › Everything**; Click **All files**; Pick a **Language**.  |
 | Watched email accounts over IMAP | 11 (4+7) ? | 11 (4+7) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. |  |
@@ -403,6 +407,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Translate a text or a file into another language with your own model | 11 (4+7) ? | 11 (4+7) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Click **Translate**; Paste a text or find a file; Type the language; Click **Make it**.  |
 | What changed since last time, for other programs | 9 (4+5) ? | 9 (4+5) ? | Blocks: Demo data. | Own steps: Send `GET /api/changes` with your token; Keep `next`; Send it as `after` the next time. For programs of your own. |
 | Voice studio | 10 (4+6) ? | 10 (4+6) ? | Blocks: Demo data. | Own steps: Open **Home › Make**; Click **Voice studio**; Type a line and pick its voice; Click **Make it**. A voice downloads the first time it's used. |
+| My voice | 8 (4+4) ? | 8 (4+4) ? | None. | Own steps: Open **Settings › Languages and speech**; Click **Record my voice**; Read the sentence; Read the passage. The voice model (1.1 GB) downloads the first time. |
 
 ### Outputs and integrations
 

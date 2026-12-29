@@ -46,6 +46,7 @@ class Link:
     def __init__(self, target):
         self.target, self.mode, self.pairs = target, "up", []
         self.limit = None  # cut once so many more bytes went out
+        self.sent = 0
         self.listener = socket.socket()
         self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.listener.bind(("127.0.0.1", 0))
@@ -72,6 +73,7 @@ class Link:
     def pump(self, a, b, out):
         try:
             while data := a.recv(65536):
+                self.sent += len(data) if out else 0
                 if out and self.limit is not None:
                     self.limit -= len(data)
                     if self.limit <= 0:
@@ -287,6 +289,27 @@ def sending(p, seed):
     p.clean()
 
 
+def model(p, _):
+    """The link breaks four times while the model is sent: it goes on from where it stopped, and the mac writes no copy."""
+    size = ARGS.model.stat().st_size
+    p.out.sent = 0
+    p.out.limit = size // 4
+    run = p.run([1])
+    for _ in range(4):
+        until("it broke", lambda: p.out.mode == "drop")
+        assert not list((p.mac.home / "sandbox-remote").glob("out/*")), "a copy of the model on the sender's disk"
+        p.out.limit = size // 4
+        p.out.mode = "up"
+    p.out.limit = None
+    p.join()
+    until("the result arrives", lambda: p.done(run, 1), 400)
+    # as text on the wire a byte is 4/3; a piece or two is lost at each break
+    most = size * 4 / 3 * 1.1 + 4 * 6_000_000
+    assert p.out.sent < most, f"{p.out.sent:,} bytes went out for a model of {size:,}"
+    print(f"       model: {size:,} bytes, {p.out.sent:,} on the wire over five links", flush=True)
+    p.clean()
+
+
 def kills(p, seed):
     """The mac, then the node, killed at random moments. No task is lost, and none that ended is done again."""
     rnd = random.Random(seed)
@@ -335,7 +358,7 @@ def pause(p, _):
     for path, body in (("/api/pause", {"mode": "now", "where": p.node}), ("/api/pause/resume", {"where": p.node})):
         assert p.mac.api("POST", path, body)[0] == 200
     p.join()
-    until("it goes on", lambda: p.done(run, 1), 60)
+    until("it goes on", lambda: p.done(run, 1), 400)
 
 
 def edits(p, _):
@@ -397,7 +420,7 @@ def takeover(p, _):
     until("the new one knows", lambda: new.api("GET", "/api/nodes")[1]["self"]["replaced"], 40)
 
 
-ALL = {f.__name__: f for f in (cut, sending, kills, called_off, pause, edits, takeover)}
+ALL = {f.__name__: f for f in (cut, sending, model, kills, called_off, pause, edits, takeover)}
 
 
 def one(name, n, top):

@@ -129,7 +129,7 @@ function Form({all, started, again}: {all: All; started: (g: Going) => void; aga
   };
   let voices = (label: string, v: string, set: (v: string) => void) => (
     <Picker label={label} value={v} onChange={k => set(String(k))}>
-      {all.voices.map(x => <PickerItem key={x.id} id={x.id} textValue={x.name}>{`${x.name}, ${language(x.language)}`}</PickerItem>)}
+      {all.voices.map(x => <PickerItem key={x.id} id={x.id} textValue={x.name}>{x.language === 'mul' ? x.name : `${x.name}, ${language(x.language)}`}</PickerItem>)}
     </Picker>
   );
   return (

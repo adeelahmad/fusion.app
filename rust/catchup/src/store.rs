@@ -173,12 +173,14 @@ pub fn add(st: &Store, name: &str, own: &Own) -> Result<i64> {
     })
 }
 
-/// What changes in an item: its state (open, done, no), its words, its day (`Some(None)`: no day).
+/// What changes in an item: its state (open, done, no), its words, its day (`Some(None)`: no day), and whether the
+/// owner keeps it on their to-do list (it stays, whatever its conversation is read as later).
 #[derive(Debug, Clone, Default)]
 pub struct Change {
     pub state: Option<String>,
     pub text: Option<String>,
     pub due: Option<Option<String>>,
+    pub keep: Option<bool>,
 }
 
 pub fn change(st: &Store, id: i64, c: &Change) -> Result<()> {
@@ -206,6 +208,15 @@ pub fn change(st: &Store, id: i64, c: &Change) -> Result<()> {
     if let Some(d) = &c.due {
         sets.push("due = ?, source = 'owner'");
         args.push(opt_t(checked_day(d.as_deref())?.as_deref()));
+    }
+    match c.keep {
+        Some(true) => sets.push("source = 'owner'"),
+        // (what the owner wrote, or put in their own words, stays theirs)
+        Some(false) => sets.push(
+            "source = CASE WHEN media_id IS NULL OR (shape = 'plain' AND INSTR(COALESCE(quote, ''), text) = 0) \
+             THEN source WHEN model IS NULL THEN 'rule' ELSE 'model' END",
+        ),
+        None => {}
     }
     args.push(i(id));
     in_txn(st, |db| {

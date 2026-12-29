@@ -485,6 +485,16 @@ pub const MODELS: &[Model] = &[
         licence_url: "https://ai.google.dev/gemma/terms",
     },
     Model {
+        id: "phonon-31m-en",
+        what: "text read aloud in English by five more voices (text.speak)",
+        file: "phonon_int8.litertlm (8-bit, 87 MB, the parts a voice needs)",
+        source: Source::Elsewhere {
+            pinned_in: "fusion-ml pocket (commit, place, size and SHA-256 per part)",
+        },
+        licence: "Apache-2.0 (Gradium)",
+        licence_url: "https://huggingface.co/litert-community/phonon-31m-en",
+    },
+    Model {
         id: "kokoro-82m",
         what: "text read aloud in English, Chinese, Hindi and Japanese (text.speak, voice chat)",
         file: "kokoro-int8-multi-lang-v1_0 (8-bit, 157 MB)",
@@ -503,6 +513,16 @@ pub const MODELS: &[Model] = &[
         },
         licence: "CC BY 4.0 (Kyutai's Pocket TTS)",
         licence_url: "https://huggingface.co/kyutai/pocket-tts",
+    },
+    Model {
+        id: "zonos3-mini",
+        what: "text read aloud in Punjabi and Urdu, and in your own voice (text.speak, voice chat)",
+        file: "gguf/backbone-ptq.gguf and zac-keep2.gguf (4 and 8-bit, 1.1 GB); spk-encoder.gguf (45 MB) for your own voice",
+        source: Source::Elsewhere {
+            pinned_in: "fusion-ml zonos (revision, size and SHA-256 per file)",
+        },
+        licence: "Apache-2.0 (Zyphra's ZONOS3-Mini and ZAC-1)",
+        licence_url: "https://huggingface.co/Zyphra/ZONOS3-Mini",
     },
     Model {
         id: "mecab-ipadic",
@@ -810,6 +830,18 @@ pub const MODELS: &[Model] = &[
         licence_url: "https://huggingface.co/litert-community/MediaPipe-TextClassifier-MobileBERT",
     },
     Model {
+        id: "mp-sentiment-words",
+        what: "whether English text is positive or negative, the smallest way (text.sentiment, when picked)",
+        file: "average_word_classifier.tflite",
+        source: Source::Download {
+            url: "https://huggingface.co/litert-community/MediaPipe-TextClassifier-AverageWord/resolve/22c1175ba45ca7185c2e7f9484c6e705bb3f9230/average_word_classifier.tflite",
+            size: 775_706,
+            sha256: "13bf6f7f35964f1e85d6cc762ee7b1952009b532b233baa5bdb4bf7441097f34",
+        },
+        licence: "Apache-2.0 (Google's MediaPipe)",
+        licence_url: "https://huggingface.co/litert-community/MediaPipe-TextClassifier-AverageWord",
+    },
+    Model {
         id: "mp-laya",
         what: "a choice, a yes or no or a score about a text, in many languages (decide.choice, decide.yes_no, decide.score)",
         file: "laya_s256.task",
@@ -820,6 +852,18 @@ pub const MODELS: &[Model] = &[
         },
         licence: "Apache-2.0 (Convai Innovations' Laya, converted by Google)",
         licence_url: "https://huggingface.co/litert-community/MediaPipe-DecisionMaker-Laya",
+    },
+    Model {
+        id: "mp-gliner-decide",
+        what: "a choice, a yes or no or a score about an English text, quicker than Laya (decide.choice, decide.yes_no, decide.score)",
+        file: "gliner_s256.task",
+        source: Source::Download {
+            url: "https://huggingface.co/litert-community/MediaPipe-DecisionMaker-GLiNER2.5-Decide/resolve/3856ebbda2d1b06ec1afff5c06bb5863ab8cbe3a/gliner_s256.task",
+            size: 981_216_352,
+            sha256: "18e8eb07a06e3833c4ebb4b0a32c76bff0e1197acba0e4c1658b121d01c92674",
+        },
+        licence: "Apache-2.0 (Fastino's GLiNER2.5-Decide, converted by Google)",
+        licence_url: "https://huggingface.co/litert-community/MediaPipe-DecisionMaker-GLiNER2.5-Decide",
     },
     Model {
         id: "mp-proofread",

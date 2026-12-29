@@ -47,14 +47,14 @@ export const PLACES: Place[] = [
       {href: '/search', label: 'Recordings', about: 'Every recording, as a table with filters', was: 'Find › Search', can: ['Filter by speaker, language, year, type, namespace and more', 'Sort by any column', 'Word cloud', 'Save a search as a collection', 'Tick lines for a speech dataset', 'Edit, re-process, export or forget many at once', 'Transcribe the rest', 'Build a similarity set or Q&A'], under: ['/file/']},
       {href: '/resources?tab=all&kind=video', label: 'Videos'},
       {href: '/resources?tab=all&kind=image', label: 'Pictures'},
-      {href: '/resources?tab=all&kind=document', label: 'Documents'},
+      {href: '/resources?tab=all&kind=document', label: 'Documents', can: ['Highlight and comment on a PDF', 'Export or print it with your annotations or without']},
       {href: '/resources?tab=all&kind=email', label: 'Email'},
       {href: '/resources?tab=all&kind=webpage', label: 'Web pages'},
       {href: '/settings/music', label: 'Music', about: 'Songs, kept apart from what people say', was: 'Settings › Music', can: ['Move one back to the recordings']}
     ]},
     {label: 'Organised by you', sections: [
       {href: '/homes', label: 'Homes', about: 'Projects and areas of your life', was: 'Library › Homes', under: ['/homes/']},
-      {href: '/todos', label: 'To-dos', about: 'What there is to do, in your projects and areas', can: ['Add one by Siri, phone or Apple Watch', 'Tick off, with a due day']},
+      {href: '/todos', label: 'To-dos', about: 'What there is to do, in your projects and areas', can: ['Checkboxes from your notes, promises from calls and asks from email, in one list', 'Add one by Siri, phone or Apple Watch', 'Tick off, with a due day']},
       {href: '/collections', label: 'Collections', was: 'Library › Collections, and the bar down the side', can: ['Rules that keep a collection up to date', 'Voice rules', 'Star and sort'], under: ['/collections/']},
       {href: '/tags', label: 'Tags', was: 'Find › Tags', under: ['/tags/']},
       {href: '/share', label: 'Share', about: 'Who may have a file, and packages of only that', can: ['Label files private, for people you choose, or for anyone', 'A zip that opens in any browser', 'Cover phone numbers, addresses and names', 'Take out where pictures were taken']}
@@ -99,6 +99,7 @@ export const PLACES: Place[] = [
     {sections: [
       {href: '/capture', label: 'Bring things in', about: 'Record, add files or a link, and see what is being read'},
       {href: '/capture/record', label: 'Cameras and screens', about: 'Record several cameras, microphones, screens and windows at once', can: ['Save a set, such as Meeting', 'Discard a recording']},
+      {href: '/capture/live', label: 'Live', about: 'What this computer sees and hears right now, without keeping any of it', can: ['Hands, gestures and body pose as you move', 'Objects in front of the camera', 'Blur or clear the background', 'Name the sounds around you', 'Try it on a video file']},
       {href: '/capture/new', label: 'Just in', about: 'What came in last'},
       {href: '/send', label: 'Sent to Fusion', about: 'What you sent from other apps, and how to', can: ['Send from a right-click or a Share menu', 'Send a web page with one press', 'Send with a note, people and tags']}
     ]},

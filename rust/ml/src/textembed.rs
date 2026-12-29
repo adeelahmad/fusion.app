@@ -316,20 +316,34 @@ impl TextEmbedder {
 }
 
 impl TextEmbedder {
-    /// EmbeddingGemma 2's vector for one thing that isn't text: `kind` (`image`, `video` or `audio`), and what the
-    /// model's encoder made of it, as blocks (a picture and a sound are one, a video is one a frame) of 512 numbers a
-    /// token. Laid out as Google's processor does: a start mark, a place for each token, an end mark, for each block.
-    pub(crate) fn embed_media(&mut self, kind: &str, blocks: Vec<Vec<f32>>) -> Result<Vec<f32>> {
-        let (start, place, end): (i64, i64, i64) = match kind {
-            "audio" => (256_000, 258_881, 258_883),
-            "video" => (255_999, 258_884, 258_882),
-            _ => (255_999, 258_880, 258_882),
-        };
+    /// EmbeddingGemma 2's one vector for `parts` read together, in their order. A picture, a video or a sound is laid
+    /// out as Google's processor does: a start mark, a place for each token, an end mark, for each block.
+    pub(crate) fn embed_parts(&mut self, parts: Vec<Part>) -> Result<Vec<f32>> {
         let mut ids: Vec<i64> = vec![2];
-        for b in &blocks {
-            ids.push(start);
-            ids.extend(std::iter::repeat_n(place, b.len() / WIDTH));
-            ids.push(end);
+        let mut features: [Vec<f32>; 3] = Default::default();
+        for p in parts {
+            let (kind, blocks) = match p {
+                Part::Words(w) => {
+                    let e = self
+                        .tokenizer
+                        .encode(w, false)
+                        .map_err(|e| MlError(format!("the word list: {e}")))?;
+                    ids.extend(e.get_ids().iter().map(|i| i64::from(*i)));
+                    continue;
+                }
+                Part::Media(kind, blocks) => (kind, blocks),
+            };
+            let (n, start, place, end): (usize, i64, i64, i64) = match kind {
+                "audio" => (2, 256_000, 258_881, 258_883),
+                "video" => (1, 255_999, 258_884, 258_882),
+                _ => (0, 255_999, 258_880, 258_882),
+            };
+            for b in blocks {
+                ids.push(start);
+                ids.extend(std::iter::repeat_n(place, b.len() / WIDTH));
+                ids.push(end);
+                features[n].extend(b);
+            }
         }
         ids.push(1);
         let n = ids.len();
@@ -343,13 +357,7 @@ impl TextEmbedder {
                 Tensor::from_array(([1, n], vec![1i64; n]))?.into(),
             ),
         ];
-        let mut blocks = Some(blocks.concat());
-        for name in ["image", "video", "audio"] {
-            let v = if name == kind {
-                blocks.take().unwrap_or_default()
-            } else {
-                Vec::new()
-            };
+        for (name, v) in ["image", "video", "audio"].into_iter().zip(features) {
             feed.push((
                 format!("{name}_features"),
                 Tensor::from_array(([v.len() / WIDTH, WIDTH], v))?.into(),
@@ -362,6 +370,14 @@ impl TextEmbedder {
             .try_extract_tensor::<f32>()?;
         Ok(v.to_vec())
     }
+}
+
+/// One of the things EmbeddingGemma 2 reads together.
+pub(crate) enum Part {
+    Words(String),
+    /// `image`, `video` or `audio`, and what the model's encoder made of it, as blocks (a picture and a sound are one,
+    /// a video is one a frame) of 512 numbers a token.
+    Media(&'static str, Vec<Vec<f32>>),
 }
 
 /// The numbers a token of a picture or a sound is given to EmbeddingGemma 2 as.
@@ -651,17 +667,12 @@ fn shorten(v: &mut Vec<f32>, cut: Option<usize>) {
     }
 }
 
-/// The vector of a picture, a video or a sound from EmbeddingGemma 2 (see [`crate::gemma`]), as long as `model`'s.
-pub(crate) fn media(
-    model: &str,
-    cache: &Path,
-    kind: &str,
-    blocks: Vec<Vec<f32>>,
-) -> Result<Vec<f32>> {
+/// The vector of things read together by EmbeddingGemma 2 (see [`crate::gemma`]), as long as `model`'s.
+pub(crate) fn parts(model: &str, cache: &Path, parts: Vec<Part>) -> Result<Vec<f32>> {
     let (spec, cut) = named(model)
         .filter(|(s, _)| s.name == GEMMA)
         .ok_or_else(|| MlError(format!("{model} reads text only")))?;
-    let mut v = with_model(spec, cache, |e| e.embed_media(kind, blocks))?;
+    let mut v = with_model(spec, cache, |e| e.embed_parts(parts))?;
     shorten(&mut v, cut);
     Ok(v)
 }

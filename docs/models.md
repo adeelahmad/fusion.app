@@ -21,7 +21,7 @@ Studio) or a remote provider you pick.
 
 <!-- models:start (rust/tools/models_doc.py writes this part) -->
 
-68 models in the registry. Downloaded ones add up to about 8.7 GB if every step is used; most people only ever fetch a few of them.
+72 models in the registry. Downloaded ones add up to about 9.7 GB if every step is used; most people only ever fetch a few of them.
 
 ### 🎙️ Speech, voices and sound
 
@@ -39,6 +39,7 @@ Studio) or a remote provider you pick.
 | [`gtcrn`](https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx) | light noise removal | 536 KB | `fusion setup models`, or the first noise removal | [MIT](https://github.com/Xiaobin-Rong/gtcrn/blob/main/LICENSE) |
 | [`sensevoice`](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx) | line tags (language, events) and a second transcription | 239 MB | First transcription with line tags | [FunASR Model Licence 1.1 (use allowed, with attribution)](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE) |
 | [`sensevoice-tokens`](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt) | SenseVoice's word list | 316 KB | With SenseVoice | [FunASR Model Licence 1.1 (use allowed, with attribution)](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE) |
+| `phonon-31m-en` | text read aloud in English by five more voices (text.speak) | pinned in its code | First time a step needs it | [Apache-2.0 (Gradium)](https://huggingface.co/litert-community/phonon-31m-en) |
 | `kokoro-82m` | text read aloud in English, Chinese, Hindi and Japanese (text.speak, voice chat) | pinned in its code | First `text.speak`, or voice chat with Fusion's own voices | [Apache-2.0 (hexgrad's Kokoro)](https://huggingface.co/hexgrad/Kokoro-82M) |
 | `pocket-tts` | text read aloud in French, German, Spanish, Italian, Portuguese, Dutch and English (text.speak, voice chat) | pinned in its code | First use of one of its voices in `text.speak` or voice chat | [CC BY 4.0 (Kyutai's Pocket TTS)](https://huggingface.co/kyutai/pocket-tts) |
 | `mecab-ipadic` | how Japanese kanji are read, for Kokoro's Japanese voices (text.speak, voice chat) | pinned in its code | First use of a Japanese voice | [IPADIC's own licence (NAIST, permissive)](https://pypi.org/project/ipadic/) |
@@ -110,6 +111,12 @@ Studio) or a remote provider you pick.
 | [`mp-laya`](https://huggingface.co/litert-community/MediaPipe-DecisionMaker-Laya/resolve/415ff3eb5db8a0f75e6bfb1693e5f3153ad7adce/laya_s256.task) | a choice, a yes or no or a score about a text, in many languages (decide.choice, decide.yes_no, decide.score) | 678 MB | First `decide.choice`, `decide.yes_no` or `decide.score` on a text | [Apache-2.0 (Convai Innovations' Laya, converted by Google)](https://huggingface.co/litert-community/MediaPipe-DecisionMaker-Laya) |
 | [`mp-proofread`](https://huggingface.co/litert-community/MediaPipe-TextProofreader-200M/resolve/7f5d1124f2adc535113f671268eca8c5b65df77e/proofread_quant_200m.litertlm) | spelling and grammar put right, English (text.proofread) | 118 MB | First `text.proofread` | [Gemma Terms of Use (Google)](https://ai.google.dev/gemma/terms) |
 | [`mp-summarise`](https://huggingface.co/litert-community/MediaPipe-TextSummarizer-200M/resolve/e59af6de5d4753422ce706280d0371fdc223b1ba/summarization_quant_200m_2modes.litertlm) | a text in one line or in key points (text.summarise) | 118 MB | First `text.summarise` | [Gemma Terms of Use (Google)](https://ai.google.dev/gemma/terms) |
+
+### Other
+
+| Model | What Fusion uses it for | Size | When it is fetched | Licence |
+|---|---|---|---|---|
+| `zonos3-mini` | text read aloud in Punjabi and Urdu, and in your own voice (text.speak, voice chat) | pinned in its code | First time a step needs it | [Apache-2.0 (Zyphra's ZONOS3-Mini and ZAC-1)](https://huggingface.co/Zyphra/ZONOS3-Mini) |
 
 <!-- models:end -->
 
@@ -184,7 +191,11 @@ chat model Fusion runs itself, on your computer, with nothing to install.
 |---|---|---|---|
 | Qwen2.5-1.5B-Instruct (q4_k_m, `Qwen/Qwen2.5-1.5B-Instruct-GGUF`, and its tokenizer) | 1.1 GB | The first AI answer (that answer waits; Fusion retries by itself) | Apache-2.0 (Qwen) |
 
+| Gemma 4 E2B (`google/gemma-4-E2B-it-qat-q4_0-gguf`, and what sees and hears from `onnx-community/gemma-4-E2B-it-ONNX`), only when you pick it | 3.4 GB, and 0.3 GB with the first picture or sound | The first answer after **Use Gemma 4**, or the first `media.ask` | Apache-2.0 (Google) |
+
 - Pinned like every model here (revision, size, SHA-256), kept in Fusion's cache folder (`chat/`).
+- **Gemma 4** is the larger choice: press **Use Gemma 4** in **Settings › AI**. It writes better, reads pictures and up
+  to 30 seconds of sound, and needs about 5 GB of free memory. Workflows have it as **Ask Gemma** and in the decision nodes.
 - It runs on candle (Metal on a Mac, else the CPU) behind a server only this computer can reach (127.0.0.1, a
   port picked at start, a key made for that run) that speaks the OpenAI chat API, tool calls included.
 - It takes about 2.1 GB of memory while it's in use, 2.5 GB for a long question, and is let go when it hasn't been

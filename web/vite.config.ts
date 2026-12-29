@@ -1,5 +1,8 @@
 // Fusion's web app. `npm run build` writes web/dist, which the fusion binary embeds and `fusion ui` serves.
 // `npm run dev` proxies /api and /media to a running `fusion api` (default port 8767).
+import {readdirSync, readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {dirname, join} from 'node:path';
 import {defineConfig} from 'vite';
 import react from '@vitejs/plugin-react';
 import macros from 'unplugin-parcel-macros';
@@ -65,13 +68,42 @@ function placesFile() {
   };
 }
 
+// What pdf.js reads beside its code, in the app under /pdf so it's never fetched from anywhere else: its worker,
+// character maps, the fonts every PDF may use without carrying them, picture decoders, a colour profile. Without the
+// parts that run a PDF's own scripts (quickjs), which Fusion never does.
+function pdfFiles() {
+  let from = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
+  let all = ['cmaps', 'standard_fonts', 'wasm', 'iccs'].flatMap(d => readdirSync(join(from, d)).filter(f => !/quickjs/i.test(f)).map(f => `${d}/${f}`));
+  // (its worker, named .js so it's served as a script)
+  let read = (f: string) => readFileSync(join(from, f === 'worker.js' ? 'legacy/build/pdf.worker.min.mjs' : f));
+  all.push('worker.js');
+  return {
+    name: 'fusion-pdf-files',
+    generateBundle(this: any) {
+      all.forEach(f => this.emitFile({type: 'asset', fileName: `pdf/${f}`, source: read(f)}));
+      this.emitFile({type: 'asset', fileName: 'pdf/LICENSE', source: readFileSync(join(from, 'LICENSE'))});
+    },
+    configureServer(server: any) {
+      server.middlewares.use('/pdf/', (req: any, res: any, next: () => void) => {
+        let f = String(req.url || '').replace(/^\//, '').split('?')[0];
+        if (!all.includes(f)) {
+          return next();
+        }
+        res.setHeader('Content-Type', f.endsWith('.wasm') ? 'application/wasm' : f.endsWith('.js') ? 'text/javascript' : 'application/octet-stream');
+        res.end(read(f));
+      });
+    }
+  };
+}
+
 export default defineConfig({
   plugins: [
     macros.vite(), // must be first: runs the style macros at build time
     {...optimizeLocales.vite({locales: ['en-US']}), enforce: 'pre'},
     react(),
     ...accentVars(),
-    placesFile()
+    placesFile(),
+    pdfFiles()
   ],
   base: '/',
   build: {

@@ -108,6 +108,15 @@ export const PARTS: TryPart[] = [
       href: '/datasets', open: 'Open Datasets'
     }
   ]},
+  {id: 'live', title: 'What Fusion sees and hears', about: 'Small models by Google, on this computer. Nothing here knows who anyone is, and nothing is kept.', steps: [
+    {
+      id: 'live', title: 'Wave at the camera', minutes: 2,
+      why: 'See what a workflow would find before you build one.',
+      todo: ['Press Turn on the camera, and allow it.', 'Give a thumbs up, then pick Body pose, then People cut out.', 'Turn on the microphone and clap.'],
+      see: 'Points on each finger and “Thumb up”, then your outline. Clapping appears in the list of sounds.',
+      href: '/capture/live', open: 'Open Live'
+    }
+  ]},
   {id: 'family', title: 'Papers and family', about: 'Whose it is, what’s in it and when it runs out.', steps: [
     {
       id: 'papers', title: 'File the passport with one press', minutes: 2,
@@ -122,6 +131,13 @@ export const PARTS: TryPart[] = [
       todo: ['Add: son, Theo Hartley. Then: mother, Ruth.', 'Answer the questions that follow, if any.'],
       see: 'Fusion asks what follows from it (is Ruth Theo’s grandmother?) rather than deciding.',
       href: '/family', open: 'Open Family'
+    },
+    {
+      id: 'pdf', title: 'Write on a recipe without touching it', minutes: 2,
+      why: 'Your notes stay yours, and the file stays as Mum sent it.',
+      todo: ['Open Mum’s carrot cake from the search, and select a line of the PDF.', 'Pick a colour, then click the line and write a comment.', 'Press Export and pick with highlights and comments. Then export it without them.'],
+      see: 'Highlights lists what you marked. The first copy shows it in any PDF app, with your comment. The second is the file as it was.',
+      href: '/find?q=carrot%20cake', open: 'Search for the cake'
     }
   ]},
   {id: 'make', title: 'Make something from it', about: 'New texts and recordings from what the family’s files say, written and read aloud on this computer.', steps: [

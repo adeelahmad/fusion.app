@@ -1,7 +1,8 @@
 //! The clipboard (ADR-138), both ways:
 //!
 //! - **History** ([`watch`], macOS): while it's turned on (Fusion › Clipboard), what you copy goes to Fusion, which
-//!   decides what's kept. Nothing is read while it's off, from a forbidden app, or when what was copied is marked
+//!   decides what's kept. While Fusion is closed, this app's background part ([`helper`]) goes on (`desktop_core::clips`).
+//!   Nothing is read while it's off, from a forbidden app, or when what was copied is marked
 //!   as secret or passing (nspasteboard.org's types, which password managers set).
 //! - **Inserting** ([`insert`]): Quick Search puts what you pick into the app you came from. A short line is typed,
 //!   so the clipboard stays as it was; anything else is pasted, and what was on the clipboard is put back.
@@ -70,11 +71,12 @@ fn secret(types: &[String]) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub use mac::{accessible, front, insert, watch};
+pub use mac::{accessible, clock, front, helper, insert, watch};
 
 #[cfg(target_os = "macos")]
 mod mac {
     use super::{pieces, secret, typed, Inserted, What};
+    use desktop_core::clips as C;
     use desktop_core::fusion as P;
     use objc2::rc::Retained;
     use objc2::AnyThread;
@@ -83,14 +85,17 @@ mod mac {
         NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF, NSRunningApplication, NSWorkspace,
     };
     use objc2_core_graphics::{CGEvent, CGEventField, CGEventFlags, CGEventTapLocation};
-    use objc2_foundation::{NSData, NSDictionary, NSNumber, NSString, NSURL};
-    use serde_json::Value;
+    use objc2_foundation::{
+        NSData, NSDate, NSDateFormatter, NSDateFormatterStyle, NSDefaultRunLoopMode, NSDictionary, NSNumber, NSRunLoop, NSString, NSURL,
+    };
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
     use std::time::{Duration, Instant};
 
     /// How often the clipboard is looked at: a counter is read, nothing else.
     const LOOK: Duration = Duration::from_millis(400);
-    /// How often the settings are asked for.
-    const ASK: Duration = Duration::from_secs(3);
+    /// The app's identifier (tauri.conf.json): what the background part is shown under in Login Items.
+    const BUNDLE: &str = "local.pytts.desktop";
     /// The most that's put back on the clipboard after pasting.
     const PUT_BACK: usize = 32 * 1024 * 1024;
 
@@ -168,62 +173,258 @@ mod mac {
         None
     }
 
-    /// Sends what's copied to Fusion while the history is on.
+    /// Watches while Fusion.app is open: when its background part watches already, this waits for its turn. Also puts
+    /// that part in place, or takes it away, as the history's settings say.
     pub fn watch() {
         let started = std::thread::Builder::new().name("clipboard".into()).spawn(|| {
-            let mut settings = Value::Null;
-            let mut asked: Option<Instant> = None;
-            let mut seen: Option<isize> = None;
-            loop {
-                std::thread::sleep(LOOK);
-                if asked.is_none_or(|t| t.elapsed() >= ASK) {
-                    asked = Some(Instant::now());
-                    settings = P::Api::local()
-                        .map_err(|e| e.to_string())
-                        .and_then(|a| a.get("/api/clips/settings"))
-                        .map(|v| v["settings"].clone())
-                        .unwrap_or_default();
-                }
-                if !settings["on"].as_bool().unwrap_or(false) {
-                    seen = None; // what's copied while it's off is never looked at, not even when it's turned on
-                    continue;
-                }
-                objc2::rc::autoreleasepool(|_| {
-                    let board = NSPasteboard::generalPasteboard();
-                    let count = board.changeCount();
-                    if seen.replace(count).is_none_or(|s| s == count) {
-                        return;
-                    }
-                    if let Err(e) = send(&board, &settings) {
-                        log::warn!("clipboard history: {e}");
-                    }
-                });
-            }
+            let home = P::home();
+            let mut at_login = AtLogin::default();
+            watching(&home, |rules| at_login.follow(&home, rules));
         });
         if let Err(e) = started {
             log::warn!("clipboard history: {e}");
         }
     }
 
-    fn send(board: &NSPasteboard, settings: &Value) -> Result<(), String> {
+    /// The background part (`Fusion --clipboard`): what's copied is kept while Fusion is closed. No window, no Dock
+    /// icon, no models. It ends when the history is turned off or isn't to go on while Fusion is closed.
+    pub fn helper() -> i32 {
+        let home = P::home();
+        // (the one before may be ending)
+        let mut mine = None;
+        for _ in 0..20 {
+            mine = C::Turn::as_helper(&home);
+            if mine.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        if mine.is_none() {
+            return 0; // there's one
+        }
+        let Ok(exe) = std::env::current_exe() else { return 0 };
+        let was = C::version_of(&exe).ok();
+        let watched = std::thread::Builder::new().name("clipboard".into()).spawn(move || {
+            let mut looked = Instant::now();
+            let mut missing = 0;
+            watching(&home, |rules| {
+                if !(rules.on && rules.closed) {
+                    forget();
+                    std::process::exit(0);
+                }
+                if looked.elapsed() < Duration::from_secs(60) {
+                    return;
+                }
+                looked = Instant::now();
+                match C::version_of(&exe) {
+                    Ok(v) if Some(v) != was => std::process::exit(AGAIN), // updated: launchd starts the new one
+                    Ok(_) => missing = 0,
+                    // deleted (or being replaced, so not at once): nothing of it stays behind
+                    Err(_) if missing >= 10 => {
+                        forget();
+                        std::process::exit(0);
+                    }
+                    Err(_) => missing += 1,
+                }
+            });
+        });
+        if watched.is_err() {
+            return AGAIN;
+        }
+        // which app is in front is only news to a program whose main run loop turns
+        loop {
+            objc2::rc::autoreleasepool(|_| {
+                let _ = NSWorkspace::sharedWorkspace().frontmostApplication();
+                let until = NSDate::dateWithTimeIntervalSinceNow(30.0);
+                // SAFETY: AppKit's constant, there on every macOS this app runs on.
+                let turned = NSRunLoop::currentRunLoop().runMode_beforeDate(unsafe { NSDefaultRunLoopMode }, &until);
+                if !turned {
+                    std::thread::sleep(Duration::from_millis(250)); // nothing to wait for yet
+                }
+            });
+        }
+    }
+
+    /// Ended so that launchd starts it again.
+    const AGAIN: i32 = 75;
+
+    /// Looks at the clipboard's counter for as long as this process lives, and hands on what's new. `each`: told the
+    /// rules at every look.
+    fn watching(home: &Path, mut each: impl FnMut(&C::Rules)) {
+        let mut followed = C::Followed::new(home);
+        let mut keeper = C::Keeper::new(home);
+        let mut turn: Option<C::Turn> = None;
+        // the counter, and when it was last seen so
+        let mut seen: Option<(isize, i64)> = None;
+        loop {
+            std::thread::sleep(LOOK);
+            let rules = followed.look().clone();
+            each(&rules);
+            let now = C::now();
+            if !rules.watches(now) {
+                seen = None; // what's copied while it's off or paused is never looked at, not even afterwards
+                if !rules.on {
+                    turn = None;
+                }
+                continue;
+            }
+            if turn.is_none() {
+                seen = None;
+                turn = C::Turn::to_watch(home);
+                if turn.is_none() {
+                    continue; // the other one watches
+                }
+            }
+            objc2::rc::autoreleasepool(|_| {
+                let board = NSPasteboard::generalPasteboard();
+                let count = board.changeCount();
+                let before = seen.replace((count, now));
+                let Some((was, looked)) = before else { return };
+                if was == count {
+                    return;
+                }
+                if let Err(e) = send(&board, &rules, looked, &mut keeper) {
+                    // (into the app's log, or the background part's own: never what was copied)
+                    log::warn!("clipboard history: {e}");
+                    eprintln!("Fusion: clipboard history: {e}");
+                }
+            });
+        }
+    }
+
+    fn send(board: &NSPasteboard, rules: &C::Rules, looked: i64, keeper: &mut C::Keeper) -> Result<(), String> {
         let app = front_app();
-        let forbidden = settings["forbidden"].as_array().into_iter().flatten();
-        if forbidden.filter_map(|f| f["id"].as_str()).any(|id| id.eq_ignore_ascii_case(&app.id)) {
+        if rules.forbids(&app.id) {
             return Ok(());
         }
         let types = types(board);
         if secret(&types) {
             return Ok(());
         }
-        let Some((kind, mime, body)) = copied(board, &types, settings["pictures"].as_bool().unwrap_or(true)) else {
+        let Some((kind, mime, body)) = copied(board, &types, rules.pictures) else {
             return Ok(());
         };
         if body.is_empty() || body.len() > 64 * 1024 * 1024 {
             return Ok(());
         }
-        let api = P::Api::local().map_err(|e| e.to_string())?;
-        let path = format!("/api/clips?kind={kind}&mime={}&app={}&app_name={}", P::query(mime), P::query(&app.id), P::query(&app.name));
-        api.post_bytes(&path, &body).map(|_| ())
+        keeper.keep(&C::Copied { kind, mime, app: &app.id, app_name: &app.name, looked, body: &body })
+    }
+
+    /// The background part's place among the things macOS starts at login, kept as the settings say.
+    #[derive(Default)]
+    struct AtLogin {
+        wanted: Option<bool>,
+        tried: Option<Instant>,
+    }
+
+    impl AtLogin {
+        fn follow(&mut self, home: &Path, rules: &C::Rules) {
+            let want = rules.on && rules.closed;
+            if self.wanted != Some(want) {
+                self.wanted = Some(want);
+                if want {
+                    self.start(home);
+                } else {
+                    stop();
+                }
+                return;
+            }
+            // not there (turned off in Login Items, ended): tried again, seldom
+            if want && self.tried.is_some_and(|t| t.elapsed() > Duration::from_secs(3600)) && !C::helper_runs(home) {
+                self.start(home);
+            }
+        }
+
+        fn start(&mut self, home: &Path) {
+            self.tried = Some(Instant::now());
+            match start(home) {
+                Ok(true) => log::info!("clipboard history: goes on while Fusion is closed"),
+                Ok(false) => {}
+                Err(e) => log::warn!("clipboard history while Fusion is closed: {e}"),
+            }
+        }
+    }
+
+    fn agent() -> Option<(String, PathBuf)> {
+        let name = C::label(&C::passed());
+        let user = PathBuf::from(std::env::var_os("HOME")?);
+        Some((name.clone(), C::plist_path(&user, &name)))
+    }
+
+    fn launchctl(args: &[&str]) -> Result<(), String> {
+        let out = Command::new("/bin/launchctl").args(args).output().map_err(|e| format!("launchctl: {e}"))?;
+        if out.status.success() {
+            return Ok(());
+        }
+        Err(format!("launchctl {}: {}", args.first().unwrap_or(&""), String::from_utf8_lossy(&out.stderr).trim()))
+    }
+
+    /// The user launchd knows this session by.
+    fn domain(home: &Path) -> Result<String, String> {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(home).map(|m| format!("gui/{}", m.uid())).map_err(|e| e.to_string())
+    }
+
+    /// Puts the background part in place and starts it. False: it's there and running, or this app isn't where it stays.
+    fn start(home: &Path) -> Result<bool, String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        if !C::stays(&exe) {
+            return Ok(false);
+        }
+        let Some((name, path)) = agent() else { return Ok(false) };
+        let logs = home.join("logs");
+        std::fs::create_dir_all(&logs).map_err(|e| e.to_string())?;
+        let log = logs.join("clipboard.log");
+        if std::fs::metadata(&log).is_ok_and(|m| m.len() > 1 << 20) {
+            let _ = std::fs::remove_file(&log);
+        }
+        let text = C::plist(&exe, &name, BUNDLE, &C::passed(), &log);
+        let same = std::fs::read_to_string(&path).is_ok_and(|was| was == text);
+        if same && C::helper_runs(home) {
+            return Ok(false);
+        }
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        let to = domain(home)?;
+        let _ = launchctl(&["bootout", &format!("{to}/{name}")]); // (an older one; none is fine)
+        let file = path.to_string_lossy();
+        // it takes launchd a moment to let the older one go
+        let mut last = Ok(());
+        for _ in 0..5 {
+            last = launchctl(&["bootstrap", &to, &file]);
+            if last.is_ok() {
+                return Ok(true);
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        last.map(|()| true)
+    }
+
+    /// Takes the background part away.
+    fn stop() {
+        let Some((name, path)) = agent() else { return };
+        if path.exists() {
+            if let Ok(to) = domain(&P::home()) {
+                let _ = launchctl(&["bootout", &format!("{to}/{name}")]);
+            }
+            forget();
+        }
+    }
+
+    /// Not started at the next login.
+    fn forget() {
+        if let Some((_, path)) = agent() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    /// `ms` since 1970 as the clock says it here (`14:30`, `2:30 PM`).
+    pub fn clock(ms: i64) -> String {
+        let at = NSDate::dateWithTimeIntervalSince1970(ms as f64 / 1000.0);
+        NSDateFormatter::localizedStringFromDate_dateStyle_timeStyle(&at, NSDateFormatterStyle::NoStyle, NSDateFormatterStyle::ShortStyle)
+            .to_string()
     }
 
     /// What's on the clipboard, to put back: every type of its first item.
@@ -403,6 +604,17 @@ pub fn accessible(_ask: bool) -> bool {
 
 #[cfg(not(target_os = "macos"))]
 pub fn watch() {}
+
+#[cfg(not(target_os = "macos"))]
+pub fn helper() -> i32 {
+    eprintln!("The clipboard history is for the Mac.");
+    2
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn clock(_ms: i64) -> String {
+    String::new()
+}
 
 #[cfg(test)]
 mod tests {

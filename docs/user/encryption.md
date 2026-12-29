@@ -6,8 +6,8 @@ reads them from the disk, a stolen computer or a copied folder without this comp
 **Locked:** every database Fusion keeps, in the format SQLCipher uses, as Signal's desktop app does. Backups, and the
 catalogue snapshots in your storage, are locked as soon as backups are set up.
 
-**Locked with the databases:** the files Fusion makes from yours: video frames, thumbnails, page images, face pictures and email
-attachments, in rclone's crypt format. New ones are locked from the moment the databases are. The ones from before are locked
+**Locked with the databases:** the files Fusion makes from yours: video frames, thumbnails, page images, face pictures, email
+attachments, and the pictures and long texts of the clipboard history, in rclone's crypt format. New ones are locked from the moment the databases are. The ones from before are locked
 when you delete the readable databases.
 
 The copies of your files in the [default store](#lock-the-default-store) are locked when you turn that on.

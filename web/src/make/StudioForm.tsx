@@ -127,7 +127,7 @@ export function StudioForm({lines, set, voices}: {lines: Line[]; set: (l: Line[]
             <TextArea label={`Line ${i + 1}`} value={l.text} onChange={text => change(l.id, {text})} />
             <div className="fu-makerow">
               <Picker label="Voice" value={l.voice} onChange={k => change(l.id, {voice: String(k)})}>
-                {voices.map(v => <PickerItem key={v.id} id={v.id} textValue={v.name}>{`${v.name}, ${language(v.language)}`}</PickerItem>)}
+                {voices.map(v => <PickerItem key={v.id} id={v.id} textValue={v.name}>{v.language === 'mul' ? v.name : `${v.name}, ${language(v.language)}`}</PickerItem>)}
               </Picker>
               <NumberField label="Pace" value={l.pace} minValue={0.5} maxValue={2} step={0.05} onChange={pace => change(l.id, {pace})} />
               <NumberField label="Pause after (seconds)" value={l.pause} minValue={0} maxValue={30} step={0.05} onChange={pause => change(l.id, {pause})} />

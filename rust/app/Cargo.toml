@@ -99,6 +99,8 @@ fusion-facts = { path = "../facts" }
 # Catch up: what people said they would do for each other (ADR-144)
 fusion-catchup = { path = "../catchup" }
 fusion-noticed = { path = "../noticed" }
+# everything there is to do, from notes, calls and email too (ADR-180)
+fusion-todos = { path = "../todos" }
 # documents filed under people, and how people are related (ADR-148)
 fusion-papers = { path = "../papers" }
 fusion-photos = { path = "../photos" }

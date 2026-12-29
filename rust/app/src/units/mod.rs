@@ -1090,6 +1090,30 @@ pub fn router() -> Router<Original> {
             get(route_spotlight_get).fallback(original::proxy),
         )
         .route(
+            "/api/import",
+            get(route_import_get).fallback(original::proxy),
+        )
+        .route(
+            "/api/import/look",
+            post(route_import_look_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/import/start",
+            post(route_import_start_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/import/stop",
+            post(route_import_stop_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/import/upload",
+            post(route_import_upload_post).fallback(original::proxy),
+        )
+        .route(
+            "/api/import/note",
+            get(route_import_note_get).fallback(original::proxy),
+        )
+        .route(
             "/api/photos",
             get(route_photos_get).fallback(original::proxy),
         )
@@ -8963,6 +8987,32 @@ reads_route!(
     "/api/before-updates/{id}/restore"
 );
 reads_route!(route_spotlight_get, "GET /api/spotlight", "/api/spotlight");
+reads_route!(route_import_get, "GET /api/import", "/api/import");
+reads_route!(
+    route_import_look_post,
+    "POST /api/import/look",
+    "/api/import/look"
+);
+reads_route!(
+    route_import_start_post,
+    "POST /api/import/start",
+    "/api/import/start"
+);
+reads_route!(
+    route_import_stop_post,
+    "POST /api/import/stop",
+    "/api/import/stop"
+);
+reads_route!(
+    route_import_upload_post,
+    "POST /api/import/upload",
+    "/api/import/upload"
+);
+reads_route!(
+    route_import_note_get,
+    "GET /api/import/note",
+    "/api/import/note"
+);
 reads_route!(route_photos_get, "GET /api/photos", "/api/photos");
 reads_route!(
     route_photos_look_post,

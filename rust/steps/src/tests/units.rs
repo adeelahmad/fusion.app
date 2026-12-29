@@ -147,6 +147,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
             "llm.reduce",
             "make.clip",
             "make.image",
+            "make.music",
             "make.speech",
             "make.text",
             "make.translate",
@@ -227,7 +228,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
         ]
     );
     let flows = builtin::flows().map_err(|p| fail(format!("{p:?}")))?;
-    assert_eq!(flows.len(), 54);
+    assert_eq!(flows.len(), 55);
     // sounds (ADR-088): by itself on each new recording and video, decode then CLAP
     let snd = &flows[21];
     assert_eq!(snd.id.as_str(), builtin::SOUNDS);
@@ -270,6 +271,7 @@ fn the_built_in_steps_and_the_pipeline_flow() -> Result<()> {
         (51, "make-translation", vec!["asked"], 2),
         (52, "make-picture", vec!["asked"], 2),
         (53, "make-clip", vec!["asked"], 2),
+        (54, "make-music", vec!["asked"], 2),
     ] {
         let f = &flows[i];
         assert_eq!(f.id, id);

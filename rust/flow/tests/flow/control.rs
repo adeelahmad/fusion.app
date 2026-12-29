@@ -304,6 +304,42 @@ async fn priority_rules_put_favoured_resources_first() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn work_that_can_wait_lets_the_rest_go_first() {
+    let read = Gauge::new(5);
+    let mut slow = Gauge::new(5);
+    let s = Arc::get_mut(&mut slow).unwrap();
+    s.spec.kind = "t.slow".into();
+    s.spec.can_wait = true;
+    let rig = start("ctl-wait", vec![read, slow], 1);
+    for id in 1..=6 {
+        rig.add(id, "audio", "/a");
+    }
+    rig.put(json!({"format": 1, "id": "f", "triggers": ["manual"],
+                   "nodes": [{"id": "facts", "step": "t.slow"}, {"id": "text", "step": "t.gauge"}]}));
+    // another flow's run counts too
+    rig.put(gauge_flow("later", json!({})));
+    let run = rig.run("f", (1..=6).collect());
+    let later = rig.run("later", (1..=6).collect());
+    rig.finished(&run, 10.0).await;
+    let mut items = rig.items(&run);
+    items.extend(rig.items(&later));
+    items.sort_by(|a, b| {
+        a.started
+            .partial_cmp(&b.started)
+            .unwrap()
+            .then(a.id.cmp(&b.id))
+    });
+    let order: Vec<&str> = items.iter().map(|i| i.node.as_str()).collect();
+    let first = order.iter().filter(|n| **n == "facts").count();
+    assert_eq!(first, 6, "{order:?}");
+    // (one may have started before the second run was there)
+    assert!(
+        order[order.len() - 5..].iter().all(|n| *n == "facts"),
+        "{order:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn waits_for_an_event_about_its_resource_and_times_out_without_one() {
     let g = Gauge::new(1);
     let rig = start("ctl-wait", vec![g.clone()], 4);

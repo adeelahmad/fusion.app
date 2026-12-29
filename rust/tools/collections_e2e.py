@@ -4,12 +4,14 @@ pictures and papers (never real data):
 - a collection made before holds what it held, and reading it makes no tables;
 - pictures, documents, an email, a web page, a recording, a person and another collection in one; own order, columns,
   board, saved view, rules that pick files, the same through the phone's names (`GET things`, `GET holds` are on its list);
+- a summary and a question about a collection reach its files, and only its own (a stand-in model, tests/fake_llm.py);
 - the page, by hand: Add, list, gallery, table (a cell typed in), board (a card moved), dragging, a view, a phone's width.
 
     TMPDIR=$HOME/scratch/tmp python3 rust/tools/collections_e2e.py        (needs playwright and pillow)
 
 Work folder: COLLECTIONS_WORK, else PARITY_FIXTURES/collections-e2e; removed at the end unless KEEP=1. SHOTS=<folder> keeps
 pictures of the page."""
+import json
 import os
 import re
 import shutil
@@ -22,6 +24,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import a11y_check  # noqa: E402  (axe, for every way of showing a collection)
 import capture_e2e as base  # noqa: E402  (the app, http and fixture helpers)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
+from fake_llm import FakeLLM, _content  # noqa: E402
 
 base.WORK = Path(os.environ.get("COLLECTIONS_WORK") or base.FIXTURES / "collections-e2e")
 check = base.check
@@ -151,6 +155,53 @@ def by_calls(app, home, papers):
     st, _ = app.api("POST", url + "/things", {"action": "add", "refs": [f"c{cid}"]})
     check(st == 400, f"a collection can't hold itself ({st})")
     return cid, ref, col["name"]
+
+
+class Reader(FakeLLM):
+    """A model that asks what's in the collection, then reads two files: one that's in it and one that isn't."""
+    reads = ()
+
+    def agent(self, msgs, json_mode=False):
+        results = [m for m in msgs if m.get("role") == "tool" or str(_content(m)).startswith("Result of ")]
+        if not results:
+            return self.call("list_things", {}, json_mode)
+        if len(results) <= len(self.reads):
+            return self.call("read_document", {"file": f"x{self.reads[len(results) - 1]}"}, json_mode)
+        answer = f"The hotel is 420 euros [x{self.reads[0]}]."
+        return {"content": json.dumps({"answer": answer}) if json_mode else answer}
+
+
+def by_model(app, home, cid, ref):
+    """Summaries and Ask read what a collection holds. The files' text is put there as the documents flow keeps it."""
+    inside, outside = int(ref["Hotel booking.txt"][1:]), int(ref["Budget for the trip.txt"][1:])
+    con = sqlite3.connect(home / "pytts.db", timeout=30)
+    with con:
+        for rid, text in ((inside, "Three nights from 12 May. 420 euros, paid on arrival."), (outside, "Flights 380, hotel 420, food 300.")):
+            con.execute("DELETE FROM resource_text WHERE resource_id = ?", (rid,))
+            con.execute("INSERT INTO resource_text(resource_id, kind, text) VALUES (?, 'page', ?)", (rid, text))
+    con.close()
+    llm = Reader()
+    llm.reads = (inside, outside)
+    try:
+        st, _ = app.api("POST", "/api/settings", {"ai_provider": "custom", "ai_base_url": llm.url, "ai_model": "fake-1", "ai_retries": 0})
+        check(st == 200, f"the AI settings saved ({st})")
+        st, r = app.api("POST", "/api/ai/run", {"collection_id": cid, "workflow": "collection_summary"})
+        check(st == 200, f"a summary of the collection started ({st} {r})")
+        docs = base.until("the summary", lambda: app.api("GET", f"/api/docs?collection={cid}")[1], bool, 60)
+        sent = json.dumps([q["body"] for q in llm.requests])
+        check(bool(docs) and "420 euros, paid on arrival" in sent, "the summary read the booking")
+        check("Flights 380" not in sent, "and not a file that isn't in the collection")
+        del llm.requests[:]
+        st, r = app.api("POST", "/api/ask", {"question": "How much is the hotel?", "collection_id": cid})
+        run = base.until("the answer", lambda: app.api("GET", f"/api/ask/runs/{r['run']}")[1],
+                         lambda x: x.get("status") in ("done", "failed", "stopped"), 60) if st == 200 else {}
+        sent = json.dumps([q["body"] for q in llm.requests])
+        check(run.get("status") == "done", f"a question about the collection is answered ({st} {run.get('status')} {run.get('error')})")
+        check("Packing list" in sent and "Songs for the road" in sent, "Ask lists what's in the collection")
+        check("420 euros, paid on arrival" in sent, "Ask read the booking")
+        check("Flights 380" not in sent, "and was refused a file that isn't in the collection")
+    finally:
+        llm.close()
 
 
 def shot(page, name):
@@ -312,6 +363,7 @@ def main():
     web = None
     try:
         cid, ref, status = by_calls(app, home, papers)
+        by_model(app, home, cid, ref)
         if CHROME and "--calls" not in sys.argv:
             port = base.free_port()
             address = f"http://127.0.0.1:{port}"

@@ -226,6 +226,20 @@ def browser(app, env, work, pic, doc, plan):
             st, v = app.api("GET", "/api/refs?to=v2")
             check([r["what"] for r in v["refs"]] == ["note", "comment"], f"the comment on the PDF mentions Ali too ({v})")
 
+            # a collection: all it holds, not only its files, in its own order
+            st, c = app.api("POST", "/api/collections", {"name": "Shop opening"})
+            app.api("POST", f"/api/collections/{c['id']}/things", {"action": "add", "refs": [doc, "m1", "v2"]})
+            app.api("PUT", f"/api/collections/{c['id']}/order", {"refs": ["v2"], "first": True})
+            page.goto(f"{site}/notes/m6")
+            editor(page)
+            page.wait_for_timeout(400)
+            put(page, "shop op", "Shop opening")
+            card = page.locator(".fu-embed").first
+            card.locator("li").nth(2).wait_for(timeout=15000)
+            held = card.locator("li").all_inner_texts()
+            check(len(held) == 3 and "Ali" in held[0] and "Person" in held[0], f"a collection shows what's in it, a person first ({held})")
+            page.screenshot(path=str(work / "4c-collection.png"))
+
             pasted_page(page, app, site, outside, work)
 
             # a comment

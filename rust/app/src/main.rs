@@ -22,6 +22,7 @@ mod guard;
 mod gym;
 mod have;
 mod hookscli;
+mod imports;
 mod incoming;
 mod learning;
 mod local_ai;
@@ -45,6 +46,7 @@ mod prefer_fill;
 mod python;
 mod recorder;
 mod remote;
+mod remote_papers;
 mod sandbox;
 mod sandboxes;
 mod search;
@@ -276,6 +278,7 @@ fn run() -> ExitCode {
     fusion_catalogue::people::register();
     fusion_reads::homes::register();
     fusion_reads::shelf::register();
+    fusion_reads::shelf::refresh_with(fusion_steps::shelf::pick_files);
     fusion_reads::todos::register();
     // fine-tuning the embedding model (ADR-034): its extension, and the adapter search by meaning uses
     fusion_tune::register();
@@ -373,6 +376,10 @@ fn run() -> ExitCode {
         if w == photos::HELPER {
             return std::process::ExitCode::from(u8::from(fusion_photos::library::serve() != 0));
         }
+    }
+    // fusion import …: notes from Trilium, Notion and Apple Notes (ADR-176)
+    if words.first().is_some_and(|w| w == "import") {
+        return imports::command(&words[1..]);
     }
     // fusion plugin ...: the plugin commands (ADR-027, ADR-038)
     if words.first().is_some_and(|w| w == "plugin") {
@@ -1177,6 +1184,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(mine::route);
     // a photo library out of iCloud Photos (`/api/photos…`, ADR-151)
     fusion_reads::api::add_handler(photos::route);
+    // notes from other apps (`/api/import…`, ADR-176)
+    fusion_reads::api::add_handler(imports::route);
     // cameras, microphones, screens and windows recorded at once (`/api/recorder…`, ADR-158)
     fusion_reads::api::add_handler(recorder::route);
     // the serverless track's functions (`/api/functions…`, ADR-106, ADR-114)
@@ -1245,6 +1254,10 @@ fn start_services(alone: bool) {
         synced::start(&api);
         // an import of photos that Fusion was stopped in, and its albums (ADR-151)
         photos::start(&api);
+        // notes from other apps that Fusion was stopped in, and what the library is told of them (ADR-176)
+        imports::start(&api);
+        // documents in watched folders on a remote, Google Docs among them, copied here (ADR-176)
+        let _ = fusion_watch::TAKE_PAPERS.set(remote_papers::take);
         // recordings a crash left, and what's to be written on new ones (ADR-158)
         recorder::start(&api);
     }

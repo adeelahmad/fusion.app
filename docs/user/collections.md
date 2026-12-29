@@ -9,7 +9,7 @@ Open them from **Collections** on the rail, or **Library › Collections**.
 
 ## A collection or a home?
 
-| | A collection | A [home](homes.md) |
+| | A collection | A home |
 |---|---|---|
 | Answers | What do I want side by side? | Where does this belong? |
 | A thing can be in | As many as you like | One |
@@ -59,10 +59,18 @@ Rules fill a collection by themselves: see **Rules and details**. **Pick files t
 pictures, documents, web pages and emails that match join as well. It's on for a new collection you make with rules, and
 off for collections you made before, until you turn it on. What you take out by hand stays out.
 
+## Summaries and Ask
+
+Both read everything in the collection that has words: recordings by what's said, and documents, emails, web pages and
+pictures by the text found in them. Answers say where each fact is from, such as `[#12 @ 00:03:21]` for a recording or
+`[x12 p.3]` for a page of a file. Ask in a collection never looks outside it.
+
+A picture with no text in it is named, not described. **Answer from the index** still uses recordings only.
+
 ## What still works on recordings only
 
-Summaries, Ask, the index, Words, the graph, voice rules and the IIIF export read the collection's recordings. The
-**Recordings** tab has the table with their own batch actions.
+The index, Words, the graph, voice rules and the IIIF export read the collection's recordings. The **Recordings** tab has
+the table with their own batch actions.
 
 ## On a phone
 

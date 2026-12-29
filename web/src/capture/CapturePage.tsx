@@ -26,6 +26,7 @@ import {countsChanged} from '../shell/counts';
 import {Folder, FolderDialog, NodeRef} from '../watch/FolderDialog';
 import {KINDS} from '../watch/SourceRules';
 import {ApplePhotos} from './ApplePhotos';
+import {BringNotes} from './BringNotes';
 import {useIntent} from '../spotlight/intent';
 import {addFiles, addLink, again, filesOf, forget, pickFiles, useAdding} from './add';
 import {record, useRecording} from './record';
@@ -330,6 +331,7 @@ export default function CapturePage() {
           <Act icon="share" onPress={() => setDialog('follow')}>Follow a website or podcast</Act>
           <Act icon="phone" href="/capture/phone">Add a phone</Act>
           <Act href="/capture/photos">Bring photos from Apple</Act>
+          <Act href="/capture/notes">Bring notes from other apps</Act>
         </div>
       </PlacePage>
       <DialogContainer onDismiss={() => setDialog(null)}>
@@ -350,10 +352,13 @@ const PARTS: Record<string, {title: string; about: string; body: () => ReactNode
   phone: {title: 'Phone', about: 'Pair your iPhone or iPad with a code: search your library, and use your words and snippets in any app.', body: () => <PhoneSettings />}
 };
 
-/** /capture/screen, /capture/email, /capture/phone and /capture/photos: one source and its settings. */
+/** /capture/screen, /capture/email, /capture/phone, /capture/photos and /capture/notes: one source and its settings. */
 export function CapturePart({part}: {part: string}) {
   if (part === 'photos') {
     return <ApplePhotos />;
+  }
+  if (part === 'notes') {
+    return <BringNotes />;
   }
   let p = PARTS[part];
   return p ? <Page><PageHeader title={p.title} description={p.about} /><Section attn="high">{p.body()}</Section></Page> : null;

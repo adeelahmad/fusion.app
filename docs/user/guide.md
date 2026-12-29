@@ -290,7 +290,7 @@ What's in it:
   `field.venue contains London`, `notes contains visa`, `anything has marina`,
   `line(speaker = John and transcript has payment)`), previewed live; new recordings that match join by
   themselves. Each has its recordings grid (take out / leave out), summaries by AI with their history,
-  questions answered from its recordings only, words, and a IIIF Collection.
+  questions answered from what's in it only, words, and a IIIF Collection.
 - **People**: every voice Fusion tells apart, named or "Unknown N"; a profile with the feed of where
   they speak (lines with timecodes, each playable), their words and the words that stand out for
   them, sentiment by month with their warmest and hardest lines, who they talk with, and an AI profile.
@@ -706,6 +706,12 @@ none; the API takes them): `only`, `ignore`, `min_size`, `max_size`, `global_ign
 A folder takes recordings unless you name other kinds. When it also holds pictures, documents, emails or web pages, its
 card says so ("Not taken in: 16 pictures, 4 documents"): press **Take them in too**, or pick the kinds under the pencil
 (**Files it takes**). This count is for folders on this computer.
+
+**Documents on Google Drive and other remotes.** A folder on a storage remote takes documents, web pages and email files
+too when you pick those kinds. Each is copied to `added/<remote>/` in Fusion's folder, and read and searched like any
+other file. Google's own Docs, Sheets and Slides come as Word, Excel and PowerPoint files. One that changes there is
+copied again. One you delete there stays here, and one you delete here isn't copied again. Copying stops while less than
+2 GB is free. Pictures and archives aren't taken from a remote yet.
 
 **A folder on a storage remote** (Google Drive, S3 and compatibles, OneDrive, Dropbox, SFTP, SMB, WebDAV, B2...: any
 remote set up in Storage) is listed every `remote_poll_minutes` (5; each folder can say otherwise), not every

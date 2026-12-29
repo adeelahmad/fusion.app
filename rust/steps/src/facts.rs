@@ -34,6 +34,7 @@ impl Facts {
                      Read again only when the text changes, unless Read again is on.",
                 )
                 .role(Role::Extract)
+                .can_wait()
                 .input(
                     Port::new("after", PortType::Any)
                         .optional()

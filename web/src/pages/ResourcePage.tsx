@@ -6,6 +6,7 @@ import {useApi} from '../api';
 import {dateTime, duration, plural, size} from '../format';
 import {navigate} from '../router';
 import {ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
+import {Among} from './file/Among';
 import {VaultButton} from '../components/Vault';
 import {NotesPage} from '../notes/NotesPage';
 import {AnalysisView} from '../resources/AnalysisView';
@@ -138,6 +139,7 @@ export default function ResourcePage({target}: {target: string}) {
         <PageHeader title={name} description={`${KIND[r.kind] || r.kind} · ${r.ref}`}
           before={r.parent_id ? <a href={`/resource/x${r.parent_id}`} onClick={link(`/resource/x${r.parent_id}`)}>‹ Part of x{r.parent_id}</a> : undefined} actions={vault} />
         <DocumentReader target={r.ref} about={aboutIt} />
+        <Among target={r.ref} />
         {r.parts > 0 && (
           <Section title={`Parts (${r.parts})`}>
             <ul className="fu-hits">
@@ -158,6 +160,7 @@ export default function ResourcePage({target}: {target: string}) {
       <PageHeader title={name} description={`${KIND[r.kind] || r.kind} · ${r.ref}`}
         before={r.parent_id ? <a href={`/resource/x${r.parent_id}`} onClick={link(`/resource/x${r.parent_id}`)}>‹ Part of x{r.parent_id}</a> : undefined} actions={vault} />
       {r.kind === 'email' ? <EmailOf target={r.ref} /> : r.path && <Viewer r={r} />}
+      <Among target={r.ref} />
       {r.kind !== 'email' && r.resource_id != null && (
         <Section title="People" description="Who it’s about. Each person’s page lists it under Resources.">
           <AssignPeople target={r.ref} />

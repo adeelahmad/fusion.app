@@ -46,7 +46,7 @@ pub const DOCUMENT_EXTS: [&str; 18] = [
 ];
 pub const EMAIL_EXTS: [&str; 3] = ["eml", "msg", "mbox"];
 pub const WEBPAGE_EXTS: [&str; 5] = ["html", "htm", "mhtml", "mht", "webarchive"];
-pub const ARCHIVE_EXTS: [&str; 7] = ["zip", "tar", "gz", "tgz", "7z", "rar", "xz"];
+pub const ARCHIVE_EXTS: [&str; 8] = ["zip", "tar", "gz", "tgz", "7z", "rar", "xz", "trilium"];
 
 /// The kinds a folder may hold that only come in when its `kinds` name them.
 pub const OTHER_KINDS: [&str; 4] = ["image", "document", "email", "webpage"];

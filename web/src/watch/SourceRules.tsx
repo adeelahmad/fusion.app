@@ -60,7 +60,7 @@ export function SourceRules({value, onChange}: {value: SourceRulesValue; onChang
         ))}
       </div>
       <span className={style({font: 'body-xs', color: 'neutral-subdued'})}>
-        Pictures, documents and other kinds are catalogued as they come; on a storage remote only recordings are taken for now.
+        Other kinds than recordings are taken in as they come. From a storage remote such as Google Drive, documents, web pages and email files are copied here first (a Google Doc as a Word file); pictures and archives aren’t taken from there yet.
         Flows you run by hand still run on everything.
       </span>
     </div>

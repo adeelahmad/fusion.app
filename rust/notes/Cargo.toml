@@ -1,0 +1,24 @@
+[package]
+name = "fusion-notes"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Notes from other apps (ADR-176): Trilium's, Notion's and Apple Notes' exports, any folder of Markdown, and the Notes app on a Mac, into plain Markdown files with their tree, dates, tags, columns, links and attachments. Reads zips where they are, a file at a time; the same export again changes nothing"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+# the versions and features the app's other crates use
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+csv = "1"
+sha2 = "0.10"
+base64 = "0.22"
+scraper = "0.29"
+pulldown-cmark = { version = "0.13", default-features = false }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace]

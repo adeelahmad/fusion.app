@@ -20,6 +20,7 @@ mod japanese;
 pub mod laya;
 pub mod litert;
 pub mod models;
+pub mod music;
 pub mod parakeet;
 mod pocket;
 #[expect(

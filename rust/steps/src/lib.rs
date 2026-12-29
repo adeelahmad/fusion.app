@@ -153,6 +153,7 @@ pub mod sounds;
 pub mod speak;
 pub mod states;
 pub mod task_tokens;
+pub mod tune;
 pub mod video;
 pub mod vision;
 pub mod voices;
@@ -255,6 +256,7 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     // making texts, recordings and pictures (P12, ADR-167)
     out.extend(make::steps());
     out.extend(film::steps());
+    out.extend(tune::steps());
     out.extend(export::steps());
     // pose, gaze, cut-outs and sound search (ADR-088)
     out.extend(bodies::steps());

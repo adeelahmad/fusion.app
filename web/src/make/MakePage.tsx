@@ -1,4 +1,4 @@
-// /make - make something from your files: a text, a podcast episode, a text read aloud, a translation or a picture.
+// /make - make something from your files: a text, a podcast episode, a text read aloud, a translation, music or a picture.
 // Each is a built-in workflow run with no file (`make-*`); what came out is listed under it, newest first.
 import {useEffect, useRef, useState} from 'react';
 import {Button} from '@react-spectrum/s2/Button';
@@ -28,17 +28,18 @@ interface Feed {on: boolean; title: string; path: string | null}
 interface Pick {ref: string; name: string}
 interface Going {run: string; what: string; error?: string}
 
-type What = 'text' | 'episode' | 'speech' | 'studio' | 'translation' | 'picture' | 'clip' | 'rewrite';
+type What = 'text' | 'episode' | 'speech' | 'studio' | 'translation' | 'picture' | 'clip' | 'rewrite' | 'music';
 const WHATS: [What, string, LineIcon][] = [
-  ['text', 'Write', 'doc'], ['rewrite', 'Proofread or shorten', 'doc'], ['episode', 'Podcast episode', 'mic'], ['speech', 'Read aloud', 'play'], ['studio', 'Voice studio', 'mic'], ['clip', 'Video', 'play'], ['translation', 'Translate', 'web'], ['picture', 'Picture', 'picture']
+  ['text', 'Write', 'doc'], ['rewrite', 'Proofread or shorten', 'doc'], ['episode', 'Podcast episode', 'mic'], ['speech', 'Read aloud', 'play'], ['studio', 'Voice studio', 'mic'], ['clip', 'Video', 'play'], ['music', 'Music', 'music'], ['translation', 'Translate', 'web'], ['picture', 'Picture', 'picture']
 ];
 const FROM: [string, string][] = [['0', 'Only what I pick'], ['1', 'The last day'], ['7', 'The last week'], ['31', 'The last month']];
+const MUSIC_ONCE = 'The first time, it downloads about 1 GB. A minute of music can take a few minutes to make on an ordinary computer.';
 const ENDED = ['done', 'failed', 'cancelled', 'canceled', 'partial', 'error'];
 const oops = (e: any) => {
   ToastQueue.negative(e?.message || String(e));
 };
 const iconOf = (m: Made): LineIcon => (m.kind === 'audio' ? 'music' : m.kind === 'image' ? 'picture' : m.kind === 'video' ? 'play' : 'doc');
-const nameOf = (m: Made) => (m.episode ? 'Podcast episode' : m.by === 'make.clip' ? 'Video' : m.how?.lines ? 'Voice studio' : m.by === 'make.speech' ? 'Read aloud' : m.by === 'make.translate' ? 'Translation' : m.by === 'make.image' ? 'Picture' : 'Text');
+const nameOf = (m: Made) => (m.episode ? 'Podcast episode' : m.by === 'make.clip' ? 'Video' : m.by === 'make.music' ? 'Music' : m.how?.lines ? 'Voice studio' : m.by === 'make.speech' ? 'Read aloud' : m.by === 'make.translate' ? 'Translation' : m.by === 'make.image' ? 'Picture' : 'Text');
 
 /** Files, found by their words or names, and the ones picked. */
 function Files({picked, set, one}: {picked: Pick[]; set: (p: Pick[]) => void; one?: boolean}) {
@@ -91,6 +92,8 @@ function Form({all, started, again}: {all: All; started: (g: Going) => void; aga
   let [voice2, setVoice2] = useState('am_michael');
   let [to, setTo] = useState('English');
   let [avoid, setAvoid] = useState('');
+  let [music, setMusic] = useState('');
+  let [seconds, setSeconds] = useState(60);
   let [title, setTitle] = useState('');
   let [busy, setBusy] = useState(false);
   let [error, setError] = useState('');
@@ -99,19 +102,22 @@ function Form({all, started, again}: {all: All; started: (g: Going) => void; aga
   let ready = what === 'text' || what === 'episode' ? from : what === 'translation' ? !!to.trim() && (text.trim() || refs.length) : what === 'studio' ? linesAsk(lines).length : what === 'clip' ? film.items.length || film.text.trim() : text.trim();
   let ask = (): Record<string, unknown> => {
     let named = title.trim() ? {title: title.trim()} : {};
+    let under = music.trim() ? {music: music.trim()} : {};
     switch (what) {
       case 'text':
         return {...named, style: kind, about, files: refs, days: Number(days)};
       case 'episode':
-        return {...named, style: talk, about, files: refs, days: Number(days), minutes, voice, voice2, episode: true};
+        return {...named, style: talk, about, files: refs, days: Number(days), minutes, voice, voice2, episode: true, ...under};
       case 'speech':
-        return {...named, text, voice, voice2};
+        return {...named, text, voice, voice2, ...under};
       case 'translation':
         return {...named, to, ...(refs.length ? {file: refs[0]} : {text})};
       case 'studio':
-        return {...named, lines: linesAsk(lines)};
+        return {...named, lines: linesAsk(lines), ...under};
       case 'clip':
-        return {...named, ...filmAsk(film, voice)};
+        return {...named, ...filmAsk(film, voice), ...under};
+      case 'music':
+        return {...named, prompt: text, seconds};
       case 'picture':
         return {...named, prompt: text, avoid};
       case 'rewrite':
@@ -194,6 +200,16 @@ function Form({all, started, again}: {all: All; started: (g: Going) => void; aga
             {(what === 'speech' || talk === 'conversation') && voices('Second voice', voice2, setVoice2)}
             {what === 'episode' && <NumberField label="Minutes" value={minutes} minValue={1} maxValue={60} onChange={setMinutes} />}
           </div>
+        )}
+        {what === 'music' && (
+          <>
+            <TextArea label="What it should sound like" description="The instruments, the style, the mood and the pace. Such as: calm piano with soft strings, slow and warm." value={text} onChange={setText} />
+            <div className="fu-makerow"><NumberField label="Seconds" value={seconds} minValue={5} maxValue={300} onChange={setSeconds} /></div>
+            <p className="fu-makenote">Made on this computer by Google’s Magenta RealTime 2. It plays instruments; it can’t sing words, and Fusion won’t copy a named artist. {MUSIC_ONCE}</p>
+          </>
+        )}
+        {(what === 'episode' || what === 'speech' || what === 'studio' || what === 'clip') && (
+          <TextField label="Music under it" description={music.trim() ? `It plays quietly under the words. ${MUSIC_ONCE}` : 'Optional. Say what it should sound like, such as: calm piano'} value={music} onChange={setMusic} />
         )}
         <TextField label="Title" description="Empty: Fusion names it" value={title} onChange={setTitle} />
         <ErrorNote error={error} />
@@ -293,6 +309,7 @@ function Card({m, reload, again}: {m: Made; reload: () => void; again: (l: Line[
       {m.kind === 'document' && <Words m={m} />}
       <Facts rows={[
         ['Length', m.how?.seconds ? duration(m.how.seconds) : ''], ['Size', size(m.size)], ['Made', dateTime(m.created)], ['Model', m.model],
+        ['Asked for', m.by === 'make.music' ? m.prompt : ''], ['Music', m.how?.music?.prompt || ''],
         ['From', sources.length ? <>{sources.map((s, i) => <span key={s.ref}>{i > 0 && ', '}<a href={s.ref[0] === 'm' ? `/file/${s.ref.slice(1)}` : `/resource/${s.ref}`}>{s.title}</a>{s.cut ? ' (only part of it was read)' : ''}</span>)}</> : ''],
         ['Language', m.how?.to || '']
       ]} />
@@ -341,7 +358,7 @@ export default function MakePage() {
   let [again, setAgain] = useState<{n: number; lines: Line[] | null}>({n: 0, lines: null});
   let without = (run: string) => setGoing(g => g.filter(x => x.run !== run));
   return (
-    <PlacePage title="Make" lead="Write, read aloud, film, translate and draw, from your own files and on this computer."
+    <PlacePage title="Make" lead="Write, read aloud, film, make music, translate and draw, from your own files and on this computer."
       details={p.current && <Card key={p.current.ref} m={p.current} again={lines => {
         setAgain(a => ({n: a.n + 1, lines}));
         p.clear();

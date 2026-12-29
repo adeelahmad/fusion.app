@@ -1,8 +1,8 @@
 # Every workflow step
 
-All 232 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
+All 233 steps you can put on a workflow canvas, grouped as the canvas groups them. Written by `rust/tools/nodes_doc.py` from `docs/nodes/steps.json`, a snapshot of `GET /api/flows/steps`; the other pages in this folder explain the bigger ones with examples.
 
-## The 54 built-in workflows
+## The 55 built-in workflows
 
 Ready-made workflows (Workflows page): copy one to change it.
 
@@ -62,6 +62,7 @@ Ready-made workflows (Workflows page): copy one to change it.
 | Translate a text | `make-translation` | 2 | manual |
 | Make a picture | `make-picture` | 2 | manual |
 | Make a video | `make-clip` | 2 | manual |
+| Make music | `make-music` | 2 | manual |
 
 
 ## general
@@ -264,9 +265,10 @@ Ready-made workflows (Workflows page): copy one to change it.
 
 | Step | What it does |
 |---|---|
-| **Make a video** `make.clip` | Puts your pictures and moments of your videos one after another as a short video, with your words read aloud over it if you give any. With words only, it looks in your own pictures for the ones that fit each part of the text. |
+| **Make a video** `make.clip` | Puts your pictures and moments of your videos one after another as a short video, with your words read aloud over it if you give any, and music under it if you say what it should sound like. With words only, it looks in your own pictures for the ones that fit each part of the text. |
 | **Draw it** `make.image` | A picture from words, made by your own ComfyUI: start it, and Fusion finds it on this computer. Without a workflow of yours it uses ComfyUI's first model in a plain one. To use your own, export it from ComfyUI (Workflow › Export (API)), put {prompt} where the words go, and paste it. A ComfyUI on another computer also needs its address in Automate › Engine settings › Addresses workflows may call. |
-| **Read it aloud** `make.speech` | Reads a text aloud into one recording, made on this computer. A script whose lines start with two names, as Write it makes for a conversation, is read by two voices. The voices are the ones of the Read aloud node, or your own once you've recorded it; the file says it was made by AI. The voice studio gives it lines instead, each with its own voice, pace and pause. |
+| **Make music** `make.music` | Music as your words describe it: the instruments, the style, the mood and the pace. Google's Magenta RealTime 2 makes it on this computer; its files (about 1 GB) come once, the first time. It plays instruments and can't sing words. Describe the sound instead of naming an artist. |
+| **Read it aloud** `make.speech` | Reads a text aloud into one recording, made on this computer. A script whose lines start with two names, as Write it makes for a conversation, is read by two voices. The voices are the ones of the Read aloud node, or your own once you've recorded it; the file says it was made by AI. The voice studio gives it lines instead, each with its own voice, pace and pause. Say what music you'd like, and it plays quietly under the words. |
 | **Write it** `make.text` | Writes a bulletin, a two-person script, a summary, a letter or an article from the text that comes in, from files you name, from the newest files, or from an idea alone. It keeps to what the files say. The text is kept as a file of its own, with the files it was made from. |
 | **Translate it** `make.translate` | Puts a text into another language with the model in Settings › AI, part by part, keeping its lines. The translation is kept as a file of its own. Name the language as you'd say it: Urdu, Roman Urdu, French. |
 

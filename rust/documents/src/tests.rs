@@ -820,7 +820,7 @@ fn the_flows_read() {
             "dataset-pdf-qa"
         ]
     );
-    let kinds: Vec<String> = crate::steps::steps(None)
+    let kinds: Vec<String> = crate::steps::steps(None, None)
         .iter()
         .map(|s| s.spec().kind.clone())
         .collect();
@@ -874,12 +874,15 @@ async fn a_recording_in_an_archive_goes_where_recordings_do() {
     );
     let got = Arc::new(Mutex::new(Vec::new()));
     let into = got.clone();
-    let step = crate::archives::step(Some(Arc::new(move |_: &Path, name: &str, of: &str| {
-        into.lock()
-            .unwrap()
-            .push((name.to_string(), of.to_string()));
-        Ok(())
-    })));
+    let step = crate::archives::step(
+        Some(Arc::new(move |_: &Path, name: &str, of: &str| {
+            into.lock()
+                .unwrap()
+                .push((name.to_string(), of.to_string()));
+            Ok(())
+        })),
+        None,
+    );
     let out = run(step.as_ref(), &d.0, &p, json!({}), json!({}))
         .await
         .unwrap();

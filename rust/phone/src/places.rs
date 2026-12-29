@@ -94,6 +94,7 @@ pub const PLACES: &[Place] = &[
             ("/capture/email", "Email accounts", ""),
             ("/capture/phone", "Phone", "Your iPhone or iPad"),
             ("/capture/photos", "Photos from Apple", "Your iCloud library into folders of your own"),
+            ("/capture/notes", "Notes from other apps", "Out of Notion, Trilium, Apple Notes or Obsidian"),
             ("/clipboard", "Clipboard", "What you copied"),
             ("/capture/record", "Cameras and screens", "Several cameras, microphones and screens of your computer at once"),
             ("/capture/screen", "Screen", "Record what you do"),

@@ -246,7 +246,7 @@ pub const DOC_EVAL_DATASET: &str = "doc-eval";
 pub const DISTILL_DATASET: &str = "distilled";
 pub const IMAGE_QA_DATASET: &str = "image-qa";
 /// Ids no user flow can have: the built-in flows', and the routes' own words under `/api/flows/`.
-pub const RESERVED: [&str; 62] = [
+pub const RESERVED: [&str; 63] = [
     // (`make::FLOWS`)
     "make-text",
     "make-episode",
@@ -254,6 +254,7 @@ pub const RESERVED: [&str; 62] = [
     "make-translation",
     "make-picture",
     "make-clip",
+    "make-music",
     VIDEO_SCRIPT,
     CALL_SIDES,
     LOUDNESS,

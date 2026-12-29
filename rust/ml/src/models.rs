@@ -901,6 +901,90 @@ pub const MODELS: &[Model] = &[
         licence: "Gemma Terms of Use (Google)",
         licence_url: "https://ai.google.dev/gemma/terms",
     },
+    Model {
+        id: "music-text",
+        what: "reading what music is asked for (make.music)",
+        file: "music-text_encoder.onnx",
+        source: Source::Download {
+            url: "https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/text_encoder.onnx",
+            size: 419_422_080,
+            sha256: "9c79116eaa91b960cda5c18e232ee39d5f08b81dce3cdeaed385c714763ecf38",
+        },
+        licence: "CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)",
+        licence_url: "https://huggingface.co/google/magenta-realtime-2",
+    },
+    Model {
+        id: "music-mapper",
+        what: "from those words to how music sounds (make.music)",
+        file: "music-mapper.onnx",
+        source: Source::Download {
+            url: "https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/mapper.onnx",
+            size: 86_195_358,
+            sha256: "4886045a57486f3832de030e41df7730128b90490ec1ae3e9f599493492caba4",
+        },
+        licence: "CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)",
+        licence_url: "https://huggingface.co/google/magenta-realtime-2",
+    },
+    Model {
+        id: "music-style",
+        what: "that sound as the music model's style (make.music)",
+        file: "music-pretrained_vector_quantizer.onnx",
+        source: Source::Download {
+            url: "https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/pretrained_vector_quantizer.onnx",
+            size: 72_418_090,
+            sha256: "5063e3009b51c38d57786880c2dbf1ce26fbf3ce3116b960ff3b97a9e0feb824",
+        },
+        licence: "CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)",
+        licence_url: "https://huggingface.co/google/magenta-realtime-2",
+    },
+    Model {
+        id: "music-pieces",
+        what: "the music model's word list",
+        file: "music-spm.model",
+        source: Source::Download {
+            url: "https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/spm.model",
+            size: 517_448,
+            sha256: "ff325a99b61ba5726cf6437cde6eefbb633dbaa363a684f7a97ed99b55202cca",
+        },
+        licence: "CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)",
+        licence_url: "https://huggingface.co/google/magenta-realtime-2",
+    },
+    Model {
+        id: "music-temporal",
+        what: "composing music, moment by moment (make.music)",
+        file: "music-temporal.onnx",
+        source: Source::Download {
+            url: "https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/temporal.onnx",
+            size: 208_185_579,
+            sha256: "0d6c565d13f76b11f49825848443fd7cbee2e81df8eec9ae6f3d75b716807a74",
+        },
+        licence: "CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)",
+        licence_url: "https://huggingface.co/google/magenta-realtime-2",
+    },
+    Model {
+        id: "music-depth",
+        what: "each moment of the music in detail (make.music)",
+        file: "music-depth.onnx",
+        source: Source::Download {
+            url: "https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/depth.onnx",
+            size: 37_293_209,
+            sha256: "2fd81f64d503a084a0a6355bcf13732867165d9436a8277c27a11296a1a5115a",
+        },
+        licence: "CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)",
+        licence_url: "https://huggingface.co/google/magenta-realtime-2",
+    },
+    Model {
+        id: "music-decoder",
+        what: "the music as sound (make.music)",
+        file: "music-codec.onnx",
+        source: Source::Download {
+            url: "https://huggingface.co/moonbox-dev/magenta-realtime-2-small-ONNX/resolve/78f339fa9ce29664e1586070bd1c2c87fdc1fb1e/int8/codec.onnx",
+            size: 213_666_349,
+            sha256: "9ff6a5e07cf7c0a8bb5f86c40e0445866fd6a43f1b7a4f2b4d5915cf0a2b5ad3",
+        },
+        licence: "CC-BY-4.0 (Google DeepMind's Magenta RealTime 2 small, Moonbox's ONNX export)",
+        licence_url: "https://huggingface.co/google/magenta-realtime-2",
+    },
 ];
 
 /// The model called `id`.

@@ -450,3 +450,58 @@ fn a_collection_made_before_is_as_it_was() -> Result<()> {
     }
     Ok(())
 }
+
+/// Summaries and Ask read a collection's files beside its recordings, and nothing outside it.
+#[test]
+fn a_summary_reads_the_files_too() -> Result<()> {
+    let d = dir("shelf-summary")?;
+    let (_, api) = fixture(&d)?;
+    with_files(&api)?;
+    let st = api.store()?;
+    fusion_reads::shelf::refresh_with(crate::shelf::pick_files);
+    let id = make(&api, "Mixed", None)?;
+    let cid: i64 = id.parse().map_err(|_| fail("an id"))?;
+    ok(
+        &api,
+        ACT,
+        &[("id", &id)],
+        &json!({"action": "add", "refs": ["m2"]}),
+    )?;
+    let count = |r: &fusion_reads::ai::Recording| r.values().get_str("count").map(Py::to_str);
+    let before = fusion_reads::ai::Recording::collection(&st, cid, true)?;
+    assert_eq!(count(&before).as_deref(), Some("1"));
+    assert!(!before.note.contains("x12"), "as it was: {}", before.note);
+    ok(
+        &api,
+        ACT,
+        &[("id", &id)],
+        &json!({"action": "add", "refs": ["x9001", "x9002"]}),
+    )?;
+    db::exec(
+        &st,
+        "INSERT INTO resource_text(resource_id, kind, page, text) VALUES (9001, 'page', 4, 'Zebra crossings cost 900')",
+        &[],
+    )?;
+    let after = fusion_reads::ai::Recording::collection(&st, cid, true)?;
+    assert_eq!(count(&after).as_deref(), Some("3 files, 1 of them"));
+    assert_eq!(after.lines[..before.lines.len()], before.lines[..]);
+    let text = after.lines.join("\n");
+    assert!(
+        text.contains("[x9001 p.4] Zebra crossings cost 900"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Annual budget report (document) ==="),
+        "{text}"
+    );
+    assert!(!text.contains("x9003"), "{text}");
+    // files alone are enough
+    let id = make(&api, "Papers", Some("title contains budget"))?;
+    fusion_reads::shelf::set_rule_files(&st, id.parse().map_err(|_| fail("an id"))?, true)?;
+    let files = fusion_reads::shelf::files(&st, id.parse().map_err(|_| fail("an id"))?)?;
+    assert!(
+        files.iter().any(|f| f.id == 9001),
+        "its rules' files, brought up to date: {files:?}"
+    );
+    Ok(())
+}

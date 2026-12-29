@@ -53,6 +53,9 @@ pub fn markdown(text: &str) -> Doc {
             }
             Event::Text(t) | Event::Code(t) => cur.push_str(&t),
             Event::InlineMath(t) | Event::DisplayMath(t) => cur.push_str(&t),
+            Event::TaskListMarker(done) => cur.push_str(if done { "[x] " } else { "[ ] " }),
+            // (in a table's cell a new line can only be written so)
+            Event::InlineHtml(t) if t.starts_with("<br") => cur.push(' '),
             Event::SoftBreak => cur.push(' '),
             Event::HardBreak => cur.push('\n'),
             Event::End(

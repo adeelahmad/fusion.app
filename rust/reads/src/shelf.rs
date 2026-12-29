@@ -107,6 +107,94 @@ pub fn forget(st: &Store, cid: i64) -> Result<()> {
     Ok(())
 }
 
+// ───────────── files ─────────────
+
+/// Brings the files a collection's rules pick up to date.
+pub type Refresh = fn(&Store, i64) -> Result<()>;
+static REFRESH: std::sync::OnceLock<Refresh> = std::sync::OnceLock::new();
+
+/// Who brings rule files up to date (fusion-steps, whose search language the rules are in). The first one stays.
+pub fn refresh_with(f: Refresh) {
+    REFRESH.get_or_init(|| f);
+}
+
+/// A file in a collection that isn't a recording.
+#[derive(Debug, Clone, PartialEq)]
+pub struct File {
+    pub id: i64,
+    pub kind: String,
+    pub name: String,
+    pub dated: Option<f64>,
+}
+
+impl File {
+    /// "2024-05-03", or "undated".
+    pub fn day(&self) -> Result<String> {
+        match self.dated {
+            Some(t) if t != 0.0 => crate::ai::local_date(t, false),
+            _ => Ok("undated".into()),
+        }
+    }
+}
+
+/// A collection's files that aren't recordings, oldest first (its rules' files brought up to date).
+pub fn files(st: &Store, cid: i64) -> Result<Vec<File>> {
+    if let Some(f) = REFRESH.get() {
+        f(st, cid)?;
+    }
+    let there = db::one(
+        st,
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'collection_resources'",
+        &[],
+    )?;
+    if there.is_none() {
+        return Ok(Vec::new());
+    }
+    Ok(db::rows(
+        st,
+        "SELECT r.id, r.kind, COALESCE(NULLIF(r.title, ''), r.name, ''), r.dated FROM collection_resources c JOIN \
+         resources r ON r.id = c.resource_id WHERE c.collection_id = ? AND c.how != 'excluded' AND r.media_id IS NULL \
+         AND r.state = 'ok' ORDER BY r.dated IS NULL, r.dated, r.id",
+        &[int(cid)],
+    )?
+    .iter()
+    .filter_map(|r| {
+        Some(File {
+            id: i(&r[0])?,
+            kind: r[1].to_str(),
+            name: r[2].to_str(),
+            dated: crate::py::number(&r[3]),
+        })
+    })
+    .collect())
+}
+
+/// What a file says, a line each: `[x12 p.3] ...` (its text, never the lists of words found in it).
+pub fn file_lines(st: &Store, id: i64) -> Result<Vec<String>> {
+    if !crate::rag_texts::has_texts(st) {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for r in db::rows(
+        st,
+        "SELECT page, text FROM resource_text WHERE resource_id = ? AND kind IN ('subject', 'page', 'body', 'cell', \
+         'ocr', 'caption') ORDER BY CASE kind WHEN 'subject' THEN 0 ELSE 1 END, page, t0, id",
+        &[int(id)],
+    )? {
+        let head = match i(&r[0]) {
+            Some(p) => format!("[x{id} p.{p}]"),
+            None => format!("[x{id}]"),
+        };
+        for line in pycompat::splitlines(&r[1].to_str()) {
+            let line = pycompat::strip(line);
+            if !line.is_empty() {
+                out.push(format!("{head} {line}"));
+            }
+        }
+    }
+    Ok(out)
+}
+
 // ───────────── things that aren't files ─────────────
 
 /// The things in a collection that aren't files, with when they came: `(target, at)`.

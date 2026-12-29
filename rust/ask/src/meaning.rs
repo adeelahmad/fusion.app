@@ -35,7 +35,7 @@ pub struct Coverage {
     pub recordings: usize,
     /// ... of them indexed.
     pub indexed: usize,
-    /// Files with text found in them (documents, emails, OCR), when nothing narrows the reach.
+    /// Files with text found in them (documents, emails, OCR), in reach (one recording's conversation has none).
     pub files: usize,
     /// ... of them indexed.
     pub files_indexed: usize,
@@ -141,11 +141,24 @@ impl Meaning {
 
     /// How much of what's in reach (None: everything) is indexed with the model the settings choose.
     pub fn coverage(&self, st: &Store, scope: Option<&[i64]>) -> Result<Coverage, String> {
+        self.coverage_with(st, scope, &[])
+    }
+
+    /// The same, with the files a collection has beside its recordings.
+    pub fn coverage_with(
+        &self,
+        st: &Store,
+        scope: Option<&[i64]>,
+        within: &[i64],
+    ) -> Result<Coverage, String> {
         let model = self.model()?;
         let ids = Meaning::candidates(st, scope)?;
         let have: HashSet<i64> = rag::indexed_media(&self.home, &model).map_err(|e| e.message)?;
         let (files, files_indexed) = match scope {
-            Some(_) => (0, 0),
+            Some(_) if within.is_empty() => (0, 0),
+            Some(_) => {
+                rag_texts::coverage_of(st, &self.home, &model, within).map_err(|e| e.message)?
+            }
             None => rag_texts::coverage(st, &self.home, &model).map_err(|e| e.message)?,
         };
         Ok(Coverage {

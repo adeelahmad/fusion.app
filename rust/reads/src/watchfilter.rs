@@ -400,6 +400,7 @@ impl crate::storage::FolderFilter for FolderFilter {
     }
 
     fn check(&self, rel: &str, size: i64) -> String {
-        FolderFilter::check(self, rel, Some(size)).to_string()
+        // (a Google Doc has no size until it's turned into a file: -1)
+        FolderFilter::check(self, rel, (size >= 0).then_some(size)).to_string()
     }
 }

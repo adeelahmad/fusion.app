@@ -27,7 +27,7 @@ the page**. It is shown where you are writing:
 - **A highlight on a PDF** shows its words or its picture, with your comments. On the PDF select **Copy link**, then paste
   it on an empty line.
 - **An email or a web page** shows who or where it is from and how it starts.
-- **A collection, a person, a topic or a tag** shows its newest files.
+- **A collection** shows the first things in it, in its own order. **A person, a topic or a tag** shows its newest files.
 - **A home or a dataset** is a card that opens it.
 
 The page keeps only a link, so nothing is copied. If you rename the file, the note shows the new name. If you take it out

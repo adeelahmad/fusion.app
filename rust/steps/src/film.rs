@@ -28,6 +28,7 @@ use crate::clips::{
 use crate::llm::{self, as_text};
 use crate::make::{ask_port, name_of, py_failure, settled, title_in, voice_names, voices, word};
 use crate::meta::blocking;
+use crate::tune;
 use crate::video::ffmpeg_setting;
 
 /// Pictures and moments one video is made of.
@@ -57,7 +58,8 @@ impl Film {
                 .title("Make a video")
                 .doc(
                     "Puts your pictures and moments of your videos one after another as a short video, with your \
-                     words read aloud over it if you give any. With words only, it looks in your own pictures for \
+                     words read aloud over it if you give any, and music under it if you say what it should sound \
+                     like. With words only, it looks in your own pictures for \
                      the ones that fit each part of the text.",
                 )
                 .group("make")
@@ -75,6 +77,7 @@ impl Film {
                     "shape": {"type": "string", "enum": ["wide", "tall", "square"], "x-names": {"wide": "Wide, for a screen", "tall": "Tall, for a phone", "square": "Square"}, "default": "wide", "title": "Shape"},
                     "each_s": {"type": "number", "minimum": 0.5, "maximum": 60, "default": 4, "title": "Seconds for each picture", "description": "With words, the pictures share the time the words take instead."},
                     "sound": {"type": "boolean", "default": true, "title": "Keep the videos' own sound", "description": "Quieter while words are read."},
+                    "music": crate::tune::under_param(),
                     "title": {"type": "string", "default": "", "title": "Title"}
                 }})),
         }
@@ -300,6 +303,9 @@ struct Plan {
     text: String,
     voice: Voice,
     pace: f32,
+    /// What the music under it sounds like; empty: none.
+    music: String,
+    seed: u64,
     name: String,
     title: String,
 }
@@ -318,6 +324,7 @@ fn film(
     let words = fusion_voice::speakable(&plan.text);
     let mut reading = None;
     let mut read_s = 0.0;
+    let mut loud = None;
     if !words.trim().is_empty() {
         let cache = fusion_pipeline::work::cache_dir();
         let said = speech::speak(&cache, &words, plan.voice, plan.pace, &|| {
@@ -325,10 +332,16 @@ fn film(
         })
         .map_err(|e| StepError::permanent(e.to_string()))?;
         read_s = said.len() as f64 / f64::from(speech::RATE) + 0.6;
+        loud = tune::loudness(&said);
         let wav = dir.join("words.wav");
         std::fs::write(
             &wav,
-            fusion_voice::wav::encode_made(&said, speech::RATE, plan.voice.id == speech::OWN),
+            fusion_voice::wav::encode_made(
+                &said,
+                speech::RATE,
+                1,
+                fusion_voice::wav::made_by(plan.voice.id == speech::OWN),
+            ),
         )
         .map_err(fail)?;
         reading = Some(wav);
@@ -456,13 +469,48 @@ fn film(
         "-i".into(),
     ]);
     args.push(path_arg(&parts));
-    if let Some(wav) = &reading {
-        args.extend(["-i".into(), path_arg(wav), "-filter_complex".into()]);
-        args.push(
-            "[0:a]volume=0.18[under];[1:a]aresample=48000,adelay=200:all=1,apad[words];\
-             [under][words]amix=inputs=2:duration=first:normalize=0[a]"
-                .into(),
+    let music = if plan.music.is_empty() {
+        None
+    } else {
+        // (quiet under words, a little more under the videos' own sound, and heard on its own over pictures)
+        let level = match loud {
+            Some(words) => words * tune::UNDER_WORDS,
+            None if plan.sound && heard.contains(&true) => tune::LOUD * 0.35,
+            None => tune::LOUD * 0.8,
+        };
+        let bed = tune::bed(&plan.music, total, level, plan.seed, cancel)?;
+        let wav = dir.join("music.wav");
+        std::fs::write(
+            &wav,
+            fusion_voice::wav::encode_in(&bed, fusion_ml::music::RATE, 2),
+        )
+        .map_err(fail)?;
+        Some(wav)
+    };
+    if reading.is_some() || music.is_some() {
+        // the videos' own sound, the words and the music, each its own input, summed
+        let mut how = format!(
+            "[0:a]volume={}[own];",
+            if reading.is_some() { "0.18" } else { "1" }
         );
+        let mut all = String::from("[own]");
+        let mut n = 1;
+        if let Some(wav) = &reading {
+            args.extend(["-i".into(), path_arg(wav)]);
+            how.push_str("[1:a]aresample=48000,adelay=200:all=1,apad[words];");
+            all.push_str("[words]");
+            n += 1;
+        }
+        if let Some(wav) = &music {
+            args.extend(["-i".into(), path_arg(wav)]);
+            how.push_str(&format!("[{n}:a]apad[music];"));
+            all.push_str("[music]");
+            n += 1;
+        }
+        args.extend(["-filter_complex".into()]);
+        args.push(format!(
+            "{how}{all}amix=inputs={n}:duration=first:normalize=0[a]"
+        ));
         args.extend(["-map".into(), "0:v".into(), "-map".into(), "[a]".into()]);
         args.extend(["-c:v".into(), "copy".into(), "-c:a".into(), "aac".into()]);
         args.extend(["-b:a".into(), "160k".into(), "-t".into(), secs(total)]);
@@ -470,9 +518,16 @@ fn film(
         args.extend(["-c".into(), "copy".into()]);
     }
     args.extend(["-metadata".into(), format!("title={}", plan.title)]);
+    let mut by = Vec::new();
     if reading.is_some() {
-        let by = fusion_voice::wav::made_by(plan.voice.id == speech::OWN);
-        args.extend(["-metadata".into(), format!("comment=Read aloud: {by}")]);
+        let voice = fusion_voice::wav::made_by(plan.voice.id == speech::OWN);
+        by.push(format!("Read aloud: {voice}"));
+    }
+    if music.is_some() {
+        by.push(tune::MADE.to_string());
+    }
+    if !by.is_empty() {
+        args.extend(["-metadata".into(), format!("comment={}", by.join(". "))]);
     }
     args.extend(["-movflags".into(), "+faststart".into(), path_arg(&out)]);
     run_ffmpeg(exe, &args, cancel)?;
@@ -557,6 +612,8 @@ impl Step for Film {
                     StepError::permanent(format!("there's no voice called {voice}"))
                 })?,
                 pace: p.get("pace").and_then(Value::as_f64).unwrap_or(1.0) as f32,
+                music: tune::asked(word(&p, "music"))?,
+                seed: tune::seed_of(&p),
                 name: name_of(&title, "Video", "mp4"),
                 title,
             })
@@ -580,6 +637,7 @@ impl Step for Film {
         .await?;
         let plan = plan_of(titled(&p, &text, &shots))?;
         let (title, spoken) = (plan.title.clone(), !text.trim().is_empty());
+        let music = tune::note(&plan.music, plan.seed);
         let mut sources: Vec<Value> = Vec::new();
         for s in &shots {
             if !sources.iter().any(|x| x["ref"] == json!(s.from)) {
@@ -593,6 +651,7 @@ impl Step for Film {
         );
         let (file, seconds) = blocking(&ctx, move || {
             let exe = ffmpeg_exe(&setting)?;
+            tune::ready(&plan.music)?;
             film(&exe, &dir, &shots, &weights, &plan, &cancel)
         })
         .await?;
@@ -606,7 +665,9 @@ impl Step for Film {
                 .then(|| Voice::of(&voice).map(|v| v.model().to_string()))
                 .flatten(),
             prompt: spoken.then(|| text.clone()),
-            params: Some(json!({"title": title, "seconds": seconds, "sources": sources})),
+            params: Some(
+                json!({"title": title, "seconds": seconds, "sources": sources, "music": music}),
+            ),
             ..NewMade::default()
         });
         Ok(out)

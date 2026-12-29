@@ -112,7 +112,8 @@ export const PLACES: Place[] = [
       {href: '/capture/screen', label: 'Screen', about: 'Record what you do', was: 'Settings › Screen capture'}
     ]},
     {label: 'Move in', sections: [
-      {href: '/capture/photos', label: 'Photos from Apple', about: 'Your iCloud library into folders of your own'}
+      {href: '/capture/photos', label: 'Photos from Apple', about: 'Your iCloud library into folders of your own'},
+      {href: '/capture/notes', label: 'Notes from other apps', about: 'Out of Notion, Trilium, Apple Notes or Obsidian'}
     ]},
     {label: 'For typing', sections: [
       {href: '/dictionary', label: 'Dictionary', about: 'Your words, names and snippets', was: 'Library › Dictionary'},

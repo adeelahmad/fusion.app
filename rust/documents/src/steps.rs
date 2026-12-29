@@ -30,7 +30,10 @@ use crate::split::{self, By};
 use crate::topdf::{self, Content, PageImage};
 
 /// The document nodes.
-pub fn steps(recordings: Option<crate::archives::TakeRecording>) -> Vec<Arc<dyn Step>> {
+pub fn steps(
+    recordings: Option<crate::archives::TakeRecording>,
+    notes: Option<crate::archives::TakeNotes>,
+) -> Vec<Arc<dyn Step>> {
     vec![
         Arc::new(Meta::new()),
         Arc::new(Text::new()),
@@ -38,7 +41,7 @@ pub fn steps(recordings: Option<crate::archives::TakeRecording>) -> Vec<Arc<dyn 
         Arc::new(ReadPages::new()),
         Arc::new(Split::new()),
         Arc::new(ToPdf::new()),
-        crate::archives::step(recordings),
+        crate::archives::step(recordings, notes),
         Arc::new(crate::records::Records::new()),
         Arc::new(crate::records::Embedded::new()),
     ]
@@ -581,14 +584,10 @@ impl Step for ReadPages {
         &self.spec
     }
 
-    fn ready(&self, env: &StepEnv) -> Readiness {
-        if fusion_steps::vision::download_allowed()
-            || models_dir(env).is_some_and(|d| models::present(&d))
-        {
-            Readiness::Ready
-        } else {
-            Readiness::Blocked("ocr models".into())
-        }
+    /// Always: only a scan needs the OCR models, and `run` says so when it meets one. Waiting for them here held
+    /// up every note and Word file too, and after a thousand of those the flow took in no more.
+    fn ready(&self, _env: &StepEnv) -> Readiness {
+        Readiness::Ready
     }
 
     async fn run(&self, ctx: StepCtx<'_>, inputs: Inputs) -> Result<StepOutputs, StepError> {

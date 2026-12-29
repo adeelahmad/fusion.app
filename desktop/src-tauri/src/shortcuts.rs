@@ -90,7 +90,8 @@ pub fn open_link(app: &AppHandle, link: &str) {
     }
     match links::parse(link) {
         Ok(Link::Open(go)) => show(app, page(&go)),
-        Ok(Link::Pair(_)) => {}
+        // the phone's own: a computer has nothing to do for them
+        Ok(Link::Pair(_) | Link::Dictate) => {}
         #[cfg(target_os = "macos")]
         Ok(Link::Add { what, back }) => mac::add(app, what, back),
         #[cfg(target_os = "macos")]

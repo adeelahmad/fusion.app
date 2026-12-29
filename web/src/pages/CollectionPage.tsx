@@ -227,7 +227,7 @@ export default function CollectionPage({id}: {id: string}) {
         <TabPanel id="ask">
           <div className={style({paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 12})}>
             <Switch isSelected={fromIndex} onChange={setFromIndex}>
-              Answer from the index (the closest passages, one call: fast, cites them)
+              Answer from the index (its recordings’ closest passages, one call: fast, cites them)
             </Switch>
             {fromIndex ? (
               <ChatPanel
@@ -243,7 +243,7 @@ export default function CollectionPage({id}: {id: string}) {
                 key={c.id}
                 scope={{collection_id: c.id}}
                 placeholder={`Ask about ${c.name}`}
-                suggestions={['What do these recordings have in common?', 'Who talks most, and about what?', 'List every date, amount and decision mentioned.']}
+                suggestions={['What do these have in common?', 'What’s in here, and what is each about?', 'List every date, amount and decision mentioned.']}
                 height={640} />
             )}
           </div>

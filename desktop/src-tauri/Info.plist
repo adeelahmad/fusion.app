@@ -5,6 +5,9 @@
 	<!-- voice chat (ADR-131): the window asks for the microphone when you talk to Ask or the assistant -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Fusion copies your photos and videos into a folder of your own, when you ask it to. It never changes or deletes anything in Photos.</string>
+	<!-- Notes from other apps (ADR-176): asking the Notes app for its notes -->
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Fusion asks the Notes app for your notes, when you press Bring them from the Notes app. It never changes or deletes anything in Notes.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Fusion listens while you talk to Ask or the assistant, and records the microphones you tick when you press Record. What you say to Ask is heard on this Mac and isn't kept.</string>
 	<!-- Cameras and screens (ADR-158) -->

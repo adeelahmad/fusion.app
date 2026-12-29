@@ -577,12 +577,123 @@ impl Recordings {
             .first()
             .map(|r| opt_str(r, "name"))
             .unwrap_or_default();
-        Ok(crate::finding::Scope::new(
-            &format!("the collection \"{name}\""),
-            ids,
-            Some(id),
-            None,
-        ))
+        let files = fusion_reads::shelf::files(&self.store, id).map_err(|e| e.message)?;
+        Ok(
+            crate::finding::Scope::new(&format!("the collection \"{name}\""), ids, Some(id), None)
+                .with_files(files.iter().map(|f| f.id).collect()),
+        )
+    }
+
+    /// Which of these files say the words (all of them, else any), the most first, each with the lines that do.
+    pub fn files_with(
+        &self,
+        files: &[i64],
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, String> {
+        let words: Vec<String> = query
+            .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’'))
+            .filter(|w| !w.is_empty() && !["OR", "AND", "NOT", "NEAR"].contains(w))
+            .map(str::to_lowercase)
+            .collect();
+        if words.is_empty() {
+            return Ok(Vec::new());
+        }
+        struct Said {
+            id: i64,
+            name: String,
+            has: usize,
+            lines: Vec<(usize, String)>,
+        }
+        let mut found: Vec<Said> = Vec::new();
+        for &id in files {
+            let name = self
+                .rows(
+                    "SELECT COALESCE(NULLIF(title, ''), name, '') AS name FROM resources WHERE id = ?",
+                    &[int(id)],
+                )?
+                .first()
+                .map(|r| opt_str(r, "name"))
+                .unwrap_or_default();
+            let mut seen = vec![false; words.len()];
+            let mut mark = |t: &str| {
+                let low = t.to_lowercase();
+                let mut n = 0;
+                for (i, w) in words.iter().enumerate() {
+                    if low.contains(w.as_str()) {
+                        seen[i] = true;
+                        n += 1;
+                    }
+                }
+                n
+            };
+            let _ = mark(&name);
+            let mut lines: Vec<(usize, String)> = Vec::new();
+            for line in fusion_reads::shelf::file_lines(&self.store, id).map_err(|e| e.message)? {
+                let n = mark(line.split_once("] ").map_or(line.as_str(), |x| x.1));
+                if n > 0 {
+                    lines.push((n, line.chars().take(400).collect()));
+                }
+            }
+            let has = seen.iter().filter(|x| **x).count();
+            if has > 0 {
+                lines.sort_by_key(|l| std::cmp::Reverse(l.0));
+                lines.truncate(4);
+                found.push(Said {
+                    id,
+                    name,
+                    has,
+                    lines,
+                });
+            }
+        }
+        if found.iter().any(|f| f.has == words.len()) {
+            found.retain(|f| f.has == words.len());
+        }
+        found.sort_by_key(|f| std::cmp::Reverse(f.has));
+        if found.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut out = vec![format!(
+            "{} other file(s) match; showing {}:",
+            found.len(),
+            found.len().min(limit)
+        )];
+        for f in found.iter().take(limit) {
+            out.push(format!("x{} {}", f.id, f.name));
+            out.extend(f.lines.iter().map(|l| format!("   {}", l.1)));
+        }
+        Ok(out)
+    }
+
+    /// Everything in a collection that isn't a recording: its files (x ids, read with read_document), then the
+    /// people, topics and other things put in it, by name.
+    pub fn collection_things(&self, cid: i64, limit: usize) -> Result<String, String> {
+        let files = fusion_reads::shelf::files(&self.store, cid).map_err(|e| e.message)?;
+        let mut out = Vec::new();
+        for f in files.iter().take(limit) {
+            out.push(format!(
+                "x{} {} · {} · {}",
+                f.id,
+                f.name,
+                f.kind,
+                f.day().map_err(|e| e.message)?
+            ));
+        }
+        if files.len() > limit {
+            out.push(format!("… and {} more files", files.len() - limit));
+        }
+        for (target, _) in fusion_reads::shelf::things(&self.store, cid).map_err(|e| e.message)? {
+            if let Some(d) =
+                fusion_reads::homes::describe(&self.store, &target).map_err(|e| e.message)?
+            {
+                out.push(format!("{} ({})", opt_str(&d, "name"), opt_str(&d, "kind")));
+            }
+        }
+        if out.is_empty() {
+            out.push("only recordings are in it (list_recordings)".into());
+        }
+        Ok(out.join("\n"))
     }
 
     /// A recording's conversation: that recording alone.

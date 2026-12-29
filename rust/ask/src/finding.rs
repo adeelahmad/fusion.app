@@ -16,13 +16,15 @@ use crate::meaning::Meaning;
 use crate::recordings::{Recordings, date_of, hms, seconds};
 use crate::tools::Sources;
 
-/// The recordings a conversation may see (a collection's, or one recording's); None in the sources: all.
+/// What a conversation may see (a collection's recordings and files, or one recording); None in the sources: all.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scope {
     /// How the prompt and the tools name it: `the collection "Budgets"`, `the recording #12 ...`.
     pub name: String,
     /// The recordings, in order.
     pub ids: Vec<i64>,
+    /// A collection's other files (documents, emails, web pages, pictures), in order of id.
+    pub files: Vec<i64>,
     pub collection_id: Option<i64>,
     pub media_id: Option<i64>,
 }
@@ -39,8 +41,31 @@ impl Scope {
         Scope {
             name: name.to_string(),
             ids,
+            files: Vec::new(),
             collection_id,
             media_id,
+        }
+    }
+
+    /// With a collection's other files.
+    pub fn with_files(mut self, mut files: Vec<i64>) -> Scope {
+        files.sort_unstable();
+        files.dedup();
+        self.files = files;
+        self
+    }
+
+    pub fn has_file(&self, id: i64) -> bool {
+        self.files.binary_search(&id).is_ok()
+    }
+
+    /// "3 recordings and 2 other files".
+    pub fn size(&self) -> String {
+        let many = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+        match (self.ids.len(), self.files.len()) {
+            (n, 0) => many(n, "recording"),
+            (0, f) => many(f, "file"),
+            (n, f) => format!("{} and {}", many(n, "recording"), many(f, "other file")),
         }
     }
 
@@ -52,6 +77,14 @@ impl Scope {
     pub fn outside(&self, id: i64) -> String {
         format!(
             "#{id} isn't in {}: only its recordings can be read here",
+            self.name
+        )
+    }
+
+    /// Why a file can't be read here.
+    pub fn file_outside(&self, id: i64) -> String {
+        format!(
+            "x{id} isn't in {}: only what's in it can be read here",
             self.name
         )
     }
@@ -184,6 +217,14 @@ pub fn words(
         lead = "No recording has all of those words; those with any of them:\n".into();
     }
     let rows = list(get(&res, "results"));
+    // a collection's other files: their text holds the words too
+    let files = match scope {
+        Some(s) if !s.files.is_empty() => rec.files_with(&s.files, q, limit.clamp(1, 50))?,
+        _ => Vec::new(),
+    };
+    if rows.is_empty() && !files.is_empty() {
+        return Ok(files.join("\n"));
+    }
     if rows.is_empty() {
         return Ok(
             "no matching recordings. Try other words or spellings (Roman Urdu is spelled many ways), fewer words, or another way of searching"
@@ -232,6 +273,7 @@ pub fn words(
             ));
         }
     }
+    out.extend(files);
     Ok(out.join("\n"))
 }
 
@@ -249,7 +291,7 @@ pub fn meaning(
         return Err("describe what to look for".into());
     }
     let st = rec.store();
-    let cov = m.coverage(st, ids_of(scope))?;
+    let cov = m.coverage_with(st, ids_of(scope), scope.map_or(&[], |s| &s.files))?;
     // pictures, moments of videos and sounds, read by EmbeddingGemma 2 (ADR-136)
     let seen = media_lines(st, m, scope, q, limit.clamp(1, 20))?;
     if !cov.any() && !seen.is_empty() {
@@ -269,8 +311,10 @@ pub fn meaning(
     } else {
         Vec::new()
     };
-    let files = if cov.files_indexed > 0 && scope.is_none() {
-        fusion_reads::rag_texts::search(st, &emb, q, limit, 2).map_err(|e| e.message)?
+    let files = if cov.files_indexed > 0 {
+        let only: Option<HashSet<i64>> = scope.map(|s| s.files.iter().copied().collect());
+        fusion_reads::rag_texts::search_in(st, &emb, q, only.as_ref(), limit, 2)
+            .map_err(|e| e.message)?
     } else {
         Vec::new()
     };
@@ -396,6 +440,7 @@ fn media_lines(
             .map_err(|e| e.message)?
             .iter()
             .filter_map(|r| fusion_reads::db::i(fusion_reads::db::at(r, "id")))
+            .chain(scope.iter().flat_map(|s| s.files.iter().copied()))
             .collect(),
         ),
     };
@@ -743,6 +788,25 @@ pub(crate) mod tests {
                 .is_some_and(|l| l.starts_with("x7 Late rent (email: subject,body)")),
             "{out}"
         );
+        // a collection's scope sees its own files, and no others
+        let two = Scope::new("the collection \"Home\"", vec![], Some(1), None).with_files(vec![8]);
+        let scoped = meaning(&rec, &m, Some(&two), "landlord wants the rent paid", 4).unwrap();
+        assert!(
+            scoped.contains("x8 lease.pdf") && !scoped.contains("x7 "),
+            "{scoped}"
+        );
+        // their words too: all of them, else any, and only its own files
+        let said = words(&rec, Some(&two), "late penalty", 5).unwrap();
+        assert!(
+            said.contains("x8 lease.pdf") && said.contains("[x8 p.3] Penalty clause"),
+            "{said}"
+        );
+        assert!(
+            words(&rec, Some(&two), "landlord", 5)
+                .unwrap()
+                .starts_with("no matching")
+        );
+        assert_eq!(two.size(), "1 file");
         // a scope of recordings doesn't see files
         let one = Scope::new("the recording #1", vec![1], None, Some(1));
         let scoped = meaning(&rec, &m, Some(&one), "landlord", 2).unwrap();

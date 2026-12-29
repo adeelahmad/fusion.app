@@ -35,3 +35,8 @@
 .fu-photos a:not([class]) {
   color: var(--fu-link);
 }
+
+/* Notes from other apps (BringNotes.tsx) */
+.fu-notesdrop { box-sizing: border-box; width: 100%; padding: 22px; border: 2px dashed var(--fu-line); border-radius: 20px; } .fu-notesdrop[data-over] { border-color: var(--fu-accent); }
+.fu-notesdrop > p { margin: 12px 0 0; line-height: 1.5; } .fu-notesdrop > p:first-child { margin: 0 0 14px; }
+.fu-notesfound { width: 100%; } .fu-photos > .fu-placesteps { padding-inline-start: 22px; }

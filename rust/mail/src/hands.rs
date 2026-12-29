@@ -487,6 +487,14 @@ impl Round<'_> {
         .map_err(said)?;
         if moved || left < f.waiting.max(0) as usize || (f.waiting == 0 && !same) {
             changed(self.api, &self.a.id);
+            // (who they write to is known once what they sent is here: judged again by it)
+            if f.role.as_deref() == Some("sent")
+                && left == 0
+                && (f.uid_validity.is_none() || f.waiting > 0)
+            {
+                crate::important::judge_again(self.api, self.st).map_err(said)?;
+            }
+            crate::important::look_back(self.api);
         }
         Ok(match (busy, left) {
             (true, _) => Turn::Busy,

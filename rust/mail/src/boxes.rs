@@ -295,16 +295,22 @@ pub fn is_sent(st: &Store, id: i64) -> Result<bool> {
 /// Whether the person has written to this address.
 pub fn sent_to(st: &Store, address: &str) -> Result<bool> {
     people::ensure(st)?;
-    let like = format!(
-        "%{}%",
-        address.trim().to_lowercase().replace(['%', '_'], "")
-    );
+    let a = address.trim().to_lowercase();
+    if a.is_empty() {
+        return Ok(false);
+    }
+    let a = a
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
     Ok(db::one(
         st,
         "SELECT 1 FROM mail_inbox i JOIN mail_places p ON p.inbox_id = i.id \
          JOIN mail_folders f ON f.account = p.account AND f.name = p.folder \
-         WHERE f.role = 'sent' AND lower(i.people) LIKE ? LIMIT 1",
-        &[text(&like)],
+         WHERE f.role = 'sent' AND (lower(i.people) LIKE ? ESCAPE '\\' \
+         OR ', ' || lower(i.people) || ',' LIKE ? ESCAPE '\\') LIMIT 1",
+        // (`Ada <ada@example.com>` or `ada@example.com`, never the end of a longer address)
+        &[text(&format!("%<{a}>%")), text(&format!("%, {a},%"))],
     )?
     .is_some())
 }
@@ -442,8 +448,17 @@ pub struct Asked {
     pub limit: i64,
 }
 
-pub const VIEWS: [&str; 10] = [
-    "inbox", "starred", "snoozed", "sent", "drafts", "archive", "spam", "trash", "folder",
+pub const VIEWS: [&str; 11] = [
+    "inbox",
+    "important",
+    "starred",
+    "snoozed",
+    "sent",
+    "drafts",
+    "archive",
+    "spam",
+    "trash",
+    "folder",
     "anywhere",
 ];
 
@@ -451,8 +466,8 @@ pub const VIEWS: [&str; 10] = [
 fn view_of(st: &Store, place: &str) -> Result<(String, Option<String>)> {
     let low = place.to_lowercase();
     let v = match low.as_str() {
-        "inbox" | "starred" | "snoozed" | "sent" | "drafts" | "archive" | "spam" | "trash"
-        | "anywhere" => low.as_str(),
+        "inbox" | "important" | "starred" | "snoozed" | "sent" | "drafts" | "archive" | "spam"
+        | "trash" | "anywhere" => low.as_str(),
         "junk" => "spam",
         "bin" | "deleted" => "trash",
         "all" | "everything" => "archive",
@@ -533,6 +548,9 @@ fn condition(st: &Store, a: &Asked) -> Result<(Cond, String)> {
             c.sql.push("i.gone IS NULL".into());
             if other != "anywhere" {
                 c.role(true, &["junk", "trash", "drafts"], None);
+            }
+            if other == "important" {
+                c.sql.push("i.important = 1".into());
             }
             if other == "starred" {
                 c.sql.push("i.starred = 1".into());
@@ -659,7 +677,7 @@ fn conversation(
     let Some((last, _)) = newest else {
         return Ok(
             json!({"thread": t, "id": ids.first(), "ids": ids, "from": [], "count": 0,
-                         "unread": false, "starred": false, "attachments": []}),
+                         "unread": false, "starred": false, "important": false, "attachments": []}),
         );
     };
     let unread = |r: &Dict| get_i(r, "seen") == Some(0);
@@ -709,6 +727,12 @@ fn conversation(
         "count": all.len(),
         "unread": all.iter().any(|(r, _)| unread(r)),
         "starred": all.iter().any(|(r, _)| get_i(r, "starred") == Some(1)),
+        "important": all.iter().any(|(r, _)| get_i(r, "important") == Some(1)),
+        "important_why": all
+            .iter()
+            .rev()
+            .filter(|(r, _)| get_i(r, "important") == Some(1))
+            .find_map(|(r, _)| serde_json::from_str::<Value>(&get_s(r, "important_why")?).ok()),
         "dated": came.or(get_f(last, "dated")),
         "snoozed": snoozed.filter(|s| *s > now()),
         "attachments": files,

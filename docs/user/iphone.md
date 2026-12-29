@@ -169,7 +169,9 @@ Each of these is an extra: Fusion works the same without it. They haven't been t
 | **Your other devices** (Handoff) | Go on with the screen you have open: in the app on an iPad or iPhone, or in the Mac's browser once you've [opened Fusion to the internet](remote-access.md) |
 
 **Notices are off until you turn them on:** More › Set up › **Tell me what waits and what's due**. Your device asks your
-computer itself, and iOS decides when, from how often you use the app. It can take hours. A to-do's notice is on time, as
+computer itself, and iOS decides when, from how often you use the app. It can take hours. To hear about an
+important email or an approval in seconds, on your Apple Watch too, [turn on notices on your phone](notifications.md#on-your-phone-and-watch)
+as well: it uses Fusion on your Home Screen instead of the app. A to-do's notice is on time, as
 long as the app has seen the to-do before.
 
 **To keep Fusion quiet in a Focus**, open **Settings › Focus**, pick one, tap **Add Filter › Fusion** and turn on **Quiet**.

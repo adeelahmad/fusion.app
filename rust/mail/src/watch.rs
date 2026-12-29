@@ -89,6 +89,7 @@ pub fn start(api: Arc<Api>) {
         .spawn(move || {
             thread_old_mail(&api);
             compose::start(&api);
+            crate::important::look_back(&api);
             loop {
                 reconcile(&api);
                 let (m, cv) = &*WAKE;
@@ -423,6 +424,10 @@ pub struct Catalogue {
 impl MessageSink for Catalogue {
     fn deliver(&mut self, m: &SpooledMessage) -> anyhow::Result<Delivery> {
         if let Some(row) = here_already(&self.api, &self.account, m) {
+            // (another folder may have brought it a moment before: it's new all the same)
+            if came_just_now(&self.api, row) {
+                crate::important::arrived(&self.api, row, &m.mailbox, &self.account);
+            }
             let _ = std::fs::remove_file(&m.path);
             return Ok(Delivery {
                 output: None,
@@ -430,6 +435,9 @@ impl MessageSink for Catalogue {
             });
         }
         let (id, verdict) = take(&self.api, &self.account, m).map_err(|e| anyhow::anyhow!(e))?;
+        if let Some(row) = row_at(&self.api, &m.path) {
+            crate::important::arrived(&self.api, row, &m.mailbox, &self.account);
+        }
         let note = match id {
             Some(id) => {
                 self.api.publish(&dict([
@@ -445,6 +453,22 @@ impl MessageSink for Catalogue {
             note: Some(note),
         })
     }
+}
+
+/// The Inbox's row of the message kept in this file.
+fn row_at(api: &Api, path: &Path) -> Option<i64> {
+    let st = api.store().ok()?;
+    let known = inbox::known(&st, &path.to_string_lossy(), None).ok()??;
+    Some(known.0)
+}
+
+/// Whether the message was brought here in the last hour.
+fn came_just_now(api: &Api, row: i64) -> bool {
+    api.store()
+        .and_then(|st| inbox::row(&st, row))
+        .ok()
+        .and_then(|r| fusion_reads::py::number(fusion_reads::db::at(&r, "at")))
+        .is_some_and(|at| now() - at < 3600.0)
 }
 
 /// The Inbox's row of this message, when it came before in another file.

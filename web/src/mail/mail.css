@@ -257,3 +257,5 @@ li[data-unread] .fu-mailline b, li[data-unread] .fu-maildate { font-weight: 700;
 .fu-mail[data-phone] .fu-mailto { min-height: 48px; }
 @media (pointer: coarse) { .fu-mail input, .fu-mail select, .fu-mailbody { font-size: 1.0625rem; } }
 @media print { .fu-mail { display: block; height: auto; } .fu-mailside, .fu-mailbar, .fu-mailanswer, .fu-maildock, .fu-mailmsg header button.fu-mailtap { display: none; } .fu-mailread { overflow: visible; border: 0; } }
+.fu-mailmark { color: var(--fu-warn); display: inline-flex; vertical-align: -3px; }
+.fu-mailline .fu-mailmark { margin-inline-end: 4px; }

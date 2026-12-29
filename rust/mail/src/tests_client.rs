@@ -455,6 +455,11 @@ fn what_a_person_does_shows_at_once_and_reaches_the_server_and_can_be_undone() {
     assert!(h.there.holds("Archive").is_empty());
     assert_eq!(h.view(&[("tab", "primary")]), ["Garden plan"]);
 
+    // who they wrote to, by the whole address
+    let wrote = |a: &str| crate::boxes::sent_to(&h.st, a).unwrap();
+    assert!(wrote("foo@example.org") && wrote(" Foo@Example.org"));
+    assert!(!wrote("oo@example.org") && !wrote("f_o@example.org") && !wrote(""));
+
     h.act(json!({"do": "read", "ids": [plan], "whole": true}));
     h.act(json!({"do": "star", "ids": [plan], "whole": true}));
     assert_eq!(h.view(&[("view", "starred")]), ["Garden plan"]);

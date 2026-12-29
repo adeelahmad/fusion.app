@@ -48,6 +48,7 @@ export const PLACES: Place[] = [
   {id: 'email', href: '/inbox', label: 'Email', icon: 'mail', about: 'Read, write and file your email', groups: [
     {sections: [
       {href: '/inbox', label: 'Inbox', icon: 'inbox', about: 'All your email: read it, answer it, and file what matters', was: 'Library › Inbox', can: ['Write, reply and forward', 'Take back what you just sent', 'Send later', 'Snooze', 'Archive, star, move, spam and bin', 'Search your email', 'Add an attachment or an email to documents', 'Tag anything with @ in an email', 'People a message is about', 'Unsubscribe']},
+      {href: '/inbox?view=important', label: 'Important email', icon: 'important', about: 'What needs you, and what your phone is told of'},
       {href: '/inbox?view=starred', label: 'Starred email', icon: 'star'},
       {href: '/inbox?view=snoozed', label: 'Snoozed email', icon: 'clock'},
       {href: '/inbox?view=sent', label: 'Sent email', icon: 'send'},

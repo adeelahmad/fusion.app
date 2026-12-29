@@ -14,7 +14,7 @@ mod transport;
 mod watcher;
 
 pub use config::{Credential, ImapConfig, TlsMode, is_loopback_host, read_password};
-pub use sender::SenderPolicy;
+pub use sender::{SenderPolicy, vouched};
 pub use state::{STATE_SCHEMA, WatchState};
 pub use transport::{Folder, Head, ImapMailbox, Opened, Seen, Server, connect, is_dropped, utf7};
 pub use watcher::{

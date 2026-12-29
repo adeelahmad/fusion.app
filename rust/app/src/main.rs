@@ -1301,6 +1301,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_refine::api::route);
     // email accounts (`/api/mail…`, P14): the inboxes watched over IMAP, and the people in their mail
     fusion_reads::api::add_handler(fusion_mail::api::route);
+    // notices on the owner's phones, tablets and browsers (`/api/push…`, ADR-199)
+    fusion_reads::api::add_handler(fusion_push::api::route);
     // the mesh (`/api/mesh…`, ADR-080): Fusion's Nebula certificate authority, its devices, QR codes to join
     fusion_reads::api::add_handler(fusion_mesh::api::route);
     fusion_mesh::mesh::keep_renewed(fusion_reads::api::home(&api));
@@ -1322,6 +1324,8 @@ fn start_services(alone: bool) {
         nightly::start(&api);
         // the watched email accounts (P14): each new message catalogued, for the `email` flow
         fusion_mail::watch::start(api.clone());
+        // what the phones are told of, as it happens
+        fusion_reads::notify::add_forward(fusion_push::listen(fusion_reads::api::home(&api)));
         // what other apps sent, taken in as it comes, and the right-click menus that send it (ADR-152)
         sent::start(api.clone());
         menus::start(&place.env);

@@ -14,6 +14,7 @@ accounts, and what you do here happens on the mail server too, so your other mai
 
 - **Inbox** has two lists. **Primary** is mail from people. **Mailings** is newsletters and what services send. The
   number is what's unread.
+- **Important** has what needs you, and says why: [Important email](#important-email).
 - **Starred**, **Snoozed**, **Sent**, **Drafts**, **All mail**, **Spam** and **Bin** are there, then your own folders.
 - An email and its answers are one line, a **conversation**. Its attachments show under it, to open with one press.
 - Rest on a line to archive, bin, mark unread or snooze it. Tick several to do it to all of them. **Undo** is there for a
@@ -26,7 +27,7 @@ accounts, and what you do here happens on the mail server too, so your other mai
 ### Find an email
 
 Type in **Search email**. Words look in the subject, the people and the text. You can add `from:`, `to:`, `subject:`,
-`has:attachment`, `is:unread`, `is:starred`, `in:sent`, `before:` and `after:`. The button at the end of the box lists
+`has:attachment`, `is:unread`, `is:starred`, `is:important`, `in:sent`, `before:` and `after:`. The button at the end of the box lists
 them.
 
 ### Add to documents
@@ -87,6 +88,14 @@ collections, datasets or the graph. To take all mail in, set **Which mail become
 In an email's **⋯** menu, **Add to your library** takes one in by hand, and **Who it's about** gives it to one person or
 several. Their page then lists it under **Resources**, as it lists the recordings they speak in. A file's own page (a
 document, a picture) has the same **People** box.
+
+## Important email
+
+Fusion marks the email you'd want to hear about at once: from people you know, answers to you, something asked of you,
+and warnings such as a failed payment. **Important** in Email shows it, and an email you open says why. It can tell your phone and
+Apple Watch in seconds: [Important email](notifications.md#important-email).
+
+Important and relevant are two things. **Relevant** is what comes into your library; **important** is what tells you.
 
 ## Bring in old mail
 

@@ -338,6 +338,13 @@
    "words": ""
   },
   {
+   "href": "/inbox?view=important",
+   "label": "Important email",
+   "also": "",
+   "about": "What needs you, and what your phone is told of",
+   "words": ""
+  },
+  {
    "href": "/inbox?view=sent",
    "label": "Sent email",
    "also": "",
@@ -719,7 +726,7 @@
    "href": "/settings/notifications",
    "label": "Notifications",
    "also": "",
-   "about": "What tells you, and quiet hours",
+   "about": "On your phone and watch, important email, and quiet hours",
    "words": ""
   },
   {

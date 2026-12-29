@@ -4,7 +4,7 @@ import {useEffect, useRef, useState} from 'react';
 import {DialogContainer} from '@react-spectrum/s2/Dialog';
 import {Dialog, Heading, Content, ButtonGroup, Button} from '@react-spectrum/s2';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
-import {post, useApi} from '../api';
+import {post, put, useApi} from '../api';
 import {dateTime, plural} from '../format';
 import {navigate} from '../router';
 import {ErrorNote, Loading} from '../components/Page';
@@ -44,6 +44,15 @@ export function MessageCard({m, me, open, onOpen, onBegin, onChange, alone}: {
     onChange();
     return r.ref;
   };
+  let mark = async (important: boolean) => {
+    try {
+      await put(`/api/mail/inbox/${m.id}/important`, {important});
+      ToastQueue.neutral(important ? 'Marked as important' : 'Marked as not important', {timeout: 6000, actionLabel: 'What counts', shouldCloseOnAction: true, onAction: () => navigate('/settings/notifications')});
+      onChange();
+    } catch (e) {
+      oops(e);
+    }
+  };
   let intoDocuments = () => (m.ref ? Promise.resolve(m.ref) : take()).then(ref => setFiling({ref, people: m.people}), oops);
   let choices: Choice[] = [
     ...(onBegin && !isDraft ? [
@@ -56,7 +65,8 @@ export function MessageCard({m, me, open, onOpen, onBegin, onChange, alone}: {
       ? {id: 'library', label: 'Open in your library', icon: 'library', onPick: () => navigate(`/resource/${m.ref}`)}
       : {id: 'library', label: 'Add to your library', icon: 'library', onPick: () => take().then(ref => ToastQueue.positive('It’s in your library.', {timeout: 6000, actionLabel: 'Open', shouldCloseOnAction: true, onAction: () => navigate(`/resource/${ref}`)}), oops)},
     {id: 'people', label: 'Who it’s about', icon: 'people', onPick: () => setAbout(true)},
-    {id: 'unread', label: 'Mark as unread', icon: 'unread', line: true, onPick: () => act('unread', [m.id], {whole: false}).then(onChange, oops)},
+    ...(mine || isDraft ? [] : [{id: 'important', label: m.important ? 'Not important' : 'Mark as important', icon: 'important' as const, line: true, onPick: () => { mark(!m.important); }}]),
+    {id: 'unread', label: 'Mark as unread', icon: 'unread', line: mine || isDraft, onPick: () => act('unread', [m.id], {whole: false}).then(onChange, oops)},
     {id: 'bin', label: 'Move this message to the bin', icon: 'bin', onPick: () => act('trash', [m.id], {whole: false}).then(onChange, oops)}
   ];
   return (
@@ -94,6 +104,7 @@ export function MessageCard({m, me, open, onOpen, onBegin, onChange, alone}: {
               {!!m.reasons?.length && <div><dt>{m.ref ? 'In your library' : 'Not in your library'}</dt><dd>{m.reasons.join('; ')}</dd></div>}
             </dl>
           )}
+          {m.important && <p className="fu-mailabout"><span className="fu-mailmark"><Line name="important" size={16} /></span><span>Important{m.important_why?.length ? `: ${m.important_why.join('; ')}` : ''}</span></p>}
           {(m.people.length > 0 || m.leave_page || m.leave_address) && (
             <p className="fu-mailabout">
               {m.people.length > 0 && <span>About {m.people.map((p, i) => <span key={p}>{i > 0 && ', '}<a href={`/people/${encodeURIComponent(p)}`} onClick={e => { e.preventDefault(); navigate(`/people/${encodeURIComponent(p)}`); }}>{p}</a></span>)}</span>}

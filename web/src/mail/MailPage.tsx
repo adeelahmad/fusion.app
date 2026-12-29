@@ -20,7 +20,7 @@ import './mail.css';
 const PER = 50;
 const SIGNS: [string, string][] = [
   ['from:ada', 'From someone'], ['to:ada', 'To someone'], ['subject:invoice', 'In the subject'], ['has:attachment', 'With files'], ['filename:pdf', 'A file by its name or kind'],
-  ['is:unread', 'Not read yet'], ['is:starred', 'Starred'], ['after:2026-01-01', 'Since a day'], ['before:2026-06-30', 'Until a day'], ['older_than:1y', 'Older than a year'], ['"exact words"', 'These words together'], ['-newsletter', 'Without a word']
+  ['is:unread', 'Not read yet'], ['is:starred', 'Starred'], ['is:important', 'Important'], ['after:2026-01-01', 'Since a day'], ['before:2026-06-30', 'Until a day'], ['older_than:1y', 'Older than a year'], ['"exact words"', 'These words together'], ['-newsletter', 'Without a word']
 ];
 
 function asked(params: URLSearchParams) {

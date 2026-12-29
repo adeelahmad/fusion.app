@@ -103,6 +103,12 @@
     "v"
    ],
    [
+    "⌚",
+    "Told on your phone and watch",
+    "An important email or an approval reaches your iPhone, Apple Watch or Android phone in seconds, and only your device can read it.",
+    "u"
+   ],
+   [
     "🔔",
     "Accurate notifications",
     "Each finished run tells you how many files were transcribed, and quiet runs stay quiet.",
@@ -349,13 +355,13 @@
     "📨",
     "Your email, all of it",
     "Read, search, answer, file and snooze your mail in one calm place, in step with your provider. Senders can't tell you opened it.",
-    "r"
+    "u"
    ],
    [
     "📎",
     "From an email to your documents",
     "One press on a lease or a bill files it, with its dates and amounts read for you, under a category and a person if you like.",
-    "r"
+    "u"
    ],
    [
     "📧",
@@ -368,6 +374,12 @@
     "An Inbox that keeps out junk",
     "Only mail with a PDF, a document, a recording or a video attached, or someone or something you know in it, comes in. The rest waits, dimmed, until you take it in.",
     "r"
+   ],
+   [
+    "❗",
+    "Important email",
+    "Mail from people you know, answers, asks and warnings are marked, with why, by rules on your computer. Add your own senders and words.",
+    "u"
    ],
    [
     "🧑‍🤝‍🧑",
@@ -514,19 +526,19 @@
     "📓",
     "Bring your notes with you",
     "Out of Notion, Trilium, Apple Notes or Obsidian, with folders, dates, tags, links and files. Only what's new comes the next time.",
-    "r"
+    "u"
    ],
    [
     "📷",
     "Your photos, day by day",
     "Every photo and video you have, by day, person, place and album. Search by what's in them, see this day in other years, and crop or brighten one with the original kept.",
-    "r"
+    "u"
    ],
    [
     "🖼️",
     "Move out of Google Photos and iCloud",
     "Originals, Live Photos, captions, albums and favourites into folders of your own, with a check that nothing is missing.",
-    "r"
+    "u"
    ],
    [
     "☕",
@@ -802,7 +814,7 @@
     "🔗",
     "Link anything with @",
     "Type @ wherever you write to link a person, a file, a birthday, a to-do or an email. Each one lists what it's linked with, both ways.",
-    "r"
+    "u"
    ],
    [
     "📎",

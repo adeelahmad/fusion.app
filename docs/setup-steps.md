@@ -12,7 +12,7 @@ How many atomic steps it takes to go from a computer with nothing of Fusion's on
 
 ## In short
 
-- 344 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 4 are planned and not built yet).
+- 346 built features a person uses (7 more rows are build, CI or research work with nothing to set up; 4 are planned and not built yet).
 - **Base install:** 4 steps on a Mac, 4 on Linux.
 - **Median from nothing to a feature:** 10 steps on a Mac, 10 on Linux (v0.1.0: 15 and 13). Fewest: 4 and 4. Most: 26 and 26 (v0.1.0: 43 and 39).
 - **No source build for anything on Linux any more:** the tarball has the sandbox, so the 20 features that needed Fusion built from source (15 steps instead of 4, and a long build) now need at most 3 more steps (KVM access, then a first download).
@@ -326,6 +326,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Email as your main mail app | 16 (4+12) ? | 16 (4+12) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Own steps: Open **Email**; Open an email; Click **Reply**; Type your answer; Click **Send**.  |
 | Add to documents from an email | 15 (4+11) ? | 15 (4+11) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Own steps: Open **Email**; Open an email with a file; Click **Add to documents**; Click **File it**. The category and the person are filled in when Fusion can tell; both can be left out. |
 | Email Inbox | 12 (4+8) ? | 12 (4+8) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Own steps: Open **Email**.  |
+| Important email | 11 (4+7) ? | 11 (4+7) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Works from the first email. Your own senders and words: Settings › Notifications. |
 | Assign a document or an email to one or more people | 17 (4+13) ? | 17 (4+13) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Own steps: Open **Email**; Open an email; Open **⋯**; Click **Who it's about**; Type a name; Click **Assign**. A document: open it, then the same two steps. |
 | Search by type | 15 (4+11) ? | 15 (4+11) ? | Blocks: An email account (IMAP). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet. | Own steps: Open **Library › Recordings**; Pick **Type › Email**; Type words; Press Return.  |
 | Every email backed up, held back or not, its archived copy carrying Fusion's details as… | 18 (4+14) ? | 18 (4+14) ? | Blocks: An email account (IMAP), A storage remote (rclone). an app password (Gmail, iCloud, Fastmail: about 5 steps at the provider). Microsoft 365 needs an OAuth2 token, which Fusion can't get for you yet; an account at a storage service (S3, Drive, B2, SFTP...). | Backups that take recordings take email too. |
@@ -448,6 +449,7 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 | Feature | Mac steps | Linux steps | Prerequisites | Notes |
 |---|---|---|---|---|
 | Telegram bot, notifications, MCP server through the Cloudflare tunnel, transcript exports… | 16 (4+12) ? | 16 (4+12) ? | Blocks: The Telegram bot. a Telegram account. | Exports need no setup: open a recording › Export (2 steps). |
+| Notices on your phone and Apple Watch as they happen, with Fusion closed | 21 (4+17) ? | 21 (4+17) ? | None. | Own steps: Press Cmd+, (Ctrl+,); Open **Sign-in and remote access**; Turn on **Open Fusion to the internet, with a sign-in**; Type a username; Click **Make one for me** and keep the password; Click **Save the sign-in**; Click **Get an address**; Open **Settings › Notifications**; Scan the code with your phone's camera; Sign in; Tap **Share** (?); Tap **Add to Home Screen** (?); Tap **Add** (?); Open Fusion from the Home Screen (?); Sign in (?); Tap **Turn on** (?); Tap **Allow** (?). On Android and computers: no Home Screen, so 5 steps fewer. An Apple Watch needs nothing more. |
 | Locked databases | 9 (4+5) ? | 9 (4+5) ? | None. | Own steps: Open **Settings › Backups**; Click **Back up here** and keep the recovery key; Type the recovery key back; Click **Check now** once the backup is made; Press **Lock the databases**.  |
 | Vault | 4 (4+0) ? | 4 (4+0) ? | None. | The databases are locked first. Then a file's page › **Move to the vault**. |
 | Locked files | 4 (4+0) ? | 4 (4+0) ? | None. | They're locked with the databases. The ones from before: Settings › Backups › **Delete them**, under Locked databases. |
@@ -484,12 +486,12 @@ Then the Welcome screen offers **Explore the demo** and **Add a folder**. Nothin
 |---|---|---|---|
 | iPhone and iPad app with a keyboard, in Rust | 26 (4+22) ? | 26 (4+22) ? | Remote access (Cloudflare quick tunnel) and OAuth |
 | Whisper on another machine's GPU | 24 (4+20) ? | 24 (4+20) ? | A watched folder, Compute plugins (built in) |
+| Notices on your phone and Apple Watch as they happen, with Fusion closed | 21 (4+17) ? | 21 (4+17) ? | none |
 | Real Telegram buttons for approvals (bot linked) | 20 (4+16) ? | 20 (4+16) ? | The Telegram bot, Demo data |
 | Spot GPUs for training on RunPod | 19 (4+15) ? | 19 (4+15) ? | A watched folder, Compute plugins (built in) |
 | Mesh part 1 | 18 (4+14) ? | 18 (4+14) ? | The mesh, with one phone |
 | Mesh part 2 | 18 (4+14) ? | 18 (4+14) ? | The mesh, with one phone |
 | On iPhone and iPad, your photos | 18 (4+14) ? | 18 (4+14) ? | Remote access (Cloudflare quick tunnel) and OAuth |
-| Fusion outside its app on iPhone, iPad and Watch | 18 (4+14) ? | 18 (4+14) ? | Remote access (Cloudflare quick tunnel) and OAuth |
 
 ## Since v0.1.0
 

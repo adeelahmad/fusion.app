@@ -22,6 +22,8 @@
   {"id": "voice-chat", "name": "Voice chat", "place": "Home", "sent": "voice", "does": ["POST /api/talk", "POST /api/voice/hear?last", "POST /api/voice/transcribe", "POST /api/voice/speak", "PUT /api/voice/settings"], "rows": ["Voice chat: talk to Ask (and the assistant)", "Talk with the AI hands-free from Home"]},
   {"id": "dashboard", "name": "Dashboard", "place": "Home", "sent": "search", "pages": ["/dashboard"]},
   {"id": "notifications", "name": "Notifications", "place": "Settings", "sent": "notifications", "pages": ["/settings/notifications"], "does": ["PUT /api/notifications/settings", "POST /api/notifications/test", "POST /api/notifications/dismiss", "POST /api/notifications/read"]},
+  {"id": "phone-notices", "name": "Notices on your phone and watch", "place": "Settings", "sent": "notifications", "does": ["PUT /api/push", "POST /api/push/devices", "POST /api/push/devices/{id}/test", "DELETE /api/push/devices/{id}"], "rows": ["Notices on your phone and Apple Watch as they happen"]},
+  {"id": "important-email", "name": "Important email", "place": "Capture", "sent": "mail", "does": ["PUT /api/mail/important", "PUT /api/mail/inbox/{id}/important"], "rows": ["Important email: told of as it comes"]},
   {"id": "jobs", "name": "Background work", "place": "Home", "sent": "system", "does": ["POST /api/jobs/**"]},
   {"id": "demo", "name": "The demo", "place": "Home", "sent": "demo", "does": ["POST /api/demo"], "rows": ["Built-in demo: six invented, transcribed"]},
   {"id": "library", "name": "Your files", "place": "Library", "sent": "resources", "pages": ["/resources?tab=all", "/capture/new"]},

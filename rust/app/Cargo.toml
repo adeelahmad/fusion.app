@@ -130,6 +130,8 @@ fusion-refine = { path = "../refine" }
 microsandbox = { version = "0.8.4", optional = true, default-features = false, features = ["local", "net", "download-binaries"] }
 # email as a source (P14): watched IMAP accounts, the email nodes and flow, /api/mail
 fusion-mail = { path = "../mail" }
+# notices on the owner's phones and browsers (ADR-199)
+fusion-push = { path = "../push" }
 # the mesh: a Nebula-compatible CA and devices (ADR-080)
 fusion-mesh = { path = "../mesh" }
 # documents (P13): PDF, Office, OpenDocument, EPUB, Markdown, HTML and text read in the binary; OCR of scanned pages;

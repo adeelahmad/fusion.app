@@ -856,6 +856,8 @@ fn identity(rel: &str) -> bool {
             "mesh-host.key",
             "phones.json",
             "phones.key",
+            "push.json",
+            "push-key.json",
             "sandboxes.json",
             "pools-state.json",
             "remote-app.json",

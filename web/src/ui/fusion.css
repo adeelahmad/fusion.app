@@ -729,6 +729,17 @@ button.fu-class:hover { filter: brightness(.97); }
 .fu-notekinds li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 20px;
   border-bottom: 1px solid var(--fu-line); }
 .fu-notekinds li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fu-phonenotices, .fu-importantmail { display: flex; flex-direction: column; gap: 16px; padding-bottom: 16px; }
+.fu-phonenotices > :not(.fu-notekinds), .fu-maillists { margin-inline: 20px; }
+.fu-notekinds li > div + div { flex-direction: row; gap: 8px; flex-shrink: 0; }
+@media (max-width: 600px) {
+  .fu-phonenotices .fu-notekinds li, .fu-importantmail .fu-notekinds li:has(.fu-maillink) { flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+.fu-maillists { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 24px; }
+.fu-mailentries { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fu-maillink { font-weight: 700; color: inherit; overflow-wrap: anywhere; }
+.fu-phoneoffer { display: flex; justify-content: space-between; align-items: center; gap: 12px 16px; flex-wrap: wrap;
+  padding: 12px 20px; border-bottom: 1px solid var(--fu-line); background: var(--fu-hover); }
 
 /* backups */
 .fu-backup { display: flex; flex-direction: column; gap: 12px; }

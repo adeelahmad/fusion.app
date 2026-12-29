@@ -17,6 +17,9 @@ fusion-resources = { path = "../resources" }
 # the engine (the nodes) and the app's handle on the API (fusion-steps' App, file_of)
 fusion-flow = { path = "../flow" }
 fusion-steps = { path = "../steps" }
+# what a letter asks of the owner, by rules (Catch up's)
+fusion-catchup = { path = "../catchup" }
+regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 anyhow = "1"

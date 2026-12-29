@@ -159,11 +159,18 @@ const STEPS: &[SchemaStep] = &[
         sql: V7,
         tolerate: false,
     },
+    // ("important" is a column: ADR-199)
+    SchemaStep {
+        version: 8,
+        sql: "",
+        tolerate: false,
+    },
 ];
 
 /// v3: when the user said to leave a held-back message out (To review stops asking about it). v4: its thread. v6: read
 /// (NULL: from before this was kept, so read), starred, back in the Inbox at, its first words, who it's to, when it
-/// left the server, and whether its words are in `mail_words`.
+/// left the server, and whether its words are in `mail_words`. v8: whether it's important (NULL: not looked at yet), why
+/// (a JSON list, in plain words) and who said so: `rules`, `you`, or `again` (the rules changed: to be looked at again).
 const COLUMNS: &[Column] = &[
     (3, "mail_inbox", "left_out", "REAL"),
     (4, "mail_inbox", "thread", "INTEGER"),
@@ -174,6 +181,9 @@ const COLUMNS: &[Column] = &[
     (6, "mail_inbox", "people", "TEXT"),
     (6, "mail_inbox", "gone", "REAL"),
     (6, "mail_inbox", "indexed", "INTEGER"),
+    (8, "mail_inbox", "important", "INTEGER"),
+    (8, "mail_inbox", "important_why", "TEXT"),
+    (8, "mail_inbox", "important_by", "TEXT"),
 ];
 
 pub const SCHEMA: Schema = Schema {

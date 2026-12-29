@@ -151,6 +151,7 @@ pub fn read(q: &str, now: f64, off: i64) -> Query {
                 "unread" => part("i.seen = 0", vec![]),
                 "read" => part("COALESCE(i.seen, 1) = 1", vec![]),
                 "starred" => part("i.starred = 1", vec![]),
+                "important" => part("i.important = 1", vec![]),
                 "snoozed" => part("i.snoozed > ?", vec![Py::Float(now)]),
                 "mailing" => part("i.bulk = 1", vec![]),
                 "saved" => part("i.resource_id IS NOT NULL", vec![]),

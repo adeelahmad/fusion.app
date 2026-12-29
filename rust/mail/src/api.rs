@@ -13,7 +13,7 @@
 //! - `GET /api/mail/people?q=&person=&limit=`: the addresses seen and who they are.
 //! - `PUT /api/mail/people`: `{address, person}` links an address to a person by name (made when new); `person: null`
 //!   says it isn't who it was linked to.
-//! - `GET /api/mail/inbox?show=relevant|all|held|waiting&q=&account=&resource=&threads=1&offset=&limit=`: the Inbox, newest first (ADR-122), with
+//! - `GET /api/mail/inbox?show=relevant|all|held|waiting|important&q=&account=&resource=&threads=1&offset=&limit=`: the Inbox, newest first (ADR-122), with
 //!   counts of relevant and held-back mail. Email catalogued before the Inbox is added to it as it's listed.
 //! - `GET /api/mail/inbox/{id}`: one message to read (headers, body, attachments) and why it was or wasn't taken in.
 //! - `POST /api/mail/signin`: signing in with Google or Microsoft (`{provider, client_id, client_secret, user, port}`;
@@ -24,6 +24,10 @@
 //!   its resource.
 //! - `POST /api/mail/inbox/{id}/leave`: a held-back message left out: `show=waiting` no longer has it (`{undo: true}`
 //!   asks again).
+//! - `PUT /api/mail/inbox/{id}/important`: `{important, sender}`: the owner says it's important, or isn't; with
+//!   `sender: true`, so is everything from its sender from now on (ADR-199).
+//! - `GET /api/mail/important`: what counts as important, the last important messages with why, and the week's count;
+//!   `PUT` changes any of `{people, replies, asks, alerts, always, never, words}`.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -33,9 +37,9 @@ use fusion_reads::api::{Api, Reply, Request};
 use serde_json::{Map, Value, json};
 
 use crate::settings::{self, Account, MailSettings};
-use crate::{client_api, inbox, people, signin, watch};
+use crate::{client_api, important, inbox, people, signin, watch};
 
-pub const ROUTES: [&str; 16] = [
+pub const ROUTES: [&str; 19] = [
     "GET /api/mail",
     "POST /api/mail/accounts",
     "PUT /api/mail/accounts/{id}",
@@ -52,6 +56,9 @@ pub const ROUTES: [&str; 16] = [
     "GET /api/mail/inbox/{id}/thread",
     "POST /api/mail/inbox/{id}/import",
     "POST /api/mail/inbox/{id}/leave",
+    "PUT /api/mail/inbox/{id}/important",
+    "GET /api/mail/important",
+    "PUT /api/mail/important",
 ];
 
 /// A failure, with its HTTP status.
@@ -185,6 +192,15 @@ pub(crate) fn inbox_id(id: &str) -> Done<i64> {
         .ok()
         .filter(|n| *n > 0)
         .ok_or_else(|| Failure::bad(format!("{id:?} isn't a message in the Inbox")))
+}
+
+/// What went wrong, as an answer.
+fn told(e: fusion_config::PyError) -> Failure {
+    match e.kind {
+        "KeyError" => Failure::missing(e.message),
+        "ValueError" => Failure::bad(e.message),
+        _ => Failure::server(e.message),
+    }
 }
 
 fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
@@ -491,6 +507,17 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Done<Value> {
             })?;
             Ok(json!({"left_out": !undo}))
         }
+        "PUT /api/mail/inbox/{id}/important" => {
+            let b = body(req)?;
+            let yes = b
+                .get("important")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| Failure::bad("important: true or false"))?;
+            let sender = b.get("sender").and_then(Value::as_bool) == Some(true);
+            important::mark(api, inbox_id(&id)?, yes, sender).map_err(told)
+        }
+        "GET /api/mail/important" => important::shown(api).map_err(told),
+        "PUT /api/mail/important" => important::put(api, &body(req)?).map_err(told),
         _ => Err(Failure::missing(format!("no route {route}"))),
     }
 }

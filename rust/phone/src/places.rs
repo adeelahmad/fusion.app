@@ -109,6 +109,11 @@ pub const PLACES: &[Place] = &[
         ("Comes in by itself", &[
             ("/watch", "Watched folders", "Folders Fusion reads, and what is waiting"),
             ("/inbox", "Email", "Read, write and file your mail"),
+            (
+                "/inbox?view=important",
+                "Important email",
+                "What needs you, and what your phone is told of",
+            ),
             ("/inbox?view=starred", "Starred email", ""),
             ("/inbox?view=snoozed", "Snoozed email", "Back in the inbox when you said"),
             ("/inbox?view=sent", "Sent email", ""),

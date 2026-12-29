@@ -27,6 +27,7 @@ Every recording transcribed, cleaned up and tied to the people speaking.
 - **Waveform player** (Tested on a Mac): See the waveform with people's faces at the moments they speak, under videos too.
 - **Floating player and media keys** (Developed, not yet tested for real): What's playing goes with you to any page, in a small player you can put anywhere, and your keyboard's media keys work it.
 - **One person, one row** (Developed and tested): Speakers with the same name become one person, and you can merge or unmerge people.
+- **Told on your phone and watch** (Developed, not yet tested for real): An important email or an approval reaches your iPhone, Apple Watch or Android phone in seconds, and only your device can read it.
 - **Accurate notifications** (Developed and tested): Each finished run tells you how many files were transcribed, and quiet runs stay quiet.
 - **Loudness, channels and alignment** (Tested on a Mac): Two-channel calls written down with who said what, and loudness as broadcasters measure it.
 
@@ -78,10 +79,11 @@ Everything you read and write, searchable in one place.
 - **A language on every file** (Tested on a Mac): Each file and recording knows its own language and its translations, found on your computer, Roman Urdu included. Filter Files by language.
 - **Searchable PDFs** (Tested on a Mac): Turn scans into archival PDF/A files with selectable text.
 - **Search by meaning** (Developed, not yet tested for real): Find documents, emails and on-screen text by what they mean with Google's EmbeddingGemma 2 on your computer. Each model keeps its own index: pick which one search uses.
-- **Your email, all of it** (Tested on a Mac): Read, search, answer, file and snooze your mail in one calm place, in step with your provider. Senders can't tell you opened it.
-- **From an email to your documents** (Tested on a Mac): One press on a lease or a bill files it, with its dates and amounts read for you, under a category and a person if you like.
+- **Your email, all of it** (Developed, not yet tested for real): Read, search, answer, file and snooze your mail in one calm place, in step with your provider. Senders can't tell you opened it.
+- **From an email to your documents** (Developed, not yet tested for real): One press on a lease or a bill files it, with its dates and amounts read for you, under a category and a person if you like.
 - **Your mailboxes** (Developed, not yet tested for real): Watch email accounts over IMAP. Mail worth keeping arrives like any file, with its people and text found.
 - **An Inbox that keeps out junk** (Tested on a Mac): Only mail with a PDF, a document, a recording or a video attached, or someone or something you know in it, comes in. The rest waits, dimmed, until you take it in.
+- **Important email** (Developed, not yet tested for real): Mail from people you know, answers, asks and warnings are marked, with why, by rules on your computer. Add your own senders and words.
 - **Files about people** (Developed, not yet tested for real): Assign a document or an email to one or more people, and it's listed on their page beside the recordings they speak in.
 - **Every email archived** (Tested on a Mac): Every message goes into your backups, with Fusion's details written into its headers.
 - **Per-folder rules** (Developed and tested): Choose which kinds of file each folder or mailbox takes and what happens to them.
@@ -109,9 +111,9 @@ People are the centre: their voices, faces and names in one place.
 - **Take a passport photo** (Developed, not yet tested for real): The camera says what to put right, takes the photo when all is right, and cuts it to size.
 - **Blur one thing in a video** (Developed, not yet tested for real): Press on it once. It is followed to both ends of the video and blurred, or kept while everything else goes.
 - **Send anything to Fusion** (Developed, not yet tested for real): Right-click a file, a link or some words in any app. It works while Fusion is closed, and the original stays put.
-- **Bring your notes with you** (Tested on a Mac): Out of Notion, Trilium, Apple Notes or Obsidian, with folders, dates, tags, links and files. Only what's new comes the next time.
-- **Your photos, day by day** (Tested on a Mac): Every photo and video you have, by day, person, place and album. Search by what's in them, see this day in other years, and crop or brighten one with the original kept.
-- **Move out of Google Photos and iCloud** (Tested on a Mac): Originals, Live Photos, captions, albums and favourites into folders of your own, with a check that nothing is missing.
+- **Bring your notes with you** (Developed, not yet tested for real): Out of Notion, Trilium, Apple Notes or Obsidian, with folders, dates, tags, links and files. Only what's new comes the next time.
+- **Your photos, day by day** (Developed, not yet tested for real): Every photo and video you have, by day, person, place and album. Search by what's in them, see this day in other years, and crop or brighten one with the original kept.
+- **Move out of Google Photos and iCloud** (Developed, not yet tested for real): Originals, Live Photos, captions, albums and favourites into folders of your own, with a check that nothing is missing.
 - **Catch up before you call** (Tested on a Mac): What you said you'd do, what to ask about and who it's been a while with, each with the moment to play. Free, on your computer.
 - **Worth knowing** (Tested on a Mac): The trip you booked is on the day you promised to drive Mum. Fusion puts calls, email, photos and papers side by side, and shows how it knows. Free, on your computer.
 - **Try everything first** (Tested on a Mac): A guided session on an invented family's files, in a space of its own. Real work on your computer, no account and no key.
@@ -164,7 +166,7 @@ Write, draw and link your own thinking next to everything Fusion found.
 
 - **Knowledge editor** (Developed and tested): A rich editor (BlockSuite, the editor AFFiNE is built on) on every recording, person, topic, collection and name in the graph: headings, lists, quotes, code, tables, pictures and files, kept as you type.
 - **Visual whiteboards** (Developed, not yet tested for real): Switch any page to an endless canvas: place notes, shapes, pictures and links side by side and arrange your thinking in space.
-- **Link anything with @** (Tested on a Mac): Type @ wherever you write to link a person, a file, a birthday, a to-do or an email. Each one lists what it's linked with, both ways.
+- **Link anything with @** (Developed, not yet tested for real): Type @ wherever you write to link a person, a file, a birthday, a to-do or an email. Each one lists what it's linked with, both ways.
 - **Files inside notes** (Developed, not yet tested for real): Put a recording, video, picture, document, email or whole collection in a page. It plays or opens right where you wrote about it.
 - **Highlight and comment on PDFs** (Developed, not yet tested for real): Mark words in five colours or a part of a page, write comments, and link each one from your notes. Export or print with them or without. The PDF itself never changes.
 - **Your own dictionary** (Tested on a Mac): Words and snippets with shortcuts, and ideas for more from your own recordings, documents and email.
@@ -601,6 +603,7 @@ Private by default, one app, running on your own hardware.
 - Email as your main mail app: every folder in step with the server, conversations, search (from:, has:attachment), archive, bin, star, snooze, folders, Undo, keys; write, answer, forward, attach, signature, send later and undo a send; pictures that report back left out; only the person can send
 - Add to documents from an email: on each attachment and on the email itself, with what it is filled in and the category and the person to choose or leave
 - Email Inbox: only relevant mail comes in (a PDF, document, recording, video or photo attached, someone you know, or a name from your graph); newsletters and everyday mail held back, dimmed, readable and taken in by hand
+- Important email: told of as it comes, and marked in Email with why (from people you know, answers, asks, warnings), by rules on your computer, no AI; your own senders and words, and one press to put it right
 - Assign a document or an email to one or more people; their page lists it on a Resources tab, with the email they're in
 - Search by type: email, documents, pictures, videos or every file, by their words, name, title or sender
 - Every email backed up, held back or not, its archived copy carrying Fusion's details as X-Fusion headers (resource id, status, why, people)
@@ -717,6 +720,7 @@ Private by default, one app, running on your own hardware.
 ### Outputs and integrations
 
 - Telegram bot, notifications, MCP server through the Cloudflare tunnel, transcript exports (text, subtitles, Markdown, JSON, PDF), IIIF
+- Notices on your phone and Apple Watch as they happen, with Fusion closed: an important email or an approval in seconds, any other kind you pick, locked so only your device can read it; iPhone, iPad, Android and other computers, free, no app store
 - Locked databases: every database in SQLCipher's format with a key kept in the system's secret store, opened again by the passphrase or the recovery key; an existing archive changed over with every row compared, and back
 - Vault: a recording, photo or document moved out of your folders and locked, so that only Fusion opens and plays it, and taken out again
 - Locked files: what Fusion makes and archives (frames, thumbnails, attachments, things made for you, packages to share, email, datasets, taught models, the browser's copies, old logs) is locked in rclone's crypt format in a locked archive, the ones from before too, and readable again when you go back

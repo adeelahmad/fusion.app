@@ -7270,6 +7270,36 @@ only copy: canvases, tables' columns and two windows at once don't fit in Markdo
 **One-way doors:** the addresses `/notes`, `/notes/x<id>`, `/notes/n<id>`; the routes under `/api/my-notes`; the tables `note_tree` and
 `page_versions`; the folder `added/Notes/My notes`; and how blocks are written as Markdown (a thing in a page is a line `[title](address)`).
 
+## ADR-199: Important email is decided by rules, and a phone is told by Web Push
+
+**Date:** 2026-12-29. **Status:** accepted (the owner asked for "a notification on my Apple Watch and my phone if there is an important
+email"; the route, the rules and the names picked by the thread).
+
+**Context.** The owner's Apple account is a free one, so Fusion's iPhone app can't be sent notices by a server; what it makes itself
+(ADR-187) comes when iOS lets it look, which can be hours. Email is useful only in minutes. Nothing may depend on Apple.
+
+**Decision.**
+1. **Web Push, from Fusion itself.** Since iOS 16.4 a web app on the Home Screen can be sent notices with no developer account, and an iPhone
+   passes them to its Watch. Android and desktop browsers take the same. There is no server of Fusion's in between: `rust/push` signs
+   (RFC 8292) and locks (RFC 8291) each notice for one device and gives it to that device's maker. It needs an https address, which is
+   the app through the tunnel behind its sign-in (ADR-140).
+2. **It only sends to the four makers' own services** (Apple, Google, Mozilla, Microsoft), whatever address a page gives, and no AI can add a
+   device.
+3. **It hears the one notifier every notice goes through.** Quiet hours and kinds turned off hold for phones too. `email`, `approval` and
+   `briefing` are told from the start; any other kind can be ticked. A new kind is a line in `fusion_reads::notify::KINDS` (and in
+   `fusion_push::devices::TOLD` to be on from the start).
+4. **Important is rules, not a model:** from someone known, an answer, an ask, a warning from a known and vouched-for sender. Free on any
+   computer, the same every time, and each says why. In order: the owner's mark on the message, never, always, words, the rules. A model
+   could be one more reason later; it would never be the only one.
+5. **Important isn't relevant.** Relevant (ADR-122) decides what comes into the library, important what tells the owner. The redesigned
+   Email page uses this same mark.
+
+**Looked at and not taken:** ntfy, Pushover and the like (an account or a server more, and most can read the text), Telegram (stays; it
+can say all this already to who has it), iMessage or a calendar alarm (tricks that depend on Apple), a paid Apple account.
+
+**One-way doors:** the notification kind `email`; `mail-important.json`, `push.json`, `push-key.json` (a new key ends every
+subscription); columns `important`, `important_why`, `important_by` (fusion_mail step 8); `/api/push…` and `/api/mail/important`.
+
 ## ADR-200: The morning and evening briefing is put together by rules, and a podcast episode is the same words read aloud
 
 **Date:** 2026-12-29. **Status:** accepted (the owner asked for a podcast in the morning of what matters today and one in the evening of

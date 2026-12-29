@@ -31,6 +31,8 @@ evening. At that time you're told on your computer and in the bell, and the epis
 - in **Make**, with everything else you've made;
 - in your podcast app on your phone, Watch or speaker, once you follow [your own podcast](make.md).
 
+A phone and Watch you've [set up for notices](notifications.md) are told too.
+
 Your computer has to be on. If it was asleep, the briefing is made when it wakes, up to six hours later. After that it's
 left out for the day.
 

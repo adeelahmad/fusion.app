@@ -2145,6 +2145,34 @@ pub fn router() -> Router<Original> {
             post(route_mail_inbox_leave).fallback(original::proxy),
         )
         .route(
+            "/api/mail/inbox/{id}/important",
+            put(route_mail_inbox_important).fallback(original::proxy),
+        )
+        .route(
+            "/api/mail/important",
+            get(route_mail_important)
+                .put(route_mail_important_set)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/push",
+            get(route_push)
+                .put(route_push_set)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/push/devices",
+            post(route_push_device_add).fallback(original::proxy),
+        )
+        .route(
+            "/api/push/devices/{id}",
+            delete(route_push_device_remove).fallback(original::proxy),
+        )
+        .route(
+            "/api/push/devices/{id}/test",
+            post(route_push_device_test).fallback(original::proxy),
+        )
+        .route(
             "/api/mail/box",
             get(route_mail_page).fallback(original::proxy),
         )
@@ -8599,6 +8627,77 @@ async fn route_mail_inbox_leave(State(original): State<Original>, req: Request) 
     fusion_reads::handle(
         "POST /api/mail/inbox/{id}/leave",
         path_params("/api/mail/inbox/{id}/leave", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_mail_inbox_important(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "PUT /api/mail/inbox/{id}/important",
+        path_params("/api/mail/inbox/{id}/important", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_mail_important(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/mail/important", HashMap::new(), req).await
+}
+
+async fn route_mail_important_set(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/mail/important", HashMap::new(), req).await
+}
+
+async fn route_push(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("GET /api/push", HashMap::new(), req).await
+}
+
+async fn route_push_set(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("PUT /api/push", HashMap::new(), req).await
+}
+
+async fn route_push_device_add(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/push/devices", HashMap::new(), req).await
+}
+
+async fn route_push_device_remove(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "DELETE /api/push/devices/{id}",
+        path_params("/api/push/devices/{id}", req.uri().path()),
+        req,
+    )
+    .await
+}
+
+async fn route_push_device_test(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle(
+        "POST /api/push/devices/{id}/test",
+        path_params("/api/push/devices/{id}/test", req.uri().path()),
         req,
     )
     .await

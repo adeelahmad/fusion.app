@@ -30,7 +30,7 @@ export const TOPICS: Topic[] = [
   {id: 'phones', label: 'iPhone and iPad', about: 'Pair your phone and its keyboard', icon: 'phone', group: 'Everyday', groups: [], cards: ['phone-settings'], was: 'Settings › iPhone and iPad', also: 'ios app qr code'},
   {id: 'sync', label: 'Sync between devices', about: 'Your dictionary, clipboard and search index, through iCloud Drive', icon: 'share', group: 'Everyday', groups: [], cards: ['sync-settings'], also: 'icloud clipboard passphrase mac'},
   {id: 'looks', label: 'Looks', about: 'Light or dark, colour, text size', icon: 'home', group: 'Everyday', groups: [], cards: ['looks'], was: 'The … menu › Appearance', can: ['Accent colour', 'Text size', 'Compact spacing', 'Attention map', 'What Home shows']},
-  page('/settings/notifications', 'Notifications', 'What tells you, and quiet hours', 'bell', 'Everyday', 'Settings › Notifications'),
+  page('/settings/notifications', 'Notifications', 'On your phone and watch, important email, and quiet hours', 'bell', 'Everyday', 'Settings › Notifications'),
   {id: 'speech', label: 'Languages and speech', about: 'How recordings are written down, and voice chat', icon: 'mic', group: 'Everyday',
     groups: ['Speech to text (whisper.cpp)', 'Language and long files', 'Speakers and voices', 'Translation', 'Audio clean-up', 'Repairing garbled lines'], cards: ['voice'], was: 'Settings › Speech to text, Voice', also: 'whisper transcription microphone speak my voice punjabi urdu'},
   page('/settings/music', 'Music', 'What counts as music', 'music', 'Everyday'),

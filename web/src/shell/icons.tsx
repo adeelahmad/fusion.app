@@ -36,6 +36,7 @@ const PATHS = {
   check: <path d="M5 12.500l4.5 4.500L19 7.5" />,
   chip: <><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M9.5 3v3M14.5 3v3M9.5 18v3M14.5 18v3M3 9.500h3M3 14.500h3M18 9.500h3M18 14.500h3" /></>,
   screen: <path d="M3 5h18v11H3zM9 20h6M12 16v4" />,
+  important: <path d="M4 6.500h10.500L20 12l-5.500 5.500H4L8 12z" />,
   star: <path d="M12 4l2.500 5.200 5.700.8-4.100 4 1 5.700L12 17l-5.100 2.700 1-5.700-4.100-4 5.700-.8z" />,
   archive: <><rect x="3" y="4.500" width="18" height="4.500" rx="1" /><path d="M5 9v10.500h14V9M10 13h4" /></>,
   bin: <path d="M4.500 7h15M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v5.500M14 11v5.500" />,

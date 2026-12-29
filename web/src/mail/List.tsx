@@ -40,7 +40,7 @@ export const Conversations = memo(function Conversations({rows, view, picked, at
                 {from.map((f, n) => <Fragment key={n}>{n > 0 && ', '}<span data-new={f.unread || undefined} data-draft={f.name === 'Draft' || undefined}>{f.name}</span></Fragment>)}
                 {r.count > 1 && <small aria-label={`${r.count} messages`}>{r.count}</small>}
               </span>
-              <span className="fu-mailline"><b>{subject}</b>{r.snippet && <span className="fu-mailsnip">{r.snippet}</span>}</span>
+              <span className="fu-mailline"><b>{r.important && <span className="fu-mailmark" title={(r.important_why || []).join('; ') || 'Important'}><Line name="important" size={16} /><span className="fu-sr-only">Important. </span></span>}{subject}</b>{r.snippet && <span className="fu-mailsnip">{r.snippet}</span>}</span>
               <span className="fu-maildate" title={r.dated ? dateTime(r.dated) : ''}>
                 {r.attachments.length > 0 && <Line name="attach" size={16} />}
                 {r.snoozed ? <span className="fu-mailback">{soon(new Date(r.snoozed * 1000))}</span> : short(r.dated)}

@@ -44,6 +44,7 @@ flowchart LR
 | Label Studio token | `tune/label-studio.json` | Fusion or you | ✅ |
 | Ask's keys (for example a Brave Search key) | `ask-secrets.json` | You | ✅ |
 | Email passwords, and the refresh token of a Google or Microsoft sign-in | `mail-secrets.json` | You | ✅ |
+| The key phone notices are signed with (P-256, ADR-199) | `push-key.json` | Fusion, the first time it's needed | ✅ |
 | Webhook tokens (`fh_` plus 256 random bits) | `hook-secrets.json` | Fusion, per hook | ✅ |
 | Plugins' secret settings (RunPod's and AWS's keys), and the marketplace's GitHub token | `plugin-secrets.json` | You, in Automate › Plugins and Marketplace | ✅ |
 | The passphrase your devices' shared folder is sealed with | `sync-secret.json` | You, at least 12 characters | ✅ |
@@ -61,7 +62,8 @@ flowchart LR
 | The key phones lock their calls for (Curve25519) | `phones.key`; its public half is in the pairing code | Fusion, when a device is first paired | ✅ |
 | iPhone and iPad tokens (`fph_` plus 256 random bits) | Only their SHA-256 hashes, in `phones.json` (owner-only); each device keeps its own in its keychain (readable once the device was unlocked since it started, on that device only), and sends it only inside of locked calls (one that hasn't Fusion's key yet sends it in a header, and hands it to iOS's player as a cookie for that one address) | Fusion, per device paired | ✅ |
 
-Not secrets, but kept owner-only: `telegram.json` (the linked owner, a pairing code while there is one) and
+Kept owner-only, not in the store: `push.json` (each device told of notices: the address its maker gave, and what locks
+a notice for it). Not secrets, but kept owner-only: `telegram.json` (the linked owner, a pairing code while there is one) and
 `secret-store.json` (which files are in the store).
 
 ## Who can read them

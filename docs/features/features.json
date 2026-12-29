@@ -1912,8 +1912,7 @@
      "where": "ADR-196, /inbox",
      "gap": "Run in the cloud (Linux, 29 Dec) against an invented mail server: every folder in, archive, move, star, snooze and Undo on the server too, a reply with a file sent once. Not yet with a real Gmail, iCloud or Microsoft 365 mailbox.",
      "journey": "Email › open a conversation › Reply › Send › Undo or let it go › it's in Sent, and in your other mail apps",
-     "verified": false,
-     "ran": "2026-12-29"
+     "verified": false
     },
     {
      "status": "d",
@@ -1921,8 +1920,7 @@
      "where": "ADR-196, with ADR-148's form",
      "gap": "Run in the cloud (Linux, 29 Dec) with an invented lease: kind, amount and names filled in, filed under a person.",
      "journey": "Email › open an email with a PDF › Add to documents › pick a category and a person, or neither › File it › it's in People › Documents",
-     "verified": false,
-     "ran": "2026-12-29"
+     "verified": false
     },
     {
      "status": "d",
@@ -1932,6 +1930,14 @@
      "journey": "Email › open an email › its details say why it's in your library or not › ⋯ › Add to your library",
      "verified": false,
      "ran": "2026-12-28"
+    },
+    {
+     "status": "d",
+     "feature": "Important email: told of as it comes, and marked in Email with why (from people you know, answers, asks, warnings), by rules on your computer, no AI; your own senders and words, and one press to put it right",
+     "where": "Email › Important; Settings › Notifications › Important email (ADR-199)",
+     "gap": "Tested with invented mail. Not yet on a real mailbox. Asks and warnings are understood in English only.",
+     "journey": "An answer from someone you know arrives › you're told, with why › Settings › Notifications › Important email › Not important, if it wasn't",
+     "verified": false
     },
     {
      "status": "d",
@@ -2192,8 +2198,7 @@
      "where": "Any box you write in; Links on the page of a file, person, collection, home, tag, day, dataset or to-do",
      "gap": "People and recordings in notes ran on the Mac 28 Dec with invented files. The rest was tried in a browser on Linux with invented data.",
      "journey": "Type @Foo in a to-do › pick Foo › the link opens their page › their page lists the to-do under Links",
-     "verified": false,
-     "ran": "2026-12-28"
+     "verified": false
     },
     {
      "status": "d",
@@ -2251,8 +2256,7 @@
      "where": "Capture › Notes from other apps, a note's page, /api/import, fusion import (ADR-176)",
      "gap": "Tested end to end with invented exports, one of them over 2 GB; not yet with a real one from Trilium, Notion or Apple, nor with the Notes app on a real Mac.",
      "journey": "Export your notes as zip files › Capture › Notes from other apps › Choose the zip files › Bring them over › do something else › open a note › follow its links",
-     "verified": false,
-     "ran": "2026-12-28"
+     "verified": false
     },
     {
      "status": "d",
@@ -2795,6 +2799,14 @@
      "gap": "",
      "journey": "Message the Telegram bot › get notifications › connect an AI app to the MCP server through your tunnel › export transcripts",
      "verified": true
+    },
+    {
+     "status": "d",
+     "feature": "Notices on your phone and Apple Watch as they happen, with Fusion closed: an important email or an approval in seconds, any other kind you pick, locked so only your device can read it; iPhone, iPad, Android and other computers, free, no app store",
+     "where": "Settings › Notifications › On your phone and watch (ADR-199)",
+     "gap": "Tested with invented email and a stand-in for Apple's service. Never seen on a real iPhone or Apple Watch. Your computer has to be on, and Fusion opened to the internet with a sign-in.",
+     "journey": "Settings › Notifications › scan the code with your phone › Add to Home Screen › Turn on › an important email shows on your Lock Screen and Watch",
+     "verified": false
     },
     {
      "status": "d",

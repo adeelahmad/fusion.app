@@ -519,6 +519,10 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     if p.starts_with("/api/approvals/") && m != "GET" {
         return Some("answering an approval is yours to do");
     }
+    if p == "/api/push/devices" {
+        // (whoever adds one is sent what the notices say)
+        return Some("a phone or browser is told of notices only once you turn it on there");
+    }
     if p.starts_with("/api/spend/grants")
         || (p.starts_with("/api/spend/budgets") && m != "GET")
         || (p.starts_with("/api/spend/prices") && m != "GET")

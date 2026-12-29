@@ -560,10 +560,11 @@ mod tests {
 
     #[test]
     fn the_same_seed_gives_the_same_requests_and_none_twice() {
-        let a = requests(1, 900);
-        assert_eq!(a, requests(1, 900));
-        assert_ne!(a, requests(2, 900));
-        assert_eq!(a.len(), 900);
+        // (every action has its own phrases in it, so it grows with the actions)
+        let a = requests(1, 1200);
+        assert_eq!(a, requests(1, 1200));
+        assert_ne!(a, requests(2, 1200));
+        assert_eq!(a.len(), 1200);
         let several = a.iter().filter(|r| r.calls.len() > 1).count();
         let none = a.iter().filter(|r| r.calls.is_empty()).count();
         assert!(several > 100 && none > 50, "{several} {none}");

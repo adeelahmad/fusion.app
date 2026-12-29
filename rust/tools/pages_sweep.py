@@ -40,7 +40,7 @@ PAGES = [
     "/resources?tab=all&view=grid", "/resources?tab=all&view=table", "/resources?tab=all&view=timeline",
     "/settings/all", "/settings/account", "/settings/phones", "/settings/sync", "/settings/mesh", "/settings/looks", "/settings/speech", "/settings/models", "/settings/costs", "/settings/search",
     "/settings/assistant", "/settings/map", "/settings/computer", "/settings/files", "/settings/connected", "/settings/privacy",
-    "/dictionary", "/dictionary/ideas", "/dictionary/writing", "/clipboard", "/noticed", "/try", "/inbox", "/inbox?show=all", "/inbox?view=starred", "/inbox?view=sent", "/inbox?view=drafts", "/inbox?view=trash", "/inbox?compose=1", "/search?type=email", "/search?type=documents",
+    "/dictionary", "/dictionary/ideas", "/dictionary/writing", "/clipboard", "/noticed", "/try", "/inbox", "/inbox?show=all", "/inbox?view=important", "/inbox?view=starred", "/inbox?view=sent", "/inbox?view=drafts", "/inbox?view=trash", "/inbox?compose=1", "/search?type=email", "/search?type=documents",
 ]
 # datasets other pages link to before they exist, and a made-up one: each must show as empty
 MORE = ["/datasets/prefer-sft", "/datasets/prefer-dpo", "/datasets/same-faces", "/datasets/no-such-dataset"]

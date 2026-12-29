@@ -5,13 +5,13 @@ import {post} from '../api';
 import {plural} from '../format';
 import type {LineIcon} from '../shell/icons';
 
-export type View = 'inbox' | 'starred' | 'snoozed' | 'sent' | 'drafts' | 'archive' | 'spam' | 'trash' | 'folder' | 'anywhere';
+export type View = 'inbox' | 'important' | 'starred' | 'snoozed' | 'sent' | 'drafts' | 'archive' | 'spam' | 'trash' | 'folder' | 'anywhere';
 
 export interface FileOf {id: number; n: number; name: string; mime: string; size: number}
 export interface From {address: string; name: string | null; me: boolean; unread: boolean; draft?: boolean}
 export interface Row {
   thread: number; id: number; ids: number[]; account: string | null; subject: string | null; snippet: string | null; from: From[]; to: string | null;
-  count: number; unread: boolean; starred: boolean; dated: number | null; snoozed: number | null; attachments: FileOf[]; bulk: boolean; saved: boolean;
+  count: number; unread: boolean; starred: boolean; dated: number | null; snoozed: number | null; attachments: FileOf[]; bulk: boolean; saved: boolean; important: boolean; important_why: string[] | null;
 }
 export interface Box {total: number; view: View; items: Row[]}
 export interface Folder {account: string; name: string; shown: string; role: string | null; unread: number; waiting: number; messages: number | null}
@@ -25,7 +25,7 @@ export interface Place {folder: string; role: string | null}
 export interface Message {
   id: number; account: string | null; subject: string | null; from: {address: string | null; name: string | null}; dated: number | null;
   attachments: {name: string; mime: string; size: number}[] | null; bulk: boolean; relevant: boolean; reasons: string[] | null; resource_id: number | null; ref: string | null;
-  people: string[]; this: boolean; unread: boolean; starred: boolean; snoozed: number | null; snippet: string; places: Place[]; gone: boolean; html: boolean;
+  people: string[]; this: boolean; unread: boolean; starred: boolean; important: boolean; important_why: string[] | null; snoozed: number | null; snippet: string; places: Place[]; gone: boolean; html: boolean;
   leave_page: string | null; leave_address: string | null; to?: string[]; cc?: string[]; bcc?: string[]; body?: string; quoted?: boolean; error?: string;
 }
 export interface Thread {thread: number; total: number; people: string[]; messages: Message[]}
@@ -38,6 +38,7 @@ export interface Draft {
 
 export const VIEWS: {id: View; label: string; icon: LineIcon; empty: [string, string]}[] = [
   {id: 'inbox', label: 'Inbox', icon: 'inbox', empty: ['Nothing in your inbox', 'New email shows here as it comes.']},
+  {id: 'important', label: 'Important', icon: 'important', empty: ['No important email yet', 'What counts is in Settings › Notifications, and you can mark any email yourself.']},
   {id: 'starred', label: 'Starred', icon: 'star', empty: ['Nothing starred', 'Star an email to find it here.']},
   {id: 'snoozed', label: 'Snoozed', icon: 'clock', empty: ['Nothing snoozed', 'Snooze an email and it comes back to your inbox when you said.']},
   {id: 'sent', label: 'Sent', icon: 'send', empty: ['Nothing sent yet', 'What you send shows here.']},

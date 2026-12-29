@@ -17,13 +17,14 @@ use crate::relevance::{self, Known, Verdict};
 use crate::threads;
 
 /// What the Inbox shows: the relevant mail, everything, only what was held back, or what of that waits for the user
-/// (from a person, not a mailing, and not left out yet).
+/// (from a person, not a mailing, and not left out yet), or the important mail ([`crate::important`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Show {
     Relevant,
     All,
     Held,
     Waiting,
+    Important,
 }
 
 impl Show {
@@ -33,8 +34,9 @@ impl Show {
             "all" => Ok(Show::All),
             "held" => Ok(Show::Held),
             "waiting" => Ok(Show::Waiting),
+            "important" => Ok(Show::Important),
             other => Err(format!(
-                "show: relevant, all, held or waiting, not {other:?}"
+                "show: relevant, all, held, waiting or important, not {other:?}"
             )),
         }
     }
@@ -225,7 +227,7 @@ pub fn backfill(st: &Store, limit: i64) -> Result<usize> {
     Ok(n)
 }
 
-fn row_json(st: &Store, r: &pycompat::Dict) -> Result<Value> {
+pub(crate) fn row_json(st: &Store, r: &pycompat::Dict) -> Result<Value> {
     let s = |k: &str| match db::at(r, k) {
         Py::Str(t) if !t.is_empty() => json!(t),
         _ => Value::Null,
@@ -255,6 +257,8 @@ fn row_json(st: &Store, r: &pycompat::Dict) -> Result<Value> {
         "bulk": db::i(db::at(r, "bulk")).unwrap_or(0) == 1,
         "relevant": db::i(db::at(r, "relevant")).unwrap_or(0) == 1,
         "reasons": parsed("reasons"),
+        "important": db::i(db::at(r, "important")).unwrap_or(0) == 1,
+        "important_why": parsed("important_why"),
         "resource_id": rid,
         "ref": rid.map(|i| format!("x{i}")),
         "people": people,
@@ -298,6 +302,7 @@ pub fn list(st: &Store, a: &Asked<'_>) -> Result<Value> {
         Show::All => "1",
         Show::Held => "(relevant = 0 AND resource_id IS NULL)",
         Show::Waiting => "(relevant = 0 AND resource_id IS NULL AND bulk = 0 AND left_out IS NULL)",
+        Show::Important => "important = 1",
     };
     let filter = "(COALESCE(subject, '') LIKE ?1 OR COALESCE(from_address, '') LIKE ?1 \
                   OR COALESCE(from_name, '') LIKE ?1) AND (?2 IS NULL OR account = ?2) \

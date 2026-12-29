@@ -222,11 +222,9 @@ fn fits(dir: &Path) -> Result<()> {
 fn tried(t: &Path) -> io::Result<bool> {
     let f = t.join("file");
     let file = File::create(&f)?;
-    if file.try_lock().is_err() {
-        return Ok(false);
-    }
+    let locks = file.try_lock().is_ok();
     #[cfg(unix)]
-    {
+    if locks {
         use std::os::unix::fs::PermissionsExt as _;
         for mode in [0o600, 0o644] {
             std::fs::set_permissions(&f, std::fs::Permissions::from_mode(mode))?;
@@ -238,7 +236,7 @@ fn tried(t: &Path) -> io::Result<bool> {
             return Ok(false);
         }
     }
-    Ok(true)
+    Ok(locks)
 }
 
 /// What it takes to move the home to `folder`: checked, nothing changed. A folder with other things in it gets one called

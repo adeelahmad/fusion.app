@@ -16,6 +16,7 @@ import {TOPICS, topicOf} from './settings/topics';
 import {AppearanceDialog, AttentionLegend} from './components/Appearance';
 import {AssistantDock} from './assistant/AssistantDock';
 import {usePopups} from './notify/notes';
+import {PhoneOffer} from './notify/PhoneNotices';
 import {MiniPlayer} from './floating';
 import {PlayerProvider} from './player';
 import {Loading} from './components/Page';
@@ -284,6 +285,7 @@ function Shell() {
       <PausedBanner />
       <EaseBanner />
       <UsageConsent />
+      <PhoneOffer />
       <div className="fu-body">
         {column && <Sections place={sections!} section={section} column />}
         <main id="main" className="fu-main" tabIndex={-1}>

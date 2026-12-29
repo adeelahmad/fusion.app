@@ -4491,6 +4491,18 @@
   },
   {
    "method": "GET",
+   "path": "/api/mail/important",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/mail/important",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "GET",
    "path": "/api/mail/inbox",
    "query": [],
    "body": []
@@ -4524,6 +4536,15 @@
    "path": "/api/mail/inbox/{id}/import",
    "query": [],
    "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/mail/inbox/{id}/important",
+   "query": [],
+   "body": [
+    "important",
+    "sender"
+   ]
   },
   {
    "method": "POST",
@@ -5899,6 +5920,43 @@
    "query": [
     "limit"
    ],
+   "body": []
+  },
+  {
+   "method": "GET",
+   "path": "/api/push",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "PUT",
+   "path": "/api/push",
+   "query": [],
+   "body": [
+    "kinds"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/push/devices",
+   "query": [],
+   "body": [
+    "id",
+    "name",
+    "origin",
+    "subscription"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/push/devices/{id}",
+   "query": [],
+   "body": []
+  },
+  {
+   "method": "POST",
+   "path": "/api/push/devices/{id}/test",
+   "query": [],
    "body": []
   },
   {

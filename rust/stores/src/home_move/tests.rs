@@ -32,7 +32,7 @@ impl At {
         self.0.join("config/home")
     }
     fn drive(&self) -> PathBuf {
-        self.0.join("drive/Fusion")
+        self.0.join("drive").join("Fusion")
     }
     /// A move to `to` as if it were on another disk.
     fn begin(&self, to: &Path) -> Result<Moving> {

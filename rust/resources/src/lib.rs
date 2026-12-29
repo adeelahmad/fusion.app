@@ -9,6 +9,7 @@
 //! - [`read`]: the read model the API answers from. Without the extension it answers from `media`, or empty, and
 //!   creates nothing.
 //! - [`language`]: every resource's language and translations as BCP-47 tags (ADR-121), found, counted, filtered.
+//! - [`highlights`]: highlights and comments on a PDF, kept beside it.
 //! - [`reader`]: a document read like a transcript, with the names it says marked; names read into the graph.
 //! - [`api`]: the `/api/resources…` routes, a handler for `fusion_reads::api::add_handler`.
 //! - [`engine`]: what the flow engine reads and writes here: its output store (memo hits; outputs and the memo row in
@@ -20,6 +21,7 @@ pub mod api;
 pub mod changes;
 pub mod derived;
 pub mod engine;
+pub mod highlights;
 pub mod language;
 pub mod memo;
 pub mod metadata;

@@ -41,8 +41,9 @@ Settings › Ask › Search by meaning shows how many recordings and files are i
 
 **Library › Recordings › Everything** takes a sentence and answers from all you keep: what was said in recordings, what files
 say, pictures, moments of videos, and stretches of sound. "Children playing by the sea" finds the photo, the minute of
-the holiday video and the recording where someone talks about it. You can also search **with a picture**, or press
-**More like this** on any result.
+the holiday video and the recording where someone talks about it. You can also search **with a picture** or **with a sound**, and
+add words that are read together with it: a photo of the garden, and "but in winter". Or press **More like this** on
+any result.
 
 - Narrow it by kind, dates, tags or collection.
 - Each kind has its own list, because closeness to a picture and closeness to a passage are not the same measure.
@@ -50,7 +51,7 @@ the holiday video and the recording where someone talks about it. You can also s
   or run the workflow **`meaning`**. New files are read too if you put **Index media by meaning** (`media.embed`) in your own
   workflow. The parts of the model that see and hear download the first time.
 - Ask uses it by itself when it searches by meaning, AI apps have the tool `search_everything`, workflows the node
-  **Search everything by meaning** (`search.everything`), and programs `GET /api/search/everything?q=`.
+  **Search everything by meaning** (`search.everything`), and programs `GET /api/search/everything?q=`, or `POST` with `image`, `sound` (a WAV file) and `text`.
 
 ## Indexes, one per model
 

@@ -891,3 +891,143 @@ async fn a_recording_in_an_archive_goes_where_recordings_do() {
     assert_eq!(names, ["chat.txt"]);
     assert_eq!(out.values["files"].as_array().unwrap().len(), 2);
 }
+
+// ------------------------------------------------------------------------------- highlights on a PDF (ADR-177)
+
+fn mark(
+    id: i64,
+    page: i64,
+    area: bool,
+    rects: &[[f64; 4]],
+    comments: &[&str],
+) -> crate::annotated::Mark {
+    crate::annotated::Mark {
+        id,
+        at: fusion_resources::highlights::Place {
+            resource_id: 1,
+            area,
+            page,
+            rects: rects.to_vec(),
+        },
+        color: if area { "blue" } else { "yellow" }.into(),
+        comments: comments.iter().map(|c| (*c).to_string()).collect(),
+    }
+}
+
+/// The dark or coloured pixels of a picture, and how many it has.
+fn inked(img: &image::RgbImage) -> (usize, usize) {
+    let n = img.pixels().filter(|p| p.0 != [255, 255, 255]).count();
+    (n, img.pixels().len())
+}
+
+#[test]
+fn a_part_of_a_page_is_drawn_where_the_pdf_says_it_is() {
+    let d = dir("excerpt");
+    let p = d.0.join("a.pdf");
+    pdf(&p);
+    let whole = |p: &Path| {
+        // (page 2 has a black box at 100..300, 100..300)
+        let (dark, all) = inked(
+            &crate::pdf::Pages::open(p)
+                .unwrap()
+                .draw_part(2, [120.0, 120.0, 280.0, 280.0], 72.0, 4000)
+                .unwrap(),
+        );
+        assert_eq!(dark, all);
+        let img = crate::pdf::Pages::open(p)
+            .unwrap()
+            .draw_part(2, [320.0, 120.0, 480.0, 280.0], 72.0, 4000)
+            .unwrap();
+        assert_eq!(inked(&img).0, 0);
+    };
+    whole(&p);
+    // a page that's turned, and one whose crop box doesn't start at nought
+    for turn in [90, 180, 270] {
+        let mut doc = lopdf::Document::load(&p).unwrap();
+        let page = doc.get_pages()[&2];
+        let page = doc.get_dictionary_mut(page).unwrap();
+        page.set("Rotate", turn);
+        page.set(
+            "CropBox",
+            vec![50.into(), 60.into(), 600.into(), 700.into()],
+        );
+        let turned = d.0.join(format!("{turn}.pdf"));
+        doc.save(&turned).unwrap();
+        whole(&turned);
+    }
+    let pages = crate::pdf::Pages::open(&p).unwrap();
+    assert!(
+        pages
+            .draw_part(3, [1.0, 1.0, 9.0, 9.0], 72.0, 4000)
+            .is_err()
+    );
+    assert!(
+        pages
+            .draw_part(1, [900.0, 1.0, 990.0, 9.0], 72.0, 4000)
+            .is_err()
+    );
+}
+
+#[test]
+fn a_copy_has_the_highlights_as_the_pdfs_own_annotations() {
+    let d = dir("annotated");
+    let p = d.0.join("a.pdf");
+    pdf(&p);
+    // (one with an annotation of its own already, in a list the page points to)
+    let mut doc = lopdf::Document::load(&p).unwrap();
+    let own = doc.add_object(lopdf::dictionary! { "Type" => "Annot", "Subtype" => "Text",
+    "Rect" => vec![1.into(), 1.into(), 9.into(), 9.into()] });
+    let list = doc.add_object(vec![lopdf::Object::Reference(own)]);
+    let page = doc.get_pages()[&1];
+    doc.get_dictionary_mut(page).unwrap().set("Annots", list);
+    doc.save(&p).unwrap();
+    let modern = d.0.join("modern.pdf");
+    doc.save_modern(&mut std::fs::File::create(&modern).unwrap())
+        .unwrap();
+    let marks = [
+        mark(
+            7,
+            1,
+            false,
+            &[[72.0, 695.0, 300.0, 720.0], [72.0, 670.0, 99.0, 690.0]],
+            &["Ask Zoë", "Done"],
+        ),
+        mark(8, 1, true, &[[60.0, 400.0, 200.0, 500.0]], &[]),
+        mark(9, 2, false, &[[400.0, 400.0, 500.0, 420.0]], &[]),
+        mark(10, 44, false, &[[1.0, 1.0, 2.0, 2.0]], &[]),
+    ];
+    for file in [&p, &modern] {
+        let before = std::fs::read(file).unwrap();
+        let made = crate::annotated::with_marks(before.clone(), &marks).unwrap();
+        assert!(made.starts_with(&before), "what was there is as it was");
+        let doc = lopdf::Document::load_mem(&made).unwrap();
+        let pages = doc.get_pages();
+        let on = |n: u32| doc.get_page_annotations(pages[&n]).unwrap();
+        let kinds: Vec<&[u8]> = on(1)
+            .iter()
+            .map(|a| a.get(b"Subtype").and_then(lopdf::Object::as_name).unwrap())
+            .collect();
+        assert_eq!(kinds, [&b"Text"[..], b"Highlight", b"Square"]);
+        assert_eq!(on(2).len(), 1);
+        let said = lopdf::decode_text_string(on(1)[1].get(b"Contents").unwrap()).unwrap();
+        assert_eq!(said, "Ask Zoë\n\nDone");
+        let quads = on(1)[1].get(b"QuadPoints").unwrap().as_array().unwrap();
+        assert_eq!(quads.len(), 16);
+        // another reader (hayro) opens it, and draws them: colour in the area over the empty part of page 2
+        let out = d.0.join("out.pdf");
+        std::fs::write(&out, &made).unwrap();
+        let drawn = crate::pdf::Pages::open(&out).unwrap();
+        assert_eq!(drawn.count(), 2);
+        let (ink, all) = inked(
+            &drawn
+                .draw_part(2, [402.0, 402.0, 498.0, 418.0], 72.0, 4000)
+                .unwrap(),
+        );
+        assert_eq!(ink, all);
+        assert_eq!(
+            crate::pdf::read(&out).unwrap().parts[0].text,
+            "Hello Fusion documents"
+        );
+    }
+    assert!(crate::annotated::with_marks(b"not a PDF".to_vec(), &marks).is_err());
+}

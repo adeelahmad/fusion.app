@@ -326,7 +326,11 @@ fn film(
         .map_err(|e| StepError::permanent(e.to_string()))?;
         read_s = said.len() as f64 / f64::from(speech::RATE) + 0.6;
         let wav = dir.join("words.wav");
-        std::fs::write(&wav, fusion_voice::wav::encode(&said, speech::RATE)).map_err(fail)?;
+        std::fs::write(
+            &wav,
+            fusion_voice::wav::encode_made(&said, speech::RATE, plan.voice.id == speech::OWN),
+        )
+        .map_err(fail)?;
         reading = Some(wav);
     }
     // (a video's length and whether it has sound)
@@ -466,6 +470,10 @@ fn film(
         args.extend(["-c".into(), "copy".into()]);
     }
     args.extend(["-metadata".into(), format!("title={}", plan.title)]);
+    if reading.is_some() {
+        let by = fusion_voice::wav::made_by(plan.voice.id == speech::OWN);
+        args.extend(["-metadata".into(), format!("comment=Read aloud: {by}")]);
+    }
     args.extend(["-movflags".into(), "+faststart".into(), path_arg(&out)]);
     run_ffmpeg(exe, &args, cancel)?;
     Ok((out, total))

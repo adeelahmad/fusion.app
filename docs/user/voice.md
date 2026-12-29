@@ -37,8 +37,8 @@ it, and is asked next.
 | How you talk | Push to talk or hands-free. |
 | Who hears you | **Whichever hears your language best** (the default): Apple's recognition on this Mac for the languages it has, Fusion's own model for the rest. **Always Fusion's own model** never uses Apple's. Windows and Linux always use Fusion's. |
 | Speak answers | Read answers aloud when the question was asked by voice. |
-| Voices from | **Fusion's own voices** (any system; 59 of them, made where Fusion runs: English, Chinese, Hindi, Japanese, French, German, Spanish, Italian, Portuguese and Dutch; 125 to 160 MB for a language, downloaded once), this computer's system voices through Fusion (macOS), or the browser's voices (any system, and when Fusion runs on another machine). |
-| Voice | The voice answers are read in. Enhanced and premium voices sound best: add them in System Settings › Accessibility › Spoken Content › System voice › Manage Voices. |
+| Voices from | **Fusion's own voices** (any system; 63 of them, made where Fusion runs: English, Chinese, Hindi, Japanese, French, German, Spanish, Italian, Portuguese, Dutch, Punjabi and Urdu; 125 to 160 MB for a language, 1.1 GB for Punjabi and Urdu, downloaded once), this computer's system voices through Fusion (macOS), or the browser's voices (any system, and when Fusion runs on another machine). |
+| Voice | The voice answers are read in. **My voice** is there once you've [recorded it](#my-voice). Enhanced and premium voices sound best: add them in System Settings › Accessibility › Spoken Content › System voice › Manage Voices. |
 | Pace | How fast answers are read, from 50% to 200%. |
 | The language you speak | A language code such as `en`, `ur` or `pa`. Empty uses the transcription's language setting. |
 
@@ -56,7 +56,27 @@ system's language, and Fusion's model checks after two seconds that you're speak
 The larger speech models hear Urdu and Punjabi far better than the small ones (Settings › Speech to text).
 
 An answer is read in a voice that can read its writing. If this computer has no voice for it, Fusion says so instead of
-reading nonsense: macOS has a voice for Hindi, and none for Urdu or Punjabi.
+reading nonsense: macOS has a voice for Hindi, and none for Urdu or Punjabi. Fusion's own voices read both: Punjabi in
+Gurmukhi and Shahmukhi, and Urdu in Urdu letters or Roman Urdu. They take about 2 GB of memory while they speak. On a
+computer without a strong processor, the first words can take several seconds.
+
+## My voice
+
+Fusion can read aloud in a copy of your own voice, in Urdu, Punjabi, Hindi and English.
+
+1. Open **Settings › Languages and speech**, and under **My voice** press **Record my voice**.
+2. Press **Start reading**, read the sentence aloud, and press **Done**. It says that this is your own voice and that Fusion
+   may copy it, with four words picked at random this time.
+3. Pick the language Fusion will read to you most, and read the passage as you normally speak, for at least 8 seconds.
+   Record in the language you want to hear: a voice recorded only in English reads Urdu and Punjabi badly.
+
+**My voice** is then the first voice wherever one is picked: voice chat, **Read aloud**, the voice studio and podcast episodes.
+
+- **Only your own.** Both readings have to be one person's. If your archive knows the voice as someone else's, or knows your
+  own voice and this isn't it, Fusion refuses. The check is good, not perfect: a close relative or a careful imitation could pass.
+- **What's kept** is 192 numbers that describe the voice, and the words of your yes, on the computer Fusion runs on. The
+  recordings aren't kept, and nothing is sent anywhere. **Delete my voice** removes the numbers; sound files you already made stay.
+- **Marked as made by AI.** Every file made with it says so in its details (the comment field). Other programs can remove that.
 
 ## What it needs
 
@@ -73,8 +93,11 @@ model loads when you first open the microphone, `POST /api/voice/warm`). If Fusi
 sends the whole recording to `POST /api/voice/transcribe` instead. Answers go to
 `POST /api/voice/speak`, which speaks them with macOS's own speech synthesizer (the engine and voices `say` uses) and
 sends back the audio: Fusion tries it in-process first and otherwise has `/usr/bin/say` write the file. With Fusion's
-own voices picked, Kokoro or Pocket TTS makes the audio inside Fusion instead (`{"engine": "kokoro"}`; the voices:
+own voices picked, Kokoro, Pocket TTS or Phonon makes the audio inside Fusion instead (`{"engine": "kokoro"}`; the voices:
 `GET /api/voice/voices?from=kokoro`), which works on Linux and Windows too. Settings are kept in `voice.json` in
 Fusion's home (`GET /api/voice`, `PUT /api/voice/settings`, `GET /api/voice/voices`). ADR-131, ADR-155.
+
+Punjabi, Urdu and your own voice are read by ZONOS3-Mini, in Rust, inside Fusion (`GET`, `POST` and `DELETE
+/api/voice/mine`, `POST /api/voice/mine/agree`). ADR-181.
 
 On an iPhone or iPad, see [Talk with Fusion in the app](iphone.md).

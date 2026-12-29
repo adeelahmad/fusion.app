@@ -10,6 +10,8 @@ can match a face to a person, and only once you turn face recognition on.
 ## Pictures and video frames
 
 Every step here takes a picture, or a video's keyframes, and writes its results onto the file's page and into search.
+*What kind of thing* and *How alike two pictures look* can read only a part of the picture (*Only this part*), and
+*Hands and gestures* can be told which gestures to say.
 
 | Step | Title | What you get |
 |---|---|---|
@@ -20,7 +22,21 @@ Every step here takes a picture, or a video's keyframes, and writes its results 
 | `image.whole_body` | Whole body | body, both hands and face together, one result for each person in the picture |
 | `image.classify` | What kind of thing | what the picture is of, from 1,000 kinds |
 | `image.look` | How alike two pictures look | a vector of how the picture looks, and how alike it is to another, from 0 to 1 |
-| `image.detect` | Objects | now with a choice of model: YOLOX (as before), RF-DETR (better on small and crowded things) or EfficientDet (small and quick) |
+| `image.detect` | Objects | *At most this many things*, *Only these things* and *Never these things* pick what is kept. With a choice of model: YOLOX (as before), RF-DETR (better on small and crowded things) or EfficientDet (small and quick) |
+
+## Live, from a camera or a microphone
+
+**Capture › Live** shows what these models find as it happens: hands and gestures, faces, the face mesh, bodies in 3D, whole
+bodies, objects, what kind of thing it is, and people or hair cut out, with the background blurred or cleared if you like.
+It also names what the microphone hears, of 521 kinds of sound. Play a video file through it instead of the camera if
+you have none.
+
+Each frame goes to Fusion on this computer, is read and is forgotten. Nothing is kept unless you press **Save this
+picture**. How many frames a second it manages depends on the look and the computer: when it falls behind, it skips to
+the newest frame.
+
+Programs have the same at `POST /api/live`: `{"step": "image.hands", "params": {}, "picture": "<data URL>"}`, or
+`{"step": "sound.classify", "sound": "<base64, 16 kHz, 16-bit>"}`.
 
 ## Cut-outs
 
@@ -42,7 +58,7 @@ Enter to mark.
 | `sound.classify` | Which sounds | each stretch of each sound, from 521 kinds, with its times. A voice is only ever Speech or Singing |
 | `text.proofread` | Proofread | English spelling and grammar put right, with every change listed. The file isn't changed |
 | `text.summarise` | Summarise | an English text in a sentence or two, or as key points, kept on the file's page and in search |
-| `text.sentiment` | Tone of the text | now with a choice: the built-in word list (as before) or MobileBERT, which reads each sentence as a whole |
+| `text.sentiment` | Tone of the text | with a choice: the built-in word list (as before), MobileBERT, which reads each sentence as a whole, or *Average of the words*, Google's smallest (1 MB), quick and rough |
 
 Proofread and Summarise need no AI provider. Their models read English only: a text in another language comes out as it
 was, and *Note* says so. For other languages, or your own instructions, use *Prompt* with a model from Settings › AI.
@@ -64,9 +80,15 @@ literally: "I was charged twice" is not quite "The sender asks for a refund". Wh
 words people use, give a few examples, or lower *Yes from*.
 
 Describe each answer in a few words (`billing: invoices, payments, refunds`), or give two or three examples of each and
-the step learns them on the spot. Texts are read by Laya, which knows many languages (678 MB, downloaded once);
-pictures and sounds, or texts when you pick it, by EmbeddingGemma 2, which compares: it is good at choosing between
-answers and weaker at a plain yes or no, so for a picture or a sound *Choose one* is the safer step. Look at the probabilities before you let a step
+the step learns them on the spot. *Model* picks what reads it:
+
+| Model | Reads | Good to know |
+|---|---|---|
+| Laya (what *Automatic* uses for a text) | texts in many languages | 678 MB, about a second an answer |
+| EmbeddingGemma 2 (*Automatic* for a picture or a sound) | texts, pictures and sounds | the quickest. It compares, so *Choose one* is safer than *Yes or no* |
+| GLiNER2.5-Decide | texts, mostly English | 981 MB. Surer than Laya about yes and no in our small trial |
+| Gemma 4 | texts, pictures and sounds | 3.4 GB, several seconds an answer on an ordinary computer, the best with a picture |
+ Look at the probabilities before you let a step
 do something that can't be undone, or put *Wait for approval* after it.
 
 From a program, `POST /api/decide` takes the questions as Google's Decision Maker writes them, or a JSON schema's
@@ -78,19 +100,32 @@ properties:
   "refund": {"type": "noul", "condition": "The sender asks for their money back"}}}
 ```
 
+**Keep what it learnt.** When questions carry examples, add `"export": true` and the answer has `taught`: what each
+question learnt from them, as numbers in JSON. Give it back as a question's `taught` and it decides the same with no
+examples, on another computer too.
+
 AI apps connected over MCP have the same as the tool `decide`.
+
+## Ask Gemma about a file
+
+`media.ask` (**Ask Gemma**) answers a question about a text, a picture or a sound in words: "What is written on the
+sign?", "List the dishes on the table". Gemma 4 E2B does it on this computer. It hears up to 30 seconds of a sound. Set
+**Use Gemma 4** in Settings › AI and Ask uses it too. On four processor cores a picture takes about 20 seconds and a short sound about 7. It is a small model: check names,
+numbers, counts and small print.
 
 ## Speech
 
 | Step | Title | What you get |
 |---|---|---|
-| `text.speak` | Read aloud | a recording of the text in one of 59 voices and ten languages, kept beside the file as a WAV |
+| `text.speak` | Read aloud | a recording of the text in one of 68 voices and twelve languages, or in your own voice, kept beside the file as a WAV, with the time of each word |
 | `asr.parakeet` | Transcribe (Parakeet) | what was said, with full stops and capitals and the time of each sentence, in 25 European languages |
 
 - **Read aloud** has Kokoro's voices for English, Chinese, Hindi and Japanese (157 MB; Japanese also takes a 13 MB
   dictionary), and Pocket TTS's for French, German, Spanish, Italian, Portuguese, Dutch and more English (about 125 MB a
-  language; by Kyutai, CC BY 4.0). Pick a voice that speaks the text's own language. Fusion doesn't copy a voice from a
-  recording. The same voices can read answers in [voice chat](../user/voice.md).
+  language; by Kyutai, CC BY 4.0). Five more English voices are Phonon's,
+  the smallest and quickest (86 MB). Punjabi (both alphabets) and Urdu are ZONOS3-Mini's (1.1 GB), and so is **My
+  voice**, a copy of your own, once you've recorded it in Settings › Languages and speech. Pick a voice that speaks the
+  text's own language. The same voices can read answers in [voice chat](../user/voice.md).
 - **Transcribe (Parakeet)** is much faster than whisper on a computer without a graphics card. It doesn't know Punjabi,
   Urdu, Hindi, Arabic or Chinese, so your recordings are still transcribed by whisper unless you put this step in a
   workflow of your own.
@@ -110,5 +145,5 @@ Run these from the Workflows page; none runs by itself.
 - Following takes about a second a frame on a laptop, and works best on frames a second or less apart.
 - RF-DETR can call a dog a teddy bear. Each result has a confidence; raise *At least this sure* to keep fewer.
 - The models come from Google's `litert-community` on Hugging Face. Most are Apache-2.0. Proofread and Summarise are
-  under the Gemma Terms of Use. [The models Fusion uses](../models.md) lists each with its size and licence.
+  under the Gemma Terms of Use; Gemma 4 is Apache-2.0. [The models Fusion uses](../models.md) lists each with its size and licence.
 - How Fusion runs them without Google's own runtime is in ADR-135 (`rust/DECISIONS.md`).

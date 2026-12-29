@@ -4,7 +4,8 @@
 //! - `media.embed` (extract): a picture, a video's keyframes in stretches of a few, or a sound half a minute at a time,
 //!   read by EmbeddingGemma 2 on this computer and kept beside the text's passages (`fusion_reads::rag_media`).
 //! - `GET /api/search/everything?q=` (words), or `?like=x12` (a file kept; `t=`, `kind=`: which moment of it);
-//!   `POST /api/search/everything {image: "<data URL or base64>"}` (a picture sent with the request). `kinds=`, `from=`,
+//!   `POST /api/search/everything {image: "<data URL or base64>", sound: "<a WAV file, the same>", text}` (a picture or
+//!   a sound sent with the request, and words read together with it: this photo, "but at night"). `kinds=`, `from=`,
 //!   `to=`, `tag=` and `collection=` narrow it; `limit=` is per group.
 //! - `search.everything` (query): the same from a flow.
 //!
@@ -138,6 +139,12 @@ pub enum Query {
     Words(String),
     /// A picture's bytes.
     Picture(Vec<u8>),
+    /// A picture's bytes, a WAV file's, or both, and words, read together.
+    Together {
+        words: String,
+        picture: Option<Vec<u8>>,
+        sound: Option<Vec<u8>>,
+    },
     /// A file kept: like this one, or like the stretch of it that `t` is in.
     Like {
         resource: i64,
@@ -219,6 +226,41 @@ pub fn search(
             })?;
             let v = crate::gemma::picture(name_in(&media), &cache(&home), &img).map_err(runtime)?;
             let v = unit(v);
+            (
+                if media == emb.id {
+                    v.clone()
+                } else {
+                    Vec::new()
+                },
+                v,
+                None,
+            )
+        }
+        Query::Together {
+            words,
+            picture,
+            sound,
+        } => {
+            let bad = |m: String| PyError::new("ValueError", m);
+            let img = picture
+                .as_ref()
+                .map(|b| fusion_images::image::load_from_memory(b))
+                .transpose()
+                .map_err(|e| bad(format!("the picture can't be read: {e}")))?;
+            let x = sound
+                .as_ref()
+                .map(|b| crate::gemma4::wav(b))
+                .transpose()
+                .map_err(|e| bad(format!("the sound can't be read: {e}")))?;
+            let v = crate::gemma::together(
+                name_in(&media),
+                &cache(&home),
+                words,
+                img.as_ref(),
+                x.as_deref(),
+            )
+            .map(unit)
+            .map_err(runtime)?;
             (
                 if media == emb.id {
                     v.clone()
@@ -397,14 +439,32 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
     let limit = req.int_query("limit", 8)?.clamp(1, 100) as usize;
     let query = if route.starts_with("POST") {
         let body = req.json()?;
-        let image = body
-            .get(&Py::Str("image".into()))
-            .map(Py::to_str)
-            .unwrap_or_default();
-        if image.trim().is_empty() {
-            return Err(bad("image: the picture to look for, as a data URL".into()));
+        let of = |k: &str| {
+            body.get(&Py::Str(k.into()))
+                .map(Py::to_str)
+                .unwrap_or_default()
+                .trim()
+                .to_string()
+        };
+        let (image, sound, words) = (of("image"), of("sound"), of("text"));
+        let bytes = |s: &str| {
+            (!s.is_empty())
+                .then(|| crate::scenes::image_bytes(s).map_err(bad))
+                .transpose()
+        };
+        match (bytes(&image)?, bytes(&sound)?) {
+            (None, None) => {
+                return Err(bad(
+                    "image: the picture to look for, or sound: a WAV file, as a data URL".into(),
+                ));
+            }
+            (Some(p), None) if words.is_empty() => Query::Picture(p),
+            (picture, sound) => Query::Together {
+                words,
+                picture,
+                sound,
+            },
         }
-        Query::Picture(crate::scenes::image_bytes(&image).map_err(bad)?)
     } else if !q("like").is_empty() {
         let fusion_resources::Ref::Resource(resource) = fusion_resources::Ref::parse(&q("like"))?
         else {

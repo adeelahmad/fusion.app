@@ -576,7 +576,10 @@ pub fn never(method: &str, path: &str) -> Option<&'static str> {
     if p.starts_with("/api/papers") && has("show") {
         return Some("the numbers you hide on a document are shown to you, never to an AI");
     }
-    if p.starts_with("/api/clips") {
+    if p.starts_with("/api/clips")
+        && !matches!(p.as_str(), "/api/clips/pause" | "/api/clips/resume")
+    {
+        // (pausing and resuming say only whether it's paused)
         return Some("what you copy is yours alone: no AI reads the clipboard history");
     }
     if p.starts_with("/api/spotlight") {

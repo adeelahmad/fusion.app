@@ -394,6 +394,54 @@
     "manual"
    ],
    "nodes": 1
+  },
+  {
+   "id": "make-text",
+   "title": "Make a text",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "make-episode",
+   "title": "Make a podcast episode",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 3
+  },
+  {
+   "id": "make-speech",
+   "title": "Read a text aloud",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "make-translation",
+   "title": "Translate a text",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "make-picture",
+   "title": "Make a picture",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
+  },
+  {
+   "id": "make-clip",
+   "title": "Make a video",
+   "triggers": [
+    "manual"
+   ],
+   "nodes": 2
   }
  ]
 }

@@ -213,12 +213,29 @@ impl Detect {
                                               "rf-detr": "RF-DETR (small and crowded things, 56 MB)",
                                               "efficientdet": "EfficientDet (quickest, 14 MB)"}},
                         "min_confidence": {"type": "number", "minimum": 0.01, "maximum": 1,
-                                           "default": objects::DETECT_AT, "title": "At least this sure"}
+                                           "default": objects::DETECT_AT, "title": "At least this sure"},
+                        "max": {"type": "integer", "minimum": 1, "maximum": 300, "title": "At most this many things",
+                                "description": "Empty: all of them"},
+                        "only": {"type": "array", "items": {"type": "string"}, "default": [], "title": "Only these things",
+                                 "description": "Such as dog, car. Empty: all of them"},
+                        "never": {"type": "array", "items": {"type": "string"}, "default": [], "title": "Never these things"}
                     }
                 }))
                 .accepts(pictures_and_videos()),
         }
     }
+}
+
+/// What was found, held to the settings' lists of labels and to how many are wanted (the surest first).
+pub(crate) fn picked(mut found: Vec<Object>, params: &Value) -> Vec<Object> {
+    let of = |k| crate::mediapipe::names(params, k);
+    let (only, never) = (of("only"), of("never"));
+    found.retain(|o| crate::mediapipe::wanted(&o.label, &only, &never));
+    if let Some(n) = params.get("max").and_then(Value::as_u64) {
+        found.sort_by(|a, b| b.score.total_cmp(&a.score));
+        found.truncate(usize::try_from(n).unwrap_or(usize::MAX));
+    }
+    found
 }
 
 #[async_trait::async_trait]
@@ -239,9 +256,13 @@ impl Step for Detect {
         if let Some(frames) = frames_of(&inputs) {
             let pictures = crate::vision::keyframes(&ctx, &frames)?;
             let cancel = ctx.cancel.clone();
+            let params = ctx.params.clone();
             let found = blocking(&ctx, move || {
                 each_frame(pictures, &cancel, |img| {
-                    model.detect(img, at).map_err(model_error)
+                    model
+                        .detect(img, at)
+                        .map(|f| picked(f, &params))
+                        .map_err(model_error)
                 })
             })
             .await?;
@@ -256,6 +277,7 @@ impl Step for Detect {
         let img = first_frame(&ctx, path).await?;
         let (w, h) = (img.width(), img.height());
         let found = blocking(&ctx, move || model.detect(&img, at).map_err(model_error)).await?;
+        let found = picked(found, ctx.params);
         let (items, mut out) = results("objects", &key, model.model_name(), &found, w, h);
         let counts: serde_json::Map<String, Value> = objects::counts(&found)
             .into_iter()

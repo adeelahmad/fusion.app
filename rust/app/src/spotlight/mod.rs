@@ -277,6 +277,13 @@ const DO: &[(&str, &str, &str, &str, &str)] = &[
         "clock",
     ),
     (
+        "clips",
+        "Pause or resume the clipboard history",
+        "clipboard pause stop resume copy copied private",
+        "!clips",
+        "clipboard",
+    ),
+    (
         "dark",
         "Switch between light and dark",
         "dark mode light mode theme appearance night",

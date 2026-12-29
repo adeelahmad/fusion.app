@@ -12,6 +12,8 @@ fusion-memory = { path = "../memory" }
 fusion-litert = { path = "../litert" }
 # Pocket TTS, the voices for French, German, Spanish, Italian, Portuguese and Dutch (ADR-137)
 fusion-candle = { path = "../candle-models" }
+# numbers, times and dates as words, for the Punjabi and Urdu voices (ADR-181): Zyphra's own, tables built in
+zyphra-textnorm = { version = "0.4.3", default-features = false, features = ["lang-pa", "lang-ur", "lang-hi", "lang-en"] }
 # ONNX Runtime through ort: loaded at run time by default (`ort-dynamic`), or sherpa-onnx's static copy
 # (`ort-static`, macOS and Windows; see the features)
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-22"] }

@@ -856,6 +856,18 @@ pub fn router() -> Router<Original> {
                 .fallback(original::proxy),
         )
         .route(
+            "/api/todos/all",
+            get(route_todos_all).fallback(original::proxy),
+        )
+        .route(
+            "/api/todos/look",
+            post(route_todos_look).fallback(original::proxy),
+        )
+        .route(
+            "/api/todos/found/{ref}",
+            patch(route_todos_found).fallback(original::proxy),
+        )
+        .route(
             "/api/todos/{id}",
             patch(route_todo_change)
                 .delete(route_todo_delete)
@@ -1139,6 +1151,14 @@ pub fn router() -> Router<Original> {
                 .fallback(original::proxy),
         )
         .route(
+            "/api/clips/pause",
+            post(route_clips_pause).fallback(original::proxy),
+        )
+        .route(
+            "/api/clips/resume",
+            post(route_clips_resume).fallback(original::proxy),
+        )
+        .route(
             "/api/clips/{id}",
             delete(route_clip_delete).fallback(original::proxy),
         )
@@ -1244,6 +1264,17 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/voice/voices",
             get(route_voice_voices).fallback(original::proxy),
+        )
+        .route(
+            "/api/voice/mine",
+            get(route_voice_mine_get)
+                .post(route_voice_mine_post)
+                .delete(route_voice_mine_delete)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/voice/mine/agree",
+            post(route_voice_mine_agree).fallback(original::proxy),
         )
         .route(
             "/api/states",
@@ -2034,6 +2065,7 @@ pub fn router() -> Router<Original> {
             get(route_pictures_nearby).fallback(original::proxy),
         )
         .route("/api/decide", post(route_decide_post))
+        .route("/api/live", post(route_live_post))
         .route(
             "/api/search/all",
             get(route_search_all).fallback(original::proxy),
@@ -2111,6 +2143,37 @@ pub fn router() -> Router<Original> {
         .route(
             "/api/resources/{id}/reader",
             get(route_resources_reader).fallback(original::proxy),
+        )
+        .route(
+            "/api/resources/{id}/highlights",
+            get(route_pdf_highlights)
+                .post(route_pdf_highlight_add)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/resources/{id}/annotated",
+            get(route_pdf_annotated).fallback(original::proxy),
+        )
+        .route(
+            "/api/resource-highlights/{id}",
+            get(route_pdf_highlight)
+                .patch(route_pdf_highlight_color)
+                .delete(route_pdf_highlight_remove)
+                .fallback(original::proxy),
+        )
+        .route(
+            "/api/resource-highlights/{id}/image",
+            get(route_pdf_highlight_image).fallback(original::proxy),
+        )
+        .route(
+            "/api/resource-highlights/{id}/comments",
+            post(route_pdf_comment_add).fallback(original::proxy),
+        )
+        .route(
+            "/api/resource-comments/{id}",
+            patch(route_pdf_comment_edit)
+                .delete(route_pdf_comment_remove)
+                .fallback(original::proxy),
         )
         .route(
             "/api/resources/names",
@@ -8534,6 +8597,13 @@ async fn route_decide_post(State(original): State<Original>, req: Request) -> Re
     fusion_reads::handle("POST /api/decide", HashMap::new(), req).await
 }
 
+async fn route_live_post(State(original): State<Original>, req: Request) -> Response {
+    if sent_to_original("PYTTS_READS") {
+        return original::proxy(State(original), req).await;
+    }
+    fusion_reads::handle("POST /api/live", HashMap::new(), req).await
+}
+
 async fn route_search_all(State(original): State<Original>, req: Request) -> Response {
     if sent_to_original("PYTTS_READS") {
         return original::proxy(State(original), req).await;
@@ -9064,6 +9134,16 @@ reads_route!(
     "/api/clips/settings"
 );
 reads_route!(
+    route_clips_pause,
+    "POST /api/clips/pause",
+    "/api/clips/pause"
+);
+reads_route!(
+    route_clips_resume,
+    "POST /api/clips/resume",
+    "/api/clips/resume"
+);
+reads_route!(
     route_clip_delete,
     "DELETE /api/clips/{id}",
     "/api/clips/{id}"
@@ -9105,6 +9185,26 @@ reads_route!(
     route_voice_voices,
     "GET /api/voice/voices",
     "/api/voice/voices"
+);
+reads_route!(
+    route_voice_mine_get,
+    "GET /api/voice/mine",
+    "/api/voice/mine"
+);
+reads_route!(
+    route_voice_mine_post,
+    "POST /api/voice/mine",
+    "/api/voice/mine"
+);
+reads_route!(
+    route_voice_mine_delete,
+    "DELETE /api/voice/mine",
+    "/api/voice/mine"
+);
+reads_route!(
+    route_voice_mine_agree,
+    "POST /api/voice/mine/agree",
+    "/api/voice/mine/agree"
 );
 reads_route!(
     route_monitor_limits,
@@ -9908,8 +10008,66 @@ reads_route!(route_try_files, "GET /api/try/files", "/api/try/files");
 reads_route!(route_try_mark, "POST /api/try/mark", "/api/try/mark");
 reads_route!(route_try_live, "POST /api/try/live", "/api/try/live");
 reads_route!(route_try_leave, "POST /api/try/leave", "/api/try/leave");
+// Highlights on PDFs (ADR-177)
+reads_route!(
+    route_pdf_highlights,
+    "GET /api/resources/{id}/highlights",
+    "/api/resources/{id}/highlights"
+);
+reads_route!(
+    route_pdf_highlight_add,
+    "POST /api/resources/{id}/highlights",
+    "/api/resources/{id}/highlights"
+);
+reads_route!(
+    route_pdf_highlight,
+    "GET /api/resource-highlights/{id}",
+    "/api/resource-highlights/{id}"
+);
+reads_route!(
+    route_pdf_highlight_color,
+    "PATCH /api/resource-highlights/{id}",
+    "/api/resource-highlights/{id}"
+);
+reads_route!(
+    route_pdf_highlight_remove,
+    "DELETE /api/resource-highlights/{id}",
+    "/api/resource-highlights/{id}"
+);
+reads_route!(
+    route_pdf_highlight_image,
+    "GET /api/resource-highlights/{id}/image",
+    "/api/resource-highlights/{id}/image"
+);
+reads_route!(
+    route_pdf_comment_add,
+    "POST /api/resource-highlights/{id}/comments",
+    "/api/resource-highlights/{id}/comments"
+);
+reads_route!(
+    route_pdf_comment_edit,
+    "PATCH /api/resource-comments/{id}",
+    "/api/resource-comments/{id}"
+);
+reads_route!(
+    route_pdf_comment_remove,
+    "DELETE /api/resource-comments/{id}",
+    "/api/resource-comments/{id}"
+);
+reads_route!(
+    route_pdf_annotated,
+    "GET /api/resources/{id}/annotated",
+    "/api/resources/{id}/annotated"
+);
 // To-dos (ADR-163)
 reads_route!(route_todos, "GET /api/todos", "/api/todos");
+reads_route!(route_todos_all, "GET /api/todos/all", "/api/todos/all");
+reads_route!(route_todos_look, "POST /api/todos/look", "/api/todos/look");
+reads_route!(
+    route_todos_found,
+    "PATCH /api/todos/found/{ref}",
+    "/api/todos/found/{ref}"
+);
 reads_route!(route_todo_add, "POST /api/todos", "/api/todos");
 reads_route!(
     route_todo_change,

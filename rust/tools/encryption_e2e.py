@@ -169,6 +169,13 @@ def replaced(env, place, recovery, mid, sound):
         away.rename(HOME)
 
 
+def copied(env, words):
+    """What Fusion.app's background part hands over when something is copied while Fusion is closed."""
+    p = subprocess.run([str(fe.RUST), "clips", "take", "text", "text/plain", str(int(time.time() * 1000)), "com.example.editor", "Editor"],
+                       input=words, env=env, capture_output=True, timeout=60)
+    return p.returncode == 0 and json.loads(p.stdout)["kept"], p.stderr.decode().strip()
+
+
 def main():
     env = fe.setup()
     app, _ = up.run(fe.RUST, env, 3)
@@ -191,6 +198,7 @@ def main():
     app = fe.App(env)
     app.start()
     fe.check(shown(app, url), "a file Fusion made is shown")
+    app.api("PUT", "/api/clips/settings", {"on": True})
     d = state(app)["databases"]
     fe.check(d["missing"] == ["passphrase", "recovery", "backup"] and not d["on"], f"nothing is locked, and it says what comes first {d}")
     status, r = app.api("POST", "/api/encryption/databases", {"lock": True})
@@ -264,12 +272,17 @@ def main():
 
     code, said = fusion(env, "stats")
     fe.check(code == 0, f"the command line opens it too ({said.strip()[:120]})")
+    short, long = f"{NAME} copied".encode(), f"{NAME} wrote a long letter. ".encode() * 4000  # (the long one is a file of its own)
+    fe.check(copied(env, short)[0] and copied(env, long)[0], "what's copied while Fusion is closed goes into the locked history")
+    fe.check(not holding(NAME.encode()), f"and lies nowhere readable {holding(NAME.encode())}")
     replaced(env, place, recovery, mid, sound)
     key = HOME / "backup-key.json"
     lost = key.read_bytes()
     key.unlink()
     code, said = fusion(env, "stats")
     fe.check(code != 0 and "recovery key" in said, f"without its key nothing opens, and it says what to do ({said.strip()[:200]})")
+    kept, said = copied(env, short + b" again")
+    fe.check(not kept and "key" in said and not holding(NAME.encode()), f"nor does the clipboard history, and nothing copied is left readable ({said[:160]})")
     fe.check(typed(env, ["wrong wrong"], "encryption", "open")[0] != 0 and not key.exists(), "a wrong passphrase doesn't open it")
     code, said = typed(env, ["", recovery], "encryption", "open")
     fe.check(code == 0 and json.loads(key.read_text())["master"] == json.loads(lost)["master"], f"the recovery key does ({said.strip()[-90:]})")
@@ -280,6 +293,13 @@ def main():
         fe.check(code == 0 and json.loads(key.read_text())["master"] == json.loads(lost)["master"], f"and so does the GPG key ({said.strip()[-90:]})")
 
     app, bad = up.run(fe.RUST, env, 2)
+    clips = app.api("GET", "/api/clips")[1]["items"]
+    whole = []
+    for c in clips:
+        req = urllib.request.Request(f"http://127.0.0.1:{app.port}/api/clips/{c['id']}/content", headers={"Authorization": f"Bearer {app.token}", "X-Fusion": "1"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            whole.append(r.read())
+    fe.check(whole == [long, short], f"both are there, whole, when Fusion opens ({len(clips)})")
     status, _ = app.api("POST", "/api/encryption/databases", {"lock": False})
     fe.check(status == 200 and not bad, "going back is asked for")
     time.sleep(2)

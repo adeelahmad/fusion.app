@@ -585,6 +585,7 @@
         "GET /api/search/everything",
         "POST /api/search/everything",
         "POST /api/decide",
+        "POST /api/live",
         "POST /api/scenes/search",
         "GET /api/sounds/search",
         "GET /api/sounds/similar",

@@ -633,7 +633,7 @@ impl MakeSpeech {
                 .doc(
                     "Reads a text aloud into one recording, made on this computer. A script whose lines start with \
                      two names, as Write it makes for a conversation, is read by two voices. The voices are the ones \
-                     of the Read aloud node; none of them is a real person you know. The voice studio gives it lines \
+                     of the Read aloud node, or your own once you've recorded it; the file says it was made by AI. The voice studio gives it lines \
                      instead, each with its own voice, pace and pause.",
                 )
                 .group(GROUP)
@@ -866,7 +866,11 @@ impl Step for MakeSpeech {
                 }
             }
             let seconds = all.len() as f64 / f64::from(speech::RATE);
-            let wav = written(&dir, &name, &fusion_voice::wav::encode(&all, speech::RATE))?;
+            let wav = written(
+                &dir,
+                &name,
+                &fusion_voice::wav::encode_made(&all, speech::RATE, used.contains(&speech::OWN)),
+            )?;
             // (podcast apps take M4A; without ffmpeg the WAV is kept)
             let Some(exe) = exe else {
                 return Ok((wav, seconds, used));
@@ -883,6 +887,11 @@ impl Step for MakeSpeech {
                     "96k".into(),
                     "-metadata".into(),
                     format!("title={said_title}"),
+                    "-metadata".into(),
+                    format!(
+                        "comment={}",
+                        fusion_voice::wav::made_by(used.contains(&speech::OWN))
+                    ),
                     "-movflags".into(),
                     "+faststart".into(),
                     to.to_string_lossy().into_owned(),

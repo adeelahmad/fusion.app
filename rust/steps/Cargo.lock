@@ -2268,6 +2268,7 @@ dependencies = [
  "candle-core",
  "candle-nn",
  "candle-transformers",
+ "realfft",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -2303,6 +2304,18 @@ dependencies = [
  "pycompat",
  "regex",
  "serde_json",
+]
+
+[[package]]
+name = "fusion-clips"
+version = "0.1.0"
+dependencies = [
+ "fusion-crypt",
+ "fusion-db",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -2481,6 +2494,7 @@ dependencies = [
  "sherpa-onnx-sys",
  "tokenizers",
  "ureq 3.5.2",
+ "zyphra-textnorm",
 ]
 
 [[package]]
@@ -2768,6 +2782,7 @@ dependencies = [
  "fastrand",
  "flate2",
  "fusion-catalogue",
+ "fusion-clips",
  "fusion-config",
  "fusion-crypt",
  "fusion-db",
@@ -4496,18 +4511,6 @@ name = "nix"
 version = "0.29.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "71e2746dc3a24dd78b3cfcb7be93368c6de9963d30f43a6a73998a9cf4b17b46"
-dependencies = [
- "bitflags 2.13.2",
- "cfg-if",
- "cfg_aliases",
- "libc",
-]
-
-[[package]]
-name = "nix"
-version = "0.31.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
 dependencies = [
  "bitflags 2.13.2",
  "cfg-if",
@@ -8795,7 +8798,7 @@ dependencies = [
  "libc",
  "lzma-rust2 0.25.0",
  "memchr",
- "nix 0.31.4",
+ "nix 0.32.0",
  "pbkdf2 0.13.0",
  "ppmd-rust",
  "sha1 0.11.0",
@@ -8897,3 +8900,9 @@ checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
 dependencies = [
  "zune-core",
 ]
+
+[[package]]
+name = "zyphra-textnorm"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fdd1108178a937645543671399044e1dd1af8f8ddca4b9943535a603221e16c0"

@@ -79,6 +79,7 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const SharePage = lazy(() => import('./share/SharePage'));
 const MakePage = lazy(() => import('./make/MakePage'));
 const CapturePage = lazy(() => import('./capture/CapturePage'));
+const LivePage = lazy(() => import('./capture/LivePage').then(m => ({default: m.LivePage})));
 const RecorderPage = lazy(() => import('./capture/RecorderPage').then(m => ({default: m.RecorderPage})));
 const CapturePart = lazy(() => import('./capture/CapturePage').then(m => ({default: m.CapturePart})));
 const SendPage = lazy(() => import('./send/SendPage'));
@@ -330,6 +331,9 @@ function Routes({pathname}: {pathname: string}): ReactNode {
   }
   if (pathname === '/capture/new') {
     return <LibraryPage added />;
+  }
+  if (pathname === '/capture/live') {
+    return <LivePage />;
   }
   if (pathname === '/capture/record') {
     return <RecorderPage />;

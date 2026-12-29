@@ -1,6 +1,7 @@
 //! Text read aloud by Kokoro (82 million weights, Apache-2.0) through sherpa-onnx, on this computer (ADR-137):
 //! 28 English voices, American and British, 8 Chinese ones, 4 Hindi and 5 Japanese. 157 MB, downloaded once. Fourteen
-//! more, for six other languages and English, are Pocket TTS's ([`crate::pocket`]).
+//! more, for six other languages and English, are Pocket TTS's, and five English ones Phonon's ([`crate::pocket`]); the
+//! Punjabi and Urdu ones, and the person's own voice, are ZONOS3-Mini's ([`crate::zonos`]).
 //!
 //! sherpa-onnx takes sounds, not spelling, for English: [`sounds`] finds each word in the model's pronouncing
 //! dictionary, says numbers as words, and works a name that isn't there out from its letters.
@@ -15,6 +16,8 @@ use sherpa_onnx::{
 };
 
 use crate::textembed::{self, Pinned};
+use crate::timed;
+pub use crate::timed::Word;
 use crate::{MlError, Result};
 
 pub const MODEL_NAME: &str = "kokoro-82m";
@@ -85,6 +88,12 @@ pub struct Voice {
 
 /// Not a number of Kokoro's: the voice is one of Pocket TTS's.
 const POCKET: i32 = -1;
+/// The same, for the voices of Phonon.
+const PHONON: i32 = -3;
+/// The number of ZONOS3-Mini's voices ([`crate::zonos`]).
+const ZONOS: i32 = -2;
+/// The person's own voice, once they gave it to Fusion ([`crate::zonos::own`]).
+pub const OWN: &str = "mine";
 
 const fn voice(id: &'static str, number: i32, language: &'static str) -> Voice {
     Voice {
@@ -97,8 +106,8 @@ const fn voice(id: &'static str, number: i32, language: &'static str) -> Voice {
 /// The voices Fusion offers (`af_`, `am_`: American, female and male; `bf_`, `bm_`: British; `zf_`, `zm_`: Chinese;
 /// `h`: Hindi; `j`: Japanese).
 /// The model has voices for other languages too, but no dictionary for them.
-/// The ones with a name of their own (`estelle`) are Pocket TTS's ([`crate::pocket`]).
-pub const VOICES: [Voice; 59] = [
+/// The ones with a name of their own (`estelle`, `freya`) are Pocket TTS's and Phonon's ([`crate::pocket`]).
+pub const VOICES: [Voice; 69] = [
     voice("af_heart", 3, "en-US"),
     voice("af_alloy", 0, "en-US"),
     voice("af_aoede", 1, "en-US"),
@@ -158,7 +167,31 @@ pub const VOICES: [Voice; 59] = [
     voice("giovanni", POCKET, "it-IT"),
     voice("rafael", POCKET, "pt-BR"),
     voice("daan", POCKET, "nl-NL"),
+    voice("freya", PHONON, "en-US"),
+    voice("claire", PHONON, "en-US"),
+    voice("lukas", PHONON, "en-US"),
+    voice("sofia", PHONON, "en-US"),
+    voice("lucas", PHONON, "en-US"),
+    voice("pa_ananya", ZONOS, "pa"),
+    voice("pa_arjun", ZONOS, "pa"),
+    voice("ur_ananya", ZONOS, "ur"),
+    voice("ur_arjun", ZONOS, "ur"),
+    voice(OWN, ZONOS, "mul"),
 ];
+
+/// What tells one recording of the person's own voice from the next; None: Fusion has none.
+pub fn own_mark() -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let v = crate::zonos::own()?;
+    let b: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+    Some(
+        Sha256::digest(b)
+            .iter()
+            .take(8)
+            .map(|x| format!("{x:02x}"))
+            .collect(),
+    )
+}
 
 impl Voice {
     /// The voice called `id`; empty: the first one.
@@ -171,8 +204,19 @@ impl Voice {
         VOICES.into_iter().find(|v| v.id == id)
     }
 
+    /// The voices that can be used now: the person's own first, once Fusion has it.
+    pub fn here() -> impl Iterator<Item = Voice> {
+        let (own, made): (Vec<Voice>, Vec<Voice>) = VOICES.into_iter().partition(|v| v.id == OWN);
+        own.into_iter()
+            .filter(|_| crate::zonos::own().is_some())
+            .chain(made)
+    }
+
     /// Its name as people read it (`Heart`).
     pub fn name(&self) -> String {
+        if self.id == OWN {
+            return "My voice".into();
+        }
         let n = self.id.split_once('_').map_or(self.id, |(_, n)| n);
         let mut c = n.chars();
         c.next()
@@ -182,10 +226,11 @@ impl Voice {
 
     /// The model it belongs to.
     pub fn model(&self) -> &'static str {
-        if self.number == POCKET {
-            "pocket-tts"
-        } else {
-            MODEL_NAME
+        match self.number {
+            POCKET => "pocket-tts",
+            PHONON => "phonon-31m-en",
+            ZONOS => crate::zonos::MODEL_NAME,
+            _ => MODEL_NAME,
         }
     }
 
@@ -261,9 +306,20 @@ pub fn speak(
     speed: f32,
     stop: &dyn Fn() -> bool,
 ) -> Result<Vec<f32>> {
-    if voice.number == POCKET {
-        let code = voice.language.get(..2).unwrap_or("en");
-        let said = crate::pocket::speak(cache, text, voice.id, code, stop)?;
+    if matches!(voice.number, POCKET | PHONON) {
+        let said = if voice.number == PHONON {
+            // (it reads letters only)
+            let text: Vec<String> = text.lines().map(in_words).collect();
+            let code = crate::pocket::PHONON_CODE;
+            crate::pocket::speak(cache, &text.join("\n"), voice.id, code, stop)?
+        } else {
+            let code = voice.language.get(..2).unwrap_or("en");
+            crate::pocket::speak(cache, text, voice.id, code, stop)?
+        };
+        return Ok(paced(&said, speed.clamp(0.5, 2.0)));
+    }
+    if voice.number == ZONOS {
+        let said = crate::zonos::speak(cache, text, voice.id, stop)?;
         return Ok(paced(&said, speed.clamp(0.5, 2.0)));
     }
     let here = kept()
@@ -360,6 +416,41 @@ pub fn speak(
     Ok(out)
 }
 
+/// A piece of a text read aloud.
+pub struct ReadAloud {
+    pub samples: Vec<f32>,
+    /// When each word is said, from the start of the first piece.
+    pub words: Vec<Word>,
+}
+
+/// As [`speak`], a few sentences at a time, the first as soon as it's made: `said` is given each piece in turn.
+pub fn speak_each(
+    cache: &Path,
+    text: &str,
+    voice: Voice,
+    speed: f32,
+    stop: &dyn Fn() -> bool,
+    said: &mut dyn FnMut(ReadAloud) -> Result<()>,
+) -> Result<()> {
+    let mut before = 0.0;
+    for (at, piece) in timed::pieces(text) {
+        if stop() {
+            break;
+        }
+        let samples = speak(cache, &piece, voice, speed, stop)?;
+        let mut words = timed::words(&piece, &samples, RATE);
+        for w in &mut words {
+            w.from += at;
+            w.to += at;
+            w.start += before;
+            w.end += before;
+        }
+        before += samples.len() as f64 / f64::from(RATE);
+        said(ReadAloud { samples, words })?;
+    }
+    Ok(())
+}
+
 /// `x` said `speed` times as fast at the same pitch: short overlapping pieces laid closer together or further apart,
 /// each moved a little to where it goes on best from the one before (WSOLA).
 fn paced(x: &[f32], speed: f32) -> Vec<f32> {
@@ -409,6 +500,33 @@ fn paced(x: &[f32], speed: f32) -> Vec<f32> {
         last = from;
     }
     out.truncate(long);
+    out
+}
+
+/// An English line with its numbers and signs in words, its marks kept.
+pub(crate) fn in_words(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut open = true;
+    for p in pieces(line) {
+        match p {
+            Piece::Word(w) => {
+                if !open {
+                    out.push(' ');
+                }
+                out.push_str(&w);
+                open = false;
+            }
+            Piece::Mark(c @ ('(' | '“')) => {
+                out.push(' ');
+                out.push(c);
+                open = true;
+            }
+            Piece::Mark(c) => {
+                out.push(c);
+                open = false;
+            }
+        }
+    }
     out
 }
 
@@ -949,7 +1067,7 @@ mod tests {
     fn voices_have_their_own_numbers() {
         let mut n: Vec<(i32, &str)> = VOICES
             .iter()
-            .map(|v| (v.number, if v.number == POCKET { v.id } else { "" }))
+            .map(|v| (v.number, if v.number < 0 { v.id } else { "" }))
             .collect();
         n.sort_unstable();
         n.dedup();
@@ -989,7 +1107,7 @@ mod tests {
         for (voice, text, words) in [
             (
                 "af_heart",
-                "Good morning. The meeting with Adeel is at 10:30 on 3 March 2026, and it costs $125.",
+                "Good morning. The meeting with Maria is at 10:30 on 3 March 2026, and it costs $125.",
                 ["meeting", "march", "125"],
             ),
             (
@@ -1001,6 +1119,31 @@ mod tests {
                 "alba",
                 "The train to the city leaves at nine. Bring your umbrella, it may rain.",
                 ["train", "city", "umbrella"],
+            ),
+            (
+                "freya",
+                "The bus leaves at 10:45 from platform 3, and dinner costs $25. Bring a lamp, please.",
+                ["platform", "dinner", "lamp"],
+            ),
+            (
+                "claire",
+                "Two boats crossed the lake before breakfast, and nobody saw them.",
+                ["boats", "lake", "breakfast"],
+            ),
+            (
+                "lukas",
+                "Two boats crossed the lake before breakfast, and nobody saw them.",
+                ["boats", "lake", "breakfast"],
+            ),
+            (
+                "sofia",
+                "Two boats crossed the lake before breakfast, and nobody saw them.",
+                ["boats", "lake", "breakfast"],
+            ),
+            (
+                "lucas",
+                "Two boats crossed the lake before breakfast, and nobody saw them.",
+                ["boats", "lake", "breakfast"],
             ),
             (
                 "estelle",
@@ -1059,8 +1202,19 @@ mod tests {
                 std::fs::write(Path::new(&out).join(voice), b).unwrap();
             }
             let low = heard[0].text.to_lowercase();
+            let marks = |w: &str| w.to_lowercase().replace(|c: char| !c.is_alphanumeric(), "");
             for w in words {
                 assert!(low.contains(w), "{w}: {low}");
+                // and it's said when `timed` says it is, near enough to follow along
+                let c: Vec<char> = text.chars().collect();
+                let ours = timed::words(text, &x, RATE)
+                    .into_iter()
+                    .find(|t| marks(&c[t.from..t.to].iter().collect::<String>()) == w);
+                let theirs = heard[0].words.iter().find(|(_, h)| marks(h) == w);
+                if let (Some(a), Some((b, _))) = (ours, theirs) {
+                    println!("  {w}: {:.2} and {b:.2}", a.start);
+                    assert!((a.start - b).abs() < 0.7, "{w}: {} and {b}", a.start);
+                }
             }
         }
     }

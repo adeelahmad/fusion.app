@@ -3,6 +3,8 @@
 //!
 //! Two encoders from the same pinned export as the text model, 4 bits a weight: one for pictures and video frames
 //! (109 MB), one for sound (189 MB). Each downloads the first time it is needed, into the same cache.
+//! Gemma 4, which answers in words about what it sees and hears (`fusion-candle`'s `gemma`), has encoders made the same
+//! way: [`chat_picture`] and [`chat_sound`] give the rows that go among its words.
 //! What goes in is made as Google's processors make it: a picture resized to whole blocks of 48 pixels within its
 //! number of tokens and cut into patches of 16; sound at 16 kHz as 128 log-mel bands every 10 ms.
 
@@ -14,7 +16,7 @@ use ort::session::Session;
 use ort::value::Tensor;
 use realfft::RealFftPlanner;
 
-use crate::textembed::{self, Pinned, WIDTH};
+use crate::textembed::{self, Part, Pinned, WIDTH};
 use crate::{MlError, Model, Result};
 
 /// The samples a second sound is heard at.
@@ -36,12 +38,17 @@ const COMMIT: &str = "daa72c51243991dfcaf9f9137d2c573d8f7790c0";
 
 struct Encoder {
     name: &'static str,
+    repo: &'static str,
+    /// The numbers it gives a token.
+    width: usize,
     file: &'static str,
     pinned: Pinned,
 }
 
 const EYES: Encoder = Encoder {
     name: "EmbeddingGemma 2's picture encoder",
+    repo: REPO,
+    width: WIDTH,
     file: "onnx/vision_encoder_q4.onnx",
     pinned: Pinned {
         commit: COMMIT,
@@ -62,6 +69,8 @@ const EYES: Encoder = Encoder {
 
 const EARS: Encoder = Encoder {
     name: "EmbeddingGemma 2's sound encoder",
+    repo: REPO,
+    width: WIDTH,
     file: "onnx/audio_encoder_q4.onnx",
     pinned: Pinned {
         commit: COMMIT,
@@ -75,6 +84,55 @@ const EARS: Encoder = Encoder {
                 "onnx/audio_encoder_q4.onnx_data",
                 189_075_968,
                 "ba9328e6341360974083085b44b2bba265003bda564740f7c4c23ed9928f17e2",
+            ),
+        ],
+    },
+};
+
+const CHAT_REPO: &str = "onnx-community/gemma-4-E2B-it-ONNX";
+const CHAT_COMMIT: &str = "6f21c99d7e18237f8d2ce92aadfdbfeba877f63a";
+/// The numbers in a row Gemma 4 reads.
+pub const CHAT_WIDTH: usize = 1536;
+
+const CHAT_EYES: Encoder = Encoder {
+    name: "Gemma 4's picture encoder",
+    repo: CHAT_REPO,
+    width: CHAT_WIDTH,
+    file: "onnx/vision_encoder_q4.onnx",
+    pinned: Pinned {
+        commit: CHAT_COMMIT,
+        files: &[
+            (
+                "onnx/vision_encoder_q4.onnx",
+                200_072,
+                "8bc90fb094fca9ea9aec7f2ef069e37ee01cb3b454f571bf46843e056b951182",
+            ),
+            (
+                "onnx/vision_encoder_q4.onnx_data",
+                112_105_664,
+                "df747f790d1f7f451227124388fef863f09d4fb5a6f7e5052472a4f407cc23b9",
+            ),
+        ],
+    },
+};
+
+const CHAT_EARS: Encoder = Encoder {
+    name: "Gemma 4's sound encoder",
+    repo: CHAT_REPO,
+    width: CHAT_WIDTH,
+    file: "onnx/audio_encoder_q4.onnx",
+    pinned: Pinned {
+        commit: CHAT_COMMIT,
+        files: &[
+            (
+                "onnx/audio_encoder_q4.onnx",
+                261_229,
+                "c8a1d1f7821ef93809155448e4e441aadf14a4a159da5e6ce9ca7468f80b44dc",
+            ),
+            (
+                "onnx/audio_encoder_q4.onnx_data",
+                190_083_584,
+                "ae533f4fd4103b2f76b0d60082bf0de8567c2225d65dfe34461662b20d4da320",
             ),
         ],
     },
@@ -102,8 +160,8 @@ fn load(e: &'static Encoder, cache: &Path) -> Result<Arc<Mutex<Session>>> {
         std::time::Duration::from_secs(15 * 60),
     )
     .map_err(|e| MlError(e.to_string()))?;
-    let repo_dir = cache.join(format!("models--{}", REPO.replace('/', "--")));
-    let dir = textembed::pinned_files(REPO, &e.pinned, &repo_dir, &|l| eprintln!("{l}"))?;
+    let repo_dir = cache.join(format!("models--{}", e.repo.replace('/', "--")));
+    let dir = textembed::pinned_files(e.repo, &e.pinned, &repo_dir, &|l| eprintln!("{l}"))?;
     let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let s = Arc::new(Mutex::new(crate::session(
         Model::File(&dir.join(e.file)),
@@ -143,8 +201,8 @@ pub struct Seen {
     pub rgb: Vec<u8>,
 }
 
-/// What the picture encoder makes of one picture: 512 numbers a token.
-fn look(eyes: &Mutex<Session>, p: &Seen) -> Result<Vec<f32>> {
+/// What a picture encoder makes of one picture: `width` numbers a token.
+fn look(eyes: &Mutex<Session>, width: usize, p: &Seen) -> Result<Vec<f32>> {
     let (w, h) = (p.width as usize, p.height as usize);
     if w == 0 || h == 0 || p.rgb.len() != w * h * 3 || w % PATCH != 0 || h % PATCH != 0 {
         return Err(MlError("the picture isn't the size it says".into()));
@@ -179,7 +237,7 @@ fn look(eyes: &Mutex<Session>, p: &Seen) -> Result<Vec<f32>> {
     let mut session = eyes.lock().unwrap_or_else(PoisonError::into_inner);
     let res = session.run(feed)?;
     let (_, v) = res[0].try_extract_tensor::<f32>()?;
-    if v.len() != n / (POOL * POOL) * WIDTH {
+    if v.len() != n / (POOL * POOL) * width {
         return Err(MlError(format!(
             "the picture encoder gave {} numbers for {n} patches",
             v.len()
@@ -256,7 +314,7 @@ fn heard(x: &[f32]) -> (Vec<f32>, usize) {
     (out, frames)
 }
 
-/// What the sound encoder makes of a sound: 512 numbers a token, a token every 40 ms.
+/// What a sound encoder makes of a sound: a row for each token, a token every 40 ms.
 fn listen(ears: &Mutex<Session>, x: &[f32]) -> Result<Vec<f32>> {
     let x = &x[..x.len().min((LONGEST * f64::from(RATE)) as usize)];
     let (mels, frames) = heard(x);
@@ -289,8 +347,8 @@ fn unit(mut v: Vec<f32>) -> Vec<f32> {
 
 /// A picture's vector, unit length. `model` is EmbeddingGemma 2's name, or one of its shorter ones.
 pub fn picture(model: &str, cache: &Path, p: &Seen) -> Result<Vec<f32>> {
-    let v = look(&*load(&EYES, cache)?, p)?;
-    textembed::media(model, cache, "image", vec![v]).map(unit)
+    let v = look(&*load(&EYES, cache)?, EYES.width, p)?;
+    textembed::parts(model, cache, vec![Part::Media("image", vec![v])]).map(unit)
 }
 
 /// The vector of a stretch of video, unit length: its frames in order, all the same size, one a second.
@@ -299,18 +357,60 @@ pub fn video(model: &str, cache: &Path, frames: &[Seen]) -> Result<Vec<f32>> {
     let blocks = frames
         .iter()
         .take(FRAMES)
-        .map(|f| look(&eyes, f))
+        .map(|f| look(&eyes, EYES.width, f))
         .collect::<Result<Vec<_>>>()?;
     if blocks.is_empty() {
         return Err(MlError("the video has no frames to see".into()));
     }
-    textembed::media(model, cache, "video", blocks).map(unit)
+    textembed::parts(model, cache, vec![Part::Media("video", blocks)]).map(unit)
 }
 
 /// The vector of a stretch of sound (16 kHz mono, at most [`LONGEST`] seconds of it), unit length.
 pub fn sound(model: &str, cache: &Path, x: &[f32]) -> Result<Vec<f32>> {
     let v = listen(&*load(&EARS, cache)?, x)?;
-    textembed::media(model, cache, "audio", vec![v]).map(unit)
+    textembed::parts(model, cache, vec![Part::Media("audio", vec![v])]).map(unit)
+}
+
+/// One vector, unit length, for words, a picture and a sound read together, each when it's there: what is looked for
+/// when someone gives a photo and says "but at night".
+pub fn together(
+    model: &str,
+    cache: &Path,
+    words: &str,
+    picture: Option<&Seen>,
+    sound: Option<&[f32]>,
+) -> Result<Vec<f32>> {
+    let mut all = Vec::new();
+    if !words.trim().is_empty() {
+        all.push(Part::Words(format!(
+            "task: search result | query: {} ",
+            words.trim()
+        )));
+    }
+    if let Some(p) = picture {
+        let v = look(&*load(&EYES, cache)?, EYES.width, p)?;
+        all.push(Part::Media("image", vec![v]));
+    }
+    if let Some(x) = sound {
+        all.push(Part::Media(
+            "audio",
+            vec![listen(&*load(&EARS, cache)?, x)?],
+        ));
+    }
+    if all.is_empty() {
+        return Err(MlError("there is nothing to look for".into()));
+    }
+    textembed::parts(model, cache, all).map(unit)
+}
+
+/// A picture as Gemma 4 reads one among words: [`CHAT_WIDTH`] numbers a token.
+pub fn chat_picture(cache: &Path, p: &Seen) -> Result<Vec<f32>> {
+    look(&*load(&CHAT_EYES, cache)?, CHAT_EYES.width, p)
+}
+
+/// A stretch of sound (16 kHz mono, at most [`LONGEST`] seconds of it) as Gemma 4 reads one among words.
+pub fn chat_sound(cache: &Path, x: &[f32]) -> Result<Vec<f32>> {
+    listen(&*load(&CHAT_EARS, cache)?, x)
 }
 
 #[cfg(test)]

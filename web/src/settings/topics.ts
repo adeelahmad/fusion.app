@@ -32,7 +32,7 @@ export const TOPICS: Topic[] = [
   {id: 'looks', label: 'Looks', about: 'Light or dark, colour, text size', icon: 'home', group: 'Everyday', groups: [], cards: ['looks'], was: 'The … menu › Appearance', can: ['Accent colour', 'Text size', 'Compact spacing', 'Attention map', 'What Home shows']},
   page('/settings/notifications', 'Notifications', 'What tells you, and quiet hours', 'bell', 'Everyday', 'Settings › Notifications'),
   {id: 'speech', label: 'Languages and speech', about: 'How recordings are written down, and voice chat', icon: 'mic', group: 'Everyday',
-    groups: ['Speech to text (whisper.cpp)', 'Language and long files', 'Speakers and voices', 'Translation', 'Audio clean-up', 'Repairing garbled lines'], cards: ['voice'], was: 'Settings › Speech to text, Voice', also: 'whisper transcription microphone speak'},
+    groups: ['Speech to text (whisper.cpp)', 'Language and long files', 'Speakers and voices', 'Translation', 'Audio clean-up', 'Repairing garbled lines'], cards: ['voice'], was: 'Settings › Speech to text, Voice', also: 'whisper transcription microphone speak my voice punjabi urdu'},
   page('/settings/music', 'Music', 'What counts as music', 'music', 'Everyday'),
 
   {id: 'models', label: 'Models', about: 'What answers, reads and listens', icon: 'teach', group: 'AI', groups: ['AI', 'Collection indexes'], cards: [], was: 'Settings › AI', also: 'api key provider embeddings cheap ollama openai'},

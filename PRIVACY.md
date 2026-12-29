@@ -56,6 +56,7 @@ computer.
 |---|---|---|
 | Face recognition (matching faces to people) | **Off** | Faces can be found in pictures, but they are only matched to people once you turn recognition on. Local models only. |
 | Voiceprints (who is speaking) | On for transcription | Local model; voiceprints stay in the catalogue. You name people; Fusion suggests, you confirm. |
+| My voice (a copy of your own voice) | Off | Made only after you say yes aloud. 192 numbers and the words of your yes, kept with Fusion's keys on this computer. No recording is kept, and you can delete it any time. |
 | Letting an AI act in Fusion | Ask and the assistant make changes that can be undone, and ask before they touch your files, delete, send or pay | You pick the mode. Keys, budgets, sign-in, your clipboard history, cameras and hidden numbers are out of its reach in every mode. |
 | Clipboard history | **Off** | Passwords and apps you name are left out. No AI reads it. |
 | Cameras, microphones and screens recorded together | **Off** | Only a press at the computer starts it, and every page says it's on. |

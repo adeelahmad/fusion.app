@@ -2,7 +2,8 @@
 //!
 //! - `clips.db` holds the text, where each clip came from and the search index. Nothing big is in it.
 //! - `<2 letters>/<hash>.<ext>` hold pictures, and texts too long for the database: ordinary files, each kept
-//!   once however often it's copied (they're named by what's in them).
+//!   once however often it's copied (they're named by what's in them). Once the databases are locked, new ones are
+//!   locked too (`fusion_crypt::door`, ADR-150).
 //!
 //! A clip's row number is its place in the history, so the newest clips and the newest matches are read off the end
 //! of the table without sorting. Copying the same thing again moves it to the end. Its id is the start of its
@@ -13,14 +14,13 @@
 mod settings;
 mod shared;
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-pub use settings::{App, FORBIDDEN, SETTINGS, Settings};
+pub use settings::{App, FOR_GOOD, FORBIDDEN, SETTINGS, Settings};
 pub use shared::Shared;
 
 /// The history's folder in Fusion's home.
@@ -393,7 +393,9 @@ impl Clips {
         };
         let at = self.file(&c.id, c.kind, &c.mime);
         if c.kind == Kind::Picture || at.is_file() {
-            return std::fs::read(&at).map(|b| Some((c.mime, b))).map_err(disk);
+            return fusion_crypt::door::read(&at)
+                .map(|b| Some((c.mime, b)))
+                .map_err(disk);
         }
         let text: String = self
             .db
@@ -519,13 +521,7 @@ impl Clips {
             .execute_batch(&format!("{SCHEMA} COMMIT; VACUUM;"))
             .map_err(sql)?;
         for d in std::fs::read_dir(&self.dir).map_err(disk)?.flatten() {
-            let name = d.file_name();
-            let shard = name.len() == 2
-                && name
-                    .to_string_lossy()
-                    .chars()
-                    .all(|c| c.is_ascii_hexdigit());
-            if shard && d.file_type().is_ok_and(|t| t.is_dir()) {
+            if is_shard(&d.file_name()) && d.file_type().is_ok_and(|t| t.is_dir()) {
                 std::fs::remove_dir_all(d.path()).map_err(disk)?;
             }
         }
@@ -660,18 +656,52 @@ fn head(content: &[u8]) -> Result<String> {
 }
 
 fn write_once(at: &Path, content: &[u8]) -> Result<()> {
-    if at.metadata().is_ok_and(|m| m.len() == content.len() as u64) {
+    let there = fusion_crypt::door::open(at).and_then(|c| Ok((c.len()?, c.is_locked())));
+    // (one from before the databases were locked is written again, locked)
+    if there.is_ok_and(|(len, locked)| {
+        len == content.len() as u64 && (locked || !fusion_crypt::door::locking())
+    }) {
         return Ok(());
     }
     if let Some(d) = at.parent() {
         std::fs::create_dir_all(d).map_err(disk)?;
     }
-    let part = at.with_extension("part");
-    let mut f = std::fs::File::create(&part).map_err(disk)?;
-    private(&part, 0o600)?;
-    f.write_all(content).map_err(disk)?;
-    drop(f);
-    std::fs::rename(&part, at).map_err(disk)
+    // (a name of its own: the program that keeps clips while Fusion is closed may write the same one)
+    let part = at.with_extension(format!("{}.part", std::process::id()));
+    let done = fusion_crypt::door::write(&part, content)
+        .and_then(|_| private(&part, 0o600).map_err(std::io::Error::other))
+        .and_then(|()| std::fs::rename(&part, at));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    done.map_err(disk)
+}
+
+/// Every clip that's a file of its own, below Fusion's home (ADR-150 locks them with the files Fusion makes).
+pub fn files(home: &Path) -> Vec<PathBuf> {
+    let folders = std::fs::read_dir(home.join(DIR))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|d| is_shard(&d.file_name()) && d.file_type().is_ok_and(|t| t.is_dir()));
+    folders
+        .filter_map(|d| std::fs::read_dir(d.path()).ok())
+        .flatten()
+        .flatten()
+        .map(|f| f.path())
+        .filter(|p| {
+            let name = p.file_name().unwrap_or_default().to_string_lossy();
+            !name.starts_with('.') && !name.ends_with(".part")
+        })
+        .collect()
+}
+
+fn is_shard(name: &std::ffi::OsStr) -> bool {
+    name.len() == 2
+        && name
+            .to_string_lossy()
+            .chars()
+            .all(|c| c.is_ascii_hexdigit())
 }
 
 fn private(path: &Path, mode: u32) -> Result<()> {

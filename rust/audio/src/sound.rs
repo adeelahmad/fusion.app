@@ -402,6 +402,30 @@ fn interleave(ch: &[Vec<f32>], from: u64, n: u64) -> Vec<f32> {
     out
 }
 
+/// A WAV file held in memory, as one channel (its channels averaged) and its rate.
+pub fn read_wav(bytes: &[u8]) -> Result<(Vec<f32>, u32)> {
+    let bad =
+        |e: hound::Error| PyError::new("ValueError", format!("the WAV file can't be read: {e}"));
+    let mut r = hound::WavReader::new(bytes).map_err(bad)?;
+    let spec = r.spec();
+    let all: Vec<f32> = match spec.sample_format {
+        hound::SampleFormat::Float => r.samples::<f32>().collect::<std::result::Result<_, _>>(),
+        hound::SampleFormat::Int => {
+            let top = (1u64 << (spec.bits_per_sample.clamp(1, 32) - 1)) as f32;
+            r.samples::<i32>()
+                .map(|v| v.map(|v| v as f32 / top))
+                .collect()
+        }
+    }
+    .map_err(bad)?;
+    let n = usize::from(spec.channels.max(1));
+    let one = all
+        .chunks_exact(n)
+        .map(|c| c.iter().sum::<f32>() / n as f32)
+        .collect();
+    Ok((one, spec.sample_rate))
+}
+
 /// `sf.info(path)`.
 pub fn info(path: &Path) -> Result<Info> {
     Ok(SoundFile::open(path)?.info)

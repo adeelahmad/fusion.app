@@ -13,10 +13,11 @@ use fusion_reads::db;
 use pycompat::Py;
 
 use crate::derived::DerivedStore;
+use crate::highlights;
 use crate::model::{Kind, Origin, Ref};
 use crate::read::{self, Cursor, DEFAULT_LIMIT, Filter};
 
-pub const ROUTES: [&str; 24] = [
+pub const ROUTES: [&str; 32] = [
     "GET /api/resources",
     "GET /api/resources/frames",
     "GET /api/resources/{id}/frames",
@@ -41,6 +42,14 @@ pub const ROUTES: [&str; 24] = [
     "GET /api/changes",
     "GET /api/languages",
     "POST /api/languages/detect",
+    "GET /api/resources/{id}/highlights",
+    "POST /api/resources/{id}/highlights",
+    "GET /api/resource-highlights/{id}",
+    "PATCH /api/resource-highlights/{id}",
+    "DELETE /api/resource-highlights/{id}",
+    "POST /api/resource-highlights/{id}/comments",
+    "PATCH /api/resource-comments/{id}",
+    "DELETE /api/resource-comments/{id}",
 ];
 
 /// A route of these, answered; None for any other (`fusion_reads::api::Extra`).
@@ -154,6 +163,27 @@ fn kinds(req: &Request) -> Result<Vec<Kind>> {
     names(req, "kind", &Kind::ALL, Kind::parse, Kind::as_str)
 }
 
+/// A highlight as a change left it, once the activity list and the pages showing it have heard.
+fn highlight_changed(api: &Api, st: &Arc<fusion_catalogue::Store>, what: &str, h: Py) -> Reply {
+    let (of, id) = match &h {
+        Py::Dict(d) => (db::at(d, "ref").clone(), db::at(d, "id").clone()),
+        _ => (Py::None, Py::None),
+    };
+    api.log(
+        st,
+        Entry::new("edit").detail(fusion_reads::py::dict([
+            ("what", Py::Str(what.into())),
+            ("resource", of.clone()),
+        ])),
+    );
+    api.publish(&fusion_reads::py::dict([
+        ("type", Py::Str("highlights".into())),
+        ("ref", of),
+        ("id", id),
+    ]));
+    Reply::ok(h)
+}
+
 fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
     let st = api.store()?;
     match route {
@@ -222,6 +252,41 @@ fn answer(api: &Arc<Api>, route: &str, req: &Request) -> Result<Reply> {
             &st,
             body_limit(req, 500)?,
         )?)),
+        "GET /api/resources/{id}/highlights" => {
+            let all = highlights::list(&st, Ref::parse(req.param("id"))?)?;
+            Ok(Reply::ok(fusion_reads::py::dict([(
+                "highlights",
+                Py::List(all),
+            )])))
+        }
+        "POST /api/resources/{id}/highlights" => {
+            let r = Ref::parse(req.param("id"))?;
+            let h = highlights::add(&st, r, &req.json()?)?;
+            Ok(highlight_changed(api, &st, "highlight", h))
+        }
+        "GET /api/resource-highlights/{id}" => {
+            Ok(Reply::ok(highlights::get(&st, req.int_param("id")?)?))
+        }
+        "PATCH /api/resource-highlights/{id}" => {
+            let h = highlights::recolor(&st, req.int_param("id")?, &req.json()?)?;
+            Ok(highlight_changed(api, &st, "highlight", h))
+        }
+        "DELETE /api/resource-highlights/{id}" => {
+            let h = highlights::remove(&st, req.int_param("id")?)?;
+            Ok(highlight_changed(api, &st, "highlight removed", h))
+        }
+        "POST /api/resource-highlights/{id}/comments" => {
+            let h = highlights::comment(&st, req.int_param("id")?, &req.json()?)?;
+            Ok(highlight_changed(api, &st, "comment", h))
+        }
+        "PATCH /api/resource-comments/{id}" => {
+            let h = highlights::comment_edit(&st, req.int_param("id")?, &req.json()?)?;
+            Ok(highlight_changed(api, &st, "comment", h))
+        }
+        "DELETE /api/resource-comments/{id}" => {
+            let h = highlights::comment_remove(&st, req.int_param("id")?)?;
+            Ok(highlight_changed(api, &st, "comment removed", h))
+        }
         "GET /api/resources/{id}" => Ok(Reply::ok(read::get(&st, Ref::parse(req.param("id"))?)?)),
         "GET /api/resources/{id}/derivatives" => {
             let r = Ref::parse(req.param("id"))?;

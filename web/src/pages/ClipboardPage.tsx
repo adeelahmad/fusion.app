@@ -1,6 +1,6 @@
 // The clipboard history (ADR-138): what you copied on this computer, kept only once you turn it on. Searched here,
 // in Quick Search and by Fusion's keyboard. Forbidden apps, a limit or none, and Clear are all here.
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {AlertDialog} from '@react-spectrum/s2/AlertDialog';
 import {Button} from '@react-spectrum/s2/Button';
@@ -13,12 +13,13 @@ import {TextField} from '@react-spectrum/s2/TextField';
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {style} from '@react-spectrum/s2/style' with {type: 'macro'};
 import {api, del, get, post, put, qs, useApi} from '../api';
+import {pausedUntil, pauseClips, resumeClips} from '../capture/clips';
 import {ago, dateTime, plural, size} from '../format';
 import {Empty, ErrorNote, Loading, Page, PageHeader, Section} from '../components/Page';
 
 interface App {id: string; name: string}
-interface Settings {on: boolean; days: number; gb: number; pictures: boolean; skip_secrets: boolean; forbidden: App[]}
-interface View {settings: Settings; size: {clips: number; bytes: number}; apps: App[]; captures: boolean}
+interface Settings {on: boolean; days: number; gb: number; pictures: boolean; skip_secrets: boolean; forbidden: App[]; closed: boolean; until: number}
+interface View {settings: Settings; paused: boolean; size: {clips: number; bytes: number}; apps: App[]; captures: boolean; helper: boolean}
 interface Clip {
   id: string; kind: 'text' | 'link' | 'picture' | 'files'; text: string; cut?: boolean; app: string; app_name: string;
   last: number; uses: number; bytes: number; mime: string;
@@ -145,6 +146,26 @@ function History({view, onChanged}: {view: View; onChanged: () => void}) {
   );
 }
 
+/** Pause and Resume, above everything while the history is on; how it stands is always said. */
+function Pausing({view, reload}: {view: View; reload: () => void}) {
+  let act = (p: Promise<unknown>) => p.then(reload, oops);
+  return (
+    <Section title={view.paused ? pausedUntil(view.settings.until) : 'Keeping what you copy'} attn="low"
+      description={view.paused ? 'What you copy now is never kept, not even after you resume.' : 'Pause before you copy something private.'}>
+      {view.paused
+        ? <div className={row}><Button variant="accent" onPress={() => act(resumeClips())}>Resume</Button></div>
+        : (
+          <div className={row} role="group" aria-label="Pause the clipboard history">
+            <span>Pause</span>
+            <ActionButton onPress={() => act(pauseClips(15))}>15 minutes</ActionButton>
+            <ActionButton onPress={() => act(pauseClips(60))}>1 hour</ActionButton>
+            <ActionButton onPress={() => act(pauseClips())}>Until I resume</ActionButton>
+          </div>
+        )}
+    </Section>
+  );
+}
+
 function Kept({view, onChange}: {view: View; onChange: (c: Partial<Settings>) => void}) {
   let s = view.settings;
   let [name, setName] = useState('');
@@ -154,9 +175,21 @@ function Kept({view, onChange}: {view: View; onChange: (c: Partial<Settings>) =>
     <Section title="What’s kept">
       <div className={column} style={{maxWidth: 640}}>
         <Switch isSelected={s.on} onChange={on => onChange({on})}>Keep a history of what you copy</Switch>
+        {view.captures && (
+          <>
+            <Switch isSelected={s.closed} isDisabled={!s.on} onChange={closed => onChange({closed})}>Keep going while Fusion is closed</Switch>
+            {s.on && s.closed && (
+              <span className={muted}>
+                {view.helper
+                  ? 'After you quit Fusion, a small part of it goes on in the background and starts when you log in. Turn this off to stop it.'
+                  : 'The background part isn’t running. Open Fusion.app once. If this stays, allow Fusion in System Settings › General › Login Items.'}
+              </span>
+            )}
+          </>
+        )}
         <span className={muted}>
           {view.captures
-            ? 'Fusion.app watches the clipboard while it’s open. macOS may ask once whether Fusion may read what other apps copy: choose Allow. It’s kept on this computer unless you turn on sync, no AI can read it, and it isn’t in your backups.'
+            ? 'macOS may ask once whether Fusion may read what other apps copy: choose Allow. It’s kept on this computer unless you turn on sync, no AI can read it, and it isn’t in your backups.'
             : 'Copying is only watched by Fusion.app on a Mac. The history is kept on this computer unless you turn on sync.'}
         </span>
         <span><a href="/settings/sync">Sync with your other devices</a></span>
@@ -205,6 +238,15 @@ export default function ClipboardPage() {
       oops(e);
     }
   };
+  // a pause that runs out shows by itself
+  let until = res.data?.paused ? res.data.settings.until : 0;
+  let {reload} = res;
+  useEffect(() => {
+    if (until > 0) {
+      let t = setTimeout(reload, Math.min(Math.max(until - Date.now(), 0) + 500, 2 ** 31 - 1));
+      return () => clearTimeout(t);
+    }
+  }, [until, reload]);
   return (
     <Page>
       <PageHeader title="Clipboard" description="What you copied, kept once you turn it on. Find it again here, in Quick Search or with Fusion’s keyboard."
@@ -219,6 +261,7 @@ export default function ClipboardPage() {
         )} />
       <ErrorNote error={res.error} onRetry={res.reload} />
       {!res.data && !res.error && <Loading />}
+      {res.data?.settings.on && <Pausing view={res.data} reload={res.reload} />}
       {/* what you copied comes first once there's any; until then, turning it on */}
       {res.data && res.data.size.clips === 0 && <Kept view={res.data} onChange={change} />}
       {res.data && <History key={`history-${cleared}`} view={res.data} onChanged={res.reload} />}

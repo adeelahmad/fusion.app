@@ -18,6 +18,7 @@ import {ApiError, get, post, qs, useApi} from '../api';
 import {clock, date, plural} from '../format';
 import {navigate, setParams, useLocation} from '../router';
 import {shrink} from '../pages/ScenesPage';
+import {wavOf} from '../capture/sound';
 import {TypePicker} from './FileSearch';
 import {Empty, ErrorNote, Loading, Page, PageHeader, Section} from './Page';
 import '../resources/resources.css';
@@ -124,6 +125,7 @@ export function MeaningSearch() {
   let [text, setText] = useState(q);
   let [tags, setTags] = useState(tag);
   let [still, setStill] = useState<string | null>(null);
+  let [sound, setSound] = useState<{url: string; name: string} | null>(null);
   let [found, setFound] = useState<Found | null>(null);
   let [error, setError] = useState<Error | null>(null);
   let [busy, setBusy] = useState(false);
@@ -133,7 +135,8 @@ export function MeaningSearch() {
   let collection = params.get('collection') || '';
   useEffect(() => setText(q), [q]);
   useEffect(() => setTags(tag), [tag]);
-  let asking = !!(q.trim() || like || still);
+  let given = !!(still || sound);
+  let asking = !!(q.trim() || like || given);
   useEffect(() => {
     let n = ++asked.current;
     if (!asking) {
@@ -146,8 +149,8 @@ export function MeaningSearch() {
       tag: tag || undefined, collection: collection || undefined, limit: only === 'all' ? 8 : 40};
     setBusy(true);
     setError(null);
-    (still
-      ? post<Found>(`/api/search/everything${qs(narrow)}`, {image: still})
+    (given
+      ? post<Found>(`/api/search/everything${qs(narrow)}`, {image: still || undefined, sound: sound?.url, text: q.trim() || undefined})
       : get<Found>(`/api/search/everything${qs(like
         ? {...narrow, like, t: params.get('t') || undefined, kind: params.get('kind') || undefined}
         : {...narrow, q: q.trim()})}`))
@@ -159,9 +162,9 @@ export function MeaningSearch() {
         }
       })
       .finally(() => n === asked.current && setBusy(false));
-  }, [q, like, params.get('t'), params.get('kind'), still, only, from, to, tag, collection, again]);
+  }, [q, like, params.get('t'), params.get('kind'), still, sound, only, from, to, tag, collection, again]);
+  // words beside a picture or a sound are read together with it: this photo, "but at night"
   let words = (v: string) => {
-    setStill(null);
     setParams({q: v.trim() || null, like: null, t: null, kind: null});
   };
   let picture = async (file: Blob | null | undefined) => {
@@ -170,14 +173,27 @@ export function MeaningSearch() {
     }
     try {
       let url = await shrink(file, 896);
-      setParams({q: null, like: null, t: null, kind: null});
+      setParams({like: null, t: null, kind: null});
       setStill(url);
     } catch (e) {
       ToastQueue.negative((e as Error).message);
     }
   };
+  let hear = async (file: File | null | undefined) => {
+    if (!file) {
+      return;
+    }
+    try {
+      let url = await wavOf(file, 30);
+      setParams({like: null, t: null, kind: null});
+      setSound({url, name: file.name});
+    } catch {
+      ToastQueue.negative('That sound can’t be read here. An MP3, M4A or WAV works.');
+    }
+  };
   let more = (kind: string) => (h: Hit) => {
     setStill(null);
+    setSound(null);
     setParams({q: null, like: h.resource || null, kind, t: h.t0 != null ? String(h.t0) : null});
   };
   let groups = (found?.groups || []).filter(g => g.hits.length > 0);
@@ -186,7 +202,7 @@ export function MeaningSearch() {
   return (
     <Page width="wide">
       <PageHeader title="Search"
-        description={still ? 'What is like the picture you gave' : like ? 'What is like the file you picked' : q ? `What is close in meaning to “${q}”` : 'Describe what you’re after: words, pictures, moments of videos and sounds are all searched at once'}
+        description={given ? `What is like the ${[still && 'picture', sound && 'sound'].filter(Boolean).join(' and ')} you gave${q ? `, with “${q}”` : ''}` : like ? 'What is like the file you picked' : q ? `What is close in meaning to “${q}”` : 'Describe what you’re after: words, pictures, moments of videos and sounds are all searched at once'}
         actions={<ActionButton onPress={readMedia}><Text>Read my pictures, videos and sounds</Text></ActionButton>} />
       <section className="fu-section" data-attn="high" aria-label="Search">
         <div className={style({display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end'})}
@@ -201,6 +217,9 @@ export function MeaningSearch() {
             onSubmit={words} onClear={() => words('')} size="L" styles={style({flexGrow: 1, minWidth: 240})} />
           <FileTrigger acceptedFileTypes={['image/*']} onSelect={l => picture(l?.[0])}>
             <Button variant="secondary">Search with a picture</Button>
+          </FileTrigger>
+          <FileTrigger acceptedFileTypes={['audio/*']} onSelect={l => hear(l?.[0])}>
+            <Button variant="secondary">Search with a sound</Button>
           </FileTrigger>
           <TypePicker value="everything" />
         </div>
@@ -226,9 +245,17 @@ export function MeaningSearch() {
         {still && (
           <div className={style({display: 'flex', gap: 12, alignItems: 'center'})}>
             <img src={still} alt="The picture you’re searching with" style={{height: 72, borderRadius: 6}} />
-            <ActionButton size="S" onPress={() => setStill(null)}><Text>Take it away</Text></ActionButton>
+            <ActionButton size="S" aria-label="Take the picture away" onPress={() => setStill(null)}><Text>Take it away</Text></ActionButton>
           </div>
         )}
+        {sound && (
+          <div className={style({display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap'})}>
+            <audio src={sound.url} controls aria-label={`The sound you’re searching with: ${sound.name}`} />
+            <span>{sound.name}</span>
+            <ActionButton size="S" aria-label="Take the sound away" onPress={() => setSound(null)}><Text>Take it away</Text></ActionButton>
+          </div>
+        )}
+        {given && <p className={style({font: 'ui-sm', color: 'neutral-subdued'})}>Add words above to say more, such as “but at night”.</p>}
       </section>
       <ErrorNote error={error} onRetry={() => setAgain(n => n + 1)} />
       {busy && !found && <Loading />}

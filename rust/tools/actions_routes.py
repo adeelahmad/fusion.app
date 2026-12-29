@@ -128,7 +128,8 @@ def from_web(routes):
 def from_rust(routes):
     # (and search over every kind of file, which has no page yet: ADR-141)
     for f in [*files(ROOT / "rust" / "app" / "src", "*.rs"), ROOT / "rust" / "steps" / "src" / "finder" / "mod.rs",
-              ROOT / "rust" / "papers" / "src" / "api.rs", ROOT / "rust" / "noticed" / "src" / "api.rs"]:
+              ROOT / "rust" / "papers" / "src" / "api.rs", ROOT / "rust" / "noticed" / "src" / "api.rs",
+              ROOT / "rust" / "todos" / "src" / "api.rs"]:
         text = f.read_text(encoding="utf-8", errors="replace")
         for block in re.findall(r"pub const ROUTES: \[&str; \d+\] = \[(.*?)\];", text, re.S):
             for r in re.findall(r'"([A-Z]+) (/api/[^"]+)"', block):

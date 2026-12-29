@@ -1,6 +1,7 @@
 // To-dos (ADR-163): what there is to do, a line each, in a project or an area or in none. Added here, on a home's page,
-// from a phone, a Watch, Siri or the assistant; one table behind them all.
-import {useState} from 'react';
+// from a phone, a Watch, Siri or the assistant; one table behind them all. Under them, what there is to do elsewhere
+// (ADR-180): checkboxes in notes, promises in calls, asks in email.
+import {type ReactNode, useState} from 'react';
 import {Button} from '@react-spectrum/s2/Button';
 import {ActionButton} from '@react-spectrum/s2/ActionButton';
 import {Checkbox} from '@react-spectrum/s2/Checkbox';
@@ -15,6 +16,9 @@ import {useEvents} from '../events';
 import {navigate} from '../router';
 import {Empty, ErrorNote, Page, PageHeader} from '../components/Page';
 import {HomePicker, type Home} from './HomesPage';
+import {TodoLine} from './TodoLines';
+import {type Line, useEverything} from './todos';
+import {go} from '../shell/Shell';
 import './homes.css';
 
 export interface Todo {
@@ -89,9 +93,9 @@ function Row({todo, homes, inHome, onChanged}: {todo: Todo; homes: Home[]; inHom
   );
 }
 
-/** The to-dos of one home, or all of them, with a line to add one. */
-export function TodoList({home, homes}: {home?: number; homes: Home[]}) {
-  let [done, setDone] = useState(false);
+/** The to-dos of one home, or all of them, with a line to add one. `more`: what else there is to do, given whether the
+ * ones that are done show too; null when there's nothing. */
+export function TodoList({home, homes, more, done, onDone}: {home?: number; homes: Home[]; more?: ReactNode; done: boolean; onDone: (on: boolean) => void}) {
   let [text, setText] = useState('');
   let [into, setInto] = useState<number | null>(null);
   let [busy, setBusy] = useState(false);
@@ -125,7 +129,7 @@ export function TodoList({home, homes}: {home?: number; homes: Home[]}) {
         <Button variant="accent" type="submit" isPending={busy} isDisabled={!text.trim()}><Add /><Text>Add</Text></Button>
       </form>
       <ErrorNote error={res.error} onRetry={res.reload} />
-      {res.data && todos.length === 0 && (home == null
+      {res.data && todos.length === 0 && !more && (home == null
         ? <Empty title="Nothing to do">Add one above, tell Siri “Add a to-do to Fusion”, or add it on your phone or Apple Watch.</Empty>
         : <p className={muted}>Nothing to do here.</p>)}
       {todos.length > 0 && (
@@ -133,18 +137,33 @@ export function TodoList({home, homes}: {home?: number; homes: Home[]}) {
           {todos.map(t => <Row key={t.id} todo={t} homes={homes} inHome={home != null} onChanged={res.reload} />)}
         </ul>
       )}
-      <Switch isSelected={done} onChange={setDone}>Show the ones that are done</Switch>
+      {more}
+      <Switch isSelected={done} onChange={onDone}>Show the ones that are done</Switch>
     </div>
   );
 }
 
+const PLACES: [Line['from'], string][] = [['notes', 'In your notes'], ['talk', 'You said you would'], ['email', 'From your email']];
+
 export default function TodosPage() {
   let homes = useApi<{homes: Home[]}>('/api/homes');
+  let [done, setDone] = useState(false);
+  let res = useEverything(done);
+  let d = res.data;
+  let line = {today: d?.today || today(), reload: res.reload};
+  let parts = PLACES.map(([from, title]) => ({title, lines: (d?.todos || []).filter(l => l.from === from)})).filter(p => p.lines.length);
+  let found = d?.suggested || [];
   return (
     <Page>
-      <PageHeader title="To-dos" description="What there is to do, in your projects and areas or on its own."
+      <PageHeader title="To-dos" description="What there is to do: your list, the checkboxes in your notes, and what calls and email leave you to do."
         actions={<ActionButton onPress={() => navigate('/homes')}>Homes</ActionButton>} />
-      <TodoList homes={homes.data?.homes || []} />
+      <TodoList homes={homes.data?.homes || []} done={done} onDone={setDone} more={parts.length || found.length ? <>
+        {found.length > 0 && <section className="fu-cupart"><h3>Should these be on your list?</h3>
+          <ul>{found.map(l => <TodoLine key={l.ref} l={l} {...line} suggested />)}</ul></section>}
+        {parts.map(p => <section key={p.title} className="fu-cupart"><h3>{p.title}</h3><ul>{p.lines.map(l => <TodoLine key={l.ref} l={l} {...line} />)}</ul></section>)}
+      </> : null} />
+      <ErrorNote error={res.error} onRetry={res.reload} />
+      {d && !d.me_known && <p className={muted}>Fusion can also find what you said you’d do in calls, and what email asks of you, once it knows which voice is yours. <a className="fu-culink" href="/catch-up" onClick={e => go(e, '/catch-up')}>Say which one is you</a></p>}
     </Page>
   );
 }

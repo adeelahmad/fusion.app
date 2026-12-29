@@ -114,12 +114,14 @@ pub mod film;
 pub mod finder;
 pub mod functions;
 pub mod gemma;
+pub mod gemma4;
 pub mod hooks;
 pub mod http;
 pub mod image;
 pub mod judge;
 pub mod language;
 pub mod listen;
+pub mod live;
 pub mod llm;
 pub mod lookalike;
 pub mod loops;
@@ -257,6 +259,7 @@ pub fn steps() -> Vec<Arc<dyn fusion_flow::Step>> {
     out.extend(sounds::steps());
     out.extend(everything::steps());
     out.extend(decide::steps());
+    out.push(Arc::new(gemma4::Ask::new()));
     // Google's MediaPipe models (ADR-135)
     out.extend(mediapipe::steps());
     out.extend(shots::steps());

@@ -199,6 +199,7 @@ fn every_built_in_step_has_its_role() {
         ("image.masks", Extract),
         ("sound.embed", Extract),
         ("search.sounds", Query),
+        ("media.ask", Extract),
         ("media.embed", Extract),
         ("search.everything", Query),
         ("decide.choice", Extract),

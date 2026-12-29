@@ -186,6 +186,48 @@ impl Pages {
         self.pdf.pages().len()
     }
 
+    /// The part of page `n` (from 1) inside `rect`, drawn at `dpi`: `[x0, y0, x1, y1]` in the page's user space, as a
+    /// PDF annotation says where it is (the page's turn and crop are worked in here).
+    pub fn draw_part(
+        &self,
+        n: usize,
+        rect: [f64; 4],
+        dpi: f32,
+        max_side: u32,
+    ) -> Result<RgbImage, ReadError> {
+        let pages = self.pdf.pages();
+        let page = pages
+            .get(n.wrapping_sub(1))
+            .ok_or_else(|| ReadError::broken(format!("the PDF has no page {n}")))?;
+        let on_page = page.initial_transform(true);
+        let [a, b, c, d, e, f] = on_page.as_coeffs();
+        // (its corners where the page is drawn: a turned page turns them too)
+        let corners = [(0, 1), (2, 1), (0, 3), (2, 3)].map(|(x, y)| {
+            let (x, y) = (rect[x], rect[y]);
+            (a * x + c * y + e, b * x + d * y + f)
+        });
+        let least = |of: fn(&(f64, f64)) -> f64| corners.iter().map(of).fold(f64::MAX, f64::min);
+        let most = |of: fn(&(f64, f64)) -> f64| corners.iter().map(of).fold(f64::MIN, f64::max);
+        let (w, _) = page.render_dimensions();
+        let drawn = self.draw(n, dpi, max_side)?;
+        let scale = f64::from(drawn.width()) / f64::from(w.max(1.0));
+        let px = |v: f64, end: u32| (v * scale).round().clamp(0.0, f64::from(end)) as u32;
+        let (x0, x1) = (
+            px(least(|p| p.0), drawn.width()),
+            px(most(|p| p.0), drawn.width()),
+        );
+        let (y0, y1) = (
+            px(least(|p| p.1), drawn.height()),
+            px(most(|p| p.1), drawn.height()),
+        );
+        if x1 <= x0 || y1 <= y0 {
+            return Err(ReadError::broken(format!(
+                "that part isn't on page {n} any more"
+            )));
+        }
+        Ok(image::imageops::crop_imm(&drawn, x0, y0, x1 - x0, y1 - y0).to_image())
+    }
+
     /// Page `n` (from 1) drawn at `dpi` on white, its longest side at most `max_side` pixels.
     pub fn draw(&self, n: usize, dpi: f32, max_side: u32) -> Result<RgbImage, ReadError> {
         let pages = self.pdf.pages();

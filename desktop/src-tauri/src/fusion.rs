@@ -42,21 +42,42 @@ pub const A_ADD: &str = "pytts_add_file";
 pub const A_SEARCH: &str = "pytts_search";
 pub const A_KEYBOARD: &str = "fusion_keyboard";
 pub const A_STOP_RECORDING: &str = "fusion_stop_recording";
+pub const A_CLIPS_15: &str = "fusion_clips_pause_15";
+pub const A_CLIPS_60: &str = "fusion_clips_pause_60";
+pub const A_CLIPS_PAUSE: &str = "fusion_clips_pause";
+pub const A_CLIPS_RESUME: &str = "fusion_clips_resume";
 /// Their labels, in the menu's order.
-pub const ACTIONS: [(&str, &str); 8] = [
+pub const ACTIONS: [(&str, &str); 12] = [
     (A_STOP_RECORDING, "Stop Recording"),
     (A_PAUSE, "Pause Workers"),
     (A_RESUME, "Resume Workers"),
     (A_LIMIT_ONE, "Limit Workers to 1"),
     (A_LIMIT_CONFIGURED, "Limit to Configured"),
+    (A_CLIPS_15, "Pause Clipboard for 15 Minutes"),
+    (A_CLIPS_60, "Pause Clipboard for an Hour"),
+    (A_CLIPS_PAUSE, "Pause Clipboard Until I Resume"),
+    (A_CLIPS_RESUME, "Resume Clipboard"),
     (A_ADD, "Add File\u{2026}"),
     (A_SEARCH, "Search\u{2026}"),
     (A_KEYBOARD, "Set Up Keyboard\u{2026}"),
 ];
 /// The menu bar menu's Fusion part (`wrapper::presence::tray_settings`).
 #[cfg(target_os = "macos")]
-pub const TRAY_ITEMS: [&str; 8] = [A_STOP_RECORDING, A_PAUSE, A_RESUME, A_LIMIT_ONE, A_LIMIT_CONFIGURED, A_ADD, A_SEARCH, A_KEYBOARD];
-/// The menu's Fusion part; the keyboard is a Mac's.
+pub const TRAY_ITEMS: [&str; 12] = [
+    A_STOP_RECORDING,
+    A_PAUSE,
+    A_RESUME,
+    A_LIMIT_ONE,
+    A_LIMIT_CONFIGURED,
+    A_CLIPS_15,
+    A_CLIPS_60,
+    A_CLIPS_PAUSE,
+    A_CLIPS_RESUME,
+    A_ADD,
+    A_SEARCH,
+    A_KEYBOARD,
+];
+/// The menu's Fusion part; the keyboard and the clipboard history are a Mac's.
 #[cfg(not(target_os = "macos"))]
 pub const TRAY_ITEMS: [&str; 7] = [A_STOP_RECORDING, A_PAUSE, A_RESUME, A_LIMIT_ONE, A_LIMIT_CONFIGURED, A_ADD, A_SEARCH];
 /// Fusion's Settings page, opened in the web app's window by the app menu's Settings… (Cmd+, on a Mac,
@@ -74,6 +95,9 @@ pub struct Live {
     limited: AtomicBool,
     /// Cameras, microphones or screens are being recorded (ADR-158).
     recording: AtomicBool,
+    /// The clipboard history is on; until when it's paused (ms since 1970; 0: it isn't, -1: until it's resumed).
+    clips: AtomicBool,
+    clips_until: AtomicI64,
     /// The window was put in the menu bar (macOS: the Dock icon went with it).
     in_menu_bar: AtomicBool,
     /// The last pop-up shown (Fusion's `seq`), once the first look has said where they are.
@@ -249,6 +273,10 @@ pub fn tray_action(app: &AppHandle, id: &str) -> bool {
         A_LIMIT_ONE => post(app, "/api/workers", json!({"limit": 1, "by": "menu bar"})),
         A_LIMIT_CONFIGURED => post(app, "/api/workers", json!({"limit": null, "by": "menu bar"})),
         A_STOP_RECORDING => post(app, "/api/recorder/stop", json!({})),
+        A_CLIPS_15 => post(app, "/api/clips/pause", json!({"minutes": 15})),
+        A_CLIPS_60 => post(app, "/api/clips/pause", json!({"minutes": 60})),
+        A_CLIPS_PAUSE => post(app, "/api/clips/pause", json!({})),
+        A_CLIPS_RESUME => post(app, "/api/clips/resume", json!({})),
         A_ADD => add_files(app),
         A_SEARCH => open_quick(app),
         A_KEYBOARD => {
@@ -274,6 +302,27 @@ pub fn item_enabled(app: &AppHandle, action: &str) -> bool {
         A_STOP_RECORDING => l.recording.load(Ordering::Relaxed),
         _ => true,
     }
+}
+
+/// Whether a menu item is there now: pausing the clipboard history while it's kept, resuming it while it's paused, and
+/// neither while it's off.
+pub fn item_shown(app: &AppHandle, action: &str) -> bool {
+    let Some(l) = app.try_state::<Live>() else { return true };
+    let (on, paused) = (l.clips.load(Ordering::Relaxed), l.clips_until.load(Ordering::Relaxed) != 0);
+    match action {
+        A_CLIPS_15 | A_CLIPS_60 | A_CLIPS_PAUSE => on && !paused,
+        A_CLIPS_RESUME => on && paused,
+        _ => true,
+    }
+}
+
+/// The label of an item that says how things are; none: its own.
+pub fn item_label(app: &AppHandle, action: &str) -> Option<String> {
+    if action != A_CLIPS_RESUME {
+        return None;
+    }
+    let until = app.try_state::<Live>()?.clips_until.load(Ordering::Relaxed);
+    (until > 0).then(|| format!("Resume Clipboard (Paused Until {})", crate::clipboard::clock(until)))
 }
 
 fn post(app: &AppHandle, path: &'static str, body: Value) {
@@ -321,7 +370,12 @@ fn poll(app: &AppHandle) {
     let (paused, limited) = (paused.unwrap_or(false), limited.unwrap_or(false));
     // every one is looked at and kept (no short cut), and any that differs counts
     let now = [(&live.known, known), (&live.paused, paused), (&live.limited, limited), (&live.recording, recording)];
-    let changed = keep(now);
+    // (from its settings' file: the same whether Fusion answers or not)
+    let rules = desktop_core::clips::Rules::read(&P::home());
+    let clips_paused = rules.on && rules.paused(desktop_core::clips::now());
+    let until = if clips_paused { rules.until } else { 0 };
+    let clips = keep([(&live.clips, rules.on)]) | (live.clips_until.swap(until, Ordering::Relaxed) != until);
+    let changed = keep(now) | clips;
     if !changed {
         return;
     }
@@ -330,6 +384,7 @@ fn poll(app: &AppHandle) {
         (false, _, _) => "Fusion: not answering".to_string(),
         (true, true, _) => "Fusion: paused".to_string(),
         (true, false, true) => "Fusion: one file at a time".to_string(),
+        _ if clips_paused => "Fusion: clipboard history paused".to_string(),
         _ => "Fusion".to_string(),
     };
     #[cfg(feature = "tray-menu")]

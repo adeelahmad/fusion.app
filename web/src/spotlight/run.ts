@@ -2,6 +2,7 @@
 import {ToastQueue} from '@react-spectrum/s2/Toast';
 import {api, get, post} from '../api';
 import {askAssistant, openAssistant} from '../assistant/dock';
+import {pausedUntil, pauseClips, resumeClips} from '../capture/clips';
 import {act, PauseOverview} from '../components/Pause';
 import {navigate} from '../router';
 import {intend} from './intent';
@@ -12,6 +13,21 @@ let scheme: (() => void) | null = null;
 export const canSwitch = (f: (() => void) | null) => {
   scheme = f;
 };
+
+/** The clipboard history paused for an hour, or resumed; its page when it's off. */
+async function clips() {
+  let v = await get<{settings: {on: boolean}; paused: boolean}>('/api/clips/settings');
+  if (!v.settings.on) {
+    return navigate('/clipboard');
+  }
+  if (v.paused) {
+    await resumeClips();
+    ToastQueue.positive('Clipboard history is on again.', {timeout: 4000});
+  } else {
+    let now = await pauseClips(60) as {until: number};
+    ToastQueue.positive(`Clipboard history: ${pausedUntil(now.until).toLowerCase()}. Nothing you copy until then is kept.`, {timeout: 6000});
+  }
+}
 
 /** Opens an address of the app, or does what one beginning `!` names. `?do=` is taken off: the page is told in memory. */
 export function follow(href: string, text = '') {
@@ -24,6 +40,8 @@ export function follow(href: string, text = '') {
       return scheme?.();
     case '!pause':
       return void get<PauseOverview>('/api/pause').then(p => act(p.here.paused.paused ? 'resume' : 'finish', 'here'), e => ToastQueue.negative(e.message));
+    case '!clips':
+      return void clips().catch(e => ToastQueue.negative(e.message));
   }
   if (!href.startsWith('/') || href.startsWith('//')) {
     return;

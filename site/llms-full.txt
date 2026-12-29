@@ -149,6 +149,7 @@ Write, draw and link your own thinking next to everything Fusion found.
 - **Knowledge editor** (Developed and tested): A rich editor (BlockSuite, the editor AFFiNE is built on) on every recording, person, topic, collection and name in the graph: headings, lists, quotes, code, tables, pictures and files, kept as you type.
 - **Visual whiteboards** (Developed, not yet tested for real): Switch any page to an endless canvas: place notes, shapes, pictures and links side by side and arrange your thinking in space.
 - **Connected notes** (Tested on a Mac): Type @ for people and names, # for recordings and collections. Each page lists the pages that link to it, so notes, people and sources stay connected.
+- **Highlight and comment on PDFs** (Developed, not yet tested for real): Mark words in five colours or a part of a page, write comments, and link each one from your notes. Export or print with them or without. The PDF itself never changes.
 - **Your own dictionary** (Tested on a Mac): Words and snippets with shortcuts, and ideas for more from your own recordings, documents and email.
 - **Clipboard history** (Developed, not yet tested for real): Everything you copy on your Mac, searchable, pictures too. Forbid apps, set a limit or keep it all. It stays on your computer unless you sync it.
 - **To-dos where they belong** (Tested on a Mac): To-dos in your projects and areas, added on the computer, by Siri, or from the Watch with no connection.
@@ -189,7 +190,7 @@ Automate anything on a visual canvas, no code needed.
 - **Proofread and summarise** (Tested on a Mac): English text corrected or summed up by small local models, with no AI set up.
 - **Search everything at once** (Tested on a Mac): One sentence or picture finds what was said, written, photographed, filmed or heard.
 - **Decisions you can count on** (Tested on a Mac): Choose one, yes or no, or a score, by a small local model that says how sure it is.
-- **Read aloud** (Tested on a Mac): Any text spoken in one of 59 voices and ten languages, made on your computer.
+- **Read aloud** (Tested on a Mac): Any text spoken in one of 68 voices and twelve languages, Punjabi and Urdu among them, or in your own voice. Made on your computer.
 - **Run control** (Developed and tested): Cancel, retry a failed item or replay from any step, and see a file's path through a run.
 - **Pause and resume** (Tested on a Mac): Pause a run, a machine or everything. The work stops, its memory is freed, and Resume carries on where it stopped.
 - **Webhooks and triggers** (Developed and tested): Start or resume runs from webhooks, events, tags or new files.
@@ -370,6 +371,7 @@ Private by default, one app, running on your own hardware.
 - Whisper on another machine's GPU: a Transcribe (whisper) node runs on one of your nodes or a pool; a pool tries your own GPU machines first, then rents one from Lambda Cloud (plugin.lambda.machine) with your grant; only the sound, the model and the settings go there
 - Namespaces (Work, Home and more): kept apart in every way, each its own home; a switcher you can reorder; search across them as a facet; MCP lists them and searches one or all
 - Homes, the PARA way: projects, areas and resources, nested; one home per topic, person, dataset or collection; recordings follow their topics; Needs a home with guesses; Review of projects; Undo; /api/homes, MCP list_homes and get_home
+- Everything there is to do, collected for the open namespace and shown on Home and To-dos: your to-dos, the checkboxes in your notes, what you said you'd do in calls and what email asks of you; found ones are suggestions to add or put away; ticked in one place, ticked in both; by rules on your computer, free; /api/todos/all
 - To-dos in your projects and areas: add them on the computer, by Siri, a shortcut, a link, the Apple Watch or the assistant, with or without a connection; tick off, a due day, move, Undo; /api/todos
 - Kinds of things (the ontology): Person, Organisation, Place, Project, Event and your own kinds, nested; typed links between things (works on, member of, attended…) checked against their kinds; Needs a kind with DBpedia and name guesses; Undo; /api/kinds, MCP list_kinds and get_kind
 - AI guesses for homes and kinds (Ask AI to guess, and once a day by itself; nothing filed until you press), links offered from the graph (From the graph), and Library › Days: one day's recordings, files, people heard, things filed and notes, with Back and Next; /api/day, MCP get_day
@@ -422,12 +424,14 @@ Private by default, one app, running on your own hardware.
 - Run a program (exec.cli): a command-line tool in the sandbox as a node, succeeded / failed branches
 - More small nodes (PR 88): pictures (boxes drawn, resize, regions, corners), sound features (loudness, pitch, tempo), speakers onto transcript lines, text (keywords, links, tidy, tone of documents and email, names via the AI model), export as JSON / XML and boxes as COCO / YOLO; built-in flow text-analysis
 - Body pose (ViTPose), where people look (MobileGaze), Segment Anything cut-outs (SlimSAM); built-in flows bodies-and-gaze and video-bodies-and-gaze, run by hand
+- Live: hands, faces, bodies, objects, cut-outs and 521 sounds found as the camera and microphone see and hear them, with the background blurred or cleared; nothing kept unless you save a picture
+- Gemma 4 on this computer: a larger free model for Ask and every AI step, which also reads pictures and sounds; Ask Gemma on the canvas, and Gemma 4 or GLiNER2.5-Decide in the decision nodes
 - Hands, face mesh, 3D bodies and 521 sounds (MediaPipe) on this computer: gestures, quick face finding, whole body, what kind of thing, how alike two pictures look; Objects with RF-DETR or EfficientDet; flows picture-detail and sound-classes
 - Cut-outs: draw over anything in a picture, or let a step find people, hair, clothes and everyday things; change the background; follow a thing through a video (EdgeTAM)
 - Proofread and Summarise with no AI set up (Google's 200M models, English), and MobileBERT for the tone of a text
-- Search everything by meaning at once: recordings, files, pictures, moments of videos and sounds, from a sentence, a picture or a file like it, narrowed by date, tag or collection (EmbeddingGemma 2); node, MCP tool and Ask too
+- Search everything by meaning at once: recordings, files, pictures, moments of videos and sounds, from a sentence, a picture, a sound, words with either, or a file like it, narrowed by date, tag or collection (EmbeddingGemma 2); node, MCP tool and Ask too
 - Decisions without a chat model: Choose one, Yes or no and Score nodes over text, pictures and sound, with how likely each answer is, taught by a few examples if you like; POST /api/decide and MCP decide
-- Read aloud: text spoken in one of 59 voices and ten languages, made on this computer (Kokoro, Pocket TTS), kept beside the file; the same voices in voice chat on every system
+- Read aloud: text spoken in one of 68 voices and twelve languages, made on this computer (Kokoro, Pocket TTS, ZONOS3-Mini, Phonon), with the time of each word, kept beside the file; the same voices in voice chat on every system
 - Transcribe with Parakeet: a quick speech-to-text node for 25 European languages, no graphics card needed
 - Sound search (CLAP): every new recording and video listened to every ten seconds, tagged (speech, music, applause, dog barking…); Search page 'Moments that sound like…', 'Listen to my recordings' backfill, MCP search_sounds
 - Loop nodes: For each and Repeat (while / until, most rounds, cancel), each running a body flow
@@ -551,6 +555,7 @@ Private by default, one app, running on your own hardware.
 - Document nodes: doc.meta, doc.text, doc.render, doc.ocr, doc.split, doc.to_pdf (PDF/A via anytopdf-rs); PDF, DOCX, PPTX, XLSX/ODS, ODT/ODP, MD, HTML, EPUB, TXT
 - Search by meaning over documents, emails and OCR text (text.embed in the document, email and video flows), older files caught up in the background, Ask and MCP search_meaning
 - Documents, emails and web pages read like transcripts: the resource page shows the text by page with Find, names highlighted and linked, and the people, mentioned, graph, ask, tags, notes, language, datasets and analysis panels (no player); the names they say go into the graph (text.names); Ask and MCP read_document
+- Highlight and comment on PDFs, as in Logseq: the PDF as it looks, words highlighted in five colours, areas drawn round a figure or a scan, comments, a list by page, a link to each highlight for your notes, outline, find, zoom, and light, warm and dark pages; exported or printed with your annotations or without, as annotations other PDF apps can change; the PDF itself is never changed
 - Page layout of PDFs on your computer (docling.rs: heron layout model, TableFormer, reading order, OCR of scans) as four atomic nodes: doc.layout (headings, paragraphs, lists, tables, pictures, captions, forms, check boxes), doc.reading_order (Markdown in reading order), doc.tables (rows, CSV, Markdown) and doc.fields (keys and values, ticked boxes, as facts); in the Documents flow (v5) and the document-layout workflow
 - A language on every file and recording (BCP-47: en, ur, ur-Latn for Roman Urdu, pa-Arab...), its own and the ones it was translated into; found locally (lang.detect) when nothing says it, older files caught up in the background; Files filters by language; GET /api/languages, MCP list_languages and list_files
 - Watched email accounts over IMAP: email.parse, email.text, email.people, flow email, Capture › Email accounts
@@ -649,6 +654,7 @@ Private by default, one app, running on your own hardware.
 - Translate a text or a file into another language with your own model
 - What changed since last time, for other programs
 - Voice studio: a script line by line, each with its own voice, pace and pause, heard before it's made
+- My voice: Fusion reads aloud in a copy of your own voice, in Urdu, Punjabi, Hindi and English, after a yes you say aloud
 
 ### Outputs and integrations
 
@@ -667,7 +673,7 @@ Private by default, one app, running on your own hardware.
 - Email to yourself: anything you made, or a workflow's result, sent to your own address and nowhere else
 - Share by label: files marked private, for people you choose or for anyone, and a package of only what its audience may have, with contact details covered and where pictures were taken left out
 - Your own dictionary and snippets: words and texts with shortcuts, ideas from the archive (people you named, names heard often, words you corrected, lines you reuse), the same file the Mac and iPhone keyboards use
-- Clipboard history on the Mac, like Paste: text, links, pictures (their words too) and files, searchable, with forbidden apps, limits or none; secrets left out, no AI reads it; pictures are files of their own, so an 11 GB history stays quick
+- Clipboard history on the Mac, like Paste: text, links, pictures (their words too) and files, searchable, with forbidden apps, limits or none; paused for 15 minutes, an hour or until you resume; it keeps going while Fusion is closed; secrets left out, no AI reads it; locked with the databases; pictures are files of their own, so an 11 GB history stays quick
 - Quick Search inserts what it finds into the app you're in: snippets, what you copied, lines of the archive, sums and dates; files, people and pages open; ⌘S keeps a line as a snippet
 - Fusion's keyboard for the Mac, an input method: types your dictionary as you go (Tab picks), ;; searches what you copied and the archive; carried inside Fusion.app and updated with it
 - Send to Fusion from any app: files, folders, links and selected words, with an optional note, people, tags and collection; Services, Share menu and Finder (with a mark on the files Fusion has, and Show in Fusion) on a Mac, right-click menus on Windows and Linux, a bookmark for any browser, fusion send and fusion known; works while Fusion is closed; the original never moves

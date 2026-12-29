@@ -353,6 +353,14 @@
     },
     {
      "status": "d",
+     "feature": "Everything there is to do, collected for the open namespace and shown on Home and To-dos: your to-dos, the checkboxes in your notes, what you said you'd do in calls and what email asks of you; found ones are suggestions to add or put away; ticked in one place, ticked in both; by rules on your computer, free; /api/todos/all",
+     "where": "Home, Library › To-dos (ADR-180)",
+     "gap": "Tested end to end in the cloud with invented data. The iPhone, Watch and Siri show only the to-dos you added. Rules miss things said in unusual ways.",
+     "journey": "Home › To do › Add beside a suggestion › tick it off › Undo; or type [] in a page of notes and find it on Home",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "To-dos in your projects and areas: add them on the computer, by Siri, a shortcut, a link, the Apple Watch or the assistant, with or without a connection; tick off, a due day, move, Undo; /api/todos",
      "where": "Library › To-dos, and each home's page (ADR-163)",
      "gap": "Tested end to end in the cloud with invented data. No reminders when a day comes. Ran on the Mac 28 Dec with invented files: a to-do added to a project with a due day, ticked, opened again and deleted, through the API. The page, Siri and the Watch not tried.",
@@ -764,6 +772,22 @@
     },
     {
      "status": "d",
+     "feature": "Live: hands, faces, bodies, objects, cut-outs and 521 sounds found as the camera and microphone see and hear them, with the background blurred or cleared; nothing kept unless you save a picture",
+     "where": "ADR-179",
+     "gap": "Tried in the cloud with a made-up camera and microphone, not yet with a real one.",
+     "journey": "Capture › Live › pick what to look for › Turn on the camera › watch it drawn over the picture › Save this picture",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "Gemma 4 on this computer: a larger free model for Ask and every AI step, which also reads pictures and sounds; Ask Gemma on the canvas, and Gemma 4 or GLiNER2.5-Decide in the decision nodes",
+     "where": "ADR-179",
+     "gap": "Real models tried in the cloud, on four processor cores: 7 seconds for a sound, 20 for a picture. It can miscount or swap things in a picture. Not yet run on the Mac.",
+     "journey": "Settings › AI › Use Gemma 4 › Save › ask anything in Ask › or on the canvas add Ask Gemma after a picture › write the question › Run",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Hands, face mesh, 3D bodies and 521 sounds (MediaPipe) on this computer: gestures, quick face finding, whole body, what kind of thing, how alike two pictures look; Objects with RF-DETR or EfficientDet; flows picture-detail and sound-classes",
      "where": "PR 235 (ADR-135)",
      "gap": "Checked against Google's published results in the cloud. No identity, mood, age or gender. Ran on the Mac 28 Dec with invented files (one photo: face mesh, 3D body, whole body; speech among 521 sounds; no hands in it). The face mesh gave a certainty over 1; fixed.",
@@ -791,7 +815,7 @@
     },
     {
      "status": "d",
-     "feature": "Search everything by meaning at once: recordings, files, pictures, moments of videos and sounds, from a sentence, a picture or a file like it, narrowed by date, tag or collection (EmbeddingGemma 2); node, MCP tool and Ask too",
+     "feature": "Search everything by meaning at once: recordings, files, pictures, moments of videos and sounds, from a sentence, a picture, a sound, words with either, or a file like it, narrowed by date, tag or collection (EmbeddingGemma 2); node, MCP tool and Ask too",
      "where": "PR 238 (ADR-136)",
      "gap": "Pictures, videos and sounds are read when you ask for it, not by themselves. Ran on the Mac 28 Dec with invented files (pictures, documents and recordings found by meaning).",
      "journey": "Library › Recordings › Everything, by meaning › Read my pictures, videos and sounds › type a sentence › More like this on any result",
@@ -809,9 +833,9 @@
     },
     {
      "status": "d",
-     "feature": "Read aloud: text spoken in one of 59 voices and ten languages, made on this computer (Kokoro, Pocket TTS), kept beside the file; the same voices in voice chat on every system",
-     "where": "PR 238 (ADR-137)",
-     "gap": "Every language made and heard back in the cloud. No Punjabi or Urdu voice: neither model has one. Ran on the Mac 28 Dec with invented files (one Kokoro and one Pocket TTS voice, English; whisper heard them back all but word for word).",
+     "feature": "Read aloud: text spoken in one of 68 voices and twelve languages, made on this computer (Kokoro, Pocket TTS, ZONOS3-Mini, Phonon), with the time of each word, kept beside the file; the same voices in voice chat on every system",
+     "where": "PR 238 (ADR-137), Punjabi and Urdu (ADR-181), Phonon (ADR-179)",
+     "gap": "Every language made and heard back in the cloud. Punjabi and Urdu were checked by a speech recogniser, not yet by a person who speaks them. Ran on the Mac 28 Dec with invented files (one Kokoro and one Pocket TTS voice, English; whisper heard them back all but word for word).",
      "journey": "On the canvas add Read aloud after any step with text › pick a voice › Run › or Settings › Languages and speech › Fusion's own voices › Try the voice",
      "verified": false,
      "ran": "2026-12-28"
@@ -1731,6 +1755,14 @@
     },
     {
      "status": "d",
+     "feature": "Highlight and comment on PDFs, as in Logseq: the PDF as it looks, words highlighted in five colours, areas drawn round a figure or a scan, comments, a list by page, a link to each highlight for your notes, outline, find, zoom, and light, warm and dark pages; exported or printed with your annotations or without, as annotations other PDF apps can change; the PDF itself is never changed",
+     "where": "A PDF's page; Export and Print there (ADR-177)",
+     "gap": "Tested in the cloud with invented PDFs, in a browser. Not tried yet in the Mac app's window, or with a printer.",
+     "journey": "Library › Documents › open a PDF › select words › pick a colour or Comment › Highlights lists them › Copy link › paste it in a note › Export › with highlights and comments, or without",
+     "verified": false
+    },
+    {
+     "status": "d",
      "feature": "Page layout of PDFs on your computer (docling.rs: heron layout model, TableFormer, reading order, OCR of scans) as four atomic nodes: doc.layout (headings, paragraphs, lists, tables, pictures, captions, forms, check boxes), doc.reading_order (Markdown in reading order), doc.tables (rows, CSV, Markdown) and doc.fields (keys and values, ticked boxes, as facts); in the Documents flow (v5) and the document-layout workflow",
      "where": "ADR-130 (branch claude/project-thread-ekfdfx)",
      "gap": "Real models run in the cloud on an invented invoice, digital and scanned (headings, the table, 3 fields). Not on Windows yet. Ran on the Mac 28 Dec with invented files (one digital PDF: its layout and reading order). Tables and scans not tried yet.",
@@ -2465,8 +2497,16 @@
      "status": "d",
      "feature": "Voice studio: a script line by line, each with its own voice, pace and pause, heard before it's made",
      "where": "Home › Make, make.speech's lines (ADR-171)",
-     "gap": "59 ready voices. A copy of your own voice isn't there: the part of the voice model that makes one is released only to people who ask its makers for it. Partly run on the Mac 28 Dec with invented files: a two-line script made into a sound file; nobody has listened to it.",
+     "gap": "63 ready voices, and your own once you've recorded it. Partly run on the Mac 28 Dec with invented files: a two-line script made into a sound file; nobody has listened to it.",
      "journey": "Home › Make › Voice studio › paste a script › Split into lines › pick voices › Listen › Make it › Change it in the studio",
+     "verified": false
+    },
+    {
+     "status": "d",
+     "feature": "My voice: Fusion reads aloud in a copy of your own voice, in Urdu, Punjabi, Hindi and English, after a yes you say aloud",
+     "where": "Settings › Languages and speech, /api/voice/mine (ADR-181)",
+     "gap": "Run in the cloud with made voices playing the person: the yes, the passage, somebody else refused, reading in it, deleting it. No real person has recorded theirs with it yet.",
+     "journey": "Settings › Languages and speech › My voice › Record my voice › read the yes with its four words › read the passage › pick My voice in Read aloud or the voice studio",
      "verified": false
     }
    ]
@@ -2604,7 +2644,7 @@
     },
     {
      "status": "d",
-     "feature": "Clipboard history on the Mac, like Paste: text, links, pictures (their words too) and files, searchable, with forbidden apps, limits or none; secrets left out, no AI reads it; pictures are files of their own, so an 11 GB history stays quick",
+     "feature": "Clipboard history on the Mac, like Paste: text, links, pictures (their words too) and files, searchable, with forbidden apps, limits or none; paused for 15 minutes, an hour or until you resume; it keeps going while Fusion is closed; secrets left out, no AI reads it; locked with the databases; pictures are files of their own, so an 11 GB history stays quick",
      "where": "Capture › Clipboard, /api/clips, Fusion.app (PR 231)",
      "gap": "Checked with invented data on a Mac: the API, and reading and putting back a real pasteboard. Watching the clipboard while you work isn't tried on screen yet. Its API ran again on the Mac 28 Dec (dictionary_e2e).",
      "journey": "Capture › Clipboard › turn on the history › copy things in any app › Option+Space › type a word › Return inserts it",
@@ -3626,6 +3666,14 @@
     {
      "title": "Turn it on",
      "steps": "Capture › Clipboard › Keep a history of what you copy › copy something › it shows up in the history"
+    },
+    {
+     "title": "Pause it",
+     "steps": "Menu bar icon › Pause Clipboard for 15 Minutes › copy something › Resume Clipboard › it isn't in the history"
+    },
+    {
+     "title": "Copy while Fusion is closed",
+     "steps": "Capture › Clipboard › Keep going while Fusion is closed › quit Fusion › copy something › open Fusion › it's in the history"
     },
     {
      "title": "Forbid an app",

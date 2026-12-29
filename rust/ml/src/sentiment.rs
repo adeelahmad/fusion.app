@@ -1,6 +1,10 @@
 //! Whether English text reads positive or negative, with Google's MobileBERT text classifier (ADR-137): 26 MB,
 //! trained on film reviews. It reads up to 128 word pieces at a time; its word list is inside its file.
+//!
+//! Google's average-word classifier, learnt from the same reviews, is here too ([`by_words`]): under 1 MB and done in
+//! a moment. It knows 10,000 words and not their order, so "not good" is as good as "good, not".
 
+use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use ort::session::Session;
@@ -109,9 +113,114 @@ pub fn positive(texts: &[String]) -> Result<Vec<f32>> {
     Ok(out)
 }
 
+pub const BY_WORDS: &str = "average-word-sentiment";
+const WORDS_ID: &str = "mp-sentiment-words";
+/// The words it reads at once, its own first mark among them.
+const WORDS_LONG: usize = 256;
+const START: i32 = 1;
+const UNKNOWN: i32 = 2;
+
+struct Average {
+    words: HashMap<String, i32>,
+    session: Session,
+}
+
+/// The numbers of a text's words, as its file says to cut them: at whatever isn't a letter, a digit, `_` or `'`. Its
+/// list has small letters only.
+fn numbers(words: &HashMap<String, i32>, text: &str) -> Vec<i32> {
+    text.to_lowercase()
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '\''))
+        .filter(|w| !w.is_empty())
+        .map(|w| words.get(w).copied().unwrap_or(UNKNOWN))
+        .collect()
+}
+
+/// As [`positive`], by the average-word classifier.
+pub fn by_words(texts: &[String]) -> Result<Vec<f32>> {
+    static L: OnceLock<Mutex<Average>> = OnceLock::new();
+    static ONE: Mutex<()> = Mutex::new(());
+    let one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let l = if let Some(l) = L.get() {
+        l
+    } else {
+        let words = litert::with(&format!("{WORDS_ID}/vocab.txt"), |b| {
+            Ok(String::from_utf8_lossy(b)
+                .lines()
+                .filter_map(|l| {
+                    let (w, n) = l.trim_end().rsplit_once(' ')?;
+                    Some((w.to_string(), n.parse().ok()?))
+                })
+                .collect())
+        })?;
+        let session = litert::session(WORDS_ID, 1)?;
+        L.get_or_init(|| Mutex::new(Average { words, session }))
+    };
+    drop(one);
+    let mut l = l.lock().unwrap_or_else(PoisonError::into_inner);
+    let name = l
+        .session
+        .inputs()
+        .first()
+        .map(|i| i.name().to_string())
+        .ok_or_else(|| MlError("the model takes nothing".into()))?;
+    let mut out = Vec::with_capacity(texts.len());
+    for text in texts {
+        let ids = numbers(&l.words, text);
+        let parts: Vec<&[i32]> = if ids.is_empty() {
+            vec![&ids]
+        } else {
+            ids.chunks(WORDS_LONG - 1).collect()
+        };
+        let (mut sum, mut weight) = (0f32, 0f32);
+        for part in parts {
+            let mut row = vec![START];
+            row.extend_from_slice(part);
+            let n = row.len() as f32;
+            row.resize(WORDS_LONG, 0);
+            let res = l.session.run(vec![(
+                name.as_str(),
+                Tensor::from_array(([1, WORDS_LONG], row))?,
+            )])?;
+            let (_, two) = res[0].try_extract_tensor::<f32>()?;
+            let yes = *two
+                .get(1)
+                .ok_or_else(|| MlError("the model gave no answer".into()))?;
+            sum += yes * n;
+            weight += n;
+        }
+        out.push(sum / weight);
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_by_number() {
+        let w = HashMap::from([("it".to_string(), 12), ("'s".to_string(), 8)]);
+        assert_eq!(numbers(&w, "It, 's  fine! it"), [12, 8, UNKNOWN, 12]);
+    }
+
+    /// With `FUSION_MEDIAPIPE_DIR` holding the model.
+    #[test]
+    fn films_liked_and_not_by_words() {
+        let Some(dir) = std::env::var_os("FUSION_MEDIAPIPE_DIR") else {
+            return;
+        };
+        crate::vision::set_models_dir(dir.into());
+        let got = by_words(&[
+            "What a waste of my time.".into(),
+            "This is the best movie I’ve seen in recent years. Strongly recommend it!".into(),
+            "a wonderful film, warm and funny".into(),
+            "dull and lifeless".into(),
+        ])
+        .unwrap();
+        println!("{got:?}");
+        assert!(got[0] < 0.3 && got[1] > 0.7, "{got:?}");
+        assert!(got[2] > 0.7 && got[3] < 0.3, "{got:?}");
+    }
 
     #[test]
     fn words_in_pieces() {

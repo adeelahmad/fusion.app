@@ -153,6 +153,47 @@ def main():
         st, found = app.api("POST", "/api/search/everything", {"image": url})
         check(st == 200 and names(found, "pictures")[:1] == ["burger.jpg"], f"a picture finds its like ({st} {names(found, 'pictures')})")
 
+        # words, a picture and a sound read together (ADR-179)
+        st, found = app.api("POST", "/api/search/everything", {"image": url, "text": "no, dogs and cats playing"})
+        check(st == 200 and set(names(found, "pictures")[:2]) == {"burger.jpg", "cats_and_dogs.jpg"},
+              f"words beside a picture turn it ({st} {names(found, 'pictures')})")
+        beep = base64.b64encode((media / "tone.wav").read_bytes()).decode()
+        st, found = app.api("POST", "/api/search/everything", {"sound": f"data:audio/wav;base64,{beep}"})
+        check(st == 200 and names(found, "sounds")[:1] == ["tone.wav"], f"a sound finds its like ({st} {names(found, 'sounds')})")
+        st, r = app.api("POST", "/api/search/everything", {"text": "only words"})
+        check(st == 400, f"words alone are asked for the other way ({st})")
+
+        # one look, as the Live page asks (ADR-179)
+        def live(step, picture=None, sound=None, **params):
+            body = {"step": step, "params": params}
+            if picture:
+                body["picture"] = "data:image/jpeg;base64," + base64.b64encode((pictures / picture).read_bytes()).decode()
+            if sound:
+                body["sound"] = sound
+            st, r = app.api("POST", "/api/live", body)
+            return st, (r or {}).get("items") or []
+        st, hands = live("image.hands", "thumb_up.jpg")
+        check(st == 200 and [h.get("gesture") for h in hands] == ["thumb up"], f"a hand, live ({st} {str(hands)[:200]})")
+        st, things = live("image.detect", "cats_and_dogs.jpg", model="efficientdet", only=["dog"], max=1)
+        check(st == 200 and [t["label"] for t in things] == ["dog"], f"one dog, live ({st} {str(things)[:200]})")
+        said = (pictures / "speech_16000_hz_mono.wav").read_bytes()[44:64044]
+        st, heard = live("sound.classify", sound=base64.b64encode(said).decode())
+        check(st == 200 and heard and heard[0]["label"] == "Speech", f"speech, live ({st} {heard})")
+        st, _ = live("image.faces", "portrait.jpg")
+        check(st == 400, f"no step that knows a person answers live ({st})")
+
+        # what a question learnt is used again without its examples
+        asked = {"type": "choice", "criteria": {"money": "", "parcel": ""},
+                 "examples": {"money": ["I was billed twice", "my card was charged again"],
+                              "parcel": ["the box never came", "where is my delivery"]}}
+        st, r = app.api("POST", "/api/decide", {"text": TEXT, "questions": {"about": asked}, "export": True})
+        taught = ((r or {}).get("taught") or {}).get("about")
+        check(st == 200 and taught, f"what it learnt comes back ({st} {str(r)[:300]})")
+        again = {"type": "choice", "criteria": asked["criteria"], "taught": taught}
+        st, b = app.api("POST", "/api/decide", {"text": TEXT, "questions": {"about": again}})
+        same = [((x or {}).get("answers") or {}).get("about", {}).get("probabilities") for x in (r, b)]
+        check(st == 200 and same[0] and same[0] == same[1], f"and decides the same ({st} {same} {str(b)[:200]})")
+
         # the decisions kept with the file
         con = sqlite3.connect(f"file:{home / 'pytts.db'}?mode=ro", uri=True)
         decided = {k: json.loads(d) for k, d in con.execute("SELECT key, data FROM derivatives WHERE kind = 'decision'")}
@@ -194,7 +235,7 @@ def main():
         # voice chat's own voices
         st, r = app.api("GET", "/api/voice/voices?from=kokoro")
         voices = r if isinstance(r, list) else (r or {}).get("voices", [])
-        check(st == 200 and len({v["language"].split("-")[0] for v in voices}) == 10, f"voices in ten languages ({st}, {len(voices)})")
+        check(st == 200 and len({v["language"].split("-")[0] for v in voices}) == 12, f"voices in twelve languages ({st}, {len(voices)})")
         snap = os.environ.get("GOOGLE_E2E_SNAPSHOT")
         if snap:
             for name, path in (("steps", "/api/flows/steps"), ("flows", "/api/flows")):

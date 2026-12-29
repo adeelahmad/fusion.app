@@ -531,7 +531,7 @@ blocks (headings, lists, to-dos, quotes, code, tables, dividers), `@` for people
 for recordings and collections: picking one writes a link to its page, and that page lists **Linked from**.
 Drop files or pictures in to attach them (kept in the catalogue, up to 64 MB each). A page is kept as you type;
 **Open full size** (or `/notes/m12`, `c3`, `v5`, `e7`) gives it the whole window, and Cmd-K finds pages by what
-they say.
+they say. A checkbox (`[]` and a space) is also in your [to-dos](todos.md) and on Home; ticking it in one ticks it in the other.
 
 ## Fields
 
@@ -913,7 +913,7 @@ says how to install it.
 **The menu bar icon**: a click shows the window; a right click (or Control-click) has **Pause Workers**,
 **Resume Workers**, **Limit Workers to 1**, **Limit to Configured** (each offered as Fusion's state allows, the
 icon's tooltip saying when it's paused or limited), **Add File…** (the system's file dialog; they go first in
-the queue), **Search…** and **Quit**. Minimizing or closing the window keeps Fusion in the menu bar (the Dock icon
+the queue), **Pause Clipboard…** while the [clipboard history](clipboard.md#pause-it) is on, **Search…** and **Quit**. Minimizing or closing the window keeps Fusion in the menu bar (the Dock icon
 goes until it's shown again; Preferences: "Minimizing or closing the window keeps Fusion in the menu bar").
 
 **Quick Search** (Option+Space anywhere, or Search… in the menu bar): a small window like Spotlight that finds all

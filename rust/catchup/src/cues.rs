@@ -689,6 +689,61 @@ pub fn find(lines: &[Said], speakers: usize, day: Option<Day>) -> Vec<Found> {
     one
 }
 
+/// What one letter says there is to do for the owner: what they promise in one of theirs (`mine`), or what they're asked
+/// in one to them. `text`: the letter without the older ones it quotes; `day`: when it was sent.
+pub fn in_letter(text: &str, mine: bool, day: Option<Day>) -> Vec<Found> {
+    let mut out: Vec<Found> = Vec::new();
+    for s in sentences(&unwrapped(text)) {
+        let hit = if mine { committed(s) } else { requested(s) };
+        let Some((what, topic)) = hit else {
+            continue;
+        };
+        // asked twice in one letter is asked once
+        if out
+            .iter()
+            .any(|f| f.topic == topic && alike(&f.text, &what))
+        {
+            continue;
+        }
+        out.push(Found {
+            kind: Kind::Promise,
+            line: 0,
+            from: usize::from(!mine),
+            to: Some(usize::from(mine)),
+            text: what,
+            shape: if mine { Shape::Said } else { Shape::Asked },
+            quote: s.to_string(),
+            due: day.and_then(|d| due(s, d)),
+            topic,
+        });
+    }
+    out
+}
+
+/// A letter's lines as they were written: a program that sends it breaks long ones, in the middle of a sentence.
+/// Its signature (after a line that's only "--") is left out.
+fn unwrapped(text: &str) -> String {
+    const BROKEN: usize = 50;
+    let mut out = String::new();
+    let mut last = 0;
+    for l in text.lines() {
+        let l = l.trim();
+        if l == "--" {
+            break;
+        }
+        if !out.is_empty() {
+            out.push(if last >= BROKEN && !l.is_empty() {
+                ' '
+            } else {
+                '\n'
+            });
+        }
+        out.push_str(l);
+        last = l.chars().count();
+    }
+    out
+}
+
 const COMMON: &str = "the|a|an|you|your|me|my|it|that|this|to|for|on|in|at|of|with|and|them|their|him|her|his|some|by|\
                       tomorrow|today|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next|week|\
                       weekend|over|up|back|when|get|send|sent|call|called|bring|brought|share|shared|one|will|just|\

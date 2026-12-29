@@ -44,7 +44,16 @@ pub struct Settings {
     pub skip_secrets: bool,
     /// Apps nothing is kept from.
     pub forbidden: Vec<App>,
+    /// Keep going while Fusion is closed (a Mac: Fusion.app's small background part, from login on).
+    pub closed: bool,
+    /// Paused until then (ms since 1970; 0: not paused, [`FOR_GOOD`]: until resumed).
+    pub until: i64,
+    /// Nothing copied before then is kept: when the history was turned on, or a pause ended.
+    pub since: i64,
 }
+
+/// [`Settings::until`] of a pause that only Resume ends.
+pub const FOR_GOOD: i64 = -1;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -61,6 +70,9 @@ impl Default for Settings {
                     name: (*name).into(),
                 })
                 .collect(),
+            closed: true,
+            until: 0,
+            since: 0,
         }
     }
 }
@@ -83,12 +95,53 @@ impl Settings {
         std::fs::rename(tmp, home.join(SETTINGS)).map_err(|e| fail(&e))
     }
 
+    /// Whether keeping is paused at `now`.
+    pub fn paused(&self, now: i64) -> bool {
+        self.until == FOR_GOOD || self.until > now
+    }
+
+    /// Pauses at `now`, for so many minutes or until [`Settings::resume`].
+    pub fn pause(&mut self, now: i64, minutes: Option<u32>) {
+        self.since = self.kept_since(now);
+        self.until = minutes.map_or(FOR_GOOD, |m| now + i64::from(m) * 60_000);
+    }
+
+    /// Goes on from `now`: what was copied until then stays unkept.
+    pub fn resume(&mut self, now: i64) {
+        if self.paused(now) {
+            self.since = now;
+        } else {
+            self.since = self.kept_since(now);
+        }
+        self.until = 0;
+    }
+
+    /// From when what's copied may be kept: a pause that ran out counts too.
+    fn kept_since(&self, now: i64) -> i64 {
+        if self.until > 0 && self.until <= now {
+            self.since.max(self.until)
+        } else {
+            self.since
+        }
+    }
+
+    /// Why something that may have been copied as early as `from` isn't kept at `now` (none: it may be). The program
+    /// that watches the clipboard only knows when it last saw it unchanged: from then on, it may have been copied.
+    pub fn too_early(&self, now: i64, from: Option<i64>) -> Option<&'static str> {
+        if self.paused(now) {
+            return Some("Clipboard history is paused.");
+        }
+        from.is_some_and(|t| t < self.kept_since(now))
+            .then_some("It was copied while clipboard history was paused or off.")
+    }
+
     /// Values brought into range.
     pub fn clean(mut self) -> Settings {
         if !self.gb.is_finite() || self.gb < 0.0 {
             self.gb = 0.0;
         }
         self.days = self.days.min(36_500);
+        self.until = self.until.max(FOR_GOOD);
         for a in &mut self.forbidden {
             a.id = a.id.trim().into();
             a.name = a.name.trim().into();

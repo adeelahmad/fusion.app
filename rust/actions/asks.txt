@@ -309,3 +309,8 @@ collections | meri collections kaun si hain
 pause | ruk jao, abhi kuch mat karo
 flows | enséñame los flujos de trabajo
 backup_now | mach jetzt ein Backup
+pdf_highlights | which bits did I highlight in x12
+pdf_comment_add | add a comment to that highlight on the PDF
+pdf_highlight_color | make that highlight on the PDF green
+my_voice | can you talk like me
+my_voice_delete | get rid of the copy of my voice

@@ -5,6 +5,9 @@
 //! /v1/chat/completions`, streamed or not, tool calls as Qwen2.5 writes them), so every AI client Fusion has talks
 //! to it as to Ollama or LM Studio, with nothing of their own changed.
 //!
+//! Gemma 4 E2B answers there too, for who picks it (`gemma-4-e2b-it`, ADR-179): larger (3.4 GB), and it takes the
+//! pictures and sounds a message carries.
+//!
 //! - The server starts the first time AI is asked for ([`server`]); the model loads the first time a reply is.
 //! - While its files download (once) a request is answered 503 with Retry-After, which the clients wait on.
 //! - One reply at a time: the model is held behind a lock.
@@ -19,6 +22,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use fusion_candle::chat::{self, ChatModel, Finish, Sample};
+use fusion_ml::gemma4;
 use serde_json::{Value, json};
 
 /// The model's files are kept here (tests point it elsewhere first).
@@ -162,6 +166,8 @@ fn router(key: Arc<String>) -> Router {
     Router::new()
         .route("/v1/models", get(models))
         .route("/v1/chat/completions", post(completions))
+        // (messages carry pictures and sounds in them)
+        .layer(axum::extract::DefaultBodyLimit::max(256 << 20))
         .with_state(key)
 }
 
@@ -197,7 +203,10 @@ async fn models(State(key): State<Arc<String>>, headers: HeaderMap) -> Response 
         json!({"id": id, "object": "model", "owned_by": "fusion", "name": title,
                "context_length": chat::CONTEXT, "max_model_len": chat::CONTEXT})
     };
-    let mut data = vec![one(chat::MODEL, "Fusion's own model")];
+    let mut data = vec![
+        one(chat::MODEL, "Fusion's own model"),
+        one(gemma4::MODEL, "Gemma 4 E2B (reads, sees and hears)"),
+    ];
     data.extend(
         crate::mine::ready()
             .iter()
@@ -267,6 +276,44 @@ fn ensure_loaded() -> Result<bool, String> {
     Ok(false)
 }
 
+/// Where Gemma 4 is kept: with the other models that read meaning, as the nodes that use it keep it.
+fn gemma_cache() -> PathBuf {
+    crate::assistant::home().join("models").join("fastembed")
+}
+
+/// Gemma 4's words' part is here: Ok(true) when it is, Ok(false) while it downloads (started here when it hadn't
+/// been), Err when it can't be had.
+fn ensure_gemma() -> Result<bool, String> {
+    static GETTING: Mutex<Option<Option<String>>> = Mutex::new(None);
+    if gemma4::is_here(&gemma_cache()) {
+        return Ok(true);
+    }
+    let held = || {
+        GETTING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    let mut getting = held();
+    match &*getting {
+        Some(None) => return Ok(false),
+        Some(Some(why)) => {
+            let why = why.clone();
+            // tried again on the next request: a download cut short can finish later
+            *getting = None;
+            return Err(why);
+        }
+        None => *getting = Some(None),
+    }
+    drop(getting);
+    std::thread::spawn(move || {
+        let got = gemma4::files(&gemma_cache());
+        *held() = got
+            .err()
+            .map(|e| Some(format!("Gemma 4 couldn't be had: {}", e.0)));
+    });
+    Ok(false)
+}
+
 /// A reply from Fusion's own model to a conversation (OpenAI-style messages), at temperature 0, for work done in
 /// the background (ADR-132: questions written in other languages). Waits while the model downloads and loads, at
 /// most `wait`.
@@ -316,7 +363,8 @@ struct Asked {
     /// It has something open to read (a tool's answer). A taught model then answers without what it learned: with that
     /// on, it says what it remembers over what's on the page (measured, ADR-146).
     reads: bool,
-    prompt: String,
+    messages: Vec<Value>,
+    offered: Vec<Value>,
     sample: Sample,
     stream: bool,
     usage: bool,
@@ -346,11 +394,11 @@ fn asked(body: &Value) -> Result<Asked, String> {
         .map(|n| n.max(1.0) as usize)
         .unwrap_or(1024);
     let d = Sample::default();
-    // (a name that isn't one of yours is Fusion's own model's, as it always was)
+    // (a name that isn't one of yours or Gemma's is Fusion's own model's, as it always was)
     let model = body
         .get("model")
         .and_then(Value::as_str)
-        .filter(|m| m.starts_with(crate::mine::PREFIX))
+        .filter(|m| m.starts_with(crate::mine::PREFIX) || *m == gemma4::MODEL)
         .unwrap_or(chat::MODEL)
         .to_string();
     Ok(Asked {
@@ -358,7 +406,7 @@ fn asked(body: &Value) -> Result<Asked, String> {
         reads: messages
             .iter()
             .any(|m| m.get("role").and_then(Value::as_str) == Some("tool")),
-        prompt: chat::render(messages, &tools),
+        messages: messages.clone(),
         sample: Sample {
             temperature: num("temperature").unwrap_or(d.temperature),
             top_p: num("top_p").unwrap_or(d.top_p),
@@ -371,7 +419,43 @@ fn asked(body: &Value) -> Result<Asked, String> {
             .and_then(Value::as_bool)
             .unwrap_or(false),
         tools: !tools.is_empty(),
+        offered: tools,
     })
+}
+
+/// The words and the calls of a reply, as its model writes calls.
+fn calls_in(model: &str, reply: &str) -> (String, Vec<(String, Value)>) {
+    if model == gemma4::MODEL {
+        gemma4::tool_calls(reply)
+    } else {
+        chat::tool_calls(reply)
+    }
+}
+
+/// The reply `a` asks for, each new piece of it going to `piece`.
+fn reply_to(a: &Asked, piece: &mut dyn FnMut(&str) -> bool) -> Result<chat::Reply, String> {
+    if a.model == gemma4::MODEL {
+        let things = fusion_steps::gemma4::things(&a.messages)?;
+        return gemma4::reply(
+            &gemma_cache(),
+            &a.messages,
+            &a.offered,
+            &things,
+            &a.sample,
+            piece,
+        )
+        .map_err(|e| e.0);
+    }
+    let mut held = MODEL
+        .lock()
+        .map_err(|_| "Fusion's own model broke on an earlier reply; restart Fusion".to_string())?;
+    let Held::Ready(model, _) = &mut *held else {
+        return Err("Fusion's own model isn't loaded".to_string());
+    };
+    model
+        .answer_as(if a.reads { "" } else { &a.model })?
+        .generate(&chat::render(&a.messages, &a.offered), &a.sample, piece)
+        .map_err(|e| e.0)
 }
 
 fn finish_reason(f: Finish, calls: bool) -> &'static str {
@@ -426,14 +510,22 @@ async fn completions(
     if let Some(Err(e)) = crate::mine::weights(&a.model) {
         return error(StatusCode::NOT_FOUND, &e);
     }
-    match ensure_loaded() {
+    let (ready, waiting) = if a.model == gemma4::MODEL {
+        (
+            ensure_gemma(),
+            "Gemma 4 is downloading (3.4 GB, once); Fusion tries again by itself",
+        )
+    } else {
+        (
+            ensure_loaded(),
+            "Fusion's own model is getting ready (the first time it downloads, 1.1 GB, once); \
+             Fusion tries again by itself",
+        )
+    };
+    match ready {
         Ok(true) => {}
         Ok(false) => {
-            let mut r = error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "Fusion's own model is getting ready (the first time it downloads, 1.1 GB, once); \
-                 Fusion tries again by itself",
-            );
+            let mut r = error(StatusCode::SERVICE_UNAVAILABLE, waiting);
             r.headers_mut()
                 .insert(header::RETRY_AFTER, header::HeaderValue::from_static("20"));
             return r;
@@ -449,12 +541,6 @@ async fn completions(
     let chunk_id = id.clone();
     let name = a.model.clone();
     let work = tokio::task::spawn_blocking(move || {
-        let mut held = MODEL.lock().map_err(|_| {
-            "Fusion's own model broke on an earlier reply; restart Fusion".to_string()
-        })?;
-        let Held::Ready(model, _) = &mut *held else {
-            return Err("Fusion's own model isn't loaded".to_string());
-        };
         let chunk = |delta: Value, finish: Value| {
             json!({"id": format!("chatcmpl-{chunk_id}"), "object": "chat.completion.chunk", "created": created,
                    "model": a.model, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]})
@@ -472,11 +558,7 @@ async fn completions(
             }
             !tx.is_closed()
         };
-        let reply = model
-            .answer_as(if a.reads { "" } else { &a.model })?
-            .generate(&a.prompt, &a.sample, &mut piece)
-            .map_err(|e| e.0)?;
-        Ok(reply)
+        reply_to(&a, &mut piece)
     });
     if stream {
         let rx = Arc::new(tokio::sync::Mutex::new(rx));
@@ -500,7 +582,7 @@ async fn completions(
         Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
     let (text, calls) = if tools {
-        chat::tool_calls(&reply.text)
+        calls_in(&name, &reply.text)
     } else {
         (reply.text.clone(), Vec::new())
     };
@@ -574,7 +656,7 @@ fn async_stream(
                     match got {
                         Ok(reply) => {
                             let (text, calls) = if tools {
-                                chat::tool_calls(&reply.text)
+                                calls_in(&name, &reply.text)
                             } else {
                                 (String::new(), Vec::new())
                             };
@@ -628,7 +710,15 @@ mod tests {
         let read = asked(&json!({"model": "mine/x", "messages": [
             {"role": "user", "content": "Hi"}, {"role": "tool", "tool_call_id": "1", "content": "a page"}]}));
         assert!(read.is_ok_and(|a| a.reads && a.model == "mine/x"));
-        assert!(a.prompt.ends_with("<|im_start|>assistant\n"));
+        assert_eq!((a.messages.len(), a.offered.len()), (1, 1));
+        let g = asked(
+            &json!({"model": "gemma-4-e2b-it", "messages": [{"role": "user", "content": "Hi"}]}),
+        );
+        assert!(g.is_ok_and(|a| a.model == gemma4::MODEL));
+        assert_eq!(
+            calls_in(gemma4::MODEL, "<|tool_call>call:f{n:1}<tool_call|>").1,
+            vec![("f".to_string(), json!({"n": 1}))]
+        );
         assert!(asked(&json!({"messages": []})).is_err());
         let Ok(a) = asked(&json!({"messages": [{"role": "user", "content": "Hi"}],
             "tools": [{"type": "function", "function": {"name": "f"}}], "tool_choice": "none"}))
@@ -704,7 +794,10 @@ mod tests {
         assert!(get(None).starts_with("HTTP/1.1 401"), "{}", get(None));
         let ok = get(Some(&key));
         assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
-        assert!(ok.contains(chat::MODEL), "{ok}");
+        assert!(
+            ok.contains(chat::MODEL) && ok.contains(gemma4::MODEL),
+            "{ok}"
+        );
         assert_eq!(fusion_reads::llm::BUILTIN_MODEL, chat::MODEL);
     }
 }

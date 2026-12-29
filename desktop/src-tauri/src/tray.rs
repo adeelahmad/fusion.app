@@ -208,6 +208,12 @@ fn text(_id: &str, english: &str) -> String {
 /// The items of a menu, as Tauri menu items. Ids are `action#item` ([`desktop_core::actions::menu_id`]).
 fn items(app: &AppHandle, plan: &[PlannedItem], registry: &Registry, paused: bool) -> tauri::Result<Vec<Box<dyn IsMenuItem<DynRuntime>>>> {
     plan.iter()
+        .filter(|i| match i {
+            PlannedItem::Separator => true,
+            PlannedItem::Item { menu_id, .. } => {
+                crate::fusion::item_shown(app, desktop_core::actions::action_of(menu_id).unwrap_or_default())
+            }
+        })
         .map(|i| -> tauri::Result<Box<dyn IsMenuItem<DynRuntime>>> {
             Ok(match i {
                 PlannedItem::Separator => Box::new(PredefinedMenuItem::separator(app)?),
@@ -215,7 +221,8 @@ fn items(app: &AppHandle, plan: &[PlannedItem], registry: &Registry, paused: boo
                     let action = desktop_core::actions::action_of(menu_id).unwrap_or_default();
                     let accel = accelerator.as_ref().map(|a| a.to_string());
                     let enabled = *enabled && crate::fusion::item_enabled(app, action);
-                    Box::new(MenuItem::with_id(app, menu_id, label_of(registry, action, label, paused), enabled, accel.as_deref())?)
+                    let label = crate::fusion::item_label(app, action).unwrap_or_else(|| label_of(registry, action, label, paused));
+                    Box::new(MenuItem::with_id(app, menu_id, label, enabled, accel.as_deref())?)
                 }
             })
         })

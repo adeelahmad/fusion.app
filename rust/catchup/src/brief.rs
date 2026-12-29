@@ -305,6 +305,54 @@ fn phrase(o: &Obj, side: Option<Side>, name: &str) -> String {
     capital(&out)
 }
 
+/// Something the owner is to do for someone, as a line of a list: "Send Maya the photos". `asked`: the words are the
+/// other person's, else the owner's; `dated`: its day is kept beside it, so the words needn't say it.
+pub fn in_words(what: &str, asked: bool, dated: bool, name: &str) -> String {
+    let mut o = Obj::new();
+    o.insert("text".into(), what.into());
+    o.insert("shape".into(), if asked { "asked" } else { "said" }.into());
+    o.insert("due".into(), if dated { "yes" } else { "" }.into());
+    phrase(&o, Some(Side::Mine), name)
+}
+
+/// Everything the owner is to do for people, soonest first, each with whom it's for (`person`): what they said they'd
+/// do, and what they wrote down themselves or kept (`source` is `owner`). `done`: what's ticked off instead, the
+/// latest first.
+pub fn yours(st: &Store, w: &Who, today: Day, done: bool) -> Result<Vec<Value>> {
+    if !schema::here(st)? {
+        return Ok(Vec::new());
+    }
+    let sql = if done {
+        format!(
+            "{ITEMS} WHERE c.state = 'done' AND c.kind = 'promise' ORDER BY c.updated DESC LIMIT 400"
+        )
+    } else {
+        format!("{ITEMS} WHERE c.state = 'open' AND c.kind = 'promise'")
+    };
+    let mut list: Vec<(Obj, &str)> = all(st, &sql, &[])?
+        .into_iter()
+        .filter(|o| done || fresh(o, today))
+        .filter_map(|o| match about(&o, &w.me)? {
+            (v, Some(Side::Mine)) => Some((o, w.names.get(&v)?.as_str())),
+            _ => None,
+        })
+        .collect();
+    if !done {
+        list.sort_by(|a, b| order(&a.0, &b.0));
+    }
+    Ok(list
+        .iter()
+        .map(|(o, name)| {
+            let mut j = item_json(o, Some(Side::Mine), name, today);
+            j["person"] = json!(name);
+            if done {
+                j["done"] = o.get("updated").cloned().unwrap_or_default();
+            }
+            j
+        })
+        .collect())
+}
+
 /// How to ask after something: before its day what it is, after it how it went.
 fn question(o: &Obj, today: Day) -> String {
     let (what, topic) = (text(o, "text"), text(o, "topic"));

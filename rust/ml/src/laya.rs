@@ -129,9 +129,10 @@ fn half(b: [u8; 2]) -> f32 {
     }
 }
 
-fn row(file: &mut File, table: u64, id: u32) -> Result<Vec<f32>> {
-    let mut b = vec![0u8; WIDTH * 2];
-    file.seek(SeekFrom::Start(table + u64::from(id) * (WIDTH as u64) * 2))
+/// One word piece's vector, from a table of half-width numbers that starts `table` bytes into `file`.
+pub(crate) fn row(file: &mut File, table: u64, id: u32, width: usize) -> Result<Vec<f32>> {
+    let mut b = vec![0u8; width * 2];
+    file.seek(SeekFrom::Start(table + u64::from(id) * (width as u64) * 2))
         .and_then(|_| file.read_exact(&mut b))
         .map_err(|e| MlError(format!("the model's word vectors: {e}")))?;
     Ok(b.as_chunks::<2>().0.iter().map(|c| half(*c)).collect())
@@ -155,7 +156,7 @@ fn load() -> Result<Loaded> {
     let mut file = File::open(&path).map_err(bad)?;
     drop(bytes);
     let session = crate::session(Model::Bytes(&onnx), crate::vision::threads())?;
-    let pad = row(&mut file, table, PAD)?;
+    let pad = row(&mut file, table, PAD, WIDTH)?;
     Ok(Loaded {
         words,
         session,
@@ -233,7 +234,7 @@ fn head(words: &Tokenizer, q: &Question) -> Result<(Vec<u32>, Vec<usize>)> {
 }
 
 /// The parts of a text `n` pieces long, `room` pieces a part, a quarter shared with the next; the last one is full.
-fn parts(n: usize, room: usize) -> Vec<(usize, usize)> {
+pub(crate) fn parts(n: usize, room: usize) -> Vec<(usize, usize)> {
     if n <= room || room == 0 {
         return vec![(0, n.min(room))];
     }
@@ -251,7 +252,7 @@ fn look(l: &mut Loaded, kind: Kind, ids: &[u32], marks: &[usize]) -> Result<Vec<
     let mut x = Vec::with_capacity(LONG * WIDTH);
     for i in 0..LONG {
         match ids.get(i) {
-            Some(id) => x.extend(row(&mut l.file, l.table, *id)?),
+            Some(id) => x.extend(row(&mut l.file, l.table, *id, WIDTH)?),
             None => x.extend_from_slice(&l.pad),
         }
     }
@@ -283,7 +284,7 @@ fn look(l: &mut Loaded, kind: Kind, ids: &[u32], marks: &[usize]) -> Result<Vec<
     Err(MlError("the decision model gave no scores".into()))
 }
 
-fn soft(logits: &[f32], temperature: f64) -> Vec<f64> {
+pub(crate) fn soft(logits: &[f32], temperature: f64) -> Vec<f64> {
     let z: Vec<f64> = logits.iter().map(|x| f64::from(*x) / temperature).collect();
     let top = z.iter().copied().fold(f64::MIN, f64::max);
     let e: Vec<f64> = z.iter().map(|x| (x - top).exp()).collect();
@@ -335,7 +336,7 @@ pub fn decide(text: &str, questions: &[Question]) -> Result<Vec<Vec<f64>>> {
 }
 
 /// One answer from the answers of a text's parts.
-fn together(kind: Kind, mut looks: Vec<Vec<f64>>) -> Vec<f64> {
+pub(crate) fn together(kind: Kind, mut looks: Vec<Vec<f64>>) -> Vec<f64> {
     if looks.len() == 1 {
         return looks.swap_remove(0);
     }

@@ -7,7 +7,7 @@ use fusion_images::image::imageops::FilterType;
 use fusion_ml::Result;
 use fusion_ml::gemma::{self, FRAME, FRAMES, PICTURE, Seen};
 
-fn seen(img: &DynamicImage, tokens: usize) -> Seen {
+pub(crate) fn seen(img: &DynamicImage, tokens: usize) -> Seen {
     let (width, height) = gemma::fits(img.width(), img.height(), tokens);
     let rgb = img
         .resize_exact(width, height, FilterType::CatmullRom)
@@ -19,6 +19,18 @@ fn seen(img: &DynamicImage, tokens: usize) -> Seen {
 /// A picture's vector, unit length, beside the texts' of the same model.
 pub fn picture(model: &str, cache: &Path, img: &DynamicImage) -> Result<Vec<f32>> {
     gemma::picture(model, cache, &seen(img, PICTURE))
+}
+
+/// One vector for words, a picture and a sound (16 kHz mono) looked for together.
+pub fn together(
+    model: &str,
+    cache: &Path,
+    words: &str,
+    img: Option<&DynamicImage>,
+    sound: Option<&[f32]>,
+) -> Result<Vec<f32>> {
+    let seen = img.map(|i| seen(i, PICTURE));
+    gemma::together(model, cache, words, seen.as_ref(), sound)
 }
 
 /// The vector of a stretch of video, unit length: its frames in order, about one a second (evenly picked when there
@@ -41,6 +53,42 @@ pub fn video(model: &str, cache: &Path, frames: &[DynamicImage]) -> Result<Vec<f
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Words said beside a picture turn it towards what they say, and either alone is as it was.
+    /// (`EMBEDDINGGEMMA_CACHE` and `EMBEDDINGGEMMA_MEDIA`, as below.)
+    #[test]
+    fn words_and_a_picture_are_read_together() {
+        let (Some(cache), Some(media)) = (
+            std::env::var_os("EMBEDDINGGEMMA_CACHE"),
+            std::env::var_os("EMBEDDINGGEMMA_MEDIA"),
+        ) else {
+            return;
+        };
+        let (cache, media) = (Path::new(&cache), Path::new(&media));
+        let model = fusion_ml::textembed::GEMMA;
+        let img = fusion_images::image::open(media.join("cats.jpg")).unwrap();
+        let dot = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>();
+        let both = together(model, cache, "a dog in the snow", Some(&img), None).unwrap();
+        let alone = together(model, cache, " ", Some(&img), None).unwrap();
+        assert!(dot(&alone, &picture(model, cache, &img).unwrap()) > 0.999);
+        let words = together(model, cache, "a dog in the snow", None, None).unwrap();
+        let snow = fusion_ml::textembed::fastembed(
+            model,
+            cache,
+            &["title: none | text: A dog playing in the snow".to_string()],
+        )
+        .unwrap()
+        .unwrap()
+        .remove(0);
+        let (b, a, w) = (dot(&both, &snow), dot(&alone, &snow), dot(&words, &snow));
+        println!("together {b}, the picture {a}, the words {w}");
+        assert!(b > a + 0.03, "{b} {a}");
+        assert!(dot(&both, &alone) > dot(&words, &alone));
+        assert!(together(model, cache, "", None, None).is_err());
+        // a sound joins them too
+        let sound = together(model, cache, "applause", Some(&img), Some(&[0.01; 16_000])).unwrap();
+        assert_eq!(sound.len(), both.len());
+    }
 
     /// The model card's own check: three searches against a picture, a speech and a video, whose scores it gives.
     /// `EMBEDDINGGEMMA_CACHE` holds the models, `EMBEDDINGGEMMA_MEDIA` the card's files (the video's frames, one a

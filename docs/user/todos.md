@@ -1,6 +1,7 @@
 # To-dos
 
-What there is to do, a line each, in one of your [projects or areas](homes.md) or on its own. Open **Library › To-dos**.
+What there is to do, a line each: the to-dos you add, the checkboxes in your [notes](guide.md#pages-of-notes), and what
+you kept from calls and email. Open **Library › To-dos**. The first few are on **Home** too, under the search box.
 
 ![Library › To-dos: what was said you'd do, with the home each belongs to](../screenshots/brochure/todos.jpg)
 
@@ -20,6 +21,30 @@ project or area called that, the to-do is added without one, and Fusion tells yo
 **With no connection**, a to-do added on your phone or Watch waits there. It goes to your computer the next time the
 app opens and your computer answers. It's never added twice.
 
+## Collected for you
+
+| From | What's there |
+|---|---|
+| Your notes | Every checkbox in a page of notes: type `[]` and a space, or `/` and **To-do list**. They're on the list at once |
+| Calls and recordings | What you said you'd do, found by [Catch up](catch-up.md). It's a suggestion until you add it |
+| Email | What someone you know asks of you, and what you promise in an email of your own, in the last 45 days. A suggestion too |
+
+Each line says where it's from. Click that to open the note, the email or the recording; press play to hear the moment.
+
+A suggestion waits under **Should these be on your list?** Press **Add** to put it on the list, or **Not a to-do** to
+put it away for good. **Undo** takes either back.
+
+Tick a line off in either place and it's ticked in both: a box you tick on Home is ticked in the note, even while the
+note is open, and a promise is ticked in Catch up.
+
+Finding them is free. It's done with rules, on your computer; no AI reads your email or calls for it. It needs to know
+which voice is yours: open **People › Catch up** and pick your name once. Email counts when the sender is linked to
+someone in People, and not when it went to more than four people. Rules miss things said in unusual ways.
+
+**With more than one [namespace](namespaces.md)**, each has its own list. Home and To-dos show the one that's open.
+
+On the iPhone, iPad, Apple Watch and in Siri, you see the to-dos you added, not yet the ones collected.
+
 ## Do it
 
 | To | Do |
@@ -30,6 +55,8 @@ app opens and your computer answers. It's never added twice.
 | Give it a day | Pick a date beside it. The soonest come first, and **Late** shows on one whose day has passed |
 | Move it | Pick another project or area beside it |
 | Delete it | Press **Delete**. **Undo** brings it back |
+
+Lines from notes, calls and email can be ticked off here. To change their words, open where they're from.
 
 Fusion shows the day; it doesn't remind you when the day comes.
 
@@ -43,3 +70,6 @@ If you delete a project, its to-dos stay, with no project. Bring the project bac
 | `POST /api/todos` | Add one: `{text, home_id? or home?, due?, uid?}`. `due` is a day, as `2027-01-31`. The same `uid` twice is one to-do |
 | `PATCH /api/todos/{id}` | Change any of `text`, `home_id` or `home`, `due`, `done`, `deleted`. `{id}` is its number or its `uid` |
 | `DELETE /api/todos/{id}` | Delete it. `PATCH` with `{"deleted": false}` brings it back |
+| `GET /api/todos/all?done=1` | Everything there is to do in the open namespace (`todos`), what may be (`suggested`), and where each is from |
+| `PATCH /api/todos/found/{ref}` | One of `{"done": true}`, `{"keep": true}` (add a suggestion) or `{"no": true}` (put it away). `false` takes it back. `{ref}` is the line's `ref` |
+| `POST /api/todos/look` | Look through email that wasn't yet looked through |

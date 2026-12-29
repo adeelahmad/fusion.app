@@ -32,6 +32,7 @@ mod memory;
 mod menus;
 mod mine;
 mod monitor;
+mod my_voice;
 mod namespaces;
 mod offline;
 mod original;
@@ -241,6 +242,17 @@ fn leave(code: ExitCode) -> ExitCode {
 }
 
 fn run() -> ExitCode {
+    // fusion clips …: the clipboard history alone. Before everything else: Fusion.app's background part starts it for
+    // each thing copied while Fusion is closed, so no models, no copy before an update, nothing but its own files
+    {
+        let words: Vec<String> = std::env::args_os()
+            .skip(1)
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        if words.first().is_some_and(|w| w == "clips") {
+            return clips::command(&words[1..]);
+        }
+    }
     layout_models_dir();
     // local embeddings (rag.py's fastembed) in this process, for the models fusion-ml runs
     fusion_reads::rag::set_local_embed(fusion_ml::textembed::fastembed);
@@ -274,11 +286,14 @@ fn run() -> ExitCode {
     // Catch up: what people said they would do for each other (ADR-144)
     fusion_catchup::register();
     fusion_noticed::register();
+    fusion_todos::register();
     // documents filed under people (ADR-148), and the numbers on them kept from whatever leaves this computer
     fusion_papers::register();
     fusion_config::screen::set(fusion_papers::hidden::SCREEN);
     let _ = fusion_mcp::tools::SCREEN.set(fusion_papers::hidden::mask);
     let _ = fusion_telegram::bot::SCREEN.set(fusion_papers::hidden::mask);
+    // the voice the owner gave Fusion to read in (ADR-181)
+    fusion_ml::zonos::set_own(my_voice::numbers);
     // fine-tuning the speech model (ADR-038): its models are measured with this binary's own whisper.cpp
     fusion_tune::speech::set_transcriber(speech_transcribe);
     fusion_tune::speech::remote::set_plugins(plugin::compute_call, plugin::compute_list);
@@ -1066,6 +1081,8 @@ fn start_services(alone: bool) {
     });
     // Fusion's resources (`/api/resources…`, ADR-025): Rust's own, with or without the original
     fusion_reads::api::add_handler(fusion_resources::api::route);
+    // the picture of an area highlighted on a PDF (`/api/resource-highlights/{id}/image`, ADR-177)
+    fusion_reads::api::add_handler(fusion_documents::excerpt::route);
     // Repair hears its cleaned clips with the whisper.cpp in this program (set once: a second start keeps it)
     let _ = fusion_server::repair::HEAR.set(voice::hear_clip);
     // screen capture (`/api/capture…`, ADR-045): its settings and the recorder this process runs
@@ -1106,6 +1123,8 @@ fn start_services(alone: bool) {
     // search over every kind of file with operators, tabs and tools (`/api/search/all…`, ADR-141)
     fusion_reads::api::add_handler(fusion_steps::finder::route);
     fusion_reads::api::add_handler(fusion_steps::decide::route);
+    // a live camera or microphone read as it goes, nothing kept (`/api/live`, ADR-179)
+    fusion_reads::api::add_handler(fusion_steps::live::route);
     // scene search (`/api/scenes/search`, ADR-089): a video's shots found by words or by a picture
     fusion_reads::api::add_handler(fusion_steps::scenes::route);
     // the Sandboxes page (`/api/sandboxes…`): the microVMs, what started each, their images and disk
@@ -1131,6 +1150,7 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(monitor::route);
     // voice chat: what's said heard by whisper.cpp, replies spoken by the system's voices (`/api/voice…`)
     fusion_reads::api::add_handler(voice::route);
+    fusion_reads::api::add_handler(my_voice::route);
     monitor::start(&api);
     // your words and snippets for the keyboards, and the clipboard history (`/api/dictionary…`, `/api/clips…`)
     fusion_reads::api::add_handler(dictionary::route);
@@ -1183,6 +1203,8 @@ fn start_services(alone: bool) {
     fusion_reads::api::add_handler(fusion_catchup::api::route);
     // Worth knowing: what files say together (`/api/noticed…`, ADR-153)
     fusion_reads::api::add_handler(fusion_noticed::api::route);
+    // everything there is to do (`/api/todos/all`, ADR-180)
+    fusion_reads::api::add_handler(fusion_todos::api::route);
     // documents and family (`/api/papers…`, `/api/family…`, ADR-148)
     fusion_papers::api::guard(&api);
     fusion_reads::api::add_handler(fusion_papers::api::route);

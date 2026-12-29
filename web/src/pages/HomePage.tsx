@@ -1,5 +1,5 @@
 // / - the front page: the logo, one box, and little else. Under the box, what you searched for last (or, before there
-// is any of that, searches that show what the box can do), and one line when something waits for you.
+// is any of that, searches that show what the box can do), one line when something waits for you, and the first things to do.
 import {useState} from 'react';
 import {useApi} from '../api';
 import {plural} from '../format';
@@ -8,6 +8,7 @@ import {NoticedOnHome} from '../noticed/Noticed';
 import {useReview} from '../review/model';
 import {findHref, Suggestion} from '../search/model';
 import {SearchBox} from '../search/SearchBox';
+import {TodosOnHome} from './TodoLines';
 import {go, PHONE, useMedia} from '../shell/Shell';
 import {FusionMark} from '../ui/FusionMark';
 
@@ -43,6 +44,7 @@ export default function HomePage() {
       {waiting > 0 && (
         <a className="fu-homewaiting" href="/review" onClick={e => go(e, '/review')}>{`${plural(waiting, 'thing')} to review`}</a>
       )}
+      <TodosOnHome />
       {!empty && <NoticedOnHome />}
       {empty && !hideWelcome && <div className="fu-homewelcome"><Welcome onDismiss={() => setHideWelcome(true)} /></div>}
     </div>

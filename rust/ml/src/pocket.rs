@@ -3,6 +3,9 @@
 //!
 //! Google keeps all of it in one 760 MB file. Only the parts a voice needs are downloaded, each once and checked: its
 //! language's model and word pieces (100 MB), the decoder they share (21 MB) and the voice itself (3 MB).
+//!
+//! And Phonon's (Gradium, Apache-2.0), which grew out of it: five voices that speak English, 86 MB, also a part of
+//! Google's file at a time.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -12,9 +15,76 @@ use fusion_candle::pocket::{Decoder, MOST_PIECES, Pocket, Voice as Heard};
 use crate::spm::Pieces;
 use crate::{MlError, Result};
 
-const REPO: &str = "litert-community/pocket-tts";
-const COMMIT: &str = "00c866f2397788f514ab6bbcb931be22afc3b58f";
-const FILE: &str = "pocket_tts_int8.litertlm";
+/// Where a file of Google's is.
+struct Place {
+    repo: &'static str,
+    commit: &'static str,
+    file: &'static str,
+}
+
+const POCKET: Place = Place {
+    repo: "litert-community/pocket-tts",
+    commit: "00c866f2397788f514ab6bbcb931be22afc3b58f",
+    file: "pocket_tts_int8.litertlm",
+};
+const PHONON: Place = Place {
+    repo: "litert-community/phonon-31m-en",
+    commit: "ee374c33f0f6f8ed1d9f761e21cdb97df6accfe8",
+    file: "phonon_int8.litertlm",
+};
+
+/// What its voices are kept under, beside the languages' codes.
+pub(crate) const PHONON_CODE: &str = "phonon";
+const PHONON_MODEL: Part = Part(
+    "model",
+    8_290_304,
+    77_598_775,
+    "3249bf9b67c9ac401fa89c13f685739fef9e2e0042a0d75b63ddeb5f5077e1da",
+);
+const PHONON_WORDS: Part = Part(
+    "words",
+    82_468,
+    8_194_048,
+    "4a41cf481b98ddad78ec6f50dda7eca2a5033ea75cd1fa54d7381231d65818e7",
+);
+const PHONON_PIECES: Part = Part(
+    "pieces",
+    16_384,
+    65_045,
+    "82e4572006d64d483317074c22c368e87779640b6f3a9dcd07b7caae32b030ce",
+);
+const PHONON_VOICES: [Part; 5] = [
+    Part(
+        "freya",
+        85_901_312,
+        256_000,
+        "4673e5e403ada407aaf5d498ceb24b9ab23a735d15f5c0cbbad4354180cbb753",
+    ),
+    Part(
+        "claire",
+        86_163_456,
+        256_000,
+        "b2ca2af0b2c3f8675131cfac54561a5ee518156a3637c85820e1b636ae87b87d",
+    ),
+    Part(
+        "lukas",
+        86_425_600,
+        256_000,
+        "c71cb89eeb73c231fd71c5a9ddb4185b39ea9959c57825e24f290e36f4634016",
+    ),
+    Part(
+        "sofia",
+        86_687_744,
+        256_000,
+        "e451b511eed8820787b11492a93324c7dd9a936b11f25bdf053b89a713af7332",
+    ),
+    Part(
+        "lucas",
+        86_949_888,
+        256_000,
+        "0db08ad9939c0587b754afb9a0da01e861d05a076d41a2aa6923f5b62cb55ee8",
+    ),
+];
 
 /// A part of the file: where it starts, how long it is, and its SHA-256.
 struct Part(&'static str, u64, u64, &'static str);
@@ -258,12 +328,13 @@ const VOICES: [Part; 14] = [
 ];
 
 /// A part's file, downloaded if it isn't there yet.
-fn part(cache: &Path, p: &Part) -> Result<PathBuf> {
+fn part(cache: &Path, of: &Place, p: &Part) -> Result<PathBuf> {
     let Part(name, from, long, sha256) = p;
+    let Place { repo, commit, file } = of;
     let dest = cache
-        .join(format!("models--{}", REPO.replace('/', "--")))
+        .join(format!("models--{}", repo.replace('/', "--")))
         .join("snapshots")
-        .join(COMMIT)
+        .join(commit)
         .join(name);
     if dest
         .metadata()
@@ -271,13 +342,13 @@ fn part(cache: &Path, p: &Part) -> Result<PathBuf> {
     {
         return Ok(dest);
     }
-    eprintln!("downloading a part of {REPO} (a voice that reads aloud, once): {name}");
-    let url = format!("https://huggingface.co/{REPO}/resolve/{COMMIT}/{FILE}");
+    eprintln!("downloading a part of {repo} (a voice that reads aloud, once): {name}");
+    let url = format!("https://huggingface.co/{repo}/resolve/{commit}/{file}");
     crate::fetch::fetch_part(&url, *from, &dest, (*long, sha256), &|l| eprintln!("{l}"))
 }
 
-fn read(cache: &Path, p: &Part) -> Result<Vec<u8>> {
-    let f = part(cache, p)?;
+fn read(cache: &Path, of: &Place, p: &Part) -> Result<Vec<u8>> {
+    let f = part(cache, of, p)?;
     std::fs::read(&f).map_err(|e| MlError(format!("{}: {e}", f.display())))
 }
 
@@ -301,27 +372,66 @@ fn kept() -> &'static Mutex<Kept> {
     K.get_or_init(Mutex::default)
 }
 
-fn heard(cache: &Path, id: &str) -> Result<(String, Heard)> {
-    let p = VOICES
+fn voice_part<'a>(voices: &'a [Part], id: &str) -> Result<&'a Part> {
+    voices
         .iter()
         .find(|p| p.0 == id)
-        .ok_or_else(|| MlError(format!("there's no voice called {id}")))?;
-    let v = Heard::read(&read(cache, p)?, &fusion_candle::Device::Cpu).map_err(failed)?;
-    Ok((id.to_string(), v))
+        .ok_or_else(|| MlError(format!("there's no voice called {id}")))
 }
 
-fn load(cache: &Path, l: &Language, voice: &str) -> Result<Loaded> {
-    let device = fusion_candle::Device::Cpu;
-    Ok(Loaded {
-        code: l.code,
-        pieces: Pieces::read(&read(cache, &l.pieces)?)?,
-        voice: heard(cache, voice)?,
-        decoder: Decoder::load(&read(cache, &DECODER)?, &device).map_err(failed)?,
-        model: Pocket::load(&read(cache, &l.model)?, &device).map_err(failed)?,
-    })
+impl Loaded {
+    fn load(cache: &Path, l: &Language, voice: &str) -> Result<Loaded> {
+        let device = fusion_candle::Device::Cpu;
+        let read = |p| read(cache, &POCKET, p);
+        Ok(Loaded {
+            code: l.code,
+            pieces: Pieces::read(&read(&l.pieces)?)?,
+            voice: (
+                voice.to_string(),
+                Heard::read(&read(voice_part(&VOICES, voice)?)?, &device).map_err(failed)?,
+            ),
+            decoder: Decoder::load(&read(&DECODER)?, &device).map_err(failed)?,
+            model: Pocket::load(&read(&l.model)?, &device).map_err(failed)?,
+        })
+    }
+
+    fn phonon(cache: &Path, voice: &str) -> Result<Loaded> {
+        let device = fusion_candle::Device::Cpu;
+        let read = |p| read(cache, &PHONON, p);
+        let file = read(&PHONON_MODEL)?;
+        let model = Pocket::phonon(&file, &read(&PHONON_WORDS)?, &device).map_err(failed)?;
+        Ok(Loaded {
+            code: PHONON_CODE,
+            pieces: Pieces::read(&read(&PHONON_PIECES)?)?,
+            voice: (
+                voice.to_string(),
+                model
+                    .hear(&read(voice_part(&PHONON_VOICES, voice)?)?)
+                    .map_err(failed)?,
+            ),
+            decoder: Decoder::load(&file, &device).map_err(failed)?,
+            model,
+        })
+    }
+
+    /// Speaks as `id` from now on.
+    fn become_voice(&mut self, cache: &Path, id: &str) -> Result<()> {
+        if self.voice.0 == id {
+            return Ok(());
+        }
+        let v = if self.code == PHONON_CODE {
+            let rows = read(cache, &PHONON, voice_part(&PHONON_VOICES, id)?)?;
+            self.model.hear(&rows)
+        } else {
+            let file = read(cache, &POCKET, voice_part(&VOICES, id)?)?;
+            Heard::read(&file, &fusion_candle::Device::Cpu)
+        };
+        self.voice = (id.to_string(), v.map_err(failed)?);
+        Ok(())
+    }
 }
 
-/// `text` read aloud by the voice `id`, in the language `code` (`fr`): samples at 24,000 a second. `stop` is asked
+/// `text` read aloud by the voice `id`, in the language `code` (`fr`, or [`PHONON_CODE`]): samples at 24,000 a second. `stop` is asked
 /// all the way through.
 pub(crate) fn speak(
     cache: &Path,
@@ -330,10 +440,10 @@ pub(crate) fn speak(
     code: &str,
     stop: &dyn Fn() -> bool,
 ) -> Result<Vec<f32>> {
-    let language = LANGUAGES
-        .iter()
-        .find(|l| l.code == code)
-        .ok_or_else(|| MlError(format!("there's no voice for {code}")))?;
+    let language = LANGUAGES.iter().find(|l| l.code == code);
+    if language.is_none() && code != PHONON_CODE {
+        return Err(MlError(format!("there's no voice for {code}")));
+    }
     let here = |k: &Kept| k.as_ref().is_some_and(|(l, _)| l.code == code);
     let ready = {
         let mut k = kept().lock().unwrap_or_else(PoisonError::into_inner);
@@ -358,7 +468,10 @@ pub(crate) fn speak(
     let mut k = kept().lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(lease) = lease.filter(|_| !here(&k)) {
         *k = None;
-        let l = load(cache, language, id)?;
+        let l = match language {
+            Some(l) => Loaded::load(cache, l, id)?,
+            None => Loaded::phonon(cache, id)?,
+        };
         let room = lease.keep(|| kept().try_lock().is_ok_and(|mut k| k.take().is_some()));
         *k = Some((l, room));
     }
@@ -367,12 +480,12 @@ pub(crate) fn speak(
         .filter(|(l, _)| l.code == code)
         .ok_or_else(|| MlError("the voice model was let go of: try again".into()))?;
     room.touch();
-    if l.voice.0 != id {
-        l.voice = heard(cache, id)?;
-    }
+    l.become_voice(cache, id)?;
     let mut out = Vec::new();
     for line in text.lines() {
-        for s in sentences(line, language.instead, &|t| l.pieces.encode(t).len()) {
+        for s in sentences(line, language.map_or(&[], |l| l.instead), &|t| {
+            l.pieces.encode(t).len()
+        }) {
             if stop() {
                 return Ok(out);
             }

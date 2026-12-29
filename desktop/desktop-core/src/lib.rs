@@ -67,6 +67,8 @@ pub mod untrusted;
 
 #[cfg(feature = "tray-menu")]
 pub mod actions;
+/// The clipboard history's watchers: whose turn it is, what they may read, and starting at login (ADR-138).
+pub mod clips;
 pub mod fusion;
 #[cfg(feature = "web-wrapper")]
 pub mod keymap;

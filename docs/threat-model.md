@@ -36,7 +36,7 @@ documents, faces, voiceprints, and the keys to their AI and cloud accounts. It p
 - **Content:** parsers in Rust inside the binary, ffmpeg as a separate program, programs and shells in microVMs.
 - **An AI that acts:** three modes you pick (*Ask for everything*, *Autopilot*, *Allow everything*); a question before what
   the mode doesn't allow; and a fixed list no mode opens: keys, sign-in, budgets, approvals, letting code run, the
-  clipboard history, cameras and screens, encryption, sync, phones and the mode itself.
+  clipboard history (an AI can only pause and resume it), cameras and screens, encryption, sync, phones and the mode itself.
 - **Code you add:** WebAssembly in wasmtime with only its own folders and declared hosts; Python only once you
   approve its hash; outside programs only once you allow them, in the system's sandbox on Linux and macOS.
 - **Remote doors:** the MCP server sits behind the tunnel (OAuth 2.1 or its token). An app that signs in reads the archive;

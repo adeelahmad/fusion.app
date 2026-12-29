@@ -57,12 +57,26 @@ fn no_model(set: &str) -> String {
 }
 
 /// The speech model's download, while one runs (its last line of progress) or once it failed (why).
-static FETCH: std::sync::Mutex<Option<Result<String, String>>> = std::sync::Mutex::new(None);
+static FETCH: Fetching = Mutex::new(None);
+/// The same for the model that speaks Punjabi and Urdu.
+static FETCH_SPEAKER: Fetching = Mutex::new(None);
 
-fn fetch_state() -> std::sync::MutexGuard<'static, Option<Result<String, String>>> {
-    FETCH
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+type Fetching = Mutex<Option<Result<String, String>>>;
+
+fn state_of(f: &'static Fetching) -> MutexGuard<'static, Option<Result<String, String>>> {
+    f.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Start (or go on with) the download of the voices that speak Punjabi and Urdu, and your own; what to say meanwhile.
+pub(crate) fn fetch_speaker() -> String {
+    fetching(
+        &FETCH_SPEAKER,
+        "the voice for Punjabi, Urdu and your own voice (1.1 GB)",
+        |log| {
+            fusion_ml::zonos::fetch(&fusion_pipeline::work::cache_dir(), log)
+                .map_err(|e| e.to_string())
+        },
+    )
 }
 
 /// The whisper model speech is heard with: the transcription's (Settings › Speech to text › Model). One that isn't
@@ -84,12 +98,18 @@ fn model(cfg: &fusion_config::Settings) -> Result<PathBuf, String> {
 fn downloading(
     get: impl FnOnce(&dyn Fn(&str)) -> Result<PathBuf, String> + Send + 'static,
 ) -> String {
-    let mut st = fetch_state();
+    fetching(&FETCH, "the speech model", get)
+}
+
+fn fetching(
+    state: &'static Fetching,
+    what: &'static str,
+    get: impl FnOnce(&dyn Fn(&str)) -> Result<PathBuf, String> + Send + 'static,
+) -> String {
+    let mut st = state_of(state);
     let said = match st.as_ref() {
         Some(Ok(progress)) => {
-            return format!(
-                "Fusion is downloading the speech model{progress}. Try again when it's done."
-            );
+            return format!("Fusion is downloading {what}{progress}. Try again when it's done.");
         }
         Some(Err(why)) => format!("The last try didn't work: {why}. "),
         None => String::new(),
@@ -101,15 +121,15 @@ fn downloading(
             fusion_reads::logs::info(&format!("voice: {m}"));
             // "  name: 120 / 2951 MB"
             if let Some((_, at)) = m.rsplit_once(": ").filter(|(_, at)| at.ends_with("MB")) {
-                *fetch_state() = Some(Ok(format!(" ({at})")));
+                *state_of(state) = Some(Ok(format!(" ({at})")));
             }
         });
-        *fetch_state() = got.err().map(Err);
+        *state_of(state) = got.err().map(Err);
     });
-    format!("{said}Fusion is downloading the speech model now (once). Try again when it's done.")
+    format!("{said}Fusion is downloading {what} now (once). Try again when it's done.")
 }
 
-fn opts(
+pub(crate) fn opts(
     cfg: &fusion_config::Settings,
     voice: &VoiceSettings,
     language: &str,
@@ -135,7 +155,7 @@ fn opts(
 static HURRY: LazyLock<Arc<AtomicBool>> = LazyLock::new(Arc::default);
 
 /// What was said, as words (16 kHz mono samples in). `partial`: [`HURRY`] stops it.
-fn hear(
+pub(crate) fn hear(
     o: &fusion_pipeline::whisper::Opts,
     samples: &[f32],
     partial: bool,
@@ -441,10 +461,9 @@ fn scratch(home: &Path) -> PathBuf {
     home.join("voice")
 }
 
-/// Fusion's own voices (Kokoro's and Pocket TTS's, [`fusion_ml::speech`]), as the system's are listed.
+/// Fusion's own voices ([`fusion_ml::speech`]), as the system's are listed.
 fn own_voices() -> Vec<fusion_voice::Voice> {
-    fusion_ml::speech::VOICES
-        .iter()
+    fusion_ml::speech::Voice::here()
         .map(|v| fusion_voice::Voice {
             id: v.id.into(),
             name: v.name(),
@@ -459,10 +478,22 @@ fn own(words: &str, voice: &str, rate: f32) -> Result<Vec<u8>, (String, u16)> {
     use fusion_ml::speech;
     let voice = speech::Voice::of(voice)
         .ok_or_else(|| (format!("There's no voice called {voice}."), 400))?;
+    if voice.id == speech::OWN && fusion_ml::zonos::own().is_none() {
+        let why = "Fusion doesn't have your voice yet. Record it in Settings \u{203a} Languages and speech \u{203a} My voice.";
+        return Err((why.into(), 409));
+    }
     let cache = fusion_pipeline::work::cache_dir();
+    // (a request doesn't wait for a gigabyte)
+    if voice.model() == fusion_ml::zonos::MODEL_NAME && !fusion_ml::zonos::is_here(&cache) {
+        return Err((fetch_speaker(), 409));
+    }
     let said = speech::speak(&cache, words, voice, rate, &|| false)
         .map_err(|e| (format!("That couldn't be read aloud: {e}"), 500))?;
-    Ok(fusion_voice::wav::encode(&said, speech::RATE))
+    Ok(fusion_voice::wav::encode_made(
+        &said,
+        speech::RATE,
+        voice.id == speech::OWN,
+    ))
 }
 
 fn spoken(wav: Vec<u8>) -> Reply {

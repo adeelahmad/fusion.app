@@ -1984,6 +1984,7 @@ dependencies = [
  "candle-core",
  "candle-nn",
  "candle-transformers",
+ "realfft",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -2005,6 +2006,18 @@ dependencies = [
  "num-traits",
  "pycompat",
  "rusqlite",
+]
+
+[[package]]
+name = "fusion-clips"
+version = "0.1.0"
+dependencies = [
+ "fusion-crypt",
+ "fusion-db",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -2118,6 +2131,7 @@ dependencies = [
  "sherpa-onnx-sys",
  "tokenizers",
  "ureq 3.5.2",
+ "zyphra-textnorm",
 ]
 
 [[package]]
@@ -2289,6 +2303,7 @@ dependencies = [
  "fastrand",
  "flate2",
  "fusion-catalogue",
+ "fusion-clips",
  "fusion-config",
  "fusion-crypt",
  "fusion-db",
@@ -7478,3 +7493,9 @@ dependencies = [
  "cc",
  "pkg-config",
 ]
+
+[[package]]
+name = "zyphra-textnorm"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fdd1108178a937645543671399044e1dd1af8f8ddca4b9943535a603221e16c0"

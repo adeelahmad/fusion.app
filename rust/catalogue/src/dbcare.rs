@@ -152,7 +152,12 @@ pub fn risky_place(db: &str) -> Result<Option<String>> {
     };
     let synced =
         compiled(SYNCED).ok_or_else(|| PyError::new("re.error", "the synced-folder pattern"))?;
-    if let Ok(Some(c)) = synced.captures(&resolved)
+    let slashed = if cfg!(windows) {
+        resolved.replace('\\', "/")
+    } else {
+        resolved.clone()
+    };
+    if let Ok(Some(c)) = synced.captures(&slashed)
         && let Some(m) = c.get(1)
     {
         return Ok(Some(format!(

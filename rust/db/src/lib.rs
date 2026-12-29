@@ -245,7 +245,7 @@ pub fn copy(from: &Path, to: &Path) -> Result<()> {
 }
 
 /// The file two programs of one home settle whose turn it is with ([`turn`]).
-const TURN: &str = "databases.turn";
+pub const TURN: &str = "databases.turn";
 
 /// A turn with the databases of `home`, until the file is dropped. `alone`: a program that puts other files in their
 /// place (locking them, going back to a copy); otherwise one that writes to them beside a running Fusion (what you copy

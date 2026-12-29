@@ -1,0 +1,1 @@
+- **Moving Fusion's folder on Windows** works: it stopped with "another process has locked a portion of the file" or "Access is denied". Fusion now also notices there when the folder you choose is a synced one (Dropbox, OneDrive, Google Drive), where databases get damaged.
